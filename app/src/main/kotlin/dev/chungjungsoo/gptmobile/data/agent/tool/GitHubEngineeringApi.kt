@@ -63,6 +63,26 @@ internal open class GitHubEngineeringApi(private val token: suspend () -> String
         }.toString()
     }
 
+    private var reportsReads = false
+
+    /** A direct observation reports its physical reads to the calling tool's receipt. */
+    internal fun reportingReads(): GitHubEngineeringApi = apply { reportsReads = true }
+
+    private suspend fun <T> observedRead(path: String, method: String, request: suspend ((Response) -> Unit) -> T): T {
+        if (!reportsReads || method != "GET") return request {}
+        val observation = dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting.started(false, path)
+        var status = 0
+        var serverRequestId: String? = null
+        try {
+            return request { response ->
+                status = response.code
+                serverRequestId = response.header("X-GitHub-Request-Id")
+            }
+        } finally {
+            if (status > 0) dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting.responded(false, status, observation, serverRequestId)
+        }
+    }
+
     private suspend fun execute(path: String, method: String, body: JSONObject?, readOnlyHealthQuery: Boolean = false, rawRepositoryText: Boolean = false): String = withContext(Dispatchers.IO) {
         dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.requireUnprotectedTransport()
         val privacy = dev.chungjungsoo.gptmobile.data.network.CapturedRequestPrivacy.capture(kotlinx.coroutines.currentCoroutineContext())
@@ -154,12 +174,20 @@ internal open class GitHubEngineeringApi(private val token: suspend () -> String
                     return text
                 }
                 scheduler.recordRequest()
-                val first = http.newCall(request).awaitEngineeringResponse { response ->
-                    if (method == "GET" && response.code == 304 && cached == null) null else readResponse(response)
+                val first = observedRead(path, method) { seen ->
+                    http.newCall(request).awaitEngineeringResponse { response ->
+                        seen(response)
+                        if (method == "GET" && response.code == 304 && cached == null) null else readResponse(response)
+                    }
                 }
                 first ?: run {
                     scheduler.recordRequest()
-                    http.newCall(request.newBuilder().removeHeader("If-None-Match").build()).awaitEngineeringResponse(::readResponse)
+                    observedRead(path, method) { seen ->
+                        http.newCall(request.newBuilder().removeHeader("If-None-Match").build()).awaitEngineeringResponse { response ->
+                            seen(response)
+                            readResponse(response)
+                        }
+                    }
                 }
             }
         } catch (cooldown: GitHubCooldownActive) {

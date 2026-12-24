@@ -93,6 +93,7 @@ internal class GitHubVerifiedSession(
     private var readOnlyEvidenceRecovery = false
     private var reservedVerificationReads = false
     private var lastChecklist: JsonObject? = null
+    private var progressRetainedAt: Long? = null
     private var initialReceiptIds: Set<String>? = null
     private var initiallyVerifiedComplete = false
     private val readProgress = GitHubReadRoundProgress(detectFailedReads = evidence.nextActionMode == GitHubNextActionMode.ACTIVE)
@@ -133,6 +134,19 @@ internal class GitHubVerifiedSession(
             add(current)
             current = if (size < 16) current.cause else null
         }
+    }
+
+    /**
+     * A read-only suite saves every receipt and its complete checkpoint in each round. The verification
+     * projection repeats the same matrix, so between rounds it follows at a bounded distance. Every
+     * stop, failure and publication still saves it at once.
+     */
+    private fun progressDue(): Boolean {
+        if (!GitHubTestChecklist.integration(task) || !GitHubChecklistScope.readOnly(task)) return true
+        val at = now()
+        val due = progressRetainedAt?.let { at - it !in 0 until PROGRESS_INTERVAL_MILLIS } != false
+        if (due) progressRetainedAt = at
+        return due
     }
 
     private suspend fun retainProgress(tools: List<AgentToolDefinition>, failure: ProviderEvent.Failed? = null) {
@@ -273,6 +287,12 @@ internal class GitHubVerifiedSession(
                 // This preview only postpones finalization. The real round rechecks admission.
                 val authorized = authorizedTools.filter { it.modelVisible && evidence.trustsTool(it.name) }
                 if (authorized.isEmpty() || GitHubIntegrationRunContext.invalidated(receipts)) return@withContext null
+                // The runner can pin a verified contract itself. Offer the remaining read, not
+                // a lookup for it: an earlier lookup of the same action would refuse the offer.
+                val direct = GitHubTestChecklist.schedule(task, authorized, authorized, receipts, remaining, verificationReserve = reserve, nowMillis = at).read
+                if (direct != null && independentReadReady(direct.name, direct.arguments, receipts, at) && !GitHubReadFrontier.alreadyRun(direct, receipts.values)) {
+                    return@withContext direct
+                }
                 val plan = GitHubTestChecklist.schedule(task, authorized, current, receipts, remaining, verificationReserve = reserve, nowMillis = at)
                 val next = plan.next ?: return@withContext null
                 if (next.name == GitHubAuthorizedCatalog.TOOL) {
@@ -804,7 +824,7 @@ internal class GitHubVerifiedSession(
                 return@flow
             }
         }
-        retainProgress(tools)
+        if (progressDue()) retainProgress(tools)
         resumeCommitSha?.let { sha ->
             GitHubCommitContinuation.next(sha, resumeRequestKey, tools, evidence.snapshot().first)?.let { call ->
                 progress("Reconciling the approved commit and its checks; completed writes are retained")
@@ -3751,5 +3771,6 @@ internal class GitHubVerifiedSession(
         const val CLAIM_CHECKPOINT_RECOVERY_MILLIS = 2_000L
         const val OWNED_DESCENDANT_WAIT_MILLIS = 30_000L
         const val MAX_VERIFICATION_RESTARTS = 2
+        const val PROGRESS_INTERVAL_MILLIS = 15_000L
     }
 }

@@ -166,6 +166,8 @@ internal object GitHubActionSchema {
         if (action == "saved_query") return savedQuery(tool)
         val tool = initialRead(tool)
         val original = tool.inputSchema["properties"] as? JsonObject ?: return null
+        // A contract with one operation has no selector, so it is already its own projection.
+        if (action.isBlank() && "action" !in original) return tool
         val selector = original["action"] as? JsonObject ?: return null
         if (JsonPrimitive(action) !in (selector["enum"] as? JsonArray).orEmpty()) return null
         // Single-action source/search contracts already have no unrelated action fields.

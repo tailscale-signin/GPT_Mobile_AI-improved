@@ -141,10 +141,10 @@
         "Ordinary modal collisions require positive detector classification and exact request-local copied-span provenance; protected overlaps and all other known-value checks remain authoritative.",
         "Private stream events are revalidated after the channel handoff under captured conversation authority; denial stops upstream before one content-free partial failure, preserves cancellation and caller context, and never grants an error-code bypass.",
         "A receiving-side denial carries generation_completed only from an actual observed Completed event; final accounting retains that content-free fact separately from failed delivery, transport completion and replay permission, never from upstream failure metadata.",
-        "An explicit provider comparison accepts only closed fictional fixtures, preserves the actual private dispatch/restoration and live authority checks, excludes saved personal text and tools, and keeps observed detection, task criteria, usage and timing separate. Only completed pairs with matching observed runtime/output ceilings enter grouped nearest-rank sample percentiles; warmups, incomplete or mismatched pairs and unverified strict-route settings are excluded.",
+        "A provider comparison accepts only closed fictional fixtures, keeps the private dispatch/restoration and live authority checks, excludes saved personal text and tools, and separates detection, task criteria, usage and timing. Only completed pairs with matching observed runtime/output ceilings enter nearest-rank percentiles; warmups, incomplete or mismatched pairs and unverified strict routes are excluded.",
         "Cancel the fictional provider comparison when its screen lifecycle stops or its composition is disposed; retain recorded and partial results, wait for provider cleanup, and require an explicit new Run after resuming.",
         "Cancellation during a suspended non-null configured provider-authority check propagates unchanged at opening and pre-dispatch collection, retires owning and validating work, restores caller context and opens no provider in either comparison protection mode.",
-        "A typed final-wire privacy refusal survives actual network and adapter catches before physical dispatch, then passes through unchanged receiving authorization. Entirely unsent proof remains distinct from prior dispatched or uncertain work; cancellation, no replay and no invented completion remain authoritative."
+        "A typed final-wire privacy refusal survives network and adapter catches before dispatch, then passes unchanged receiving authorization. Unsent proof stays distinct from dispatched or uncertain work; cancellation, no replay and no invented completion stay authoritative."
       ],
       "routing": {
         "role": "user_control",
@@ -873,7 +873,7 @@
         "Unknown cost, tokens and retrieval relevance remain unknown.",
         "Only explicit ordered invalidation identities transfer a previously exposed correction obligation; stale intermediate claims remain rejected and unexposed facts do not require a fabricated update.",
         "An observed native comparison binds GPT Mobile AI and its preregistered peers to the same controls. The ChatGPT adapter accepts a single completed public answer from the selected unbranched conversation export. Missing observations remain visible.",
-        "Installed Windows native campaigns freeze owner, origin, runtime, matched controls and randomized trial order; imports preserve final bytes and independent signatures. Status-only recovery retains the original request ID across interruption and application updates. Synthetic sessions cannot reach live grading; unmeasured comparisons stay unknown.",
+        "Installed Windows native campaigns freeze owner, origin, runtime, matched controls and random trial order; imports keep final bytes and independent signatures. Status-only recovery keeps the request ID across interruption and updates. Synthetic sessions cannot reach live grading; unmeasured comparisons stay unknown.",
         "Standard uses the existing durable runner with original synthetic tasks and isolated offline engineering fixtures. Advanced native-product campaigns remain available.",
         "A Standard overall score requires a complete matching fixture manifest and executed evidence for every scored observation. Unsupported, missing, foreign or duplicate evidence stays unevaluated; incomplete results are not comparable.",
         "The nine-category custom profile score is separate from production qualification and is not an official SWE-bench score. Speed contributes only five percent and requires a correct completed answer.",
@@ -1328,7 +1328,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedCheckpointReader.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedCheckpointBodies.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRepository.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistSchedule.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistSchedule.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadFrontier.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestPullReadsTest.kt",
@@ -1344,14 +1345,16 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCommitPrecheckCompletionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationAuthorizationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePhaseTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedCheckpointBodyStoreTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedCheckpointBodyStoreTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWholeReadRunTest.kt"
       ],
       "commands": [
         "python3 -m unittest discover -s scripts/tests -p test_github_capability_acceptance.py"
       ],
       "documents": [
         "docs/architecture/github-capability-conformance.md",
-        "docs/repairs/diagnostic-intelligence-2026-12-14-1435.md"
+        "docs/repairs/diagnostic-intelligence-2026-12-14-1435.md",
+        "docs/architecture/intelligence-engine-25.md"
       ],
       "invariants": [
         "Bound read retries to the same authorized repo, PR and connection. Never replay mutations.",
@@ -1368,7 +1371,8 @@
         "Restore query-bound pages. Bound GraphQL read retries. Send mutations once.",
         "Separate failures, prerequisites and denials. Keep mode counts disjoint and domain health independent.",
         "Freeze approved fixture children. Verify ownership, closure and cleanup separately. Never replay uncertain writes.",
-        "Unsent page rejections cost no remote sample. Only successful authorized restart of the same query clears its blocker."
+        "Unsent page rejections cost no remote sample. Only successful authorized restart of the same query clears its blocker.",
+        "Planner, schema window and stall guard share one read frontier. Run each read once. Exclude a check only for a proven empty live inventory."
       ],
       "routing": {
         "role": "evidence",
@@ -1525,7 +1529,7 @@
         "Deadlines survive late notification; partial PCM is not complete validation.",
         "Unknown SDK call counts stay unknown, not measured zeros.",
         "Stream comparisons need matching PCM processor/voice/rate/fixtures and stable observed route. Unknown acoustics stay unknown; never substitute for native Auto qualification.",
-        "Voice workload recommendations require a single matched controlled report and output device. Long replies and battery comparisons require qualified sustained playback; battery measures whole-device campaign consumption and never applies a processor automatically."
+        "Voice workload recommendations need one matched controlled report and output device. Long replies and battery comparisons need qualified sustained playback; battery measures whole-device consumption and never applies a processor automatically."
       ],
       "routing": {
         "role": "evidence",
@@ -2188,7 +2192,7 @@
       "documents": [],
       "invariants": [
         "Each existing package attestation retains its exact bundle-path output as a separate source/run/attempt artifact for 14 days.",
-        "Package attestation subject globs, retained bundles, signing and signature verification, permissions, artifact and release asset names, publication triggers, required gates and immutable publication checks retain their existing contracts when release packaging changes.",
+        "Attestation subject globs, retained bundles, signing and signature checks, permissions, artifact and asset names, publication triggers, required gates and immutable publication checks keep their contracts when release packaging changes.",
         "Retained bundles are verification inputs; their presence does not establish cryptographic validation, final-source qualification or publication.",
         "Compression occurs after bundle assembly and before signing, verifies unchanged expanded contents, rejects growth and retains 230 MiB universal and 180 MiB per-ABI limits. Native children have 180 second ceilings; the 900 second batch deadline is checked at phase boundaries."
       ],
@@ -2403,7 +2407,7 @@
       "commands": [],
       "documents": [],
       "invariants": [
-        "Capture raw available memory and active Java reservations once for admission, receipt and rejection. Retry backoff uses refreshed effective headroom, retains unknown state and clears only at the actual admission boundary. Legacy receipt fields retain their raw observation meaning."
+        "Capture raw available memory and active Java reservations once for admission, receipt and rejection. Retry backoff uses refreshed headroom, keeps unknown state and clears only at admission. Legacy receipt fields keep their raw meaning."
       ],
       "routing": {
         "role": "executor",
@@ -3717,7 +3721,7 @@
         "Only a complete canonical fixture manifest and matching executed observations can publish a comparable Standard overall score.",
         "Unknown outcomes stay unknown, correctness dominates speed, and offline fixtures do not establish production qualification.",
         "Validate owned schemas before dispatch; current-suite retests use new identities. Preserve historical manifests, causal setup failures and observed adapter formats; unstarted cases remain unscored.",
-        "Metadata-only setup cannot authorize or qualify inference. Frozen-plan repeats create new request identities and require matching configuration, policy and manifest; pooled comparison also requires compatible observed implementation and local runtime evidence.",
+        "Metadata-only setup cannot authorize or qualify inference. Frozen-plan repeats create new request IDs and need matching configuration, policy and manifest; pooled comparison also needs compatible implementation and local runtime evidence.",
         "Quick retest retains only recent exact-bound full setup, repeats fresh canaries and every scored case, cannot renew the original proof or become comparable qualification, and transactionally revokes failed or imported authority.",
         "Stale service starts and control failures cannot cancel or relabel another execution. Admitted bounded Stop/Skip writes settle before the same batch identity can resume.",
         "Foreground callbacks carry a fresh execution identity distinct from the durable batch id; a resumed batch cannot accept its previous execution’s starts, failures or notification controls.",

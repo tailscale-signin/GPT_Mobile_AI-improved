@@ -30,6 +30,34 @@ internal object GitHubConformanceSummary {
             (execution?.number("mutation_requests") ?: 0) > 0
     }
 
+    /**
+     * An operation that needs no live request runs in its phone handler. Its completed handler
+     * outcome is the execution. A shared result, a refusal or a write never qualifies here.
+     */
+    fun operationObserved(receipt: JsonObject): Boolean {
+        if (executionObserved(receipt)) return true
+        val arguments = receipt["arguments"] as? JsonObject ?: return false
+        val execution = receipt["execution"] as? JsonObject ?: return false
+        return receipt["success"] == JsonPrimitive(true) &&
+            receipt["shared_result"] != JsonPrimitive(true) &&
+            !GitHubTestChecklist.requiresLiveTransport(receipt.text("tool"), arguments.text("action")) &&
+            (
+                dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(receipt.text("tool"), arguments) ||
+                    dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isLocalGraphIndexing(receipt.text("tool"), arguments)
+                ) &&
+            // The phone map reports its own schema. Its Gateway route always has a live request.
+            (
+                execution.text("schema") == "github.dispatch.v1" &&
+                    execution.text("phase") == "LOCAL_OR_REPLAYED" ||
+                    execution.text("schema") == "gptmobile.repository-graph.v1" &&
+                    execution.text("phase") == "COMPLETED" &&
+                    execution.text("map_source") == "phone"
+                ) &&
+            execution["parent_result_successful"] == JsonPrimitive(true) &&
+            (execution["operation_outcome"] as? JsonObject)?.text("handler") == "COMPLETED" &&
+            listOf("mutation_requests", "accepted_mutations", "unknown_mutations").all { (execution.number(it) ?: 0L) == 0L }
+    }
+
     fun authorizationState(readiness: JsonObject?, evidence: List<JsonObject>): String {
         val declared = readiness?.text("authorization_state").orEmpty()
         val last = evidence.lastOrNull()

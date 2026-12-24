@@ -165,7 +165,7 @@ class GitHubCheckWatchRepository @Inject constructor(
             val result = GitHubBoundedCheckWait.await(waitSeconds) {
                 // Head discovery and access checks consume this same wall-clock deadline.
                 val before = observed ?: prepareWatch(connectionUid, profileUid, chatId, args, background = false)
-                val after = inspect(before, api(before, background = false))
+                val after = inspect(before, api(before, background = false).reportingReads())
                 if (observed != null && before.headSha != after.headSha) history += watchObservation(before)
                 observed = after.copy(updatedAt = System.currentTimeMillis())
                 JsonObject(watchObservation(requireNotNull(observed)) + ("revision_history" to JsonArray(history.toList())))

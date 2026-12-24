@@ -431,6 +431,8 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
                 }
                 return outcome
             }
+            // The owner reads a replaced projection back before its next save. Immutable receipts stay cold.
+            if (recordKind == "synthesis_checkpoint") retainWrittenProjection(chatId, id, metadata, payload, bytes.size)
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 ((previous?.get("protectedBodyChunks") ?: previous?.get("protectedChunks")) as? kotlinx.serialization.json.JsonArray).orEmpty().forEach {
                     (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { reference ->
@@ -460,6 +462,17 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 for (reference in references) protectedBodies.release(chatId, reference)
             }
+        }
+    }
+
+    /** The row is already committed, so a failed optional copy only costs the next read a decryption. */
+    private suspend fun retainWrittenProjection(chatId: Int, id: String, metadata: kotlinx.serialization.json.JsonObject, value: kotlinx.serialization.json.JsonObject, size: Int) {
+        try {
+            protectedReader.retainWritten(chatId, id, metadata, value, size)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            protectedReadCache.clear()
         }
     }
 

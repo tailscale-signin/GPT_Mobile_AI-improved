@@ -76,7 +76,8 @@ internal class ProtectedCheckpointReadCache {
     @Synchronized fun retain(key: String, value: JsonObject, size: Int) {
         if (size > 1_500_000) return
         values.remove(key)?.let { characters -= it.second }
-        while (values.isNotEmpty() && (characters + size > 2_000_000 || values.size >= 8)) {
+        // Room for the two current projections of one suite, which alternate in every round.
+        while (values.isNotEmpty() && (characters + size > 3_000_000 || values.size >= 8)) {
             val first = values.entries.first()
             characters -= first.value.second
             values.remove(first.key)

@@ -40,7 +40,9 @@ class IssueReportAutomaticPolicyTest {
             report("github_pr", "GITHUB_TRANSIENT_NETWORK", "github_transport_kind" to "DNS"),
             chatFailure("REPOSITORY_TARGET_UNVERIFIED", "repository_admission"),
             chatFailure("TOOL_UNAVAILABLE", "tool_readiness", fields = arrayOf("app_search_user_action" to "ENABLE_PROFILE_TOOLS")),
-            modelRefusal("SOURCE_ACCESS_BLOCKED", "PERMISSION")
+            modelRefusal("SOURCE_ACCESS_BLOCKED", "PERMISSION"),
+            modelAnswer(410),
+            report("github_pr", "GITHUB_PR_HEAD_CHANGED", "pr_context_revision_changed" to true)
         )
         external.forEach { assertTrue("${it.context?.operation} ${it.errorCode}", IssueReportAutomaticPolicy.external(it)) }
         assertNull(IssueReportAutomaticPolicy.publication(IssueReportBatch.snapshot(external, 1_800_000_000_000), 1_800_000_000_000))
@@ -51,6 +53,9 @@ class IssueReportAutomaticPolicyTest {
         val own = listOf(
             report("web_search", "PARSING_ERROR", "search_failure_observation" to "NO_ENGINE_SUCCEEDED"),
             report("web_search", "SOURCE_UNAVAILABLE"),
+            modelAnswer(404),
+            report("github_pr", "GITHUB_PR_HEAD_CHANGED"),
+            report("github_pr", "GITHUB_PR_CONTEXT_FAILED", "pr_context_revision_changed" to true),
             report("read_url", "READER_FAILED"),
             report("github_pr", "GITHUB_TRANSIENT_NETWORK", "github_transport_kind" to "TIMEOUT"),
             report("github_context", "GITHUB_LIVE_OBSERVATION_REQUIRED"),
@@ -87,6 +92,12 @@ class IssueReportAutomaticPolicyTest {
         val single = requireNotNull(IssueReportAutomaticPolicy.publication(IssueReportBatch.snapshot(pages + own.first(), 1_800_000_000_000), 1_800_000_000_000))
         assertEquals(own.first(), single.report)
     }
+
+    private fun modelAnswer(status: Int) = chatFailure(
+        "SOURCE_UNAVAILABLE",
+        "model_invocation",
+        fields = arrayOf("dispatched" to true, "remote_acceptance" to "NO", "provider" to "NVIDIA", "http_status" to status, "diagnostic_area" to "PROVIDER", "provider_failure_code" to "HTTP_ERROR")
+    )
 
     private fun modelRefusal(code: String, category: String) = chatFailure(
         code,

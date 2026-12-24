@@ -47,8 +47,19 @@ internal object GitHubCapabilityConformance {
                 row.text("blocker_code").isBlank() &&
                 row.text("qualification_scope") == RepositorySourcePriority.BOUNDED_SAMPLE &&
                 row.array("successful_receipt_ids").lastOrNull()?.let { (it as? JsonPrimitive)?.contentOrNull?.let(byId::get) }
-                    ?.let { GitHubConformanceSummary.executionObserved(it) && GitHubSelfTestGraph.completedSampleOperation(action, it, context, observations) } == true
-            val explicitlyIncomplete = !boundedCollection && !boundedGraph && (row.text("blocker_code") == "CONTINUATION_REQUIRED" || row.text("inventory_status") == "PARTIAL")
+                    ?.let { GitHubConformanceSummary.operationObserved(it) && GitHubSelfTestGraph.completedSampleOperation(action, it, context, observations) } == true
+            val boundedObservation = read &&
+                GitHubChecklistScope.boundedConformance(task) &&
+                pending.isEmpty() &&
+                row.text("status") in setOf("PASSED", "RECOVERED") &&
+                row.text("blocker_code").isBlank() &&
+                row.array("successful_receipt_ids").lastOrNull()?.let { (it as? JsonPrimitive)?.contentOrNull?.let(byId::get) }
+                    ?.let { GitHubBoundedObservation.completed("$family:$action", it) } == true
+            val boundedSearch = family == "github_search" &&
+                GitHubChecklistScope.boundedConformance(task) &&
+                pending.isNotEmpty() &&
+                pending.all { GitHubBoundedObservation.searchAdvanced(it, observations) }
+            val explicitlyIncomplete = !boundedCollection && !boundedGraph && !boundedObservation && !boundedSearch && (row.text("blocker_code") == "CONTINUATION_REQUIRED" || row.text("inventory_status") == "PARTIAL")
             // A bounded read sample may finish its operation proof while retaining
             // optional remote pages. Local fragments and explicitly partial work
             // remain required; sampling never certifies complete inventory coverage.
@@ -70,8 +81,8 @@ internal object GitHubCapabilityConformance {
             val allRequiredPendingExhausted = requiredPending.isNotEmpty() && exhaustedRequired == requiredPending.size
             val evidence = row.array("receipt_ids").mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.let(byId::get) }
             val succeeded = row.array("successful_receipt_ids").mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.let(byId::get) }
-                .filter { it["success"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) && GitHubConformanceSummary.executionObserved(it) }
-            val executed = evidence.any(GitHubConformanceSummary::executionObserved)
+                .filter { it["success"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) && GitHubConformanceSummary.operationObserved(it) }
+            val executed = evidence.any(GitHubConformanceSummary::operationObserved)
             val successEvidenceMissing = row.text("status") in setOf("PASSED", "RECOVERED") && succeeded.isEmpty()
             val associatedFixtures = fixtureRows.filter { fixture ->
                 val ids = listOfNotNull(fixture["creation_receipt"], fixture["cleanup_receipt"]) + fixture.array("mutation_receipts") + fixture.array("cleanup_attempt_receipts")

@@ -26,24 +26,43 @@ internal class ProtectedCheckpointReader(
         return hydration[stripe].withLock { readCurrent(chatId, recordId, metadata, cacheHit, authorized) }
     }
 
-    private suspend fun readCurrent(chatId: Int, recordId: String, metadata: JsonObject, cacheHit: () -> Unit, authorized: suspend () -> Boolean): JsonObject? {
-        if (chatId <= 0 || !authorized()) {
-            cache.clear()
-            return null
-        }
+    /**
+     * Keep the value that this process just committed, so the next save does not decrypt its own
+     * record again. A later read still checks live authorization and the ciphertext generation.
+     */
+    suspend fun retainWritten(chatId: Int, recordId: String, metadata: JsonObject, value: JsonObject, size: Int) {
+        val names = names(chatId, metadata) ?: return
+        val revision = ciphertextRevision(names) ?: return
+        cache.retain(key(chatId, recordId, metadata, revision), value, size)
+    }
+
+    private fun names(chatId: Int, metadata: JsonObject): List<String>? {
         val normalized = metadata["protectedBodyChunks"]
         if (normalized != null && (metadata["bodyFormat"] != JsonPrimitive("CONTENT_ADDRESSED_SCOPED_V1") || "protectedChunks" in metadata)) return null
         val references = (normalized ?: metadata["protectedChunks"]) as? JsonArray ?: return null
         if (references.size !in 1..ProtectedCheckpointBodies.MAXIMUM_CHUNKS) return null
         val names = references.map { (it as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null }
-        if (names.distinct().size != names.size || names.any { !it.matches(Regex("workspace-memory-$chatId-[A-Za-z0-9_-]{1,90}")) }) return null
-        val expected = (metadata["digest"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.matches(Regex("[a-f0-9]{64}")) } ?: return null
-        suspend fun currentRevision(): String? {
-            val identities = names.map { name -> revision(name)?.takeIf { it.matches(Regex("[a-f0-9]{64}")) } ?: return null }
-            return ProtectedCheckpointBodies.hash(identities.joinToString("\n").encodeToByteArray())
+        return names.takeUnless { names.distinct().size != names.size || names.any { !it.matches(Regex("workspace-memory-$chatId-[A-Za-z0-9_-]{1,90}")) } }
+    }
+
+    private suspend fun ciphertextRevision(names: List<String>): String? {
+        val identities = names.map { name -> revision(name)?.takeIf { it.matches(Regex("[a-f0-9]{64}")) } ?: return null }
+        return ProtectedCheckpointBodies.hash(identities.joinToString("\n").encodeToByteArray())
+    }
+
+    private fun key(chatId: Int, recordId: String, metadata: JsonObject, revision: String): String =
+        ProtectedCheckpointBodies.hash("$chatId\u0000$recordId\u0000$metadata\u0000$revision".encodeToByteArray())
+
+    private suspend fun readCurrent(chatId: Int, recordId: String, metadata: JsonObject, cacheHit: () -> Unit, authorized: suspend () -> Boolean): JsonObject? {
+        if (chatId <= 0 || !authorized()) {
+            cache.clear()
+            return null
         }
+        val names = names(chatId, metadata) ?: return null
+        val expected = (metadata["digest"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.matches(Regex("[a-f0-9]{64}")) } ?: return null
+        suspend fun currentRevision(): String? = ciphertextRevision(names)
         val initial = currentRevision()
-        val key = initial?.let { ProtectedCheckpointBodies.hash("$chatId\u0000$recordId\u0000$metadata\u0000$it".encodeToByteArray()) }
+        val key = initial?.let { key(chatId, recordId, metadata, it) }
         if (key != null) {
             cache.get(key)?.let { cached ->
                 if (currentRevision() != initial || !authorized()) {

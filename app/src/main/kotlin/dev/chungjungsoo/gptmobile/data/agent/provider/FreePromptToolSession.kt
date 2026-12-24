@@ -30,7 +30,7 @@ internal class FreePromptToolSession(
                 }
                 is ProviderEvent.ToolCall -> {
                     failed = true
-                    emit(ProviderEvent.Failed("The text-only route returned an unexpected native tool call.", errorCode = "OUTPUT_PROTOCOL_INVALID"))
+                    emit(ToolDecisionFailure.unexpectedNativeCall())
                 }
                 else -> emit(event)
             }
@@ -40,7 +40,7 @@ internal class FreePromptToolSession(
         // Keep physical request accounting unchanged: invalid calls fail without hidden retries.
         if (failed) return@flow
         if (!complete) {
-            emit(ProviderEvent.Failed("The provider stopped before completing its tool decision.", errorCode = "OUTPUT_PROTOCOL_INVALID"))
+            emit(ToolDecisionFailure.interrupted())
             return@flow
         }
         when (val parsed = LocalPromptToolBridge.parseResult(output.buffered(), names, allowBareCalls = true)) {
@@ -55,7 +55,7 @@ internal class FreePromptToolSession(
                 output.buffered().takeIf(String::isNotEmpty)?.let { emit(ProviderEvent.TextDelta(it)) }
                 emit(ProviderEvent.Completed)
             }
-            is PromptToolParseResult.Rejected -> emit(ProviderEvent.Failed("The provider did not return a valid authorized tool call.", errorCode = "OUTPUT_PROTOCOL_INVALID"))
+            is PromptToolParseResult.Rejected -> emit(ToolDecisionFailure.rejected(parsed.reason))
         }
     }
 }

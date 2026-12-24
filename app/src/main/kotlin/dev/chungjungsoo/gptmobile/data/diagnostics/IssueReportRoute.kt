@@ -31,7 +31,8 @@ internal object IssueReportAutomaticPolicy {
 
     /**
      * A site that needs a login or payment, a search engine that refuses a request, a phone without a
-     * connection and a task that waits for the person's choice or setting are ordinary outcomes. The app
+     * connection, a model that its provider retired, a pull request that moved while it was read and a
+     * task that waits for the person's choice or setting are ordinary outcomes. The app
      * handles them in the conversation and keeps their local diagnostics; only a person decides whether one
      * deserves a public issue. The app's own failures are sent without them, because a public report has
      * room for few details and ordinary outcomes would use it up. Null means there is nothing to send.
@@ -45,6 +46,9 @@ internal object IssueReportAutomaticPolicy {
         }
     }
 
+    private fun lostConnection(report: IssueReport, context: IssueReportContext, observed: (String) -> String?): Boolean =
+        context.operation?.startsWith("github_") == true && report.errorCode == "GITHUB_TRANSIENT_NETWORK" && observed("github_transport_kind") == "DNS"
+
     fun external(report: IssueReport): Boolean {
         val context = report.context ?: return false
         if (context.requiresReconciliation == true || context.remoteAcceptance in setOf("YES", "UNKNOWN")) return false
@@ -55,6 +59,9 @@ internal object IssueReportAutomaticPolicy {
                 // The chat names the switch. Every other readiness state can be a fault of the app.
                 "TOOL_UNAVAILABLE" -> context.stage == "tool_readiness" && context.dispatched == false && observed("app_search_user_action") in disabledByThePerson
                 "SOURCE_ACCESS_BLOCKED" -> context.httpStatus == 404 && context.remoteAcceptance == "NO" && observed("provider_rejection_category") == "PERMISSION"
+                // The provider removed the model. The chat says so and asks for another one. A 404 can
+                // still be a wrong address of the app, so it stays a report.
+                "SOURCE_UNAVAILABLE" -> context.httpStatus == 410 && context.stage == "model_invocation" && context.remoteAcceptance == "NO"
                 else -> false
             }
         }
@@ -66,7 +73,9 @@ internal object IssueReportAutomaticPolicy {
                 "NO_ENGINE_SUCCEEDED" -> report.errorCode == "SOURCE_UNAVAILABLE"
                 else -> false
             }
-            else -> context.operation?.startsWith("github_") == true && report.errorCode == "GITHUB_TRANSIENT_NETWORK" && observed("github_transport_kind") == "DNS"
+            // Someone pushed while the pull request was read. The task reads the new revision.
+            "github_pr" -> report.errorCode == "GITHUB_PR_HEAD_CHANGED" && observed("pr_context_revision_changed") == "true" || lostConnection(report, context, ::observed)
+            else -> lostConnection(report, context, ::observed)
         }
     }
 }

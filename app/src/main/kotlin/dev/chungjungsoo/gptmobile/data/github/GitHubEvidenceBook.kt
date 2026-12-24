@@ -75,7 +75,10 @@ internal class GitHubEvidenceBook(
             dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("GitHubEvidencePhase", JsonObject(span + ("binding_sha256" to JsonPrimitive(digest(binding)))).toString())
         }
     )
-    private val checklistCache = GitHubEvidenceEpochCache()
+
+    // A full suite checkpoint is about one million characters. A smaller limit never retains it, so
+    // every save evaluates the whole matrix again. Memory pressure still releases this copy first.
+    private val checklistCache = GitHubEvidenceEpochCache(maximumCharacters = 3 * 1024 * 1024)
     private val checklistMemoryOwner = dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryOwner(checklistCache::releaseOptionalMemory).also {
         dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryPressure.register(it)
     }
@@ -1513,15 +1516,16 @@ internal class GitHubEvidenceBook(
             put("fixture_preflight", fixturePreflight ?: JsonNull)
             put("budget", budget ?: JsonNull)
             put("accepted_contract", accepted ?: JsonNull)
-            put("execution_plan", executionPlan ?: JsonNull)
         }
         var cacheHit = false
         return evidencePhases.measure(GitHubEvidencePhase.Kind.CHECKLIST_EVALUATION, observedCacheHit = { cacheHit }) {
             val (value, reused) = checklistCache.resolve(key) {
-                GitHubTestChecklist.checkpoint(task, receipts, tools, remainingToolCalls, fixturePreflight, budget, accepted, executionPlan)
+                GitHubTestChecklist.checkpoint(task, receipts, tools, remainingToolCalls, fixturePreflight, budget, accepted)
             }
             cacheHit = reused
-            value
+            // The plan is a separate field of the same evaluation. One round saves its progress
+            // without a plan and its checkpoint with a plan, and evaluates the matrix once.
+            GitHubChecklistSchedule.current(executionPlan, receipts)?.let { JsonObject(value + ("execution_plan" to it)) } ?: value
         }
     }
 

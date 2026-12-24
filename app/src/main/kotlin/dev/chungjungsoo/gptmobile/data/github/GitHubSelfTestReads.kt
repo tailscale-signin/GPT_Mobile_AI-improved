@@ -192,7 +192,7 @@ internal object GitHubSelfTestReads {
                         val runId = run?.get("id")
                         if (runId == null) put("all_checks", true) else put("run_id", runId)
                         put("commit_sha", ciHead)
-                        put("wait_timeout_seconds", 1)
+                        put("wait_timeout_seconds", GitHubBoundedCheckWait.CHECKLIST_SECONDS)
                     }
                 )
             }

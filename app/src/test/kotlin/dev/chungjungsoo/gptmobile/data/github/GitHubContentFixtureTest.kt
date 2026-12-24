@@ -745,7 +745,7 @@ class GitHubContentFixtureTest {
         val task = "Test all GitHub tools"
         val watch = requireNotNull(GitHubTestChecklist.nextCall(task, definitions, records, 100))
         assertEquals("github_watch_checks", watch.name)
-        assertEquals(JsonPrimitive(1), watch.arguments["wait_timeout_seconds"])
+        assertEquals(JsonPrimitive(GitHubBoundedCheckWait.CHECKLIST_SECONDS), watch.arguments["wait_timeout_seconds"])
         assertEquals(JsonPrimitive(42), watch.arguments["run_id"])
         assertEquals(JsonPrimitive(origin), watch.arguments["commit_sha"])
         assertFalse(dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(watch.name, JsonObject(watch.arguments - "wait_timeout_seconds")))

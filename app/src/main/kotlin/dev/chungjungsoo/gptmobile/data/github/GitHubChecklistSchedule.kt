@@ -15,7 +15,8 @@ import kotlinx.serialization.json.put
 
 /** Authorized candidates and currently executable schemas are different inventories. */
 internal object GitHubChecklistSchedule {
-    data class Plan(val next: ProviderEvent.ToolCall?, val snapshot: JsonObject)
+    /** [read] is the best ready observation, also when [next] is a lookup, a preparation step or a wait. */
+    data class Plan(val next: ProviderEvent.ToolCall?, val snapshot: JsonObject, val read: ProviderEvent.ToolCall? = null)
     private val phases = GitHubEvidencePhase(observe = { dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("GitHubEvidencePhase", it.toString()) })
 
     /** A first-page observation covers only the same tool connection and query. */
@@ -445,10 +446,29 @@ internal object GitHubChecklistSchedule {
         } else {
             null
         }
+        fun boundedGraphSample(candidate: ProviderEvent.ToolCall) = graphPreparation(candidate) &&
+            (candidate.arguments["options"] as? JsonObject)?.get("qualification_scope") == JsonPrimitive("BOUNDED_SOURCE_SAMPLE")
         val graphQualification = ready.firstOrNull { candidate ->
-            graphPreparation(candidate) &&
-                (candidate.arguments["options"] as? JsonObject)?.get("qualification_scope") == JsonPrimitive("BOUNDED_SOURCE_SAMPLE") &&
+            boundedGraphSample(candidate) &&
                 observations.none { it["tool"] == JsonPrimitive(candidate.name) && it["arguments"] == candidate.arguments }
+        }
+        // Graph preparation is not a read, so the runner cannot pin its schema. One exact
+        // lookup gives it a turn. Its result unlocks every dependent graph check.
+        val graphSchema = if (graphQualification == null && discovery != null && supportsAction) {
+            unique.firstOrNull { candidate ->
+                boundedGraphSample(candidate) &&
+                    observedRows.any { it["tool"] == JsonPrimitive(candidate.name) } &&
+                    "action" in scopedArguments.getValue(candidate) &&
+                    !scopedAttempted(candidate) &&
+                    reasons[candidate] in setOf("EXACT_SCHEMA_DISCOVERY_REQUIRED", "ACTION_SCHEMA_DISCOVERY_REQUIRED", "SCHEMA_BUDGET_RECOVERY_REQUIRED") &&
+                    ToolArgumentValidator.errors(scopedArguments.getValue(candidate), discovery.inputSchema).isEmpty()
+            }?.let { candidate ->
+                val args = scopedArguments.getValue(candidate)
+                val checkpoint = consumedAt[candidate]?.let { "|after:$it" }.orEmpty()
+                ProviderEvent.ToolCall("checklist-discovery-" + GitHubEvidenceBook.digest("$args|graph$checkpoint").take(20), discovery.name, args)
+            }
+        } else {
+            null
         }
         // A pending action retains its targeted schema. Otherwise give hidden families
         // a turn after two reads, and establish the catalog denominator after the first
@@ -465,6 +485,7 @@ internal object GitHubChecklistSchedule {
             independentAfterPages != null -> independentAfterPages to "INDEPENDENT_READ_AFTER_PAGINATION"
             independentSchemaAfterPages != null -> independentSchemaAfterPages to "INDEPENDENT_SCHEMA_AFTER_PAGINATION"
             graphQualification != null -> graphQualification to "BOUNDED_GRAPH_QUALIFICATION"
+            graphSchema != null -> graphSchema to "BOUNDED_GRAPH_SCHEMA"
             breadthRead != null -> breadthRead to "REPRESENTATIVE_FIRST_READ"
             breadthDiscovery != null -> breadthDiscovery to "REPRESENTATIVE_FIRST_SCHEMA"
             pendingReads.isNotEmpty() -> pendingReads.first() to "ISSUED_PENDING_PAGE"
@@ -480,6 +501,8 @@ internal object GitHubChecklistSchedule {
             else -> null
         }
         val next = selected?.first
+        val read = (listOf(next, localPage, urgentPage, acquiredOperation, jobRead, independentAfterPages, breadthRead) + pendingReads + ready)
+            .firstOrNull { it != null && it in ready && GitHubReadFrontier.observation(it) }
         val pendingQueue = JsonArray(pendingReads.map(::call))
         val snapshot = buildJsonObject {
             put("schema", "github.checklist-schedule.v1")
@@ -548,7 +571,7 @@ internal object GitHubChecklistSchedule {
                 )
             )
         }
-        Plan(next, snapshot)
+        Plan(next, snapshot, read)
     }
 
     fun receiptSetDigest(receipts: Map<String, JsonObject>): String = GitHubReceiptLedger.digest(receipts)

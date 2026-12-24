@@ -485,7 +485,7 @@ class GitHubChecklistPaginationTest {
         )
         val watch = AgentToolDefinition("github_watch_checks", "Watch", json("""{"type":"object"}"""))
         val probe = requireNotNull(nextAfterLiveStatus("test all tools", listOf(watch), receipts))
-        assertEquals(json("""{"run_id":7,"commit_sha":"$sha","wait_timeout_seconds":1}"""), probe.arguments)
+        assertEquals(json("""{"run_id":7,"commit_sha":"$sha","wait_timeout_seconds":5}"""), probe.arguments)
         val observed = json("""{"trusted":true,"success":true,"tool":"github_watch_checks","arguments":${probe.arguments},"result":{"status":"completed","inline":true}}""")
         assertEquals(null, nextAfterLiveStatus("test all tools", listOf(watch), receipts + ("watch" to observed)))
     }

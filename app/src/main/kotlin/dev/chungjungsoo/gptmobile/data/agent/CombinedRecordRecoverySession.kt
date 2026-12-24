@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -143,7 +145,7 @@ internal class CombinedRecordRecoverySession(
                 // Only this exact parser sentinel can enter bounded reconstruction. Collector,
                 // persistence and authorization failures must propagate without further emission.
                 if (error !== rejectedRecord) throw error
-                failure = ProviderEvent.Failed("OUTPUT_PROTOCOL_INVALID: ${error.message.orEmpty()}", errorCode = "OUTPUT_PROTOCOL_INVALID")
+                failure = invalidDeliveryRecord(error.message.orEmpty())
             }
             failure?.takeIf { GatewayOutcomeRecovery.requiresReconciliation(it.message, it.errorCode) }?.let { unresolved ->
                 if (acceptedAppend) protocol.markAttemptFinished("UNKNOWN")
@@ -156,7 +158,7 @@ internal class CombinedRecordRecoverySession(
                 failure = if (protocol.canContinueUnderlength) {
                     ProviderEvent.Failed("COMBINED_LENGTH_REQUIREMENT_UNMET: The saved answer ended before its requested length was met.", errorCode = "COMBINED_LENGTH_REQUIREMENT_UNMET", transportComplete = complete)
                 } else {
-                    ProviderEvent.Failed("OUTPUT_PROTOCOL_INVALID: ${rejectedRecord?.message.orEmpty()}", errorCode = "OUTPUT_PROTOCOL_INVALID", transportComplete = complete)
+                    invalidDeliveryRecord(rejectedRecord?.message.orEmpty(), complete)
                 }
             }
             fun passageText(record: CombinedCommittedRecord): String? {
@@ -206,7 +208,7 @@ internal class CombinedRecordRecoverySession(
                     } else if (failure == null && passagesAdded == 0 && after.records.isEmpty() && after.pending.isBlank()) {
                         ProviderEvent.Failed("COMBINED_EMPTY_OUTPUT: The writer returned no answer records.", errorCode = "COMBINED_EMPTY_OUTPUT")
                     } else if (failure == null && complete && !outputLimit && (!after.ended || after.pending.isNotBlank())) {
-                        ProviderEvent.Failed("OUTPUT_PROTOCOL_INVALID: The writer ended without a valid final record. Committed passages and unfinished bytes are saved.", errorCode = "OUTPUT_PROTOCOL_INVALID")
+                        invalidDeliveryRecord("The writer ended without a valid final record. Committed passages and unfinished bytes are saved.")
                     } else {
                         failure ?: ProviderEvent.Failed("COMBINED_PARTIAL: Structured delivery paused at record ${after.lastSequence + 1}. Committed passages and the unfinished record are saved.")
                     }
@@ -230,3 +232,11 @@ internal class CombinedRecordFailure(reason: String) :
     kotlinx.coroutines.CopyableThrowable<CombinedRecordFailure> {
     override fun createCopy(): CombinedRecordFailure? = null
 }
+
+/** The stage separates a broken answer record from a tool decision that uses the same public code. */
+internal fun invalidDeliveryRecord(reason: String, transportComplete: Boolean = false) = ProviderEvent.Failed(
+    "OUTPUT_PROTOCOL_INVALID: $reason",
+    errorCode = "OUTPUT_PROTOCOL_INVALID",
+    transportComplete = transportComplete,
+    failureDetails = JsonObject(mapOf("failed_stage" to JsonPrimitive("final_synthesis")))
+)

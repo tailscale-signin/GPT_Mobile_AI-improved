@@ -1512,7 +1512,6 @@ class AgentRunner(
         val tool = contracts.singleOrNull { it.definition.name == name } ?: return@with false
         if (failureScope(independent) in blockedReadScopes ||
             exchanges.any { exchange -> exchange.calls.any { it.name == name && it.arguments == args } } ||
-            (name to args) in nativeRecoveryGraceClaims ||
             ToolArgumentValidator.errors(args, tool.definition.inputSchema).isNotEmpty() ||
             dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isBranchSelection(name, args)
         ) {
@@ -1534,12 +1533,12 @@ class AgentRunner(
                     it.name == name && it.modelVisible && ToolArgumentValidator.errors(args, it.inputSchema).isEmpty()
                 }
             if (!alreadyOffered) {
-                val action = (args["action"] as? JsonPrimitive)?.content ?: return@with false
+                val action = (args["action"] as? JsonPrimitive)?.content.orEmpty()
                 val projected = GitHubActionSchema.project(tool.definition, action) ?: return@with false
                 if (ToolArgumentValidator.errors(args, projected.inputSchema).isNotEmpty() || !admitInvestigationAction(state, tool, action)) return@with false
             }
         }
-        nativeRecoveryGraceClaims.add(name to args)
+        nativeRecoveryGrants.claim(independent, toolCallsByName.entries.sumOf { (tool, count) -> if (tool == ProgressiveToolCatalog.NAME) 0 else count })
     }
 
     private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.deferKnownTransport(
@@ -1951,7 +1950,7 @@ class AgentRunner(
         var suppressedReadRounds = 0
         var unsuccessfulGitHubRounds = 0
         var consecutiveGitHubDispatchFailures = 0
-        val nativeRecoveryGraceClaims = mutableSetOf<Pair<String, JsonObject>>()
+        val nativeRecoveryGrants = dev.chungjungsoo.gptmobile.data.github.GitHubReadFrontier.Grants()
         val investigation = GitHubInvestigationProgress(acceptedTask)
         val explicitSavedReread = Regex("(?i)\\b(?:re-read|reread|read again|revisit|read.*again)\\b").containsMatchIn(acceptedTask)
         var finalizationToolRepairAttempted = false
@@ -2475,7 +2474,10 @@ class AgentRunner(
             deliverTerminalFailure(session, typedFailure, round.calls.isEmpty(), round.applicationReportEmitted)
             return null
         }
-        val protocolFailure = round.errorCode?.startsWith("TOOL_PROTOCOL_") == true ||
+        // A text-only route shows only its progress block before a tool decision, never an answer.
+        val toolDecision = dev.chungjungsoo.gptmobile.data.agent.provider.ToolDecisionFailure.matches(round.errorCode, round.failureDetails)
+        val protocolFailure = toolDecision ||
+            round.errorCode?.startsWith("TOOL_PROTOCOL_") == true ||
             listOf(
                 "Tool arguments were not valid JSON",
                 "incomplete function call",
@@ -2483,12 +2485,16 @@ class AgentRunner(
                 "before completing the tool call"
             ).any { roundFailure.contains(it, ignoreCase = true) }
         if (protocolFailure) {
-            if (limits.combined?.requested?.singlePass != true && !state.protocolRecoveryAttempted && (!round.textEmitted || limits.githubTask) && !session.handlesToolsInternally) {
+            if (limits.combined?.requested?.singlePass != true && !state.protocolRecoveryAttempted && (!round.textEmitted || limits.githubTask || toolDecision) && !session.handlesToolsInternally) {
                 state.protocolRecoveryAttempted = true
 
-                exposedDefinitions = exposedDefinitions.map { definition ->
-                    definition.copy(description = definition.description + " Protocol repair: call this capability only with its native function-call frame and valid JSON arguments. Never print tool-call markup as assistant text.")
+                // A text-only route has no native frame. Its command is the documented JSON object.
+                val repair = if (toolDecision) {
+                    " Protocol repair: the previous command was not usable. Send exactly one command object with a listed tool name and valid JSON arguments."
+                } else {
+                    " Protocol repair: call this capability only with its native function-call frame and valid JSON arguments. Never print tool-call markup as assistant text."
                 }
+                exposedDefinitions = exposedDefinitions.map { definition -> definition.copy(description = definition.description + repair) }
                 emit(AgentRunEvent.Notice(if (exposedDefinitions.isEmpty()) "The provider attempted a tool call with tools disabled. Requesting a text answer once; no tool action was dispatched." else "The provider returned an invalid tool frame. Retrying its authorized call once.", persistent = false))
                 return RoundRecovery(exposedDefinitions, limits.githubTask, finalize)
             }
@@ -2504,7 +2510,7 @@ class AgentRunner(
                 state.protocolRecoveryAttempted -> "TOOL_RETRY_EXHAUSTED"
                 session.handlesToolsInternally -> "BACKEND_HANDLED_TOOLS"
                 limits.combined?.requested?.singlePass == true -> "SINGLE_PASS_NOT_RETRYABLE"
-                round.textEmitted && !limits.githubTask -> "TEXT_ALREADY_EMITTED"
+                round.textEmitted && !limits.githubTask && !toolDecision -> "TEXT_ALREADY_EMITTED"
                 else -> "NO_SAFE_REPAIR"
             }
             val observedDetails = JsonObject(

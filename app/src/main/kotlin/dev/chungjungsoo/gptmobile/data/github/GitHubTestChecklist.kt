@@ -527,7 +527,7 @@ internal object GitHubTestChecklist {
         return observations.filter { receipt ->
             val args = receipt["arguments"] as? JsonObject ?: return@filter false
             receipt.text("tool") != GitHubAuthorizedCatalog.TOOL &&
-                receipt["dispatched"] != JsonPrimitive(false) &&
+                GitHubReadFrontier.samplesPage(receipt) &&
                 "view_cursor" !in args &&
                 !(receipt.text("tool").githubOperationFamily() == "github_ci" && args.text("action") == "definitions" && "index_cursor" in args) &&
                 ((args["page"] as? JsonPrimitive)?.longOrNull?.let { it > 1 } == true || issued[receipt.text("tool")].orEmpty().any { (issuer, recipe) -> sameCall(receipt, recipe, issuer) })
@@ -726,13 +726,11 @@ internal object GitHubTestChecklist {
             remaining,
             verificationReserve = reserve,
             nowMillis = nowMillis
-        ).next ?: return null
-        val action = read.arguments.text("action").takeIf(String::isNotBlank) ?: return null
-        if (!GitHubAuthorizationBoundary.isReplayableRead(read.name, read.arguments) ||
-            GitHubAuthorizationBoundary.isBranchSelection(read.name, read.arguments)
-        ) {
-            return null
-        }
+            // A step that needs its own schema or approval keeps its place in the round
+            // plan. It must not leave every other read to a separate lookup.
+        ).read ?: return null
+        // A contract with one operation has no action selector.
+        val action = read.arguments.text("action")
         val tool = eligible.singleOrNull { it.name == read.name } ?: return null
         val projected = GitHubActionSchema.project(tool, action) ?: return null
         return read.takeIf { ToolArgumentValidator.errors(it.arguments, projected.inputSchema).isEmpty() }
@@ -905,14 +903,16 @@ internal object GitHubTestChecklist {
         if (acquisitionAllowed) continuationCandidates(task, tools, receipts, localOnly = true).firstOrNull(::eligible)?.let { return it }
         val watch = tools.firstOrNull { it.modelVisible && it.name.githubOperationFamily() == "github_watch_checks" }
         val selectedHead = GitHubSelfTestPrerequisites.selected(observations)?.let(GitHubSelfTestWorkflowJobs::target)
-        if (acquisitionAllowed && watch != null && selectedHead != null) {
+        // One verified live look answers this check. Each extra pending run only adds a wait.
+        val watchVerified = watch != null && observations.any { it.text("tool") == watch.name && GitHubEvidenceOrigin.of(it) == "LIVE" && GitHubBoundedCheckWait.hasObservation(data(it)) }
+        if (acquisitionAllowed && watch != null && selectedHead != null && !watchVerified) {
             for (run in GitHubObservedWorkflowRuns.current(observations, selectedHead)) {
                 if (run.text("status") !in setOf("queued", "in_progress", "waiting", "pending", "requested")) continue
                 val id = run["id"] ?: continue
                 val args = buildJsonObject {
                     put("run_id", id)
                     put("commit_sha", selectedHead)
-                    put("wait_timeout_seconds", 1)
+                    put("wait_timeout_seconds", GitHubBoundedCheckWait.CHECKLIST_SECONDS)
                 }
                 if (GitHubSelfTestReads.valid(watch, args) && observations.none { it.text("tool") == watch.name && (it["arguments"] as? JsonObject)?.get("run_id") == id }) {
                     call(watch.name, args).takeIf(::eligible)?.let { return it }
@@ -1197,6 +1197,12 @@ internal object GitHubTestChecklist {
                             GitHubFixtureCleanupScope.cancellationNotNeeded(task, fixtureCheckpoints)
                     }
                     ?: "EXCLUDED_BY_DECLINED_FIXTURE_PLAN".takeIf { !readOnly(capability) && (fixturePreflight?.get("exact_fixture_consent") as? JsonObject)?.get("state") == JsonPrimitive("DECLINED") }
+                    // A check that the request names stays required, even when it cannot run here.
+                    ?: if (GitHubChecklistScope.readOnly(task) && readOnly(capability) && observed.isEmpty() && GitHubRepresentativeScope.operations(task) == null) {
+                        GitHubInapplicableChecks.exclusion(capability.tool, capability.action, allTrusted)
+                    } else {
+                        null
+                    }
                 val outsideSample = !GitHubRepresentativeScope.includes(task, capability.tool, capability.action)
                 val notRequested = outsideSample || modeExclusion != null || GitHubChecklistScope.readOnly(task) && !readOnly(capability) || GitHubChecklistScope.supportedFixturePlan(task) && unsupportedFixture
                 val readyCall = if (authorized && readOnly(capability) && !graphSharingBlocked && (eligible.isEmpty() || graphIncomplete || sampleContinuation != null)) {
@@ -1219,7 +1225,7 @@ internal object GitHubTestChecklist {
                 val fixtureApprovalConditional = awaitingFixtureStart && !fixtureApproved && (fixturePreflight?.text("state") == "CONDITIONAL" || !GitHubIntegrationTestMode.automaticFixturePolicyAllowed(task))
                 val blocker = when {
                     outsideSample -> "This operation is outside the representative sample accepted before execution. It remains visible in the full inventory and has not been qualified by this sample."
-                    modeExclusion != null -> "This capability is excluded by the selected test mode ($modeExclusion). Its catalog entry remains visible and is outside the active coverage denominator."
+                    modeExclusion != null -> GitHubInapplicableChecks.explain(modeExclusion) ?: "This capability is excluded by the selected test mode ($modeExclusion). Its catalog entry remains visible and is outside the active coverage denominator."
                     notRequested -> if (unsupportedFixture && GitHubChecklistScope.supportedFixturePlan(task)) "No supported owned-resource cleanup recipe is admitted for this action. It is outside this preset, remains untested, and requires a separate authorized fixture lifecycle." else "Write operations are excluded by the requested read-only scope."
                     excluded -> "Account-wide repository discovery is outside this workspace's selected repository scope."
                     ciFixtureBlocker != null -> "The dedicated synthetic workflow must be registered, read at the selected revision and matched to the reviewed template before its owned fixture can run. ${ciFixtureBlocker.nextAction}."

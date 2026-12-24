@@ -119,7 +119,7 @@ class GitHubSelfTestReadsTest {
         val runs = json("""{"trusted":true,"success":true,"tool":"github_ci","arguments":{"action":"runs"},"result":{"workflow_runs":[{"id":72,"head_sha":"$sha","status":"completed","conclusion":"success"}]}}""")
         assertEquals(null, GitHubSelfTestReads.next(listOf(watch), listOf(source)))
         val call = requireNotNull(GitHubSelfTestReads.next(listOf(watch), listOf(source, runs)))
-        assertEquals(json("""{"run_id":72,"commit_sha":"$sha","wait_timeout_seconds":1}"""), call.arguments)
+        assertEquals(json("""{"run_id":72,"commit_sha":"$sha","wait_timeout_seconds":5}"""), call.arguments)
         val observed = json("""{"trusted":true,"success":true,"tool":"github_watch_checks","arguments":${call.arguments},"result":{"status":"completed"}}""")
         assertEquals(null, GitHubSelfTestReads.next(listOf(watch), listOf(source, runs, observed)))
     }
@@ -129,7 +129,7 @@ class GitHubSelfTestReadsTest {
         val watch = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_watch_checks")
         val status = json("""{"trusted":true,"success":true,"tool":"github_context","arguments":{"action":"status"},"result":{"commit_sha":"$head"}}""")
         val recipe = requireNotNull(GitHubSelfTestReads.next(listOf(watch), listOf(status)))
-        assertEquals(json("""{"all_checks":true,"commit_sha":"$head","wait_timeout_seconds":1}"""), recipe.arguments)
+        assertEquals(json("""{"all_checks":true,"commit_sha":"$head","wait_timeout_seconds":5}"""), recipe.arguments)
         assertEquals(null, GitHubSelfTestReads.next(listOf(watch), listOf(json("""{"trusted":false,"success":true,"tool":"github_context","arguments":{"action":"status"},"result":{"commit_sha":"$head"}}"""))))
     }
 

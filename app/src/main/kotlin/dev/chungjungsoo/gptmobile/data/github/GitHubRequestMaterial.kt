@@ -98,8 +98,23 @@ internal object GitHubRequestMaterial {
         return start
     }
 
+    // One checklist round asks for the same accepted request hundreds of times. An entry lives only
+    // as long as its request does, and an unmasked request is stored as null, never as its own key.
+    private val masked = java.util.WeakHashMap<String, String?>()
+
     /** Preserve offsets and newlines while masking quoted examples, fenced code and blockquotes. */
     fun prose(request: String): String {
+        synchronized(masked) {
+            if (masked.containsKey(request)) return masked[request] ?: request
+        }
+        val prose = mask(request)
+        synchronized(masked) {
+            if (masked.size < 64) masked[request] = prose.takeUnless { it == request }
+        }
+        return prose
+    }
+
+    private fun mask(request: String): String {
         val result = request.toCharArray()
         fun mask(start: Int, end: Int) {
             for (index in start until end) if (result[index] != '\n' && result[index] != '\r') result[index] = ' '

@@ -242,6 +242,7 @@ internal object GitHubPaginationConformance {
 
     fun required(task: String, recipe: JsonObject, observations: List<JsonObject>): Boolean {
         val args = recipe["arguments"] as? JsonObject ?: return true
+        if (GitHubChecklistScope.boundedConformance(task) && GitHubBoundedObservation.searchAdvanced(recipe, observations)) return false
         if (!GitHubChecklistScope.boundedConformance(task) || "view_cursor" in args || !collection(recipe.text("tool"), args)) return true
         return !advanced(replacementPullPage(recipe, observations) ?: recipe, observations)
     }

@@ -63,6 +63,32 @@ class GitHubEngineeringApiFailureTest {
         }
     }
 
+    /** An inline check wait can prove a live look only when its physical read reaches the tool receipt. */
+    @Test fun anInlineObservationReportsItsReadAndOrdinaryRequestsDoNot() = runTest {
+        for ((reported, code) in listOf(false to 200, true to 200, true to 404)) {
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("Synthetic").body("{}".toResponseBody()).build()
+            }.build()
+            try {
+                val api = GitHubEngineeringApi(client) { "inline-read-$reported-$code" }
+                val accounting = dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting(record = {})
+                kotlinx.coroutines.withContext(accounting) {
+                    runCatching { (if (reported) api.reportingReads() else api).request("/repos/o/r/actions/runs/7") }
+                }
+                val receipt = accounting.finish(
+                    dev.chungjungsoo.gptmobile.data.agent.AgentToolResult("call", dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Json(kotlinx.serialization.json.buildJsonObject {}), code != 200, dispatched = true),
+                    mutation = false
+                ).executionReceipt
+                assertEquals(if (reported) "1" else "0", receipt?.get("read_requests")?.jsonPrimitive?.content)
+                assertEquals("0", receipt?.get("mutation_requests")?.jsonPrimitive?.content)
+                assertEquals(if (reported) "LIVE" else "LOCAL", dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceOrigin.classify(true, false, receipt))
+            } finally {
+                client.dispatcher.executorService.shutdown()
+                client.connectionPool.evictAll()
+            }
+        }
+    }
+
     @Test fun quotaAdmissionUsesTheEndpointResourceAndKeepsItsExactDeadline() = runTest {
         for (blocked in listOf("search", "graphql", "core")) {
             val credential = "quota-routing-$blocked"

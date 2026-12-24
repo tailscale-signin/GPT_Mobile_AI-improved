@@ -289,7 +289,7 @@ internal class CombinedDeliverySession(
         } else if (!finalReport.complete || finalReport.deliveredScopeStatus == "PARTIAL") {
             emit(
                 accepted.terminal as? ProviderEvent.Failed ?: if (finalReport.issues.any { it in COMBINED_FRAMING_FAILURES }) {
-                    ProviderEvent.Failed("OUTPUT_PROTOCOL_INVALID: The retained answer contains invalid delivery records.", errorCode = "OUTPUT_PROTOCOL_INVALID")
+                    invalidDeliveryRecord("The retained answer contains invalid delivery records.")
                 } else if (finalReport.protocolComplete) {
                     ProviderEvent.Failed("COMBINED_REQUIREMENTS_UNMET: The answer finished, but needs editorial correction to meet the request.", errorCode = "COMBINED_REQUIREMENTS_UNMET", transportComplete = true, failureDetails = combinedRequirementEvidence(finalReport))
                 } else {

@@ -89,8 +89,9 @@ The result says "settled", not "complete": it is all that existed when the readi
 | #4216 | The moving check list | Fixed |
 | #4215 | Repeated log reads and the broken connection | Fixed. A connection can still break. The task now continues once |
 | #4214 | The reading notes | Fixed |
-| #4213, #4212 | A fourth identical read was refused 15 times without the answer, and filed as a tool failure | Fixed |
-| #4211, #4190 | All search engines failed. "Connection refused" was not a known cause, so the app was blamed | Fixed. The engines themselves can still be unreachable |
+| #4212 | A fourth identical read was refused without the answer, and filed as a tool failure | Fixed |
+| #4213 | The same refusal, 15 times. Two more entries hold only an error code | The refusal is fixed. The two entries have no recorded cause |
+| #4211, #4190 | All search engines failed. The reports do not name the code. The app did not know "connection refused", for example, and took the blame for it | Fixed: known causes are sorted correctly and an unknown one is named. The engines themselves can still be unreachable |
 | #4203 | NVIDIA retired the model. A custom address answered 404 | The chat now names the wrong setting. The profile still has to be checked |
 | #4200, #4196 | Entries that held only an error code | New reports name operation, stage and reason. The causes of these old entries were never recorded |
 | #4198 | OpenRouter excluded every provider of the model because of the account settings | The chat says so since Engine 26. Only the account can change it |
@@ -119,6 +120,6 @@ The build used less memory than the project's own memory check asks for, so that
   from the phone, the tests from a build host.
 - **#4218 and #4219** need the diagnostic file of these two runs. Without it any cause would be a guess.
 - **#4198, #4203 and #4217** need a look at the OpenRouter and Anthropic accounts and at the custom profile.
-- **#4196 and #4200.** Two tool failures and one provider failure have no recorded cause. The next report will
+- **#4196, #4200 and #4213.** Some entries hold only an error code: two tool failures and one provider failure have no recorded cause. The next report will
   have one.
 - **macOS contract jobs.** GitHub still has no macOS runner for them.

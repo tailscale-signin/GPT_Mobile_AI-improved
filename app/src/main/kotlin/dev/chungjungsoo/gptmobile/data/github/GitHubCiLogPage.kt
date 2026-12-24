@@ -14,6 +14,12 @@ internal object GitHubCiLogPage {
     )
     val signalCategories = setOf("CODE", "INFRASTRUCTURE", "DEPENDENCY", "UNKNOWN")
 
+    /** The first lines of a step share its start second, the last ones its end second. */
+    private const val MAX_SECOND_LINES = 2000
+    private const val FAILURE_OUTPUT_LINES = 40
+    private val stepStart = Regex("""##\[group\]Run """)
+    private val nextStep = Regex("""##\[group\]Run |Z Post job cleanup\.""")
+
     private val failureMarkers = listOf(
         lockedDependencyAdvisory,
         Regex("""(?i)\bHTTP/(?:1\.[01]|2|3)\s+(?:429|5\d\d)\b"""),
@@ -56,11 +62,36 @@ internal object GitHubCiLogPage {
             if (end < start) null else start to end
         }
         if (failures.isEmpty()) return emptyList()
-        val observed = lines.map { line -> instant(line.take(40).substringBefore(' ')) }
+        val observed = lines.map { line -> instant(line.take(40).trimStart('\uFEFF').substringBefore(' ')) }
         return failures.mapNotNull { (start, end) ->
             val matching = observed.indices.filter { index -> observed[index]?.let { it >= start && it <= end } == true }
-            if (matching.isEmpty()) null else matching.first() + 1..matching.last() + 1
+            val last = matching.lastOrNull() ?: return@mapNotNull null
+            // Every step opens a "Run" group. An earlier step can end in the second this one starts.
+            val opened = matching.takeWhile { it <= matching.first() + MAX_SECOND_LINES && requireNotNull(observed[it]) < start.plusSeconds(1) }
+                .lastOrNull { stepStart.containsMatchIn(lines[it]) }
+            (opened ?: matching.first()) + 1..closingLine(lines, observed, last, end) + 1
         }
+    }
+
+    /**
+     * GitHub reports step times in whole seconds and log lines in fractions of one. The lines that a step
+     * printed in its last second, usually the ones that name the failure, are later than its reported end.
+     */
+    private fun closingLine(lines: List<String>, observed: List<Instant?>, last: Int, end: Instant): Int {
+        if (end.nano != 0) return last
+        val limit = end.plusSeconds(1)
+        val rest = (last + 1..minOf(lines.lastIndex, last + MAX_SECOND_LINES)).takeWhile { index ->
+            observed[index]?.let { it < limit } != false && !nextStep.containsMatchIn(lines[index])
+        }
+        return rest.lastOrNull { "##[error]" in lines[it] } ?: rest.lastOrNull() ?: last
+    }
+
+    /** What the failed step printed after its command and up to its error marker. The end carries the cause. */
+    internal fun failureOutput(lines: List<String>, step: IntRange): IntRange? {
+        val marker = step.lastOrNull { "##[error]" in lines[it - 1] } ?: return null
+        val command = (marker - 1 downTo step.first).firstOrNull { "##[endgroup]" in lines[it - 1] || "##[group]" in lines[it - 1] } ?: (step.first - 1)
+        val first = maxOf(command + 1, marker - FAILURE_OUTPUT_LINES)
+        return if (first >= marker) null else first..marker
     }
 
     /** Failed-step signals are admitted before headers, with exact original coordinates. */
@@ -81,6 +112,8 @@ internal object GitHubCiLogPage {
             if (!eligible.isEmpty()) selected.add(eligible.last)
         }
         addSignals(first..last)
+        // Newest first: when the budget ends, the lines next to the error marker are the ones to keep.
+        for (range in failedSteps) failureOutput(lines, range)?.reversed()?.filterTo(selected) { it in first..last }
         return selected.mapNotNull { line ->
             val source = lines[line - 1]
             if (remaining < 4) return@mapNotNull null
@@ -147,6 +180,16 @@ internal object GitHubCiLogPage {
                     )
                 )
                 put("failed_step_range_basis", "OBSERVED_JOB_STEP_TIMESTAMPS")
+                failedSteps.firstNotNullOfOrNull { failureOutput(lines, it) }?.let { output ->
+                    put(
+                        "failure_output",
+                        buildJsonObject {
+                            put("start_line", output.first)
+                            put("end_line", output.last)
+                            put("basis", "LINES_PRINTED_BY_THE_FAILED_STEP_BEFORE_ITS_ERROR_MARKER")
+                        }
+                    )
+                }
             }
             put("status", if (rows.isEmpty()) "empty_range" else "available")
             args["job_id"]?.let { put("job_id", it) }

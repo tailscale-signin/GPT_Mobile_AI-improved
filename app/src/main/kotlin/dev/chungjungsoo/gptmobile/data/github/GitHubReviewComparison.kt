@@ -41,6 +41,9 @@ internal object GitHubReviewComparison {
         "GITHUB_CIRCUIT_OPEN", "GITHUB_TRANSIENT_SERVER", "NETWORK_DISCONNECTED"
     )
     private val resolutionRecoveryActions = setOf("REFRESH_REPOSITORY_ACCESS", "CHANGE_REPOSITORY", "SELECT_REF", "RETRY_AFTER_CONFIGURATION_CHANGE")
+
+    /** The preset compares the default branch with the state before its latest change, because it has no other base. */
+    const val PRESET_PARENT = "PRESET_PARENT_OF_HEAD"
     const val CORE_INSTRUCTION = "Branch review: pin exact base_sha/head_sha. Resolve a supplied baseline to SHA. Else use an observed matching PR base or default-branch SHA for a non-default selection. On default without baseline, ask; never infer a self-diff. Run github_context action=changes; read short changed code/matching test ranges at both SHAs. Resume source coverage's first unread exact range; retain requested lines and completed evidence. Bound guidance separately outside code/test allowance. Checks/inventories are not source review."
     const val DETAIL_INSTRUCTION = "Resolve every commit, tag or branch to an exact SHA. Never infer an empty diff by comparing a branch to itself. Start with short changed implementation and matching test ranges around affected symbols. Consult source coverage before subsequent reads. Keep guidance in a separate bounded request. Checks and branch inventories do not constitute a source review."
     const val INSTRUCTION = CORE_INSTRUCTION + " " + DETAIL_INSTRUCTION
@@ -1572,6 +1575,26 @@ internal object GitHubReviewComparison {
                     }
                     val parent = (observedHead?.let(::data)?.get("parents") as? JsonArray)?.firstOrNull()
                         ?.let { it as? JsonObject }?.text("sha")?.takeIf { sha.matches(it) && !it.equals(head, ignoreCase = true) }
+                    // The review preset runs on a fixed time budget, often with nobody watching. Its question had
+                    // one concrete answer: the state before the latest change. Use it, say so in the report, and
+                    // leave every other base to an explicit "Baseline:" line. A written request is still asked.
+                    if (choice == null && "[github-workflow-preset:review_branch]" in task) {
+                        if (observedHead == null) {
+                            val lookup = call(
+                                "github_context",
+                                buildJsonObject {
+                                    put("action", "commit")
+                                    put("ref", head)
+                                }
+                            )
+                            if (lookup != null) return state("HEAD_REQUIRED", "Checking the parent of the pinned revision.", lookup)
+                        }
+                        if (parent != null) {
+                            base = parent.lowercase(java.util.Locale.ROOT)
+                            policy = PRESET_PARENT
+                            return comparePinned()
+                        }
+                    }
                     val decision = tools.singleOrNull { it.name == "github_decide" && it.modelVisible && dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability.USER_DECISION in it.capabilities }
                     if (decision != null) {
                         if (observedHead == null) {

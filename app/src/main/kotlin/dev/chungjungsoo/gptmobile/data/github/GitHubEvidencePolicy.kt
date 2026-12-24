@@ -32,7 +32,7 @@ internal object GitHubEvidencePolicy {
             val arguments = source["arguments"] as? JsonObject ?: JsonObject(emptyMap())
             if (tool.githubOperationFamily() == "github_search") {
                 if ("view_cursor" !in arguments) return GitHubOperationTool.immutableRead(tool, arguments)
-            } else if (source["immutable"] == JsonPrimitive(true) || GitHubOperationTool.immutableRead(tool, arguments)) {
+            } else if (source["immutable"] == JsonPrimitive(true) || GitHubOperationTool.immutableRead(tool, arguments) || GitHubSettledAttempt.observed(source)) {
                 return true
             }
             val id = source.string("source_observation_receipt_id")
@@ -480,6 +480,9 @@ internal object GitHubEvidencePolicy {
                 buildString {
                     append("\n\n## Retained review scope\n\n")
                     review.string("base_sha").takeIf(String::isNotBlank)?.let { append("- Base: `$it`.\n") }
+                    if (review.string("comparison_policy") == GitHubReviewComparison.PRESET_PARENT) {
+                        append("- No base was named and this is the default branch, so the review covers its latest change. To use another base, send `Baseline: <commit, tag or branch>`.\n")
+                    }
                     review.string("head_sha").takeIf(String::isNotBlank)?.let { append("- Head: `$it`.\n") }
                     append("- Comparison: ")
                     append(if (review["comparison_verified"] == JsonPrimitive(true)) "complete at this exact revision pair." else safe(review.string("detail")))

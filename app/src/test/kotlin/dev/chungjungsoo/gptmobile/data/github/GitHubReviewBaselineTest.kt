@@ -268,8 +268,8 @@ class GitHubReviewBaselineTest {
     @Test fun workflowPresetDoesNotInterpretHeadBaseRevisionsAsALiteralBaseline() {
         val task = "Review the selected branch against its base.\nAcceptance criteria:\n- Inspect the exact head/base revisions and changed files\n[github-workflow-preset:review_branch]"
         val plan = requireNotNull(GitHubReviewComparison.plan(task, tools, mapOf("status" to context(), "prs" to noPulls())))
-        assertEquals(JsonPrimitive("BASELINE_REQUIRED"), plan.checkpoint["state"])
-        assertNull(plan.nextCall)
+        assertEquals(JsonPrimitive("HEAD_REQUIRED"), plan.checkpoint["state"])
+        assertEquals(json("""{"action":"commit","ref":"$head"}"""), plan.nextCall?.arguments)
         val explicit = requireNotNull(GitHubReviewComparison.plan(task + "\nBaseline: release/stable", tools, mapOf("status" to context())))
         assertEquals(JsonPrimitive("release/stable"), explicit.nextCall?.arguments?.get("ref"))
     }
@@ -311,13 +311,32 @@ class GitHubReviewBaselineTest {
         assertEquals(JsonPrimitive(head), matching.nextCall?.arguments?.get("commit_sha"))
     }
 
+    /** The recorded run stopped after 23 seconds with a question that had one concrete answer. */
+    @Test fun theReviewPresetComparesTheDefaultBranchWithItsPreviousState() {
+        val chooser = AgentToolDefinition("github_decide", "Choose", json("{}"), capabilities = setOf(dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability.USER_DECISION))
+        val preset = GitHubWorkflowPreset.selected("review_branch").prompt()
+        val commit = receipt("github_context", json("""{"action":"commit","ref":"$head"}"""), json("""{"commit_sha":"$head","parents":[{"sha":"$base"},{"sha":"${"d".repeat(40)}"}]}"""))
+        val observed = mapOf("status" to context(), "commit" to commit)
+        val plan = requireNotNull(GitHubReviewComparison.plan(preset, tools + chooser, observed))
+        assertEquals(JsonPrimitive(GitHubReviewComparison.PRESET_PARENT), plan.checkpoint["comparison_policy"])
+        assertEquals("changes", (plan.nextCall?.arguments?.get("action") as JsonPrimitive).content)
+        assertEquals(JsonPrimitive(base), plan.nextCall?.arguments?.get("base_sha"))
+        assertEquals(JsonPrimitive(head), plan.nextCall?.arguments?.get("commit_sha"))
+        // A named base still wins, a written request is still asked, and a first commit has no earlier state.
+        val named = requireNotNull(GitHubReviewComparison.plan("$preset\nBaseline: release/stable", tools + chooser, observed))
+        assertEquals(JsonPrimitive("release/stable"), named.nextCall?.arguments?.get("ref"))
+        assertEquals("github_decide", GitHubReviewComparison.plan(review, tools + chooser, observed)?.nextCall?.name)
+        val root = JsonObject(commit + ("result" to json("""{"commit_sha":"$head","parents":[]}""")))
+        assertEquals("github_decide", GitHubReviewComparison.plan(preset, tools + chooser, mapOf("status" to context(), "commit" to root))?.nextCall?.name)
+    }
+
     @Test fun completeShippedReviewPresetNeverTreatsHeadBaseProseAsARef() {
         val preset = GitHubWorkflowPreset.selected("review_branch").prompt()
         assertTrue(preset.contains("head/base revisions"))
         for (task in listOf(preset, preset.replace("head/base", "base/head"), preset + "\nInspect feature/base and base/head source paths.")) {
             val missing = requireNotNull(GitHubReviewComparison.plan(task, tools, mapOf("status" to context(), "prs" to noPulls())))
-            assertEquals(JsonPrimitive("BASELINE_REQUIRED"), missing.checkpoint["state"])
-            assertNull(missing.nextCall)
+            assertEquals(JsonPrimitive("HEAD_REQUIRED"), missing.checkpoint["state"])
+            assertEquals(json("""{"action":"commit","ref":"$head"}"""), missing.nextCall?.arguments)
             val feature = requireNotNull(GitHubReviewComparison.plan(task, tools, mapOf("status" to featureContext(), "prs" to noPulls())))
             assertEquals(JsonPrimitive("main"), feature.nextCall?.arguments?.get("ref"))
             val explicit = requireNotNull(GitHubReviewComparison.plan("$task\nBaseline: release/stable", tools, mapOf("status" to context())))

@@ -21,7 +21,7 @@ python -m pip install -r requirements.txt
 python -m unittest discover -s tests
 ```
 
-The server defaults to `127.0.0.1:8090`. Select a PC interface IP or `0.0.0.0` in Gateway Settings to open key-free network access. Android connects directly to `http://192.168.1.100:8090/v1` (replace the address with your PC IP or hostname); leave its API key empty. No Tailscale installation or identity setup is required. Anyone who can reach the listener can use its enabled models/tools and shared network jobs. Keep this mode on a trusted LAN or private VPN; public access needs a separately authenticated HTTPS proxy. HTTPS alone does not restrict who can connect.
+The server defaults to `127.0.0.1:8090`. Select a PC interface IP or `0.0.0.0` in Gateway Settings to open key-free network access. Android connects directly to `http://192.168.1.100:8090/v1` (replace the address with your PC IP or hostname); leave its API key empty. No Tailscale installation or identity setup is required. Anyone who can reach the listener can use its enabled models, its reviewed read tools and shared network jobs. They cannot run tools that change something; pair the phone for that (see [Tool access](OWNER_CONTROLS.md#tool-access)). Keep this mode on a trusted LAN or private VPN; public access needs a separately authenticated HTTPS proxy. HTTPS alone does not restrict who can connect.
 
 For Windows, use the bundled installer and [desktop setup and update guide](desktop/README.md). The listener, backend, performance, optional LAN firewall rule, engineering scope, startup and updates are configurable. Existing installations retain their backend/settings and default to localhost; old Tailscale settings migrate to localhost and remain recorded for recovery. The runtime retains its legacy loopback proxy mode only for manual-install compatibility; it is not a requirement or a desktop setting.
 
@@ -74,7 +74,7 @@ To update dependencies, edit `requirements.in`, resolve in a clean environment, 
 
 ### Independent delegation retries and reviewer isolation
 
-Install the complete Gateway 17 package on the server, validate its manifest, then restart using `gateway.py`. The historical `gateway_v12.1.py` launcher still loads v12. Each new delegated generation sends an `X-Gateway-Attempt-ID`; reconnects within that attempt retain it, while retries and output repairs receive new IDs. Singleflight now includes the attempt ID, completion budget, reasoning configuration, and tool policy, so a failed 768-token completion cannot be replayed as the next inference or a larger repair.
+Install the complete Gateway 17 package on the server, validate its manifest, then restart using `gateway.py`. Each new delegated generation sends an `X-Gateway-Attempt-ID`; reconnects within that attempt retain it, while retries and output repairs receive new IDs. Singleflight now includes the attempt ID, completion budget, reasoning configuration, and tool policy, so a failed 768-token completion cannot be replayed as the next inference or a larger repair.
 
 The app sends worker isolation headers even when reasoning is enabled. Reviewer requests have no tool catalog and explicitly disable gateway-local tools. Page crawling is app-owned; reviewers assess completed delegate evidence only. External Perplexity authentication failures and MCP initialization 404s still require correcting the configured key or endpoint; the app stops automatic repeated attempts and reports those configuration errors.
 

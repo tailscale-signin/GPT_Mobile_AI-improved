@@ -18,7 +18,7 @@ class GatewayIntegrationTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.store = DeviceStore(Path(self.temp.name) / "auth.sqlite3")
         with patch.dict(os.environ, {"MCP_PREWARM_ON_STARTUP": "false", "GATEWAY_JOB_DB": str(Path(self.temp.name) / "jobs.sqlite3")}):
-            self.gateway = importlib.import_module("gateway_v12")
+            self.gateway = importlib.import_module("gateway_v13")
         self.a, self.token_a = self.store.issue("Phone A")
         self.b, self.token_b = self.store.issue("Phone B")
         self.patches = [patch("gateway_security.device_store", self.store), patch.object(self.gateway, "device_store", self.store),

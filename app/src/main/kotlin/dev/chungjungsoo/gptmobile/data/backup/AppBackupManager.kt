@@ -17,6 +17,7 @@ import dev.chungjungsoo.gptmobile.data.model.LocalRuntimeBackend
 import dev.chungjungsoo.gptmobile.data.model.ThemeMode
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
+import dev.chungjungsoo.gptmobile.util.runSuspendCatching
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -55,7 +56,7 @@ class AppBackupManager @Inject constructor(
      * Exports favorites and their custom groups as an encrypted backup file.
      */
     suspend fun exportFavorites(uri: Uri, passphrase: String? = null): BackupRestoreResult = withContext(Dispatchers.IO) {
-        runCatching {
+        runSuspendCatching {
             val allMessages = messageV2Dao.getMessageList()
             val favoriteMessages = allMessages.filter { it.isFavorite }
             val favoriteIds = favoriteMessages.map { it.id }
@@ -106,7 +107,7 @@ class AppBackupManager @Inject constructor(
      * Imports favorites from an encrypted backup file, restoring favorite flags and group mappings.
      */
     suspend fun importFavorites(uri: Uri, passphrase: String? = null): BackupRestoreResult = withContext(Dispatchers.IO) {
-        runCatching {
+        runSuspendCatching {
             val payload = context.contentResolver.openInputStream(uri)?.use { inStream ->
                 AppBackupCrypto.decryptFavorites(inStream, passphrase)
             } ?: throw IllegalStateException("Could not read favorites file.")
@@ -155,7 +156,7 @@ class AppBackupManager @Inject constructor(
         passphrase: String? = null,
         options: GranularBackupOptions = GranularBackupOptions()
     ): BackupRestoreResult = withContext(Dispatchers.IO) {
-        runCatching {
+        runSuspendCatching {
             val platforms = if (options.includePlatforms) settingRepository.fetchPlatformV2s() else emptyList()
             val theme = settingRepository.fetchThemes()
             val toolConnections = if (options.includeTools) toolConnectionDao.listConnections() else emptyList()
@@ -240,7 +241,7 @@ class AppBackupManager @Inject constructor(
      * Restores configuration including AI Platforms, MCP tools, UI preferences, and custom groups.
      */
     suspend fun restoreConfiguration(uri: Uri, passphrase: String? = null): BackupRestoreResult = withContext(Dispatchers.IO) {
-        runCatching {
+        runSuspendCatching {
             val payload = context.contentResolver.openInputStream(uri)?.use { inStream ->
                 AppBackupCrypto.decryptConfig(inStream, passphrase)
             } ?: throw IllegalStateException("Could not read backup file.")
@@ -324,7 +325,7 @@ class AppBackupManager @Inject constructor(
      * Exports full database (conversations + messages + models + favorite groups).
      */
     suspend fun exportDatabase(uri: Uri, passphrase: String? = null): BackupRestoreResult = withContext(Dispatchers.IO) {
-        runCatching {
+        runSuspendCatching {
             val chatRooms = chatRoomV2Dao.getChatRooms() + chatRoomV2Dao.getArchivedChatRooms()
             val allMessages = chatRooms.flatMap { room ->
                 messageV2Dao.loadMessages(room.id).map { dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.inlinePortable(it) }
@@ -373,7 +374,7 @@ class AppBackupManager @Inject constructor(
      * Restores full database, replacing existing chats and restoring favorite groups.
      */
     suspend fun restoreDatabase(uri: Uri, passphrase: String? = null): BackupRestoreResult = withContext(Dispatchers.IO) {
-        runCatching {
+        runSuspendCatching {
             val payload = context.contentResolver.openInputStream(uri)?.use { inStream ->
                 AppBackupCrypto.decryptDatabase(inStream, passphrase)
             } ?: throw IllegalStateException("Could not read database backup.")

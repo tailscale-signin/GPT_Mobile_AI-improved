@@ -98,6 +98,31 @@ Unconfirmed commands from that prototype are not replayed. Validated host
 configuration that was already applied remains the initialization source for
 the shared settings record.
 
+## Tool access
+
+Every Gateway tool call passes one check (`v14/tool_gate.py`) before it is journaled or sent to an add-on.
+
+| Caller | Read tools and web search | Tools that change something |
+| --- | --- | --- |
+| Key-free network connection (`network:shared`) | Allowed | Refused, and not offered to the model |
+| Paired phone, verified account, localhost-only Gateway | Allowed | Allowed, or confirmed first when you turn that on |
+
+A tool counts as a read only when its semantics were reviewed (`v14/operations.py`). A name or hint supplied by the add-on is not enough, so tools from custom add-ons are treated as changes until you name them.
+
+Create `data/tool-access.json` in the Gateway folder to change the defaults, then restart Gateway. An unreadable file shares nothing and turns confirmation on.
+
+```json
+{"revision": 1, "shared_tools": ["notes_read_note"], "confirm_writes": true, "mcp_inherit_env": ["NOTES_API_KEY"]}
+```
+
+- `shared_tools`: exact catalog names (`server_tool`) that key-free network callers may also run.
+- `confirm_writes`: before each change, the model must tell you what it will do and ask you to reply `approve` with an 8-character code. A code covers one call with the same arguments from the same caller, works once and expires after 10 minutes. Only your own newest message counts, so text in a web page, file or tool result cannot approve anything.
+- `mcp_inherit_env`: extra variables that add-on processes may read from the Gateway environment.
+
+Add-on processes no longer inherit the whole Gateway environment. They receive standard system variables, the values in their own `env` entry and variables named with `-e NAME` in their arguments. Names that start with `GATEWAY_` are never inherited. If an add-on relied on a key set for the whole PC, add that key to its `env` entry or to `mcp_inherit_env`.
+
+Manual installations use `GATEWAY_SHARED_TOOLS` (a JSON list), `GATEWAY_CONFIRM_WRITES=1` and `GATEWAY_MCP_INHERIT_ENV` (comma-separated). GitHub engineering jobs keep their own scope, lease and approval checks.
+
 ## Removing work from the Windows queue
 
 Open **Jobs** to inspect active and retained work. The default list includes host

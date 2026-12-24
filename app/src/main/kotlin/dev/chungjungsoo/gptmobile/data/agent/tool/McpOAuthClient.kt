@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
 import dev.chungjungsoo.gptmobile.data.network.NetworkClient
+import dev.chungjungsoo.gptmobile.util.runSuspendCatching
 import io.ktor.client.HttpClient
 import io.ktor.client.request.accept
 import io.ktor.client.request.forms.FormDataContent
@@ -312,13 +313,13 @@ class McpOAuthClient internal constructor(
     ): JsonObject {
         candidates.forEach { candidate ->
             candidate.validatedUrl(allowCleartext, label)
-            val response = runCatching {
+            val response = runSuspendCatching {
                 discovering(label) { httpClient.get(candidate) { accept(ContentType.Application.Json) } }
             }.getOrNull()
             if (response != null && response.status.value in 200..299) {
                 return response.successfulJson(label)
             }
-            if (response != null) runCatching { response.readBoundedBody() }
+            if (response != null) runSuspendCatching { response.readBoundedBody() }
         }
         throw McpOAuthException("$label could not be discovered.")
     }

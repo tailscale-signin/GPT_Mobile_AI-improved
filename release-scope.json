@@ -1102,7 +1102,6 @@
     ".github/workflows/unsigned-release-build.yml",
     ".github/workflows/voice-opening-assets.yml",
     ".gitignore",
-    ".gitleaks.toml",
     "AGENTS.md",
     "AI-Memory.md",
     "CLAUDE.md",

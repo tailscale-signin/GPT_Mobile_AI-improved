@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.data.dto.ApiState
 import dev.chungjungsoo.gptmobile.data.repository.ChatRepository
 import dev.chungjungsoo.gptmobile.domain.unified.AIService
 import dev.chungjungsoo.gptmobile.domain.unified.QueuedMessage
+import dev.chungjungsoo.gptmobile.util.runSuspendCatching
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -19,7 +20,7 @@ class AIServiceImpl @Inject constructor(
 ) : AIService {
 
     override suspend fun executeMessage(message: QueuedMessage): Result<String> {
-        return runCatching {
+        return runSuspendCatching {
             val platform = if (!message.platformUid.isNullOrBlank()) {
                 platformV2Dao.getPlatformByUid(message.platformUid)
             } else {

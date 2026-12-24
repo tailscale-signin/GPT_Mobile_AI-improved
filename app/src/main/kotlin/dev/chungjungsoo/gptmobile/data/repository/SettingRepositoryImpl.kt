@@ -24,6 +24,7 @@ import dev.chungjungsoo.gptmobile.data.model.LocalRuntimeBackend
 import dev.chungjungsoo.gptmobile.data.model.ThemeMode
 import dev.chungjungsoo.gptmobile.data.ollama.OllamaOptions
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
+import dev.chungjungsoo.gptmobile.util.runSuspendCatching
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
@@ -672,7 +673,7 @@ class SettingRepositoryImpl @Inject constructor(
         return jsonSerializer.encodeToString(backup)
     }
 
-    override suspend fun importConfigurationJson(json: String): Result<Int> = runCatching {
+    override suspend fun importConfigurationJson(json: String): Result<Int> = runSuspendCatching {
         dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.advance()
         val backup = jsonSerializer.decodeFromString<ConfigBackupDto>(json)
 

@@ -36,6 +36,7 @@ import dev.chungjungsoo.gptmobile.data.research.readableWorkCount
 import dev.chungjungsoo.gptmobile.presentation.service.AgentRunForegroundService
 import dev.chungjungsoo.gptmobile.util.ApiStateFlowOutcome
 import dev.chungjungsoo.gptmobile.util.LOW_POWER_STREAM_PUBLISH_INTERVAL_MILLIS
+import dev.chungjungsoo.gptmobile.util.LenientJson
 import dev.chungjungsoo.gptmobile.util.collectApiStateUpdates
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -1088,7 +1089,7 @@ class AgentRunCoordinator @Inject constructor(
         }
         val savedFeatures = runCatching {
             val envelope = kotlinx.serialization.json.Json.parseToJsonElement(accepted.accepted.acceptedPolicyJson) as? kotlinx.serialization.json.JsonObject
-            envelope?.get("features")?.let { kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromJsonElement(dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings.serializer(), it) }
+            envelope?.get("features")?.let { LenientJson.decodeFromJsonElement(dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings.serializer(), it) }
         }.getOrNull()
         val frozenPolicyRevision = savedFeatures?.takeIf { accepted.attempt.generation == 0L }?.let { dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.policyRevision(it, request.platform.uid, request.chatId) }
         // Claim the row for this attempt before queueing, including recovered answers that

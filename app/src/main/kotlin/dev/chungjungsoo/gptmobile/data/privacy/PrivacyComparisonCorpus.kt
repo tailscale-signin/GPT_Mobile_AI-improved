@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkProfile
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.ollama.OllamaOptions
+import dev.chungjungsoo.gptmobile.util.LenientJson
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -146,7 +147,7 @@ internal fun privacyComparisonProfile(profile: PlatformV2): PlatformV2 {
     val prepared = benchmarkProfile(profile, allowTools = false, category = "privacy_comparison")
     val options = if (profile.compatibleType == ClientType.OLLAMA) {
         val saved = profile.ollamaOptions?.let {
-            runCatching { Json { ignoreUnknownKeys = true }.decodeFromString<OllamaOptions>(it) }.getOrNull()
+            runCatching { LenientJson.decodeFromString<OllamaOptions>(it) }.getOrNull()
         } ?: OllamaOptions.createDefault()
         // Retain numeric resource controls, but never forward arbitrary saved text.
         Json.encodeToString(saved.copy(temperature = 0f, stop = emptyList(), kvCacheType = OllamaOptions.DEFAULT_KV_CACHE_TYPE, keepAlive = OllamaOptions.DEFAULT_KEEP_ALIVE, autoContinue = false))

@@ -35,6 +35,7 @@ import dev.chungjungsoo.gptmobile.data.research.ResearchExecutionRecord
 import dev.chungjungsoo.gptmobile.presentation.AppForegroundTracker
 import dev.chungjungsoo.gptmobile.presentation.StartupDependencies
 import dev.chungjungsoo.gptmobile.presentation.ui.main.MainActivity
+import dev.chungjungsoo.gptmobile.util.runSuspendCatching
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -71,9 +72,10 @@ class AgentRunForegroundService : Service() {
     private var idleStopJob: Job? = null
     private var latestStartId = 0
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wakeLockRenewal: Job? = null
     private val serviceInstanceId = java.util.UUID.randomUUID().toString()
     private val createdAtMs = SystemClock.elapsedRealtime()
-    private var stopReason = "SERVICE_DESTROYED_WITHOUT_STOP_RECEIPT"
+    private var stopReason = NO_STOP_RECEIPT
     private var wasActive = false
     private var isForeground = false
     private var lastOrdinaryRun: ActiveAgentRun? = null
@@ -129,6 +131,12 @@ class AgentRunForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         latestStartId = startId
         idleStopJob?.cancel()
+        if (intent?.action != ACTION_CANCEL_ALL && stopReason != NO_STOP_RECEIPT) {
+            // This instance outlived an earlier cancellation. The new work has its own outcome and notification.
+            stopReason = NO_STOP_RECEIPT
+            wasActive = false
+        }
+        acquireWakeLock()
         // Re-promote an existing instance if a previous run was stopping.
         updateNotification(agentRunCoordinator.activeRuns.value.values.toList())
         AppLogRecorder.record("AgentService", "START_DELIVERED · serviceId=$serviceInstanceId · startId=$startId · activeRunIds=${agentRunCoordinator.activeRuns.value.keys.joinToString(",")} · elapsedMs=${SystemClock.elapsedRealtime()}")
@@ -191,19 +199,24 @@ class AgentRunForegroundService : Service() {
     }
 
     private fun acquireWakeLock() {
-        if (wakeLock == null) {
-            val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
-            wakeLock = powerManager.newWakeLock(
-                PowerManager.PARTIAL_WAKE_LOCK,
-                WAKELOCK_TAG
-            ).apply {
-                setReferenceCounted(false)
-                acquire(WAKELOCK_TIMEOUT_MS)
+        val lock = wakeLock ?: (getSystemService(Context.POWER_SERVICE) as PowerManager)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKELOCK_TAG)
+            .apply { setReferenceCounted(false) }
+            .also { wakeLock = it }
+        lock.acquire(WAKELOCK_TIMEOUT_MS)
+        if (wakeLockRenewal?.isActive == true) return
+        // The timeout still frees the CPU if this process hangs. Work that is really running extends it.
+        wakeLockRenewal = serviceScope.launch {
+            while (true) {
+                delay(WAKELOCK_RENEWAL_MS)
+                if (agentRunCoordinator.activeRuns.value.isNotEmpty()) wakeLock?.acquire(WAKELOCK_TIMEOUT_MS)
             }
         }
     }
 
     private fun releaseWakeLock() {
+        wakeLockRenewal?.cancel()
+        wakeLockRenewal = null
         wakeLock?.let {
             if (it.isHeld) {
                 it.release()
@@ -296,7 +309,7 @@ class AgentRunForegroundService : Service() {
     private suspend fun showCompletionNotification() {
         val ordinary = lastOrdinaryRun ?: return
         lastOrdinaryRun = null
-        val features = runCatching { settingRepository.getFeatureSettings() }.getOrNull()
+        val features = runSuspendCatching { settingRepository.getFeatureSettings() }.getOrNull()
         if (features?.responseNotifications == false) return
 
         val chatId = ordinary.chatId.takeIf { it > 0 }
@@ -427,6 +440,8 @@ class AgentRunForegroundService : Service() {
         internal const val ACTION_CANCEL_ALL = "dev.chungjungsoo.gptmobile.action.CANCEL_AGENT_RUNS"
         private const val WAKELOCK_TAG = "dev.chungjungsoo.gptmobile:agent_execution_wakelock"
         private const val WAKELOCK_TIMEOUT_MS = 60 * 60 * 1000L // 1 hour max safeguard
+        internal const val WAKELOCK_RENEWAL_MS = 30 * 60 * 1000L
+        private const val NO_STOP_RECEIPT = "SERVICE_DESTROYED_WITHOUT_STOP_RECEIPT"
         private const val NOTIFICATION_THROTTLE_MS = 500L // Throttle notification updates
 
         internal fun isResearchInBackground(lifecycle: ResearchDispatchLifecycle): Boolean =

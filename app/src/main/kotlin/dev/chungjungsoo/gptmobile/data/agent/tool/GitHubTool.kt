@@ -17,6 +17,7 @@ import dev.chungjungsoo.gptmobile.data.github.normalizeGitHubWorkflowSelector
 import dev.chungjungsoo.gptmobile.data.network.NetworkFailureKind
 import dev.chungjungsoo.gptmobile.data.network.networkFailureKind
 import dev.chungjungsoo.gptmobile.data.network.userMessage
+import dev.chungjungsoo.gptmobile.util.runSuspendCatching
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.request.header
@@ -1131,7 +1132,7 @@ class GitHubTool(
         val branch = dev.chungjungsoo.gptmobile.data.github.normalizeGitHubBranch((arguments["branch"] as? JsonPrimitive)?.content.orEmpty())
         val response = getGitHubApi("$BASE_URL/repos/$owner/$repo/git/ref/heads/${GitHubWorkspaceClient.segment(branch)}")
         if (!response.status.isSuccess()) return null
-        val ref = runCatching { jsonParser.parseToJsonElement(response.bodyAsText()).jsonObject }.getOrNull() ?: return null
+        val ref = runSuspendCatching { jsonParser.parseToJsonElement(response.bodyAsText()).jsonObject }.getOrNull() ?: return null
         if (ref["ref"] != JsonPrimitive("refs/heads/$branch") || (ref["object"] as? JsonObject)?.get("sha") != JsonPrimitive(expected)) return null
         return buildJsonObject {
             put("branch", branch)

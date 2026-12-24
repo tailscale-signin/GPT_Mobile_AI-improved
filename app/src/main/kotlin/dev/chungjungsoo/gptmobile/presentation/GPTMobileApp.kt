@@ -2,7 +2,6 @@ package dev.chungjungsoo.gptmobile.presentation
 
 import android.app.ActivityManager
 import android.app.Application
-import android.content.ComponentCallbacks2
 import android.content.Context
 import android.os.StrictMode
 import android.os.SystemClock
@@ -29,6 +28,7 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayNetworkRecoveryMon
 import dev.chungjungsoo.gptmobile.data.repository.LocalModelRepository
 import dev.chungjungsoo.gptmobile.data.repository.SecretMigrationError
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.util.runSuspendCatching
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -171,7 +171,6 @@ class GPTMobileApp :
                     })
                 }
             }
-            dev.chungjungsoo.gptmobile.data.research.work.ResearchExaminationWorker.reconcile(this@GPTMobileApp, startupDependencies().researchArchiveRepository())
             val startup = startupDependencies()
             val temporary = conversationDatabase.get().chatRoomDao().temporaryChats()
             if (temporary.isNotEmpty()) {
@@ -215,9 +214,6 @@ class GPTMobileApp :
                     }
                 }
             }
-            StartupRecoveryGate.step("engineering-recovery") {
-                dev.chungjungsoo.gptmobile.data.agent.tool.GitHubEngineeringCiScheduler.recover(this@GPTMobileApp)
-            }
             StartupRecoveryGate.step("maintenance") {
                 secretMigrationErrors = runStartupMaintenance(
                     interruptPersistedWork = {
@@ -238,7 +234,7 @@ class GPTMobileApp :
                 )
             }
             if (secretMigrationErrors.isNotEmpty()) {
-                runCatching {
+                runSuspendCatching {
                     withContext(Dispatchers.Main) {
                         Toast.makeText(
                             this@GPTMobileApp,
@@ -255,6 +251,14 @@ class GPTMobileApp :
             Log.i(TAG, "Startup maintenance completed in ${SystemClock.elapsedRealtime() - gateStartTime}ms")
         }
         FeaturePreparation.start()
+
+        // These only schedule background work. A scheduling failure must not keep the app
+        // on the recovery screen, and the research observer above queues its own work.
+        applicationScope.launch {
+            StartupRecoveryGate.awaitReady()
+            runSuspendCatching { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubEngineeringCiScheduler.recover(this@GPTMobileApp) }
+                .onFailure { Log.w(TAG, "Saved GitHub checks were not scheduled. The next app start tries again.", it) }
+        }
 
         applicationScope.launch {
             StartupRecoveryGate.awaitReady()
@@ -303,17 +307,7 @@ class GPTMobileApp :
             return
         }
 
-        // On devices with 10GB+ RAM, do not prematurely unload local model weights on moderate
-        // background/running-low signals (TRIM_MEMORY_RUNNING_LOW/TRIM_MEMORY_RUNNING_CRITICAL/TRIM_MEMORY_UI_HIDDEN).
-        // Only unload when the system is under genuine severe pressure (TRIM_MEMORY_COMPLETE).
-        @Suppress("DEPRECATION")
-        val shouldUnload = if (isHighRamDevice) {
-            level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE
-        } else {
-            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
-        }
-
-        if (shouldUnload) {
+        if (dev.chungjungsoo.gptmobile.data.memory.MemoryTrimPolicy.releaseLocalModel(level, android.os.Build.VERSION.SDK_INT, isHighRamDevice)) {
             applicationScope.launch {
                 startupDependencies().localRuntime().unloadIfIdle(0L)
             }

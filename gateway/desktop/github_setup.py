@@ -5,11 +5,9 @@ import re
 import sqlite3
 import threading
 import time
-import tkinter as tk
 import uuid
 import webbrowser
 from pathlib import Path
-from tkinter import ttk
 from urllib.parse import quote
 
 import requests
@@ -324,6 +322,9 @@ def test_connection(token, repository, *, governor=None, root=None, request_id=N
 
 
 def build_github_settings(frame, root, config, public_maps, network_engineering, copilot_jobs=None, *, managed_maps=False):
+    # The headless server imports this module for its connection checks only.
+    import tkinter as tk
+    from tkinter import ttk
     pacing = durable_github_governor(root)
     ttk.Checkbutton(frame, text='Enable public repository maps', variable=public_maps,
                     state='disabled' if managed_maps else 'normal').grid(row=2, column=0, columnspan=3, sticky='w')

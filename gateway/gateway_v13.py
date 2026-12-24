@@ -4854,7 +4854,9 @@ class PersistentMCPStdioSession:
                 "has no command"
             )
 
-        env = os.environ.copy()
+        # Third-party servers never inherit Gateway tokens or unrelated provider keys.
+        from v14.tool_gate import child_environment
+        env = child_environment(args)
 
         configured_env = self.cfg.get(
             "env",

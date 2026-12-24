@@ -39,6 +39,7 @@ import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import dev.chungjungsoo.gptmobile.di.DeviceRamGb
 import dev.chungjungsoo.gptmobile.di.DeviceSocModel
 import dev.chungjungsoo.gptmobile.presentation.ui.setup.DownloadedLocalModelOption
+import dev.chungjungsoo.gptmobile.util.runSuspendCatching
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -287,7 +288,7 @@ class PlatformSettingViewModel @Inject constructor(
 
     fun loadToolBindings() {
         viewModelScope.launch {
-            runCatching {
+            runSuspendCatching {
                 nativeMarketplaceRegistry?.load()
                 val connections = toolConnectionRepository.listConnections()
                 val bindings = toolConnectionRepository.listBindingsByProfile(platformUid)
@@ -887,7 +888,7 @@ class PlatformSettingViewModel @Inject constructor(
 
     fun selectSearchBackends(connectionUids: Set<String>, selectedTools: Set<ToolBindingSelection> = _toolBindingState.value.selectedMcpTools) {
         viewModelScope.launch {
-            runCatching {
+            runSuspendCatching {
                 toolConnectionRepository.replaceWebSearchBindings(platformUid, connectionUids)
                 toolConnectionRepository.replaceMcpToolBindings(platformUid, selectedTools.toList())
                 _toolBindingState.update {
@@ -899,7 +900,7 @@ class PlatformSettingViewModel @Inject constructor(
 
     fun toggleReadUrl(enabled: Boolean) {
         viewModelScope.launch {
-            runCatching {
+            runSuspendCatching {
                 toolConnectionRepository.setReadUrlBinding(platformUid, enabled)
                 _toolBindingState.update { it.copy(readUrlEnabled = enabled, errorMessage = null) }
             }.onFailure(::showToolError)
@@ -908,7 +909,7 @@ class PlatformSettingViewModel @Inject constructor(
 
     fun toggleDeviceLocation(enabled: Boolean) {
         viewModelScope.launch {
-            runCatching {
+            runSuspendCatching {
                 toolConnectionRepository.setBuiltInToolBinding(
                     platformUid,
                     BuiltInAgentTool.DEVICE_LOCATION,
@@ -938,7 +939,7 @@ class PlatformSettingViewModel @Inject constructor(
                 val options = coroutineScope {
                     connections.map { connection ->
                         async {
-                            runCatching {
+                            runSuspendCatching {
                                 val tools = agentToolResolver.discoverMcpTools(connection, forceRefresh = true)
                                 tools.map { tool ->
                                     McpToolOption(
@@ -1018,7 +1019,7 @@ class PlatformSettingViewModel @Inject constructor(
     fun saveMcpToolSelections(onSaved: () -> Unit = {}) {
         val selections = _toolBindingState.value.pendingMcpTools
         viewModelScope.launch {
-            runCatching {
+            runSuspendCatching {
                 toolConnectionRepository.replaceMcpToolBindings(platformUid, selections.toList())
                 behaviorMutex.lock()
                 try {

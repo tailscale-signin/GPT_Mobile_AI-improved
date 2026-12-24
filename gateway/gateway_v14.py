@@ -55,6 +55,7 @@ from v14.service import ServiceState, LoadGuard
 from v14.state_lock import state_to_thread
 from v14.activity import ActivityTracker, ActivityMiddleware, desktop_snapshot, client_snapshot
 from v14.mcp import install_mcp_resilience
+from v14.tool_gate import confirm_from_request
 from v14.signed_mcp_manifest import install_signed_manifests
 from v14.health import readiness, diagnostics
 from v14.backend_observation import model_response, backend_root
@@ -246,6 +247,7 @@ async def chat(request: Request):
         supplied_profile = (payload.get('gateway') or {}).get('profile_id')
         if supplied_profile and presentation['profile_id'] and supplied_profile != presentation['profile_id']:
             raise ConversationConflict('Conflicting original profile identities')
+        confirm_from_request(request.state.principal.id, payload)
         stage = "run_control_validation"
         try:
             request_deadline(payload)

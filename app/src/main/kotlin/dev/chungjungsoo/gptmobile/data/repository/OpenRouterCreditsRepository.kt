@@ -3,10 +3,10 @@ package dev.chungjungsoo.gptmobile.data.repository
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCreditsData
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCreditsResponse
 import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterAccountClient
+import dev.chungjungsoo.gptmobile.util.LenientJson
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
-import kotlinx.serialization.json.Json
 
 /** Legacy callers use an isolated one-shot management session. The workspace owns all normal key data. */
 @Singleton
@@ -15,7 +15,7 @@ class OpenRouterCreditsRepository @Inject constructor() {
         val client = OpenRouterAccountClient()
         val endpoint = "https://openrouter.ai/api/v1"
         check(client.key(endpoint, apiKey).isManagement) { "Account-wide balance requires separate management access." }
-        val data = Json { ignoreUnknownKeys = true }.decodeFromString<OpenRouterCreditsResponse>(client.get(endpoint, apiKey, "credits")).data
+        val data = LenientJson.decodeFromString<OpenRouterCreditsResponse>(client.get(endpoint, apiKey, "credits")).data
         Result.success(checkNotNull(data) { "Account-wide balance unavailable" })
     } catch (e: CancellationException) {
         throw e

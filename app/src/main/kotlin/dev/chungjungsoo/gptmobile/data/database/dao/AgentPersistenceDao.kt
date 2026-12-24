@@ -28,6 +28,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
 import dev.chungjungsoo.gptmobile.data.database.entity.snapshotLatestAssistantRevision
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyProtectionReceipt
+import dev.chungjungsoo.gptmobile.util.LenientJson
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -86,7 +87,7 @@ interface AgentPersistenceDao :
 
     @Transaction
     suspend fun deferRunningProvider(row: dev.chungjungsoo.gptmobile.data.agent.ProviderWait): Boolean {
-        val saved = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint>(row.checkpoint)
+        val saved = LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint>(row.checkpoint)
         require(saved.version == 2 && saved.decision?.mayWait == true && saved.decision.scope == row.scope && saved.decision.retryAt == row.retryAt)
         if (saved.mode == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitMode.TEXT_CONTINUATION) {
             val prior = recoveryRun(row.runId) ?: return false
@@ -105,7 +106,7 @@ interface AgentPersistenceDao :
 
     @Transaction
     suspend fun deferRunningMemory(row: dev.chungjungsoo.gptmobile.data.agent.ProviderWait): Boolean {
-        val saved = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint>(row.checkpoint)
+        val saved = LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint>(row.checkpoint)
         require(saved.version == 2 && saved.mode == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitMode.LOCAL_MEMORY && saved.decision == null)
         require(row.scope == dev.chungjungsoo.gptmobile.data.agent.LocalMemoryWaitCheckpoint.SCOPE_PREFIX + row.runId && saved.localMemory?.valid(System.currentTimeMillis()) == true)
         if (markRunningMemoryWaiting(row.runId, row.fence) != 1) return false
@@ -232,7 +233,7 @@ interface AgentPersistenceDao :
         val run = recoveryRun(expected.runId) ?: return false
         val message = recoveryMessage(run.assistantMessageId) ?: return false
         if (run.ownershipFence != expected.fence || message.currentRunId != run.runId || message.ownershipFence != expected.fence) return false
-        val saved = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint>(expected.checkpoint)
+        val saved = LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint>(expected.checkpoint)
         val waitingStatus = if (saved.mode == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitMode.LOCAL_MEMORY) "WAITING_MEMORY" else "WAITING_PROVIDER_LIMIT"
         if (run.status == waitingStatus) {
             if (claimProviderWait(run.runId, expected.fence) != 1) return false
@@ -249,7 +250,7 @@ interface AgentPersistenceDao :
     @Transaction
     suspend fun redeferClaimedProvider(expected: dev.chungjungsoo.gptmobile.data.agent.ProviderWait, row: dev.chungjungsoo.gptmobile.data.agent.ProviderWait, claimId: String? = null): Boolean {
         if (expected.runId != row.runId || expected.fence != row.fence || rawProviderWait(row.runId) != expected) return false
-        val saved = runCatching { kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint>(expected.checkpoint) }.getOrNull() ?: return false
+        val saved = runCatching { LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint>(expected.checkpoint) }.getOrNull() ?: return false
         if (saved.resumeClaimId != claimId) return false
         if (markClaimedProviderWaiting(row.runId, row.fence) != 1) return false
         saveProviderWait(row)
@@ -827,7 +828,7 @@ interface AgentPersistenceDao :
         if (selected?.content?.isNotBlank() == true && (!emptyWriter || selected.runId?.startsWith("combined-synthesis:") == true)) return current
         val raw = run.synthesisSnapshot ?: return current
         if (run.synthesisKey != dev.chungjungsoo.gptmobile.data.research.researchHash(raw)) return current
-        val snapshot = runCatching { kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw) }.getOrNull() ?: return current
+        val snapshot = runCatching { LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw) }.getOrNull() ?: return current
         val checkpoint = if (snapshot.deliveryProtocol == "PASSAGES_V3") combinedDeliveryCheckpoint(runId, snapshot.liveRevisionId(runId)) else null
         if (checkpoint != null && checkpoint.renderedAnswer.isNotBlank()) {
             require(checkpoint.fence == run.ownershipFence && checkpoint.snapshotDigest == snapshot.inputDigest && checkpoint.snapshotJson == raw) { "COMBINED_CHECKPOINT_RECOVERY_OWNER_MISMATCH" }
@@ -890,7 +891,7 @@ interface AgentPersistenceDao :
         if (run.status != "QUEUED" || current.currentRunId != runId || current.ownershipFence != expectedFence || run.ownershipFence != expectedFence) return null
         val raw = run.synthesisSnapshot ?: return null
         if (run.synthesisKey != dev.chungjungsoo.gptmobile.data.research.researchHash(raw)) return null
-        val snapshot = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw)
+        val snapshot = LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw)
         if (snapshot.localAssemblyReason == null || snapshot.version < 6 || snapshot.inputDigest != snapshot.contentDigest() || snapshot.sources.isEmpty()) return null
         if (recoveryMessage(run.userMessageId) != snapshot.userMessage) return null
         val assembled = dev.chungjungsoo.gptmobile.data.agent.deterministicCombinedFallback(
@@ -951,7 +952,7 @@ interface AgentPersistenceDao :
         if (current.currentRunId != runId || current.ownershipFence != expectedFence || current.content.isNotBlank()) return null
         val raw = run.synthesisSnapshot ?: return null
         if (run.synthesisKey != dev.chungjungsoo.gptmobile.data.research.researchHash(raw)) return null
-        val snapshot = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw)
+        val snapshot = LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw)
         if (snapshot.version < 6 || snapshot.inputDigest != snapshot.contentDigest() || snapshot.committedPrefix.isNotBlank() || snapshot.sources.any { it.localOnly }) return null
         val text = dev.chungjungsoo.gptmobile.data.agent.deterministicCombinedFallback(snapshot.sources, maxCharacters, (snapshot.answerContract ?: dev.chungjungsoo.gptmobile.data.agent.CombinedAnswerPolicy.from(snapshot.userMessage.content)).maximumWords) ?: return null
         val mapping = dev.chungjungsoo.gptmobile.data.agent.CombinedAnswerMappings.get(text, snapshot.sources)
@@ -988,7 +989,7 @@ interface AgentPersistenceDao :
         if (sourceProfileUid == null && prior.status != "QUEUED") return null
         val raw = prior.synthesisSnapshot ?: return null
         if (prior.synthesisKey != dev.chungjungsoo.gptmobile.data.research.researchHash(raw)) return null
-        val snapshot = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw)
+        val snapshot = LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw)
         if (snapshot.version >= 6 && snapshot.inputDigest != snapshot.contentDigest()) return null
         val original = recoveryMessage(prior.userMessageId) ?: return null
         if (original != snapshot.userMessage) return null
@@ -1767,7 +1768,7 @@ interface AgentPersistenceDao :
         val automaticWait = request.automaticAppendDecision?.let { decision ->
             val prior = requireNotNull(priorOwner) { "COMBINED_APPEND_WAIT_OWNER_CHANGED" }
             val waiting = requireNotNull(rawProviderWait(prior.runId)) { "COMBINED_APPEND_WAIT_UNAVAILABLE" }
-            val saved = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint>(waiting.checkpoint)
+            val saved = LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint>(waiting.checkpoint)
             require(waiting.fence == prior.ownershipFence && waiting.scope == decision.scope && waiting.retryAt == decision.retryAt && saved.version == 2 && saved.mode == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitMode.COMBINED_APPEND && saved.decision == decision && decision.knownNotAccepted) { "COMBINED_APPEND_WAIT_CHANGED" }
             waiting
         }
@@ -1859,9 +1860,9 @@ interface AgentPersistenceDao :
         val resumedPrefix = request.resumeCombinedFrom?.let { priorId ->
             val priorRun = requireNotNull(previousRun)
             require(priorId == priorRun.runId && priorRun.status in dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.terminal) { "The Combined recovery owner changed." }
-            val snapshot = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(requireNotNull(request.run.synthesisSnapshot))
+            val snapshot = LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(requireNotNull(request.run.synthesisSnapshot))
             require(snapshot.resumeFromRunId == priorId && request.run.synthesisKey == dev.chungjungsoo.gptmobile.data.research.researchHash(requireNotNull(request.run.synthesisSnapshot)))
-            val original = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(requireNotNull(priorRun.synthesisSnapshot))
+            val original = LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(requireNotNull(priorRun.synthesisSnapshot))
             require(snapshot.copy(version = original.version, resumeFromRunId = original.resumeFromRunId, committedPrefix = original.committedPrefix, deliveryResumeFromRevisionId = original.deliveryResumeFromRevisionId) == original) { "Recovery cannot replace the frozen input." }
             val prefix = if (priorRun.status == "COMPLETED") "" else dev.chungjungsoo.gptmobile.data.agent.AnswerSegmentChain.text(answerSegments(priorId), priorId, priorRun.ownershipFence)
             val resumed = if (snapshot.deliveryProtocol in setOf("PASSAGES_V2", "PASSAGES_V3")) "" else prefix
@@ -1975,7 +1976,7 @@ interface AgentPersistenceDao :
         val raw = run.synthesisSnapshot ?: return false
         if (run.synthesisKey != dev.chungjungsoo.gptmobile.data.research.researchHash(raw)) return false
         return try {
-            val snapshot = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw)
+            val snapshot = LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw)
             val stage = dev.chungjungsoo.gptmobile.data.agent.AcceptedTaskRef.from(snapshot.userMessage)
             val original = recoveryMessage(run.userMessageId) ?: return false
             stage.validate(original)

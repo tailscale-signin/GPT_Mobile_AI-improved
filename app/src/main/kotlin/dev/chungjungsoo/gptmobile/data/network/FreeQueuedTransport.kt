@@ -11,6 +11,7 @@ import dev.chungjungsoo.gptmobile.data.free.FreeQueueJob
 import dev.chungjungsoo.gptmobile.data.free.FreeQueueJobs
 import dev.chungjungsoo.gptmobile.data.model.FreeAiProvider
 import dev.chungjungsoo.gptmobile.data.research.researchHash
+import dev.chungjungsoo.gptmobile.util.runSuspendCatching
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.delete
@@ -215,7 +216,7 @@ internal class FreeQueuedTransport(private val client: HttpClient, private val p
                         retainCancellation(retained.copy(state = "CANCELLED", cleanup = cleanup), config.queuePersistent)
                         config.freeDiagnostics?.terminal = null
                         if (cleanup.action == "horde_delete_status") {
-                            val response = runCatching {
+                            val response = runSuspendCatching {
                                 withTimeoutOrNull(5000) {
                                     client.delete("${hordeBase(request.model)}/status/${retained.id}") {
                                         header("apikey", "0000000000")

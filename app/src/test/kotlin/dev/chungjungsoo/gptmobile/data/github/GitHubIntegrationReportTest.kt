@@ -264,6 +264,20 @@ class GitHubIntegrationReportTest {
         assertFalse("Failing checks" in GitHubIntegrationReport.render(request, mapOf("source" to source()), tools, 200))
     }
 
+    /** The step stands in both forms of the report and changes neither the outcome nor a count. */
+    @Test fun aStepForTheOwnerDoesNotChangeTheResult() {
+        val request = "Test all GitHub integration tools read only.\n" + GitHubIntegrationTestMode.READ_ONLY.marker
+        val access = JsonObject(source() + ("execution" to json("""{"api_observations":[{"permission_observation":{"token_scopes_state":"REPORTED","oauth_scopes":"repo, delete_repo"}}]}""")))
+        for (compact in listOf(false, true)) {
+            val before = GitHubIntegrationReport.render(request, mapOf("source" to source()), tools, 200, concise = compact)
+            val after = GitHubIntegrationReport.render(request, mapOf("source" to access), tools, 200, concise = compact)
+            assertFalse(before, "Limit the GitHub sign-in" in before)
+            assertTrue(after, "### Steps only you can take\n\n- **Limit the GitHub sign-in.** GitHub reports that this sign-in can also delete repositories." in after)
+            fun outcome(report: String) = report.lineSequence().first { it.startsWith("**Task outcome") }
+            assertEquals(outcome(before), outcome(after))
+        }
+    }
+
     @Test fun thePhoneMapIsNotReportedAsAGateway() {
         val request = "Test all GitHub integration tools read only.\n" + GitHubIntegrationTestMode.READ_ONLY.marker
         fun map(source: String): JsonObject {

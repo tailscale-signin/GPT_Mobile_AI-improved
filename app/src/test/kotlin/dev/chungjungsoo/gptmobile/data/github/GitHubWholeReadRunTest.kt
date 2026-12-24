@@ -102,7 +102,18 @@ class GitHubWholeReadRunTest {
         assertEquals(run.describe(), run.rows.associate { it.text("id") to it.text("status") }, states)
     }
 
-    private class Run(val calls: List<ProviderEvent.ToolCall>, val failures: List<ProviderEvent.Failed>, val rows: List<JsonObject>, val unverified: List<String>) {
+    /** The checks that this phone cannot run stay excluded, and the report says what would include them. */
+    @Test fun thePublishedReportSaysHowToIncludeTheGatewayChecks() = runBlocking {
+        val run = run()
+        run.assertOnlyGatewayChecksRemain()
+        val gateway = run.rows.count { it.text("exclusion_reason") == GitHubInapplicableChecks.GATEWAY_NOT_CONNECTED }
+        val steps = run.published.substringAfter("### Steps only you can take\n\n", "").substringBefore("\n\n")
+        assertTrue(run.published.take(4000), steps.startsWith("- **Assign a Gateway.** $gateway checks run only on a Gateway"))
+        // Nothing failed and GitHub reported no broad access, so no other step is named.
+        assertEquals(steps, 1, steps.lines().size)
+    }
+
+    private class Run(val calls: List<ProviderEvent.ToolCall>, val failures: List<ProviderEvent.Failed>, val rows: List<JsonObject>, val unverified: List<String>, val published: String) {
         fun describe(): String = "calls=${calls.size} " + calls.joinToString("; ") { "${it.name.substringBefore("__")} ${it.arguments["action"] ?: it.arguments["names"] ?: ""}" }.take(3000) +
             " | failures=" + failures.joinToString { "${it.errorCode} ${it.message.take(160)}" } +
             " | open=" + rows.filter { it["required"] == JsonPrimitive(true) && it["status"] !in setOf(JsonPrimitive("PASSED"), JsonPrimitive("RECOVERED")) }.joinToString { "${it["id"]}:${it["blocker_code"]}" } +
@@ -227,7 +238,7 @@ class GitHubWholeReadRunTest {
         )
         val unverified = (report.getValue("per_operation_results") as JsonArray).map { it.jsonObject }
             .filter { it["required"] == JsonPrimitive(true) && it.text("status") != "PASSED" }.map { it.text("operation") }
-        return Run(calls, events.filterIsInstance<AgentRunEvent.Provider>().mapNotNull { it.event as? ProviderEvent.Failed }, rows, unverified)
+        return Run(calls, events.filterIsInstance<AgentRunEvent.Provider>().mapNotNull { it.event as? ProviderEvent.Failed }, rows, unverified, events.filterIsInstance<AgentRunEvent.Provider>().mapNotNull { (it.event as? ProviderEvent.TextDelta)?.text }.joinToString(""))
     }
 
     private fun tool(source: AgentToolDefinition, run: suspend (String, JsonObject) -> AgentToolResult) = object : AgentTool {

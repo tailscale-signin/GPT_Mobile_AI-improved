@@ -265,8 +265,9 @@ internal object GitHubIntegrationReport {
         }
         if (detailsConsistent) {
             appendConformance(checkpoint)
-            appendHealthDimensions(checkpoint)
+            appendHealthDimensions(checkpoint, receipts)
         }
+        appendObservedCheckFailures(receipts)
         appendPreflightPlan(checkpoint)
         val qualification = GitHubQualificationSummary.snapshot(task, JsonArray(capabilities))
         append("**Qualification scope: ${qualification.text("scope_label")}.** ")
@@ -371,8 +372,9 @@ internal object GitHubIntegrationReport {
         device?.let { append("| Runtime device metadata | ${safe(it.text("manufacturer"))} ${safe(it.text("model"))}, device=${safe(it.text("device"))}, SDK=${it.text("sdk_int")} |\n") }
         append("\n${safe(binding.text("reason"))}\n\n| Evidence class | Receipts | Scope |\n| --- | ---: | --- |\n")
         val classes = checkpoint["evidence_classes"] as JsonObject
-        for (name in listOf("LIVE_ACCOUNT", "CACHED_OR_LOCAL", "MOCKED", "HISTORICAL_CI_OBSERVATION", "APP_GATEWAY", "CURRENT_DEVICE_EXECUTION")) {
-            val value = classes[name] as JsonObject
+        for (name in listOf("LIVE_ACCOUNT", "CACHED_OR_LOCAL", "MOCKED", "HISTORICAL_CI_OBSERVATION", "APP_GATEWAY", "PHONE_REPOSITORY_MAP", "CURRENT_DEVICE_EXECUTION")) {
+            // A checkpoint of an earlier version has no separate count for the phone map.
+            val value = classes[name] as? JsonObject ?: continue
             append("| $name | ${value.text("count")} | ${if (name == "HISTORICAL_CI_OBSERVATION") "Observed remote CI; does not establish a newly executed app/device test" else value.text("status").ifBlank { "${ids(value["receipt_ids"] as? JsonArray)}" }} |\n")
         }
         append("\n### Repository inventory and stop reason\n\n")
@@ -390,7 +392,7 @@ internal object GitHubIntegrationReport {
             append(if (stop["exhaustive_inventory_required"] == JsonPrimitive(true)) "The request requires complete inventory traversal.\n" else "A retained remote inventory page alone is not a missing tool execution; resource prerequisites and fixture approval remain separate requirements.\n")
             appendPendingReads(checkpoint)
         }
-        append("\nEffective tool-call limit: ${budget.text("effective_call_limit").ifBlank { "not recorded" }} (${budget.text("limit_source")}). Calls used: ${budget.text("used_calls").ifBlank { "not recorded" }}. Budget remaining: ${budget.text("remaining_calls").ifBlank { "not recorded" }}; verification reserve: ${budget.text("verification_reserve")}. ${budget.text("limit_rule")} Elapsed run time is not inferred from tool counts. The checkpoint preserves unmet criteria, exact continuation recipes, fixture state and receipt IDs for resumption.\n")
+        append("\n${budgetSummary(budget, receipts)} ${budget.text("limit_rule")} Elapsed run time is not inferred from tool counts. The checkpoint preserves unmet criteria, exact continuation recipes, fixture state and receipt IDs for resumption.\n")
         append("\n**Overall integration health: Not measured.** API response acceptance, traversal completeness, new CI execution and current-device tests are independent.\n")
     }
 
@@ -464,6 +466,7 @@ internal object GitHubIntegrationReport {
         }
     }
 
+    private const val MAX_LISTED_CHECKS = 10
     private val terminalStates = listOf("PASSED", "FAILED", "BLOCKED_PREREQUISITE", "NOT_AUTHORIZED", "SKIPPED_UNSAFE", "INCONCLUSIVE", "PARTIAL", "CLEANUP_FAILED")
 
     private fun StringBuilder.appendCompact(
@@ -484,6 +487,7 @@ internal object GitHubIntegrationReport {
         append("**Task outcome: ${outcomeLabel(taskOutcome(stop))}.** ${criteria.count { it.text("acceptance_state") == "PASS" }}/${criteria.size} required task criteria verified. ")
         append("$passed/${required.size} required API capabilities verified; ${capabilities.size - required.size} capability rows are excluded from that denominator.\n\n")
         if (detailsConsistent) appendConformance(checkpoint)
+        appendObservedCheckFailures(receipts)
         append("**${stop.text("code")}**: ${safe(stop.text("detail").take(1000))}\n\n")
         append("**Next action** · ${safe(nextAction(checkpoint, stop))}\n\n")
         append("### Verification details\n\n")
@@ -532,7 +536,7 @@ internal object GitHubIntegrationReport {
             append("This run samples pagination. A saved page can fall outside the sample. Only the required checks above count toward verification.\n")
         }
         appendPendingReads(checkpoint)
-        append("Effective tool-call limit: ${budget.text("effective_call_limit").ifBlank { "not recorded" }} (${budget.text("limit_source")}). Calls used: ${budget.text("used_calls").ifBlank { "not recorded" }}. Budget remaining: ${budget.text("remaining_calls").ifBlank { "not recorded" }}; verification reserve: ${budget.text("verification_reserve")}.\n")
+        append("${budgetSummary(budget, receipts)}\n")
         val binding = checkpoint["runtime_binding"] as? JsonObject
         val runtime = binding?.get("runtime_identity") as? JsonObject
         append("\nApp source: ${safe(runtime?.text("app_source_sha").orEmpty().ifBlank { "not recorded" })}. ")
@@ -613,14 +617,45 @@ internal object GitHubIntegrationReport {
         append(if (report["catalog_denominator_final"] == JsonPrimitive(true)) "The capability inventory is complete.\n\n" else "The capability denominator is provisional until discovery completes.\n\n")
     }
 
-    private fun StringBuilder.appendHealthDimensions(checkpoint: JsonObject) {
+    private fun budgetSummary(budget: JsonObject, receipts: Map<String, JsonObject>): String {
+        val unlimited = budget.number("effective_call_limit") == Int.MAX_VALUE
+        val limit = if (unlimited) "none" else budget.text("effective_call_limit").ifBlank { "not recorded" }
+        // Without a limit the run counts down from nothing. Each saved receipt is one call.
+        val used = listOf("used_calls", "observed_used_calls").firstNotNullOfOrNull { budget.text(it).takeIf(String::isNotBlank) }
+            ?: receipts.size.takeIf { it > 0 }?.let { "$it saved receipts" }
+            ?: "not recorded"
+        val remaining = budget.text("remaining_calls").ifBlank { if (unlimited) "not limited" else "not recorded" }
+        return "Effective tool-call limit: $limit (${budget.text("limit_source")}). Calls used: $used. Budget remaining: $remaining; verification reserve: ${budget.text("verification_reserve")}."
+    }
+
+    /** The state of the repository, apart from the result of the tool test. */
+    private fun StringBuilder.appendObservedCheckFailures(receipts: Map<String, JsonObject>) {
+        val failures = GitHubObservedCheckFailures.from(receipts.values)
+        if (failures.isEmpty()) return
+        append("### Failing checks in the repository\n\n")
+        append("The reads also saw ${failures.size} ${if (failures.size == 1) "check that has" else "checks that have"} not passed. They describe the repository and do not change the result of the tool test.\n\n")
+        append("| Check | Result | Commit | Reported by the step |\n| --- | --- | --- | --- |\n")
+        failures.take(MAX_LISTED_CHECKS).forEach { failure ->
+            append("| ${safe(failure.name.take(200))} | ${safe(failure.conclusion)} | ${safe(failure.headSha.take(12))} | ${safe(failure.output.take(400)).ifBlank { "Not read" }} |\n")
+        }
+        if (failures.size > MAX_LISTED_CHECKS) append("\n${failures.size - MAX_LISTED_CHECKS} more are in the saved receipts.\n")
+        append("\n")
+    }
+
+    private fun mapLabel(receipts: Map<String, JsonObject>): String? {
+        val maps = receipts.values.filter { it.text("tool").githubOperationFamily() == "repository_graph" && it["success"] == JsonPrimitive(true) }
+        return "Repository map on this phone".takeIf { maps.isNotEmpty() && maps.all(GitHubSelfTestGraph::answeredByPhone) }
+    }
+
+    private fun StringBuilder.appendHealthDimensions(checkpoint: JsonObject, receipts: Map<String, JsonObject>) {
         val report = checkpoint["conformance_report"] as? JsonObject ?: return
         val dimensions = report.array("health_dimensions")
         if (dimensions.isEmpty()) return
         append("### Health by capability domain\n\n| Domain | Status | Executed / requested capabilities |\n| --- | --- | ---: |\n")
         dimensions.forEach { row ->
             val coverage = if (row["executed_count"] != null) "${row.text("executed_count")} / ${row.text("requested_count")}" else "Not a capability denominator"
-            append("| ${summaryLabel(row.text("dimension"))} | ${summaryLabel(row.text("status"))} | $coverage |\n")
+            val label = mapLabel(receipts).takeIf { row.text("dimension") == "GATEWAY_SOURCE_MAP" } ?: summaryLabel(row.text("dimension"))
+            append("| $label | ${summaryLabel(row.text("status"))} | $coverage |\n")
         }
         append("\nDomains can include the same capability; their counts must not be added. Existing CI inspection does not establish CI execution.\n\n")
         append("### Operation results\n\n| Result | Count | Examples |\n| --- | ---: | --- |\n")
@@ -630,7 +665,7 @@ internal object GitHubIntegrationReport {
             "Executed and failed" to setOf("FAILED"),
             "Not run: missing prerequisites" to setOf("BLOCKED_PREREQUISITE"),
             "Explicitly not authorized" to setOf("NOT_AUTHORIZED"),
-            "Intentionally excluded" to setOf("SKIPPED_UNSAFE"),
+            "Intentionally excluded" to setOf("SKIPPED_UNSAFE", "OUT_OF_SCOPE"),
             "Incomplete or inconclusive" to setOf("PARTIAL", "INCONCLUSIVE", "CLEANUP_FAILED")
         ).forEach { (label, states) ->
             val selected = rows.filter { it.text("status") in states }
@@ -699,7 +734,7 @@ internal object GitHubIntegrationReport {
         if (counts.number("FAILED") == 0 && (counts.number("PASSED") ?: 0) < (report.number("requested_count") ?: 0)) {
             append("No capability has a final failure verdict. Individual attempts may still have failed. Unfinished checks remain unverified.\n\n")
         }
-        append("**Authoritative suite result** · ${counts.text("PASSED")} passed, ${counts.text("FAILED")} failed, ${counts.text("BLOCKED_PREREQUISITE")} blocked, ${counts.text("NOT_AUTHORIZED")} explicitly denied, ${counts.text("SKIPPED_UNSAFE")} excluded, ${counts.text("INCONCLUSIVE")} inconclusive, ${counts.text("PARTIAL")} partial, ${counts.text("CLEANUP_FAILED")} cleanup failed. These terminal operation results determine suite qualification; response observations alone do not.\n\n")
+        append("**Authoritative suite result** · ${counts.text("PASSED")} passed, ${counts.text("FAILED")} failed, ${counts.text("BLOCKED_PREREQUISITE")} blocked, ${counts.text("NOT_AUTHORIZED")} explicitly denied, ${report.text("excluded_count").ifBlank { counts.text("SKIPPED_UNSAFE") }} excluded, ${counts.text("INCONCLUSIVE")} inconclusive, ${counts.text("PARTIAL")} partial, ${counts.text("CLEANUP_FAILED")} cleanup failed. These terminal operation results determine suite qualification; response observations alone do not.\n\n")
         append("Repository `${safe(report.text("tested_repository").takeUnless { it == "null" }.orEmpty().ifBlank { "not observed" })}`, branch `${safe(context?.text("branch").orEmpty().ifBlank { "not observed" })}`, exact SHA `${safe(report.text("exact_revision").takeUnless { it == "null" }.orEmpty().ifBlank { "not observed" })}`. ")
         append("Suite ${safe(report.text("suite_version"))}; revision ${safe(revision?.text("state").orEmpty())}; cleanup ${safe(report.text("cleanup_status"))}; source changes ${safe(report.text("source_changes_made"))}.\n\n")
         append("Observation interval (UTC epoch milliseconds): ${safe(report.text("started_at_ms").ifBlank { "unknown" })}–${safe(report.text("ended_at_ms").ifBlank { "unknown" })}. ")
@@ -746,6 +781,7 @@ internal object GitHubIntegrationReport {
                 remaining == 0 -> "The accepted tool-call budget is exhausted. A new authorized allowance and the remaining prerequisites are required before further acquisition.\n\n"
                 remaining != null && budget["acquisition_allowed"] == JsonPrimitive(false) -> "$remaining tool calls remain, with acquisition stopped to preserve verification and cleanup. Keep that reserve while resolving the prerequisites.\n\n"
                 remaining != null -> "$remaining tool calls remain under the accepted budget. Continuing blocked capabilities also requires the inputs and approvals below.\n\n"
+                budget?.number("effective_call_limit") == Int.MAX_VALUE -> "No tool-call limit is set for this run. Current authorization and verification/cleanup reserves still apply.\n\n"
                 else -> "The remaining tool-call allowance is not recorded. Current authorization and verification/cleanup reserves still apply.\n\n"
             }
         )

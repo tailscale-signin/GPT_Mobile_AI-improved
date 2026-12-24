@@ -313,7 +313,8 @@ internal object GitHubIntegrationAcceptance {
             "CACHED_OR_LOCAL" to observed.filter { GitHubEvidenceOrigin.of(it) in setOf("CACHED", "LOCAL", "NOT_TESTED") },
             "MOCKED" to observed.filter { GitHubEvidenceOrigin.of(it) == "MOCKED" },
             "HISTORICAL_CI_OBSERVATION" to observed.filter { it.text("tool").githubOperationFamily() == "github_ci" && args(it).text("action") in setOf("runs", "run", "jobs", "logs", "workflows", "artifacts", "failure") },
-            "APP_GATEWAY" to observed.filter { it.text("tool").isGatewayRepositoryTool() && GitHubEvidenceOrigin.of(it) == "LIVE" }
+            "APP_GATEWAY" to observed.filter { it.text("tool").isGatewayRepositoryTool() && GitHubEvidenceOrigin.of(it) == "LIVE" && !GitHubSelfTestGraph.answeredByPhone(it) },
+            "PHONE_REPOSITORY_MAP" to observed.filter { it.text("tool").isGatewayRepositoryTool() && GitHubEvidenceOrigin.of(it) == "LIVE" && GitHubSelfTestGraph.answeredByPhone(it) }
         )
         return buildJsonObject {
             put("classification_status", if (observed.any { it.text("evidence_origin").isNotBlank() && it.text("evidence_origin") !in setOf("LIVE", "CACHED", "LOCAL", "MOCKED", "NOT_TESTED") }) "INCOMPLETE" else "COMPLETE")

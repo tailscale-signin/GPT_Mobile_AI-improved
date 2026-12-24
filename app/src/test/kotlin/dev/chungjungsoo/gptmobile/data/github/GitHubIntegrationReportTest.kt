@@ -219,6 +219,67 @@ class GitHubIntegrationReportTest {
         assertTrue(rendered.contains("Overall integration health: Not measured"))
     }
 
+    /** The recorded report said "0 excluded" beside 79 excluded checks, and "Calls used: not recorded" beside 85 receipts. */
+    @Test fun theReportCountsItsExclusionsAndCallsOnce() {
+        val request = "Test all GitHub integration tools read only.\n" + GitHubIntegrationTestMode.READ_ONLY.marker
+        val records = mapOf("source" to source())
+        val rendered = GitHubIntegrationReport.render(request, records, tools, 200)
+        val excluded = requireNotNull(Regex("(\\d+) excluded\\.\n").find(rendered)).groupValues[1]
+        assertTrue(rendered, excluded.toInt() > 0)
+        assertTrue(rendered, "| Intentionally excluded | $excluded |" in rendered)
+        assertTrue(rendered, Regex("Authoritative suite result.*, $excluded excluded,").containsMatchIn(rendered))
+        val unlimited = json("""{"effective_call_limit":${Int.MAX_VALUE},"limit_source":"AUTHORIZED_RUN_CONTRACT","verification_reserve":0}""")
+        for (compact in listOf(false, true)) {
+            val open = GitHubIntegrationReport.render(request, records, tools, stageBudget = unlimited, concise = compact)
+            assertTrue(open, "Effective tool-call limit: none (AUTHORIZED_RUN_CONTRACT). Calls used: 1 saved receipts. Budget remaining: not limited; verification reserve: 0." in open)
+            assertFalse(open, Int.MAX_VALUE.toString() in open)
+        }
+        val counted = GitHubIntegrationReport.render(request, records, tools, stageBudget = JsonObject(unlimited + ("observed_used_calls" to JsonPrimitive(7))))
+        assertTrue(counted, "Calls used: 7. " in counted)
+    }
+
+    @Test fun failingChecksOfTheRepositoryStandBesideAPassedToolTest() {
+        val request = "Test all GitHub integration tools read only.\n" + GitHubIntegrationTestMode.READ_ONLY.marker
+        fun checks(id: String, conclusion: String) = receipt(
+            id,
+            "github_context",
+            json("""{"action":"checks","commit_sha":"$sha"}"""),
+            json("""{"check_details":{"check_runs":[{"id":19,"name":"Gateway | matrix","head_sha":"$sha","status":"completed","conclusion":$conclusion},{"id":20,"name":"lint","head_sha":"$sha","status":"completed","conclusion":"success"}]}}""")
+        )
+        val cause = receipt("cause", "github_ci", json("""{"action":"failure","job_id":19}"""), json("""{"job_id":19,"diagnosis":[{"source":"JOB_LOG","step_output":["header","missing <Darwin> 3.12"]}]}"""))
+        val failed = linkedMapOf("source" to source(), "running" to checks("running", "null"), "failed" to checks("failed", "\"failure\""), "cause" to cause)
+        val found = GitHubObservedCheckFailures.from(failed.values).single()
+        assertEquals(GitHubObservedCheckFailures.Failure("Gateway | matrix", "failure", sha, "missing <Darwin> 3.12"), found)
+        for (compact in listOf(false, true)) {
+            val rendered = GitHubIntegrationReport.render(request, failed, tools, 200, concise = compact)
+            assertTrue(rendered, "### Failing checks in the repository" in rendered)
+            assertTrue(rendered, "| Gateway \\| matrix | failure | ${sha.take(12)} | missing  Darwin  3.12 |" in rendered)
+            assertFalse(rendered, "| lint |" in rendered)
+        }
+        // A rerun that passed, a refused read and an untrusted receipt add nothing.
+        assertEquals(emptyList<Any>(), GitHubObservedCheckFailures.from(failed.values + checks("rerun", "\"success\"")))
+        for (field in listOf("trusted", "success", "verification_eligible")) {
+            assertEquals(field, emptyList<Any>(), GitHubObservedCheckFailures.from(listOf(JsonObject(checks("failed", "\"failure\"") + (field to JsonPrimitive(false))))))
+        }
+        assertFalse("Failing checks" in GitHubIntegrationReport.render(request, mapOf("source" to source()), tools, 200))
+    }
+
+    @Test fun thePhoneMapIsNotReportedAsAGateway() {
+        val request = "Test all GitHub integration tools read only.\n" + GitHubIntegrationTestMode.READ_ONLY.marker
+        fun map(source: String): JsonObject {
+            val answer = receipt("map", "repository_graph", json("""{"action":"status"}"""), json("""{"status":"INDEXED"}"""))
+            return JsonObject(answer + ("execution" to json("""{"schema":"gptmobile.repository-graph.v1","phase":"COMPLETED","call_id":"map","action":"status","map_source":"$source","source_head_sha":"$sha","repository_scope":"owner/repo"}""")))
+        }
+        val available = tools + tool("repository_graph", "status", "index")
+        for ((source, label, name) in listOf(Triple("phone", "Repository map on this phone", "PHONE_REPOSITORY_MAP"), Triple("gateway", "Gateway source map", "APP_GATEWAY"))) {
+            val records = mapOf("source" to source(), "map" to map(source))
+            val classes = GitHubIntegrationAcceptance.evidenceClasses(records)
+            assertEquals(source, JsonPrimitive(1), classes.getValue(name).jsonObject["count"])
+            assertEquals(source, 1, listOf("PHONE_REPOSITORY_MAP", "APP_GATEWAY").sumOf { classes.getValue(it).jsonObject.getValue("count").toString().toInt() })
+            assertTrue(source, "| $label |" in GitHubIntegrationReport.render(request, records, available, 200))
+        }
+    }
+
     @Test fun successfulReadWithoutImmutableExecutionMetadataCannotCompleteTheSuite() {
         val request = "Test all GitHub integration tools read only."
         val available = listOf(tool("github_context", "status"))

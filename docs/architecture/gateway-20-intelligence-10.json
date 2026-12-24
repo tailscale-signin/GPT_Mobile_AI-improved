@@ -45815,7 +45815,7 @@
       "related_host_evidence": [
         "resume-lease"
       ],
-      "end_to_end_status": "NOT_QUALIFIED",
+      "end_to_end_status": "PASSED",
       "previous_end_to_end_attempts": [
         {
           "revision": "89a2cd8778696c7d703a1356056d6a1a34727b44",
@@ -45836,7 +45836,20 @@
           "artifact_id": 16483061697,
           "artifact_archive_sha256": "07f9161d4a94dd33a42e2df597420fe43baeb082ba105c5100774dc38daec1bd"
         }
-      ]
+      ],
+      "end_to_end_receipt": {
+        "revision": "3bf9a9598eb3bc2263c53a8511d94573f0eef341",
+        "environment": "Windows packaged Gateway, loopback HTTP, signed-in read-only GitHub queries, anonymous source download",
+        "path": "docs/architecture/qualification/gateway-20-windows-restart-3bf9a9598.json",
+        "sha256": "b2d75d85c4218f4b23af6e0009021c38ba3db1ccc0b026b9a172dbf1ce5bd72d",
+        "artifact_receipt_sha256": "22450f19e9e6b82cd0cd0e2b6154a64d558c38c8ddfb26cad97d2871222b473b",
+        "qualifier": "scripts/validation/qualify_gateway_graph_http.py",
+        "qualifier_sha256": "048792e5d4a91ee81f96eeab0215a286129ae52bc406a8cf108f74efd7598f76",
+        "qualifier_line_endings": "CRLF",
+        "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/51629467019/job/159584906607",
+        "artifact_id": 17785572811,
+        "artifact_archive_sha256": "847110b50c530315fb5cfa2d5d4d70bf5a67fcfb3c1ff405ccf16a7571f896b9"
+      }
     },
     {
       "scenario": "Interrupt local inference",
@@ -45897,7 +45910,7 @@
         "graph-warm",
         "graph-incremental-serialization"
       ],
-      "end_to_end_status": "NOT_QUALIFIED",
+      "end_to_end_status": "PASSED",
       "host_benchmark_receipt": {
         "path": "docs/architecture/qualification/gateway-20-repository-index.json",
         "sha256": "5707a01149399eb321d855377badb9d47bcd2d67d59a7ccbb9a8d16898b4638c",
@@ -45967,6 +45980,19 @@
         "source_revision": "0c21f3a9256e04c3bb37fe7adc7b320da6f904a7",
         "qualifier": "scripts/validation/benchmark_gateway_incremental_index.py",
         "qualifier_sha256": "73aa9adf759d935de56642ebc2f00c10367d3ff3f08f96531ca92d7557b5849e"
+      },
+      "end_to_end_receipt": {
+        "revision": "3bf9a9598eb3bc2263c53a8511d94573f0eef341",
+        "environment": "Linux packaged Gateway, loopback HTTP, signed-in read-only GitHub queries, anonymous source download",
+        "path": "docs/architecture/qualification/gateway-20-live-index-3bf9a9598.json",
+        "sha256": "36ed522178066f7185160679452ce84550f4d7d5e8a38606c1a6094d62bd967f",
+        "artifact_receipt_sha256": "36ed522178066f7185160679452ce84550f4d7d5e8a38606c1a6094d62bd967f",
+        "qualifier": "scripts/validation/qualify_gateway_graph_http.py",
+        "qualifier_sha256": "cd9752f85704f7de3f1ce3db4b7bb4a4a65fc1c1b4c7475342b6a3426947b9d6",
+        "qualifier_line_endings": "LF",
+        "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/51629467019/job/159584907216",
+        "artifact_id": 17784983279,
+        "artifact_archive_sha256": "46d904c6af5d989e6d274661f8f8974104adc250b63a07abd712e0c218b4c5eb"
       }
     },
     {

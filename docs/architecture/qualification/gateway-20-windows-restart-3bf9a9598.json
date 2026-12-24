@@ -1,0 +1,96 @@
+{
+  "scenario": "Restart Windows Gateway",
+  "end_to_end_status": "PASSED",
+  "checks": {
+    "complete_job": true,
+    "scale": true,
+    "no_failed_files": true,
+    "pinned_revision": true,
+    "multiple_batches": true,
+    "pinned_tree_file_count": true
+  },
+  "file_statuses": {
+    "indexed": 3133,
+    "partial": 32
+  },
+  "warm_index_metrics": null,
+  "source_revision": "3bf9a9598eb3bc2263c53a8511d94573f0eef341",
+  "environment": "Windows packaged Gateway, loopback HTTP, signed-in read-only GitHub queries, anonymous source download",
+  "scope": "Production launcher and durable graph worker with a fresh encrypted journal. Client reconnect used a new HTTP session.",
+  "gateway_manifest_sha256": "cf8f4d59b9e6338a00b01abe50342c6141e5d974b9bdd6bac80113cda8c1df78",
+  "qualifier_sha256": "048792e5d4a91ee81f96eeab0215a286129ae52bc406a8cf108f74efd7598f76",
+  "process_restart": {
+    "accepted_state": "QUEUED",
+    "before_pid": 4336,
+    "after_pid": 6236,
+    "termination": "forced",
+    "additional_job_submissions": 0
+  },
+  "target": {
+    "repository": "django/django",
+    "branch": "main",
+    "commit_sha": "27c5302811c4141416842c28ab675a35681187b4"
+  },
+  "job_id": "graph_index_f83febc6b5c3fb6f077ccf2d82394967",
+  "start_attempts": 1,
+  "distinct_start_request_ids": 1,
+  "provider_waits": [],
+  "elapsed_seconds": 72.438,
+  "job": {
+    "state": "COMPLETED",
+    "completed_files": 3165,
+    "total_files": 3165,
+    "partial_files": 32,
+    "failed_files": 0,
+    "unsupported_files": 0,
+    "coverage_complete": false,
+    "processing_complete": true,
+    "batches": 4
+  },
+  "observations": [
+    {
+      "state": "RUNNING",
+      "completed_files": null,
+      "total_files": null,
+      "batches": 0,
+      "failed_files": null,
+      "unsupported_files": null,
+      "partial_files": null,
+      "processing_complete": false,
+      "error_code": null
+    },
+    {
+      "state": "RUNNING",
+      "completed_files": 2048,
+      "total_files": 3165,
+      "batches": 2,
+      "failed_files": 0,
+      "unsupported_files": 0,
+      "partial_files": 20,
+      "processing_complete": false,
+      "error_code": null
+    },
+    {
+      "state": "RUNNING",
+      "completed_files": 3072,
+      "total_files": 3165,
+      "batches": 3,
+      "failed_files": 0,
+      "unsupported_files": 0,
+      "partial_files": 31,
+      "processing_complete": false,
+      "error_code": null
+    },
+    {
+      "state": "COMPLETED",
+      "completed_files": 3165,
+      "total_files": 3165,
+      "batches": 4,
+      "failed_files": 0,
+      "unsupported_files": 0,
+      "partial_files": 32,
+      "processing_complete": true,
+      "error_code": null
+    }
+  ]
+}

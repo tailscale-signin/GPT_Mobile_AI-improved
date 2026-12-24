@@ -1,0 +1,96 @@
+{
+  "scenario": "Index thousands of source files",
+  "end_to_end_status": "PASSED",
+  "checks": {
+    "complete_job": true,
+    "scale": true,
+    "no_failed_files": true,
+    "pinned_revision": true,
+    "multiple_batches": true,
+    "pinned_tree_file_count": true,
+    "warm_reuse": true
+  },
+  "file_statuses": {
+    "indexed": 3133,
+    "partial": 32
+  },
+  "warm_index_metrics": {
+    "cache_hits": 1116,
+    "parsed_files": 2049,
+    "read_bytes": 15392784,
+    "index_ms": 16452.44
+  },
+  "source_revision": "3bf9a9598eb3bc2263c53a8511d94573f0eef341",
+  "environment": "Linux packaged Gateway, loopback HTTP, signed-in read-only GitHub queries, anonymous source download",
+  "scope": "Production launcher and durable graph worker with a fresh encrypted journal. Client reconnect used a new HTTP session.",
+  "gateway_manifest_sha256": "cf8f4d59b9e6338a00b01abe50342c6141e5d974b9bdd6bac80113cda8c1df78",
+  "qualifier_sha256": "cd9752f85704f7de3f1ce3db4b7bb4a4a65fc1c1b4c7475342b6a3426947b9d6",
+  "process_restart": null,
+  "target": {
+    "repository": "django/django",
+    "branch": "main",
+    "commit_sha": "27c5302811c4141416842c28ab675a35681187b4"
+  },
+  "job_id": "graph_index_f83febc6b5c3fb6f077ccf2d82394967",
+  "start_attempts": 1,
+  "distinct_start_request_ids": 1,
+  "provider_waits": [],
+  "elapsed_seconds": 69.392,
+  "job": {
+    "state": "COMPLETED",
+    "completed_files": 3165,
+    "total_files": 3165,
+    "partial_files": 32,
+    "failed_files": 0,
+    "unsupported_files": 0,
+    "coverage_complete": false,
+    "processing_complete": true,
+    "batches": 3
+  },
+  "observations": [
+    {
+      "state": "QUEUED",
+      "completed_files": 1024,
+      "total_files": 3165,
+      "batches": 1,
+      "failed_files": 0,
+      "unsupported_files": 0,
+      "partial_files": 9,
+      "processing_complete": false,
+      "error_code": null
+    },
+    {
+      "state": "RUNNING",
+      "completed_files": 1024,
+      "total_files": 3165,
+      "batches": 1,
+      "failed_files": 0,
+      "unsupported_files": 0,
+      "partial_files": 9,
+      "processing_complete": false,
+      "error_code": null
+    },
+    {
+      "state": "RUNNING",
+      "completed_files": 3064,
+      "total_files": 3165,
+      "batches": 2,
+      "failed_files": 0,
+      "unsupported_files": 0,
+      "partial_files": 31,
+      "processing_complete": false,
+      "error_code": null
+    },
+    {
+      "state": "COMPLETED",
+      "completed_files": 3165,
+      "total_files": 3165,
+      "batches": 3,
+      "failed_files": 0,
+      "unsupported_files": 0,
+      "partial_files": 32,
+      "processing_complete": true,
+      "error_code": null
+    }
+  ]
+}

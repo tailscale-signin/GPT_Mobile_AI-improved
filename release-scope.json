@@ -9837,7 +9837,9 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiDiagnosis.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryInput.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedFragmentPagingTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiDiagnosisTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiDiagnosisTest.kt",
+    "docs/architecture/qualification/gateway-20-live-index-3bf9a9598.json",
+    "docs/architecture/qualification/gateway-20-windows-restart-3bf9a9598.json"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

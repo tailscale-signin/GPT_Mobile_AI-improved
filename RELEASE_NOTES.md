@@ -27,9 +27,10 @@ Engine 24 was checked with host tests. Frame rate, battery use and TalkBack spee
 - Repository status now finishes on projects with hundreds of checks. Its own readings stay valid until the collection is complete, and the report states the period it covers.
 - A lost connection no longer uses up a GitHub task. The app waits for a working network and continues, or keeps the task's saved wait.
 - Pull request reviews keep the review decision when a project has many checks.
-- GitHub tasks can start on a hosted model whose size is unknown or was last checked more than an hour ago.
+- GitHub tasks and chats that need a tool can start on a hosted model whose size is unknown or was last checked more than an hour ago.
+- When your OpenRouter privacy, guardrail or provider settings exclude a model, the app says so instead of asking you to check the model ID.
 - When no search engine answers, the result says which ones refused and whether another engine can take over.
-- Automatic issue reports skip pages, search engines and connections that failed outside the app. You can still report them yourself.
+- Automatic issue reports contain only failures of the app itself. Pages, search engines and connections that failed elsewhere, and settings you can change, stay in your local diagnostics. You can still report them yourself.
 
 Engine 23 was checked with host tests, including a replay of the 999-check status run. Lost connections, website refusals and search failures were not reproduced on a phone.
 

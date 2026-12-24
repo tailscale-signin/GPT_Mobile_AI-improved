@@ -2,7 +2,7 @@
 
 **Status:** implemented, 23 December 2026. Checked with host tests, not on a phone.
 **Builds on:** [Intelligence Engine 22](intelligence-engine-22.md), on the same branch (PR #4192).
-**Sources:** a diagnostic bundle from build 153 (commit `45acd1373`) and the 13 open issues #4181 to #4194.
+**Sources:** a diagnostic bundle from build 153 (commit `45acd1373`), the 13 open issues #4181 to #4194, and #4195 to #4198 from the first build that contained this engine (`64ba8916b`).
 
 ## 1. What went wrong
 
@@ -64,17 +64,32 @@ reported as `PARSING_ERROR` instead of an unavailable source.
 ### 3.5 Automatic issues are about the app
 
 With automatic reports on, every page that timed out or asked for payment became a public issue.
-`IssueReportAutomaticPolicy.publishable` now leaves a batch local when it holds only ordinary
-outside outcomes, or a task waiting for the user to choose a repository. It is still in the diagnostics and can be reported by hand. A batch that also
-contains a failure of the app is sent whole.
+`IssueReportAutomaticPolicy.publication` now sends only the app's own failures. Ordinary outside
+outcomes stay in the local diagnostics and can be reported by hand. So does a task that waits for the
+user: to choose a repository, to switch a tool back on, or to change an OpenRouter account setting.
 
-### 3.6 GitHub work can start on every hosted model
+A first version sent a mixed batch whole. #4196 showed why that was wrong: 18 outside failures filled
+the 8 KB report, and none of the 4 failures of the app kept its details. In a batch that a person
+sends, the app's own failures now get their details first.
+
+### 3.6 Tool work can start on every hosted model
 
 When a model's size was unknown, planning assumed 4,096 tokens. GitHub work needs about 4,300 before
 its first read, so it could never start. OpenRouter sizes became unknown whenever its list was more
 than an hour old and could not be refreshed. GitHub work now uses the size published within the last
 30 days, limited to 65,536 tokens, or plans for 32,768. It is still marked as an assumption, and the
 user's own limit still wins. On-device models, unlisted free models and Ollama keep the small one.
+
+#4195 showed the same refusal in an ordinary chat that needed a search: 4,557 tokens of instructions
+and a 23-token question. `PrimaryContextDecision.unknownToolWindow` now carries the same window to
+every chat with a callable tool. An unmeasured llama.cpp server also keeps the small one there. A chat
+without tools is unchanged.
+
+### 3.7 OpenRouter refusals name the account setting
+
+OpenRouter also answers 404 when the account's privacy, guardrail or allowed-provider settings exclude
+every provider of a model. The app knew one of the three wordings and told the user to check the model
+ID for the others. All three now point to those settings, and the same request is not repeated.
 
 ## 4. Issues
 
@@ -94,6 +109,11 @@ user's own limit still wins. On-device models, unlisted free models and Ollama k
 | #4193 | Incomplete tool test and status, blocked CI diagnosis | `d35881120a`, 3.1, 3.3 and Engine 22, 3.1 |
 | #4194 | Tool details did not fit 4,096 tokens, and a chat without a confirmed repository | 3.6. The second asks the user to choose a repository, which is intended |
 
+| #4195 | A search chat did not fit 4,096 tokens, and a profile with its tools switched off | 3.6. The second is the user's setting; the chat names the switch and it is no longer filed, 3.5 |
+| #4196 | 22 failures in one report, almost no details | 3.5 and 3.6. Three `TOOL_FAILURE` entries have no recorded cause |
+| #4197 | A Combined answer failed 13 checks | Open. The public report does not name the kind of check. The local diagnostics do, under `SYNTHESIS_CHECK_DETAILS` |
+| #4198 | OpenRouter answered 404 for one model in 8 chats | 3.7. The model is listed on OpenRouter, which fits an account restriction. The exact wording was not recorded |
+
 ## 5. Evidence
 
 | Check | Before | Now |
@@ -104,11 +124,15 @@ user's own limit still wins. On-device models, unlisted free models and Ollama k
 | Six failed lookups, then a working request | Circuit open, request refused | Request sent |
 | Pull request with 25 checks | Reading clipped, decision lost | Complete, under 16 KB |
 | GitHub task on a hosted model of unknown size | 4,096 tokens, always refused | 32,768 tokens, or the last published size |
+| Search chat with 4,557 tokens of instructions on such a model | Refused before sending | Planned with its tool and the full reply length |
+| 18 page failures and 4 failures of the app in one automatic report | 22 entries, no details of the 4 | 4 entries, 3 with full details |
+| 404 for guardrail or allowed-provider settings | "Check the model ID" | Names the account settings |
 
 The tests are `GitHubCollectionWindowTest`, `ConnectivityWaitTest`, `GitHubReadRetryTest`,
 `GitHubRetryAllowanceTest`, `GitHubTransportWaitTest`, `GitHubRequestSchedulerStressTest`,
 `GitHubPrQualificationTest`, `SearchFailureNoticeTest`, `IssueReportAutomaticPolicyTest`,
-`ProviderRouteCapacityTest` and `OpenRouterModelRepositoryCacheTest`.
+`ProviderRouteCapacityTest`, `ProviderRejectionDiagnosticsTest` and
+`OpenRouterModelRepositoryCacheTest`.
 
 Engine 23 was checked with host tests, including a replay of the 999-check status run. Lost connections, website refusals and search failures were not reproduced on a phone.
 

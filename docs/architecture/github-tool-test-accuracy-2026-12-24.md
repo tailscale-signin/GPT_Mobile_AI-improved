@@ -51,7 +51,32 @@ The values are from one build host. The gain on a phone was not measured.
 - Nine map operations need a Gateway, and the test does not write. Both stay listed as not run.
 - GitHub limits the file list of a pull request. A pull request with thousands of files stays a sample.
 
-## 5. Tests
+## 5. Steps only the owner can take
+
+The same run was limited by four things that no code can change for the owner. The report now names them in
+one section, "Steps only you can take". `GitHubOwnerSteps` adds a step only with proof from the run.
+
+| Step | Shown when | Proof |
+|---|---|---|
+| Limit the GitHub sign-in | The current sign-in has rights beyond the repository, for example to delete repositories | The access that GitHub reported with its answers. Fine-grained tokens and app sign-ins report none |
+| Select the branch of this app | The test read another branch than the one that this app was built from | `APP_SOURCE_BRANCH` of the build and the locked context of the run |
+| Assign a Gateway | Checks were left out because they run only on a Gateway | The exclusion reason of each check |
+| Turn on app logs | A required check failed and app logging is off | The state of the switch. A private conversation is never logged and gets no step |
+
+- A step changes neither the result nor a count, and the app never carries it out.
+- Only builds from CI know their branch. A pull request build carries a merge commit that is on no branch, so
+  the app compares branches and not commits. Local builds and tags show no such step.
+- A build for a pull request from a fork names the branch of the fork.
+
+## 6. One Mac machine for the Gateway matrix
+
+The Gateway matrix needs both Python versions on macOS. Each check needs a machine for less than a minute, but
+GitHub had few Mac machines. In 22 finished runs on 23 and 24 December 2026 the two separate jobs never both
+got one in the same attempt. In 7 of these runs one of them did. Both versions now run in one job, which leaves
+the same two receipts. The job can still wait for a machine. Intel machines are no way out, because the pinned
+`cryptography` version has no package for them.
+
+## 7. Tests
 
 `GitHubWholeReadRunTest` runs a complete read-only test and checks how often the matrix is saved and that its
 last copy describes the finished run. `GitHubActionIdentityTest` compares the direct comparison with the
@@ -59,3 +84,5 @@ digest for every pair of variants. The other rules are in `GitHubSettledAttemptT
 `GitHubSchedulerAndPaginationTest`, `ToolObservationRetentionTest`, `GitHubSavedFragmentPagingTest`,
 `GitHubBoundedProofTest`, `GitHubPinnedTreeComparisonTest`, `GitHubSelfTestGraphTest` and
 `GitHubIntegrationReportTest`.
+`GitHubOwnerStepsTest` holds the proof that each step needs, and `GitHubWholeReadRunTest` checks the published
+report of a complete run.

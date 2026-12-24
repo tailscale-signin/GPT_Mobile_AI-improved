@@ -1,5 +1,14 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 24 · Tool tests say what only you can change
+
+- The report of a GitHub tool test has a new section, "Steps only you can take". It appears only when the run shows a reason.
+- It warns when your GitHub sign-in can do more than a repository chat needs, such as delete repositories.
+- It says when the test read another branch than the one your app was built from, how many checks need a Gateway, and when app logs were off although a check failed.
+- For development: the Gateway check on macOS needs one machine instead of two.
+
+Checked with host tests. Not checked on a phone.
+
 ## December 24 · Ultra works wider, with fewer helpers
 
 - Ultra searches up to four topics side by side and opens up to twelve pages at once. PRO searches one topic at a time and opens four pages. Each topic asks two engines, so Ultra sends no more search requests than PRO.

@@ -3,7 +3,9 @@ from datetime import datetime, timedelta, timezone
 import importlib.util
 import json
 from pathlib import Path
+import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -497,6 +499,25 @@ class AppAuditQualificationEvidenceTest(unittest.TestCase):
     def test_zero_application_line_execution_is_not_coverage_proof(self):
         path = self.coverage([("dev/chungjungsoo/gptmobile/data", "NotExecuted.kt", (0, 10), (3, 5))])
         self.assert_unqualified_coverage(self.collect([self.junit()], coverage=path))
+
+
+class NamedRegressionTest(unittest.TestCase):
+    def test_every_named_regression_exists_in_the_source(self):
+        """A renamed test otherwise fails the hosted gate only after the complete Android suite."""
+        with patch.object(sys, "path", [str(ROOT / "scripts"), *sys.path]):
+            from benchmark_github_engine5 import ENGINE6_SCENARIOS, ENGINE7_SCENARIOS
+        sources = {}
+        for path in ROOT.glob("*/src/**/*Test*.kt"):
+            text = path.read_text(encoding="utf-8")
+            for name in re.findall(r"^(?:internal )?class (\w+)", text, re.MULTILINE):
+                sources.setdefault(name, []).append(text)
+        missing = []
+        for scenarios in (ENGINE6_SCENARIOS, ENGINE7_SCENARIOS, COLLECTOR.PREMIUM_JOURNEYS):
+            for name, case in scenarios.items():
+                owner, method = case.rsplit(".", 1)
+                if not any(re.search(r"\bfun " + re.escape(method) + r"\s*\(", text) for text in sources.get(owner.split(".")[-1], [])):
+                    missing.append(name + ": " + case)
+        self.assertEqual([], missing)
 
 
 if __name__ == "__main__":

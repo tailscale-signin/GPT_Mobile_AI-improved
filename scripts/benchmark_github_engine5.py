@@ -65,7 +65,7 @@ ENGINE6_SCENARIOS = {
     'compiler_proof_route': 'github.GitHubAcceptanceContractTest.compiledProofRoutesKeepUnknownClausesUnmappedAndCarryNoAuthority',
     'graph_competing_causes': 'github.GatewayIndexSyncObservationTest.phaseEvidenceKeepsCompetingCausesAndRefutationSeparateFromRemoteAcceptance',
     'graph_decode_or_validation': 'github.GatewayRepositoryIndexMirrorTest.corruptRecordCannotReplaceAValidMap',
-    'mic_silenced_before_pcm': 'voice.MoonshineVoiceRecognizerTest.systemSilencedCaptureIsRecreatedOnceBeforePcmAndThenRecoversSpeech',
+    'mic_silenced_before_pcm': 'voice.MoonshineVoiceRecognizerTest.systemSilencedCaptureRequiresAnExplicitRetryBeforeAnotherRecorder',
     'mic_silenced_after_pcm': 'voice.MoonshineVoiceRecognizerTest.lateSilencingDrainsCapturedAudioAndDeliversOnlyAnEditableTranscript',
     'playback_fallback_causes': 'voice.VoicePlaybackFailureTest.primaryCpuAndSystemFailuresRetainTheirOwnObservedCausesAndRequestedBackend',
     'captions_during_low_audio_reserve': 'voice.PocketCaptionVoicePhraseEngineTest.lowAudioReservePreemptsSlowAlignmentWhileCaptionsStayEnabledAndPcmMatchesCaptionsOff',

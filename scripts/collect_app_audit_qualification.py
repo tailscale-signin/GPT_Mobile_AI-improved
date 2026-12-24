@@ -157,7 +157,7 @@ PREMIUM_JOURNEYS = {
     'uncertain_github_write': 'data.agent.tool.GitHubSchemaRepairTest.unknownMergeOutcomeIsStillFencedAndNeverTreatedAsAnArgumentCorrection',
     'model_capacity': 'data.context.CapacityReconciliationTest.verifiedDiscoveryDoesNotBypassTheSmallerProfileOrTransportOutputCeiling',
     'chat_follow': 'presentation.ui.chat.ChatBottomIndicatorTest.manualBottomArrivalAndButtonHaveTheSameIndicatorAndFollowBehavior',
-    'reduced_motion': 'presentation.ui.chat.ChatBottomIndicatorTest.disablingAppOrSystemMotionKeepsVisibleStationaryDots',
+    'reduced_motion': 'presentation.ui.chat.PreviewTaskFeedViewTest.reducedMotionShowsTheSameInformationWithoutMovement',
     'narration': 'presentation.ui.chat.UniversalChatActivityFeedTest.counterTicksCoalesceWithoutRewritingDistinctMilestones',
     'grounded_chart': 'presentation.ui.chat.UniversalChatActivityFeedTest.receiptChartNeedsThreeRealToolCallsAndNeverParsesResultText',
     'metric_card': 'data.model.AnswerDatasetTest.metricCardsRequireDistinctLabelsAndFiniteBoundedValues',

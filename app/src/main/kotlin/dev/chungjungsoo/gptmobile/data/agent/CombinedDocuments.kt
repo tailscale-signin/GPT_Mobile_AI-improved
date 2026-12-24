@@ -255,20 +255,26 @@ internal object CombinedDocuments {
         return CombinedPayload.reference(CombinedPayloadReference(reference.payloadId, reference.blockCount, reference.length, reference.digest, reference.storageVersion, reference.blocks).encode())
     }
 
-    suspend fun resolve(dao: CombinedDocumentDao, message: MessageV2): MessageV2 = withContext(Dispatchers.Default) {
-        val restored = resolveStored(dao, message)
+    /**
+     * [recoverLinks] rebuilds missing source links. A running answer passes false: its writer still adds
+     * passages with their own links, and comparing the whole draft again for every paragraph made a long
+     * answer wait minutes for checkpoints that nobody reads.
+     */
+    suspend fun resolve(dao: CombinedDocumentDao, message: MessageV2, recoverLinks: Boolean = true): MessageV2 = withContext(Dispatchers.Default) {
+        val restored = resolveStored(dao, message, recoverLinks)
         // The compact row is the authority for late delivery metadata. Restore the
         // immutable document first, then validate receipts against its full body and
         // original revision ownership, not the shortened preview.
         VoicePlaybackReceipts.preserve(message, restored)
     }
 
-    private suspend fun resolveStored(dao: CombinedDocumentDao, message: MessageV2): MessageV2 = withContext(Dispatchers.Default) {
+    private suspend fun resolveStored(dao: CombinedDocumentDao, message: MessageV2, recoverLinks: Boolean = true): MessageV2 = withContext(Dispatchers.Default) {
         val reference = message.combinedManifest
         if (reference == null || reference.materialized) {
             val revisions = message.revisions.map { resolveRevision(dao, message, it) }
             val report = message.timeline.lastOrNull { it.combinedQuality != null }?.combinedQuality
-            val needsRecovery = message.currentRunId?.startsWith("combined-synthesis:") == true &&
+            val needsRecovery = recoverLinks &&
+                message.currentRunId?.startsWith("combined-synthesis:") == true &&
                 message.content.isNotBlank() &&
                 CombinedAttributionRecovery.needed(report)
             val timeline = if (needsRecovery) {
@@ -297,7 +303,7 @@ internal object CombinedDocuments {
             } ?: source
         }
         val report = timeline.lastOrNull { it.combinedQuality != null }?.combinedQuality
-        val restoredTimeline = if (CombinedAttributionRecovery.needed(report)) {
+        val restoredTimeline = if (recoverLinks && CombinedAttributionRecovery.needed(report)) {
             val recovered = CombinedAttributionRecovery.reconstruct(body, sources, report?.revisionId?.takeIf(String::isNotBlank) ?: "recovered:${manifest.runId}:${manifest.bodyDigest}", report)
             cacheRecoveryReport(manifest.id, recovered)
             timeline.filterNot { it.combinedQuality != null } + AssistantTimelineItem(AssistantTimelineItemType.NOTICE, combinedQuality = recovered)

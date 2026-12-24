@@ -93,14 +93,14 @@ internal fun preserveCombinedRetrySelection(current: MessageV2, candidate: Messa
     return candidate.copy(activeRevisionIndex = if (promote) ACTIVE_REVISION_LATEST else selectedIndex)
 }
 
+/**
+ * Faults that make the delivered text itself unreliable. A mistyped ID beside a finished paragraph is not
+ * one of them: the app ignores the ID and keeps the paragraph. An unknown source is reported as a limit.
+ */
 internal val COMBINED_FRAMING_FAILURES = setOf(
     "INVALID_DELIVERY_RECORD",
-    "UNKNOWN_SOURCE_REFERENCE",
-    "UNKNOWN_PROFILE_REFERENCE",
-    "UNKNOWN_CLAIM_REFERENCE",
     "UNRESOLVED_CITATION_URL",
-    "INTERNAL_RECOVERY_MARKER_REJECTED",
-    "INVALID_CLAIM_DECISION"
+    "INTERNAL_RECOVERY_MARKER_REJECTED"
 )
 
 private fun policyDistance(snapshot: CombinedInputSnapshot, text: String): Int {

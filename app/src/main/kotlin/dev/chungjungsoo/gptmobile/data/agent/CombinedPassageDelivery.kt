@@ -146,7 +146,10 @@ data class CombinedQualityReport(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val unresolvedSourceLinks: Int = 0,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val writerUsage: CombinedReportedUsage? = null
+    val writerUsage: CombinedReportedUsage? = null,
+    /** Absent in reports saved before Engine 25. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val coverage: CombinedCoverageSummary? = null
 )
 
 /** One NDJSON record per paragraph permits progressive delivery without leaking protocol data. */

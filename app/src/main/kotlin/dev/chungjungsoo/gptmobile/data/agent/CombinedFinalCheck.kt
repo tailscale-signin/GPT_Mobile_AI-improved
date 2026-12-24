@@ -18,7 +18,9 @@ internal data class CombinedFinalAssessment(
     val decisions: List<CombinedClaimReview>,
     val receipts: List<CombinedVerificationReceipt>,
     val supportEdges: List<CombinedSupportEdge>,
-    val verificationNeeds: List<CombinedVerificationNeed>
+    val verificationNeeds: List<CombinedVerificationNeed>,
+    val coverage: CombinedCoverageSummary = CombinedCoverageSummary(),
+    val unlinkedDeclarations: Int = 0
 ) {
     val issues: List<String> get() = checks.filter { it.result in setOf("FAIL", "NEEDS_VERIFICATION") }.map { it.id }.distinct()
     val correctionRequired: Boolean get() = checks.any { it.material && it.result == "FAIL" }
@@ -122,7 +124,8 @@ internal object CombinedFinalCheck {
             policy.task?.request.orEmpty(),
             policy
         )
-        val byId = CombinedContentIndexes.get(sources).byId
+        val index = CombinedContentIndexes.get(sources)
+        val byId = index.byId
         val scoped = sources.any { it.claimExtractionVersion >= 2 }
         val destinations = if (passages.isEmpty()) sentencesWithSpans(answer, scoped = scoped) else passages.filter { it.matches(answer) }.flatMap { sentencesWithSpans(answer, it.start, it.end, scoped) }
         if (passages.any { !it.matches(answer) }) checks += CombinedAnswerCheck("STALE_PASSAGE_REVISION", "PROVENANCE", "FAIL", true)
@@ -145,6 +148,15 @@ internal object CombinedFinalCheck {
                 emptyList()
             }
         }
+        val destinationPrints by lazy { destinations.map { (text, _) -> CombinedClaimMatcher.fingerprint(text) } }
+        val coverage = CombinedCoverageModel.assess(
+            answer,
+            completeInventory,
+            { index.fingerprints[it.proposition] ?: CombinedClaimMatcher.fingerprint(it.proposition) },
+            linked = matches.filterValues { it.isNotEmpty() }.keys + corrections.filterValues { it.isNotEmpty() }.keys,
+            answerWords = policy.maximumWords ?: policy.targetWords,
+            singleExample = policy.singleExample
+        )
         val reviewed = declarations.map { declaration ->
             val claim = byId[declaration.claimId]
             val correctedOrDisputed = if (claim != null && declaration.disposition in setOf("CORRECTED", "DISPUTED")) {
@@ -191,13 +203,31 @@ internal object CombinedFinalCheck {
                 declaration.copy(semanticStatus = "REASON_RECORDED_NOT_FACTUALLY_CERTIFIED")
             }
         }.toMutableList()
+        // The writer names the points it used in each passage. A point that was rephrased keeps no literal
+        // link. That limits source colours, and it says nothing about the quality of the answer.
+        val corrected = reviewed.filter { it.disposition in setOf("CORRECTED", "DISPUTED") && it.finalSpans.isNotEmpty() }.mapTo(hashSetOf()) { it.claimId }
+        var declaredLinks = 0
+        val unlinked = linkedSetOf<String>()
+        var unlinkedDeclarations = 0
         passages.filter { it.matches(answer) }.forEach { passage ->
             passage.claimIds.forEach { id ->
+                declaredLinks++
                 val claim = byId[id]
                 val linked = claim != null && matches[claim.id].orEmpty().any { it.startUtf16 >= passage.start && it.endUtf16 <= passage.end }
-                val corrected = reviewed.any { it.claimId == id && it.disposition in setOf("CORRECTED", "DISPUTED") && it.finalSpans.isNotEmpty() }
-                if (!linked && !corrected) checks += CombinedAnswerCheck("UNESTABLISHED_FINAL_CLAIM_LINK:$id:${passage.passageId}", "PROVENANCE", "FAIL", claimIds = setOf(id))
+                if (!linked && id !in corrected) {
+                    unlinkedDeclarations++
+                    if (unlinked.size < CombinedVerdict.MAX_CLAIM_IDS) unlinked += id
+                }
             }
+        }
+        if (unlinkedDeclarations > 0) {
+            checks += CombinedAnswerCheck(
+                CombinedVerdict.UNLINKED_DECLARATIONS,
+                "PROVENANCE",
+                "NOTE",
+                claimIds = unlinked,
+                message = "$unlinkedDeclarations of $declaredLinks points named by the writer are rephrased, so they have no wording link to a reply."
+            )
         }
         // A linked inclusion is recorded even when the model emits no redundant decision record.
         inventory.forEach { claim ->
@@ -209,14 +239,15 @@ internal object CombinedFinalCheck {
                     CombinedClaimReview(id, "PARTIALLY_REPRESENTED", "Only part of the proposition has an established text link; this is not proof that the rest was omitted.", mapped.getValue(claim.id).links, "CONSERVATIVE_FRAGMENT_LINK_CHECKED")
                 } else if (corrections[claim.id].orEmpty().isNotEmpty()) {
                     CombinedClaimReview(id, "CORRECTED", "An inspected passage contradicts the original claim and supports the aligned replacement with its qualifiers.", corrections[claim.id].orEmpty(), "RETAINED_PASSAGE_CORRECTION_WITH_LIMITS")
+                } else if (claim.id in coverage.covered) {
+                    CombinedClaimReview(id, "REPHRASED", "The answer deals with this point in other words. Its exact wording and truth are not verified.", semanticStatus = "SUBJECT_COVERED")
                 } else {
                     CombinedClaimReview(id, "UNRESOLVED", "No established inclusion or stated exclusion; lexical absence alone does not prove a material omission.")
                 }
             }
-            if (outputs.isEmpty() && corrections[claim.id].orEmpty().isEmpty() && (claim.qualifiers.uncertainty.isNotEmpty() || claim.qualifiers.outcome in setOf("NULL_EFFECT", "INSUFFICIENT_EVIDENCE"))) {
+            if (outputs.isEmpty() && claim.id !in coverage.covered && corrections[claim.id].orEmpty().isEmpty() && (claim.qualifiers.uncertainty.isNotEmpty() || claim.qualifiers.outcome in setOf("NULL_EFFECT", "INSUFFICIENT_EVIDENCE"))) {
                 val original = CombinedClaimMatcher.fingerprint(claim.proposition)
-                val related = destinations.filter { (text, _) ->
-                    val target = CombinedClaimMatcher.fingerprint(text)
+                val related = destinationPrints.filter { target ->
                     original.terms.intersect(target.terms).size >= 3 &&
                         CombinedClaimSemantics.applicabilityConflicts(claim.qualifiers, target.qualifiers).isEmpty()
                 }
@@ -228,9 +259,9 @@ internal object CombinedFinalCheck {
             }
         }
 
-        // A nonempty response is not sufficient evidence of successful synthesis.
-        // Every extracted contributor claim must be linked into the answer or have a
-        // validated duplicate disposition before delivery can be marked complete.
+        // A nonempty response is not sufficient evidence of successful synthesis. The answer must deal
+        // with a fair share of the points and with every contributor. Single points may be left
+        // out: a merge of several long replies is shorter than their sum, and rewording is its purpose.
         val coverageDecisions = reviewed.associateBy { it.claimId }
         // A user who explicitly asks for one example/fact accepts a deliberate choice
         // among relevant candidates. All other requests still require every selected
@@ -243,7 +274,7 @@ internal object CombinedFinalCheck {
             claim.candidateIds.filter { candidateId ->
                 if (singleExampleCovered && matches[claim.id].orEmpty().isEmpty() && corrections[claim.id].orEmpty().isEmpty()) return@filter false
                 // A malformed model declaration cannot invalidate an independently established text link.
-                if (matches[claim.id].orEmpty().isNotEmpty() || corrections[claim.id].orEmpty().isNotEmpty()) return@filter false
+                if (claim.id in coverage.covered || matches[claim.id].orEmpty().isNotEmpty() || corrections[claim.id].orEmpty().isNotEmpty()) return@filter false
                 val decision = coverageDecisions[candidateId] ?: return@filter true
                 when (decision.disposition) {
                     "INCLUDED", "MERGED", "QUALIFIED", "DISPUTED", "CORRECTED" ->
@@ -261,13 +292,24 @@ internal object CombinedFinalCheck {
                 }
             }
         }.distinct()
-        unresolvedContributions.forEach { candidateId ->
+        val coverageAccepted = coverage.summary.sufficient || singleExampleCovered || unresolvedContributions.isEmpty()
+        if (coverage.summary.selected > 0) {
             checks += CombinedAnswerCheck(
-                "SEMANTIC_CONTRIBUTION_UNRESOLVED:$candidateId",
+                CombinedVerdict.COVERAGE,
                 "SCOPE",
-                "FAIL",
-                message = "A distinct contributor claim is not represented, qualified, or verified as a duplicate in the final answer."
+                if (coverageAccepted) "PASS" else "FAIL",
+                message = CombinedVerdict.coverageMessage(coverage.summary, sources)
             )
+        }
+        if (!coverageAccepted) {
+            unresolvedContributions.take(CombinedVerdict.MAX_CLAIM_IDS).forEach { candidateId ->
+                checks += CombinedAnswerCheck(
+                    "${CombinedVerdict.UNRESOLVED_POINT}$candidateId",
+                    "SCOPE",
+                    "FAIL",
+                    message = "The answer does not deal with this point from a contributor."
+                )
+            }
         }
 
         destinations.forEachIndexed { index, (text, span) ->
@@ -299,7 +341,7 @@ internal object CombinedFinalCheck {
         }
         policy.requiredTopics.forEach { topic ->
             val terms = CombinedClaimMatcher.fingerprint(topic).terms
-            if (terms.isNotEmpty() && destinations.none { (text, _) -> CombinedClaimMatcher.fingerprint(text).terms.containsAll(terms) }) {
+            if (terms.isNotEmpty() && !CombinedCoverageModel.mentions(answer, terms)) {
                 needs += CombinedVerificationNeed("requested-topic:" + dev.chungjungsoo.gptmobile.data.research.researchHash(topic), topic, "Explicit requested topic lacks a final answer span; address it or disclose the evidence limitation")
                 checks += CombinedAnswerCheck("REQUIRED_TOPIC_UNRESOLVED:$topic", "SCOPE", "NEEDS_VERIFICATION", message = "Explicit requested topic lacks an established final span")
             }
@@ -319,6 +361,6 @@ internal object CombinedFinalCheck {
             }
         }
         if (!finalConflicts.complete) checks += CombinedAnswerCheck("CONFLICT_SCAN_INCOMPLETE", "CONFLICT", "FAIL", material = true)
-        return CombinedFinalAssessment(checks.distinctBy { it.id }, reviewed, receipts, edges.distinctBy { it.id }, needs.distinctBy { it.proposition to it.reason })
+        return CombinedFinalAssessment(checks.distinctBy { it.id }, reviewed, receipts, edges.distinctBy { it.id }, needs.distinctBy { it.proposition to it.reason }, coverage.summary, unlinkedDeclarations)
     }
 }

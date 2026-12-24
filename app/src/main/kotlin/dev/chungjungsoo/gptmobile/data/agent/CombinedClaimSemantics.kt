@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.agent
 import dev.chungjungsoo.gptmobile.data.database.entity.CombinedModelResponse
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.Serializable
 
 /** Explicit dimensions are kept separate; an empty field means unknown, not universally applicable. */
@@ -59,7 +60,9 @@ data class CombinedClaimRecord(
  * certify general natural-language entailment. Unparsed propositions remain available in full.
  */
 internal object CombinedClaimSemantics {
-    private fun has(text: String, pattern: String): Boolean = Regex(pattern, RegexOption.IGNORE_CASE).containsMatchIn(text)
+    // Every sentence of every reply runs through these rules. Compiling a rule costs more than using it.
+    private val compiled = ConcurrentHashMap<String, Regex>()
+    private fun has(text: String, pattern: String): Boolean = compiled.getOrPut(pattern) { Regex(pattern, RegexOption.IGNORE_CASE) }.containsMatchIn(text)
     private fun labels(text: String, rules: Map<String, String>): Set<String> = rules.filterValues { has(text, it) }.keys
     private val routeRules = linkedMapOf(
         "INHALATION" to "\\b(?:inhal(?:ed|ation|ing|e|ational)|nebulized|nebulised)\\b|\\bbreath(?:ed|ing)\\b.*\\bhydrogen\\b",
@@ -84,17 +87,45 @@ internal object CombinedClaimSemantics {
         "MECHANISTIC" to "\\b(?:mechanism|mechanistic|biochemical|plausibility)\\b",
         "PRECLINICAL" to "\\b(?:preclinical|animal study|in vitro)\\b"
     )
-    fun qualifiers(text: String): CombinedClaimQualifiers {
-        val lower = text.lowercase(Locale.ROOT)
-        val uncertainty = labels(
-            lower,
-            linkedMapOf(
-                "POSSIBLE" to "\\b(?:may|might|could|possibly|potential|suggests?|suggested)\\b",
-                "REPORTED" to "\\b(?:reportedly|allegedly|according to|reported by)\\b",
-                "LIMITED_EVIDENCE" to "\\b(?:limited|preliminary|small|pilot|inconsistent|uncertain|unverified|not established|not proven|insufficient)\\b"
-            )
-        )
-        val nullOutcome = has(lower, "\\b(?:null (?:result|finding|outcome)|no (?:significant |statistically significant |clinical )?(?:benefits?|improvements?|effects?|differences?)|(?:did not|didn't|didn’t|failed to) (?:significantly )?(?:improve|reduce|increase|benefit)|not (?:statistically )?significant)\\b")
+
+    // "May 1968" is a date and "limited rights" is a fact about rights. Reading them as doubt made the app
+    // demand hedges that no correct answer could contain.
+    private const val EVIDENCE_NOUN = "evidence|data|stud(?:y|ies)|trials?|samples?|research|findings?|support|sources?|information|certainty|rcts?"
+    private val doubtRules = linkedMapOf(
+        "POSSIBLE" to "\\b(?:may|might|could|possibly|potential|suggests?|suggested)\\b",
+        "REPORTED" to "\\b(?:reportedly|allegedly|according to|reported by)\\b",
+        "LIMITED_EVIDENCE" to "\\b(?:preliminary|pilot|inconsistent|uncertain|unverified|not established|not proven|insufficient)\\b" +
+            "|\\b(?:limited|small)\\b(?=[^.;]{0,40}\\b(?:$EVIDENCE_NOUN)\\b)" +
+            "|\\b(?:$EVIDENCE_NOUN)\\b[^.;]{0,60}\\b(?:limited|small)\\b"
+    )
+
+    /** Rules of extraction versions 1 to 5. Saved turns keep the claim identities they were created with. */
+    private val savedDoubtRules = linkedMapOf(
+        "POSSIBLE" to "\\b(?:may|might|could|possibly|potential|suggests?|suggested)\\b",
+        "REPORTED" to "\\b(?:reportedly|allegedly|according to|reported by)\\b",
+        "LIMITED_EVIDENCE" to "\\b(?:limited|preliminary|small|pilot|inconsistent|uncertain|unverified|not established|not proven|insufficient)\\b"
+    )
+    private const val GAP = "[\\s\\u00A0\\u2009\\u202F]"
+    private val month = Regex(
+        "\\bMay\\b(?=,?$GAP*[0-9]|$GAP*[–—-]$GAP*(?:[A-Z]|[0-9])|$GAP+(?:and|to|or)$GAP+(?:January|February|March|April|June|July|August|September|October|November|December)\\b)" +
+            "|(?<=\\b(?:in|of|since|until|till|by|from|to|late|early|mid|last|this|next|every|and|[0-9]{1,2}|[0-9]{1,2}(?:st|nd|rd|th))$GAP)May\\b" +
+            "|(?<=[–—-])May\\b"
+    )
+
+    private val timeRule = Regex("\\b(?:1[0-9]{3}|20[0-9]{2})(?:-[0-9]{2}-[0-9]{2})?\\b")
+    private val unitRule = Regex("\\b(?:[0-9]+(?:\\.[0-9]+)?)\\s*(%|mg|g|kg|ml|l|ppm|hours?|minutes?|days?|weeks?|months?|years?|kilometers?|kilometres?|degrees?)\\b")
+    private val entityRule = Regex("\\b(?:il[- ]?[0-9]+|tnf[- ]?(?:alpha|α)|nf[- ]?kb|nrf[0-9]+|ros|[a-z]{2,}[-][0-9]+)\\b", RegexOption.IGNORE_CASE)
+    private val sampleRule = Regex("\\b(?:n\\s*=\\s*([0-9]+)|([0-9]+)\\s+(?:patients?|participants?|volunteers?|subjects?))\\b")
+    private val restrictionRule = Regex("\\b(?:only|except|unless|at most|at least|without proving|not necessarily)\\b")
+
+    /** The month keeps its place in the text but can no longer be read as the verb "may". */
+    fun withoutMonthMay(text: String): String = if ("May" in text) month.replace(text, "Month5") else text
+
+    fun qualifiers(text: String, saved: Boolean = false): CombinedClaimQualifiers {
+        val lower = (if (saved) text else withoutMonthMay(text)).lowercase(Locale.ROOT)
+        val uncertainty = labels(lower, if (saved) savedDoubtRules else doubtRules)
+        // "Coughing was not reduced" is the passive form of the same finding.
+        val nullOutcome = !saved && has(lower, "\\b(?:is|are|was|were|been) not (?:significantly )?(?:improved|reduced|increased)\\b") || has(lower, "\\b(?:null (?:result|finding|outcome)|no (?:significant |statistically significant |clinical )?(?:benefits?|improvements?|effects?|differences?)|(?:did not|didn't|didn’t|failed to) (?:significantly )?(?:improve|reduce|increase|benefit)|not (?:statistically )?significant)\\b")
         val insufficient = has(lower, "\\b(?:insufficient evidence|not established|not proven|no evidence|unproven)\\b")
         val positive = has(lower, "\\b(?:improve[ds]?|benefits?|effective|efficacy|reduce[ds]?|increase[ds]?)\\b")
         val outcome = when {
@@ -104,13 +135,13 @@ internal object CombinedClaimSemantics {
             else -> "UNSPECIFIED"
         }
         return CombinedClaimQualifiers(
-            times = Regex("\\b(?:1[0-9]{3}|20[0-9]{2})(?:-[0-9]{2}-[0-9]{2})?\\b").findAll(lower).mapTo(linkedSetOf()) { it.value },
-            units = Regex("\\b(?:[0-9]+(?:\\.[0-9]+)?)\\s*(%|mg|g|kg|ml|l|ppm|hours?|minutes?|days?|weeks?|months?|years?|kilometers?|kilometres?|degrees?)\\b").findAll(lower).mapTo(linkedSetOf()) { it.groupValues[1].removeSuffix("s") },
+            times = timeRule.findAll(lower).mapTo(linkedSetOf()) { it.value },
+            units = unitRule.findAll(lower).mapTo(linkedSetOf()) { it.groupValues[1].removeSuffix("s") },
             populations = labels(lower, populationRules),
             routes = labels(lower, routeRules),
             studyTypes = labels(lower, studyRules),
-            entities = Regex("\\b(?:il[- ]?[0-9]+|tnf[- ]?(?:alpha|α)|nf[- ]?kb|nrf[0-9]+|ros|[a-z]{2,}[-][0-9]+)\\b", RegexOption.IGNORE_CASE).findAll(lower).mapTo(linkedSetOf()) { it.value.replace(" ", "-") },
-            sampleSizes = Regex("\\b(?:n\\s*=\\s*([0-9]+)|([0-9]+)\\s+(?:patients?|participants?|volunteers?|subjects?))\\b").findAll(lower).mapTo(linkedSetOf()) { it.groupValues[1].ifBlank { it.groupValues[2] } },
+            entities = entityRule.findAll(lower).mapTo(linkedSetOf()) { it.value.replace(" ", "-") },
+            sampleSizes = sampleRule.findAll(lower).mapTo(linkedSetOf()) { it.groupValues[1].ifBlank { it.groupValues[2] } },
             polarity = if (nullOutcome || insufficient) "NEGATIVE" else "UNSPECIFIED",
             outcome = outcome,
             causalStrength = when {
@@ -120,7 +151,7 @@ internal object CombinedClaimSemantics {
                 else -> "UNSPECIFIED"
             },
             uncertainty = uncertainty,
-            restrictions = Regex("\\b(?:only|except|unless|at most|at least|without proving|not necessarily)\\b").findAll(lower).mapTo(linkedSetOf()) { it.value }
+            restrictions = restrictionRule.findAll(lower).mapTo(linkedSetOf()) { it.value }
         )
     }
 
@@ -155,6 +186,14 @@ internal object CombinedClaimSemantics {
         if (source.causalStrength in setOf("ASSOCIATION", "MECHANISTIC") && target.causalStrength == "CAUSAL") add("CAUSAL_STRENGTH_INCREASED")
     }
 
+    /**
+     * New turns use version 6. It reads points from prose, lists and tables only: fenced code, chart data
+     * and book lists stay in the saved reply but are not statements that an answer has to repeat.
+     */
+    const val CURRENT_EXTRACTION = 6
+    val scopedMethods = setOf("SCOPED_EDITORIAL_CLAIM_V5", "SCOPED_EDITORIAL_CLAIM_V6")
+    private val referenceSection = Regex("(?i)^[\\s\\d.*_:]*(?:(?:selected |key |primary |main |suggested )?(?:sources|references|bibliography|reading|further reading|works cited|citations)(?:(?: and| &) (?:further reading|sources|references))?|(?:next|follow-?up) questions)[\\s*_:]*$")
+
     fun consequential(text: String): Boolean = has(text, "\\b(?:patients?|treatment|disease|therapy|mortality|clinical|medical|toxicolog\\w*|cocaine|overdose|malpractice|criminal|reconciled|reconciliation)\\b")
 
     fun records(sources: List<CombinedModelResponse>): List<CombinedClaimRecord> = CombinedContentIndexes.get(sources).records
@@ -182,15 +221,23 @@ internal object CombinedClaimSemantics {
             val spans = CombinedTextSpanIndex(source.content)
             val view = if (source.claimExtractionVersion >= 3) CombinedEditorialView.prepare(source.content) else null
             val controls = view?.omissions.orEmpty().filter { it.reason == "STANDALONE_SELF_EDITING" }
-            val scope = if (source.claimExtractionVersion >= 5) SectionScope(view?.sections.orEmpty()) else null
-            val extracted = if (source.claimExtractionVersion >= 2) CombinedSourceClaims.units(source.content, source.contentCompleteness == "PARTIAL", excludeStructural = source.claimExtractionVersion >= 4).filterNot { unit -> controls.any { unit.start >= it.start && unit.end <= it.end } } else null
+            val sections = view?.sections.orEmpty()
+            val scope = if (source.claimExtractionVersion >= 5) SectionScope(sections) else null
+            val current = source.claimExtractionVersion >= CURRENT_EXTRACTION
+            val extracted = if (source.claimExtractionVersion >= 2) {
+                CombinedSourceClaims.units(source.content, source.contentCompleteness == "PARTIAL", excludeStructural = source.claimExtractionVersion >= 4, excludeFences = current)
+                    .filterNot { unit -> controls.any { unit.start >= it.start && unit.end <= it.end } }
+                    .filterNot { unit -> current && sections.lastOrNull { it.start <= unit.start }?.let { referenceSection.matches(it.heading) } == true }
+            } else {
+                null
+            }
             val texts = extracted?.map { it.text } ?: CombinedContentCoverage.sentences(CombinedContentCoverage.sourceCoverageText(source.content))
             texts.mapIndexed { index, text ->
                 val unit = extracted?.get(index)
                 val sourceSpan = unit?.let { CombinedSourceClaims.span(source.content, it) } ?: spans.find(text, cursor)
                 if (sourceSpan != null) cursor = sourceSpan.endUtf16
                 // A heading can be the only place that specifies how an intervention was delivered.
-                val explicit = qualifiers(text)
+                val explicit = qualifiers(text, saved = !current)
                 val qualifiers = scope?.qualify(explicit, sourceSpan?.startUtf16 ?: -1) ?: explicit
                 val id = "C${sourceIndex + 1}.${index + 1}"
                 // Word normalization removes signs, decimal marks and percent symbols.
@@ -222,6 +269,7 @@ internal object CombinedClaimSemantics {
                     profileUids = setOf(source.platformUid),
                     ancestryIds = source.ancestryIds.ifEmpty { setOf("contribution:$digest") },
                     extractionMethod = when {
+                        current -> "SCOPED_EDITORIAL_CLAIM_V6"
                         source.claimExtractionVersion >= 5 -> "SCOPED_EDITORIAL_CLAIM_V5"
                         source.claimExtractionVersion >= 4 -> "EDITORIAL_CLAIM_V4"
                         source.claimExtractionVersion >= 3 -> "MAPPED_EDITORIAL_PROPOSITION_V3"

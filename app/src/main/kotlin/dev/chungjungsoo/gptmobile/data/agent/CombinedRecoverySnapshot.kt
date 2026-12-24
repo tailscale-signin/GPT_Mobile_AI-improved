@@ -59,7 +59,9 @@ internal object CombinedRecoverySnapshot {
             ""
         } else {
             AnswerSegmentChain.text(segments, run.runId, run.ownershipFence).also {
-                val structuredCheckpointMatches = snapshot.deliveryProtocol == "PASSAGES_V3" && durableRecordAnswer == message.content
+                // Records are saved before the message. A stopped run can therefore show a few paragraphs less
+                // than its records hold, and the records remain the authority for the resumed answer.
+                val structuredCheckpointMatches = snapshot.deliveryProtocol == "PASSAGES_V3" && message.content.isNotBlank() && durableRecordAnswer?.startsWith(message.content) == true
                 require(it == message.content || structuredCheckpointMatches) { "The saved answer and committed segments disagree; the answer was not replaced." }
             }
         }

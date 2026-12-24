@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.CombinedQualityReport
+import dev.chungjungsoo.gptmobile.data.agent.CombinedVerdict
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 
 /** Delivery and passage checks are different outcomes; neither is a whole-answer truth score. */
@@ -41,8 +42,8 @@ internal fun CombinedDeliveryStatus(report: CombinedQualityReport, answer: Strin
         Text(delivery, style = MaterialTheme.typography.labelMedium, color = if (report.correctionRequired && !stale) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
         if (!stale) {
             Text(evidence, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            report.checks.filter { it.category in setOf("RESEARCH_SCOPE", "REQUEST", "SCOPE") && it.result == "FAIL" && it.id != "ANSWER_CONTRACT" }.forEach { question ->
-                Text("Unresolved: ${question.message.ifBlank { question.id }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            CombinedVerdict.openPoints(report).forEach { line ->
+                Text("Unresolved: $line", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -58,6 +59,9 @@ internal fun CombinedQualityInspector(report: CombinedQualityReport, answer: Str
             Text("Delivery: ${report.deliveredScopeStatus} · evidence checks: ${report.verificationStatus}", style = MaterialTheme.typography.labelSmall)
             Text("Contributions supplied: ${report.includedProfileUids.size} · profiles with established text links: ${report.representedProfileUids.size}", style = MaterialTheme.typography.labelSmall)
             Text("Length: ${report.lengthCompliance} · required topics: ${report.topicCoverage} · source links: ${report.sourceLinkStatus}", style = MaterialTheme.typography.labelSmall)
+            report.coverage?.takeIf { it.selected > 0 }?.let { coverage ->
+                Text("Coverage: ${coverage.covered}/${coverage.selected} points · ${coverage.contributors.count { it.covered > 0 }}/${coverage.contributors.size} replies · ${coverage.reason}", style = MaterialTheme.typography.labelSmall)
+            }
             Text("Uncertain source links are not evidence that material was omitted.", style = MaterialTheme.typography.labelSmall)
             Text("Revision: ${report.revisionId} · word counter: ${report.wordCounterVersion}", style = MaterialTheme.typography.labelSmall)
             Text("${report.wordCount} words · ${report.repairRounds} repair attempts · ${report.repairAccepted} accepted · ${report.repairRejected} rejected · ${report.duplicatePassagesRemoved} duplicates removed", style = MaterialTheme.typography.labelSmall)

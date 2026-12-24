@@ -130,9 +130,15 @@ internal object CombinedHistoryOutline {
         Regex("(?i)\\b(?:world wars?|weimar|nazi|holocaust|cold war|salazar|carnation|twentieth)\\w*\\b"),
         cues[5]
     )
+    private val eventYear = Regex("(?i)\\b([1-9][0-9]{0,3})(\\s*(?:bce|bc)\\b)?")
+    private val eventCentury = Regex("(?i)\\b([1-9][0-9]?)(?:st|nd|rd|th)(?=(?:\\s*(?:and|to|[-–])\\s*(?:(?:early|mid|late)\\s+)?[1-9][0-9]?(?:st|nd|rd|th))?\\s+centur(?:y|ies)\\b)")
+    private val transition = Regex("(?i)\\b(?:after|following)\\s+(?:the\\s+)?(?:fall|collapse)\\s+of\\s+(?:the\\s+)?(?:roman empire|rome)\\b|\\b(?:after|following)\\s+(?:the\\s+)?(?:roman empire|rome)\\s+collapsed\\b|\\b(?:fall|collapse) of (?:rome|the roman empire)\\b")
+    private val holyRoman = Regex("(?i)\\bholy roman empire\\b")
+    private val framing = Regex("(?i)^(?:#+\\s*)?(?:introduction|conclusion|in conclusion|in summary|the history of .{1,40} is (?:rich|complex|fascinating))\\b")
+
     fun periods(text: String): Set<Int> = CombinedContentCoverage.sentences(text).flatMap { eventPeriods(it) }.toSet()
     private fun eventPeriods(text: String): Set<Int> {
-        val dated = Regex("(?i)\\b([1-9][0-9]{0,3})(\\s*(?:bce|bc)\\b)?").findAll(text).filter { it.groupValues[2].isNotBlank() || it.groupValues[1].length >= 3 }.filter { it.groupValues[1].toInt() <= 2100 }.map { date ->
+        val dated = eventYear.findAll(text).filter { it.groupValues[2].isNotBlank() || it.groupValues[1].length >= 3 }.filter { it.groupValues[1].toInt() <= 2100 }.map { date ->
             val year = date.groupValues[1].toInt()
             when {
                 date.groupValues[2].isNotBlank() -> 0
@@ -144,7 +150,7 @@ internal object CombinedHistoryOutline {
                 else -> 5
             }
         }.toSet()
-        val centuries = Regex("(?i)\\b([1-9][0-9]?)(?:st|nd|rd|th)(?=(?:\\s*(?:and|to|[-–])\\s*(?:(?:early|mid|late)\\s+)?[1-9][0-9]?(?:st|nd|rd|th))?\\s+centur(?:y|ies)\\b)")
+        val centuries = eventCentury
             .findAll(text).map { it.groupValues[1].toInt() }.filter { it <= 21 }.map { century ->
                 when {
                     century <= 5 -> 0
@@ -157,12 +163,11 @@ internal object CombinedHistoryOutline {
             }.toSet()
         // "After Rome collapsed" is a medieval transition, not an account of ancient
         // societies. Remove only that transition phrase before checking other era cues.
-        val transition = Regex("(?i)\\b(?:after|following)\\s+(?:the\\s+)?(?:fall|collapse)\\s+of\\s+(?:the\\s+)?(?:roman empire|rome)\\b|\\b(?:after|following)\\s+(?:the\\s+)?(?:roman empire|rome)\\s+collapsed\\b|\\b(?:fall|collapse) of (?:rome|the roman empire)\\b")
-        val lexicalText = text.replace(transition, " ").replace(Regex("(?i)\\bholy roman empire\\b"), "medieval empire")
+        val lexicalText = text.replace(transition, " ").replace(holyRoman, "medieval empire")
         val selectedCues = if (dated.isEmpty() && centuries.isEmpty()) cues else explicitEras
         val lexical = selectedCues.indices.filter { selectedCues[it].containsMatchIn(lexicalText) }.toSet()
         return dated + centuries + lexical + if (transition.containsMatchIn(text)) setOf(1) else emptySet()
     }
     fun substantive(text: String): Boolean = CombinedWordCounter.count(text) >= 6 &&
-        !Regex("(?i)^(?:#+\\s*)?(?:introduction|conclusion|in conclusion|in summary|the history of .{1,40} is (?:rich|complex|fascinating))\\b").containsMatchIn(text.trim())
+        !framing.containsMatchIn(text.trim())
 }

@@ -113,6 +113,12 @@ internal suspend fun Flow<ApiState>.collectApiStateUpdates(
         buffer.replaceCombinedAnswer(chunk.text, chunk.report)
         buffer.publishNow(onUpdate)
     }
+    val drafts = CombinedDraftPacer(nanoTimeProvider)
+    suspend fun publishDraft(force: Boolean) {
+        val draft = drafts.take(force) ?: return
+        publishCombined(draft)
+        drafts.published()
+    }
     var terminalError: String? = null
     var providerLimit: dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision? = null
     var errorCode: String? = null
@@ -120,10 +126,20 @@ internal suspend fun Flow<ApiState>.collectApiStateUpdates(
 
     try {
         withPublicationTicks(publishIntervalMillis).takeWhile { pulse ->
-            pulse.error?.let { throw it }
+            pulse.error?.let { error ->
+                try {
+                    publishDraft(force = true)
+                } catch (publicationError: Exception) {
+                    if (publicationError !== error) error.addSuppressed(publicationError)
+                }
+                throw error
+            }
             pulse.state?.let(deliveryObservation::observe)
             when (val chunk = pulse.state) {
-                null -> buffer.publishIfDue(onUpdate)
+                null -> {
+                    publishDraft(force = false)
+                    buffer.publishIfDue(onUpdate)
+                }
                 is ApiState.ResearchReplacement -> {
                     var accepted = false
                     try {
@@ -158,7 +174,14 @@ internal suspend fun Flow<ApiState>.collectApiStateUpdates(
                     dev.chungjungsoo.gptmobile.data.agent.CombinedAnswerPublication.validate(chunk.text, chunk.report, chunk.formatVersion)
                     // A checked final is staged until the producer confirms its terminal
                     // outcome. Committed draft passages can still appear while writing.
-                    if (chunk.report.complete) pendingCombinedAnswer = chunk else publishCombined(chunk)
+                    if (CombinedDraftPacer.isDraft(chunk)) {
+                        drafts.offer(chunk)
+                        publishDraft(force = false)
+                    } else {
+                        // The checked answer contains every earlier draft paragraph.
+                        drafts.clear()
+                        if (chunk.report.complete) pendingCombinedAnswer = chunk else publishCombined(chunk)
+                    }
                 }
 
                 is ApiState.TokenUsage -> {
@@ -242,12 +265,14 @@ internal suspend fun Flow<ApiState>.collectApiStateUpdates(
                 }
 
                 ApiState.Done -> {
+                    if (pendingCombinedAnswer == null) publishDraft(force = true)
                     pendingCombinedAnswer?.let { publishCombined(it) }
                     pendingCombinedAnswer = null
                     isCompletedSuccessfully = true
                 }
 
                 is ApiState.Error -> {
+                    publishDraft(force = true)
                     buffer.observeSystemError(chunk.message, chunk.invocationId)
                     pendingCombinedAnswer = null
                     providerLimit = chunk.providerLimit
@@ -273,6 +298,7 @@ internal suspend fun Flow<ApiState>.collectApiStateUpdates(
             // flow open. Stop upstream now; finally still publishes buffered text.
             !isCompletedSuccessfully && terminalError == null
         }.collect {}
+        publishDraft(force = true)
     } finally {
         if (isCompletedSuccessfully && terminalError == null && buffer.hasResponse) {
             buffer.finishGitHubProgress()
@@ -299,6 +325,48 @@ internal suspend fun Flow<ApiState>.collectApiStateUpdates(
         }
         isCompletedSuccessfully -> ApiStateFlowOutcome.Completed
         else -> ApiStateFlowOutcome.Incomplete
+    }
+}
+
+/**
+ * Every draft of a Combined answer contains all paragraphs so far, so only the newest one matters. Saving
+ * a long draft can take longer than writing the next paragraph. Without pacing, old drafts queue up and
+ * the finished answer waits behind them.
+ */
+internal class CombinedDraftPacer(private val nanoTime: () -> Long) {
+    private var pending: ApiState.CombinedAnswer? = null
+    private var startedAt = 0L
+    private var dueAt = Long.MIN_VALUE
+
+    fun offer(draft: ApiState.CombinedAnswer) {
+        pending = draft
+    }
+
+    fun clear() {
+        pending = null
+    }
+
+    /** The newest draft, or null while the previous save still sets the pace. */
+    fun take(force: Boolean): ApiState.CombinedAnswer? {
+        val draft = pending ?: return null
+        val now = nanoTime()
+        if (!force && dueAt != Long.MIN_VALUE && now - dueAt < 0) return null
+        pending = null
+        startedAt = now
+        return draft
+    }
+
+    fun published() {
+        val now = nanoTime()
+        dueAt = now + maxOf(MINIMUM_PAUSE_NANOS, (now - startedAt) * 2)
+    }
+
+    companion object {
+        private const val MINIMUM_PAUSE_NANOS = 400_000_000L
+
+        fun isDraft(answer: ApiState.CombinedAnswer): Boolean = !answer.report.complete &&
+            answer.report.status == "WRITING" &&
+            answer.report.assessmentStage == dev.chungjungsoo.gptmobile.data.agent.CombinedCommittedDraft.STAGE
     }
 }
 

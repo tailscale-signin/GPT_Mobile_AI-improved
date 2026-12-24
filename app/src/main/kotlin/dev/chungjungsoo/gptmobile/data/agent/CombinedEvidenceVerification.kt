@@ -130,7 +130,7 @@ internal object CombinedEvidenceVerifier {
         assessScoped(claimId, proposition, ledger, citedIds, window, null)
 
     fun assessClaim(claim: CombinedClaimRecord, ledger: CombinedEvidenceLedger, window: Window = Window()): CombinedEvidenceAssessment =
-        assessScoped(claim.id, claim.proposition, ledger, emptySet(), window, claim.qualifiers.takeIf { claim.extractionMethod == "SCOPED_EDITORIAL_CLAIM_V5" })
+        assessScoped(claim.id, claim.proposition, ledger, emptySet(), window, claim.qualifiers.takeIf { claim.extractionMethod in CombinedClaimSemantics.scopedMethods })
 
     private fun assessScoped(
         claimId: String,

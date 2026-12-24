@@ -44,8 +44,15 @@ data class CombinedAnswerMapping(
 internal object CombinedAnswerMappings {
     private const val MAX_COMPARISONS = 1_000_000L
     private const val MAX_WINDOW_CHARACTERS = 4_000_000L
+    private const val MAX_CACHED_ANSWER = 131_072
     private data class Key(val answer: String, val corpus: String, val selection: List<String>?)
     private val cache = LinkedHashMap<Key, CombinedAnswerMapping>(4, 0.75f, true)
+
+    /**
+     * One claim always has the same result for one answer and one set of replies. The final checks ask
+     * three times with different selections, so a claim that was compared once is not compared again.
+     */
+    private val comparedClaims = LinkedHashMap<Pair<String, String>, Map<String, CombinedMappedClaim>>(4, 0.75f, true)
     private data class Destination(val text: String, val span: CombinedCoverageLink, val partialMention: Boolean = false) {
         val normalized by lazy { CombinedContentCoverage.normalized(text) }
         val tokens by lazy {
@@ -110,11 +117,13 @@ internal object CombinedAnswerMappings {
                 claim.canonicalId in claimIds ||
                 claim.candidateIds.any { it in claimIds }
         }
+        val compared = synchronized(cache) { comparedClaims[key.answer to key.corpus] }.orEmpty()
         val claims = selectedClaims.map { claim ->
+            compared[claim.id]?.let { return@map it }
             if (!evaluated) return@map CombinedMappedClaim(claim.id, claim.canonicalId, claim.candidateIds, claim.profileUids, "NOT_EVALUATED")
             val source = index.fingerprints.getValue(claim.proposition)
             // Qualifications that span several sentences cannot be detached by a split.
-            val inheritedScope = claim.extractionMethod == "SCOPED_EDITORIAL_CLAIM_V5" && claim.qualifiers != source.qualifiers
+            val inheritedScope = claim.extractionMethod in CombinedClaimSemantics.scopedMethods && claim.qualifiers != source.qualifiers
             val qualified = inheritedScope || source.negative || source.hedged || source.restrictions.isNotEmpty() || claim.qualifiers.uncertainty.isNotEmpty() || claim.qualifiers.outcome in setOf("NULL_EFFECT", "INSUFFICIENT_EVIDENCE")
             val clauses = if (qualified || claim.occurrences.any { it.tableCells.isNotEmpty() }) listOf(claim.proposition) else CombinedClaimClauses.spans(claim.proposition).map { it.comparisonText }.ifEmpty { listOf(claim.proposition) }
             val clausePrints = clauses.associateWith {
@@ -173,6 +182,14 @@ internal object CombinedAnswerMappings {
                 },
                 if (evaluated) (linked + fragments).distinct() else emptyList()
             )
+        }
+        val fresh = claims.filter { it.claimId !in compared && it.status != "NOT_EVALUATED" }
+        if (fresh.isNotEmpty() && answer.length <= MAX_CACHED_ANSWER) {
+            synchronized(cache) {
+                val owner = key.answer to key.corpus
+                comparedClaims[owner] = comparedClaims[owner].orEmpty() + fresh.associateBy { it.claimId }
+                while (comparedClaims.size > 2) comparedClaims.remove(comparedClaims.keys.first())
+            }
         }
         val cells = CombinedSourceClaims.units(answer).filter { it.cells.isNotEmpty() }.associate { unit ->
             (unit.start to unit.end) to unit.cells.map { CombinedCoverageLink(it.startUtf16, it.endUtf16, researchHash(answer.substring(it.startUtf16, it.endUtf16))) }
@@ -350,5 +367,8 @@ internal object CombinedAnswerMappings {
         }
     }
 
-    internal fun clear() = synchronized(cache) { cache.clear() }
+    internal fun clear() = synchronized(cache) {
+        cache.clear()
+        comparedClaims.clear()
+    }
 }

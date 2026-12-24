@@ -164,28 +164,32 @@ internal class CombinedDeliverySession(
         repairRejected: Int,
         repairSkippedReason: String?,
         rejections: List<String>,
-        singlePass: Boolean
+        singlePass: Boolean,
+        evidenceRequired: Boolean
     ): CombinedQualityReport {
         val unresolvedResearch = checked.checks.any { it.category == "RESEARCH_SCOPE" && it.result != "PASS" }
         val providerComplete = candidate.terminal == ProviderEvent.Completed
         val relevantClaimIds = coverage.units.mapTo(linkedSetOf()) { it.claimId }
         val mapping = withContext(Dispatchers.Default) { CombinedAnswerMappings.get(candidate.text, sources, relevantClaimIds) }
-        val material = !mapping.evaluated || correctionRequired || checked.correctionRequired || checked.requiredFailures.isNotEmpty() || checked.checks.any { it.material && it.result == "FAIL" }
+        // Wording links colour the answer by contributor. An unfinished link search is not a fault of the answer.
+        val material = correctionRequired || checked.correctionRequired || checked.requiredFailures.isNotEmpty() || checked.checks.any { it.material && it.result == "FAIL" }
         val issues = (violations + listOfNotNull("NO_FINAL_OUTPUT".takeIf { candidate.text.isBlank() }, "COLLECTION_QUORUM_LIMITED".takeIf { collectionQuorum != null }) + candidate.decoder?.issues.orEmpty() + checked.issues + listOfNotNull("SOURCE_MAPPING_WORK_LIMIT".takeIf { !mapping.evaluated }, "LEXICAL_COVERAGE_NOT_EVALUATED".takeIf { !coverageResult.evaluated }, "LEXICAL_COVERAGE_UNRESOLVED_HINTS".takeIf { coverageResult.missing.isNotEmpty() })).distinct()
         val framingValid = candidate.decoder?.issues.orEmpty().none { it in COMBINED_FRAMING_FAILURES }
+        // An unverified statement limits the answer. It fails the answer only when the request itself asks
+        // for current or official facts. A topic the person named must be in the answer.
+        val blocked = material ||
+            violations.isNotEmpty() ||
+            unresolvedResearch ||
+            checked.checks.any { it.id.startsWith(CombinedVerdict.UNRESOLVED_TOPIC) } ||
+            evidenceRequired &&
+            checked.verificationNeeds.isNotEmpty()
         val delivered = when {
             candidate.text.isBlank() -> "FAILED"
-            !providerComplete || !framingValid || material || violations.isNotEmpty() || unresolvedResearch -> "PARTIAL"
-            issues.any { it != "LEXICAL_COVERAGE_UNRESOLVED_HINTS" } || checked.verificationNeeds.isNotEmpty() -> "COMPLETED_WITH_LIMITS"
+            !providerComplete || !framingValid || blocked -> "PARTIAL"
+            issues.any(CombinedVerdict::limits) || checked.verificationNeeds.isNotEmpty() -> "COMPLETED_WITH_LIMITS"
             else -> "COMPLETED"
         }
-        val semanticCoverageVerified = withContext(Dispatchers.Default) {
-            mapping.evaluated &&
-                (
-                    CombinedContentIndexes.get(sources).records.isEmpty() ||
-                        checked.checks.none { it.id.startsWith("SEMANTIC_CONTRIBUTION_UNRESOLVED:") }
-                    )
-        }
+        val semanticCoverageVerified = checked.checks.none { it.id.startsWith(CombinedVerdict.UNRESOLVED_POINT) || it.id == CombinedVerdict.COVERAGE && it.result == "FAIL" }
         val mappedPassages = withContext(Dispatchers.Default) {
             CombinedAnswerMappings.passages(candidate.text, mapping, if (candidate.assembledLocally) emptyList() else candidate.decoder?.passages.orEmpty())
         }
@@ -194,7 +198,7 @@ internal class CombinedDeliverySession(
             version = 6,
             answerDigest = researchHash(candidate.text),
             claimMapping = mapping,
-            complete = candidate.text.isNotBlank() && providerComplete && framingValid && !material && violations.isEmpty() && !unresolvedResearch && checked.requiredFailures.isEmpty() && checked.verificationNeeds.isEmpty() && semanticCoverageVerified,
+            complete = candidate.text.isNotBlank() && providerComplete && framingValid && !blocked && semanticCoverageVerified,
             status = when {
                 candidate.text.isBlank() -> "FAILED"
                 !providerComplete -> "INTERRUPTED"
@@ -242,14 +246,15 @@ internal class CombinedDeliverySession(
             semanticSupportStatus = if (represented.isEmpty()) "UNESTABLISHED" else "CONSERVATIVE_TEXT_LINKS_ONLY",
             semanticCoverageVerified = semanticCoverageVerified,
             lengthCompliance = if (violations.any { it.contains("WORD") || it.contains("LENGTH") }) "UNMET" else "MET",
-            topicCoverage = if (checked.checks.any { it.category in setOf("SCOPE", "RESEARCH_SCOPE") && it.result != "PASS" }) "UNRESOLVED" else "LOCAL_CHECKS_PASSED",
+            topicCoverage = if (checked.checks.any { it.category in setOf("SCOPE", "RESEARCH_SCOPE") && it.result !in setOf("PASS", "NOTE") }) "UNRESOLVED" else "LOCAL_CHECKS_PASSED",
             sourceLinkStatus = when {
                 !mapping.evaluated -> "NOT_FULLY_EVALUATED"
                 mapping.claims.isNotEmpty() && mapping.claims.all { it.fullyLinked } -> "ALL_CLAIMS_TEXT_LINKED"
                 represented.isEmpty() -> "UNESTABLISHED"
                 else -> "PARTIAL_TEXT_MATCHES"
             },
-            sourceLinkRejections = checked.checks.filter { it.id.startsWith("UNESTABLISHED_FINAL_CLAIM_LINK") }.groupingBy { "CLAIM_OR_QUALIFIER_NOT_ALIGNED" }.eachCount()
+            sourceLinkRejections = checked.unlinkedDeclarations.takeIf { it > 0 }?.let { mapOf("CLAIM_OR_QUALIFIER_NOT_ALIGNED" to it) }.orEmpty(),
+            coverage = checked.coverage
         )
     }
 
@@ -261,9 +266,9 @@ internal class CombinedDeliverySession(
         deterministicFallback: Boolean
     ) {
         val linkedPassages = finalReport.passages.filter { it.semanticLinkStatus == "CONSERVATIVE_LINK_CHECKED" }
-        val failedChecks = assessment.checks.filter { it.result != "PASS" }.map { it.id }
+        val failedChecks = assessment.checks.filter { it.result !in setOf("PASS", "NOTE") }.map { it.id }
         fun counts(label: String, total: Int): String = "${label}Total=$total · ${label}Retained=${minOf(32, total)} · ${label}Omitted=${(total - 32).coerceAtLeast(0)}"
-        AppLogRecorder.record("CombinedSynthesis", "SYNTHESIS_CHECK_DETAILS · revision=${finalReport.revisionId} · assessedDigest=${finalReport.answerDigest} · failedChecks=${failedChecks.take(32)} · ${counts("failedChecks", failedChecks.size)} · issues=${finalReport.issues.take(32)} · ${counts("issues", finalReport.issues.size)} · included=${sources.map { it.platformUid }.take(32)} · ${counts("included", sources.size)} · represented=${finalReport.representedProfileUids.take(32)} · ${counts("represented", finalReport.representedProfileUids.size)} · uniquePassages=${linkedPassages.count { it.profileUids.size == 1 }} · sharedPassages=${linkedPassages.count { it.profileUids.size > 1 }} · unlinkedPassages=${finalReport.passages.size - linkedPassages.size} · sourceRejections=${finalReport.sourceLinkRejections.entries.take(32).associate { it.toPair() }} · ${counts("sourceRejections", finalReport.sourceLinkRejections.size)} · length=${finalReport.lengthCompliance} · scope=${finalReport.topicCoverage} · delivery=${finalReport.deliveredScopeStatus} · facts=${finalReport.verificationStatus}")
+        AppLogRecorder.record("CombinedSynthesis", "SYNTHESIS_CHECK_DETAILS · revision=${finalReport.revisionId} · assessedDigest=${finalReport.answerDigest} · failedChecks=${failedChecks.take(32)} · ${counts("failedChecks", failedChecks.size)} · issues=${finalReport.issues.take(32)} · ${counts("issues", finalReport.issues.size)} · included=${sources.map { it.platformUid }.take(32)} · ${counts("included", sources.size)} · represented=${finalReport.representedProfileUids.take(32)} · ${counts("represented", finalReport.representedProfileUids.size)} · uniquePassages=${linkedPassages.count { it.profileUids.size == 1 }} · sharedPassages=${linkedPassages.count { it.profileUids.size > 1 }} · unlinkedPassages=${finalReport.passages.size - linkedPassages.size} · sourceRejections=${finalReport.sourceLinkRejections.entries.take(32).associate { it.toPair() }} · ${counts("sourceRejections", finalReport.sourceLinkRejections.size)} · coverage=${finalReport.coverage?.let { "${it.covered}/${it.selected}:${it.reason}" }} · gaps=${CombinedVerdict.gaps(finalReport)} · length=${finalReport.lengthCompliance} · scope=${finalReport.topicCoverage} · delivery=${finalReport.deliveredScopeStatus} · facts=${finalReport.verificationStatus}")
         val publishable = finalReport.complete && !finalReport.correctionRequired && finalReport.semanticCoverageVerified
         // A retained draft stays visibly unfinished until the checks pass.
         val legacyDraft = combined == null && maxRepairRounds > 0 && !preserveSourceContent && !structured && answerContract == null
@@ -283,15 +288,15 @@ internal class CombinedDeliverySession(
             emit(ProviderEvent.Notice("The retained historical survey is missing required periods. It remains a partial draft until those sections are completed and checked.", persistent = true))
         }
         if (violations.isNotEmpty()) emit(ProviderEvent.Notice(if (accepted.text.isBlank()) "Final assembly did not deliver answer text. Saved contributions and recovery actions remain available." else "The retained draft has an unmet instruction check.", persistent = true))
-        if (finalReport.correctionRequired || finalReport.status == "CORRECTION_REQUIRED") emit(ProviderEvent.Notice("The retained draft requires correction; it is not a checked final answer.", persistent = true))
+        if (accepted.text.isNotBlank() && (finalReport.correctionRequired || finalReport.status == "CORRECTION_REQUIRED")) emit(ProviderEvent.Notice("The saved draft needs a correction. ${CombinedVerdict.explanation(finalReport)}", persistent = true))
         if (accepted.text.isBlank()) {
             emit(accepted.terminal as? ProviderEvent.Failed ?: ProviderEvent.Failed("Combined synthesis produced no usable answer records.", errorCode = if (finalReport.issues.any { it in COMBINED_FRAMING_FAILURES }) "OUTPUT_PROTOCOL_INVALID" else "COMBINED_PARTIAL"))
         } else if (!finalReport.complete || finalReport.deliveredScopeStatus == "PARTIAL") {
             emit(
                 accepted.terminal as? ProviderEvent.Failed ?: if (finalReport.issues.any { it in COMBINED_FRAMING_FAILURES }) {
-                    invalidDeliveryRecord("The retained answer contains invalid delivery records.")
+                    invalidDeliveryRecord("Part of the writer's reply could not be read. The readable text is kept.")
                 } else if (finalReport.protocolComplete) {
-                    ProviderEvent.Failed("COMBINED_REQUIREMENTS_UNMET: The answer finished, but needs editorial correction to meet the request.", errorCode = "COMBINED_REQUIREMENTS_UNMET", transportComplete = true, failureDetails = combinedRequirementEvidence(finalReport))
+                    ProviderEvent.Failed("COMBINED_REQUIREMENTS_UNMET: ${CombinedVerdict.explanation(finalReport)} The draft is kept, and you can create a corrected version.", errorCode = "COMBINED_REQUIREMENTS_UNMET", transportComplete = true, failureDetails = combinedRequirementEvidence(finalReport))
                 } else {
                     ProviderEvent.Failed("COMBINED_RECORD_INCOMPLETE: The retained answer has unfinished delivery.", errorCode = "COMBINED_RECORD_INCOMPLETE")
                 }
@@ -374,7 +379,7 @@ internal class CombinedDeliverySession(
         var finalReport = buildCandidateReport(
             accepted, assessment, true, coverage, currentEvidence, currentRevision,
             correctionRequired, violations, coverageResult, repairs, repairAccepted, repairRejected,
-            repairSkippedReason, rejections, singlePass
+            repairSkippedReason, rejections, singlePass, policy.requiresCurrentEvidence
         ).copy(
             writerAssessment = writerAssessment,
             writerAnswerDigest = researchHash(writerText),
@@ -527,7 +532,7 @@ internal class CombinedDeliverySession(
             buildCandidateReport(
                 candidate, checked, final, coverage, currentEvidence, currentRevision,
                 correctionRequired, violations, coverageResult, repairs, repairAccepted, repairRejected,
-                repairSkippedReason, rejections, singlePass
+                repairSkippedReason, rejections, singlePass, policy.requiresCurrentEvidence
             )
 
         while (!singlePass && accepted.terminal == ProviderEvent.Completed) {
@@ -695,13 +700,7 @@ private fun combinedRequirementEvidence(report: CombinedQualityReport): JsonObje
     put("combined_repair_rounds", report.repairRounds)
     report.repairSkippedReason?.substringBefore(':')?.takeIf { it in dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentCapsule.combinedRepairStops }
         ?.let { put("combined_repair_stop", it) }
-    put(
-        "combined_requirement_gap",
-        when {
-            "CURRENT_ARTICLE_EVIDENCE_UNAVAILABLE" in report.issues -> "CURRENT_ARTICLE"
-            report.lengthCompliance == "UNMET" -> "LENGTH"
-            report.topicCoverage in setOf("UNMET", "UNRESOLVED") -> "TOPIC"
-            else -> "OTHER"
-        }
-    )
+    // The report service knows these four names. The exact gap, the coverage and a framing fault are in the
+    // app's own log, because the service's feature list has no room for new names.
+    put("combined_requirement_gap", CombinedVerdict.publicGap(report))
 }

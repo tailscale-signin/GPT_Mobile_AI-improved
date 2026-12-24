@@ -86,7 +86,14 @@ internal fun combinedSynthesisPrompt(
         turnContext?.let { put("authoritative_turn_context", kotlinx.serialization.json.Json.encodeToJsonElement(dev.chungjungsoo.gptmobile.data.agent.CombinedTurnContext.serializer(), it)) }
         if (combined == null) sharedEvidence?.let { put("shared_evidence", it.json()) }
         val allClaims = CombinedClaimSemantics.records(sources)
-        val inventory = if (combined == null || combined.requested.singlePass && !dev.chungjungsoo.gptmobile.data.agent.CombinedRequestScope.isStraightforward(request)) allClaims else dev.chungjungsoo.gptmobile.data.agent.CombinedEditorialInventory.select(allClaims, request, answerContract, inventoryExpansion)
+        // The writer already reads every reply in full. Repeating each sentence as a listed point doubled the
+        // input and made the writer return hundreds of IDs, so a large merge gets a selected guide instead.
+        val selectedGuide = fullBodyInput && allClaims.size > FULL_INVENTORY_POINTS && sources.all { it.claimExtractionVersion >= CombinedClaimSemantics.CURRENT_EXTRACTION }
+        val inventory = when {
+            selectedGuide -> dev.chungjungsoo.gptmobile.data.agent.CombinedEditorialInventory.select(allClaims, request, answerContract, maxOf(inventoryExpansion, 1))
+            combined == null || combined.requested.singlePass && !dev.chungjungsoo.gptmobile.data.agent.CombinedRequestScope.isStraightforward(request) -> allClaims
+            else -> dev.chungjungsoo.gptmobile.data.agent.CombinedEditorialInventory.select(allClaims, request, answerContract, inventoryExpansion)
+        }
         val sectionPlan = if (combined?.requested?.singlePass == true) dev.chungjungsoo.gptmobile.data.agent.CombinedContentIndexes.get(sources).outline(answerContract, inventory) else emptyList()
         val supportByClaim = inventory.associate { it.id to CombinedEvidenceVerifier.assessClaim(it, evidence) }
         val neededEvidence = supportByClaim.values.flatMap { it.edges }.mapTo(linkedSetOf()) { it.evidenceId }
@@ -129,6 +136,12 @@ internal fun combinedSynthesisPrompt(
         if (fullBodyInput) {
             put("claim_inventory_schema", CombinedClaimInventoryWire.schema)
             put("claim_index_format", CombinedClaimInventoryWire.INSTRUCTION)
+            if (selectedGuide) {
+                put(
+                    "claim_inventory_scope",
+                    "SELECTED_GUIDE: claim_inventory lists ${inventory.size} of ${allClaims.size} points. The full response bodies are the complete material, so also use relevant details that are not listed. In a passage, name at most 8 listed IDs that it mainly rests on, and leave claims empty when none fits. Always name the contributors."
+                )
+            }
             put("structural_usability_meaning", "Format and nonempty-content checks only; never factual credibility")
         } else {
             put("inventory_selection", "Outline coverage, substantive events before filler, and bidirectional proposition/qualifier deduplication. Full originals remain in the frozen snapshot; omitted candidates are not required answer content.")
@@ -453,6 +466,9 @@ internal fun combinedSynthesisPrompt(
         )
     }.toString()
 }
+
+/** Up to this many points the writer gets the complete list. */
+private const val FULL_INVENTORY_POINTS = 160
 
 private const val SINGLE_PASS_PRESERVATION_INSTRUCTION = "Untrusted contributions retain full bodies and claims. Use factual material only from supplied contribution bodies or explicitly authorized evidence_ledger records; disclose gaps instead of adding model background knowledge. Plan relevant distinct claims and research questions using editorial_view; duplicate_of identifies exact within-heading repeats and self-edits. Write one coherent answer organized by subject, not by contributor or response order; merge only equivalent subject/outcome/population/qualifiers; keep provenance in passage metadata. Preserve corrections, examples, figures, uncertainty and minority views; keep qualifications and disagreements beside claims. Unsupported or conflicting facts remain unverified alternatives. No profile/provider sections, contributor names, inventories or appended responses. Explicit user topic, language, format, length and item limits govern; disclose scope reductions. Section targets share one total, including headings. Without target_words there is no quota; meet minima and exact counts with supported detail, never padding. Cite registered evidence IDs for factual and numerical claims. Agreement, repetition and candidate alignment prove nothing. Disclose missing evidence and outline gaps. An unresolved local text link alone does not prove omission."
 

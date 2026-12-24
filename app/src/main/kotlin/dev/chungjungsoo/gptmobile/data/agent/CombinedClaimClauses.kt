@@ -40,14 +40,14 @@ internal object CombinedClaimClauses {
         while (end != BreakIterator.DONE) {
             var clauseStart = start
             val sentence = text.substring(start, end)
-            val coordinated = if (scoped.containsMatchIn(sentence)) emptyList() else datedCoordinations(sentence)
+            val coordinated = if (scoped.containsMatchIn(CombinedClaimSemantics.withoutMonthMay(sentence))) emptyList() else datedCoordinations(sentence)
             if (coordinated.isNotEmpty()) {
                 addAll(coordinated.map { it.copy(start = start + it.start, end = start + it.end) })
                 start = end
                 end = sentences.next()
                 continue
             }
-            val separators = if (scoped.containsMatchIn(sentence)) emptySequence() else boundary.findAll(sentence)
+            val separators = if (scoped.containsMatchIn(CombinedClaimSemantics.withoutMonthMay(sentence))) emptySequence() else boundary.findAll(sentence)
             separators.forEach { separator ->
                 val clauseEnd = start + separator.range.first
                 addTrimmed(text, clauseStart, clauseEnd)

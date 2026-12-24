@@ -2027,7 +2027,7 @@ interface AgentPersistenceDao :
         if (run.status != expectedRunStatus && !(expectedRunStatus == "RUNNING" && run.status == "QUEUED" && status != "COMPLETED")) return false
         val expected = rawRecoveryMessage(run.assistantMessageId) ?: return false
         if (expected.currentRunId != runId || expected.ownershipFence != run.ownershipFence || assistantMessage.ownershipFence != run.ownershipFence) return false
-        val current = dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.resolve(this, expected.decodedArchiveText())
+        val current = dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.resolve(this, expected.decodedArchiveText(), recoverLinks = false)
         val selected = dev.chungjungsoo.gptmobile.data.agent.preserveCombinedRetrySelection(current, assistantMessage, run, status)
             .withPersistedAnswerDelivery(runId, status)
         require(status != "COMPLETED" || selected.content.isNotBlank()) { "NO_VISIBLE_ANSWER: A terminal success requires an answer body." }
@@ -2096,7 +2096,7 @@ interface AgentPersistenceDao :
         val run = recoveryRun(runId) ?: return false
         val expected = rawRecoveryMessage(message.id) ?: return false
         if (run.status != "RUNNING" || expected.currentRunId != runId || expected.ownershipFence != run.ownershipFence || message.ownershipFence != run.ownershipFence) return false
-        val current = dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.resolve(this, expected.decodedArchiveText())
+        val current = dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.resolve(this, expected.decodedArchiveText(), recoverLinks = false)
         val selected = dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.preserve(current, dev.chungjungsoo.gptmobile.data.agent.preserveCombinedRetrySelection(current, message, run, null))
         if (selected == current) return true
         if (expected.combinedManifest != null && selected.content.isNotBlank()) require(selected.content.startsWith(current.content)) { "A continuation cannot replace a committed answer prefix." }

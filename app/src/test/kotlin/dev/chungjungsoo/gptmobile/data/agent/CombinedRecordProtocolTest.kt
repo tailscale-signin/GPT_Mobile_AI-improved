@@ -32,8 +32,8 @@ class CombinedRecordProtocolTest {
         }
     }
 
-    @Test fun continuationWrappersDoNotRelaxUnknownReferencesOrReplayChecks() {
-        for (invalid in listOf(passage(2, "Unknown").replace("C1.1", "C99.1"), passage(1, "Rewritten"))) {
+    @Test fun continuationWrappersDoNotRelaxOrderOrReplayChecks() {
+        for (invalid in listOf(passage(3, "Skipped one"), passage(1, "Rewritten"))) {
             val parser = protocol()
             parser.accept(passage(1, "Original"))
             parser.continuationContext()
@@ -123,8 +123,8 @@ class CombinedRecordProtocolTest {
         assertTrue(parser.checkpoint().pending.contains("Changed paragraph"))
     }
 
-    @Test fun gapsUnknownReferencesAndAnEarlyEndDoNotAdvanceTheCursor() {
-        for (invalid in listOf(passage(2, "Skipped first"), passage(1, "Unknown").replace("C1.1", "C9.1"), "{\"type\":\"end\",\"seq\":1,\"id\":\"END\",\"lastSeq\":5}")) {
+    @Test fun gapsAndAnEarlyEndDoNotAdvanceTheCursor() {
+        for (invalid in listOf(passage(2, "Skipped first"), "{\"type\":\"end\",\"seq\":1,\"id\":\"END\",\"lastSeq\":5}")) {
             val parser = protocol()
             parser.accept(invalid)
             assertEquals(0, parser.checkpoint().lastSequence)
@@ -132,6 +132,37 @@ class CombinedRecordProtocolTest {
             assertTrue(parser.checkpoint().failure != null)
             assertEquals(invalid, parser.checkpoint().pending)
         }
+    }
+
+    /** A finished answer of 1,990 words was once thrown away because of one wrong ID beside a paragraph. */
+    @Test fun aWrongOrRepeatedReferenceIsDroppedWithoutLosingTheParagraph() {
+        val parser = protocol()
+        parser.accept(passage(1, "Kept paragraph.").replace("[\"C1.1\"]", "[\"C1.1\",\"C99.1\",\"C1.1\"]").replace("[\"C1\"]", "[\"C1\",\"C7\"]"))
+        assertNull(parser.failureReason)
+        val stored = Json.parseToJsonElement(parser.checkpoint().records.single().wire) as kotlinx.serialization.json.JsonObject
+        assertEquals(JsonPrimitive("Kept paragraph."), stored["text"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("C1.1"))), stored["claims"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("C1"))), stored["contributors"])
+        parser.accept("""{"type":"passage","seq":2,"id":"P2","text":"No lists at all."}""")
+        parser.accept("""{"type":"decision","seq":3,"id":"D1","claim":"C99.9","disposition":"DROPPED","reason":"Unknown point"}""")
+        parser.accept("""{"type":"end","seq":4,"id":"END","lastSeq":9}""")
+        assertNull(parser.failureReason)
+        assertTrue(parser.checkpoint().ended)
+        val restored = protocol(Json.decodeFromString(Json.encodeToString(parser.checkpoint())))
+        assertEquals("The saved records replay without a change", parser.checkpoint().records, restored.checkpoint().records)
+    }
+
+    @Test fun anUnknownSourceStaysVisibleToTheFinalCheckAndGetsNoCitation() {
+        val parser = protocol()
+        parser.accept(passage(1, "A claim with an invented source.").replace("\"evidence\":[]", "\"evidence\":[\"E1\",\"E404\"]"))
+        assertNull(parser.failureReason)
+        assertTrue(parser.checkpoint().records.single().wire.contains("E404"))
+        val decoder = CombinedPassageDecoder(emptyList(), CombinedEvidenceLedger(), 10_000, strictRecords = true)
+        decoder.accept(parser.checkpoint().records.single().wire + "\n", final = true)
+        assertTrue("UNKNOWN_SOURCE_REFERENCE" in decoder.issues)
+        assertTrue(CombinedVerdict.limits("UNKNOWN_SOURCE_REFERENCE"))
+        assertFalse("UNKNOWN_SOURCE_REFERENCE" in COMBINED_FRAMING_FAILURES)
+        assertFalse(CombinedVerdict.limits("UNKNOWN_CLAIM_REFERENCE"))
     }
 
     @Test fun optionalNullQuoteIsAcceptedButNonStringQuoteIsRejected() {

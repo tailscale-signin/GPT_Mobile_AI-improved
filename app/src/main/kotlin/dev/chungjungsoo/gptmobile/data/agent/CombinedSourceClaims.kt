@@ -32,7 +32,7 @@ internal object CombinedSourceClaims {
     }
 
     /** Exact row/cell offsets refer to the original body, never to a reserialized table. */
-    fun units(text: String, partial: Boolean = false, excludeStructural: Boolean = false): List<Unit> {
+    fun units(text: String, partial: Boolean = false, excludeStructural: Boolean = false, excludeFences: Boolean = false): List<Unit> {
         var offset = 0
         val lines = text.split('\n').map { line -> Line(line, offset).also { offset += line.length + 1 } }
         val result = mutableListOf<Unit>()
@@ -70,8 +70,22 @@ internal object CombinedSourceClaims {
             }
             prose.setLength(0)
         }
+        var fence = ""
         while (index < lines.size) {
             val line = lines[index]
+            if (excludeFences) {
+                val marker = line.text.trimStart().let { start -> start.takeWhile { it == start.first() && (it == '`' || it == '~') } }
+                if (fence.isNotEmpty() || marker.length >= 3) {
+                    if (fence.isEmpty()) {
+                        flush()
+                        fence = marker
+                    } else if (marker.startsWith(fence) && line.text.trim() == marker) {
+                        fence = ""
+                    }
+                    index++
+                    continue
+                }
+            }
             val headers = cells(line.text)
             val divider = lines.getOrNull(index + 1)?.let { cells(it.text) }.orEmpty()
             if (headers.size >= 2 && divider.size == headers.size && divider.all { separator.matches(it.text.trim()) }) {

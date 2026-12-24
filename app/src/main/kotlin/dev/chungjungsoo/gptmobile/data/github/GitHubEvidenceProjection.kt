@@ -31,7 +31,19 @@ internal object GitHubEvidenceProjection {
         "branch", "ref", "tag_name", "target_commitish", "html_url", "url", "has_more", "next_page", "continuation"
     )
 
-    /** Values are either exact or omitted. A shortened string must never become verified source text. */
+    /** The answer of a pull request read, ahead of the inventories that support it. */
+    private val pullDecisionFields = setOf(
+        "merge_health", "headSha", "baseSha", "review", "requiredChecks", "observedAt", "expected_head", "files_total", "files_included", "checks_included",
+        "pr_completed_stages", "changed_file_coverage", "github_review_decision", "github_merge_state", "merge_readiness", "required_checks_state", "inventory_complete",
+        "unresolved_threads", "latest_decisive_reviews", "requested_reviewers", "requested_teams", "outcomes", "observed", "total", "reason"
+    )
+
+    /**
+     * Values are either exact or omitted. A shortened string must never become verified source text.
+     *
+     * Siblings of one class are admitted smallest first. One large inventory can then never use up the
+     * budget that a short decision beside it needs, whatever order the producer wrote them in.
+     */
     fun result(source: JsonElement, maxBytes: Int = 32 * 1024, priority: Set<String> = emptySet()): JsonElement {
         var remaining = maxBytes
         fun visit(value: JsonElement, depth: Int): JsonElement? {
@@ -39,12 +51,19 @@ internal object GitHubEvidenceProjection {
             return when (value) {
                 is JsonObject -> {
                     val children = linkedMapOf<String, JsonElement>()
-                    val ordered = value.entries.sortedBy {
-                        when (it.key) {
-                            in priority -> 0
-                            in identities -> 1
-                            else -> 2
-                        }
+                    // An object that fits completely keeps every field, so its order cannot matter.
+                    val complete = boundedJsonBytes(value, remaining) <= remaining
+                    val ordered = if (complete) {
+                        value.entries.toList()
+                    } else {
+                        value.entries.map { entry ->
+                            val group = when (entry.key) {
+                                in priority -> 0
+                                in identities -> 1
+                                else -> 2
+                            }
+                            Triple(group, boundedJsonBytes(entry.value, remaining + 1), entry)
+                        }.sortedWith(compareBy({ it.first }, { it.second })).map { it.third }
                     }
                     for ((key, child) in ordered) {
                         val cost = key.encodeToByteArray().size + 8
@@ -82,6 +101,9 @@ internal object GitHubEvidenceProjection {
             (source["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_context" &&
                 (source["arguments"] as? JsonObject)?.get("action") == JsonPrimitive("checks") &&
                 original is JsonObject -> checkProjection(original)
+            (source["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_pr" &&
+                (source["arguments"] as? JsonObject)?.get("action") == JsonPrimitive("context") &&
+                original is JsonObject -> pullProjection(original)
             (source["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_ci" && original is JsonObject -> {
                 val page = retainedCiPage(original, 32 * 1024)
                 if (page === original) result(original) else page
@@ -110,6 +132,14 @@ internal object GitHubEvidenceProjection {
                 put("original_retrieval", "The immutable receipt and saved result pages retain omitted text. A projection does not establish omitted facts or complete remote coverage.")
             }
         )
+    }
+
+    /** A pull request read answers with its merge and review state. Feeds and repository metadata only support it. */
+    private fun pullProjection(source: JsonObject): JsonElement {
+        val nested = source["data"] as? JsonObject
+        val page = nested ?: source
+        val compact = (page["pull_request"] as? JsonObject)?.let { JsonObject(page + ("pull_request" to GitHubPullSides.compact(it))) } ?: page
+        return result(if (nested == null) compact else JsonObject(source + ("data" to compact)), priority = pullDecisionFields)
     }
 
     private fun checkProjection(source: JsonObject): JsonElement {

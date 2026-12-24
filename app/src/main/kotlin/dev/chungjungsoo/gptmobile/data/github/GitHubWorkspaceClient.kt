@@ -1286,7 +1286,7 @@ class GitHubWorkspaceClient(
         } else {
             null
         }
-        val qualification = if (args["include_health"] == JsonPrimitive(true)) prQualification(root, number, head, base, health) else null
+        val qualification = if (args["include_health"] == JsonPrimitive(true)) prQualification(root, number, head, base, health, total) else null
         if (includeChecks || health != null) {
             trace.observe("REVISION_RECHECK", base, head) {
                 val after = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true).jsonObject
@@ -1298,7 +1298,7 @@ class GitHubWorkspaceClient(
         return buildJsonObject {
             qualification?.let { put("qualification_snapshot", it) }
             put("pr_completed_stages", trace.completedStages())
-            put("pull_request", project(pr, "id", "number", "title", "state", "draft", "merged", "updated_at", "mergeable", "mergeable_state", "html_url", "changed_files", "additions", "deletions", "head", "base"))
+            put("pull_request", GitHubPullSides.compact(project(pr, "id", "number", "title", "state", "draft", "merged", "updated_at", "mergeable", "mergeable_state", "html_url", "changed_files", "additions", "deletions", "head", "base")))
             (pr["body"] as? JsonPrimitive)?.takeIf { it.isString }?.let { put("body_sha256", GitHubRepositoryStateStore.digest(it.content)) }
             health?.let { put("merge_health", json.encodeToJsonElement(GitHubPullRequestHealth.serializer(), it)) }
             put("expected_head", head)
@@ -1368,7 +1368,7 @@ class GitHubWorkspaceClient(
         }
     }
 
-    private suspend fun prQualification(root: String, number: Int, head: String, base: String, health: GitHubPullRequestHealth?): JsonObject {
+    private suspend fun prQualification(root: String, number: Int, head: String, base: String, health: GitHubPullRequestHealth?, changedFiles: Int?): JsonObject {
         suspend fun live(path: String) = requestUntracked(path, HttpMethod.Get, null, false, forceLiveRead = true)
         fun matchesHead(row: JsonObject): Boolean = (row["head_sha"] as? JsonPrimitive)?.contentOrNull == head
         suspend fun checkpoint(feed: String, page: Int, cursor: String? = null) {
@@ -1458,7 +1458,7 @@ class GitHubWorkspaceClient(
             put("runs", JsonArray(diagnosticRuns))
         }
         val reviews = feed(null, "$root/pulls/$number/reviews")
-        val files = feed(null, "$root/pulls/$number/files")
+        val files = GitHubPrQualification.countedFiles(changedFiles) ?: feed(null, "$root/pulls/$number/files")
         var cursor: String? = null
         val seenCursors = mutableSetOf<String>()
         var threadMore = false

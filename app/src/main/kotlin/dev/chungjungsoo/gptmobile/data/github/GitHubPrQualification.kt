@@ -25,6 +25,9 @@ internal object GitHubPrQualification {
     // The whole snapshot travels beside the review decision. A larger one is clipped as a unit downstream,
     // and the decision the caller asked for is then lost with it.
     private const val DETAIL_BYTES = 32 * 1024
+
+    /** Beyond this size the file names cost more requests than every other feed of the snapshot together. */
+    private const val MAX_LISTED_FILES = 300
     private val sha = Regex("[a-fA-F0-9]{40}")
     private val rowFields = setOf(
         "id", "name", "context", "status", "conclusion", "state", "head_sha", "head_branch",
@@ -42,6 +45,12 @@ internal object GitHubPrQualification {
         val nextPage: Int? = null,
         val reason: String? = null
     )
+
+    /**
+     * The pull request itself reports how many files it changes. No merge or review rule reads their names,
+     * and GitHub ends the file list at 3,000 rows. A large change therefore keeps the reported count.
+     */
+    fun countedFiles(total: Int?): Feed? = total?.takeIf { it > MAX_LISTED_FILES }?.let { Feed("counted", emptyList(), it, reason = "NAMES_NOT_READ_FOR_LARGE_CHANGE") }
 
     /** pageMetadata validates Link origin and query before exposing navigation. */
     suspend fun collect(
@@ -182,8 +191,9 @@ internal object GitHubPrQualification {
         val effective = EffectiveBranchPolicy.from(policy)
         val policyKnown = effective?.verified == true
         put("required_checks_state", effective?.state ?: "UNKNOWN")
-        val complete = (feeds.values + threads).all { it.state in setOf("complete", "empty") }
-        put("inventory_complete", complete)
+        put("inventory_complete", (feeds.values + threads).all { it.state in setOf("complete", "empty") })
+        // The names of the changed files cannot change a merge or review decision.
+        val complete = (feeds.filterKeys { it != "files" }.values + threads).all { it.state in setOf("complete", "empty") }
         val reviews = feeds["reviews"]
         val latest = linkedMapOf<String, JsonObject>()
         reviews?.rows?.sortedWith(

@@ -141,6 +141,10 @@ class SettingViewModelV2 @Inject constructor(
         }
     }
 
+    fun updateQuestionFrequency(value: dev.chungjungsoo.gptmobile.data.model.QuestionFrequency) {
+        viewModelScope.launch { settingRepository.mutateFeatureSettings { it.copy(questionFrequency = value) } }
+    }
+
     fun updateReadiness(transform: (dev.chungjungsoo.gptmobile.data.readiness.ReadinessSettings) -> dev.chungjungsoo.gptmobile.data.readiness.ReadinessSettings) {
         viewModelScope.launch { settingRepository.mutateFeatureSettings { it.copy(readiness = transform(it.readiness)) } }
     }

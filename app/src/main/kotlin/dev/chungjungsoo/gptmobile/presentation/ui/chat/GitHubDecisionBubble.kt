@@ -33,8 +33,6 @@ import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.github.GitHubChatDecision
 import dev.chungjungsoo.gptmobile.data.github.GitHubNativeDecisionReceipt
 import dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity
-import dev.chungjungsoo.gptmobile.data.preview.PreviewOperation
-import dev.chungjungsoo.gptmobile.data.preview.PreviewPrivacy
 import dev.chungjungsoo.gptmobile.data.queue.PendingPrompt
 import kotlin.math.abs
 
@@ -101,7 +99,7 @@ internal fun GitHubTurnDecisions(values: List<GitHubDecisionBubbleData>, busy: B
 internal fun GitHubDecisionBubble(value: GitHubDecisionBubbleData, modifier: Modifier = Modifier) {
     val decision = value.decision
     if (decision != null) {
-        GitHubChoiceReceipt(decision, modifier)
+        GitHubChoiceReceipt(decision, modifier, onPending = {})
         return
     }
     val colors = MaterialTheme.colorScheme
@@ -153,25 +151,21 @@ internal fun GitHubPendingPrompt(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp).gitHubDecisionOutline(MaterialTheme.shapes.large), contentAlignment = Alignment.Center) { content() }
 }
 
-/** Saved answers appear in the originating response preview. */
+/** One line changes state in place on the originating turn. */
 @Composable
-internal fun GitHubChoicePreview(choices: List<GitHubChatDecision>, busy: Boolean, onContinue: (String) -> Unit, onStop: (String) -> Unit) {
+internal fun GitHubChoicePreview(
+    choices: List<GitHubChatDecision>,
+    busy: Boolean,
+    onContinue: (String) -> Unit,
+    onStop: (String) -> Unit,
+    onPending: (String) -> Unit = {}
+) {
     if (choices.isEmpty()) return
-    val clock = rememberPreviewClock(live = false, visible = true)
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         choices.forEach { decision ->
             androidx.compose.runtime.key(decision.id) {
-                val answer = decision.answer
-                if (answer != null) {
-                    PreviewTaskRow(
-                        text = PreviewPrivacy.text(if (decision.cancelled) "Task stopped" else "Choice: $answer", emptyList(), LocalPrivateChat.current) ?: "Your choice",
-                        operation = PreviewOperation.USER_DECISION,
-                        live = false,
-                        clock = clock,
-                        identity = "choice:${decision.id}"
-                    )
-                    if (decision.awaitingDelivery) GitHubSavedDecisionActions(listOf(decision), busy, onContinue, onStop)
-                }
+                GitHubChoiceReceipt(decision, onPending = onPending)
+                if (decision.awaitingDelivery) GitHubSavedDecisionActions(listOf(decision), busy, onContinue, onStop)
             }
         }
     }

@@ -3252,11 +3252,13 @@ class ChatRepositoryImpl @Inject constructor(
                     val minimalGitHub = dispatchPreparation.minimalGitHub
                     val quickRepliesEnabled = dispatchPreparation.quickRepliesEnabled
                     val promptContextTokens = dispatchPreparation.promptContextTokens
-                    fun baseSystemPrompt() = dispatchPreparation.compactPrompt ?: assemblePrimaryPrompt(
-                        platform, exposedTools, resolvedTools, localResearch, processingOwnership, synthesisRun, chatToolConfig,
-                        latestUser, promptContextTokens, quickRepliesEnabled, projectInstructions, repositoryEvidence, compactGitHub,
-                        taskRecovery, reviewedPreparationUnavailable, minimalGitHub
-                    )
+                    fun baseSystemPrompt() = (
+                        dispatchPreparation.compactPrompt ?: assemblePrimaryPrompt(
+                            platform, exposedTools, resolvedTools, localResearch, processingOwnership, synthesisRun, chatToolConfig,
+                            latestUser, promptContextTokens, quickRepliesEnabled, projectInstructions, repositoryEvidence, compactGitHub,
+                            taskRecovery, reviewedPreparationUnavailable, minimalGitHub
+                        )
+                        ) + dispatchPreparation.questionGuidance
                     val memorySettings = dispatchPreparation.memory.memorySettings
                     val connectedMemoryTools = dispatchPreparation.memory.connectedMemoryTools
                     val connectedMemoryConsent = dispatchPreparation.memory.connectedMemoryConsent
@@ -4939,6 +4941,7 @@ class ChatRepositoryImpl @Inject constructor(
         val quickRepliesEnabled: Boolean,
         val promptContextTokens: Int,
         val compactPrompt: String?,
+        val questionGuidance: String,
         val memory: PrimaryDispatchMemory,
         val requestPlatform: PlatformV2,
         val contextPlan: dev.chungjungsoo.gptmobile.data.context.ContextPlan,
@@ -5045,6 +5048,11 @@ class ChatRepositoryImpl @Inject constructor(
         var minimalGitHub = false
         val responseFeatures = settingRepository.getFeatureSettings()
         val quickRepliesEnabled = responseFeatures.smartSuggestions
+        val questionGuidance = if (synthesisRun || chatToolConfig?.voiceResponsePolicy != null) {
+            ""
+        } else {
+            responseFeatures.questionFrequency.instruction(promptContextTokens)
+        }
         val simpleWriter = chatToolConfig?.intelligenceEffort != null &&
             !repositoryTask &&
             chatToolConfig.github == null &&
@@ -5120,11 +5128,13 @@ class ChatRepositoryImpl @Inject constructor(
         } else {
             null
         }
-        fun baseSystemPrompt() = compactPrompt ?: assemblePrimaryPrompt(
-            platform, exposedTools, resolvedTools, localResearch, processingOwnership, synthesisRun, chatToolConfig,
-            latestUser, promptContextTokens, quickRepliesEnabled, projectInstructions, repositoryEvidence, compactGitHub,
-            taskRecovery, reviewedPreparationUnavailable, minimalGitHub
-        )
+        fun baseSystemPrompt() = (
+            compactPrompt ?: assemblePrimaryPrompt(
+                platform, exposedTools, resolvedTools, localResearch, processingOwnership, synthesisRun, chatToolConfig,
+                latestUser, promptContextTokens, quickRepliesEnabled, projectInstructions, repositoryEvidence, compactGitHub,
+                taskRecovery, reviewedPreparationUnavailable, minimalGitHub
+            )
+            ) + questionGuidance
         val memoryPreparation = preparePrimaryDispatchMemory(input, admission, toolPreparation, recallPreparation, taskRoutedTools)
         val researchMemory = memoryPreparation.researchMemory
         val documentContext = memoryPreparation.documentContext
@@ -5336,7 +5346,7 @@ class ChatRepositoryImpl @Inject constructor(
         }
         preparePrimaryDispatchToolAdmission()
         val budgets = preparePrimaryDispatchBudgets(input, admission, toolPreparation, recallPreparation, initialDelegationSettings, localResearch, contextPlan, emit)
-        return PrimaryDispatchPreparation(processingOwnership, localResearch, reviewedPreparationUnavailable, exposedTools, projectInstructions, repositoryEvidence, repositoryTask, compactGitHub, minimalGitHub, quickRepliesEnabled, promptContextTokens, compactPrompt, memoryPreparation, requestPlatform, contextPlan, budgets, limits)
+        return PrimaryDispatchPreparation(processingOwnership, localResearch, reviewedPreparationUnavailable, exposedTools, projectInstructions, repositoryEvidence, repositoryTask, compactGitHub, minimalGitHub, quickRepliesEnabled, promptContextTokens, compactPrompt, questionGuidance, memoryPreparation, requestPlatform, contextPlan, budgets, limits)
     }
 
     private suspend fun preparePrimaryDispatchMemory(

@@ -45,6 +45,28 @@ class ChatPendingInteractionsTest {
         assertTrue(project(99, restored).inputRequests.isEmpty())
     }
 
+    @Test fun receiptsReplaceTheirPendingLineAndStayWithTheirOwnRun() {
+        val runs = mapOf("mine" to run("mine", 1), "other" to run("other", 2))
+        val form = input("mine")
+        val approval = approval("mine").copy(argumentPreview = "never in preview")
+        val pending = chatPendingInteractions(1, runs, listOf(approval), listOf(form))
+        val before = runQuestions(1, runs, pending, emptyList(), emptyList()).getValue(11)
+        assertEquals(listOf(null, null), before.map { it.answer })
+        val after = runQuestions(
+            1,
+            runs,
+            pending,
+            emptyList(),
+            listOf(
+                form.previewQuestion().copy(answer = "Submit"),
+                approval.previewQuestion().copy(answer = "Allow once"),
+                input("other").previewQuestion().copy(answer = "Other conversation")
+            )
+        ).getValue(11)
+        assertEquals(listOf("Submit", "Allow once"), after.map { it.answer })
+        assertEquals(false, after.toString().contains("never in preview"))
+    }
+
     private fun run(id: String, chatId: Int) = AgentRun(id, chatId, 11, 12, "profile", "provider", "model", AgentRunStatus.WAITING_FOR_APPROVAL)
 
     private fun approval(runId: String) = ToolApproval("approval-$runId", runId, "github", "write_file", "hash")

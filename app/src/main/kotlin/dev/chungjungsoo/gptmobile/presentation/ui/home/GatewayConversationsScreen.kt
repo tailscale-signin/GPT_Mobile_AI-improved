@@ -279,6 +279,9 @@ internal fun GatewayConversationsScreen(
                     } == true
                     GatewayHistoryRow(
                         conversation,
+                        unread = state.page?.let { page ->
+                            state.localConversationChats[gatewayIdentityKey(page.gatewayId, page.principalId, conversation.conversationId)]
+                        }?.let { it in state.unreadChatIds } == true,
                         queue = state.remoteQueueStates[conversation.conversationId],
                         opening = state.openingId == conversation.conversationId,
                         live = !state.cachedInventory,
@@ -385,17 +388,17 @@ private fun gatewayQueuedLabel(value: GatewayQueuedChatState): String {
 }
 
 @Composable
-private fun GatewayHistoryRow(conversation: GatewayConversationSnapshot, queue: GatewayQueuedChatState?, opening: Boolean, live: Boolean, enabled: Boolean, canOpen: Boolean, onOpen: () -> Unit, onTranscript: () -> Unit) {
+private fun GatewayHistoryRow(conversation: GatewayConversationSnapshot, unread: Boolean, queue: GatewayQueuedChatState?, opening: Boolean, live: Boolean, enabled: Boolean, canOpen: Boolean, onOpen: () -> Unit, onTranscript: () -> Unit) {
     ListItem(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("gateway_conversation_${conversation.conversationId}")
             .clickable(enabled = enabled && canOpen, onClick = onOpen),
-        headlineContent = { Text(conversation.title.ifBlank { stringResource(R.string.gateway_browser_untitled) }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        headlineContent = { ConversationSubject(conversation.title.ifBlank { stringResource(R.string.gateway_browser_untitled) }, unread) },
         leadingContent = {
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 GatewayConversationIcon(
                     working = live && (queue?.state?.let { it == GatewayQueuedState.RUNNING } ?: conversation.isWorking()),
-                    unread = false,
+                    unread = unread,
                     conversationType = if (conversation.repository != null) dev.chungjungsoo.gptmobile.data.model.NewChatType.GITHUB else dev.chungjungsoo.gptmobile.data.model.NewChatType.SINGLE
                 )
             }

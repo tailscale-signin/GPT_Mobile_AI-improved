@@ -26,7 +26,7 @@ class GitHubQuestionCardInstrumentedTest {
             GitHubChatDecision(
                 id = "question-$index",
                 chatId = 1,
-                sourceMessageId = index,
+                sourceMessageId = index + 1,
                 profileUid = "test",
                 workspace = "test",
                 question = "Which branch?",

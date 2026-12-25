@@ -103,7 +103,7 @@ internal fun VoiceEntryScreen(
         completed = true
     )
     val page = progress.page
-    val canGoBack = page != VoiceIntroductionPage.WELCOME && !(page == VoiceIntroductionPage.READY && progress.completed)
+    val canGoBack = page == VoiceIntroductionPage.PERSONALIZE || page == VoiceIntroductionPage.SETUP && progress.completed
     val goBack = { if (canGoBack && introduction != null) changePage(progress.back()) else back() }
     BackHandler(onBack = goBack)
     NewChatRevealPanel(origin) {
@@ -158,13 +158,24 @@ internal fun VoiceEntryScreen(
                                         TextButton(onClick = advanced, modifier = Modifier.testTag("voice_intro_advanced")) { Text(stringResource(R.string.voice_intro_advanced)) }
                                     }
                                     VoiceIntroductionPage.SETUP -> {
-                                        VoiceIntroductionHeading(stringResource(R.string.voice_intro_setup_title))
                                         setup()
                                         if (modelsReady) {
-                                            Button(
-                                                onClick = { changePage(if (progress.completed) VoiceIntroductionPage.READY else VoiceIntroductionPage.PERSONALIZE) },
-                                                modifier = Modifier.fillMaxWidth().testTag("voice_intro_setup_continue")
-                                            ) { Text(stringResource(R.string.voice_intro_continue)) }
+                                            if (state.profiles.isEmpty()) {
+                                                Button(onClick = settings, modifier = Modifier.fillMaxWidth().testTag("voice_intro_add_profile")) {
+                                                    Text(stringResource(R.string.voice_intro_add_profile))
+                                                }
+                                            } else {
+                                                VoiceChoice(stringResource(R.string.voice_intro_profile), state.selected, state.profiles.map { it.uid to aiProfileDisplayName(it.name) }, select)
+                                                modelPreparation?.let { GatewayModelPreparationContent(it, recheckModel) }
+                                                Button(
+                                                    onClick = start,
+                                                    enabled = !state.creating && state.selected.isNotBlank(),
+                                                    modifier = Modifier.fillMaxWidth().testTag("voice_enable_start")
+                                                ) { Text("Start voice chat") }
+                                                TextButton(onClick = { changePage(VoiceIntroductionPage.PERSONALIZE) }) {
+                                                    Text(stringResource(R.string.voice_intro_choose))
+                                                }
+                                            }
                                         }
                                     }
                                     VoiceIntroductionPage.PERSONALIZE -> {

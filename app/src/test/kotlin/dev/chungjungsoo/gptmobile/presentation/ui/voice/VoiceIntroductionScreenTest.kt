@@ -31,7 +31,7 @@ import org.robolectric.annotation.Config
 class VoiceIntroductionScreenTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun firstEntryKeepsTechnicalSetupHiddenUntilRequestedAndNeverStartsAChatAutomatically() {
+    @Test fun firstEntryOpensTheLanguagePickerWithoutStartingAChat() {
         var progress by mutableStateOf(VoiceIntroductionProgress())
         var starts = 0
         compose.setContent {
@@ -43,9 +43,8 @@ class VoiceIntroductionScreenTest {
                 )
             }
         }
-        compose.onNodeWithText("Meet Voice").assertIsDisplayed()
-        compose.onNodeWithText("Download controls").assertDoesNotExist()
-        compose.onNodeWithTag("voice_intro_recommended").performScrollTo().performClick()
+        compose.onNodeWithText("Meet Voice").assertDoesNotExist()
+        compose.onNodeWithTag("voice_intro_recommended").assertDoesNotExist()
         compose.onNodeWithText("Download controls").assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(VoiceIntroductionPage.SETUP, progress.page)

@@ -28,6 +28,7 @@ internal data class VoiceSetupProgress(val packs: List<VoiceSetupPack>) {
     val checking: Boolean get() = packs.any { it.state == null || it.state.status == LocalVoiceModelStatus.CHECKING }
     val totalBytes: Long get() = packs.sumOf { it.bytes }
     val receivedBytes: Long get() = packs.sumOf { it.receivedBytes }
+    val remainingBytes: Long get() = (totalBytes - receivedBytes).coerceAtLeast(0L)
     val active: VoiceSetupPack? get() = packs.firstOrNull { it.state?.status == LocalVoiceModelStatus.DOWNLOADING }
     val error: String? get() = packs.firstNotNullOfOrNull { it.state?.message }
 }
@@ -47,7 +48,7 @@ internal fun VoiceSetupPlan.progress(
     }
 )
 
-/** A changed processor/catalog invalidates the preview; Continue must accept exactly what was shown. */
+/** A changed processor/catalog invalidates the preview; a tap must accept exactly what was shown. */
 internal data class VoiceSetupChoice(val preset: VoiceSetupPreset, val planIdentity: String) {
     fun resolve(plans: Map<VoiceSetupPreset, VoiceSetupPlan>?): VoiceSetupPlan? = plans?.get(preset)?.takeIf { it.install.identity == planIdentity }
 }

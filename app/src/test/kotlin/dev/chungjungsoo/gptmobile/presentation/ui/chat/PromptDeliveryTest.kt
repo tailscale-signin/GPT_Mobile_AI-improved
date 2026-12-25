@@ -5,35 +5,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PromptDeliveryTest {
-    @Test fun historyArrivalCannotOpenQueueUntilAnotherSwipeBeginsAtTheFollowedAnswer() {
-        val gesture = QueueRevealGesture(40f)
-        gesture.begin(following = false, atBottom = false, hasQueue = true)
-        assertFalse(gesture.drag(0f, -300f))
-        assertFalse(gesture.drag(0f, -100f))
-        gesture.begin(following = true, atBottom = true, hasQueue = true)
-        assertFalse(gesture.drag(5f, -18f))
-        assertTrue(gesture.drag(2f, -22f))
-        assertFalse(gesture.drag(0f, -40f))
+    @Test fun deliberateComposerPullsOpenAndCloseAtTheThreshold() {
+        assertFalse(settleQueuePull(false, -39f, 40f))
+        assertTrue(settleQueuePull(false, -40f, 40f))
+        assertTrue(settleQueuePull(true, 39f, 40f))
+        assertFalse(settleQueuePull(true, 40f, 40f))
     }
 
-    @Test fun noRevealWhenDetachedAboveTheAnswerOrEmpty() {
-        val gesture = QueueRevealGesture(40f)
-        gesture.begin(following = false, atBottom = true, hasQueue = true)
-        assertFalse(gesture.drag(0f, -120f))
-        gesture.begin(following = true, atBottom = false, hasQueue = true)
-        assertFalse(gesture.drag(0f, -120f))
-        gesture.begin(following = true, atBottom = true, hasQueue = false)
-        assertFalse(gesture.drag(0f, -120f))
-    }
-
-    @Test fun historyAndHorizontalDragsCannotTriggerRevealOnReversal() {
-        val gesture = QueueRevealGesture(40f)
-        gesture.begin(true, true, true)
-        assertFalse(gesture.drag(1f, 50f))
-        assertFalse(gesture.drag(0f, -120f))
-        gesture.begin(true, true, true)
-        assertFalse(gesture.drag(-80f, -20f))
-        assertFalse(gesture.drag(0f, -50f))
+    @Test fun reversalAndWrongDirectionDoNotChangeState() {
+        assertFalse(settleQueuePull(false, 50f, 40f))
+        assertFalse(settleQueuePull(false, -120f + 100f, 40f))
+        assertTrue(settleQueuePull(true, -100f, 40f))
     }
 
     @Test fun onlyAnEligibleLiveTargetOffersBothChoices() {

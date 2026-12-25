@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -39,16 +40,32 @@ class VoiceLanguageSetupTest {
     private val installed = LocalVoiceModelState(LocalVoiceModelStatus.READY)
     private val plans = VoiceSetupPreset.entries.associateWith { it.plan() }
 
-    @Test fun browsingCardsNeverStartsAJobAndContinueAcceptsTheExactPlanOnce() {
+    @Test fun oneTapAcceptsTheExactPlanOnceWithoutASecondConfirmation() {
         val selections = mutableListOf<VoiceSetupPlan>()
         render { setup(select = selections::add) }
-        compose.onNodeWithTag("voice_setup_continue").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithTag("voice_setup_english").performScrollTo().performClick().assertIsSelected()
-        compose.onNodeWithTag("voice_setup_multilingual").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithText("Choose language support").assertIsDisplayed()
+        compose.onNodeWithTag("voice_setup_continue").assertDoesNotExist()
         compose.runOnIdle { assertEquals(emptyList<VoiceSetupPlan>(), selections) }
-        compose.onNodeWithTag("voice_setup_continue").performScrollTo().performClick()
-        compose.onNodeWithTag("voice_setup_continue").assertIsNotEnabled().performClick()
+        compose.onNodeWithTag("voice_setup_multilingual").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithTag("voice_setup_multilingual").assertIsNotEnabled().performClick()
+        compose.onNodeWithTag("voice_setup_english").assertIsNotEnabled()
         compose.runOnIdle { assertEquals(listOf(plans.getValue(VoiceSetupPreset.MULTILINGUAL)), selections) }
+    }
+
+    @Test fun insufficientStorageDoesNotDispatchAndUserCanRetryTheSamePack() {
+        val selections = mutableListOf<VoiceSetupPlan>()
+        val free = java.util.concurrent.atomic.AtomicLong(0L)
+        render { setup(select = selections::add, availableBytes = { free.get() }) }
+        val pack = compose.onNodeWithTag("voice_setup_english")
+        pack.performScrollTo().performClick()
+        compose.waitUntil(5000) {
+            compose.onAllNodesWithText("Free up", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.runOnIdle { assertEquals(emptyList<VoiceSetupPlan>(), selections) }
+        free.set(Long.MAX_VALUE)
+        pack.performScrollTo().performClick()
+        compose.waitUntil(5000) { selections.isNotEmpty() }
+        compose.runOnIdle { assertEquals(listOf(plans.getValue(VoiceSetupPreset.ENGLISH)), selections) }
     }
 
     @Test fun unavailableAndChangedProcessorPlansRequireAnExplicitNewSelection() {
@@ -57,12 +74,9 @@ class VoiceLanguageSetupTest {
         render { setup(available = available, select = selections::add) }
         compose.onNodeWithTag("voice_setup_english").assertIsNotEnabled()
         compose.runOnIdle { available = plans }
-        compose.onNodeWithTag("voice_setup_english").performClick()
         compose.runOnIdle { available = VoiceSetupPreset.entries.associateWith { it.plan(VoiceRecognitionCompute.NPU) } }
-        compose.onNodeWithTag("voice_setup_continue").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithText("Available packs changed.", substring = true).assertIsDisplayed()
+        compose.runOnIdle { assertEquals(emptyList<VoiceSetupPlan>(), selections) }
         compose.onNodeWithTag("voice_setup_english").performScrollTo().performClick()
-        compose.onNodeWithTag("voice_setup_continue").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(listOf(VoiceSetupPreset.ENGLISH.plan(VoiceRecognitionCompute.NPU)), selections) }
     }
 
@@ -149,10 +163,10 @@ class VoiceLanguageSetupTest {
         compose.onNodeWithText("Change language support").performScrollTo().performClick()
         compose.onNodeWithTag("voice_setup_multilingual").performScrollTo().performClick()
         compose.runOnIdle {
-            assertEquals(0, selected)
+            assertEquals(1, selected)
             applying = true
         }
-        compose.onNodeWithTag("voice_setup_continue").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("voice_setup_continue").assertDoesNotExist()
         compose.onNodeWithText("Voice settings").performScrollTo().assertIsNotEnabled()
     }
 
@@ -204,8 +218,9 @@ class VoiceLanguageSetupTest {
         report: () -> Unit = {},
         preview: (() -> Unit)? = null,
         previewState: VoiceSetupPreviewState = VoiceSetupPreviewState(),
+        availableBytes: (suspend () -> Long)? = null,
         stop: () -> Unit = {}
     ) {
-        VoiceLanguageSetup(selected, recognition, speech, installation, applying, ready, error, select, retry, cancel, {}, report, forcedAlignmentModel = alignment, plans = available, portugalModel = portugal, preview = preview, previewState = previewState, stopPreview = stop)
+        VoiceLanguageSetup(selected, recognition, speech, installation, applying, ready, error, select, retry, cancel, {}, report, forcedAlignmentModel = alignment, plans = available, portugalModel = portugal, preview = preview, previewState = previewState, stopPreview = stop, availableBytes = availableBytes)
     }
 }

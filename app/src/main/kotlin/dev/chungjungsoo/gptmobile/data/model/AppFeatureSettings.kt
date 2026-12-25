@@ -135,7 +135,8 @@ data class AppFeatureSettings(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val conversationIntelligenceEffort: Map<Int, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort> = emptyMap(),
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val conversationAnswerDetail: Map<Int, dev.chungjungsoo.gptmobile.data.agent.ResponseDetail> = emptyMap()
+    val conversationAnswerDetail: Map<Int, dev.chungjungsoo.gptmobile.data.agent.ResponseDetail> = emptyMap(),
+    val questionFrequency: QuestionFrequency = QuestionFrequency.MORE
 ) {
     fun withFeature(feature: AppFeature, enabled: Boolean): AppFeatureSettings = when (feature) {
         AppFeature.NEW_CHAT_SCORES -> copy(newChatScores = enabled)

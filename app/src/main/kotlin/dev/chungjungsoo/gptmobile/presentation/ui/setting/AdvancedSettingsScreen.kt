@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.model.AppFeature
+import dev.chungjungsoo.gptmobile.data.model.QuestionFrequency
 import dev.chungjungsoo.gptmobile.presentation.common.LocalSettingSearchFocus
 import dev.chungjungsoo.gptmobile.presentation.common.SettingsHelpIcon
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
@@ -53,11 +54,12 @@ fun AdvancedSettingsScreen(
     val settings by viewModel.featureSettings.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val groups = remember { AppFeature.entries.filterNot { it in setOf(AppFeature.OPENROUTER_BATCH, AppFeature.LOCAL_ASSIST) }.groupBy(SettingsSearchRegistry::group) }
-    val categories = remember { listOf("Privacy & Storage", "Performance", "New Chat", "Visual Intelligence") + groups.keys }
+    val categories = remember { listOf("Privacy & Storage", "Performance", "Questions", "New Chat", "Visual Intelligence") + groups.keys }
     var category by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Performance") }
     LaunchedEffect(initialFocus) {
         category = when {
             initialFocus.startsWith("privacy") -> "Privacy & Storage"
+            initialFocus == "question-frequency" -> "Questions"
             initialFocus == "smart-readiness" -> "Performance"
             else -> AppFeature.entries.firstOrNull { it.name == initialFocus }?.let(SettingsSearchRegistry::group) ?: category
         }
@@ -86,6 +88,9 @@ fun AdvancedSettingsScreen(
                 ) {
                     when (category) {
                         "Privacy & Storage" -> item(key = "privacy") { SettingsPanel("Privacy & Storage") { PrivacyStoragePanel(embedded = true) } }
+                        "Questions" -> item(key = "question-frequency") {
+                            QuestionFrequencyPanel(settings.questionFrequency, viewModel::updateQuestionFrequency)
+                        }
                         "Performance" -> item(key = "smart-readiness") { SmartReadinessPanel(settings.readiness, viewModel) }
                         "Visual Intelligence" -> item(key = "visual-intelligence") { VisualIntelligenceSettingsPanel() }
                         "New Chat" -> item(key = "price-actions") { SettingsPanel("Pricing & Discovery") { NewChatInsightsSettingsPanel() } }
@@ -151,6 +156,24 @@ private fun SmartReadinessPanel(settings: dev.chungjungsoo.gptmobile.data.readin
                 Switch(settings.lazyCatalogues, { enabled -> viewModel.updateReadiness { it.copy(lazyCatalogues = enabled) } })
             }
             androidx.compose.material3.TextButton(onClick = { viewModel.updateReadiness { it.copy(cacheGeneration = it.cacheGeneration + 1) } }) { Text("Clear readiness cache") }
+        }
+    }
+}
+
+@Composable
+internal fun QuestionFrequencyPanel(value: QuestionFrequency, onChange: (QuestionFrequency) -> Unit) {
+    SettingsPanel("Question frequency") {
+        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+            QuestionFrequency.entries.forEach { choice ->
+                androidx.compose.material3.FilterChip(
+                    selected = choice == value,
+                    onClick = { onChange(choice) },
+                    label = { Text(choice.label) },
+                    modifier = Modifier.testTag("questions_${choice.name}")
+                )
+            }
+            Text(value.summary, style = MaterialTheme.typography.bodyMedium)
+            Text("Required approvals stay on for every setting.", style = MaterialTheme.typography.bodySmall)
         }
     }
 }

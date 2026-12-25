@@ -49,7 +49,7 @@ interface ToolApprovalDao {
     fun observe(id: String): Flow<ToolApproval?>
 
     @Query("UPDATE tool_approvals SET state = :state WHERE id = :id AND state = 'PENDING'")
-    suspend fun decide(id: String, state: String)
+    suspend fun decide(id: String, state: String): Int
 
     @Query("UPDATE tool_approvals SET state = 'EXECUTING' WHERE id = :id AND state = 'APPROVED'")
     suspend fun claim(id: String): Int
@@ -79,6 +79,17 @@ class ToolApprovalManager @Inject constructor(private val database: ChatDatabase
     private val requestScopes = java.util.concurrent.ConcurrentHashMap<String, ScopedToolGrant>()
     private val requestAuthorities = java.util.concurrent.ConcurrentHashMap<String, ToolTrustStore.Approval>()
     val pending = dao.pending()
+    internal data class Answer(val approval: ToolApproval, val choice: String)
+    private val answered = kotlinx.coroutines.flow.MutableSharedFlow<Answer>(extraBufferCapacity = 32)
+    internal val answers: kotlinx.coroutines.flow.SharedFlow<Answer> = answered
+
+    // Publish only the winner of the database compare-and-set. Automatic grants never go through this path.
+    private suspend fun answer(id: String, allowed: Boolean, choice: String) {
+        val request = dao.observe(id).first()?.takeIf { it.state == "PENDING" } ?: return
+        if (dao.decide(id, if (allowed) "APPROVED" else "DENIED") == 1) {
+            answered.emit(Answer(request.copy(argumentPreview = ""), if (allowed) choice else "Denied"))
+        }
+    }
 
     /** Observe a current grant for a compiled-in read or local patch. Never approve, claim or dispatch. */
     internal suspend fun inspectRoutineAuthority(
@@ -180,7 +191,7 @@ class ToolApprovalManager @Inject constructor(private val database: ChatDatabase
         } else {
             true
         }
-        dao.decide(id, if (allow && current) "APPROVED" else "DENIED")
+        answer(id, allow && current, "Allow once")
     }
     suspend fun allowInConversation(id: String) {
         val request = dao.observe(id).first() ?: return
@@ -189,7 +200,7 @@ class ToolApprovalManager @Inject constructor(private val database: ChatDatabase
         val connection = requestConnections[id]?.let { connections.getConnection(it) } ?: return
         val scope = requestScopes[id] ?: return
         requireNotNull(trust).allowScoped(connection, request.tool, scope, requestAuthorities[id] ?: return)
-        dao.decide(id, "APPROVED")
+        answer(id, true, "Allow in this conversation")
     }
     suspend fun alwaysAllowProvider(id: String) {
         val request = dao.observe(id).first() ?: return
@@ -211,13 +222,14 @@ class ToolApprovalManager @Inject constructor(private val database: ChatDatabase
         val connectionUid = connection.connectionUid
         // All models share these grants. Release prompts already queued by parallel runs.
         submissionMutex.withLock {
-            dao.decide(approvedId, "APPROVED")
+            val choice = if (tool == null) "Always allow this provider" else "Always allow this tool"
+            answer(approvedId, true, choice)
             dao.pending().first().filter { request ->
                 !request.requiresExactConfirmation && requestConnections[request.id] == connectionUid && (tool == null || request.tool == tool)
             }.forEach { request ->
                 val previous = if (request.isReplayableGitHubRead) null else dao.previousMatchingAction(request.runId, request.connection, request.tool, request.argumentHash, request.id)
                 val current = requestAuthorities[request.id]?.let { trust?.isApprovalCurrent(it, connection) } == true
-                dao.decide(request.id, if (previous == null && current) "APPROVED" else "DENIED")
+                answer(request.id, previous == null && current, choice)
             }
         }
     }

@@ -70,6 +70,7 @@ internal object SettingsSearchRegistry {
         SettingsSearchEntry("debug.logs", "Diagnostic Logs", "Debug › Logs", SettingsSearchDestination.DEBUG, "logs", "redacted export events compact network detailed headers timing"),
         SettingsSearchEntry("statistics", "Usage Statistics", "Diagnostics › Statistics", SettingsSearchDestination.STATISTICS, keywords = "tokens cost spending accounting"),
         SettingsSearchEntry("benchmarks", "Benchmarks", "Diagnostics › Benchmarks", SettingsSearchDestination.BENCHMARKS, keywords = "scores ranking cohort local remote throughput speed delegation history"),
+        SettingsSearchEntry("question-frequency", "Question frequency", "Advanced › Questions", SettingsSearchDestination.ADVANCED, "question-frequency", "clarification choices prompts more fewer balanced"),
         SettingsSearchEntry("smart-readiness", "Smart Readiness", "Advanced › Performance", SettingsSearchDestination.ADVANCED, "smart-readiness", "preload cache memory typing latency warmup"),
         SettingsSearchEntry("backup", "Backup & Restore", "Data › Backup & Restore", SettingsSearchDestination.BACKUP, keywords = "encryption recovery password statistics plugins export import"),
         SettingsSearchEntry("about", "Help & About", "Settings › Help & About", SettingsSearchDestination.ABOUT, keywords = "version licence license welcome introduction tour replay")

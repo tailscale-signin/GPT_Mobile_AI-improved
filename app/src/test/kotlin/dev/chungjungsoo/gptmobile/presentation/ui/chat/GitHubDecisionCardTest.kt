@@ -41,6 +41,52 @@ class GitHubDecisionCardTest {
     @get:Rule val compose = createComposeRule()
     private val question = GitHubChatDecision("test", 1, 2, "profile", "repo", "Which layout?", "Choose how to present repository activity.", listOf(GitHubDecisionOption("Compact", "More results on screen"), GitHubDecisionOption("Spacious", "Larger previews")), 0)
 
+    @Test fun laterKeepsOneYellowQuestionAndReviewCannotSendOrEditTheAnswer() {
+        val current = androidx.compose.runtime.mutableStateOf(question)
+        val request = androidx.compose.runtime.mutableStateOf<Pair<String, Int>?>(null)
+        var submissions = 0
+        compose.setContent {
+            MaterialTheme {
+                Column {
+                    val decision = current.value
+                    GitHubChoicePreview(listOf(decision), false, {}, {}, { id -> request.value = id to 1 })
+                    GitHubDecisionQueue(listOf(decision).filter { it.requiresAnswer }, request.value) {
+                        GitHubDecisionCard(
+                            it,
+                            true,
+                            { _, answer ->
+                                submissions++
+                                current.value = decision.copy(answer = answer, delivered = true)
+                            },
+                            {},
+                            {},
+                            reopen = request.value
+                        )
+                    }
+                }
+            }
+        }
+        val row = compose.onNodeWithTag("github_choice_receipt_test")
+        val status = androidx.compose.ui.semantics.SemanticsProperties.StateDescription
+        compose.onNodeWithTag("github_decision_custom").performScrollTo().performTextInput("My own layout")
+        compose.onNodeWithText("Later").performClick()
+        compose.onNodeWithTag("github_decision_custom").assertDoesNotExist()
+        assertEquals("Awaiting answer", row.fetchSemanticsNode().config[status])
+        row.performClick()
+        compose.onNodeWithText("My own layout").assertExists()
+        compose.onNodeWithTag("github_decision_send").performClick()
+        assertEquals("Answered", row.fetchSemanticsNode().config[status])
+        compose.onNodeWithText("?").assertExists()
+        row.performClick()
+        compose.onNodeWithText(question.question).assertExists()
+        compose.onNodeWithText("My own layout").performScrollTo().assertExists()
+        compose.onNodeWithTag("github_decision_send").assertDoesNotExist()
+        compose.onNodeWithTag("github_decision_custom").assertDoesNotExist()
+        compose.onNodeWithText("Stop this task").assertDoesNotExist()
+        compose.onNodeWithText("Close").performClick()
+        compose.runOnIdle { assertEquals(1, submissions) }
+    }
+
     @Test fun savedChoicesArePreviewLinesWithoutRepeatingTheQuestion() {
         val answered = question.copy(answer = "Spacious", selectedOption = 1, delivered = true)
         compose.setContent {

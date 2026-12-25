@@ -15,20 +15,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,8 +46,6 @@ import dev.chungjungsoo.gptmobile.data.queue.PendingPrompt
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import kotlinx.coroutines.flow.first
 
-private enum class DeliverySurface { CHOICE, LIST, COUNT, HIDDEN }
-
 @Composable
 internal fun PromptDeliveryBar(
     model: ChatViewModel,
@@ -62,7 +57,8 @@ internal fun PromptDeliveryBar(
     animate: Boolean,
     maxHeight: Dp,
     onOpen: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    composer: @Composable () -> Unit
 ) {
     val choice by model.promptDelivery.collectAsStateWithLifecycle()
     val offer = choice?.takeIf { it.chatId == chatId }
@@ -71,19 +67,10 @@ internal fun PromptDeliveryBar(
         if (current.chatId == chatId) snapshotFlow { model.question.text.toString() }.first { it != current.draft }
         model.dismissPromptDelivery(current)
     }
-    BackHandler(enabled = offer != null || expanded) {
-        if (offer != null) model.dismissPromptDelivery(offer) else onClose()
-    }
-    val surface = when {
-        offer != null -> DeliverySurface.CHOICE
-        prompts.isEmpty() -> DeliverySurface.HIDDEN
-        expanded -> DeliverySurface.LIST
-        else -> DeliverySurface.COUNT
-    }
+    BackHandler(enabled = offer != null) { offer?.let(model::dismissPromptDelivery) }
     val duration = if (animate) 190 else 0
     AnimatedContent(
-        targetState = surface to offer,
-        contentKey = { it.first },
+        targetState = offer,
         contentAlignment = Alignment.BottomCenter,
         transitionSpec = {
             val enter = fadeIn(tween(duration)) + expandVertically(tween(duration), expandFrom = Alignment.Bottom)
@@ -92,51 +79,43 @@ internal fun PromptDeliveryBar(
         },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         label = "Prompt delivery"
-    ) { (visible, displayedChoice) ->
-        when (visible) {
-            DeliverySurface.CHOICE -> if (displayedChoice != null) {
-                PromptDeliveryCard(
-                    choice = displayedChoice,
-                    onChoose = { model.choosePromptDelivery(displayedChoice, it) },
-                    onDismiss = { model.dismissPromptDelivery(displayedChoice) }
-                )
-            }
-            DeliverySurface.LIST -> if (prompts.isNotEmpty()) {
-                QueueManagement(
-                    prompts = prompts,
-                    progress = progress,
-                    receiptFor = receiptFor,
-                    onEdit = model::editQueuedPrompt,
-                    onRemove = model::removeQueuedPrompt,
-                    onMove = model::moveQueuedPrompt,
-                    onPause = model::pauseQueuedPrompt,
-                    onDelete = { model.clearQueuedPrompts(chatId, it) },
-                    onMoveToEdge = model::moveQueuedPromptToEdge,
-                    onSetPaused = { ids, paused -> model.setQueuedPromptsPaused(chatId, ids, paused) },
-                    onClose = onClose,
-                    modifier = Modifier.heightIn(max = maxHeight)
-                )
-            }
-            DeliverySurface.COUNT -> {
-                val adding = prompts.count { it.id in progress }
-                val count = prompts.size - adding
-                TextButton(
-                    onClick = onOpen,
-                    modifier = Modifier.testTag("show_prompt_queue"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        listOfNotNull(
-                            stringResource(R.string.delivery_adding).takeIf { adding > 0 },
-                            stringResource(R.string.delivery_count, count).takeIf { count > 0 }
-                        ).joinToString(" · "),
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                    Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.delivery_show), Modifier.size(18.dp))
-                }
-            }
-            DeliverySurface.HIDDEN -> Unit
+    ) { displayedChoice ->
+        if (displayedChoice != null) {
+            PromptDeliveryCard(
+                choice = displayedChoice,
+                onChoose = {
+                    onClose()
+                    model.choosePromptDelivery(displayedChoice, it)
+                },
+                onDismiss = { model.dismissPromptDelivery(displayedChoice) }
+            )
         }
+    }
+    MessageQueueDrawer(
+        chatId = chatId,
+        count = prompts.size,
+        expanded = expanded,
+        animate = animate,
+        maxHeight = maxHeight,
+        enabled = offer == null,
+        draft = model.question,
+        onExpandedChange = { if (it) onOpen() else onClose() },
+        composer = composer
+    ) {
+        QueueManagement(
+            prompts = prompts,
+            progress = progress,
+            receiptFor = receiptFor,
+            onEdit = model::editQueuedPrompt,
+            onRemove = model::removeQueuedPrompt,
+            onMove = model::moveQueuedPrompt,
+            onPause = model::pauseQueuedPrompt,
+            onDelete = { model.clearQueuedPrompts(chatId, it) },
+            onMoveToEdge = model::moveQueuedPromptToEdge,
+            onSetPaused = { ids, paused -> model.setQueuedPromptsPaused(chatId, ids, paused) },
+            onClose = onClose,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
     }
 }
 

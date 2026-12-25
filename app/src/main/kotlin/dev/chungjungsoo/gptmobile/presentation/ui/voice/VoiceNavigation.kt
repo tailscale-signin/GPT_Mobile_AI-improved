@@ -196,7 +196,15 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                     val selectedInstall = selectedPlan?.let { selected ->
                         installation.takeIf { it.planId == selected.install.identity }
                     } ?: VoiceInstallState()
+                    val candidateStore = setupPlans?.values?.firstOrNull()?.recognition?.let { stores?.recognition?.store(it) }
+                    val candidateRecognition = candidateStore?.state?.collectAsStateWithLifecycle()?.value
+                    LaunchedEffect(candidateStore) { candidateStore?.refresh(forceVerification = false) }
+                    val remaining = setupPlans.orEmpty().mapValues { (_, plan) ->
+                        plan.progress(candidateRecognition, backend.streamingModels[plan.preset.engine], backend.pocketForcedAlignmentModel, backend.pocketPortugalModel).remainingBytes
+                    }
                     VoiceLanguageSetup(
+                        remainingBytes = remaining,
+                        availableBytes = { context.noBackupFilesDir.usableSpace },
                         selected = selectedPlan.takeUnless { choosePreset },
                         recognition = setupRecognition,
                         speech = preset?.let { backend.streamingModels[it.engine] },
@@ -234,6 +242,12 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                         advanced = ::openAdvanced,
                         report = onReportDownload
                     )
+                    if (!setupApplying) {
+                        VoiceSpeechRateSetting(savedSetup.rate) { next ->
+                            previewOwner.stop()
+                            voiceSettings.save(savedSetup.copy(rate = next))
+                        }
+                    }
                     if (preset == VoiceSetupPreset.MULTILINGUAL && !includeForcedAlignment) {
                         PocketForcedAlignmentModelCard(
                             backend.pocketForcedAlignmentModel,

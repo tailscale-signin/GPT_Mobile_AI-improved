@@ -209,8 +209,19 @@ class ChatViewModel @Inject constructor(
         chatRepository.combinedSourceBlocks(reference, source, first, count)
 
     val pendingDelegationRecovery get() = delegationRecoveryInteractions.pending
+    private val sessionAnswers = MutableStateFlow<List<RunQuestion>>(emptyList())
+    internal val runQuestionAnswers = sessionAnswers.asStateFlow()
+
+    private fun recordAnswer(question: RunQuestion, choice: String) {
+        if (_agentRunsById.value[question.runId]?.chatId != _chatRoom.value.id) return
+        sessionAnswers.update { (it + question.copy(answer = choice)).takeLast(100) }
+    }
+
     fun respondDelegationRecovery(id: String, profileUid: String?) {
-        delegationRecoveryInteractions.respond(id, profileUid)
+        val request = delegationRecoveryInteractions.pending.value.firstOrNull { it.id == id } ?: return
+        if (delegationRecoveryInteractions.respond(id, profileUid)) {
+            recordAnswer(request.previewQuestion(), request.options.firstOrNull { it.profileUid == profileUid }?.profileName ?: "Use main profile")
+        }
     }
 
     val pendingMcpInput get() = mcpInteractions?.pending ?: MutableStateFlow(emptyList())
@@ -365,7 +376,10 @@ class ChatViewModel @Inject constructor(
         }
     }
     fun respondMcpInput(id: String, value: kotlinx.serialization.json.JsonObject?) {
-        mcpInteractions?.respond(id, value)
+        val request = mcpInteractions?.pending?.value?.firstOrNull { it.id == id } ?: return
+        if (mcpInteractions.respond(id, value)) {
+            recordAnswer(request.previewQuestion(), if (value == null) "Decline" else "Submit")
+        }
     }
     val pendingToolApprovals get() = toolApprovals?.pending ?: flowOf(emptyList())
     private var gitHubApprovalPending = false
@@ -998,6 +1012,9 @@ class ChatViewModel @Inject constructor(
         observeToolEvents()
         observeAgentNotices()
         observeGitHubDecisionAnswers()
+        viewModelScope.launch {
+            toolApprovals?.answers?.collect { recordAnswer(it.approval.previewQuestion(), it.choice) }
+        }
         loadAvailableChatTools()
         viewModelScope.launch {
             _catalogEntries.value = modelCatalogRepository.getCachedVisibleEntries()

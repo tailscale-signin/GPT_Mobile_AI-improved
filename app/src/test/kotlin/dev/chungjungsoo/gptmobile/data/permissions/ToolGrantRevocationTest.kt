@@ -215,7 +215,12 @@ class ToolGrantRevocationTest {
             state.value = firstArg()
             1L
         }
-        coEvery { dao.decide(any(), any()) } coAnswers { state.value = state.value?.copy(state = secondArg()) }
+        coEvery { dao.decide(any(), any()) } coAnswers {
+            state.value?.takeIf { it.id == firstArg<String>() && it.state == "PENDING" }?.let {
+                state.value = it.copy(state = secondArg())
+                1
+            } ?: 0
+        }
         val approvals = ToolApprovalManager(database, connections, fixture.trust)
         val waiting = async { approvals.authorize(fixture.connection.connectionUid, "run", "call", "write", buildJsonObject {}) }
         runCurrent()

@@ -18,7 +18,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -139,7 +138,7 @@ internal fun QueueManagement(
                     )
                     TextButton(onClick = { selection = emptySet() }) { Text(stringResource(R.string.pending_queue_select)) }
                     IconButton(onClick = onClose) {
-                        Icon(Icons.Rounded.ArrowUpward, stringResource(R.string.pending_queue_answer))
+                        Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.pending_queue_answer))
                     }
                 } else {
                     val available = prompts.filter { canChange(it) }

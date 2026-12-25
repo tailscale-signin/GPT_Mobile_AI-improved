@@ -58,6 +58,22 @@ class GitHubDecisionNotificationActionTest {
         }
     }
 
+    @Test fun dialogAndNotificationShareOneImmutableAnswer() = runBlocking {
+        val decisions = GitHubChatDecisions(GitHubRepositoryStateStore())
+        val waiting = async { decisions.request(question()) }
+        decisions.waiting.first { it.isNotEmpty() }
+        val offered = decisions.decisions.value.single()
+        val binding = requireNotNull(offered.notificationBinding())
+        val results = listOf(
+            async { decisions.respond(offered.id, offered.chatId, offered.workspace, customAnswer = "feature/layout") },
+            async { decisions.respondNotification(offered.id, binding, 0) { true } }
+        ).awaitAll()
+        assertEquals(1, results.count { it.accepted })
+        val committed = waiting.await()
+        assertFalse(decisions.respond(offered.id, offered.chatId, "another-workspace", 1).accepted)
+        assertEquals(committed.answer, decisions.decisions.value.single().answer)
+    }
+
     @Test fun resumedRunReissuesActionsAndRejectsTheOldNotification() = runBlocking {
         val decisions = GitHubChatDecisions(GitHubRepositoryStateStore())
         val first = async { decisions.request(question()) }

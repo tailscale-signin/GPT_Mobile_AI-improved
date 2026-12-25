@@ -1107,6 +1107,29 @@ class ChatRepositoryImplTest {
         assertTrue(reads.get() > deletionReads)
     }
 
+    @Test fun latestQuestionFrequencyReachesTheNextProviderRequest() = runBlocking {
+        val platform = customPlatform().copy(enabled = true, maxTokens = 8192, disableAllTools = true)
+        val response = flowOf(ChatCompletionChunk(choices = listOf(Choice(0, Delta(content = "Which scope?"), finishReason = "stop"))))
+        val api = RecordingOpenAIAPI(ArrayDeque(listOf(response, response, response)))
+        val settings = mockk<SettingRepository>(relaxed = true)
+        coEvery { settings.fetchPlatformV2s() } returns listOf(platform)
+        val repository = createRepository(openAIAPI = api, settingsOverride = settings)
+        for (policy in dev.chungjungsoo.gptmobile.data.model.QuestionFrequency.entries) {
+            coEvery { settings.getFeatureSettings() } returns dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(
+                smartSuggestions = false,
+                questionFrequency = policy
+            )
+            val states = repository.completeChat(
+                listOf(MessageV2(id = 1, chatId = 1, platformType = null, content = "Help design a new dashboard.")),
+                emptyList(),
+                platform,
+                "question-frequency-${policy.name}"
+            ).toList()
+            assertTrue(states.toString(), states.none { it is ApiState.Error })
+            assertTrue(api.requests.last().messages.first().content.toString().contains(policy.instruction().trim()))
+        }
+    }
+
     @Test fun oneThousandTokenContextUsesTheSameOutputAllowanceForAdmissionWireAndAccounting() = runBlocking {
         val platform = customPlatform().copy(enabled = true, maxTokens = 1024, disableAllTools = true)
         val request = "Explain a topic in approximately 128 words."

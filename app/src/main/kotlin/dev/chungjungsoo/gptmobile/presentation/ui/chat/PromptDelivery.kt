@@ -13,26 +13,3 @@ internal class PromptDelivery(
     val canQueue get() = restriction != Restriction.PRIVATE
     val canFollowUp get() = restriction == null && !followUpRunId.isNullOrBlank()
 }
-
-/** Only a fresh swipe starting on the followed answer can reveal the queue. */
-internal class QueueRevealGesture(private val distance: Float) {
-    private var armed = false
-    private var vertical = 0f
-    private var horizontal = 0f
-
-    fun begin(following: Boolean, atBottom: Boolean, hasQueue: Boolean) {
-        armed = following && atBottom && hasQueue
-        vertical = 0f
-        horizontal = 0f
-    }
-
-    fun drag(dx: Float, dy: Float): Boolean {
-        if (!armed) return false
-        vertical -= dy
-        horizontal += dx
-        if (vertical < -distance / 3f || kotlin.math.abs(horizontal) >= distance) armed = false
-        if (!armed || vertical < distance) return false
-        armed = false
-        return true
-    }
-}

@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -55,9 +56,12 @@ private val LocalQuestionHeader = androidx.compose.runtime.compositionLocalOf<(@
 
 /** Only one card occupies the composer; the complete queue remains directly reachable. */
 @Composable
-internal fun GitHubDecisionQueue(decisions: List<GitHubChatDecision>, content: @Composable (GitHubChatDecision) -> Unit) {
+internal fun GitHubDecisionQueue(decisions: List<GitHubChatDecision>, reopen: Pair<String, Int>? = null, content: @Composable (GitHubChatDecision) -> Unit) {
     if (decisions.isEmpty()) return
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(reopen) {
+        if (reopen != null && decisions.any { it.id == reopen.first }) selectedId = reopen.first
+    }
     val active = decisions.firstOrNull { it.id == selectedId }
         ?: decisions.firstOrNull { it.answer == null }
         ?: decisions.first()
@@ -105,9 +109,27 @@ internal fun GitHubSavedDecisionActions(decisions: List<GitHubChatDecision>, bus
 }
 
 @Composable
-internal fun GitHubDecisionCard(decision: GitHubChatDecision, waiting: Boolean, onAnswer: (Int?, String?) -> Unit, onResume: () -> Unit, onStop: () -> Unit, runStartedMs: Long? = null, observedWorkMs: Long? = null, compact: Boolean = false) {
+internal fun GitHubDecisionCard(
+    decision: GitHubChatDecision,
+    waiting: Boolean,
+    onAnswer: (Int?, String?) -> Unit,
+    onResume: () -> Unit,
+    onStop: () -> Unit,
+    runStartedMs: Long? = null,
+    observedWorkMs: Long? = null,
+    compact: Boolean = false,
+    reopen: Pair<String, Int>? = null,
+    reviewClose: (() -> Unit)? = null
+) {
     var selected by rememberSaveable(decision.id, decision.options) { mutableStateOf<Int?>(null) }
     var minimized by rememberSaveable(decision.id) { mutableStateOf(false) }
+    var seenOpen by rememberSaveable(decision.id) { mutableStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(reopen) {
+        if (reopen?.first == decision.id && seenOpen != reopen.second) {
+            seenOpen = reopen.second
+            minimized = false
+        }
+    }
     var answer by rememberSaveable(decision.id) { mutableStateOf("") }
     var expanded by rememberSaveable(decision.id) { mutableStateOf(false) }
     val showDetails = !compact || expanded || decision.fixturePlan != null
@@ -152,9 +174,7 @@ internal fun GitHubDecisionCard(decision: GitHubChatDecision, waiting: Boolean, 
             Modifier.weight(1f, fill = false).heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            if (decision.answer == null) {
-                Text(decision.question, style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
-            }
+            Text(decision.question, style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
             if (showDetails) {
                 decision.offeredAtMillis?.takeIf { !decision.automatic }?.let { started ->
                     val now by produceState(System.currentTimeMillis(), decision.id, decision.answeredAtMillis) {
@@ -181,13 +201,18 @@ internal fun GitHubDecisionCard(decision: GitHubChatDecision, waiting: Boolean, 
                 if (decision.context.isNotBlank()) Text(decision.context, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 decision.fixturePlan?.let { plan -> Text(dev.chungjungsoo.gptmobile.data.github.GitHubFixtureApproval.render(plan), style = MaterialTheme.typography.bodySmall) }
             }
-            if (decision.answer == null) {
+            if (decision.answer == null || reviewClose != null) {
                 Column(Modifier.fillMaxWidth().selectableGroup()) {
                     decision.options.forEachIndexed { index, option ->
-                        val checked = selected == index
+                        val checked = (if (reviewClose != null) decision.selectedOption else selected) == index
+                        val interaction = if (reviewClose == null) {
+                            Modifier.selectable(checked, role = Role.RadioButton, onClick = { selected = index })
+                        } else {
+                            Modifier.semantics { this.selected = checked }
+                        }
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                .selectable(checked, role = Role.RadioButton, onClick = { selected = index })
+                                .then(interaction)
                                 .testTag("github_decision_option_$index"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -203,7 +228,17 @@ internal fun GitHubDecisionCard(decision: GitHubChatDecision, waiting: Boolean, 
                         }
                     }
                 }
-                if (decision.fixturePlan == null) {
+                if (reviewClose != null) {
+                    if (decision.selectedOption == null) {
+                        Text("Your answer", style = MaterialTheme.typography.labelMedium, color = colors.primary)
+                        androidx.compose.foundation.text.selection.SelectionContainer { Text(decision.answer.orEmpty()) }
+                    }
+                    if (decision.automatic) Text("Suggested option selected automatically", style = MaterialTheme.typography.bodySmall)
+                    decision.answeredAtMillis?.let {
+                        Text("Saved ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    decision.expectedHeadSha?.let { Text("Source revision ${it.take(12)}", style = MaterialTheme.typography.bodySmall) }
+                } else if (decision.fixturePlan == null) {
                     OutlinedTextField(
                         value = answer,
                         onValueChange = {
@@ -229,9 +264,13 @@ internal fun GitHubDecisionCard(decision: GitHubChatDecision, waiting: Boolean, 
                 decision.bubble()?.let { GitHubDecisionBubble(it) }
                 if (!waiting && !decision.cancelled) Button(onClick = onResume, modifier = Modifier.fillMaxWidth()) { Text("Continue with my choice") }
             }
-            if (showDetails || decision.answer != null) TextButton(onClick = onStop) { Text("Stop this task") }
+            if (reviewClose == null && (showDetails || decision.answer != null)) TextButton(onClick = onStop) { Text("Stop this task") }
         }
-        if (decision.answer == null) {
+        if (reviewClose != null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = reviewClose) { Text("Close") }
+            }
+        } else if (decision.answer == null) {
             val choice = selected?.takeIf { decision.options.getOrNull(it)?.enterValue == false }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),

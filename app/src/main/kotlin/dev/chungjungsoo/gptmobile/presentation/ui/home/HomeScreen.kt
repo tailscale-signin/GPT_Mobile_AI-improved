@@ -124,6 +124,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -1287,13 +1288,6 @@ internal fun ChatListItem(
     val interaction = remember { MutableInteractionSource() }
     val lifecycle by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
     val motionEnabled = animateStatus && android.animation.ValueAnimator.areAnimatorsEnabled() && lifecycle.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
-    val titleAlpha = if (hasUnreadResponse && motionEnabled && !isGateway) {
-        val transition = rememberInfiniteTransition(label = "unreadTitle")
-        val alpha by transition.animateFloat(1f, 0.8f, infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "unreadTitleAlpha")
-        alpha
-    } else {
-        1f
-    }
     Column {
         ListItem(
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -1331,30 +1325,7 @@ internal fun ChatListItem(
             } else {
                 null
             },
-            headlineContent = {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = chatRoom.title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = Color.Unspecified,
-                        fontWeight = if (hasUnreadResponse) FontWeight.ExtraBold else FontWeight.Normal,
-                        modifier = Modifier.weight(1f).graphicsLayer { alpha = titleAlpha }
-                    )
-                    if (chatRoom.isFavorite) {
-                        Icon(
-                            imageVector = Icons.Rounded.PushPin,
-                            contentDescription = stringResource(R.string.pinned_chat),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            },
+            headlineContent = { ConversationSubject(chatRoom.title, hasUnreadResponse, chatRoom.isFavorite) },
             leadingContent = {
                 if (chatListState.isSelectionMode) {
                     Checkbox(
@@ -1407,6 +1378,35 @@ internal fun ChatListItem(
                 }
             }
         )
+    }
+}
+
+@Composable
+internal fun ConversationSubject(title: String, unread: Boolean, pinned: Boolean = false) {
+    Row(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+            if (unread) stateDescription = "Unread reply"
+        },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        // Keep space for both indicators, even when the title needs an ellipsis.
+        Text(
+            title,
+            Modifier.weight(1f, fill = false),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal
+        )
+        if (unread) {
+            Box(
+                Modifier.size(8.dp).background(MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.CircleShape)
+                    .testTag("unread_reply")
+            )
+        }
+        if (pinned) {
+            Icon(Icons.Rounded.PushPin, stringResource(R.string.pinned_chat), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+        }
     }
 }
 

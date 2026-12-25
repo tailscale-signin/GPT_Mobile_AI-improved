@@ -24,7 +24,7 @@ class NativeGitDiscoveryTests(unittest.TestCase):
 
         self.assertEqual(expected, Counter(cases(discovered)))
         modules = ['test_gateway_workspace_git.py', *[
-            'test_gateway_workspace_git_' + name + '.py' for name in ('authority', 'ownership', 'retention')]]
+            'test_gateway_workspace_git_' + name + '.py' for name in ('conflicts', 'authority', 'ownership', 'retention')]]
         self.assertTrue(set(modules).issubset(suite_patterns(root)))
         for module in modules:
             self.assertEqual(120, suite_timeout(module, platform='win32'))

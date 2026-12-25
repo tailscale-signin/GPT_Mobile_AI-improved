@@ -897,14 +897,16 @@ WORKSPACE_GIT_PARTITIONS = {
     'transformations': (
         'test_merge_creates_private_candidate_and_preserves_mirror_and_remote_source',
         'test_rebase_replays_linear_commits_on_exact_target_and_imports_unverified_changes',
+        'test_abort_restores_exact_source_without_changing_mirror_refs',
+        'test_lost_merge_response_reconciles_ancestry_without_second_dispatch',
+        'test_rebase_lost_before_acknowledgement_stays_unknown_and_can_be_explicitly_aborted',
+    ),
+    'conflicts': (
         'test_conflicted_merge_restores_owner_then_resolves_and_continues_exact_snapshot',
         'test_conflicted_rebase_can_be_resolved_and_continued_without_restarting_it',
-        'test_abort_restores_exact_source_without_changing_mirror_refs',
         'test_conflict_source_pages_preserve_exact_snapshot_and_complete_text',
         'test_conflict_read_rechecks_authority_and_rejects_changed_worktree',
         'test_waiting_job_can_observe_and_abort_retained_conflict_without_new_transformation',
-        'test_lost_merge_response_reconciles_ancestry_without_second_dispatch',
-        'test_rebase_lost_before_acknowledgement_stays_unknown_and_can_be_explicitly_aborted',
     ),
     'authority': (
         'test_preparation_crash_retains_request_and_never_recreates_the_same_checkout',

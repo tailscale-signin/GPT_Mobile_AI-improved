@@ -9985,7 +9985,8 @@
     "image-plugin/AGENTS.md",
     "local-gguf-runtime/AGENTS.md",
     "local-kokoro-runtime/AGENTS.md",
-    "maps-plugin/AGENTS.md"
+    "maps-plugin/AGENTS.md",
+    "gateway/tests/test_gateway_workspace_git_conflicts.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

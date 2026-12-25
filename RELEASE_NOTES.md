@@ -1,5 +1,12 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 25 · Chat controls and voice setup
+
+- Pull up the message field to see queued prompts. In GitHub chat, typing replaces Workflows with Send in the same spot.
+- Reopen pending questions from the preview and review saved choices. Adjust how often Nexus asks in Advanced → Questions. The default is More.
+- Choose language support on first use and tap a pack to download it. Speech defaults to 1.0× and keeps your chosen speed. Unread replies have a bright dot after the conversation title until the reply appears on screen.
+- Host tests covered the twelve chat interaction scenarios. Physical keyboard and touch behaviour, live voice downloads, microphone input, audio playback and device performance still need on-device verification.
+
 ## December 25 · Answer delivery and GitHub recovery
 
 - Recover long timeline panels locally, bound short Instant follow-ups, preserve continuation boundaries and distinguish visible draws, provider outcomes and GitHub qualification. Fall back to pinned metadata and workflow directory reads when GitHub responses exceed the inspection limit.

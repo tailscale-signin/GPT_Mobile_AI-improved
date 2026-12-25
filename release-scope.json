@@ -4,6 +4,9 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Pull up the message field to see queued prompts. In GitHub chat, typing replaces Workflows with Send in the same spot.",
+    "Reopen pending questions from the preview and review saved choices. Adjust how often Nexus asks in Advanced → Questions. The default is More.",
+    "Choose language support on first use and tap a pack to download it. Speech defaults to 1.0× and keeps your chosen speed. Unread replies have a bright dot after the conversation title until the reply appears on screen.",
     "Recover long timeline panels locally, bound short Instant follow-ups, preserve continuation boundaries and distinguish visible draws, provider outcomes and GitHub qualification. Fall back to pinned metadata and workflow directory reads when GitHub responses exceed the inspection limit.",
     "Keep the review decision of large pull requests in saved evidence, let readings of a finished CI attempt stay valid, include the last output of a failed step, prepare the phone map once, accept one following page of a changing list under either tool name, continue an interrupted map index, list Gateway-only checks as not run, and compare the default branch with its previous state in the review preset.",
     "Deliver finished Combined answers with a coverage verdict instead of a wording check, keep a finished answer when a source ID is wrong, start the merge without models that no longer exist, give every reply its planned output, send the writer a short guide beside the full replies, save only the newest draft, and keep causes outside the app out of automatic issue reports.",
@@ -685,6 +688,7 @@
     "Add review and implementation rules for coding agents, one file per component, and check that they are present."
   ],
   "limitations": [
+    "Host tests covered the twelve chat interaction scenarios. Physical keyboard and touch behaviour, live voice downloads, microphone input, audio playback and device performance still need on-device verification.",
     "Live provider latency, device frame presentation, process restart and repository-wide GitHub conformance still require qualification on the selected build.",
     "The combined branch of December 24 was checked with host tests, not on a phone. The full Gateway suite of the audit branch was not repeated after its last corrections.",
     "Engine 28 was checked with host tests, not on a phone or with live providers. At Deep, Pro and Ultra a GitHub task can send more tokens per request.",
@@ -10002,7 +10006,18 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/TimelinePanelsTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerViewportTest.kt",
     "authentication/test_failure_details.py",
-    "docs/repairs/answer-delivery-github-2026-12-25.md"
+    "docs/repairs/answer-delivery-github-2026-12-25.md",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DelegationRecoveryInteractions.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/QuestionFrequency.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/MessageQueueDrawer.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpInteractionScopeTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/chat/ReplyPublicationAndFolderTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDecisionNotificationActionTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolGrantRevocationTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/MessageQueueDrawerTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/ConversationSubjectTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/QuestionFrequencyTest.kt",
+    "docs/repairs/nexus-chat-interactions-2026-12-25.md"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "7beb3cc825b16de28de5060741209469f95d054121992b627801d5590d72d205",
+  "source_digest": "8fe76bc34c6c879e9f1008d50afa55e26c3f6ccd0dc5c23ca501d9d33ba60439",
   "file_count": 4315,
   "indexed_line_count": 753156,
   "line_coverage_available": false,
@@ -27762,7 +27762,7 @@
       "path": "gateway/desktop/native_launch.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "b643aea3420b214637aedd46747999650f5afe25307bfe9841acda7f49707b87",
+      "sha256": "5ae44ab4d58c6149ef0ad4394b979ca992a25df9be72ff3ae3ce9ad431cfbdc4",
       "indexed_lines": 64
     },
     {

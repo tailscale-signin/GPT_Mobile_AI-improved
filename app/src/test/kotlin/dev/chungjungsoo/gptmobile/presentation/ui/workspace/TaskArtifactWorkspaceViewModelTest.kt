@@ -72,6 +72,10 @@ class TaskArtifactWorkspaceViewModelTest {
         coEvery { dao.artifactMessagePage(any(), any(), any(), any()) } returns emptyList()
         coEvery { dao.artifactRecordPage(any(), any(), any(), any()) } returns listOf(record("original"))
         coEvery { research.artifactPage(any(), any(), any()) } returns ResearchArtifactPage()
+    }
+
+    // Finish recording MockK answers before the view model starts concurrent reads.
+    private fun startModel() {
         model = WorkspaceViewModel(repository, mockk(relaxed = true), mockk(relaxed = true), settings, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), research)
         observer.launch { model.artifactPage.collect() }
     }
@@ -100,6 +104,7 @@ class TaskArtifactWorkspaceViewModelTest {
         coEvery { dao.artifactRecordPage(3, any(), any(), any()) } answers {
             if (arg<String?>(2) == null) (0..64).map { record("r-$it") } else listOf(record("r-64"))
         }
+        startModel()
         model.loadArtifacts()
         page { it.chatId == 3 && it.catalog.references.size == 64 && it.next != null }
         model.nextArtifactPage()
@@ -112,11 +117,14 @@ class TaskArtifactWorkspaceViewModelTest {
     }
 
     @Test fun revokedAccessClearsThePageAndRegrantReadsFreshOwners() = runBlocking {
+        val locator = AtomicReference("original")
+        coEvery { dao.artifactRecordPage(3, any(), any(), any()) } answers { listOf(record(locator.get())) }
+        startModel()
         model.loadArtifacts()
         page { it.catalog.references.any { row -> row.locator == "original" } }
         allowed.value = false
         page { it.chatId == 3 && it.catalog.references.isEmpty() }
-        coEvery { dao.artifactRecordPage(3, any(), any(), any()) } returns listOf(record("after-regrant"))
+        locator.set("after-regrant")
         allowed.value = true
         val fresh = page { it.catalog.references.any { row -> row.locator == "after-regrant" } }
         assertTrue(fresh.catalog.references.none { it.locator == "original" })
@@ -134,6 +142,7 @@ class TaskArtifactWorkspaceViewModelTest {
             whileReading.get()()
             ResearchArtifactPage()
         }
+        startModel()
         for (mode in listOf("temporary", "private", "deleted")) {
             whileReading.set {}
             owner.set(ChatRoomV2(id = 3, title = "Original"))
@@ -167,6 +176,7 @@ class TaskArtifactWorkspaceViewModelTest {
             listOf(record("old-selection"))
         }
         coEvery { dao.artifactRecordPage(4, any(), any(), any()) } returns listOf(record("new-selection", 4))
+        startModel()
         try {
             model.loadArtifacts()
             withTimeout(5000) { started.await() }

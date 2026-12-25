@@ -984,6 +984,17 @@ class ProgressiveToolCatalog(
             normalized.remove("action")
             normalized["catalog_only"] = JsonPrimitive(true)
         }
+        // A bare search selector has no query or named action to execute.
+        // Offer the bounded local inventory so the model can choose an exact
+        // tool. Explicit acquisition and malformed queries keep their meaning.
+        if (normalized["action"] == JsonPrimitive("search") &&
+            "names" !in normalized && "query" !in normalized &&
+            arguments.keys.all { it in setOf("query", "names", "action", "catalog_only") } &&
+            normalized["catalog_only"] in setOf(null, JsonPrimitive(true))
+        ) {
+            normalized.remove("action")
+            normalized["catalog_only"] = JsonPrimitive(true)
+        }
         // Providers sometimes put an inventory selector in the action slot.
         // A catalog action with one tool can be a real backend action; preserve it.
         // Multi-name catalog discovery stays local and keeps every requested name.

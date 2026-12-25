@@ -116,6 +116,25 @@ class ToolCatalogSelectorRecoveryTest {
         assertEquals(0, coldCalls)
     }
 
+    @Test fun bareSearchSelectorOffersLocalInventoryWithoutAcquiringConnections() = runTest {
+        var acquisitions = 0
+        val catalog = ProgressiveToolCatalog(listOf(reader("read_document")), "Read source", acquireCold = { _, _ ->
+            acquisitions++
+            emptyList()
+        })
+        val request = buildJsonObject { put("action", "search") }
+        val expected = buildJsonObject { put("catalog_only", true) }
+        assertEquals(expected, catalog.canonicalArguments(request))
+        val result = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 4)).bind(catalog).execute("bare-search", request)
+        assertFalse(result.toString(), result.isError)
+        assertFalse(result.dispatched)
+        assertEquals(0, acquisitions)
+        val explicit = JsonObject(request + ("catalog_only" to JsonPrimitive(false)))
+        assertEquals(explicit, catalog.canonicalArguments(explicit))
+        val malformed = JsonObject(request + ("query" to JsonPrimitive(false)))
+        assertEquals(malformed, catalog.canonicalArguments(malformed))
+    }
+
     @Test fun splitOneSupportedLocalActionAcrossExactNamesWithoutDispatchingAnyRepositoryOperation() = runTest {
         val definitions = listOf("github_pr__first", "github_pr__second").map { GitHubOperationTool.definition("github_pr", it) }
         var coldCalls = 0

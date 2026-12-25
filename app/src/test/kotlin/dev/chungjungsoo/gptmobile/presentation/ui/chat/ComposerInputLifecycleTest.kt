@@ -37,6 +37,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
+import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidents
 import dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy
 import dev.chungjungsoo.gptmobile.data.diagnostics.ReportDiagnosticSnapshots
 import kotlinx.serialization.json.JsonPrimitive
@@ -121,6 +122,10 @@ class ComposerInputLifecycleTest {
 
     @Test fun debugOffOnKeepsTheDraftFocusedAndDisposalRecordsTheNewCaptureOwner() {
         val wasEnabled = LocalDiagnosticsPolicy.enabled
+        val wasPrivate = IssueReportIncidents.privateSession.value
+        // Other diagnostic tests may leave the process-wide privacy flag set.
+        // This test exercises an explicitly public composer capture.
+        IssueReportIncidents.privacyChanged(false)
         var visible by mutableStateOf(true)
         var focused = false
         var keyboardHides = 0
@@ -171,6 +176,7 @@ class ComposerInputLifecycleTest {
             }
         } finally {
             LocalDiagnosticsPolicy.setEnabled(wasEnabled)
+            IssueReportIncidents.privacyChanged(wasPrivate)
             ReportDiagnosticSnapshots.clear()
         }
     }

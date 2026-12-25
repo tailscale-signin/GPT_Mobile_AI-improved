@@ -1643,6 +1643,7 @@
         ".github/workflows"
       ],
       "entry_files": [
+        ".github/workflows/agent-policy-integrity.yml",
         ".github/workflows/apply-ui-pipeline.yml",
         ".github/workflows/artifact-retention.yml",
         ".github/workflows/audit-workspace.yml",

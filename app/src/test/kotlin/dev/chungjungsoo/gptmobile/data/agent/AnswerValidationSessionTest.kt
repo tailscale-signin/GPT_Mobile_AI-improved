@@ -21,7 +21,7 @@ class AnswerValidationSessionTest {
 
     @Test fun localTimelineRepairIsDurableAndSkipsTheWriter() = runBlocking {
         val rows = (1..38).joinToString(",") { """["$it","Milestone $it"]""" }
-        val draft = """An introduction.
+        val draft = """An introduction to the mission and its history.
 ```gptmobile-visual
 {"version":1,"type":"timeline","title":"Milestones","columns":["Date","Event"],"rows":[$rows]}
 ```
@@ -43,6 +43,35 @@ A conclusion."""
         assertEquals(4, dev.chungjungsoo.gptmobile.data.model.AnswerDatasetProjection.visualRanges(visible).size)
         val copied = dev.chungjungsoo.gptmobile.data.model.AnswerDatasetProjection.markdown(saved)
         assertTrue(copied.contains("Milestone 38") && copied.contains("A conclusion."))
+    }
+
+    @Test fun locallyRepairableVisualDoesNotOverrideAnUnrelatedAnswer() = runBlocking {
+        val rows = (1..38).joinToString(",") { """["$it","Milestone $it"]""" }
+        val draft = """An introduction.
+```gptmobile-visual
+{"version":1,"type":"timeline","title":"Milestones","columns":["Date","Event"],"rows":[$rows]}
+```
+A conclusion."""
+        val request = "History of the mission"
+        val fixed = requireNotNull(dev.chungjungsoo.gptmobile.data.model.TimelinePanels.repair(request, draft))
+        assertTrue("TASK_SUBJECT_MISMATCH" in AnswerCompletionChecks.failures(request, fixed.text))
+        var satisfied = false
+        var calls = 0
+        val validator = AnswerValidationSession(
+            session(ProviderEvent.TextDelta(draft), ProviderEvent.Completed),
+            request,
+            save = { _, passed -> satisfied = satisfied || passed }
+        ) { candidate, failures, _ ->
+            calls++
+            assertEquals(draft, candidate)
+            assertTrue("TASK_SUBJECT_MISMATCH" in failures)
+            session(ProviderEvent.Failed("Writer unavailable"))
+        }
+        val events = validator.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(1, calls)
+        assertFalse(satisfied)
+        assertTrue(events.last() is ProviderEvent.Failed)
+        assertEquals(draft, events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
     }
 
     @Test fun explicitVisualCorrectionOnlyAcceptsOneCompleteBlock() = runBlocking {

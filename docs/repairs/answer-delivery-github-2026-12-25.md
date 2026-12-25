@@ -54,3 +54,15 @@ Kotlin owners are under `app/src/main/kotlin/dev/chungjungsoo/gptmobile`. Each t
 - The authentication suite passed 327 tests. Room schema comparison passed.
 - The host validation suite passed with 1,777 tests passing and 10 skipped after retrieving the pinned historical Git objects. Changed Kotlin files passed ktlint. Android production and unit compilation are tracked separately.
 - No device frame timings, process-kill exercise, live model performance comparison or fresh full GitHub acceptance run is claimed. The reported 43/51 is a historical observation. This branch does not change any qualification to passed without evidence.
+
+## Integration verification
+
+The Android debug production and unit-test Kotlin and Java builds passed using JDK 21 and SDK 37. ObjectBox analytics were disabled. The local test JVM used the repository-verified Byte Buddy agent at startup because MockK could not self-attach in this environment. No repository build setting was changed for the local run.
+
+- The synthetic timeline integration test originally lacked the named subject, so the answer validator correctly reported a subject mismatch. The corrected example and its off-topic negative control both passed. The 24 directly affected and related classes passed 409 tests. The expanded 90-class run passed 1,059 tests with no skips and includes those 409 cases.
+- A second private replay exercised the compiled Android answer validator and replacement callback with all six saved answers. The six final texts matched the expected repairs and Markdown projections and no rewrite writer was acquired. This verifies the session and callbacks in a JVM process. It does not measure an actual device draw or database restart.
+- An independent live GitHub API check on 1c7710c678da9315f364b691a6d6d218e2bfef93 resolved the pinned tree from one metadata item. Three nonrecursive reads located all 48 workflow files with the same hashes as Git. Two filtered runs pages and a single large page had the same nine unique IDs. This verifies endpoint behavior separately from the synthetic Android client regressions.
+
+Three additional build-153 reports arrived during testing. #4262 records one rejected catalog selector without exposing its literal value. Preserve the exact selector in a local inspection proposal. #4263 records a noncanonical source handle. Only issued handle formats can pass the local check and downstream evidence checks still apply. #4264 records expired mutable evidence and three unverified requirements. Refresh only the relevant observation and retain unaffected claims. The reports do not prove a successful live retry or authorize a write.
+
+A separate run passed all 281 tests in ten more classes, including ToolCatalogSelectorRecoveryTest, ProgressiveToolCatalogRecoveryTest, GitHubOperationToolTest, GitHubReadRecoveryTest, GitHubEvidencePolicyTest, GitHubVerificationCatalogTest and IssueReportIncidentCapsuleTest. The two disjoint runs total 1,340 passing Android JVM tests across 100 classes with zero skipped.

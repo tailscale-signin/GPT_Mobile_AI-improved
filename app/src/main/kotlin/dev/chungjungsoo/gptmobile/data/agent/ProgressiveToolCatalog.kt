@@ -988,7 +988,8 @@ class ProgressiveToolCatalog(
         // Offer the bounded local inventory so the model can choose an exact
         // tool. Explicit acquisition and malformed queries keep their meaning.
         if (normalized["action"] == JsonPrimitive("search") &&
-            "names" !in normalized && "query" !in normalized &&
+            "names" !in arguments &&
+            "query" !in arguments &&
             arguments.keys.all { it in setOf("query", "names", "action", "catalog_only") } &&
             normalized["catalog_only"] in setOf(null, JsonPrimitive(true))
         ) {

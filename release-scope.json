@@ -824,6 +824,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReviewedAnswerRevisionTest.kt",
     "docs/repairs/progressive-answer-delivery-2026-12-23.md",
     "docs/repairs/open-issue-review-2026-12-22.md",
+    "docs/repairs/open-issues-2026-12-25.md",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/DirectFactRoute.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/CurrentTemperature.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/DirectFactRouteTest.kt",

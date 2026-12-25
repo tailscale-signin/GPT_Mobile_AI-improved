@@ -43,6 +43,33 @@ class WebSearchResultsTest {
     }
 
     @Test
+    fun `fenced multiline search results preserve evidence and exclude errors`() {
+        val fence = "```"
+        val payload = """
+            ${fence}json
+            {
+              "results": [
+                {"url":"https://example.org/a","title":"Article","snippet":"Evidence"}
+              ]
+            }
+            $fence
+            ${fence}json
+            {"status":"error","detail":"URL: https://provider.example/help"}
+            $fence
+        """.trimIndent()
+        val sources = extractSearchSources(parseSearchPayload(payload))
+        assertEquals(1, sources.size)
+        assertEquals("https://example.org/a", sources.single().getValue("url").jsonPrimitive.content)
+        assertEquals("Evidence", sources.single().getValue("snippet").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `unclosed fenced content cannot become labeled evidence`() {
+        val payload = "```json\nURL: https://provider.example/help"
+        assertEquals(0, extractSearchSources(parseSearchPayload(payload)).size)
+    }
+
+    @Test
     fun `aggregate engine prose is parsed without recovering provider metadata URLs`() {
         val result = Json.parseToJsonElement("""{"query":"test","engines":[{"status":"completed","detail":"Title: Article\nURL: https://example.org/article\nDescription: Verified snippet"}],"results":[]}""")
         assertEquals("https://example.org/article", extractSearchSources(result).single().getValue("url").jsonPrimitive.content)

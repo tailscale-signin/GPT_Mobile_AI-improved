@@ -261,6 +261,42 @@ internal class GitHubOperationTool(
         if (operation == "github_ci" && arguments["action"] == JsonPrimitive("status") && arguments["workflow_id"] != null && arguments["run_id"] == null && arguments["job_id"] == null && arguments["view_cursor"] == null) {
             return argumentPrecheck(callId, "Workflow status requires an observed run_id. Use action=runs with workflow_id first; commit status cannot be filtered by workflow_id. Nothing was dispatched.", "GITHUB_CI_RUN_SELECTOR_REQUIRED")
         }
+        val evidenceId = (arguments["evidence_id"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if (operation == "github_read" &&
+            "view_cursor" !in arguments &&
+            evidenceId != null &&
+            !evidenceId.matches(Regex("ev_[a-f0-9]{24}"))
+        ) {
+            val recovery = buildJsonObject {
+                put("tool", relatedToolName("github_context"))
+                put(
+                    "arguments",
+                    buildJsonObject {
+                        put("action", "recovery")
+                        listOf("owner", "repo").forEach { key ->
+                            (arguments[key] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.let { put(key, it) }
+                        }
+                    }
+                )
+            }
+            return AgentToolResult(
+                callId,
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put("error_code", "EVIDENCE_UNAVAILABLE")
+                        put("message", "The evidence handle was not issued in the required format. Copy an exact handle from the current repository receipt, or read observed ranges at the pinned commit. Nothing was dispatched.")
+                        put("recovery_call", recovery)
+                    }
+                ),
+                true,
+                errorCode = "EVIDENCE_UNAVAILABLE",
+                dispatched = false,
+                executionReceipt = buildJsonObject {
+                    put("reason_code", "EVIDENCE_UNAVAILABLE")
+                    put("phase", "PREFLIGHT_REJECTED")
+                }
+            )
+        }
         val wrongHandles = arguments.keys.intersect(setOf("cursor", "next_cursor", "evidence_id", "tracking_id")) - if (operation == "github_read" && "view_cursor" !in arguments) setOf("evidence_id") else emptySet()
         if (wrongHandles.isNotEmpty() && "view_cursor" !in arguments) {
             val rejection = ToolArgumentValidator.rejection(

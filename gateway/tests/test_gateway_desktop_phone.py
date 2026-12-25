@@ -84,6 +84,49 @@ class CanonicalPhoneControlsTests(unittest.TestCase):
         self.control.local('control-device-revoke', {'device_id': grant['device_id']})
         self.assertEqual(401, client.call(grant['token'], 'GET', path).status_code)
 
+    def test_marketplace_install_requires_granted_owner_and_curated_package(self):
+        import threading
+        import time
+        from unittest.mock import patch
+        client = self.transport
+        owner, viewer = client.pair(), self.pair_viewer()
+        path = '/gateway/marketplace'
+        payload = {'profile': 'core', 'confirmed': True}
+        self.assertEqual(403, client.call(viewer['token'], 'POST', path, payload).status_code)
+        with self.control.store.tx() as db:
+            db.execute('UPDATE gateway_control_devices SET fields=? WHERE id=?', ('["update_mode"]', owner['device_id']))
+        self.assertTrue(client.call(owner['token'], 'GET', '/gateway/settings').json()['capabilities']['marketplace.v1'])
+        for bad in ({}, dict(payload, confirmed=False), dict(payload, profile='outside'), dict(payload, url='x'), dict(payload, confirmed=1)):
+            self.assertEqual(400, client.call(owner['token'], 'POST', path, bad).status_code)
+        started, release = threading.Event(), threading.Event()
+        def install(**kwargs):
+            self.assertEqual('core', kwargs['profile'])
+            started.set()
+            release.wait(5)
+            return {'state': 'verification_failed', 'ok': False}
+        with patch('v14.crawler_worker.prepare', side_effect=install) as prepare:
+            accepted = client.call(owner['token'], 'POST', path, payload)
+            self.assertEqual(200, accepted.status_code, accepted.text)
+            self.assertTrue(started.wait(5))
+            try:
+                repeat = client.call(owner['token'], 'POST', path, payload).json()
+                self.assertTrue(repeat['busy'])
+                self.assertEqual(accepted.json()['receipt'], repeat['receipt'])
+                self.assertEqual('installing', repeat['packages']['core'])
+                prepare.assert_called_once()
+            finally:
+                release.set()
+            for _ in range(20):
+                status = client.call(owner['token'], 'GET', path).json()
+                if not status['busy']:
+                    break
+                time.sleep(.02)
+            self.assertEqual('verification_failed', status['packages']['core'])
+            self.assertFalse(status['busy'])
+        with self.control.store.tx() as db:
+            db.execute('UPDATE gateway_control_devices SET fields=? WHERE id=?', ('[]', owner['device_id']))
+        self.assertEqual(403, client.call(owner['token'], 'POST', path, payload).status_code)
+
     def test_signed_update_checks_require_owner_grant_and_matching_target(self):
         from unittest.mock import patch
         client = self.transport

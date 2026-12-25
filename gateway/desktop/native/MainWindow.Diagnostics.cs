@@ -96,7 +96,8 @@ public partial class MainWindow
         var hero = Ui.Column(Ui.Text("This PC · " + Environment.MachineName, 14, "PrimaryBrush", true),
             Ui.Text(title, 32, bold: true), Ui.Text(guidance, 16, "MutedBrush"));
         hero.Children.Add(Ui.Actions(Ui.Button("Connect phone", () => Navigate("Connect phone"), true),
-            Ui.Button("AI center", () => Navigate("AI center")),
+            Ui.Button("Open chat", () => Navigate("Chat")),
+            Ui.Button("Marketplace", () => Navigate("Marketplace")),
             Ui.Button(running ? "Pause Gateway" : "Start Gateway", () => Run(async () =>
             {
                 if (running)
@@ -155,7 +156,10 @@ public partial class MainWindow
                 .FirstOrDefault(a => a.Text("name", "") == adapter)?.Number("gpuPercent")).ToArray();
             resources.Children.Add(Trend(gpu, adapter + " utilization history"));
         }
-        page.Children.Add(Ui.Card(resources));
+        var details = new Expander { Header = "CPU, memory and graphics", Content = resources,
+            IsExpanded = preferences.Flag("homeHardware") };
+        details.Expanded += (_, _) => { preferences["homeHardware"] = true; SavePreferences(); };
+        details.Collapsed += (_, _) => { preferences["homeHardware"] = false; SavePreferences(); };
         var work = Ui.Column(Ui.Text("Execution queue", 18, bold: true));
         if (catalogOffline || catalogObserved == default)
             work.Children.Add(Ui.Text(catalogOffline ? "Showing the last observed queue." : "Waiting for job status.", 14, "MutedBrush"));
@@ -174,6 +178,7 @@ public partial class MainWindow
             work.Children.Add(Ui.Text("No running or pending jobs in the loaded catalog.", 14, "MutedBrush"));
         work.Children.Add(Ui.Button("View all jobs", () => Navigate("Jobs")));
         page.Children.Add(Ui.Card(work));
+        page.Children.Add(Ui.Card(details));
         page.Children.Add(Ui.Actions(Ui.Button("Devices", () => Navigate("Devices")),
             Ui.Button("Diagnostics", () => Navigate("Diagnostics"))));
     }

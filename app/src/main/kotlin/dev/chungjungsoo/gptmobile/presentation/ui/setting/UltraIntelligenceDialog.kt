@@ -73,20 +73,14 @@ internal fun UltraIntelligenceDialog(enabled: Boolean, onChange: (Boolean) -> Un
                 Text(stringResource(R.string.ultra_slider_title), style = MaterialTheme.typography.headlineMedium, color = scheme.onSurface)
                 Text(stringResource(R.string.ultra_slider_summary), style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant)
             }
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = scheme.surfaceContainerHigh
-            ) {
-                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.ultra_slider_preview), style = MaterialTheme.typography.titleMedium)
-                    UltraModePreview(enabled)
-                    Text(stringResource(R.string.ultra_slider_enable_hint), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-                }
-            }
             UltraIntelligencePreference(enabled, onChange)
+            if (enabled) {
+                UltraModePreview(true)
+                Text("Select Ultra above PRO in chat. Use team settings to choose specialist profiles and limits.", style = MaterialTheme.typography.bodySmall)
+            }
             OutlinedButton(onClick = onAdvanced, modifier = Modifier.heightIn(min = 48.dp)) {
                 Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp))
-                Text(stringResource(R.string.ultra_slider_advanced), Modifier.padding(start = 8.dp))
+                Text("Team and limits", Modifier.padding(start = 8.dp))
             }
         }
     }

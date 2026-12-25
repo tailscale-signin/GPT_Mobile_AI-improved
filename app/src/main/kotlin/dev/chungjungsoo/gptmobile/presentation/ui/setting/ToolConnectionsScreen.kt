@@ -117,10 +117,12 @@ fun ToolConnectionsScreen(
 ) {
     val features by viewModel.features.collectAsStateWithLifecycle()
     var search by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val memory: FactVaultViewModel = hiltViewModel()
+    val vault by memory.vault.collectAsStateWithLifecycle()
     var memorySettingsOpen by remember { mutableStateOf(false) }
     if (memorySettingsOpen) {
         dev.chungjungsoo.gptmobile.presentation.common.FadingDialog(onDismissRequest = { memorySettingsOpen = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-            FactVaultScreen(hiltViewModel(), onBack = { memorySettingsOpen = false })
+            FactVaultScreen(memory, onBack = { memorySettingsOpen = false })
         }
     }
     var showAccessAudit by remember { mutableStateOf(false) }
@@ -264,7 +266,16 @@ fun ToolConnectionsScreen(
     }
 
     val services = toolServiceItems(uiState.connections, installations)
-    fun serviceEnabled(service: ToolServiceItem): Boolean = features.isToolPluginEnabled(service.id) &&
+    var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(PluginPage.ALL) }
+    fun navigate(target: PluginPage) {
+        page = target
+        search = ""
+        toolkitFilter = ToolkitFilter.ALL
+    }
+    LaunchedEffect(page) { scrollState.scrollTo(0) }
+    androidx.activity.compose.BackHandler(enabled = page != PluginPage.ALL) { navigate(PluginPage.ALL) }
+    fun serviceEnabled(service: ToolServiceItem): Boolean = (service.id != ToolPluginId.LOCAL_MEMORY || vault.enabled) &&
+        features.isToolPluginEnabled(service.id) &&
         (service.integrated || service.packages.any { installations[it.id]?.enabled == true } || service.connections.any { features.isToolPluginEnabled(ToolPluginId.connection(it.connectionUid)) })
     fun connectionReady(connection: ToolConnection): Boolean = !connection.endpointUrl.isNullOrBlank() &&
         (connection.authType == ToolConnectionAuthType.NONE || connection.secretRef != null)
@@ -336,7 +347,8 @@ fun ToolConnectionsScreen(
                 scrollBehavior = scrollBehavior,
                 onAddClick = onAddConnectionClick,
                 onMarketplaceClick = onMarketplaceClick,
-                onNavigationClick = onNavigationClick
+                pageTitle = page.title,
+                onNavigationClick = { if (page == PluginPage.ALL) onNavigationClick() else navigate(PluginPage.ALL) }
             )
         }
     ) { innerPadding ->
@@ -344,6 +356,58 @@ fun ToolConnectionsScreen(
             Modifier.padding(innerPadding).verticalScroll(scrollState).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (page == PluginPage.ASSIST) {
+                VirtualAssistPanel()
+                return@Column
+            }
+            if (page == PluginPage.SEARCH) {
+                Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Search, read and research", style = MaterialTheme.typography.titleLarge)
+                        Text("Choose how Nexus finds evidence. Each source keeps its own permissions and profile access.", style = MaterialTheme.typography.bodyMedium)
+                        listOf(ToolPluginId.WEB_SEARCH to "Search engines", ToolPluginId.READ_URL to "Read a page", ToolPluginId.CRAWLERS to "Crawl multiple pages").forEach { (id, title) ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { pluginSettings = id }, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp))
+                                    Text(title, Modifier.padding(start = 8.dp))
+                                }
+                                Switch(features.isToolPluginEnabled(id), { viewModel.setPluginEnabled(id, it) })
+                            }
+                        }
+                        TextButton(onClick = onMarketplaceClick) { Text("Browse more sources") }
+                    }
+                }
+                Text("Sources and connections", style = MaterialTheme.typography.titleMedium)
+            }
+            if (page == PluginPage.AMAZON) {
+                val key = uiState.connections.any { it.type == ToolConnectionType.AMAZON_SERPAPI && it.secretRef != null && features.isToolPluginEnabled(ToolPluginId.connection(it.connectionUid)) }
+                val paid = features.isToolPluginEnabled(ToolPluginId.AMAZON_SEARCH)
+                val free = features.isToolPluginEnabled(ToolPluginId.AMAZON_FREE)
+                Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Amazon", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                            Switch(free || paid, { enabled ->
+                                if (enabled) {
+                                    viewModel.setPluginEnabled(ToolPluginId.AMAZON_FREE, true)
+                                } else {
+                                    viewModel.setPluginsEnabled(setOf(ToolPluginId.AMAZON_FREE, ToolPluginId.AMAZON_SEARCH), false)
+                                }
+                            })
+                        }
+                        Text(
+                            when {
+                                key && paid -> "SerpApi enabled · Uses your search allowance"
+                                free -> "Free public search · No key required"
+                                else -> "Turn on free search to get started."
+                            }
+                        )
+                        Text("Choose Amazon in each AI profile. Free search is used when no permitted key is available. Keep free search enabled for fallback.", style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { pluginSettings = ToolPluginId.AMAZON_FREE }) { Text("Marketplace and price history") }
+                    }
+                }
+                Text("Access options", style = MaterialTheme.typography.titleMedium)
+            }
             ToolkitControls(search, { search = it }, toolkitFilter, { toolkitFilter = it }, toolkitSort, { toolkitSort = it })
             dev.chungjungsoo.gptmobile.presentation.common.DetailsSection(stringResource(R.string.audit_connections_permissions)) {
                 TextButton(onClick = { showAccessAudit = true }) { Text(stringResource(R.string.permission_audit_title)) }
@@ -361,8 +425,22 @@ fun ToolConnectionsScreen(
                     TextButton(onClick = { pairingLink = "" }) { Text(stringResource(R.string.pair_server_title)) }
                 }
             }
-            val visible = sortedToolServices(services, search, toolkitFilter, toolkitSort, ::serviceEnabled) { it.requiredFields(installations).isNotEmpty() }
-            if (visible.isEmpty()) Text("No services match your selection.", style = MaterialTheme.typography.bodyMedium)
+            val matched = sortedToolServices(services, search, toolkitFilter, toolkitSort, ::serviceEnabled) { it.requiredFields(installations).isNotEmpty() }
+            if (page == PluginPage.ALL) {
+                val searchItems = matched.filter { it.pluginPage() == PluginPage.SEARCH }
+                if (searchItems.isNotEmpty() || "web search".contains(search, true)) {
+                    PluginPageEntry(PluginPage.SEARCH, "${searchItems.count(::serviceEnabled)} active · Engines, pages, crawlers and specialist sources") { navigate(PluginPage.SEARCH) }
+                }
+                if (matched.any { it.pluginPage() == PluginPage.AMAZON } || "amazon".contains(search, true)) {
+                    PluginPageEntry(PluginPage.AMAZON, "Shopping, price history and optional SerpApi") { navigate(PluginPage.AMAZON) }
+                }
+                if ("virtual assist reminders follow-up updates".contains(search.trim(), true)) {
+                    PluginPageEntry(PluginPage.ASSIST, "Reminders and briefings on topics you follow") { navigate(PluginPage.ASSIST) }
+                }
+            }
+            val visible = matched.filter { it.pluginPage() == page }
+                .filterNot { page == PluginPage.SEARCH && it.id in setOf(ToolPluginId.WEB_SEARCH, ToolPluginId.READ_URL, ToolPluginId.CRAWLERS) && it.connections.isEmpty() && it.packages.isEmpty() }
+            if (matched.isEmpty() && search.isNotBlank() && !"virtual assist reminders follow-up updates".contains(search, true)) Text("No services match your selection.", style = MaterialTheme.typography.bodyMedium)
             visible.forEach { service ->
                 key(service.id) {
                     val required = service.requiredFields(installations)
@@ -373,7 +451,11 @@ fun ToolConnectionsScreen(
                         service,
                         checked = serviceEnabled(service),
                         onCheckedChange = { enabled ->
-                            viewModel.setPluginsEnabled(setOf(service.id) + service.connections.map { ToolPluginId.connection(it.connectionUid) }, enabled)
+                            if (service.id == ToolPluginId.LOCAL_MEMORY) {
+                                memory.setEnabled(enabled)
+                            } else {
+                                viewModel.setPluginsEnabled(setOf(service.id) + service.connections.map { ToolPluginId.connection(it.connectionUid) }, enabled)
+                            }
                             service.packages.forEach { entry ->
                                 if (!enabled || installations[entry.id]?.ready(entry) == true) marketplaceViewModel.setEnabled(entry, enabled)
                             }
@@ -1033,6 +1115,7 @@ fun ToolConnectionEditorScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ToolConnectionsTopBar(
+    pageTitle: String,
     scrollBehavior: TopAppBarScrollBehavior,
     onNavigationClick: () -> Unit,
     onMarketplaceClick: () -> Unit,
@@ -1046,7 +1129,7 @@ private fun ToolConnectionsTopBar(
         title = {
             Text(
                 modifier = Modifier.padding(4.dp),
-                text = stringResource(R.string.tool_connections),
+                text = pageTitle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

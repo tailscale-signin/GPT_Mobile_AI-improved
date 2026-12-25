@@ -24,7 +24,7 @@ internal object VisualPreferences {
     fun store(context: Context): SharedPreferences = context.applicationContext.getSharedPreferences("visual_intelligence", Context.MODE_PRIVATE)
     fun enabled(store: SharedPreferences, key: String): Boolean = store.getBoolean(key, key != "haptics")
 
-    fun instruction(context: Context, request: String, capacity: Int, pro: Boolean = false): String {
+    fun instruction(context: Context, request: String, capacity: Int, pro: Boolean = false, high: Boolean = pro): String {
         val store = store(context)
         return instruction(
             request,
@@ -33,7 +33,8 @@ internal object VisualPreferences {
             enabled(store, "automatic"),
             store.getString("frequency", "Rich") ?: "Rich",
             enabled(store, "preferGraphs"),
-            enabled(store, "verification")
+            enabled(store, "verification"),
+            high
         )
     }
 
@@ -44,16 +45,27 @@ internal object VisualPreferences {
         automatic: Boolean,
         frequency: String,
         preferGraphs: Boolean,
-        verification: Boolean
+        verification: Boolean,
+        high: Boolean = pro
     ): String {
         val explicit = AnswerDataset.requiresGraph(request)
         if (!explicit && (!automatic || frequency == "Minimal" || !AnswerDataset.allowsAutomaticVisuals(request))) return ""
         val base = AnswerDataset.instruction(request, capacity)
         val layout = if (!explicit && capacity >= 2048) AdaptiveAnswerLayout.instruction(request) else ""
-        if (base.isBlank()) return layout
+        val illustrate = high &&
+            !explicit &&
+            capacity >= 4096 &&
+            preferGraphs &&
+            (AnswerDataset.hasDataCue(request) || Regex("""(?i)\b(?:explain|compare|versus|vs|how does|process|architecture|relationship|changes?|breakdown|timeline|stages?|workflow)\b""").containsMatchIn(request.take(4096)))
+        if (base.isBlank() && !illustrate) return layout
         return buildString {
             append(layout)
             append(base)
+            if (illustrate) {
+                append("\nInclude a native visual next to the explanation whenever there are comparable values, ordered events or connected steps. Use gptmobile-visual fenced JSON, never chart source code. Prefer a grouped-bar for same-unit amounts or a line for trends. For a process use ")
+                append("""{"version":1,"type":"diagram","title":"Flow","columns":["From","To"],"rows":[["Step A","Step B"],["Step B","Step C"]]}""")
+                append(". Replace the example with supported facts. Skip the visual if unsupported. Follow explicit format and code requests.")
+            }
             if (explicit || preferGraphs) {
                 append(VisualIntentPlanner.instruction(request))
             } else {

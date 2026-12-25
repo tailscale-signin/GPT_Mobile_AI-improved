@@ -355,7 +355,14 @@ fun HomeScreen(
             .fillMaxSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(archiveSnackbarState) },
+        snackbarHost = {
+            Column {
+                dev.chungjungsoo.gptmobile.presentation.ui.setting.AssistBubble(open = { id ->
+                    homeViewModel.getChatRoom(id) { room -> if (room != null) homeViewModel.openConversation(room, openExistingChat) }
+                })
+                SnackbarHost(archiveSnackbarState)
+            }
+        },
         topBar = {
             Column {
                 HomeTopBar(

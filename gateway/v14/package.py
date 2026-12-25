@@ -69,6 +69,7 @@ REQUIRED.update({
     'desktop/configuration.py',
     'desktop/control_security.py',
     'desktop/control_store.py',
+    'desktop/marketplace.py',
     'desktop/development_profiles.py',
     'desktop/github_credentials.py',
     'desktop/github_setup.py',

@@ -92,6 +92,26 @@ class GatewayControlRepositoryTest {
         assertTrue(saved().revoked)
     }
 
+    @Test fun marketplaceRequiresOwnerCapabilityAndExactBindingBeforePosting() = runTest {
+        val controls = repository()
+        seed()
+        assertTrue(runCatching { controls.marketplace(profile, "core") }.isFailure)
+        val snapshot = controlSnapshot(principal, 1).copy(writableFields = listOf("update_mode"), capabilities = JsonObject(mapOf("marketplace.v1" to JsonPrimitive(true))))
+        seed(initial.copy(snapshot = snapshot))
+        assertTrue(runCatching { controls.marketplace(profile, "custom") }.isFailure)
+        assertTrue(runCatching { controls.marketplace(profile.copy(apiUrl = "https://example.org"), "core") }.isFailure)
+        coVerify(exactly = 0) { transport.exchange(any(), any(), any(), any(), any(), any(), any(), any()) }
+        val calls = mutableListOf<String>()
+        coEvery { transport.exchange(any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers {
+            assertEquals("/gateway/marketplace", arg<String>(6))
+            calls.add(arg<String>(5) + arg<String>(7))
+            GatewayControlResponse(200, """{"version":1,"busy":true,"packages":{"core":"installing"}}""")
+        }
+        assertEquals(JsonPrimitive(true), controls.marketplace(profile, "core")["busy"])
+        controls.marketplace(profile)
+        assertEquals(listOf("""POST{"profile":"core","confirmed":true}""", "GET"), calls)
+    }
+
     @Test fun installRequiresTheVersionShownByThePairedPc() = runTest {
         seed()
         val snapshot = controlSnapshot(principal, 1).copy(writableFields = listOf("update_mode"), updates = GatewayUpdateStatus("18.0.0", "available", "18.0.2"))

@@ -6,9 +6,10 @@ internal object AnswerVisualCompletion {
     fun failures(request: String, answer: String): List<String> {
         val required = AnswerDataset.requiresGraph(request)
         val timeline = TimelinePanels.required(request)
-        if (!timeline && !required && !answer.contains("gptmobile-visual", true) && !answer.contains("gpt-ui", true)) return emptyList()
+        if (!timeline && !required && "```" !in answer && "~~~" !in answer) return emptyList()
         var fence = ""
         var visual = false
+        var candidate = false
         var invalid = false
         var graphs = 0
         var timelines = 0
@@ -23,17 +24,19 @@ internal object AnswerVisualCompletion {
                     val marker = line.takeWhile { it == char }
                     if (marker.length >= 3) {
                         fence = marker
-                        visual = AnswerDataset.isVisualFence(line.drop(marker.length))
+                        val language = line.drop(marker.length).trim().lowercase()
+                        visual = AnswerDataset.isVisualFence(language)
+                        candidate = required && language in setOf("json", "")
                         payload.clear()
                         continue
                     }
                 }
                 if (prose.length < 8192) prose.appendLine(raw.take(8192 - prose.length))
             } else if (!indented && line.trimEnd().let { it.length >= fence.length && it.all { ch -> ch == fence.first() } }) {
-                if (visual) {
-                    val data = if (payload.length <= 32768) AnswerDataset.parse(payload.toString()) else null
+                if (visual || candidate) {
+                    val data = if (payload.length <= 32768) VisualFenceAdapter.parse(null, payload.toString()) else null
                     if (data == null) {
-                        invalid = true
+                        if (visual) invalid = true
                     } else if (data.type == "timeline") {
                         timelines++
                     } else if (data.supportsStatisticalChart || data.supportsSeriesChart || data.type == "bars" || data.type == "distribution") {
@@ -42,7 +45,8 @@ internal object AnswerVisualCompletion {
                 }
                 fence = ""
                 visual = false
-            } else if (visual && payload.length <= 32768) {
+                candidate = false
+            } else if ((visual || candidate) && payload.length <= 32768) {
                 payload.appendLine(raw.take(32769 - payload.length))
             }
         }

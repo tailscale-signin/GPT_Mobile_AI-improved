@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Gateway.Desktop.Core;
@@ -14,7 +15,7 @@ public partial class MainWindow
     private void BuildDevicesCenter()
     {
         page.Children.Add(Ui.Card(Ui.Column(Ui.Text("Connect your phone", 24, bold: true),
-            Ui.Text("On the same private Wi-Fi, open GPT Mobile AI and select this PC. Trusted phones reconnect automatically.", 15, "MutedBrush"),
+            Ui.Text("On the same private Wi-Fi, open Nexus AI and select this PC. Trusted phones reconnect automatically.", 15, "MutedBrush"),
             Ui.Actions(Ui.Button("Connection options", () => Navigate("Connect phone"), true),
                 Ui.Button("Setup guide", () => { setupStep = 0; Navigate("Setup"); }))), true));
         AddNearbyRequests(page);
@@ -90,6 +91,11 @@ public partial class MainWindow
     {
         var body = new StackPanel();
         page.Children.Add(Ui.Card(body, true));
+        var steps = new UniformGrid { Columns = 3, Margin = new Thickness(0, 0, 0, 16) };
+        int index = 0;
+        foreach (string label in new[] { "01   Your PC", "02   Your phone", "03   Finish" })
+            steps.Children.Add(Ui.Text(label, 15, index++ == setupStep ? "PrimaryBrush" : "MutedBrush", true));
+        body.Children.Add(steps);
         if (setupStep == 0)
         {
             body.Children.Add(Ui.Text("Welcome to Gateway", 26, bold: true));
@@ -151,14 +157,15 @@ public partial class MainWindow
         {
             body.Children.Add(Ui.Text("Connect your phone", 26, bold: true));
             body.Children.Add(Ui.Text("Step 2 of 3", 15, "PrimaryBrush"));
-            body.Children.Add(Ui.Text("Open GPT Mobile AI on the same private Wi-Fi. Choose this PC and tap Connect. Approved phones reconnect on their own.", 15, "MutedBrush"));
+            body.Children.Add(Ui.Text("Open Nexus AI on the same private Wi-Fi. Choose this PC and tap Connect. Approved phones reconnect on their own.", 15, "MutedBrush"));
             AddNearbyRequests(body);
             body.Children.Add(Ui.Actions(Ui.Button("Other connection options", () => Navigate("Connect phone")),
                 Ui.Button("I’ve connected my phone", () => { setupStep = 2; Navigate("Setup"); })));
         }
         else
         {
-            body.Children.Add(Ui.Text("You’re ready", 26, bold: true));
+            body.Children.Add(Ui.Text("Connection guide complete", 26, bold: true));
+            body.Children.Add(Ui.Text("Open Home to check the connection. You can add web tools any time in Marketplace.", 15, "MutedBrush"));
             body.Children.Add(Ui.Text("Step 3 of 3 · Start using Gateway from your phone.", 15, "MutedBrush"));
             body.Children.Add(Ui.Button("Finish setup", () =>
             {
@@ -173,7 +180,7 @@ public partial class MainWindow
     {
         string link = result.Text("address", result.Text("link", ""));
         if (link.Length == 0) throw new InvalidOperationException("Gateway did not return a pairing invitation.");
-        var body = Ui.Column(Ui.Text("Scan with GPT Mobile AI", 22, bold: true),
+        var body = Ui.Column(Ui.Text("Scan with Nexus AI", 22, bold: true),
             Ui.Text("This invitation is single-use and expires in five minutes. Keep it private.", 14, "MutedBrush"));
         string qr = result.Text("qr_png_base64", "");
         if (qr.Length > 0)

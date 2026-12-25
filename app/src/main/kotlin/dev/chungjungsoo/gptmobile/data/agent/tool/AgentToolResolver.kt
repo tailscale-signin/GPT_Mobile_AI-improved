@@ -452,7 +452,7 @@ class AgentToolResolver @Inject constructor(
 
             if (!disableLocal && amazonHistory != null && amazonAccess != null && platform?.enabled == true && featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.AMAZON_FREE)) {
                 resolved += AmazonLocalTool(profileUid, amazonHistory, amazonAccess, { settingRepository.getFeatureSettings().pluginExecution[ToolPluginId.AMAZON_FREE] ?: PluginExecutionSettings() }, publicHistory = amazonPublicHistory)
-                    .resolved(null, "Amazon Research Free", "amazon_get_price_history").copy(shareableReadOnly = false)
+                    .resolved(null, "Amazon · Free", "amazon_get_price_history").copy(shareableReadOnly = false)
             }
         }
 
@@ -1213,12 +1213,17 @@ class AgentToolResolver @Inject constructor(
             resolved += NewsTool(publicNews, { pluginMediaAllowed(profileUid, ToolPluginId.NEWS) }, { config.newsCountry to config.newsLanguage })
                 .resolved(null, "News", "news").copy(shareableReadOnly = true, canReuseResult = { pluginMediaAllowed(profileUid, ToolPluginId.NEWS) })
         }
-        if (!webEvidenceOnly && amazonFreeProvider != null && platform?.enabled == true && featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.AMAZON_FREE)) {
-            resolved += resolveAmazonFree(profileUid, userMessage?.chatId, (featureSettings.pluginExecution[ToolPluginId.AMAZON_FREE] ?: PluginExecutionSettings()).normalized().amazonMarketplace)
-        }
-        if (!webEvidenceOnly && featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.AMAZON_SEARCH)) {
-            connections.filter { it.type == ToolConnectionType.AMAZON_SERPAPI && featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.connection(it.connectionUid)) }
-                .forEach { connection -> resolved += resolveAmazon(connection, featureSettings) }
+        if (!webEvidenceOnly) {
+            val amazon = if (featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.AMAZON_SEARCH)) {
+                connections.filter { it.type == ToolConnectionType.AMAZON_SERPAPI && featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.connection(it.connectionUid)) }
+                    .flatMap { resolveAmazon(it, featureSettings) }
+            } else {
+                emptyList()
+            }
+            resolved += amazon
+            if (amazon.isEmpty() && amazonFreeProvider != null && platform?.enabled == true && featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.AMAZON_FREE)) {
+                resolved += resolveAmazonFree(profileUid, userMessage?.chatId, (featureSettings.pluginExecution[ToolPluginId.AMAZON_FREE] ?: PluginExecutionSettings()).normalized().amazonMarketplace)
+            }
         }
         if (featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.READ_URL)) {
             resolved += ReadUrlTool(documentContext = documentContext).resolved(null, null, BuiltInAgentTool.READ_URL)
@@ -1722,7 +1727,7 @@ class AgentToolResolver @Inject constructor(
                 } else {
                     null
                 }
-            ).resolved(null, "Amazon Research Free", if (details) AmazonSearchTool.GET_PRODUCTS else AmazonSearchTool.SEARCH)
+            ).resolved(null, "Amazon · Free", if (details) AmazonSearchTool.GET_PRODUCTS else AmazonSearchTool.SEARCH)
                 // Shared turn caches must recheck every consumer's live profile grant before reuse.
                 .copy(shareableReadOnly = false)
         }
@@ -1832,6 +1837,7 @@ class AgentToolResolver @Inject constructor(
                 bytes.fill(0)
             }
         }.orEmpty()
+        if (token.isBlank()) return emptyList()
         val client = SerpApiAmazonClient(networkClient, token)
         val settings = features.pluginExecution[ToolPluginId.connection(connection.connectionUid)]
             ?: features.pluginExecution[ToolPluginId.AMAZON_SEARCH] ?: PluginExecutionSettings()
@@ -1855,7 +1861,7 @@ class AgentToolResolver @Inject constructor(
                 features.isToolPluginEnabledForProfile(profileUid, ToolServiceCatalog.forConnection(connection).id)
         }
         val connection = toolConnectionRepository.listConnections().firstOrNull { it.type == ToolConnectionType.AMAZON_SERPAPI && allowed(it) } ?: return null
-        val tool = resolveAmazon(connection, settingRepository.getFeatureSettings()).first { it.realToolName == AmazonSearchTool.GET_PRODUCTS }.tool
+        val tool = resolveAmazon(connection, settingRepository.getFeatureSettings()).firstOrNull { it.realToolName == AmazonSearchTool.GET_PRODUCTS }?.tool ?: return null
         val result = observedUi(tool, profileUid, connection.connectionUid).execute(
             "amazon-product-card-${java.util.UUID.randomUUID()}",
             kotlinx.serialization.json.buildJsonObject {
@@ -1871,7 +1877,8 @@ class AgentToolResolver @Inject constructor(
     /** Explicit settings test only: it spends one search request and never runs during discovery. */
     suspend fun testAmazonConnection(connection: ToolConnection): AgentToolResult {
         require(connection.type == ToolConnectionType.AMAZON_SERPAPI)
-        val tool = resolveAmazon(connection, settingRepository.getFeatureSettings()).first().tool
+        val tool = resolveAmazon(connection, settingRepository.getFeatureSettings()).firstOrNull()?.tool
+            ?: return AgentToolResult("settings", ToolResultContent.Text("Add a SerpApi key or use free Amazon search."), true)
         return observedUi(tool, "settings", connection.connectionUid).execute(
             java.util.UUID.randomUUID().toString(),
             kotlinx.serialization.json.buildJsonObject {

@@ -207,7 +207,7 @@ fun McpMarketplaceScreen(
     }
     val pluginScroll = rememberLazyListState()
     val mcpScroll = rememberLazyListState()
-    val presets = remember { GitHubMarketplaceCatalog.allPresets }
+    val presets = remember { GitHubMarketplaceCatalog.allPresets.filterNot { it.id == "builtin-model-delegation" } }
     fun added(preset: McpPreset) = preset.isPreinstalled ||
         resolveMarketplaceConnections(preset, connectionsState.connections).isNotEmpty()
     val addedIds = presets.filter(::added).map { it.id }.toSet() + downloaded + installations.keys

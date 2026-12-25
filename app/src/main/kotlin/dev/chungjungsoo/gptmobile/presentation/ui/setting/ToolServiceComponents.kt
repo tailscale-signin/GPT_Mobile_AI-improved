@@ -50,6 +50,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -103,13 +105,63 @@ internal data class ToolServiceItem(
 internal fun toolServiceItems(connections: List<ToolConnection>, installations: Map<String, NativePluginInstallation>): List<ToolServiceItem> {
     val installed = installations.keys.mapNotNull(GitHubMarketplaceCatalog::find)
     val definitions = ToolServiceCatalog.integrated + installed.map(ToolServiceCatalog::forPackage) + connections.map(ToolServiceCatalog::forConnection)
-    return definitions.distinctBy { it.id }.map { definition ->
+    return definitions.distinctBy { it.id }.filterNot { it.id == ToolPluginId.MODEL_DELEGATION }.map { definition ->
         ToolServiceItem(
             definition,
             ToolServiceCatalog.integrated.any { it.id == definition.id },
             installed.filter { ToolServiceCatalog.forPackage(it).id == definition.id },
             connections.filter { ToolServiceCatalog.forConnection(it).id == definition.id }
         )
+    }
+}
+
+internal enum class PluginPage(val title: String) {
+    ALL("Plugins & Tools"),
+    SEARCH("Web Search"),
+    AMAZON("Amazon"),
+    ASSIST("Virtual Assist")
+}
+
+/** Navigation only. Group membership never grants a provider or a tool. */
+internal fun ToolServiceItem.pluginPage(): PluginPage {
+    if (id in setOf(ToolPluginId.AMAZON_SEARCH, ToolPluginId.AMAZON_FREE) || connections.any { it.type == ToolConnectionType.AMAZON_SERPAPI || it.alias == "jannafta_amazon" }) return PluginPage.AMAZON
+    if (id in setOf(ToolPluginId.WEB_SEARCH, ToolPluginId.READ_URL, ToolPluginId.CRAWLERS, ToolPluginId.DEEP_RESEARCH, ToolPluginId.NEWS, ToolPluginId.AIRBNB, ToolPluginId.GOOGLE_PLACES)) return PluginPage.SEARCH
+    val presets = packages.map { it.preset } + connections.mapNotNull {
+        it.marketplaceProviderId?.let(dev.chungjungsoo.gptmobile.data.catalog.McpPresetCatalog::findById)
+            ?: dev.chungjungsoo.gptmobile.data.catalog.McpPresetCatalog.findByAlias(it.alias)
+    }
+    return if (connections.any { it.isWebSearch || it.alias.startsWith("crawler") } ||
+        presets.any { preset ->
+            preset.category in setOf(dev.chungjungsoo.gptmobile.data.catalog.McpCategory.SEARCH, dev.chungjungsoo.gptmobile.data.catalog.McpCategory.BROWSER) ||
+                preset.webSearchToolNames.isNotEmpty() ||
+                preset.toolCapabilities.any { name -> listOf("crawl", "search", "scrape", "read_url").any { name.contains(it, true) } }
+        }
+    ) {
+        PluginPage.SEARCH
+    } else {
+        PluginPage.ALL
+    }
+}
+
+@Composable
+internal fun PluginPageEntry(page: PluginPage, detail: String, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Icon(
+                when (page) {
+                    PluginPage.SEARCH -> Icons.Rounded.Language
+                    PluginPage.AMAZON -> Icons.Rounded.ShoppingCart
+                    else -> Icons.Rounded.Psychology
+                },
+                null,
+                Modifier.size(26.dp)
+            )
+            Column(Modifier.weight(1f)) {
+                Text(page.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(detail, style = MaterialTheme.typography.bodySmall)
+            }
+            Text("›", style = MaterialTheme.typography.headlineSmall)
+        }
     }
 }
 
@@ -228,8 +280,8 @@ internal fun ToolServiceCard(
     var expanded by rememberSaveable(service.id) { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth().animateContentSize(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = if (expanded) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -238,7 +290,7 @@ internal fun ToolServiceCard(
                     Text(service.definition.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(status, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = toggleEnabled)
+                Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = toggleEnabled, modifier = Modifier.semantics { contentDescription = service.definition.displayName })
             }
             if (required.isNotEmpty()) {
                 Text(required.joinToString("\n"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)

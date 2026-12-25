@@ -40,7 +40,7 @@ internal fun overlayMaterialTokens(base: Color, foreground: Color, outline: Colo
 
 @Composable
 fun appOverlayTokens(opacity: Float = GLASS_OPACITY): OverlayMaterialTokens = with(MaterialTheme.colorScheme) {
-    overlayMaterialTokens(surfaceContainerHigh, onSurface, outlineVariant, LocalOverlayMaterial.current != "solid", opacity)
+    overlayMaterialTokens(surfaceContainerHigh, onSurface, outlineVariant, hasGlassBackdrop(), opacity)
 }
 
 @Composable

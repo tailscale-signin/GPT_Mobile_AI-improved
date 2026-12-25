@@ -244,7 +244,7 @@ internal class GatewayControlTransport internal constructor(
     }
 
     suspend fun accountExchange(binding: GatewayControlBinding, method: String, path: String, body: String): GatewayControlResponse {
-        require(binding.connectedAccount && (path == "/gateway/settings" || path == "/gateway/settings/connection" || path == "/gateway/updates" || path.matches(Regex("/gateway/settings/commands/[A-Za-z0-9_-]{8,100}"))))
+        require(binding.connectedAccount && (path == "/gateway/settings" || path == "/gateway/settings/connection" || path == "/gateway/updates" || path == "/gateway/marketplace" || path.matches(Regex("/gateway/settings/commands/[A-Za-z0-9_-]{8,100}"))))
         val endpoint = binding.originalEndpoint.removeSuffix("/v1").trimEnd('/') + "/gateway/engineering/connected" + path.removePrefix("/gateway")
         val connection = acquire(accountIdentity(binding))
         try {

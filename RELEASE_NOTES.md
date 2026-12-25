@@ -1,5 +1,15 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 25 · Welcome, plugins and Gateway Marketplace
+
+- Restore a backup or turn on a free starter model from Welcome. Browse Advanced by category and adjust Ultra mode from Settings.
+- Manage search engines, readers, crawlers and specialist sources under Web Search. Amazon offers public search without an API key and can use an authorized SerpApi connection.
+- Enable Memory to recall relevant details across eligible conversations. Virtual Assist can schedule reminders and public follow-up searches, with a briefing in a regular chat.
+- Install and verify Gateway web tools from the Windows Marketplace or an authorized Android owner connection. Home separates everyday actions from hardware details.
+- Show supported chart data and simple flow diagrams in chat. High through Ultra prefer visual explanations when the evidence supports them. Popups switch to an opaque background when blur is unavailable.
+
+Virtual Assist uses Android background scheduling, so delivery times can vary. Search briefings summarize public results and can miss updates. Gateway add-ons need Docker Desktop. Windows installation, physical phone pairing, notifications and live blur performance still need device qualification.
+
 ## December 25 · Chat controls and voice setup
 
 - Pull up the message field to see queued prompts. In GitHub chat, typing replaces Workflows with Send in the same spot.

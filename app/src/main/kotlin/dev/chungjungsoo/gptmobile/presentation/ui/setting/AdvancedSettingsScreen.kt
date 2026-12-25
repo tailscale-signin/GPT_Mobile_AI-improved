@@ -55,11 +55,22 @@ fun AdvancedSettingsScreen(
     val listState = rememberLazyListState()
     val groups = remember { AppFeature.entries.filterNot { it in setOf(AppFeature.OPENROUTER_BATCH, AppFeature.LOCAL_ASSIST) }.groupBy(SettingsSearchRegistry::group) }
     val categories = remember { listOf("Privacy & Storage", "Performance", "Questions", "New Chat", "Visual Intelligence") + groups.keys }
-    var category by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Performance") }
+    var category by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val back = { if (category.isEmpty()) onNavigationClick() else category = "" }
+    androidx.activity.compose.BackHandler(enabled = category.isNotEmpty(), onBack = back)
+    val labels = mapOf(
+        "Privacy & Storage" to "Device lock, screenshots and cleanup",
+        "Questions" to "How often Nexus asks for clarification",
+        "Performance" to "Smart Readiness and model warmup",
+        "New Chat" to "Model pricing and discovery",
+        "Visual Intelligence" to "Charts, diagrams, gestures and accessibility"
+    )
     LaunchedEffect(initialFocus) {
         category = when {
             initialFocus.startsWith("privacy") -> "Privacy & Storage"
             initialFocus == "question-frequency" -> "Questions"
+            initialFocus == "visual-intelligence" -> "Visual Intelligence"
             initialFocus == "smart-readiness" -> "Performance"
             else -> AppFeature.entries.firstOrNull { it.name == initialFocus }?.let(SettingsSearchRegistry::group) ?: category
         }
@@ -70,15 +81,20 @@ fun AdvancedSettingsScreen(
     }
     CompositionLocalProvider(LocalSettingSearchFocus provides initialFocus.substringAfter(':', "")) {
         Scaffold(modifier = modifier.fillMaxSize(), topBar = {
-            TopAppBar(title = { Text(stringResource(R.string.settings_advanced)) }, navigationIcon = {
-                IconButton(onClick = onNavigationClick) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.go_back)) }
+            TopAppBar(title = { Text(category.ifEmpty { stringResource(R.string.settings_advanced) }) }, navigationIcon = {
+                IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.go_back)) }
             })
         }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
-                Column(Modifier.padding(horizontal = AppSpacing.large, vertical = AppSpacing.small)) {
-                    Text("Fine-tune your experience", style = MaterialTheme.typography.titleLarge)
-                    Text("Choose a category. Changes save automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    SettingsTabs(categories, categories.indexOf(category).coerceAtLeast(0)) { category = categories[it] }
+                if (category.isEmpty()) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpacing.large),
+                        singleLine = true,
+                        shape = AppShapes.card,
+                        label = { Text("Find a setting") }
+                    )
                 }
                 LazyColumn(
                     state = listState,
@@ -87,6 +103,27 @@ fun AdvancedSettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(AppSpacing.small)
                 ) {
                     when (category) {
+                        "" -> {
+                            val matches = categories.distinct().filter { group ->
+                                val content = group + " " + labels[group].orEmpty() + " " + groups[group].orEmpty().joinToString(" ") { it.title + " " + it.description }
+                                query.trim().split(" ").all { content.contains(it, ignoreCase = true) }
+                            }
+                            if (matches.isEmpty()) item { Text("No settings found. Try a shorter search.") }
+                            matches.forEachIndexed { index, group ->
+                                item(key = group) {
+                                    Card(onClick = { category = group }, shape = AppShapes.card, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                                        Row(Modifier.fillMaxWidth().padding(AppSpacing.large), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.large)) {
+                                            Text((index + 1).toString().padStart(2, '0'), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                            Column(Modifier.weight(1f)) {
+                                                Text(group, style = MaterialTheme.typography.titleMedium)
+                                                Text(labels[group] ?: groups[group].orEmpty().take(2).joinToString(" · ") { it.title }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            Text("›", style = MaterialTheme.typography.titleLarge)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         "Privacy & Storage" -> item(key = "privacy") { SettingsPanel("Privacy & Storage") { PrivacyStoragePanel(embedded = true) } }
                         "Questions" -> item(key = "question-frequency") {
                             QuestionFrequencyPanel(settings.questionFrequency, viewModel::updateQuestionFrequency)

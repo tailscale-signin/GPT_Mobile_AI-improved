@@ -407,6 +407,8 @@ class ControlStore:
             capabilities['connectionSettings.v1'] = True
         writable = set(HOST_FIELDS if local else PHONE_FIELDS if account else
                        PHONE_FIELDS.intersection(json.loads(grant['fields'])) if grant['role'] == 'owner' else ())
+        if 'update_mode' in writable and (account or grant and grant['role'] == 'owner'):
+            capabilities['marketplace.v1'] = True
         if 'llama_startup' in writable and startup_limit(self.root, desired['backend']) is not None:
             # Legacy journals have no preference. Never project the local profile or its paths.
             desired.setdefault('llama_startup', {})

@@ -15,7 +15,7 @@ namespace Gateway.Desktop;
 
 public partial class MainWindow : Window
 {
-    internal static readonly string[] Pages = ["Overview", "Devices", "AI center", "Setup", "Chat", "Saved", "Jobs", "Tools", "Benchmarks", "Android controls", "Diagnostics", "Settings", "Connect phone", "Advanced settings"];
+    internal static readonly string[] Pages = ["Overview", "Devices", "AI center", "Marketplace", "Setup", "Chat", "Saved", "Jobs", "Tools", "Benchmarks", "Android controls", "Diagnostics", "Settings", "Connect phone", "Advanced settings"];
     private readonly string root;
     private readonly BridgeClient bridge;
     private StackPanel page = new();
@@ -98,12 +98,12 @@ public partial class MainWindow : Window
         var brand = new DockPanel { Margin = new Thickness(0, 0, 0, 24) };
         DockPanel.SetDock(mark, Dock.Left); mark.Margin = new Thickness(0, 0, 10, 0);
         brand.Children.Add(mark);
-        brand.Children.Add(Ui.Column(Ui.Text("GPT Mobile", 13, "MutedBrush"), Ui.Text("Gateway", 22, bold: true)));
+        brand.Children.Add(Ui.Column(Ui.Text("Nexus AI", 13, "MutedBrush"), Ui.Text("Gateway", 22, bold: true)));
         var rail = Ui.Column(brand);
         var glyphs = new Dictionary<string, string>
         {
             ["Overview"] = "\uE80F", ["Devices"] = "\uE8CC", ["AI center"] = "\uE945",
-            ["Jobs"] = "\uE9F9", ["Settings"] = "\uE713"
+            ["Marketplace"] = "\uE719", ["Jobs"] = "\uE9F9", ["Settings"] = "\uE713"
         };
         bool compact = Width < 1000;
         var collapse = new Button();
@@ -226,6 +226,15 @@ public partial class MainWindow : Window
         route = next; epoch++; selectedPage = destination;
         UpdateNavigationVisibility();
         heading.Text = PageTitle(destination);
+        subtitle.Text = destination switch
+        {
+            "Marketplace" => "Add tools to this PC",
+            "Devices" => "Phones and access",
+            "AI center" => "Models and conversations",
+            "Jobs" => "Work in progress and history",
+            "Settings" => "Preferences for this PC",
+            _ => "Your local workspace"
+        };
         foreach (var (key, button) in navigation)
         {
             bool active = key == NavigationPage(destination);
@@ -253,6 +262,7 @@ public partial class MainWindow : Window
             switch (destination)
             {
                 case "Overview": BuildOverview(); break;
+                case "Marketplace": BuildMarketplace(); break;
                 case "Devices": BuildDevicesCenter(); break;
                 case "Setup": BuildSetup(); break;
                 case "AI center": BuildAiCenter(); break;

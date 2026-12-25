@@ -127,7 +127,7 @@ internal fun ModelDelegationSettingsContent(
                     }
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_model_delegation_7637c), style = MaterialTheme.typography.headlineSmall)
+                            Text("Specialist team", style = MaterialTheme.typography.headlineSmall)
                             SettingsHelpIcon(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_79924cacd3))
                         }
                         Text(if (config.enabled) androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_9a1b21a60e, (100 - config.processingOwnership).toString(), (config.strategy).toString()) else androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_c16c9ec628), style = MaterialTheme.typography.bodyMedium)
@@ -142,7 +142,7 @@ internal fun ModelDelegationSettingsContent(
                             checked = config.enabled,
                             onCheckedChange = { value -> onChange { it.copy(enabled = value) } },
                             enabled = !busy,
-                            modifier = Modifier.semantics { contentDescription = "Enable Ultra mode" }
+                            modifier = Modifier.semantics { contentDescription = "Enable Ultra mode specialists" }
                         )
                     }
                 }

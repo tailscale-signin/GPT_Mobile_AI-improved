@@ -27,6 +27,7 @@ import kotlinx.coroutines.sync.withLock
 @HiltViewModel
 class FactVaultViewModel @Inject constructor(
     private val repository: FactVaultRepository,
+    private val settings: dev.chungjungsoo.gptmobile.data.repository.SettingRepository,
     private val documentsRepository: MemoryDocumentRepository,
     private val library: AttachmentLibraryRepository,
     private val toolConnections: ToolConnectionRepository,
@@ -95,7 +96,13 @@ class FactVaultViewModel @Inject constructor(
         _connections.value = toolConnections.listConnections().filter { it.type == ToolConnectionType.MCP }
     }
     fun updateSettings(settings: FactVaultSettings) = perform { repository.updateSettings(settings) }
-    fun setEnabled(enabled: Boolean) = perform { repository.setEnabled(enabled) }
+    fun setEnabled(enabled: Boolean) = perform {
+        val id = dev.chungjungsoo.gptmobile.data.model.ToolPluginId.LOCAL_MEMORY
+        // A partial save can only leave recall off. Profile-level denials are preserved.
+        if (!enabled) repository.setEnabled(false)
+        settings.mutateFeatureSettings { it.withToolPluginEnabled(id, enabled) }
+        if (enabled) repository.setEnabled(true)
+    }
     fun applyRecommendedControls() = perform {
         val current = repository.state.value.settings
         repository.updateSettings(

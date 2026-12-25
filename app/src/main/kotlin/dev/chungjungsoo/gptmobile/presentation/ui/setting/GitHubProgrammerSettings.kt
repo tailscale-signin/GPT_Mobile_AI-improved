@@ -132,7 +132,7 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
                 GitHubOverrideSwitch(
                     "Independent patch review",
                     state.patchReviewerName?.let { "Send up to three staged file excerpts to $it once per task." }
-                        ?: "Select a different named reviewer in ULTRA 1.0.",
+                        ?: "Select a different named reviewer in Ultra mode.",
                     key != null && key == state.profileSettings.primaryPatchReviewConsent,
                     key != null && state.privacyModeLocked == false
                 ) { enabled -> onSettings(state.profileSettings.copy(primaryPatchReviewConsent = key.takeIf { enabled })) }
@@ -142,7 +142,7 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
                 GitHubOverrideSwitch(
                     "Engineering team",
                     state.engineeringTeamDescription?.let { "$it Share selected repository excerpts for analysis and code review in this workspace." }
-                        ?: "Configure eligible helpers and review preferences in ULTRA 1.0.",
+                        ?: "Configure eligible helpers and review preferences in Ultra mode.",
                     key != null && key == state.profileSettings.engineeringTeamConsent,
                     key != null && state.privacyModeLocked == false
                 ) { enabled -> onSettings(state.profileSettings.copy(engineeringTeamConsent = key.takeIf { enabled })) }

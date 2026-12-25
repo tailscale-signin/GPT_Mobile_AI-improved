@@ -50,7 +50,10 @@ internal val GLASS_BLUR_RADIUS = 40.dp
 @Composable
 fun GlassBackdropHost(content: @Composable () -> Unit) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-    val active = lifecycle.isAtLeast(Lifecycle.State.STARTED)
+    val pressure = remember { dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatRuntimeHealth.memory.map { it.level != "normal" }.distinctUntilChanged() }
+    val underPressure by pressure.collectAsState(initial = false)
+    val reduceEffects by LocalFrameEffectsGuard.current.reduced.collectAsState()
+    val active = backdropAvailable(lifecycle.isAtLeast(Lifecycle.State.STARTED), underPressure, reduceEffects)
     val state = rememberHazeState()
     val windowConsumers = remember(state) { mutableIntStateOf(0) }
     val popupSequence = remember(state) { java.util.concurrent.atomic.AtomicInteger() }
@@ -77,17 +80,13 @@ fun Modifier.glassBackdropSource(): Modifier {
     return if (state != null && LocalGlassBackdropActive.current) hazeSource(state, zIndex = -1f) else this
 }
 
+internal fun backdropAvailable(started: Boolean, underPressure: Boolean, reduced: Boolean) = started && !underPressure && !reduced
+
 @Composable
-internal fun hasGlassBackdrop(force: Boolean = false): Boolean {
-    val pressure = remember { dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatRuntimeHealth.memory.map { it.level != "normal" }.distinctUntilChanged() }
-    val underPressure by pressure.collectAsState(initial = false)
-    val reduceEffects by LocalFrameEffectsGuard.current.reduced.collectAsState()
-    return !underPressure &&
-        !reduceEffects &&
-        LocalGlassBackdrop.current != null &&
+internal fun hasGlassBackdrop(force: Boolean = false): Boolean =
+    LocalGlassBackdrop.current != null &&
         LocalGlassBackdropActive.current &&
         (force || LocalOverlayMaterial.current == "glass" && LocalOverlayBlur.current == "auto")
-}
 
 @OptIn(dev.chrisbanes.haze.ExperimentalHazeApi::class)
 @Composable
@@ -114,11 +113,11 @@ internal fun Modifier.glassBackdrop(shape: Shape, opacity: Float = GLASS_OPACITY
     return source.clip(shape).hazeEffect(
         state = state,
         style = HazeStyle(
-            backgroundColor = MaterialTheme.colorScheme.background,
+            backgroundColor = MaterialTheme.colorScheme.background.copy(alpha = 1f),
             tints = listOf(HazeTint(tint)),
             blurRadius = blurRadius,
             noiseFactor = 0.035f,
-            fallbackTint = HazeTint(tint)
+            fallbackTint = HazeTint(tint.copy(alpha = 1f))
         )
     ) { if (captureAsPopup) canDrawArea = { area -> area.zIndex < popupZ } }
 }
@@ -128,7 +127,10 @@ internal fun Modifier.glassBackdrop(shape: Shape, opacity: Float = GLASS_OPACITY
 fun GlassMaterialPreview() {
     val state = rememberHazeState()
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-    val active = lifecycle.isAtLeast(Lifecycle.State.STARTED)
+    val pressure = remember { dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatRuntimeHealth.memory.map { it.level != "normal" }.distinctUntilChanged() }
+    val underPressure by pressure.collectAsState(initial = false)
+    val reduceEffects by LocalFrameEffectsGuard.current.reduced.collectAsState()
+    val active = backdropAvailable(lifecycle.isAtLeast(Lifecycle.State.STARTED), underPressure, reduceEffects)
     val colors = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.secondary)
     CompositionLocalProvider(LocalGlassBackdrop provides state, LocalGlassBackdropActive provides active, LocalGlassWindowConsumers provides null) {
         Box(Modifier.fillMaxWidth().height(112.dp)) {

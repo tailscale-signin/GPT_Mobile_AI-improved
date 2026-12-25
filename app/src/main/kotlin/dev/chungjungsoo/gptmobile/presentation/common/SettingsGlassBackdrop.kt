@@ -8,7 +8,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,11 +25,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntSize
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 
 internal val LocalHomeGlassLayer = compositionLocalOf<GraphicsLayer?> { null }
 
@@ -39,15 +34,12 @@ internal val LocalHomeGlassLayer = compositionLocalOf<GraphicsLayer?> { null }
 internal fun SettingsGlassBackdropHost(settings: Boolean, content: @Composable () -> Unit) {
     val layer = rememberGraphicsLayer()
     var homeSnapshot by remember { mutableStateOf<ImageBitmap?>(null) }
-    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
-    val active = lifecycle.isAtLeast(Lifecycle.State.STARTED)
-    val pressure = remember { dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatRuntimeHealth.memory.map { it.level != "normal" }.distinctUntilChanged() }
-    val underPressure by pressure.collectAsState(initial = false)
-    val reduceEffects by LocalFrameEffectsGuard.current.reduced.collectAsState()
-    val captureEnabled = active && !underPressure && !reduceEffects && LocalOverlayMaterial.current == "glass" && LocalOverlayBlur.current == "auto"
-    LaunchedEffect(settings, active, captureEnabled) {
+    val active = LocalGlassBackdropActive.current
+    val captureEnabled = hasGlassBackdrop()
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    LaunchedEffect(settings, active, captureEnabled, configuration.orientation, configuration.screenWidthDp, configuration.screenHeightDp) {
         if (!captureEnabled) {
             homeSnapshot = null
             // The solid fallback must release the backing pixels as well as the
@@ -57,7 +49,9 @@ internal fun SettingsGlassBackdropHost(settings: Boolean, content: @Composable (
             // The outgoing HomeScreen can still draw during the navigation transition.
             // Replaying its live layer as a Haze source creates Home -> blur -> Home.
             // Rasterize once so the settings source has no live dependency on Home.
-            homeSnapshot = if (layer.size.width > 1 && layer.size.height > 1) {
+            homeSnapshot = null
+            val portrait = configuration.screenHeightDp >= configuration.screenWidthDp
+            homeSnapshot = if (layer.size.width > 1 && layer.size.height > 1 && (layer.size.height >= layer.size.width) == portrait) {
                 try {
                     layer.toImageBitmap()
                 } catch (cancelled: CancellationException) {

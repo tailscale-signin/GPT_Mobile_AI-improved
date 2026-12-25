@@ -281,6 +281,15 @@ class SettingViewModelV2 @Inject constructor(
         }
     }
 
+    fun createFreeStarter() {
+        viewModelScope.launch {
+            val provider = dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.default
+            val profile = provider.applyTo(PlatformV2(name = provider.displayName, enabled = false, timeout = 300, providerConnectionUid = dev.chungjungsoo.gptmobile.data.free.FreeModelCatalog.CONNECTION_UID))
+            settingRepository.addPlatformV2(profile)
+            settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profile.uid }?.let { updatePlatform(it.copy(enabled = true)) }
+        }
+    }
+
     fun updatePlatform(platform: PlatformV2) {
         viewModelScope.launch {
             if (platform.enabled && settingRepository.providerActivationRequired(platform)) {

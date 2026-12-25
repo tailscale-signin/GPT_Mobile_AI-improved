@@ -180,6 +180,19 @@ fun FactVaultScreen(viewModel: FactVaultViewModel, onBack: () -> Unit, onOpenCon
                                 }
                                 Switch(vault.enabled, viewModel::setEnabled, enabled = !busy, modifier = Modifier.semantics { contentDescription = "Enable Local Memory" })
                             }
+                            if (vault.enabled) {
+                                Text(
+                                    when {
+                                        !settings.recallEnabled -> "Recall is paused"
+                                        settings.sameChatOnly -> "Recall stays in the original chat"
+                                        else -> "Across conversations · Includes short questions"
+                                    },
+                                    style = MaterialTheme.typography.titleLarge
+                                )
+                                VaultToggle("Recall across conversations", settings.recallEnabled && !settings.sameChatOnly, !busy, "Respects temporary chats, project boundaries and private memories.") {
+                                    viewModel.updateSettings(settings.copy(recallEnabled = settings.recallEnabled || it, sameChatOnly = !it))
+                                }
+                            }
                             Text(if (settings.allowCloudRecall) "Remote sharing allowed for eligible memories" else "Remote sharing is off", style = MaterialTheme.typography.bodyMedium)
                             Text("${vault.facts.count { it.enabled && !it.awaitingReview && it.supersededBy == null }} saved · ${vault.facts.count { it.awaitingReview || it.pendingReplacements.isNotEmpty() }} to review · ${documents.size} sources", style = MaterialTheme.typography.labelMedium)
                         }

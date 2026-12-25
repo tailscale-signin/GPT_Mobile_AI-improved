@@ -99,10 +99,23 @@ class WelcomeIntroductionContentTest {
         compose.runOnIdle { assertEquals(0, finished) }
     }
 
+    @Test fun firstRunHasThreeOptionalStepsAndKeepsSetupActions() {
+        var page by mutableIntStateOf(0)
+        var finishes = 0
+        compose.setContent { MaterialTheme { WelcomeIntroductionContent(page, false, false, null, false, { page = it }, { finishes++ }, {}) } }
+        for (tag in listOf("profiles", "appearance", "tools")) {
+            compose.onNodeWithTag("introduction_continue").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithTag("introduction_$tag").performScrollTo().assertIsDisplayed()
+        }
+        compose.onNodeWithTag("introduction_continue").performClick()
+        compose.runOnIdle { assertEquals(1, finishes) }
+    }
+
     @Test fun allExtendedPagesAreReachableWithoutConfiguringOptionalServices() {
         var page by mutableIntStateOf(0)
         var finished = 0
-        compose.setContent { MaterialTheme { WelcomeIntroductionContent(page, false, false, null, false, { page = it }, { finished++ }, {}) } }
+        compose.setContent { MaterialTheme { WelcomeIntroductionContent(page, false, false, null, true, { page = it }, { finished++ }, {}) } }
         repeat(OnboardingProgress.LAST_PAGE) {
             compose.onNodeWithTag("introduction_continue").performClick()
             compose.waitForIdle()

@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 import requests
 
+from v14.engineering_secret_scan import require_clean_model_content
 from v14.execution_binding import ExecutionBindingError, canonical, configured_route, fingerprint
 from v14.backend_observation import exception_failure, failure, model_state, record_backend_result, response_failure
 from v14.debug_projection import backend_build_provenance
@@ -20,6 +21,30 @@ from v14.debug_projection import backend_build_provenance
 
 def positive(value, maximum=2097152):
     return value if type(value) is int and 0 < value <= maximum else None
+
+
+def _reasoning_caps(caps):
+    """Expose only bounded template declarations. The thinking toggle still requires a render probe."""
+    if not isinstance(caps, dict):
+        return {}
+    efforts = {'minimal', 'low', 'medium', 'high', 'xhigh', 'max'}
+
+    def levels(name):
+        values = caps.get(name)
+        if not isinstance(values, list) or len(values) > 16:
+            return []
+        return list(dict.fromkeys(value for value in values if isinstance(value, str) and value in efforts))
+
+    result = {}
+    rejected = levels('reasoning_effort_rejected')
+    supported = [level for level in levels('reasoning_effort_levels') if level not in rejected]
+    if supported:
+        result['reasoning_effort_levels'] = supported
+    if rejected:
+        result['reasoning_effort_rejected'] = rejected
+    if type(caps.get('supports_preserve_reasoning')) is bool:
+        result['supports_preserve_reasoning'] = caps['supports_preserve_reasoning']
+    return result
 
 
 class InferenceCapabilities:
@@ -63,7 +88,7 @@ class InferenceCapabilities:
                                      reasoningControlState='UNVERIFIED')
             raise error
 
-    def _json(self, method, url, *, body=None, params=None, maximum=1024 * 1024, deadline_at=None, on_start=None):
+    def _json(self, method, url, *, body=None, params=None, maximum=1024 * 1024, deadline_at=None, on_start=None, expected_type=dict):
         if self.deadline_at is not None:
             deadline_at = min(deadline_at, self.deadline_at) if deadline_at is not None else self.deadline_at
         get = getattr(self.runtime, 'http_get', requests.get)
@@ -77,6 +102,8 @@ class InferenceCapabilities:
             connect = min(0.5, remaining / 2)
             kwargs['timeout'] = (connect, min(1, remaining - connect))
         if body is not None:
+            # Context exports bypass generation and must be counted verbatim or withheld.
+            require_clean_model_content(body)
             kwargs['json'] = body
         if params is not None:
             kwargs['params'] = params
@@ -108,8 +135,8 @@ class InferenceCapabilities:
                     raise ExecutionBindingError('EXECUTION_METADATA_DEADLINE', 'The configured backend metadata exceeded its deadline.', 503)
                 raw.extend(chunk)
             value = json.loads(raw)
-            if not isinstance(value, dict):
-                raise ValueError('Expected an object')
+            if not isinstance(value, expected_type):
+                raise ValueError('Unexpected metadata shape')
             return value
         except (ExecutionBindingError, requests.RequestException, TimeoutError, ValueError, TypeError, RecursionError) as error:
             details = getattr(error, 'observation', None) or exception_failure(error, dependency)
@@ -198,6 +225,23 @@ class InferenceCapabilities:
             self._generation(key, invalidate=True)
             self._clear_model(key)
 
+    def cache_slot(self, route, model, context_tokens=None):
+        """Optional read-only single-slot continuity proof, never inference."""
+        try:
+            slots = self._json('GET', route['metadata_base'] + '/slots', params={'model': model, 'autoload': 'false'},
+                               maximum=65536, deadline_at=time.monotonic() + .75, expected_type=list)
+            if not isinstance(slots, list) or len(slots) != 1 or not isinstance(slots[0], dict):
+                return None
+            slot = slots[0]
+            task = slot.get('id_task')
+            if (type(slot.get('id')) is not int or slot['id'] != 0 or type(task) is not int or not -1 <= task <= 2 ** 63 - 1
+                    or slot.get('is_processing') is not False
+                    or context_tokens is not None and slot.get('n_ctx') != context_tokens):
+                return None
+            return {'id': 0, 'id_task': task}
+        except (ExecutionBindingError, ValueError, TypeError, KeyError, requests.RequestException, TimeoutError):
+            return None
+
     def selected_model(self, model, *, force=False):
         """Read-only public handshake. Never expose backend addresses, templates or another model."""
         if not isinstance(model, str) or not 1 <= len(model) <= 512 or model != model.strip() or any(ord(c) < 32 for c in model):
@@ -241,6 +285,8 @@ class InferenceCapabilities:
                     if control is not None:
                         result['reasoningControl'] = control
                     result['reasoningProbe'] = dict(probe, observationAgeMs=max(0, int((self.clock() - completed) * 1000)))
+                if observed.get('chat_template_caps') and result.get('reasoningProbe', {}).get('outcome') != 'METADATA_CHANGED':
+                    result['chatTemplateCaps'] = copy.deepcopy(observed['chat_template_caps'])
         except ExecutionBindingError as error:
             result = unverified
             result['failureCode'] = error.code
@@ -490,6 +536,7 @@ class InferenceCapabilities:
             raise ExecutionBindingError('EXECUTION_CONTEXT_UNAVAILABLE', 'The selected model context capacity is unknown. Configure or expose its actual allocation before inference.')
         output = positive(props.get('max_output_tokens')) or positive(selected.get('max_output_tokens'))
         observed = {'schema_version': 1, 'provider_kind': route['provider_kind'], 'backend_endpoint_identity': route['endpoint_identity'],
+                    'runtime_config_revision': route['runtime_config_revision'],
                     'requested_model_id': model, 'reported_model_id': loaded_model, 'model_revision': revision,
                     'context_tokens': context, 'max_output_tokens': min(output or context, context),
                     'output_limit_source': 'provider_reported' if output else 'context_capacity',
@@ -501,7 +548,12 @@ class InferenceCapabilities:
                     'supported': ['SELECTED_ONLY', 'MODEL_IDENTITY', 'CONTEXT_BUDGET', 'JSON_OBJECT'],
                     'model_aliases': selected.get('aliases', []), 'observed_at_ms': int(time.time() * 1000),
                     'evidence_origin': 'GATEWAY_OBSERVED_PROVIDER_METADATA', 'hardware': {},
+                    'total_slots': positive(props.get('total_slots'), 8) if route['provider_kind'] == 'LLAMA' else None,
                     'limits_verified': True}
+        if route['provider_kind'] == 'LLAMA':
+            caps = _reasoning_caps(props.get('chat_template_caps'))
+            if caps:
+                observed['chat_template_caps'] = caps
         for name in ('model_file_digest', 'offloaded_layers', 'accelerator', 'memory'):
             value = props.get(name)
             if value is not None and len(canonical(value).encode()) <= 4096:
@@ -539,9 +591,11 @@ class InferenceCapabilities:
 
     def count(self, payload, observation):
         location = observation.get('tokenizer_endpoint')
+        prompt = {key: value for key, value in payload.items()
+                  if key in {'model', 'messages', 'tools', 'tool_choice', 'response_format', 'chat_template_kwargs', 'reasoning_effort'}}
         if location:
             try:
-                data = self._json('POST', location, body={key: value for key, value in payload.items() if key in {'model', 'messages', 'tools', 'tool_choice', 'response_format', 'chat_template_kwargs'}}, maximum=65536)
+                data = self._json('POST', location, body=prompt, maximum=65536)
                 measured = positive(data.get('input_tokens')) or positive(data.get('prompt_tokens'))
                 if measured is not None:
                     return measured, 'SELECTED_TOKENIZER'
@@ -549,7 +603,7 @@ class InferenceCapabilities:
                 pass
         # UTF-8 bytes plus framing is deliberately conservative for local tokenizers;
         # it is not relabelled as an observed/native token count.
-        encoded = canonical({key: value for key, value in payload.items() if key in {'model', 'messages', 'tools', 'tool_choice', 'response_format', 'chat_template_kwargs'}}).encode()
+        encoded = canonical(prompt).encode()
         return len(encoded) + 64 * (len(payload.get('messages', [])) + len(payload.get('tools', [])) + 1), 'CONSERVATIVE_UTF8_BOUND'
 
     @staticmethod

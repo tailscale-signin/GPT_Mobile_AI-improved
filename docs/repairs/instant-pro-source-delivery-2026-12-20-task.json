@@ -1,0 +1,72 @@
+{
+  "schema": "instant-pro-source-delivery.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "starting_head": "6dd14732fda3368ea3b8f569d1341f8d549bce14",
+  "intent": "Finish source identity, adjacent passage preservation and actual serialized search-evidence survival receipts (IP17-IP20), plus retained-input-to-answer timing and separate failure latency (IP41), while preserving selected-model routing, authority checks, privacy and other workers' changes. No new multi-stage claim verification.",
+  "state": "implemented_focused_host_validation_current_pr_gates_pending",
+  "qualification": {
+    "host_tests": "search158, workflow233, profile/provider164 and timing19 pass within their declared source scopes; final integrated PR/main gates pending",
+    "android_build": "pending_remote_ci_local_headroom_unavailable",
+    "live_handset_provider_benchmark": "not_run",
+    "merge": "pending_exact_head_required_checks",
+    "publication": "pending_main_checks_and_release"
+  },
+  "integrated_head": "4742f8577974a0333beefe67b081aa897138d588",
+  "retained_log_format": {
+    "operation": "Normalize only trailing whitespace and extra blank EOF lines; all diagnostic and test content retained. Original raw hashes follow.",
+    "files": {
+      "docs/repairs/evidence/instant-pro-advisory-contract-2026-12-20/profile/compile.log": {
+        "raw_sha256": "bbc4dac483eae0805c3ca1b15bdfbbdd0539f3edfdd6b89dcd6812d4f77144e2",
+        "archived_sha256": "d3e135cb52730fd7e111127144318adaa009fe9a1501b3ed031fedcadfa45244"
+      },
+      "docs/repairs/evidence/instant-pro-advisory-contract-2026-12-20/profile/junit.log": {
+        "raw_sha256": "545d6773b6db64bd7e4e9f4fd44efbf7957b95aa710c73c8df4fefec6a5910c9",
+        "archived_sha256": "6953328e38704e97a6dcea6f8dc52da451c4eda5690a1b24fdd3fe815b9b0c0b"
+      },
+      "docs/repairs/evidence/instant-pro-advisory-contract-2026-12-20/workflow/junit.log": {
+        "raw_sha256": "80bd716155da63c5c87a1223034caa34a4cd5b45d6f2a7d662e3771848936302",
+        "archived_sha256": "d89ae1d9f57a1ff45b9895846d2fe6188e77fc5addde844aa430d3b2809560e5"
+      },
+      "docs/repairs/evidence/instant-pro-evidence-budget-deadline-2026-12-20/bound-dispatch/compile.log": {
+        "raw_sha256": "3e17b638f1295c6df13911153dce65cfa417595ecd38e45cf6656aa7cb3d0aa8",
+        "archived_sha256": "348655c1c75d22dad3ed0ca3f2563ba453d88b975681551418333c0bcb0de81b"
+      },
+      "docs/repairs/evidence/instant-pro-evidence-budget-deadline-2026-12-20/history/junit.log": {
+        "raw_sha256": "87e62bfebed793f5b43d19a92900201f9abe9965a755a4c94b0337f189bc44d8",
+        "archived_sha256": "2d04ac56f745e5b187bb0465ad0b64b1f98fd5c5bf1217f7c3f90e83f283bcb6"
+      },
+      "docs/repairs/evidence/instant-pro-evidence-budget-deadline-2026-12-20/search/compile.log": {
+        "raw_sha256": "d565aeb3aea905399465bb8ab915d83e208ac51ecd4e334188e9333e21a4a8f5",
+        "archived_sha256": "0511a2ccc099324aabe9fc167d8a60b49a8c2a10b1efec555771ceb7035897b6"
+      },
+      "docs/repairs/evidence/instant-pro-evidence-budget-deadline-2026-12-20/search/junit.log": {
+        "raw_sha256": "a4d54772f63a326ca86174e3d7d1f8e16dd82b87070130382cd83962dc4424c1",
+        "archived_sha256": "3473175ce3ae210cddc61e9ca59e33c5b2a3b14c50bf8ffb76a00fc060bcfeb6"
+      },
+      "docs/repairs/evidence/instant-pro-helper-delivery-integration-2026-12-20/search/compile.log": {
+        "raw_sha256": "6679bfc71f5672e010c7b17df364d28e868c43e4d5d27c7159a339a3f044aa20",
+        "archived_sha256": "339f8cb0cf04a82a5884a70369fbbcda3ed0a53c74a2f0d00d98ce65958a73ca"
+      },
+      "docs/repairs/evidence/instant-pro-helper-delivery-integration-2026-12-20/search/junit.log": {
+        "raw_sha256": "5cb34a7b773543577265589a95a61b31c847f5dee17e7a2afacfdfa61af2005d",
+        "archived_sha256": "6912e697129a5f60850058e63e0ad0fb806fed9b3e825c89b365820de8a30007"
+      },
+      "docs/repairs/evidence/instant-pro-helper-delivery-integration-2026-12-20/workflow/junit.log": {
+        "raw_sha256": "2aafdc2c50e5e7fe955730993f7711c132be0fa17443d930471ebb3180a64b69",
+        "archived_sha256": "f6a08c73af60c0fa985daf2af56c57afd020ede45a2326bf2970274691ffee0a"
+      },
+      "docs/repairs/evidence/instant-pro-provider-charges-2026-12-20/junit.log": {
+        "raw_sha256": "c2b218ac059d90373a864bd6adac93f389e46c33c8ae5281b6dd1b3c26c0e246",
+        "archived_sha256": "eaeee4caec3ed41a675b9a20deed4e869e9b68b2c70e12d95c7903e36487a17e"
+      },
+      "docs/repairs/evidence/instant-pro-source-delivery-2026-12-20/junit.log": {
+        "raw_sha256": "940e8a983eed62757604131673ca9df5d6483f7f9f383066ef5c2a8cb4c7744a",
+        "archived_sha256": "969d29f05fdaadd159f04b80ea9f64e4dcb211b57b1c509133d463f534261150"
+      }
+    }
+  }
+}

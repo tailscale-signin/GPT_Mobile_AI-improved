@@ -22,6 +22,65 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class AgentFailureEvidenceTest {
+    @Test fun gatewayReservationFailureRetainsLocalNonDispatchEvidence() {
+        val failure = IllegalStateException("wrapped", dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReservationFailure())
+        val event = requireNotNull(AgentFailureEvidence.exception(failure))
+        assertEquals("LOCAL_STORAGE_FAILURE", event.errorCode)
+        assertEquals(JsonPrimitive(false), event.failureDetails?.get("dispatched"))
+        assertEquals(JsonPrimitive("NO"), event.failureDetails?.get("remote_acceptance"))
+    }
+
+    @Test fun storageFailureRetainsTypedCauseAndOperationWithoutMessages() {
+        val failure = dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReservationFailure(
+            java.io.IOException("private database path"),
+            "read_recovery_run"
+        )
+        val details = requireNotNull(AgentFailureEvidence.exception(failure)?.failureDetails)
+        assertEquals(JsonPrimitive("read_recovery_run"), details["storage_operation"])
+        assertEquals(JsonPrimitive(false), details["dispatched"])
+        assertFalse(details.toString().contains("private database path"))
+        org.junit.Assert.assertTrue(details.toString().contains("java.io.IOException"))
+    }
+
+    @Test fun wrappedRecoveryFailureKeepsItsOriginalInterruptionAndRefusesReplay() {
+        val original = buildJsonObject {
+            put("invocation_id", "original-invocation")
+            put("remote_acceptance", "UNKNOWN")
+        }
+        val error = IllegalStateException("private-wrapper-message", ProviderRecoveryFailure("PROVIDER_WAIT_OUTCOME_UNKNOWN", original))
+        val event = requireNotNull(AgentFailureEvidence.exception(error, partialOutput = true))
+        assertEquals("PROVIDER_WAIT_OUTCOME_UNKNOWN", event.errorCode)
+        assertEquals(original, event.failureDetails?.get("original_interruption"))
+        assertEquals(JsonPrimitive(false), event.failureDetails?.get("request_replay_allowed"))
+        assertEquals(JsonPrimitive(1), event.failureDetails?.get("exception_cause_depth"))
+        assertFalse(event.failureDetails.toString().contains("private-wrapper-message"))
+        val cancelled = java.util.concurrent.CancellationException().apply { initCause(error) }
+        assertNull(AgentFailureEvidence.exception(cancelled, true))
+    }
+
+    @Test fun immutableWorkspaceConflictsKeepTheirLocalCauseAndNeverAcquireProviderReplay() {
+        val conflict = dev.chungjungsoo.gptmobile.data.workspace.WorkspaceEvidenceConflict(
+            "private-record-identity",
+            "a".repeat(64),
+            "b".repeat(64),
+            "IMMUTABLE_PAYLOAD_CHANGED"
+        )
+        for (partial in listOf(false, true)) {
+            val event = requireNotNull(AgentFailureEvidence.exception(conflict, partial))
+            val details = requireNotNull(event.failureDetails)
+            assertEquals("WORKSPACE_EVIDENCE_CONFLICT", event.errorCode)
+            assertEquals("BLOCKED", event.taskOutcome)
+            assertEquals(JsonPrimitive("application_persistence"), details["failed_stage"])
+            assertEquals(JsonPrimitive("local_persistence"), details["failure_origin"])
+            assertEquals(JsonPrimitive("IMMUTABLE_PAYLOAD_CHANGED"), details["evidence_conflict_reason"])
+            assertEquals(JsonPrimitive(false), details["request_replay_allowed"])
+            assertEquals(JsonPrimitive(false), details["resume_allowed"])
+            assertEquals(JsonPrimitive(false), details["retryable"])
+            assertFalse(details.toString().contains("private-record-identity"))
+            for (key in listOf("dispatched", "remote_acceptance", "http_status", "provider_kind", "invocation_id")) assertFalse(details.containsKey(key))
+        }
+    }
+
     @Test fun typedGitHubGuardsRetainTheirEvidenceWithoutWholeRunDispatchAliases() {
         for (error in listOf(cooldown(), profileLock())) {
             for (partial in listOf(false, true)) {

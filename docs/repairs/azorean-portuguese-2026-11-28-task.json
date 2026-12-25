@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parentPullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "remoteParent": "e940b244af75e5d870a9a380cb7de5d25920d0b7",
+  "implementationParent": "d8f21619252ccd47ff88999f0772656700166dec",
+  "targetBranch": "feature/windows-native-benchmark-kit",
+  "workingBranch": "fix/voice-audio-caption-continuity",
+  "intent": "Implement the researched Azorean Portuguese language/profile changes and a usable local CPU Pocket voice-candidate workflow on the latest draft PR. Preserve Portugal Portuguese independently from Brazilian voice availability, keep regional/island preferences truthful, retain direct bidirectional translation and continuous captions, migrate existing preferences, and preserve NPU-or-CPU preselection without runtime fallback. Reconcile prior voice fixes and concurrent remote work.",
+  "state": "implemented_and_validated",
+  "authorization": "Current user request: Implement all of these latest features and changes on the latest PR Branch.",
+  "qualificationLimits": [
+    "No consented Azorean reference recordings were supplied; an authentic island voice cannot be qualified or fabricated from a label.",
+    "No physical Android NPU, microphone, acoustic synchronization or native-speaker accent measurements have been made for this change."
+  ],
+  "validation": [
+    {
+      "receipt": "docs/repairs/evidence/azorean-portuguese-2026-11-28/receipt.json",
+      "focusedTests": 327,
+      "fullAndroidCompile": "Blocked by unchanged 8960 MiB RAM/cgroup headroom gate",
+      "physicalAndAcousticQualification": false,
+      "canonicalHostTests": {
+        "run": 999,
+        "passed": 992,
+        "skipped": 7
+      }
+    }
+  ],
+  "artistReferenceDirection": {
+    "requested": [
+      "Jorge Ferreira",
+      "Starlight"
+    ],
+    "initialTarget": "São Miguel/Micaelense including separately recorded diaspora context",
+    "recordingsAnalyzed": false,
+    "usedAsVoicePresets": false
+  },
+  "publication": {
+    "targetBranch": "feature/windows-native-benchmark-kit",
+    "normalPushAuthorizedByCurrentRequest": true,
+    "mergeAuthorized": false,
+    "releasePublicationAuthorized": false
+  }
+}

@@ -246,6 +246,7 @@ class OperatorWorkTest(unittest.TestCase):
             job, changes, cancel = check.call_args.args
             self.assertEqual(head, job['data']['head_sha'])
             self.assertEqual('test/fixture', job['request']['repository'])
+            self.assertTrue(job['_scheduled_validation'])
             self.assertEqual([], changes)
             self.assertEqual('Passed · ' + head[:12], self.open().rows()[0]['result'])
             self.assertEqual(self.open().test_history(key)[0][1]['commands'][0]['output_sha256'], 'b' * 64)

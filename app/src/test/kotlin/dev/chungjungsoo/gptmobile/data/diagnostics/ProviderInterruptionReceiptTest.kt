@@ -11,9 +11,39 @@ import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class ProviderInterruptionReceiptTest {
+    @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
+
+    @Test fun localReservationRetainsTheUnsentApplicationFailureWithoutBorrowingProviderUsage() {
+        val failure = ProviderEvent.Failed(
+            "Could not reserve the original command",
+            errorCode = "LOCAL_STORAGE_FAILURE",
+            invocationId = "reservation",
+            failureDetails = buildJsonObject {
+                put("failed_stage", "local_reservation")
+                put("failure_origin", "APPLICATION")
+                put("dispatched", false)
+                put("remote_acceptance", "NO")
+            }
+        )
+        val profile = PlatformV2(uid = "profile", name = "Selected", model = "chosen-model")
+        val receipt = ProviderFailureReceipt.from(profile, "primary", failure, ProviderEvent.Usage(20, 5, invocationId = "reservation"))
+        assertTrue(receipt.valid())
+        assertEquals("LOCAL_STORAGE_FAILURE", receipt.errorCode)
+        assertEquals(ProviderFailureStage.ADMISSION, receipt.stage)
+        assertEquals(FailureDomain.APPLICATION_VERIFICATION, receipt.failureDomain)
+        assertEquals("application_persistence", receipt.causeStage)
+        assertEquals(false, receipt.dispatched)
+        assertEquals(false, receipt.requestReplayAllowed)
+        assertEquals(false, receipt.logicalContinuationAllowed)
+        assertEquals(null, receipt.outputTokens)
+        val ambiguous = failure.copy(failureDetails = buildJsonObject { put("failed_stage", "local_reservation") })
+        assertEquals(RemoteRequestAcceptance.UNKNOWN, ProviderFailureReceipt.from(profile, "primary", ambiguous).remoteAcceptance)
+    }
+
     @Test fun modelPreparationReceiptDoesNotInventProviderDispatchOrHttpStatus() {
         val codes = listOf("MODEL_PREPARATION_INCOMPLETE", "MODEL_PREPARATION_REJECTED", "MODEL_PREPARATION_STORAGE_UNAVAILABLE", "MODEL_PREPARATION_CONNECTION_FAILED")
         for (code in codes) {

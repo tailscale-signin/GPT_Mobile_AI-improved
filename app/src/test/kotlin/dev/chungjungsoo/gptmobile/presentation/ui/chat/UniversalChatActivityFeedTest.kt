@@ -2,63 +2,39 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class UniversalChatActivityFeedTest {
-    @Test fun equivalentPublicCheckpointsDoNotRepeat() {
-        fun step(text: String) = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, text, progressCheckpoint = true, statusSummary = true)
-        assertEquals(
-            listOf("Reading source files."),
-            universalChatPublicCheckpoints(listOf(step("Reading source files."), step("READING   SOURCE FILES...")))
+    @Test fun legacyControlLabelsAreExcludedFromSummariesAndGenerationHeaders() {
+        fun notice(text: String) = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, text, progressCheckpoint = true, statusSummary = true)
+        val finding = notice("The selected route is blocked. Check Execution details before retrying.")
+        val labels = listOf(
+            notice("Show activity"),
+            notice("Execution details"),
+            notice("Client execution Gateway unsupported for this profile\n\nExecution details"),
+            notice("Hide diagnostics")
         )
-        org.junit.Assert.assertTrue(universalActivityOpening("Compare two alternatives").startsWith("Organizing the comparison"))
+        val timeline = listOf(finding) + labels
+        assertEquals(finding.content, generationActivityLabel(emptyList(), timeline))
+        assertEquals("Preparing response", generationActivityLabel(emptyList(), labels))
     }
 
     @Test fun counterTicksCoalesceWithoutRewritingDistinctMilestones() {
-        fun step(text: String) = AssistantTimelineItem(
-            AssistantTimelineItemType.NOTICE,
-            text,
-            progressCheckpoint = true,
-            statusSummary = true
-        )
+        fun step(text: String) = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, text, progressCheckpoint = true, statusSummary = true)
         val timeline = listOf(
             step("Checks: 1 / 9"),
-            step("Reading relevant files"),
+            step("The first two files share one parser."),
             step("Checks: 3 / 9"),
             step("Files: 1 / 3"),
             step("Files: 2 / 3")
         )
-        assertEquals(
-            listOf("Reading relevant files", "Checks: 3 / 9", "Files: 2 / 3"),
-            universalChatPublicCheckpoints(timeline)
-        )
-        assertEquals(
-            listOf("Reading relevant files", "Checks: 4 / 9"),
-            universalCoalescedActivityLines(listOf("Checks: 3 / 9", "Reading relevant files", "Checks: 4 / 9"))
-        )
-    }
-
-    @Test fun publicProgressOnlyNeverProjectsPrivateDelegationOrDiagnostics() {
-        fun notice(text: String) = AssistantTimelineItem(
-            AssistantTimelineItemType.NOTICE,
-            text,
-            progressCheckpoint = true,
-            modelAuthored = true
-        )
-        val visible = notice("Searching relevant references")
-        val private = notice("Internal delegation response").copy(delegationInvocationId = "private")
-        val diagnostic = notice("Context estimate: 20000")
-        val internalMetrics = notice("Internal tool latency details").copy(
-            toolMetrics = dev.chungjungsoo.gptmobile.data.agent.ToolPayloadMetrics(durationMs = 20)
-        )
-        val unmarked = notice("Private reasoning").copy(progressCheckpoint = false)
-        val thought = AssistantTimelineItem(AssistantTimelineItemType.THINKING, "Private thought", progressCheckpoint = true)
-        assertEquals(
-            listOf("Searching relevant references"),
-            universalChatPublicCheckpoints(listOf(visible, visible, private, diagnostic, internalMetrics, unmarked, thought))
-        )
+        val steps = PreviewTaskProjector().project(PreviewTaskInput("run", timeline, emptyList())).groups.flatMap { it.activities }.map { it.text }
+        // A counter keeps the place where it started and shows its newest value.
+        assertEquals(listOf("Checks: 3 / 9", "The first two files share one parser.", "Files: 2 / 3"), steps)
     }
 
     @Test fun generationHeaderUsesOnlyPublicPreviewNotPrivateStatus() {
@@ -79,55 +55,6 @@ class UniversalChatActivityFeedTest {
         val writing = AssistantTimelineItem(AssistantTimelineItemType.TEXT, "A public response")
         assertEquals("Writing", generationActivityLabel(emptyList(), listOf(visible, writing, private)))
         assertEquals("Reviewing cited sources", generationActivityLabel(emptyList(), listOf(writing, visible)))
-    }
-
-    @Test fun richSummaryKeepsItsCompletePublicBodyForExpansion() {
-        val summary = AssistantTimelineItem(
-            AssistantTimelineItemType.NOTICE,
-            "### Research findings\n- Three sources were checked",
-            progressCheckpoint = true,
-            statusSummary = true
-        )
-        assertEquals(listOf(summary.content), universalChatPublicCheckpoints(listOf(summary)))
-    }
-
-    @Test fun sharedHeadlinesDoNotDiscardDifferentFindingsOrTruncateTheRemainingWork() {
-        fun summary(body: String) = AssistantTimelineItem(
-            AssistantTimelineItemType.NOTICE,
-            "Research findings\n$body",
-            progressCheckpoint = true,
-            statusSummary = true
-        )
-        val first = summary("The sources describe the measured result. ".repeat(12) + "Device validation remains pending.")
-        val second = summary("The comparison uses a different revision. The earlier result still applies only to its recorded source.")
-        assertEquals(listOf(first.content, second.content), universalChatPublicCheckpoints(listOf(first, second)))
-    }
-
-    @Test fun heartbeatAndCounterHeadlinesCannotCoalesceDistinctMultilineFindings() {
-        val lines = listOf(
-            "Tracing recent repository commits\nThe first source changed the read policy.",
-            "Tracing recent repository commits\nThe next source changed the resume action.",
-            "Checks: 1/9\nThe unit tests passed; the build is still running.",
-            "Checks: 1/9\nThe build failed while packaging the universal APK."
-        )
-        assertEquals(lines, universalCoalescedActivityLines(lines))
-        assertEquals(lines.size, lines.map(::universalActivityLineIdentity).distinct().size)
-        assertEquals(
-            universalActivityLineIdentity(lines.first()),
-            universalActivityLineIdentity("  TRACING RECENT REPOSITORY COMMITS\r\nThe first source changed the read policy...  ")
-        )
-        val item = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, lines.first(), progressCheckpoint = true, statusSummary = true)
-        assertEquals("Tracing recent repository commits", generationActivityLabel(emptyList(), listOf(item)))
-    }
-
-    @Test fun changingSingleLineCountersAndHeartbeatsKeepTheirRowIdentity() {
-        assertEquals(universalActivityLineIdentity("Checks: 1 / 9"), universalActivityLineIdentity("Checks: 4 / 9"))
-        assertEquals(universalActivityLineIdentity("Files: 1 / 3"), universalActivityLineIdentity("Files: 2 / 3"))
-        assertEquals(universalActivityLineIdentity("Reading recent changes"), universalActivityLineIdentity("Commit history result received"))
-        assertEquals(
-            listOf("Reading relevant files", "Checks: 4 / 9"),
-            universalCoalescedActivityLines(listOf("Checks: 1 / 9", "Reading relevant files", "Checks: 4 / 9"))
-        )
     }
 
     @Test fun receiptChartNeedsThreeRealToolCallsAndNeverParsesResultText() {

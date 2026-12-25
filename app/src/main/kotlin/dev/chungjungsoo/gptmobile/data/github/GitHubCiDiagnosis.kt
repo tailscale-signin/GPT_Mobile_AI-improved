@@ -10,6 +10,11 @@ import kotlinx.serialization.json.put
 
 /** Bounded evidence grouping, with hypotheses kept distinct from confirmed root causes. */
 internal object GitHubCiDiagnosis {
+    private val exitMarker = Regex("##\\[error\\]Process completed with exit code \\d+")
+    private const val STEP_OUTPUT_LINES = 5
+
+    // GitHub files a message that names no file under this directory. It is not a source location.
+    private const val UNLOCATED_ANNOTATION = ".github"
     private val sourceBoundary = "[\\p{L}\\p{N}_./+~-]"
     private fun fullPath(path: String) = Regex("(?<!$sourceBoundary)${Regex.escape(path)}(?!$sourceBoundary)")
     private fun changedPathMatches(text: String, paths: Set<String>, repository: String): Pair<List<String>, String> {
@@ -32,8 +37,10 @@ internal object GitHubCiDiagnosis {
         return emptyList<String>() to reason
     }
 
-    fun group(excerpts: List<JsonObject>, changedPaths: Set<String>, identity: JsonObject = JsonObject(emptyMap())): JsonArray {
+    fun group(excerpts: List<JsonObject>, changedPaths: Set<String>, identity: JsonObject = JsonObject(emptyMap()), stepOutput: List<JsonObject> = emptyList()): JsonArray {
         fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
+        // An exit code names no cause. The step printed it in the lines before.
+        val printed = stepOutput.map { it.text("text") }.filter { it.isNotBlank() && "##[error]" !in it }.takeLast(STEP_OUTPUT_LINES)
         val symptoms = excerpts.filter { Regex("(?i)error|failed|failure|exception|fatal|timed? out|no space|connection reset").containsMatchIn(it.text("text")) }
         return JsonArray(
             symptoms.groupBy { row ->
@@ -56,6 +63,7 @@ internal object GitHubCiDiagnosis {
                     put("occurrences_in_retained_excerpt", rows.size)
                     put("log_lines", JsonArray(rows.mapNotNull { it["line"] }))
                     put("excerpt", rows.first().text("text").take(1200))
+                    if (printed.isNotEmpty() && exitMarker.containsMatchIn(rows.first().text("text"))) put("step_output", JsonArray(printed.map { JsonPrimitive(it.take(1200)) }))
                     put("matching_changed_paths", JsonArray(related.map(::JsonPrimitive)))
                     put(
                         "next_observation",
@@ -87,7 +95,7 @@ internal object GitHubCiDiagnosis {
 
     fun annotations(rows: JsonArray, changed: Set<String>, identity: JsonObject, checkId: Long, checkSha: String?, redact: (String) -> String): List<JsonObject> =
         rows.filterIsInstance<JsonObject>().filter { it["annotation_level"] == JsonPrimitive("failure") }.take(30).map { row ->
-            val path = (row["path"] as? JsonPrimitive)?.contentOrNull?.takeIf(::repositoryPath)
+            val path = (row["path"] as? JsonPrimitive)?.contentOrNull?.takeIf { repositoryPath(it) && it != UNLOCATED_ANNOTATION }
             val start = (row["start_line"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }
             val end = (row["end_line"] as? JsonPrimitive)?.intOrNull?.takeIf { start != null && it >= start }
             buildJsonObject {

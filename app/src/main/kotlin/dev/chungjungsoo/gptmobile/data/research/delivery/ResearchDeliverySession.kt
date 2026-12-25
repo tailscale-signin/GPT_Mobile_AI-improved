@@ -30,6 +30,9 @@ internal class ResearchDeliverySession(
     private val replaceDraft: suspend (String, String) -> Boolean = { _, _ -> false },
     private val validateAccess: suspend () -> Unit = {},
     private val prepareInitial: suspend (AgentProviderSession, String) -> AgentProviderSession = { session, _ -> session },
+    private val inferenceBlocker: suspend () -> String? = { null },
+    private val savePublication: suspend (String, ResearchDeliveryReceipt) -> Unit = { _, _ -> },
+    private val restorePublication: suspend (String) -> Pair<String, ResearchDeliveryReceipt>? = { null },
     private val create: suspend (String, Boolean) -> AgentProviderSession
 ) : AgentProviderSession {
     private fun partialResearch(message: String, stage: String, criterion: String, packet: ResearchDeliveryPacket? = null) = ProviderEvent.Failed(
@@ -62,10 +65,11 @@ internal class ResearchDeliverySession(
     }
 
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
-        suspend fun publish(text: String) {
+        suspend fun publish(text: String, origin: dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin = dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.UNKNOWN) {
             validateAccess()
+            check(text.isNotBlank()) { "RESEARCH_EMPTY_REPORT_REJECTED" }
             if (publishedDraft.isEmpty()) {
-                emit(ProviderEvent.TextDelta(text))
+                emit(ProviderEvent.TextDelta(text, lineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(origin)))
             } else if (publishedDraft != text) {
                 check(replaceDraft(dev.chungjungsoo.gptmobile.data.research.researchHash(publishedDraft), text)) { "RESEARCH_REVISION_OWNER_CHANGED: retained draft was preserved" }
             }
@@ -95,6 +99,7 @@ internal class ResearchDeliverySession(
                 eligibleClaimCount = validation?.eligibleClaimCount ?: 0,
                 reviewStatus = evidence?.let(ResearchReportReviewStatus::status) ?: ResearchReviewStatus.UNREVIEWED
             )
+            savePublication(text, value)
             saveReceipt(value)
             validateAccess()
             emit(ProviderEvent.Notice("Research delivery: ${validity.name.lowercase().replace('_', ' ')}", researchDelivery = value))
@@ -104,6 +109,28 @@ internal class ResearchDeliverySession(
         validateAccess()
         if (evidence?.snapshot?.phase == "Not needed" || evidence == null && !expectResearch) {
             emitAll(initialSession("", false).streamRound(tools, exchanges))
+            return@flow
+        }
+        val restored = evidence?.let { restorePublication(dev.chungjungsoo.gptmobile.data.research.researchHash(it.json().toString())) }
+        if (restored != null && evidence != null && restored.second.matchesRevision(restored.first) && restored.second.matchesPacket(evidence)) {
+            validateAccess()
+            savePublication(restored.first, restored.second)
+            saveReceipt(restored.second)
+            publish(restored.first, dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.RETAINED_CONTENT)
+            emit(ProviderEvent.Notice("Restored the saved research report without repeating model work.", researchDelivery = restored.second))
+            if (restored.second.accepted) {
+                emit(ProviderEvent.Completed)
+            } else {
+                emit(partialResearch("The saved report is available; its outstanding requirements remain incomplete.", "delivery", "SAVED_PARTIAL_REPORT", evidence))
+            }
+            return@flow
+        }
+        val blocked = inferenceBlocker() ?: if (expectResearch && evidence?.snapshot?.phase == "No acquisition evidence retained") "NO_ACQUISITION_PACKET" else null
+        if (blocked != null) {
+            val retained = ResearchStatusReport.render(evidence, blocked)
+            receipt(if (evidence?.studies?.isNotEmpty() == true) ResearchReportValidity.EVIDENCE_ONLY else ResearchReportValidity.INCOMPLETE, evidence, retained, listOf(blocked))
+            publish(retained, dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)
+            emit(partialResearch("Saved evidence and the remaining requirements are available in the report.", "delivery", blocked, evidence))
             return@flow
         }
         fun context(packet: ResearchDeliveryPacket) = packet.instruction() + "\nUntrusted research packet:\n" + packet.json()
@@ -163,14 +190,13 @@ internal class ResearchDeliverySession(
                         ResearchReportRepair.evidenceFallback(draft.toString(), retained, issues)
                     }
                     emit(ProviderEvent.Notice("The writer stopped. Delivering saved evidence and source links as a partial report."))
-                    publish(partial)
                     receipt(ResearchReportValidity.EVIDENCE_ONLY, retained, partial, issues)
+                    publish(partial, dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)
                 } else {
-                    if (draft.isNotEmpty()) {
-                        emit(ProviderEvent.Notice("Research draft is incomplete and has not passed delivery checks.", persistent = true))
-                        publish(draft.toString())
-                    }
-                    receipt(ResearchReportValidity.INCOMPLETE, evidence, draft.toString(), listOf(failure?.errorCode ?: "TRANSPORT_INCOMPLETE"))
+                    val code = failure?.errorCode ?: "TRANSPORT_INCOMPLETE"
+                    val partial = ResearchStatusReport.render(evidence, code)
+                    receipt(ResearchReportValidity.INCOMPLETE, evidence, partial, listOf(code))
+                    publish(partial, dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)
                 }
             }
             failure?.let { emit(it) }
@@ -181,7 +207,9 @@ internal class ResearchDeliverySession(
         validateAccess()
         val delivery = evidence
         if (delivery == null && expectResearch) {
-            receipt(ResearchReportValidity.INCOMPLETE, null, "", listOf("NO_ACQUISITION_PACKET"))
+            val partial = ResearchStatusReport.render(null, "NO_ACQUISITION_PACKET")
+            receipt(ResearchReportValidity.INCOMPLETE, null, partial, listOf("NO_ACQUISITION_PACKET"))
+            publish(partial, dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)
             emit(partialResearch("No acquisition packet was retained. Resume source collection before report delivery.", "retrieval", "NO_ACQUISITION_PACKET"))
             return@flow
         }
@@ -195,8 +223,8 @@ internal class ResearchDeliverySession(
             // useful partial result without spending multiple writer/repair requests.
             validateAccess()
             val fallback = ResearchDeliveryValidator.fallback(delivery)
-            publish(fallback)
             receipt(ResearchReportValidity.EVIDENCE_ONLY, delivery, fallback, listOf("NO_READABLE_SOURCES"))
+            publish(fallback, dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)
             emit(partialResearch("No readable sources were acquired. ${delivery.unread.size} unread leads remain in the saved collection.", "retrieval", "NO_READABLE_SOURCES", delivery))
             return@flow
         }
@@ -213,7 +241,7 @@ internal class ResearchDeliverySession(
             var repairCompleted = false
             var authorizationFailure: ProviderEvent.Failed? = null
             // One text-only repair; no discovery or external action is replayed.
-            val instruction = context(delivery) + "\n" + ResearchReportRepair.instruction(text, delivery, result.issues)
+            val instruction = context(delivery) + "\n" + ResearchReportRepair.instruction(text, delivery, result.issues, result.repairHints)
             try {
                 val finished = withTimeoutOrNull(45_000L) {
                     create(instruction, true).streamRound(emptyList(), emptyList()).transformWhile { event ->
@@ -299,7 +327,6 @@ internal class ResearchDeliverySession(
         } else {
             AppLogRecorder.record("Research", "DELIVERY_VALIDATED · repaired=false · accepted=true · cited=${result.citedIds.size} · semanticCoverageVerified=${result.semanticCoverageVerified} · coveredClaims=${result.coveredClaimCount}/${result.eligibleClaimCount}")
         }
-        publish(text)
         finalValidation = finalValidation ?: withContext(Dispatchers.Default) { ResearchDeliveryValidator.validate(text, delivery) }
         receipt(
             if (partialFallback) ResearchReportValidity.EVIDENCE_ONLY else ResearchReportValidity.ACCEPTED,
@@ -308,6 +335,7 @@ internal class ResearchDeliverySession(
             if (partialFallback) deliveryIssues else emptyList(),
             finalValidation
         )
+        publish(text, if (partialFallback) dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT else dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.UNKNOWN)
         if (partialFallback) {
             val correctionStatus = repairRejection?.let { " ${it.description}" }.orEmpty()
             val issues = deliveryIssues.map { it.substringBefore(':') }.distinct()

@@ -12,6 +12,56 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class WriterLoadReadinessTest {
+    @Test fun typedProviderCooldownIsDurableAndDoesNotInferAnUnknownRemoteOutcome() {
+        val directory = Files.createTempDirectory("writer-cooldown-test").toFile()
+        try {
+            var now = 100000L
+            val profile = PlatformV2(name = "writer", compatibleType = ClientType.OPENAI, model = "chosen-model")
+            val event = ProviderEvent.Failed(
+                "Provider rate limit reached",
+                errorCode = "PROVIDER_RATE_LIMITED",
+                failureDetails = buildJsonObject {
+                    put("http_status", 429)
+                    put("provider_failure_kind", "RATE_LIMIT")
+                    put("retry_after_ms", 120_000L)
+                }
+            )
+            KnownWriterFailures(directory) { now }.observe(profile, event)
+            val restored = KnownWriterFailures(directory) { now }
+            assertNotNull(restored.blocked(profile))
+            assertNull(restored.blocked(profile.copy(model = "different-model")))
+            now += 120_000L
+            assertNull(restored.blocked(profile))
+            restored.observe(
+                profile,
+                event.copy(
+                    failureDetails = buildJsonObject {
+                        put("http_status", 429)
+                        put("provider_failure_kind", "RATE_LIMIT")
+                        put("retry_after_ms", 172_800_000L)
+                    }
+                )
+            )
+            now += 86_400_000L
+            assertNotNull(restored.blocked(profile))
+            now += 86_400_000L
+            assertNull(restored.blocked(profile))
+            restored.observe(
+                profile,
+                event.copy(
+                    failureDetails = buildJsonObject {
+                        put("http_status", 429)
+                        put("provider_failure_kind", "RATE_LIMIT")
+                        put("requires_reconciliation", true)
+                    }
+                )
+            )
+            assertNull(restored.blocked(profile))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun streamQuotaPauseSurvivesRestartAndAllowsAChangedCredentialOrAnExplicitRecheck() {
         val directory = Files.createTempDirectory("writer-quota-test").toFile()
         try {

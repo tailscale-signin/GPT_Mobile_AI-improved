@@ -46,13 +46,15 @@ class PrivacyModeStoreTest {
     }
 
     @Test
-    fun verifiedRetentionSurvivesRestartAndInvalidatesPreparedPrivateDispatch() {
+    fun legacyRetentionChoiceCannotBlockLocalMaskingAfterRestart() {
         val fixture = Fixture()
         val initial = fixture.store.effectiveSnapshot(true)
         assertFalse(initial.requireVerifiedRetention)
+        assertTrue(initial.enabled)
         fixture.store.requestVerifiedRetention(true)
         val strict = fixture.store.effectiveSnapshot(true)
-        assertTrue(strict.requireVerifiedRetention)
+        assertFalse(strict.requireVerifiedRetention)
+        assertTrue(strict.enabled)
         assertTrue(strict.revision > initial.revision)
         fixture.awaitUpdates()
         assertEquals(strict, fixture.recreate().effectiveSnapshot(true))
@@ -60,6 +62,7 @@ class PrivacyModeStoreTest {
         fixture.awaitUpdates()
         val restored = fixture.recreate().effectiveSnapshot(true)
         assertFalse(restored.requireVerifiedRetention)
+        assertTrue(restored.enabled)
         assertTrue(restored.revision > strict.revision)
     }
 

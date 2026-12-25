@@ -1,0 +1,90 @@
+test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) ...
+  test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='pull_request', profile='python') ... FAIL
+  test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='pull_request', profile='node') ... FAIL
+  test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='pull_request', profile='android') ... FAIL
+  test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='push', profile='python') ... FAIL
+  test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='push', profile='node') ... FAIL
+  test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='push', profile='android') ... FAIL
+  test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='workflow_dispatch', profile='python') ... FAIL
+  test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='workflow_dispatch', profile='node') ... FAIL
+  test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='workflow_dispatch', profile='android') ... FAIL
+test_duplicate_candidate_retains_active_work_and_only_one_pending_retry (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_duplicate_candidate_retains_active_work_and_only_one_pending_retry) ... ok
+test_profiles_and_recipes_have_independent_admission (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_profiles_and_recipes_have_independent_admission) ... ok
+test_recipe_checkout_execution_checkout_and_artifact_keep_candidate_identity (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_recipe_checkout_execution_checkout_and_artifact_keep_candidate_identity) ... ok
+
+======================================================================
+FAIL: test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='pull_request', profile='python')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/bcfb85f89b28/repo/scripts/tests/test_development_environment_concurrency.py", line 78, in test_delayed_older_recipe_cannot_cancel_current_candidate
+    self.assertNotEqual('cancelled', groups.states['current'])
+AssertionError: 'cancelled' == 'cancelled'
+
+======================================================================
+FAIL: test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='pull_request', profile='node')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/bcfb85f89b28/repo/scripts/tests/test_development_environment_concurrency.py", line 78, in test_delayed_older_recipe_cannot_cancel_current_candidate
+    self.assertNotEqual('cancelled', groups.states['current'])
+AssertionError: 'cancelled' == 'cancelled'
+
+======================================================================
+FAIL: test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='pull_request', profile='android')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/bcfb85f89b28/repo/scripts/tests/test_development_environment_concurrency.py", line 78, in test_delayed_older_recipe_cannot_cancel_current_candidate
+    self.assertNotEqual('cancelled', groups.states['current'])
+AssertionError: 'cancelled' == 'cancelled'
+
+======================================================================
+FAIL: test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='push', profile='python')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/bcfb85f89b28/repo/scripts/tests/test_development_environment_concurrency.py", line 78, in test_delayed_older_recipe_cannot_cancel_current_candidate
+    self.assertNotEqual('cancelled', groups.states['current'])
+AssertionError: 'cancelled' == 'cancelled'
+
+======================================================================
+FAIL: test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='push', profile='node')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/bcfb85f89b28/repo/scripts/tests/test_development_environment_concurrency.py", line 78, in test_delayed_older_recipe_cannot_cancel_current_candidate
+    self.assertNotEqual('cancelled', groups.states['current'])
+AssertionError: 'cancelled' == 'cancelled'
+
+======================================================================
+FAIL: test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='push', profile='android')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/bcfb85f89b28/repo/scripts/tests/test_development_environment_concurrency.py", line 78, in test_delayed_older_recipe_cannot_cancel_current_candidate
+    self.assertNotEqual('cancelled', groups.states['current'])
+AssertionError: 'cancelled' == 'cancelled'
+
+======================================================================
+FAIL: test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='workflow_dispatch', profile='python')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/bcfb85f89b28/repo/scripts/tests/test_development_environment_concurrency.py", line 78, in test_delayed_older_recipe_cannot_cancel_current_candidate
+    self.assertNotEqual('cancelled', groups.states['current'])
+AssertionError: 'cancelled' == 'cancelled'
+
+======================================================================
+FAIL: test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='workflow_dispatch', profile='node')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/bcfb85f89b28/repo/scripts/tests/test_development_environment_concurrency.py", line 78, in test_delayed_older_recipe_cannot_cancel_current_candidate
+    self.assertNotEqual('cancelled', groups.states['current'])
+AssertionError: 'cancelled' == 'cancelled'
+
+======================================================================
+FAIL: test_delayed_older_recipe_cannot_cancel_current_candidate (development_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) (event='workflow_dispatch', profile='android')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/bcfb85f89b28/repo/scripts/tests/test_development_environment_concurrency.py", line 78, in test_delayed_older_recipe_cannot_cancel_current_candidate
+    self.assertNotEqual('cancelled', groups.states['current'])
+AssertionError: 'cancelled' == 'cancelled'
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.046s
+
+FAILED (failures=9)

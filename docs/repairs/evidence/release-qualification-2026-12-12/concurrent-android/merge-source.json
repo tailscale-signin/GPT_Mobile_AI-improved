@@ -1,0 +1,10 @@
+{
+  "source_sha256": "ff9c246cfeeebbc8a0cecffd95089a4d90a09b13aec9d1f2b8ff7eb99e11eb7a",
+  "metadata_sha256": "1b180192d4d06ddb5f870f1e95a005b8c8068e6b11180282a30614942c85a232",
+  "incoming_policy_sha256": "915731ed29582ffd744a5a5292f9970c0d2c6212cba73b4c0f00c7f510e198db",
+  "metadata_bytes_preserved": true,
+  "incoming_policy_bytes_preserved": true,
+  "merge_commit": "ecab54e669ad89a403efeb121bc014c76f928709",
+  "ktlint_version": "1.3.1",
+  "ktlint_exit": 0
+}

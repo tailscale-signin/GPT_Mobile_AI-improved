@@ -1,0 +1,27 @@
+test_installed_relaunch_retries_confirmed_busy_and_retains_dashboard_identity (test_gateway_windows_setup_smoke.InstalledWindowsSmokeTest.test_installed_relaunch_retries_confirmed_busy_and_retains_dashboard_identity) ... ERROR
+
+======================================================================
+ERROR: test_installed_relaunch_retries_confirmed_busy_and_retains_dashboard_identity (test_gateway_windows_setup_smoke.InstalledWindowsSmokeTest.test_installed_relaunch_retries_confirmed_busy_and_retains_dashboard_identity)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/6605646682f6/windows-installed-stop/gateway/tests/test_gateway_windows_setup_smoke.py", line 83, in test_installed_relaunch_retries_confirmed_busy_and_retains_dashboard_identity
+    self.launch_installed()
+  File "/workspace/scratch/6605646682f6/windows-installed-stop/gateway/tests/test_gateway_windows_setup_smoke.py", line 71, in launch_installed
+    setup_smoke.check_installed_launch(
+  File "<stdin>", line 15, in legacy_signature
+  File "/workspace/scratch/6605646682f6/windows-installed-stop/gateway/desktop/windows/setup_smoke.py", line 165, in check_installed_launch
+    request(root, 'stop')
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1139, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1143, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1202, in _execute_mock_call
+    raise result
+desktop.manager.ManagerRequestError: Active work must finish before restarting
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (errors=1)

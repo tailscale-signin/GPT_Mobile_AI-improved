@@ -1,0 +1,329 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "workingBranch": "feature/windows-native-benchmark-kit",
+  "implementationParent": "ba5163df48b0c56cdeb9f379b61071094596e6eb",
+  "reviewedParent": "58c69383389d2959dc7bebec9b4a908e3b9d4a40",
+  "intent": "Implement all ten reviewed intelligence performance and stability improvements, preserve concurrent work, qualify exact PR and main revisions, and publish the authorized release only after required verification.",
+  "status": "READY_FOR_HOSTED_QUALIFICATION",
+  "features": [
+    {
+      "id": 1,
+      "name": "Incremental execution journals and isolated task recovery",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED"
+    },
+    {
+      "id": 2,
+      "name": "Separate scheduling lanes and reserved Gateway control capacity",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED"
+    },
+    {
+      "id": 3,
+      "name": "Measured memory reservations for intelligence workloads",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED"
+    },
+    {
+      "id": 4,
+      "name": "Indexed lazy phone repository graph queries",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED"
+    },
+    {
+      "id": 5,
+      "name": "Incremental context and evidence preparation",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED"
+    },
+    {
+      "id": 6,
+      "name": "Consistent compiled Android and Gateway tool contracts",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED"
+    },
+    {
+      "id": 7,
+      "name": "Incremental persistent tool inventory and cheap warm reads",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED"
+    },
+    {
+      "id": 8,
+      "name": "Durable aggregate recovery allowance",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED"
+    },
+    {
+      "id": 9,
+      "name": "Shared event-driven Gateway observation and cursor recovery",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED"
+    },
+    {
+      "id": 10,
+      "name": "Streaming verified evidence archives and reclaimable history",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED"
+    }
+  ],
+  "validation": [
+    {
+      "scope": "portable orchestration source-bound JVM tests",
+      "result": "PASSED",
+      "cases": 111,
+      "evidence": "docs/repairs/intelligence-scalability-orchestration-2026-12-04.md",
+      "qualification": "Declared Android boundary ports; full Android hosted qualification remains required."
+    },
+    {
+      "scope": "lazy graph source-bound JVM tests",
+      "result": "PASSED",
+      "cases": 16,
+      "evidence": "docs/repairs/intelligence-scalability-retrieval-2026-12-04.md",
+      "qualification": "Controlled query and invalidation cases; not measured handset latency."
+    },
+    {
+      "scope": "merged catalog and discovery coordinator",
+      "result": "PASSED",
+      "cases": 29,
+      "qualification": "Actual production registry/coordinator on declared host SQLite boundary port; full instrumentation remains required."
+    },
+    {
+      "scope": "streaming encrypted backup",
+      "result": "PASSED",
+      "sourceBytes": 541986816,
+      "peakTracedPythonBytes": 3165105,
+      "evidence": "docs/repairs/intelligence-scalability-gateway-2026-12-04.md",
+      "qualification": "Traced Python allocations, not RSS or physical-device qualification."
+    },
+    {
+      "scope": "integrated orchestration source-bound host JVM",
+      "result": "PASSED",
+      "cases": 181,
+      "sharedContractFixtureRows": 34,
+      "qualification": "126 source hashes plus declared slices, resource and ports verified; complete AgentRunner and ToolExecutionBudget boundary tests remain hosted Android scope.",
+      "checkoutRevision": "0dfaf14433135a0e7860dd2c09b849158adcff09",
+      "workingTreeBinding": "Per-file source, declaration, fixture and port hashes; the checkout included pending fixture and precheck changes committed subsequently."
+    },
+    {
+      "scope": "merged catalog, graph, MCP transport and availability/output contracts",
+      "result": "PASSED",
+      "cases": 62,
+      "breakdown": {
+        "catalogAndCoordinator": 29,
+        "graphAndTopology": 17,
+        "mcpTransport": 9,
+        "availabilityOutputAndElicitation": 7
+      },
+      "qualification": "Production classes on declared host Android/SQLite ports and real Ktor/MCP dependencies; full Android and Session integration remains hosted scope."
+    },
+    {
+      "scope": "Gateway frozen full run and final targeted reconciliation",
+      "result": "FULL_RUN_SOURCE_SYNC_FAILURE_RESOLVED_BY_TARGETED_FOLLOWUP",
+      "pythonSuites": 179,
+      "reportedTests": 2518,
+      "environmentSkips": 44,
+      "browserTestsPassed": 7,
+      "frozenSourceFilesVerified": 603,
+      "fullRunFailure": "Workspace profile embedded memory probe differed from the concurrently updated source helper.",
+      "resolutionCommit": "0327faced9a0280d57aa2582f92a8008655d8c16",
+      "finalFocusedScopes": {
+        "ownershipGraphAndEngineeringPassed": 128,
+        "workspaceProfilesPassed": 11,
+        "shutdownOwnershipPassed": 5
+      },
+      "qualification": "Focused counts overlap the full run and must not be added. Final exact-head hosted full Gateway and Windows qualification remain required."
+    },
+    {
+      "scope": "complete final Gateway canonical gate",
+      "result": "PASSED",
+      "pythonSuites": 179,
+      "reportedTests": 2519,
+      "passedTests": 2475,
+      "environmentSkips": 44,
+      "browserTestsPassed": 7,
+      "sourceFilesVerified": 603,
+      "checkoutRevision": "0a2965930291d8c8e3e8b492a96f295ae0620cf2",
+      "qualification": "All 603 Gateway files unchanged throughout this pinned run. Subsequent adaptive-evidence integration is qualified separately below; hosted exact-head Gateway, Windows and release gates remain required."
+    },
+    {
+      "scope": "concurrent Android recovery integration",
+      "result": "PASSED_SCOPED_HOST_QUALIFICATION",
+      "orchestrationCasesPassed": 219,
+      "orchestrationSourceHashesVerified": 148,
+      "sharedContractFixtureRows": 34,
+      "heapCasesPassedPerHeapMode": 13,
+      "heapModesMiB": [
+        256,
+        512
+      ],
+      "graphCasesPassed": 18,
+      "warmupAndPriorityCasesPassed": 9,
+      "graphFallbackCasesPassed": 16,
+      "compactExportCasesPassedPerHeapMode": 5,
+      "qualification": "Counts overlap earlier suites. Complete AgentRunner, ToolExecutionBudget, ProviderWaitStore, Gateway submission routing, Android packaging and device qualification remain hosted gates."
+    },
+    {
+      "scope": "adaptive evidence and encrypted-history integration",
+      "result": "PASSED",
+      "focusedTestsPassed": 154,
+      "httpTestsPassed": 32,
+      "packageFilesVerified": 608,
+      "qualification": "New workspace evidence/progress, protected-table union, lost-key fail-closed behavior, cold history and physical ownership tested. Full exact-head hosted Gateway and Windows gates remain required."
+    },
+    {
+      "scope": "review wave and durable transport ancestry",
+      "result": "PASSED",
+      "cases": 14,
+      "negativeControl": "The recovered source-wave regression failed before the fix; thirteen other checks passed.",
+      "qualification": "Actual wave classifier and pinned source-hint boundaries executed. Exact task/source/tool/arguments are required to retain synthesis after recovery; no execution authorization or retry budget is added. Full Android session/runner remains hosted scope."
+    },
+    {
+      "scope": "complete current envelope and integrated orchestration",
+      "result": "PASSED_SCOPED_HOST_QUALIFICATION",
+      "cases": 221,
+      "sourceHashesVerified": 155,
+      "sharedContractFixtureRows": 34,
+      "checkoutRevision": "b4e7b0ccc7432f4e0527e976e1cded1fa8232a45",
+      "qualification": "Full envelope/projection/contract identity classes and upstream envelope cases execute alongside the earlier 219 cases. All recorded source, slice and fixture hashes match. Complete Android lifecycle, runner, wait-store and review-session orchestration remain hosted gates."
+    },
+    {
+      "scope": "retained logical call charge across a refused recovery attempt",
+      "result": "PASSED_SCOPED_HOST_QUALIFICATION",
+      "cases": 236,
+      "supplementalCases": 3,
+      "sourceHashesVerified": 155,
+      "compiledSlicesVerified": 53,
+      "sharedResourcesVerified": 1,
+      "baseRevision": "b4df501b2fc9402c36fc4cd1218816ffbd828a50",
+      "negativeControl": "Two targeted regressions fail among twelve journal cases against unchanged 6b7 source; the fresh local refusal remains zero-cost.",
+      "qualification": "Actual checkpoint/journal/retry/scheduler classes preserve prior charge across reopen and compaction without changing the current dispatched=false receipt. Full AgentRunner durable-count assertions remain hosted Android scope."
+    },
+    {
+      "scope": "Windows Gateway fixture resource ownership and Unicode decoding",
+      "result": "PASSED_SCOPED_HOST_QUALIFICATION",
+      "cases": 47,
+      "baseRevision": "5c6e5bcd74316600011674f0b8a2288143e8a307",
+      "handleControl": {
+        "affectedCases": 10,
+        "retainedConnections": 126,
+        "beforeUnclosed": 20,
+        "afterUnclosed": 0
+      },
+      "encodingControl": "A simulated CP1252 default reproduces the old fixture decoding failure; explicit UTF-8 accepts the repaired shared contract fixture.",
+      "qualification": "Four test-only repairs preserve SQLite commit/rollback semantics and explicitly close handles. Actual Windows and complete exact-head hosted qualification remain required.",
+      "reconciledSourceRevision": "e165371b1405b7e69a2bd40d45c37ae1bc19e68e"
+    },
+    {
+      "scope": "ChatScreenContent model-dialog composable extraction",
+      "result": "SOURCE_EQUIVALENT_BUT_OUTER_DEX_UNCHANGED_REVERTED",
+      "baseRevision": "5c6e5bcd74316600011674f0b8a2288143e8a307",
+      "observedDexCodeUnits": 16767,
+      "unchangedDexLimitCodeUnits": 16383,
+      "sourceEquivalence": "Dialog body and named input mappings are preserved apart from forwarding the existing location permission launch through a callback. Parent saveable state and permission launcher remain unchanged.",
+      "qualification": "No local Compose runtime or packaged DEX result is claimed. Actual Android compilation, instrumented settings behavior and the existing packaged-method size gate must pass on the final source.",
+      "followup": "Verified f865 APK contains the extracted helper at 4,648 code units but the unchanged outer method at 16,767. The original Scaffold lambda was within the limit at 5,487. The first extraction is reverted in favor of the pre-Scaffold export-dialog extraction."
+    },
+    {
+      "scope": "Managed retry refusal current-invocation dispatch accounting",
+      "result": "PASSED_SCOPED_CATCH_SLICE_FULL_RUNNER_PENDING",
+      "baseRevision": "f865d3222b3bc935f27eb2465733579bec3bd89b",
+      "cases": 4,
+      "negativeControl": "Two of four exact catch-slice tests fail against unchanged f865.",
+      "qualification": "Actual retry allowance, dispatch accounting and envelope classes with declared telemetry/classifier ports. Missing scope remains conservative; current send and observed receipt stay dispatched; historical ledger debt cannot invent current dispatch. Full managed/unmanaged Runner and budget execution remains hosted."
+    },
+    {
+      "scope": "Restored review generic preflight classification",
+      "result": "SOURCE_REVIEW_AND_FORMATTING_PASSED_HOSTED_RUNNER_PENDING",
+      "baseRevision": "f865d3222b3bc935f27eb2465733579bec3bd89b",
+      "observedFailure": "Hosted unchanged source acquires the catalog twice rather than once; exact authorized action and arguments, saved pages and zero provider calls already pass.",
+      "qualification": "The fresh-readiness guard consults retained completed remote history without restoring excluded replay bodies or granting a tool. Protected continuation retains live catalog acquisition, schema fitting and execution fences. Existing hosted behavior regression remains decisive."
+    },
+    {
+      "scope": "Compose Standard-dispatcher scrolling fixture migration",
+      "result": "PINNED_SOURCE_CAUSE_AND_FORMATTING_PASSED_HOSTED_COMPOSE_PENDING",
+      "baseRevision": "f865d3222b3bc935f27eb2465733579bec3bd89b",
+      "androidxRevision": "5e0747401bf56b243e3b5141ae080dc9bc61d29c",
+      "changedFixtures": [
+        "ProfileRecoveryPresentationTest",
+        "CombinedAnswerRevisionActionTest",
+        "FreeToolConsentDialogTest"
+      ],
+      "qualification": "Import-only migration to the pinned v2 rule enables draining queued Standard dispatcher work. Dispatcher, scroll assertions and540-second gate remain unchanged. The exact stalled line was not observed in the truncated artifact; actual hosted Compose execution is decisive."
+    },
+    {
+      "scope": "Early retry matrix workflow selector contract",
+      "result": "PASSED",
+      "cases": 1,
+      "qualification": "Executes the actual workflow shell with controlled Gradle exits and verifies exact selectors, timeout and separate failure evidence. Adds only the existing managed/unmanaged current-dispatch matrix; full Android execution remains hosted."
+    },
+    {
+      "scope": "ChatScreenContent outer export-dialog extraction",
+      "result": "SOURCE_EQUIVALENCE_REVIEW_AND_FORMATTING_PASSED_HOSTED_DEX_PENDING",
+      "baseRevision": "7140aac3431943f3b5f31c4b1c303fc4be66286c",
+      "sourceSha256": "54f69f14fa2def78e0057ce53ac4f330827998b136ef43601e9c72f2f6035c56",
+      "observedPriorOuterDexCodeUnits": 16767,
+      "unchangedDexLimitCodeUnits": 16383,
+      "qualification": "Reverts the unnecessary model-dialog extraction. Only the pre-Scaffold export block moves; the parent scope, conditional state and effects, effect keys, export flags, and dismiss-before-launch ordering are preserved. Reversing the export extraction yields the original e165 source exactly. Actual repackaged DEX size and Compose behavior remain hosted requirements."
+    },
+    {
+      "scope": "APK catalog unit compiler isolation and fail-closed memory admission",
+      "result": "PASSED",
+      "cases": 16,
+      "baseRevision": "7140aac3431943f3b5f31c4b1c303fc4be66286c",
+      "workflowSha256": "decdca44552c102dfa3fc316f81926f573f5c8b6f7098a46e5ec9fdde3b54754",
+      "unchangedAdmissionBytes": 9395240960,
+      "compilerHeapMiB": 6144,
+      "testHeapMiB": 4096,
+      "qualification": "Actual workflow shell, real admission parser/CLI and Gradle retry wrapper, injected resource observations and controlled Gradle child. Refusals launch zero children; sufficient admission launches distinct compile/test children; compiler failure blocks tests. Negative control removing body pipefail fails. Full Android compilation and JVM memory remain hosted requirements."
+    },
+    {
+      "scope": "Atomic benchmark service current-or-idle stop ownership",
+      "result": "PASSED",
+      "cases": 16,
+      "baseRevision": "7140aac3431943f3b5f31c4b1c303fc4be66286c",
+      "serviceSha256": "871c6270864405026ab7fd90ea37245d4e788d505d3d5b7359dd25bf3422bd63",
+      "coordinatorSha256": "154a82d649fc60d80b7dd6e0486ea7bacbd3b56934b7b0692b4aef3226ccee86",
+      "qualification": "Exact old/new production helper and exact ownership predicate on the JVM, with declared Android stop, session-state, retirement and admission ports. Real monitor-controlled interleavings reproduce the old missed stop and successor-admission races and verify the repaired ordering. Twelve current, idle, stale and missing-identity controls also pass. No full Android or coroutine lifecycle claim; all nine existing hosted service assertions remain required and unchanged."
+    }
+  ],
+  "release": {
+    "prHeadQualified": false,
+    "mainQualified": false,
+    "published": false
+  },
+  "constraints": [
+    "Keep invocation, permission, source, delivery and uncertain-operation fences.",
+    "Do not bypass build memory gates or required checks.",
+    "Reconcile new remote commits before a non-forced branch update.",
+    "Performance claims require measured workloads; host fixtures do not establish physical device results."
+  ],
+  "concurrentHeadsPreserved": [
+    "96fad32076c7579b0cebcc09df4acb6da6bf4a61",
+    "c14507b4d44b5db5c7531a7ffe246ce0459df824",
+    "de919fc2dea21dd3db9f2a49b78edb560d904d66",
+    "bb275dc46789db63b4c61fe3337aa5a128704f9f",
+    "9b4027eea533d24266678b72e25eda546da5a6b9",
+    "0327faced9a0280d57aa2582f92a8008655d8c16",
+    "cd37a9a44d1da161d4e7a12b6ba73f4dc24d579a",
+    "94cf1da65e46d116276eb7d3384294c56306b54b",
+    "3d9c50172aa99f7a0824c1318623a6d8644397f0",
+    "ec5f0081f4adb5a054d3f9df0bffd4baaa76abc3",
+    "9185e8ba162ab96161c584a69bca55afca05e5f3",
+    "5cee7f057f8f1069f1db74588d39131a6b257d92",
+    "e21b9c0d5b172c85e7ff47467379e73b6c22f631",
+    "ac024e657050c23dc55b74b5637a2c788d19505c",
+    "e0f8efd07948c8fe5767bc772c42c6c896aa8fa0",
+    "562b8c9726dd73d80b964c92babcecb68f39798c",
+    "d80fb1e3910a198b7f742738f12db7f438a94583",
+    "7947bd7122deaeb6ad32abb9f89b82f0f35cc21a",
+    "6b7bb757b8b3487d303e1f2bba70d07b9f3c317a",
+    "b4df501b2fc9402c36fc4cd1218816ffbd828a50",
+    "8c7f42604c73159bbd208aaefc98100fd2d59465",
+    "cb02683af30e3fcd0e9111a040b403f462098774",
+    "5c6e5bcd74316600011674f0b8a2288143e8a307",
+    "639f013ef8179536a8f9689f63517c68320ab6db",
+    "e165371b1405b7e69a2bd40d45c37ae1bc19e68e",
+    "4cf290f9b4f0823d5f3cafd6e9f3f051f10c489c",
+    "f865d3222b3bc935f27eb2465733579bec3bd89b",
+    "3fbda30c742524bfda990e972cad7ebefb50f683",
+    "7215b67fd3d01a067206296fe1090a5dcb918b55",
+    "54a14a3073c3eb466b32b9adadf06f8841d8376e",
+    "ff7f477a0056451fd43cee23ba29175a53cbdd47",
+    "7140aac3431943f3b5f31c4b1c303fc4be66286c"
+  ]
+}

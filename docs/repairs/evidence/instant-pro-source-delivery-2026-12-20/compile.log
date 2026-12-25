@@ -1,0 +1,3 @@
+/mnt/instant-pro-d5ecf7111be2/validation/input-answer-timing-publication-final/sources/DiagnosticDrawTiming.kt:139:94: warning: unnecessary safe call on a non-null receiver of type 'OutputFingerprint'.
+        if (input.outputFingerprint != committed.outputFingerprint || input.outputFingerprint?.utf8Bytes == 0L) continue
+                                                                                             ^^

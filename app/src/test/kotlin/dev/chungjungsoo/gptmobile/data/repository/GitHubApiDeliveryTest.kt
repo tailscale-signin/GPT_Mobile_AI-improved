@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.repository
 
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
@@ -12,6 +14,70 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubApiDeliveryTest {
+    private fun targetBlocked(): ApiState.Error = ApiState.Error(
+        "untrusted text",
+        errorCode = "REPOSITORY_TARGET_UNVERIFIED",
+        taskOutcome = "BLOCKED",
+        failureDetails = buildJsonObject {
+            put("failure_origin", "APPLICATION")
+            put("failed_stage", "repository_admission")
+            put("request_replay_allowed", false)
+            put("dispatched", false)
+            put("remote_acceptance", "NO")
+        }
+    )
+
+    @Test fun disabledProfileAndUnselectedRepositoryHaveDistinctStatusInOrdinaryAndDedicatedChats() = runTest {
+        val failure = targetBlocked()
+        for (dedicated in listOf(false, true)) {
+            for ((admission, expected) in listOf(
+                GitHubAdmissionDelivery(true, false) to "disabled for this profile",
+                GitHubAdmissionDelivery(false, true) to "disabled for this chat",
+                GitHubAdmissionDelivery(true, true) to "both this profile and this chat",
+                GitHubAdmissionDelivery(false, false) to "single GitHub repository"
+            )) {
+                val result = flowOf<ApiState>(failure, ApiState.Done).withGitHubApiDelivery(dedicated, admission = admission).toList()
+                val status = result.filterIsInstance<ApiState.Success>().single()
+                assertEquals(listOf(status, failure, ApiState.Done), result)
+                assertEquals(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.SYSTEM_ERROR, status.lineage.origin)
+                assertTrue(status.textChunk.contains(expected))
+                assertFalse(status.textChunk.contains(failure.message))
+            }
+        }
+    }
+
+    @Test fun ordinaryChatsPreserveTheirOwnTerminalAndPartialResponses() = runTest {
+        val failure = targetBlocked()
+        val admission = GitHubAdmissionDelivery(false, false)
+        for (events in listOf(
+            listOf(ApiState.Success("Existing answer"), failure, ApiState.Done),
+            listOf(failure.copy(taskOutcome = "PARTIAL"), ApiState.Done),
+            listOf(failure.copy(errorCode = "NETWORK_TIMEOUT")),
+            listOf(failure.copy(failureDetails = null), ApiState.Done),
+            listOf(
+                failure.copy(
+                    failureDetails = buildJsonObject {
+                        failure.failureDetails.orEmpty().forEach { (k, v) -> put(k, v) }
+                        put("requires_reconciliation", true)
+                    }
+                )
+            ),
+            listOf(ApiState.Done)
+        )) {
+            assertEquals(events, flowOf(*events.toTypedArray()).withGitHubApiDelivery(false, admission = admission).toList())
+        }
+    }
+
+    @Test fun memoryDeferralDoesNotBecomeAGenericApiFailureOrFinalAnswer() = runTest {
+        val failure = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred(operation = "profile_inventory_decode")
+        val delivered = mutableListOf<ApiState>()
+        val caught = runCatching {
+            kotlinx.coroutines.flow.flow<ApiState> { throw failure }.withGitHubApiDelivery(true).collect { delivered += it }
+        }.exceptionOrNull()
+        org.junit.Assert.assertSame(failure, caught)
+        assertTrue(delivered.isEmpty())
+    }
+
     @Test fun streamWithoutTerminalRetainsDeliveryStage() = runTest {
         val states = flowOf<ApiState>(ApiState.Success("partial")).withGitHubApiDelivery(true).toList()
         val failure = states.filterIsInstance<ApiState.Error>().single()
@@ -75,6 +141,38 @@ class GitHubApiDeliveryTest {
         val failure = ApiState.Error("Endpoint unavailable")
         val states = flowOf<ApiState>(answer, failure, ApiState.Done).withGitHubApiDelivery(true).toList()
         assertEquals(listOf(answer, failure, ApiState.Done), states)
+    }
+
+    @Test fun aVisibleStatusAndTransportDoneAreNotAnAnswer() = runTest {
+        for (origin in listOf(OutputOrigin.SYSTEM_ERROR, OutputOrigin.PROGRESS_NOTICE)) {
+            val notice = ApiState.Success("checking…", OutputLineage(origin))
+            val states = flowOf<ApiState>(notice, ApiState.Done, ApiState.Done).withGitHubApiDelivery(true).toList()
+            assertEquals(listOf(notice), states.filterIsInstance<ApiState.Success>())
+            val failure = states.filterIsInstance<ApiState.Error>().single()
+            assertEquals("FINAL_RESPONSE_REQUIRED", failure.errorCode)
+            assertEquals(kotlinx.serialization.json.JsonPrimitive("delivery"), failure.failureDetails?.get("failed_stage"))
+            assertEquals(1, states.count { it == ApiState.Done })
+            val answer = ApiState.Success("Found two files", OutputLineage(OutputOrigin.MODEL_TEXT))
+            val complete = listOf(notice, answer, ApiState.Done)
+            assertEquals(complete, flowOf(*complete.toTypedArray()).withGitHubApiDelivery(true).toList())
+        }
+    }
+
+    @Test fun contradictoryDispatchEvidenceCannotPromiseNoExecutionOrCopyTheProviderBody() {
+        val error = targetBlocked()
+        val unsent = githubFailureDeliveryText(error)
+        assertFalse(unsent.contains(error.message))
+        val uncertain = githubFailureDeliveryText(
+            error.copy(
+                failureDetails = buildJsonObject {
+                    error.failureDetails.orEmpty().forEach { (key, value) -> put(key, value) }
+                    put("requires_reconciliation", true)
+                }
+            )
+        )
+        assertFalse(uncertain.contains(error.message))
+        assertTrue(uncertain.contains("may already have reached"))
+        assertFalse(uncertain.contains("blocked before execution"))
     }
 
     @Test fun emptySuccessCannotBeReportedAsACompleteRequest() = runTest {

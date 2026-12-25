@@ -1,0 +1,208 @@
+package dev.chungjungsoo.gptmobile.data.diagnostics
+
+import java.util.UUID
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class IssueReportAutomaticPolicyTest {
+    private val approved = IssueReportRoute(
+        IssueReportRoute.Kind.GITHUB,
+        connectionUid = "connection",
+        accountId = "42",
+        accountLogin = "author"
+    )
+
+    @Test fun onlyTheApprovedAvailableDestinationCanReceiveAutomaticReports() {
+        assertTrue(IssueReportAutomaticPolicy.allowed(true, false, approved, listOf(approved)))
+        assertFalse(IssueReportAutomaticPolicy.allowed(true, false, null, listOf(approved)))
+        assertFalse(IssueReportAutomaticPolicy.allowed(true, false, approved, emptyList()))
+        assertFalse(IssueReportAutomaticPolicy.allowed(true, false, approved, listOf(approved.copy(accountId = "43"))))
+        val invalid = approved.copy(accountId = null)
+        assertFalse(IssueReportAutomaticPolicy.allowed(true, false, invalid, listOf(invalid)))
+    }
+
+    @Test fun debugAndNonPrivateSessionAreRequired() {
+        assertFalse(IssueReportAutomaticPolicy.allowed(false, false, approved, listOf(approved)))
+        assertFalse(IssueReportAutomaticPolicy.allowed(true, true, approved, listOf(approved)))
+    }
+
+    @Test fun ordinaryExternalOutcomesAreNeverPublishedWithoutAPerson() {
+        val external = listOf(
+            report("read_url", "NETWORK_TIMEOUT"),
+            report("read_url", "SOURCE_ACCESS_BLOCKED"),
+            report("read_url", "SOURCE_PAYMENT_REQUIRED"),
+            report("web_search", "SOURCE_ACCESS_BLOCKED", "search_failure_observation" to "UPSTREAM_CHALLENGE"),
+            report("web_search", "SOURCE_UNAVAILABLE", "search_failure_observation" to "NO_ENGINE_SUCCEEDED"),
+            report("github_pr", "GITHUB_TRANSIENT_NETWORK", "github_transport_kind" to "DNS"),
+            chatFailure("REPOSITORY_TARGET_UNVERIFIED", "repository_admission"),
+            chatFailure("TOOL_UNAVAILABLE", "tool_readiness", fields = arrayOf("app_search_user_action" to "ENABLE_PROFILE_TOOLS")),
+            modelRefusal("SOURCE_ACCESS_BLOCKED", "PERMISSION"),
+            modelAnswer(410),
+            // #4198: ten reports about models that OpenRouter no longer offers to the account.
+            modelRefusal("SOURCE_UNAVAILABLE", "NOT_FOUND"),
+            report("github_pr", "GITHUB_PR_HEAD_CHANGED", "pr_context_revision_changed" to true),
+            chatFailure("PROVIDER_INVOCATION_FAILED", "provider_admission"),
+            // #4204: nothing listened at the address of the Gateway.
+            gatewayUnreachable("CONNECTION"),
+            gatewayUnreachable("CONNECT_TIMEOUT")
+        )
+        external.forEach { assertTrue("${it.context?.operation} ${it.errorCode}", IssueReportAutomaticPolicy.external(it)) }
+        assertNull(IssueReportAutomaticPolicy.publication(IssueReportBatch.snapshot(external, 1_800_000_000_000), 1_800_000_000_000))
+        assertNull(IssueReportAutomaticPolicy.publication(IssueReportBatch.snapshot(external.take(1), 1_800_000_000_000), 1_800_000_000_000))
+    }
+
+    @Test fun failuresOfTheAppItselfAreStillPublished() {
+        val own = listOf(
+            report("web_search", "PARSING_ERROR", "search_failure_observation" to "NO_ENGINE_SUCCEEDED"),
+            report("web_search", "SOURCE_UNAVAILABLE"),
+            modelAnswer(404),
+            modelRefusal("SOURCE_UNAVAILABLE", "NOT_FOUND", provider = "CUSTOM"),
+            modelRefusal("SELECTED_MODEL_NOT_AVAILABLE", "MODEL_UNAVAILABLE", status = 400, provider = "CUSTOM"),
+            report("github_pr", "GITHUB_PR_HEAD_CHANGED"),
+            report("github_pr", "GITHUB_PR_CONTEXT_FAILED", "pr_context_revision_changed" to true),
+            report("read_url", "READER_FAILED"),
+            report("github_pr", "GITHUB_TRANSIENT_NETWORK", "github_transport_kind" to "TIMEOUT"),
+            report("github_context", "GITHUB_LIVE_OBSERVATION_REQUIRED"),
+            report("read_url", "NETWORK_TIMEOUT", "requires_reconciliation" to true),
+            report("read_url", "NETWORK_TIMEOUT").copy(context = null),
+            chatFailure("GITHUB_TOOL_CONTEXT_BUDGET", "provider_admission"),
+            chatFailure("REPOSITORY_TARGET_UNVERIFIED", "repository_admission", dispatched = true),
+            chatFailure("TOOL_UNAVAILABLE", "tool_readiness", fields = arrayOf("app_search_user_action" to "REVIEW_EFFECTIVE_SEARCH_INVENTORY")),
+            chatFailure("TOOL_UNAVAILABLE", "tool_readiness"),
+            modelRefusal("SOURCE_UNAVAILABLE", "UNAVAILABLE", status = 503),
+            chatFailure("PROVIDER_INVOCATION_FAILED", "model_invocation"),
+            gatewayUnreachable("DECODE_REJECTED"),
+            gatewayUnreachable("CONNECTION", dispatched = true),
+            chatFailure("COMBINED_REQUIREMENTS_UNMET", "final_synthesis")
+        )
+        own.forEach { assertFalse("${it.context?.operation} ${it.errorCode}", IssueReportAutomaticPolicy.external(it)) }
+        val snapshot = IssueReportBatch.snapshot(own, 1_800_000_000_000)
+        assertSame(snapshot, IssueReportAutomaticPolicy.publication(snapshot, 1_800_000_000_000))
+    }
+
+    /** #4196: 18 page failures left no room for the details of the 4 failures that mattered. */
+    @Test fun ordinaryOutcomesNeverCrowdOutTheDetailsOfTheAppsOwnFailures() {
+        val own = listOf(chatFailure("CONTEXT_CAPACITY_EXCEEDED", "provider_admission")) + List(3) { report("web_search", "TOOL_FAILURE") }
+        val pages = List(18) { report("read_url", "NETWORK_TIMEOUT") }
+        val reviewed = IssueReportBatch.snapshot(pages + own, 1_800_000_000_000)
+        val sent = requireNotNull(IssueReportAutomaticPolicy.publication(reviewed, 1_800_000_000_000))
+        assertEquals(own, sent.originals)
+        assertTrue(sent.valid())
+        val incidents = requireNotNull(sent.report.batch).incidents
+        assertTrue("The capacity failure is complete", incidents.first().complete)
+        assertEquals("The 8 KB limit holds three of the four; the fourth keeps its identity and hash", 3, incidents.count { it.complete })
+
+        val byHand = requireNotNull(reviewed.report.batch).incidents
+        assertEquals("A person can still send everything", 22, byHand.size)
+        assertTrue("The app's own failures get their details first", byHand.single { it.errorCode == "CONTEXT_CAPACITY_EXCEEDED" }.complete)
+        assertTrue(byHand.filter { it.errorCode == "NETWORK_TIMEOUT" }.none { it.complete })
+
+        val single = requireNotNull(IssueReportAutomaticPolicy.publication(IssueReportBatch.snapshot(pages + own.first(), 1_800_000_000_000), 1_800_000_000_000))
+        assertEquals(own.first(), single.report)
+    }
+
+    /** #4203: the server at a custom address does not know the model name. The chat names the setting to change. */
+    @Test fun aModelNameThatACustomServerDoesNotKnowIsNotFiled() {
+        assertTrue(IssueReportAutomaticPolicy.external(modelRefusal("SELECTED_MODEL_NOT_AVAILABLE", "MODEL_UNAVAILABLE", provider = "CUSTOM")))
+    }
+
+    /** #4226 to #4229: pages that no longer fit beside the ones already read. Too many calls would be a fault of the plan. */
+    @Test fun aPageThatNoLongerFitsIsNotFiled() {
+        fun page(kind: String, operation: String = "read_url") = report(operation, "TOOL_BUDGET_EXHAUSTED", "dispatched" to true, "tool_budget_kind" to kind, "tool_budget_phase" to "AFTER_DISPATCH")
+        assertTrue(IssueReportAutomaticPolicy.external(page("RESULT_BYTES")))
+        assertFalse(IssueReportAutomaticPolicy.external(page("CALLS")))
+        assertFalse(IssueReportAutomaticPolicy.external(page("RESULT_BYTES", "github_read")))
+    }
+
+    /** #4217: an account without credit refused the request with 400, another one uses 402. A refusal for another reason is filed. */
+    @Test fun anAccountWithoutCreditIsNotFiled() {
+        for (status in listOf(400, 402)) {
+            assertTrue(IssueReportAutomaticPolicy.external(modelRefusal("SOURCE_PAYMENT_REQUIRED", "BILLING_UNAVAILABLE", status, "ANTHROPIC")))
+        }
+        assertFalse(IssueReportAutomaticPolicy.external(modelRefusal("PROVIDER_PAYLOAD_ERROR", "INVALID_REQUEST", 400, "ANTHROPIC")))
+    }
+
+    /** #4212, #4213: the app had answered the same read three times and stopped the fourth. That is no failure of the app. */
+    @Test fun aRefusedRepeatOfAnAnsweredReadIsNotFiled() {
+        fun repeat(vararg outcomes: String, reason: String = "REPEAT_LIMIT") = report(
+            "github_pr",
+            "TOOL_FAILURE",
+            "dispatched" to false,
+            "failed_stage" to "tool_precheck",
+            "dependency_admission_reasons" to listOf(reason),
+            "dependency_repeat_scope" to "TOOL_NAME_AND_ARGUMENTS",
+            "dependency_repeat_prior_admissions" to 3,
+            "dependency_repeat_batch_admissions" to 0,
+            "dependency_repeat_used" to 3,
+            "dependency_repeat_limit" to 3,
+            "dependency_repeat_prior_call_id_hashes" to listOf("a", "b", "c").map { it.repeat(64) },
+            "dependency_repeat_prior_outcomes" to outcomes.toList(),
+            "dependency_repeat_prior_coverage" to "COMPLETE",
+            "dependency_repeat_batch_call_id_hashes" to emptyList<String>(),
+            "dependency_repeat_batch_coverage" to "COMPLETE"
+        )
+        assertTrue(IssueReportAutomaticPolicy.external(repeat("DISPATCHED_SUCCESS", "DISPATCHED_SUCCESS", "DISPATCHED_SUCCESS")))
+        // A read that never worked is still a failure that nobody has seen.
+        assertFalse(IssueReportAutomaticPolicy.external(repeat("DISPATCHED_FAILURE", "DISPATCHED_FAILURE", "DISPATCHED_FAILURE")))
+        assertFalse(IssueReportAutomaticPolicy.external(repeat("DISPATCHED_SUCCESS", "DISPATCHED_SUCCESS", "DISPATCHED_SUCCESS", reason = "CALL_ALLOWANCE")))
+    }
+
+    /** #4196, #4200, #4213: entries without details had only an error code. Nobody could tell which tool had failed. */
+    @Test fun everyOwnFailureNamesItsOperationAndStage() {
+        val own = listOf("github_ci", "github_pr", "web_search", "github_read", "github_issue", "read_url").map { report(it, "TOOL_FAILURE") }
+        val batch = requireNotNull(IssueReportBatch.snapshot(own, 1_800_000_000_000).also { assertTrue(it.valid()) }.report.batch)
+        assertTrue(batch.incidents.any { !it.complete })
+        for ((member, original) in batch.incidents.zip(own)) {
+            val context = member.detail?.get("context") as kotlinx.serialization.json.JsonObject
+            assertEquals(kotlinx.serialization.json.JsonPrimitive(original.context?.operation), context["operation"])
+            assertEquals(kotlinx.serialization.json.JsonPrimitive("tool_execution"), context["stage"])
+        }
+    }
+
+    private fun modelAnswer(status: Int) = chatFailure(
+        "SOURCE_UNAVAILABLE",
+        "model_invocation",
+        fields = arrayOf("dispatched" to true, "remote_acceptance" to "NO", "provider" to "NVIDIA", "http_status" to status, "diagnostic_area" to "PROVIDER", "provider_failure_code" to "HTTP_ERROR")
+    )
+
+    private fun gatewayUnreachable(kind: String, dispatched: Boolean = false) = chatFailure(
+        "GATEWAY_CAPABILITY_UNAVAILABLE",
+        "connection_preflight",
+        fields = arrayOf("diagnostic_area" to "PROVIDER", "provider_failure_code" to "GATEWAY_CAPABILITY_UNAVAILABLE", "gateway_capability_failure_kind" to kind, "http_request_dispatched" to dispatched)
+    )
+
+    private fun modelRefusal(code: String, category: String, status: Int = 404, provider: String = "OPENROUTER") = chatFailure(
+        code,
+        "model_invocation",
+        fields = arrayOf("dispatched" to true, "provider" to provider, "http_status" to status, "diagnostic_area" to "PROVIDER", "provider_failure_code" to "HTTP_ERROR", "provider_rejection_category" to category)
+    )
+
+    private fun chatFailure(code: String, stage: String, dispatched: Boolean = false, fields: Array<Pair<String, Any?>> = emptyArray()) = report("chat", code).copy(
+        feature = "chat",
+        context = IssueReportContext.fromFields(
+            "CHAT_FAILURE",
+            mapOf("failed_stage" to stage, "dispatched" to dispatched, "remote_acceptance" to if (dispatched) "YES" else "NO", "retryable" to false, "diagnostic_area" to "INCIDENT") + fields,
+            1_800_000_000_000
+        )
+    )
+
+    private fun report(operation: String, code: String, vararg fields: Pair<String, Any?>) = IssueReport(
+        UUID.randomUUID().toString(), "debug", "0.9.66.19", 153, "42aec14", "16", 36, "Fixture",
+        feature = "tools",
+        errorCode = code,
+        context = IssueReportContext.fromFields(
+            "TOOL_RESULT",
+            IssueReportIncidentCapsule.fields(
+                ReportFeature.TOOLS,
+                "TOOL_RESULT",
+                code,
+                mapOf("run_id" to "run", "call_id" to "call", "tool" to operation, "dispatched" to true, "requires_reconciliation" to false, "failed_stage" to "tool_execution") + fields
+            ),
+            1_800_000_000_000
+        )
+    )
+}

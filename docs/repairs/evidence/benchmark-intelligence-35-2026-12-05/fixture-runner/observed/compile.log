@@ -1,0 +1,18 @@
+app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCaseExecution.kt:511:108: warning: unnecessary safe call on a non-null receiver of type 'BenchmarkPerformanceTrial'.
+                segments.sumOf { it.native?.decodeTokens?.coerceAtLeast(0) ?: 0 } >= (test.performanceTrial?.minimumNativeOutputTokens ?: Int.MAX_VALUE) &&
+                                                                                                           ^^
+app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFailurePolicy.kt:135:19: warning: unnecessary safe call on a non-null receiver of type 'BenchmarkFailure'.
+    return failure?.code == "BENCHMARK_RESPONSE_SCHEMA_REJECTED" &&
+                  ^^
+app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPreparationEvidence.kt:162:66: warning: unnecessary safe call on a non-null receiver of type 'BenchmarkPreparationReceipt'.
+    if (run.preparation?.status != "COMPLETED" || run.preparation?.failure != null || run.readiness?.ready != true) return false
+                                                                 ^^
+app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetest.kt:59:94: warning: unnecessary safe call on a non-null receiver of type 'BenchmarkSample'.
+        if (local) nativeKey != null && probe.compatibilityKey == nativeKey else probe.sample?.setupSchemaFormat() == adapterFormat
+                                                                                             ^^
+app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkValidation.kt:110:74: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'IntRange'.
+            if (length == false) add("WORD_RANGE_UNMET:$wordCount/${range!!.first}-${range.last}")
+                                                                         ^^
+app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/DynamicScoreEngine.kt:230:91: warning: unnecessary safe call on a non-null receiver of type 'DynamicScoreEngine.CohortAnchors'.
+                "; speed = equal mean of 100 × band rate / verified band leader; ${anchors?.count ?: 0} eligible profiles"
+                                                                                          ^^

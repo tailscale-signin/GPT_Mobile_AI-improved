@@ -78,11 +78,35 @@ data class ResearchPlanContract(val questions: List<ResearchQuestion>, val queri
         fun fallback(task: String, requiresEvidence: Boolean = !isResearchConversationOnly(task)): ResearchPlanContract {
             require(task.isNotBlank()) { "A research task is required" }
             if (!requiresEvidence && isResearchConversationOnly(task)) return ResearchPlanContract(emptyList(), emptyList(), noResearchNeeded = true)
+            val segments = fallbackTaskSegments(task)
+            val questions = segments.mapIndexed { index, text ->
+                ResearchQuestion("Q${index + 1}", text, "Relevant evidence with explicit source and limitations; all accepted task segments and exclusions remain binding")
+            }
             return ResearchPlanContract(
-                listOf(ResearchQuestion("Q1", task.take(350).ifBlank { "Resolve the original task" }, "Relevant evidence with explicit source and limitations")),
-                listOf(ResearchQuery("QRY1", task.take(500).ifBlank { "original task evidence" }, listOf("Q1"))),
+                questions,
+                questions.mapIndexed { index, question -> ResearchQuery("QRY${index + 1}", question.text.take(500).trimEnd(), listOf(question.id)) },
                 fallback = true
             )
+        }
+
+        /** A malformed planner cannot erase late constraints by truncating the accepted task. */
+        private fun fallbackTaskSegments(task: String): List<String> {
+            val segments = mutableListOf<String>()
+            var start = 0
+            while (start < task.length) {
+                while (start < task.length && task[start].isWhitespace()) start++
+                if (start == task.length) break
+                var end = minOf(task.length, start + 1000)
+                if (end < task.length) {
+                    if (Character.isHighSurrogate(task[end - 1]) && Character.isLowSurrogate(task[end])) end--
+                    val boundary = (end - 1 downTo start + 500).firstOrNull { task[it].isWhitespace() }
+                    if (boundary != null) end = boundary
+                }
+                segments += task.substring(start, end).trim()
+                require(segments.size <= 64) { "RESEARCH_PLAN_CAPACITY: The complete accepted task exceeds 64 fallback segments; no clauses were waived" }
+                start = end
+            }
+            return segments
         }
     }
 }

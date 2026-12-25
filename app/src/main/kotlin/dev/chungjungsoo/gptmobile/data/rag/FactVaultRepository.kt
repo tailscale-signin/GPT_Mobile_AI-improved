@@ -33,7 +33,8 @@ class FactVaultRepository @Inject constructor(
     private val persistentGraph: MemoryGraphRepository? = null,
     private val semantic: LocalSemanticMemory? = null,
     private val scopes: dev.chungjungsoo.gptmobile.data.knowledge.MemoryScopeResolver? = null,
-    private val durable: dev.chungjungsoo.gptmobile.data.memory.v2.MemoryRepository? = null
+    private val durable: dev.chungjungsoo.gptmobile.data.memory.v2.MemoryRepository? = null,
+    private val searchEvidence: dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore? = null
 ) {
     private val mutex = Mutex()
     private val enrichmentMutex = Mutex()
@@ -181,7 +182,14 @@ class FactVaultRepository @Inject constructor(
         persist(current.copy(facts = current.facts - removed.toSet(), topics = current.topics.filterNot { it.scope == scope || it.scope.startsWith("$scope:branch:") }, suppressedIds = current.suppressedIds + removed.map { it.id }, suppressedEvidence = current.suppressedEvidence + removed.filter { it.evidenceHash.isNotBlank() }.map { "$scope:${it.evidenceHash}" }))
     }
 
-    suspend fun clear() = mutex.withLock {
+    suspend fun clear() {
+        clearFacts()
+        // Evidence authorization reads recall consent, so never hold the
+        // fact mutex while waiting for the evidence vault.
+        searchEvidence?.shared?.clear()
+    }
+
+    private suspend fun clearFacts() = mutex.withLock {
         if (durable != null) loadLocked()
         // Keep deletion markers so an older backup cannot silently resurrect erased memory.
         val previous = _state.value
@@ -223,7 +231,9 @@ class FactVaultRepository @Inject constructor(
         }
 
         val semanticScores = if (useSemantic && settings.semanticRecall && !dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.isExclusiveBusy && query.length <= MAX_QUERY_CHARS) {
-            semantic?.search(query, boundary.key, includePersonal = boundary.includePersonal, inheritedScopes = boundary.inheritedScopes, eligibleFacts = candidates).orEmpty()
+            memorySimilarityOrEmpty {
+                semantic?.search(query, boundary.key, includePersonal = boundary.includePersonal, inheritedScopes = boundary.inheritedScopes, eligibleFacts = candidates).orEmpty()
+            }
         } else {
             emptyMap()
         }
@@ -281,7 +291,13 @@ class FactVaultRepository @Inject constructor(
             }
 
             // The preview and execution use identical count, duplicate and token-budget policies.
-            val semanticScores = if (settings.semanticRecall && query.length <= MAX_QUERY_CHARS) semantic?.search(query, scope, includePersonal = recallBoundary.includePersonal, inheritedScopes = recallBoundary.inheritedScopes, eligibleFacts = candidates).orEmpty() else emptyMap()
+            val semanticScores = if (settings.semanticRecall && query.length <= MAX_QUERY_CHARS) {
+                memorySimilarityOrEmpty {
+                    semantic?.search(query, scope, includePersonal = recallBoundary.includePersonal, inheritedScopes = recallBoundary.inheritedScopes, eligibleFacts = candidates).orEmpty()
+                }
+            } else {
+                emptyMap()
+            }
             val selected = MemoryRecallPolicy.select(query, candidates, settings, previousContext, now, semanticScores)
             FactRecall(selected, includesHistory = history)
         }

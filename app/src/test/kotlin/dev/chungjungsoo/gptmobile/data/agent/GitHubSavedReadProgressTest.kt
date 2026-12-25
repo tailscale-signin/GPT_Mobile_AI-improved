@@ -2,6 +2,8 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
@@ -76,6 +78,42 @@ class GitHubSavedReadProgressTest {
         }
     }
 
+    @Test fun deliveredProjectionCannotAdvanceAnUnreadSavedPage() {
+        val original = page("one", 50, 123)
+        val result = original.results.single()
+        val body = (result.content as ToolResultContent.Json).value as JsonObject
+        val markers = mapOf(
+            "projection_only" to JsonPrimitive(true),
+            "projection" to JsonPrimitive("COMPACT"),
+            "original_available_via_recovery" to JsonPrimitive(true)
+        )
+        for ((key, value) in markers) {
+            val projected = result.copy(content = ToolResultContent.Json(JsonObject(body + (key to value))))
+            val state = GitHubSavedReadProgress()
+            observe(state, listOf(original.copy(results = listOf(projected))), setOf("one"))
+            assertEquals(key, automatic(50), state.advance(automatic(50), tool))
+            observe(state, listOf(original), setOf("one"))
+            assertEquals(key, args(123), state.advance(automatic(50), tool).arguments)
+        }
+    }
+
+    @Test fun contradictoryErrorOrAmbiguousIssuerCannotAdvanceAnUnreadSavedPage() {
+        val original = page("one", 50, 123)
+        val result = original.results.single()
+        val call = original.calls.single()
+        val invalid = listOf(
+            original.copy(results = listOf(result.copy(errorCode = "SOURCE_UNAVAILABLE"))),
+            original.copy(calls = listOf(call, call.copy(arguments = args(51))))
+        )
+        for (exchange in invalid) {
+            val state = GitHubSavedReadProgress()
+            observe(state, listOf(exchange), setOf("one"))
+            assertEquals(automatic(50), state.advance(automatic(50), tool))
+            observe(state, listOf(original), setOf("one"))
+            assertEquals(args(123), state.advance(automatic(50), tool).arguments)
+        }
+    }
+
     @Test fun adjacentIntervalsMergeButGapsAreNeverSkipped() {
         val state = GitHubSavedReadProgress()
         observe(state, listOf(page("one", 50, 59), page("two", 59, 66)), setOf("one", "two"))
@@ -88,32 +126,33 @@ class GitHubSavedReadProgressTest {
     @Test fun exactIssuedCursorBudgetConnectionAndExplicitRereadsArePreserved() {
         val state = GitHubSavedReadProgress()
         observe(state, listOf(page("one", 50, 123, bytes = 8192)), setOf("one"))
-        assertEquals(automatic(50), state.advance(automatic(50), tool))
+        assertEquals(args(50), state.advance(automatic(50), tool).arguments)
+        assertEquals("ALREADY_DELIVERED_RANGE", state.advance(automatic(50), tool).localReadReason)
         assertEquals(args(123, 8192), state.advance(automatic(50, 8192), tool).arguments)
         val explicit = automatic(50, 8192).copy(callId = "provider-request")
-        assertEquals(explicit, state.advance(explicit, tool))
+        assertEquals(explicit.copy(localReadReason = "EXPLICIT_REREAD"), state.advance(explicit, tool))
         val otherView = automatic(50, 8192).copy(arguments = args(50, 8192, "another-view"))
         assertEquals(otherView, state.advance(otherView, tool))
         val otherTool = automatic(50, 8192).copy(name = "github_context__another")
         assertEquals(otherTool, state.advance(otherTool, GitHubOperationTool.definition("github_context", otherTool.name)))
     }
 
-    @Test fun aRepeatedModelCursorAdvancesOnlyAfterTwoDistinctProvenDeliveries() {
+    @Test fun aRepeatedModelCursorAdvancesAfterOneProvenDeliveryWithoutChangingProviderIdentity() {
         val state = GitHubSavedReadProgress()
         val first = page("provider-one", 50, 123, bytes = 8192)
         val next = ProviderEvent.ToolCall("provider-three", name, args(50, 8192)).captureProviderInvocation()
         observe(state, listOf(first), setOf("provider-one"))
         observe(state, listOf(first), setOf("provider-one"))
-        assertEquals(next, state.advance(next, tool, repairRepeatedProviderRead = true))
+        assertEquals(args(123, 8192), state.advance(next, tool, repairRepeatedProviderRead = true).arguments)
         val second = page("provider-two", 50, 123, bytes = 8192)
         observe(state, listOf(first, second), setOf("provider-one", "provider-two"))
         val advanced = state.advance(next, tool, repairRepeatedProviderRead = true)
         assertEquals(args(123, 8192), advanced.arguments)
         assertEquals(next.providerInvocation(), advanced.providerInvocation())
-        assertEquals(next, state.advance(next, tool, repairRepeatedProviderRead = false))
+        assertEquals(next.copy(localReadReason = "EXPLICIT_REREAD"), state.advance(next, tool, repairRepeatedProviderRead = false))
     }
 
-    @Test fun boundedDeliveryHistoryCannotCountOneOldCallAsTwoDeliveries() {
+    @Test fun boundedDeliveryHistoryKeepsProvenCoverageWithoutRequiringDuplicateDelivery() {
         val state = GitHubSavedReadProgress()
         val first = page("once", 50, 123)
         val others = (1..300).map { page("another-$it", 123, 124) }
@@ -121,7 +160,7 @@ class GitHubSavedReadProgressTest {
         observe(state, exchanges, exchanges.flatMap { it.calls }.mapTo(mutableSetOf()) { it.callId })
         observe(state, listOf(first), setOf("once"))
         val proposal = automatic(50).copy(callId = "provider-request")
-        assertEquals(proposal, state.advance(proposal, tool, repairRepeatedProviderRead = true))
+        assertEquals(args(124), state.advance(proposal, tool, repairRepeatedProviderRead = true).arguments)
     }
 
     @Test fun checkpointRestorationReconstructsDeliveredIntervalsAndReplayEvictionDoesNotForgetThem() {

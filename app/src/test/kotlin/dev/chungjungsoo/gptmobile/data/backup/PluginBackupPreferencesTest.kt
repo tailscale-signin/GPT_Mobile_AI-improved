@@ -8,6 +8,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PluginBackupPreferencesTest {
+    @Test fun restoreKeepsTheOptOutAndDropsOwnerTrust() {
+        val raw = """{"gatewayAutomatic":false,"gatewayVerifiedConnections":{"profile":"owner"}}"""
+        val incoming = mapOf("advanced_feature_settings_json" to BackupValue("string", raw))
+        val restored = PluginBackupPreferences.sanitizeAcademic(incoming).getValue("advanced_feature_settings_json").value
+        val settings = Json.decodeFromString<dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings>(restored)
+        assertTrue(settings.gatewayVerifiedConnections.isEmpty())
+        assertEquals(false, settings.gatewayAutomatic)
+    }
+
     @Test fun restoringReusedIdentifiersCannotAttachAnOldGitHubWorkspaceToAnotherChat() {
         val raw = """{"conversationGitHub":{"12":{"connectionUid":"old-account","owner":"private-owner","repo":"private-repo","ref":"main","commitSha":"${"a".repeat(40)}","mainProfileUid":"old-profile"}},"githubMainProfiles":{"old-account":"old-profile"},"githubPrepareIndex":["old-account"],"remoteMcpConnections":false}"""
         val incoming = mapOf("advanced_feature_settings_json" to BackupValue("string", raw))

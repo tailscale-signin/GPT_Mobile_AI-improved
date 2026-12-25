@@ -51,10 +51,10 @@ internal fun ChatGenerationProgress(
 ) {
     if (githubPresentation) {
         GitHubLoadingHeader(
-            activity = engineeringJob?.message ?: statusOverride ?: generationActivityLabel(toolEvents, timeline),
-            active = engineeringJob?.let { !it.terminal } ?: active,
+            activity = engineeringJob?.progressMessage ?: statusOverride ?: generationActivityLabel(toolEvents, timeline),
+            active = engineeringJob?.progressActive ?: active,
             startedAtMillis = engineeringJob?.createdAt?.times(1000)?.toLong() ?: startedAtMillis,
-            completedAtMillis = engineeringJob?.finishedAt?.times(1000)?.toLong() ?: completedAtMillis,
+            completedAtMillis = engineeringJob?.progressFinishedAt?.times(1000)?.toLong() ?: completedAtMillis,
             textSizeIncrease = textSizeIncrease,
             progress = engineeringJob?.progress,
             modifier = modifier.fillMaxWidth()

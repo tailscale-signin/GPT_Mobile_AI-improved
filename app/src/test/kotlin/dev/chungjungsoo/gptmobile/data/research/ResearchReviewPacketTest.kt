@@ -70,4 +70,37 @@ class ResearchReviewPacketTest {
         assertEquals(body, source.passage)
         assertEquals(quote, claim.quote)
     }
+
+    @Test fun allFrozenFactSpansAreMandatoryAndEditedClaimOrQuestionInvalidatesReview() {
+        val factQuote = "The trial enrolled 12 participants."
+        val claimQuote = "The results section states: $factQuote"
+        val factBody = factQuote + " Archival context between the exact occurrences. ".repeat(400) + claimQuote
+        val factSource = source.copy(passage = factBody)
+        val fact = requireNotNull(
+            ResearchClaimFact.bind(
+                buildJsonObject {
+                    put("value", "12")
+                    put("unit", "participants")
+                    put("quote", factQuote)
+                },
+                factSource,
+                claimQuote
+            )
+        )
+        val numericClaim = claim.copy(text = "The trial enrolled 12 participants.", quote = claimQuote, passageHash = researchHash(factBody), facts = listOf(fact))
+        assertTrue(fact.quoteEnd < factBody.indexOf(claimQuote))
+        assertNull(ResearchReviewPackets.prepare(factSource, numericClaim, questions, "Reported sample", 1, budget))
+        val packet = requireNotNull(ResearchReviewPackets.prepare(factSource, numericClaim, questions, "Reported sample", 1, budget.copy(inputTokens = 100_000)))
+        assertTrue(packet.start <= fact.quoteStart && packet.end >= fact.quoteEnd)
+        val result = buildJsonObject {
+            put("packetId", packet.id)
+            put("verdict", "Supported")
+            put("relevance", "Relevant")
+            put("questionId", "Q1")
+        }
+        assertNull(ResearchReviewPackets.accept(packet, result, numericClaim.copy(facts = emptyList()), factSource, questions, reply))
+        assertNull(ResearchReviewPackets.accept(packet, result, numericClaim, factSource, listOf(questions.single().copy(text = "A different accepted question")), reply))
+        assertTrue(ResearchReviewPackets.accept(packet, result, numericClaim, factSource, questions, reply) != null)
+        assertEquals(factBody, factSource.passage)
+    }
 }

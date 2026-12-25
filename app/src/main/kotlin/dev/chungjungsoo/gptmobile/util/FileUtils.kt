@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.util.Log
 import android.webkit.MimeTypeMap
 import java.io.ByteArrayOutputStream
@@ -46,7 +45,7 @@ object FileUtils {
     fun readAndEncodeFile(context: Context, uriString: String): String? = try {
         encodeFileForUpload(context, uriString, getMimeType(context, uriString))?.base64Data
     } catch (e: Exception) {
-        Log.e(TAG, "Failed to encode file for upload: $uriString", e)
+        Log.e(TAG, "Failed to encode file for upload (${e.javaClass.simpleName})")
         null
     }
 
@@ -60,7 +59,7 @@ object FileUtils {
         val mimeType = getMimeType(context, uriString)
         readAndEncodeImageForUpload(context, uriString, mimeType)
     } catch (e: Exception) {
-        Log.e(TAG, "Failed to encode image for upload: $uriString", e)
+        Log.e(TAG, "Failed to encode image for upload (${e.javaClass.simpleName})")
         null
     }
 
@@ -119,7 +118,7 @@ object FileUtils {
             return try {
                 readLocalImage(context, filePath)
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to read image bytes for local inference: $filePath", e)
+                Log.e(TAG, "Failed to read image bytes for local inference (${e.javaClass.simpleName})")
                 null
             }
         }
@@ -145,7 +144,7 @@ object FileUtils {
                 bitmap.recycle()
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to convert image bytes for local inference: $filePath", e)
+            Log.e(TAG, "Failed to convert image bytes for local inference (${e.javaClass.simpleName})")
             readLocalImage(context, filePath)
         }
     }
@@ -191,7 +190,7 @@ object FileUtils {
             }
         }
     } catch (e: Exception) {
-        Log.e(TAG, "Failed to open input stream for: $uriString", e)
+        Log.e(TAG, "Failed to open input stream (${e.javaClass.simpleName})")
         null
     }
 
@@ -307,7 +306,7 @@ object FileUtils {
             }
         }
     } catch (e: Exception) {
-        Log.e(TAG, "Failed to get file size for: $uriString", e)
+        Log.e(TAG, "Failed to get file size (${e.javaClass.simpleName})")
         -1L
     }
 
@@ -441,45 +440,30 @@ object FileUtils {
         } ?: return null
 
         return try {
-            val sourceFileName = resolveSourceFileName(context, uriString)
-            val sourceFile = File(sourceFileName)
-            val resizedFile = File(
-                context.cacheDir,
-                "${sourceFile.nameWithoutExtension}_upload.${uploadMimeType.substringAfter('/')}"
-            )
-            resizedFile.outputStream().use { outputStream ->
-                val success = bitmap.compress(compressFormat, IMAGE_UPLOAD_QUALITY, outputStream)
-                if (!success) return null
+            // Distinct owners may attach identically named images. Never reuse a path or expose the original name.
+            val resizedFile = newImageUploadFile(context.cacheDir, uploadMimeType)
+            var complete = false
+            try {
+                resizedFile.outputStream().use { outputStream ->
+                    if (!bitmap.compress(compressFormat, IMAGE_UPLOAD_QUALITY, outputStream)) return null
+                }
+                AttachmentPreparationResult(
+                    preparedFilePath = resizedFile.absolutePath,
+                    mimeType = uploadMimeType,
+                    wasResized = true
+                ).also { complete = true }
+            } finally {
+                if (!complete) resizedFile.delete()
             }
-            AttachmentPreparationResult(
-                preparedFilePath = resizedFile.absolutePath,
-                mimeType = uploadMimeType,
-                wasResized = true
-            )
         } finally {
             bitmap.recycle()
         }
     }
 
-    private fun resolveSourceFileName(context: Context, uriString: String): String {
-        if (!uriString.startsWith("content://")) {
-            return File(uriString.removePrefix("file://")).name
-        }
-
-        return runCatching {
-            context.contentResolver.query(Uri.parse(uriString), arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { cursor ->
-                    val displayNameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (displayNameIndex >= 0 && cursor.moveToFirst()) {
-                        cursor.getString(displayNameIndex)
-                    } else {
-                        null
-                    }
-                }
-        }.getOrNull()
-            ?.takeIf { it.isNotBlank() }
-            ?: Uri.parse(uriString).lastPathSegment
-            ?: "attachment_${System.currentTimeMillis()}"
+    internal fun newImageUploadFile(cache: File, mimeType: String): File {
+        val extension = mimeType.substringAfter('/')
+        require(extension in setOf("jpeg", "png", "webp"))
+        return File.createTempFile("chat-upload-", ".$extension", cache)
     }
 
     internal fun copyWithinLimit(input: InputStream, output: OutputStream, limit: Long = MAX_UPLOAD_SIZE_BYTES): Boolean {

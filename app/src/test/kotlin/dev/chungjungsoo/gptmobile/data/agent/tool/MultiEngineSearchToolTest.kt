@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentRunLimits
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ToolExecutionBudget
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.withRunContext
@@ -16,6 +17,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -32,6 +34,315 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MultiEngineSearchToolTest {
+    @Test fun effortPreflightCountsRefusedEnginesWithoutInventingDispatchOrCallDebt() = runBlocking {
+        val search = MultiEngineSearchTool(
+            listOf("a", "b").map { name -> engine(name) { _, _ -> error("An exhausted search cannot dispatch") } }
+        )
+        for (level in listOf(IntelligenceEffort.INSTANT, IntelligenceEffort.PRO)) {
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
+            repeat(policy.dispatches) { assertTrue(policy.reserveSearch()) }
+            val result = withContext(policy) {
+                search.execute("spent", buildJsonObject { put("query", "device design alternatives") })
+            }
+            assertEquals("SEARCH_EFFORT_EXHAUSTED", result.errorCode)
+            assertFalse(result.dispatched)
+            assertFalse(result.toolCallBudgetExhausted)
+            assertFalse(result.outputBudgetExhausted)
+            val receipt = requireNotNull(result.executionReceipt)
+            assertEquals(JsonPrimitive(2), receipt["attemptCount"])
+            assertEquals(JsonPrimitive(2), receipt["budgetRejectedAttemptCount"])
+            assertEquals(JsonPrimitive(0), receipt["dispatchedAttemptCount"])
+            assertEquals(policy.dispatches, policy.usedSearches)
+            assertEquals(0, policy.usedPages)
+        }
+    }
+
+    private val orionReport = "Title: Orion Example has died\nURL: https://apnews.com/article/orion\nDescription: AP reports that Orion Example has died at age 71."
+
+    private fun readEngine(name: String, action: suspend (String) -> AgentToolResult) =
+        engine(name) { id, _ -> action(id) }.copy(operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY)
+
+    private fun outcomes(result: AgentToolResult) = (result.content as ToolResultContent.Json).value.jsonObject.getValue("engines").jsonArray
+        .map { it.jsonObject.getValue("outcome").jsonPrimitive.content }
+
+    @Test fun instantBackupAnswersWhileASlowProviderIsStoppedAndStillCounted() = runBlocking {
+        var released = false
+        val startedBeforeRelease = mutableListOf<Boolean>()
+        val slow = readEngine("overlap-slow") {
+            try {
+                awaitCancellation()
+            } finally {
+                released = true
+            }
+        }
+        val backup = readEngine("overlap-fast") { id ->
+            startedBeforeRelease += !released
+            AgentToolResult(id, ToolResultContent.Text(orionReport), false)
+        }
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        val tool = MultiEngineSearchTool(listOf(slow, backup))
+        val result = withContext(policy) { tool.execute("overlap", buildJsonObject { put("query", "Is Orion Example dead?") }) }
+        assertFalse(result.isError)
+        assertTrue(released)
+        assertEquals("The backup must not wait for the slow read to stop", listOf(true), startedBeforeRelease)
+        assertEquals(listOf("superseded", "success"), outcomes(result))
+        // Both searches may be billed, so both spend the allowance and are reported as sent.
+        assertEquals(2, policy.usedSearches)
+        assertEquals(JsonPrimitive(2), result.executionReceipt?.get("dispatchedAttemptCount"))
+        assertEquals(null, result.executionReceipt?.get("requires_reconciliation"))
+        assertEquals(1, policy.enginePermits.availablePermits)
+        assertEquals(1, policy.backupPermits.availablePermits)
+
+        // The next question starts with the provider that answered.
+        val next = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        withContext(next) { tool.execute("overlap-next", buildJsonObject { put("query", "Has Orion Example died?") }) }
+        assertEquals(1, next.usedSearches)
+    }
+
+    @Test fun promptInstantProviderNeverStartsABackup() = runBlocking {
+        var backups = 0
+        val prompt = readEngine("overlap-prompt") { id ->
+            kotlinx.coroutines.delay(100)
+            AgentToolResult(id, ToolResultContent.Text(orionReport), false)
+        }
+        val backup = readEngine("overlap-idle") { id ->
+            backups++
+            AgentToolResult(id, ToolResultContent.Text(orionReport), false)
+        }
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        withContext(policy) { MultiEngineSearchTool(listOf(prompt, backup)).execute("prompt", buildJsonObject { put("query", "Is Orion Example dead?") }) }
+        assertEquals(0, backups)
+        assertEquals(1, policy.usedSearches)
+    }
+
+    @Test fun failedBackupLetsTheSlowInstantProviderFinish() = runBlocking {
+        val slow = readEngine("overlap-late") { id ->
+            kotlinx.coroutines.delay(1_100)
+            AgentToolResult(id, ToolResultContent.Text(orionReport), false)
+        }
+        val broken = readEngine("overlap-broken") { id ->
+            AgentToolResult(id, ToolResultContent.Text("Service unavailable"), true, errorCode = "UNAVAILABLE", dispatched = true)
+        }
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        val result = withContext(policy) { MultiEngineSearchTool(listOf(slow, broken)).execute("late", buildJsonObject { put("query", "Is Orion Example dead?") }) }
+        assertFalse(result.isError)
+        assertEquals(listOf("success", "unavailable"), outcomes(result))
+        assertEquals(2, policy.usedSearches)
+    }
+
+    @Test fun instantReachesAWorkingFourthEngineAfterThreeFailures() = runBlocking {
+        val started = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val broken = (1..3).map { index ->
+            readEngine("fourth-broken-$index") { id ->
+                started += "broken-$index"
+                val code = if (index == 2) "AUTH_REQUIRED" else "UNAVAILABLE"
+                AgentToolResult(id, ToolResultContent.Text("Service unavailable"), true, errorCode = code, dispatched = true)
+            }
+        }
+        val working = readEngine("fourth-working") { id ->
+            started += "working"
+            AgentToolResult(id, ToolResultContent.Text(orionReport), false)
+        }
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        val result = withContext(policy) { MultiEngineSearchTool(broken + working).execute("fourth", buildJsonObject { put("query", "Is Orion Example dead?") }) }
+        assertTrue("working" in started)
+        assertFalse(result.isError)
+        assertEquals(4, policy.usedSearches)
+    }
+
+    @Test fun everyWorkingEngineContributesFromHighUp() = runBlocking {
+        for (level in listOf(IntelligenceEffort.FAST, IntelligenceEffort.BALANCED, IntelligenceEffort.PRO)) {
+            val asked = java.util.concurrent.ConcurrentLinkedQueue<Int>()
+            val engines = (1..3).map { index ->
+                readEngine("context-$level-$index") { id ->
+                    asked += index
+                    AgentToolResult(id, ToolResultContent.Text(orionReport.replace("/orion", "/orion-$index")), false)
+                }
+            }
+            withContext(requireNotNull(AdaptiveWebSearch.forEffort(level))) {
+                MultiEngineSearchTool(engines).execute("context-$level", buildJsonObject { put("query", "Is Orion Example dead?") })
+            }
+            assertEquals(level.title, if (level == IntelligenceEffort.FAST) 1 else 3, asked.distinct().size)
+        }
+    }
+
+    @Test fun onlyInstantReadsOverlapABackup() = runBlocking {
+        for (level in listOf(IntelligenceEffort.INSTANT, IntelligenceEffort.FAST)) {
+            val running = java.util.concurrent.atomic.AtomicInteger()
+            var overlapped = false
+            val engines = listOf("serial-one", "serial-two").map { name ->
+                val read = readEngine("$name-$level") { id ->
+                    if (running.incrementAndGet() > 1) overlapped = true
+                    kotlinx.coroutines.delay(1_000)
+                    running.decrementAndGet()
+                    AgentToolResult(id, ToolResultContent.Text(orionReport), false)
+                }
+                // An engine without a proven read-only contract never overlaps, even on Instant.
+                if (level == IntelligenceEffort.INSTANT) read.copy(operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.UNKNOWN) else read
+            }
+            withContext(requireNotNull(AdaptiveWebSearch.forEffort(level))) {
+                MultiEngineSearchTool(engines).execute("serial-$level", buildJsonObject { put("query", "Is Orion Example dead?") })
+            }
+            assertFalse(level.title, overlapped)
+        }
+    }
+
+    @Test fun focusedTransientReadCanRecoverWithinTheOriginalAllowance() = runBlocking {
+        var calls = 0
+        val reader = engine("focused-recovery") { id, _ ->
+            if (++calls == 1) {
+                AgentToolResult(id, ToolResultContent.Text("Temporary DNS failure"), true, errorCode = "DNS_FAILED", dispatched = false)
+            } else {
+                AgentToolResult(id, ToolResultContent.Text("Title: Orion Example has died\nURL: https://apnews.com/article/orion\nDescription: AP reports that Orion Example has died at age 71."), false)
+            }
+        }.copy(operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY)
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        val result = withContext(policy) {
+            MultiEngineSearchTool(listOf(reader)).execute("focused-retry", buildJsonObject { put("query", "Is Orion Example dead?") })
+        }
+        assertFalse(result.isError)
+        assertEquals(2, calls)
+        assertEquals(1, policy.usedSearches)
+        assertEquals(JsonPrimitive(2), result.executionReceipt?.get("attemptCount"))
+        assertEquals(JsonPrimitive(1), result.executionReceipt?.get("dispatchedAttemptCount"))
+    }
+
+    @Test fun aggregateRetainsReadApprovalOnlyForEveryApprovedChildAndEnrichment() {
+        fun reader(name: String, approved: Boolean) = engine(name) { id, _ ->
+            AgentToolResult(id, ToolResultContent.Text("unused"), false)
+        }.copy(shareableReadOnly = approved, operationEffect = if (approved) dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY else dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.UNKNOWN)
+        val approved = listOf(reader("approved-a", true), reader("approved-b", true))
+        fun replayable(tool: AgentTool): Boolean = dev.chungjungsoo.gptmobile.data.agent.ToolReplaySafety.isReplayableRead(
+            tool.definition.name,
+            buildJsonObject { put("query", "sample") },
+            tool
+        )
+        val firstAggregation = aggregateWebSearch(approved)
+        assertTrue(replayable(firstAggregation.single().tool))
+        assertFalse(firstAggregation.single().shareableReadOnly)
+        val repeatedAggregation = aggregateWebSearch(firstAggregation)
+        assertTrue(replayable(repeatedAggregation.single().tool))
+        assertFalse(repeatedAggregation.single().shareableReadOnly)
+        assertFalse(replayable(aggregateWebSearch(firstAggregation + reader("unapproved", false)).single().tool))
+        assertFalse(replayable(aggregateWebSearch(approved + reader("unapproved", false)).single().tool))
+        val enrichment: suspend (String, List<JsonObject>) -> JsonObject = { _, _ -> JsonObject(emptyMap()) }
+        assertFalse(replayable(aggregateWebSearch(approved, afterSearch = enrichment).single().tool))
+        assertTrue(replayable(aggregateWebSearch(approved, afterSearch = enrichment, afterSearchReadOnly = true).single().tool))
+        assertFalse(replayable(aggregateWebSearch(approved, afterSearch = enrichment, afterSearchReadOnly = true, afterSearchEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.UNKNOWN).single().tool))
+        assertFalse(replayable(aggregateWebSearch(approved.map { it.copy(operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.UNKNOWN) }).single().tool))
+        assertFalse(replayable(aggregateWebSearch(approved.map { it.copy(operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.MUTATION) }).single().tool))
+        assertFalse(replayable(MultiEngineSearchTool(emptyList())))
+    }
+
+    @Test fun instantStopsOnAdequateEvidenceWithoutDispatchingMoreEnginesOrCrawlers() = runBlocking {
+        val calls = mutableListOf<String>()
+        val engines = listOf("official", "secondary", "third").map { name ->
+            engine(name) { id, _ ->
+                calls += name
+                AgentToolResult(
+                    id,
+                    ToolResultContent.Text("Title: Orion Example has died\nURL: https://apnews.com/article/orion\nDescription: AP reports that Orion Example has died at age 71."),
+                    false
+                )
+            }
+        }
+        val aggregate = MultiEngineSearchTool(engines, afterSearch = { _, _ -> error("Instant must not invoke the aggregate crawler") })
+        val result = withContext(requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))) {
+            aggregate.execute("instant-adequate", buildJsonObject { put("query", "Is Orion Example dead?") })
+        }
+        assertEquals(listOf("official"), calls)
+        assertFalse(result.isError)
+        assertEquals(JsonPrimitive(1), result.executionReceipt?.get("dispatchedAttemptCount"))
+    }
+
+    @Test fun matchedFiveLevelFactualLookupReturnsWithoutWaitingForAnUnneededProvider() = runBlocking {
+        for (level in IntelligenceEffort.entries) {
+            var slowCalls = 0
+            val fast = readEngine("matched-fast-$level") { id ->
+                kotlinx.coroutines.delay(25)
+                AgentToolResult(id, ToolResultContent.Text("Title: Orion Example has died\nURL: https://apnews.com/article/orion\nDescription: The family confirmed that Orion Example has died."), false)
+            }
+            val slow = readEngine("matched-slow-$level") {
+                slowCalls++
+                awaitCancellation()
+            }
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
+            val tool = MultiEngineSearchTool(listOf(fast, slow), afterSearch = { _, _ -> error("Sufficient evidence must avoid crawling") })
+            val result = withTimeout(5_000) {
+                withContext(policy) { tool.execute("matched-$level", buildJsonObject { put("query", "Is Orion Example dead?") }) }
+            }
+            assertFalse(level.title, result.isError)
+            // Instant and Fast stop at the first good source. Higher levels also ask the second
+            // engine for background, but a hanging engine cannot hold the answer for its full timeout.
+            val extra = if (level > IntelligenceEffort.FAST) 1 else 0
+            assertEquals(level.title, extra, slowCalls)
+            assertEquals(level.title, 1 + extra, policy.usedSearches)
+            assertEquals(level.title, 0, policy.usedPages)
+        }
+    }
+
+    @Test fun concurrentAggregatesShareTheSameInstantDispatchCeiling() = runBlocking {
+        val attempts = java.util.concurrent.atomic.AtomicInteger()
+        val aggregate = MultiEngineSearchTool(
+            (1..4).map { index ->
+                engine("shared-instant-$index") { id, _ ->
+                    attempts.incrementAndGet()
+                    AgentToolResult(id, ToolResultContent.Text("Title: Sample result\nURL: https://example.org/item\nDescription: Unverified sample."), false)
+                }
+            }
+        )
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        withContext(policy) {
+            (1..(policy.dispatches + 1)).map { query ->
+                async { aggregate.execute("query-$query", buildJsonObject { put("query", "query-$query") }) }
+            }.forEach { it.await() }
+        }
+        assertEquals(policy.dispatches, attempts.get())
+        assertEquals(policy.dispatches, policy.usedSearches)
+    }
+
+    @Test fun instantReleasesConfirmedPreflightRefusalsWithoutSpendingDispatches() = runBlocking {
+        val calls = mutableListOf<String>()
+        val engines = (1..4).map { index ->
+            engine("instant-missing-$index") { id, _ ->
+                calls += id
+                AgentToolResult(id, ToolResultContent.Text("No transport receipt"), true, errorCode = "UNAVAILABLE", dispatched = false)
+            }
+        }
+        val aggregate = MultiEngineSearchTool(engines, afterSearch = { _, _ -> error("Instant must not invoke the aggregate crawler") })
+        val result = withContext(requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))) {
+            aggregate.execute("instant-missing", buildJsonObject { put("query", "latest weather") })
+        }
+        assertEquals(4, calls.size)
+        assertTrue(result.isError)
+        assertEquals(JsonPrimitive(0), result.executionReceipt?.get("dispatchedAttemptCount"))
+    }
+
+    @Test fun typedTransportFailuresKeepTheirOutcomeDespiteAmbiguousMessage() = runBlocking {
+        val cases = mapOf(
+            "DNS_RESOLUTION_FAILED" to "dns_failed",
+            "NETWORK_TIMEOUT" to "timeout",
+            "NETWORK_DISCONNECTED" to "unavailable",
+            "SOURCE_UNAVAILABLE" to "unavailable",
+            "SOURCE_ACCESS_BLOCKED" to "access_blocked",
+            "PERMISSION_DENIED" to "denied"
+        )
+        for ((code, expected) in cases) {
+            val tool = MultiEngineSearchTool(
+                listOf(
+                    engine("typed-$code") { id, _ ->
+                        AgentToolResult(id, ToolResultContent.Text("Permission check failed"), true, errorCode = code, dispatched = false)
+                    }
+                )
+            )
+            val result = tool.execute("typed-$code", buildJsonObject { put("query", "sample") })
+            val statuses = (result.content as ToolResultContent.Json).value.jsonObject.getValue("engines").jsonArray
+            assertEquals(code, result.errorCode)
+            assertEquals(JsonPrimitive(expected), statuses.single().jsonObject["outcome"])
+            assertFalse(result.dispatched)
+        }
+    }
+
     @Test fun `all failed engines retain explicit codes and child dispatch receipts`() = runBlocking {
         val tool = MultiEngineSearchTool(
             listOf(
@@ -47,6 +358,62 @@ class MultiEngineSearchToolTest {
         val engines = (result.content as ToolResultContent.Json).value.jsonObject["engines"] as JsonArray
         assertEquals(setOf("DNS_FAILED", "AUTH_REQUIRED"), engines.map { it.jsonObject.getValue("errorCode").jsonPrimitive.content }.toSet())
         assertEquals(setOf("typed-failure:engine:0", "typed-failure:engine:1"), engines.map { it.jsonObject.getValue("callId").jsonPrimitive.content }.toSet())
+    }
+
+    @Test fun finalAdmittedCallReportsTheActualOutcomeAndNeverRetriesIt() = runBlocking {
+        for (timeout in listOf(false, true)) {
+            var calls = 0
+            val selected = engine("last") { id, _ ->
+                calls++
+                AgentToolResult(
+                    id,
+                    ToolResultContent.Text(if (timeout) "Timeout" else "Title: Evidence\nURL: https://example.org/report\nDescription: Verified report"),
+                    isError = timeout,
+                    errorCode = if (timeout) "TIMEOUT" else null,
+                    dispatched = true,
+                    toolCallBudgetExhausted = true,
+                    toolCallBudgetUsed = 3,
+                    toolCallBudgetLimit = 3
+                )
+            }
+            val result = MultiEngineSearchTool(listOf(selected)).execute("last", buildJsonObject { put("query", "evidence") })
+            assertEquals(1, calls)
+            assertEquals(timeout, result.isError)
+            assertTrue(result.toolCallBudgetExhausted)
+            val payload = (result.content as ToolResultContent.Json).value.jsonObject
+            val status = payload.getValue("engines").jsonArray.single().jsonObject
+            assertEquals(JsonPrimitive(if (timeout) "timeout" else "success"), status["outcome"])
+            assertEquals(if (timeout) 0 else 1, payload.getValue("results").jsonArray.size)
+            if (timeout) assertEquals(JsonPrimitive(0), result.executionReceipt?.get("budgetRejectedAttemptCount"))
+        }
+    }
+
+    @Test fun optionalPageEnrichmentStopsWhenSearchSpendsTheLastSharedAllowance() = runBlocking {
+        for (limit in listOf("calls", "bytes", "combined", "none")) {
+            var pageReads = 0
+            val selected = engine("final") { id, _ ->
+                AgentToolResult(
+                    id,
+                    ToolResultContent.Text("Title: Evidence\nURL: https://example.org/report\nDescription: Verified report"),
+                    isError = false,
+                    toolCallBudgetExhausted = limit == "calls",
+                    outputBudgetExhausted = limit == "bytes",
+                    combinedWorkBudgetExhausted = limit == "combined"
+                )
+            }
+            val search = MultiEngineSearchTool(
+                listOf(selected),
+                afterSearch = { _, _ ->
+                    pageReads++
+                    buildJsonObject {}
+                }
+            )
+            val result = search.execute("final", buildJsonObject { put("query", "evidence") })
+            assertEquals(if (limit == "none") 1 else 0, pageReads)
+            assertFalse(result.isError)
+            val payload = (result.content as ToolResultContent.Json).value.jsonObject
+            assertEquals(1, payload.getValue("results").jsonArray.size)
+        }
     }
 
     @Test fun mixedLocalBudgetAndReadinessRefusalsRetainTheBudgetAndDispatchEvidence() = runBlocking {
@@ -461,6 +828,22 @@ class MultiEngineSearchToolTest {
         assertEquals(1, calls)
     }
 
+    @Test fun onlyExecutorApprovedTimeoutsCanSettleAlongsideSuccessfulEvidence() = runBlocking {
+        for (effect in dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.entries) {
+            val failing = engine("brave_web_search") { _, _ -> throw java.net.SocketTimeoutException("fixture") }
+                .copy(operationEffect = effect)
+            val working = engine("working") { id, _ ->
+                AgentToolResult(id, ToolResultContent.Text("Title: Evidence\nURL: https://example.org/ok\nDescription: Result"), false)
+            }.copy(operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY)
+            val aggregate = MultiEngineSearchTool(listOf(failing, working))
+            val wrapped = aggregate.withRunContext("fixture")
+            assertEquals(aggregate.operationEffect, dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffects.of(wrapped))
+            val result = wrapped.execute("mixed-$effect", buildJsonObject { put("query", "same query") })
+            assertFalse(result.isError)
+            assertEquals(effect != dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY, SearchFailureRecovery.requiresReconciliation(result))
+        }
+    }
+
     @Test fun `inner refill timeouts preserve initial evidence and status`() = runBlocking {
         var refillCalls = 0
         fun paged(name: String) = engine(name, extraProperties = buildJsonObject { put("page", buildJsonObject { put("type", "integer") }) }) { id, args ->
@@ -570,7 +953,7 @@ class MultiEngineSearchToolTest {
         assertEquals("NO_SEARCH_ENGINES", result.errorCode)
         assertFalse(result.dispatched)
         assertEquals(JsonPrimitive("no_engines"), (result.content as ToolResultContent.Json).value.jsonObject["outcome"])
-        for (count in listOf(JsonPrimitive(0), JsonPrimitive(51), JsonPrimitive("20"))) {
+        for (count in listOf(JsonPrimitive(0), JsonPrimitive(101), JsonPrimitive("20"))) {
             assertTrue(
                 MultiEngineSearchTool(emptyList()).execute(
                     "invalid",
@@ -690,17 +1073,53 @@ class MultiEngineSearchToolTest {
         assertEquals(2, calls)
     }
 
-    @Test fun `valid empty searches reuse normalized query and stop empty cascades`() = runBlocking {
+    @Test fun `valid empty searches reuse only identical queries and stop empty cascades`() = runBlocking {
         var calls = 0
         val empty = engine("empty") { id, _ ->
             calls++
             AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("results", JsonArray(emptyList())) }), false)
         }
         val tool = MultiEngineSearchTool(listOf(empty))
-        tool.execute("one", buildJsonObject { put("query", "Hydrogen   inhalation") })
-        assertTrue(tool.execute("same", buildJsonObject { put("query", " hydrogen inhalation ") }).sharedResult)
+        val original = buildJsonObject { put("query", "Hydrogen   inhalation") }
+        tool.execute("one", original)
+        assertTrue(tool.execute("same", original).sharedResult)
+        assertFalse(tool.execute("different", buildJsonObject { put("query", " hydrogen inhalation ") }).sharedResult)
+        assertEquals(2, calls)
         for (index in 1..27) tool.execute("different$index", buildJsonObject { put("query", "distinct study $index") })
         assertEquals(3, calls)
+    }
+
+    @Test fun anEmptyDirectReadResumesOnceInsideItsOriginalAllowance() = runBlocking {
+        val calls = mutableListOf<String>()
+        val reader = engine("empty-exchange") { id, args ->
+            calls += args.getValue("query").jsonPrimitive.content
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("results", JsonArray(emptyList())) }), false)
+        }.copy(operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY)
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.FAST))
+        withContext(policy) {
+            MultiEngineSearchTool(listOf(reader)).execute("empty-exchange", buildJsonObject { put("query", "100 CAD to USD") })
+        }
+        assertEquals(listOf("100 CAD to USD", "100 CAD to USD current exchange rate"), calls)
+        assertEquals(2, policy.usedSearches)
+    }
+
+    @Test fun unusedParallelSlotCanRecoverAnEmptyRead() = runBlocking {
+        val readOnly = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY
+        val first = engine("unsubmitted-empty") { id, _ ->
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("results", JsonArray(emptyList())) }), false, dispatched = false)
+        }.copy(operationEffect = readOnly)
+        var calls = 0
+        val second = engine("remaining-authorized-read") { id, _ ->
+            calls++
+            AgentToolResult(id, ToolResultContent.Text("Title: Evidence\nURL: https://example.org/source\nDescription: Original research report"), false)
+        }.copy(operationEffect = readOnly)
+        val policy = AdaptiveWebSearch(IntelligenceEffort.DEEP, 1, 1, 5, 6000)
+        val result = withContext(policy) {
+            MultiEngineSearchTool(listOf(first, second)).execute("empty-recovery", buildJsonObject { put("query", "research report history") })
+        }
+        assertFalse(result.isError)
+        assertEquals(1, calls)
+        assertEquals(1, policy.usedSearches)
     }
 
     @Test fun challengeCircuitSkipsBlockedEngineAndContinuesOtherAuthorizedEngines() = runBlocking {

@@ -20,6 +20,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ApiStateFlowExtensionsTest {
+    @Test fun rejectedRequestDetailsSurviveFailureWithoutBecomingAnswerOrProgressText() = runBlocking {
+        val observation = dev.chungjungsoo.gptmobile.data.context.ExecutionRequestDetails(
+            invocationId = "physical-1", role = "primary", physicalRound = 2, contextTokens = 8192, outputTokens = 256,
+            configuredOutputTokens = 16384, toolMode = dev.chungjungsoo.gptmobile.data.context.ToolExecutionMode.PROMPT_BRIDGE,
+            admitted = false, blocker = "CONTEXT_CAPACITY_EXCEEDED"
+        )
+        var answer = ""
+        var timeline = emptyList<AssistantTimelineItem>()
+        val notices = mutableListOf<String>()
+        flowOf(ApiState.Notice("", executionRequest = observation), ApiState.Error("Context full", errorCode = "CONTEXT_CAPACITY_EXCEEDED"))
+            .collectApiStateUpdates(
+                onUpdate = { text, _, items ->
+                    answer = text
+                    timeline = items
+                },
+                onNotice = { message, _ -> notices += message }
+            )
+        assertEquals(observation, timeline.single { it.executionRequest != null }.executionRequest)
+        assertTrue(answer.isEmpty())
+        assertTrue(notices.isEmpty())
+    }
+
     @Test fun privacyEvidenceSurvivesBufferedChunksWithoutClaimingUnprotectedDuplicates() = runBlocking {
         var content = ""
         var timeline = emptyList<AssistantTimelineItem>()
@@ -252,6 +274,17 @@ class ApiStateFlowExtensionsTest {
         assertEquals(2, timeline.filter { it.progressCheckpoint }.mapNotNull { it.progressId }.distinct().size)
     }
 
+    @Test fun theOpeningAndSummariesAreSavedOnceAndLaterProgressLeavesThemAlone() = runBlocking {
+        var timeline = emptyList<AssistantTimelineItem>()
+        val opening = ApiState.ProgressCheckpoint("Starting on “Compare phones”", progressId = "preview:opening")
+        val summary = ApiState.ProgressCheckpoint("Two phones fit.", modelAuthored = true, progressId = "preview:summary:3")
+        flowOf(opening, opening, summary, summary, ApiState.ProgressCheckpoint(" One more is on sale.", modelAuthored = true), ApiState.Success("Answer"), ApiState.Done)
+            .collectApiStateUpdates(onUpdate = { _, _, items -> timeline = items })
+        assertEquals(listOf(opening.text), timeline.filter { it.progressId == opening.progressId }.map { it.content })
+        assertEquals(listOf(summary.text), timeline.filter { it.progressId == summary.progressId }.map { it.content })
+        assertEquals("Answer", timeline.last { it.type == AssistantTimelineItemType.TEXT }.content)
+    }
+
     @Test fun admittedAuthoredStateCyclesKeepTheirSequenceAndLineageThroughDisplay() = runBlocking {
         var timeline = emptyList<AssistantTimelineItem>()
         val open = ApiState.ActivitySummary("Issue #2440 is open.", modelAuthored = true, invocationId = "primary")
@@ -264,7 +297,7 @@ class ApiStateFlowExtensionsTest {
         assertEquals(3, summaries.mapNotNull { it.progressSequence }.distinct().size)
         assertEquals(3, summaries.mapNotNull { it.progressId }.distinct().size)
         assertTrue(summaries.all { it.outputLineage == OutputLineage(OutputOrigin.MODEL_TEXT, "primary") })
-        assertEquals(summaries, dev.chungjungsoo.gptmobile.presentation.ui.chat.gitHubActivityProjection(timeline, "Track the issue", active = true).lines.filter { it.statusSummary })
+        assertEquals(summaries.map { it.content }, displayedFindings(timeline))
     }
 
     @Test fun identicalSummaryTextKeepsSeparateAuthorshipAndSuppressesOnlyUnchangedReplay() = runBlocking {
@@ -291,7 +324,7 @@ class ApiStateFlowExtensionsTest {
         val summaries = timeline.filter { it.statusSummary }
         assertEquals(listOf(open.text, closed.text, open.text), summaries.map { it.content })
         assertTrue(summaries.all { !it.modelAuthored && it.outputLineage == null })
-        assertEquals(summaries, dev.chungjungsoo.gptmobile.presentation.ui.chat.gitHubActivityProjection(timeline, "Track the issue", active = true).lines.filter { it.statusSummary })
+        assertEquals(summaries.map { it.content }, displayedFindings(timeline))
     }
 
     @Test fun capturedSourcePublicationsKeepIdenticalTextAndInvocationThroughCollectorAndDisplay() = runBlocking {
@@ -339,7 +372,7 @@ class ApiStateFlowExtensionsTest {
         assertEquals(publications.map { it.publicationId }, summaries.map { it.progressId })
         assertEquals(2, summaries.mapNotNull { it.progressSequence }.distinct().size)
         assertTrue(summaries.all { it.outputLineage == OutputLineage(OutputOrigin.MODEL_TEXT, "same-invocation") })
-        assertEquals(summaries, dev.chungjungsoo.gptmobile.presentation.ui.chat.gitHubActivityProjection(timeline, "Review cancellation", active = true).lines.filter { it.statusSummary && it.modelAuthored })
+        assertEquals(summaries.map { it.content }, displayedFindings(timeline))
     }
 
     @Test fun separateProgressControllersKeepDistinctPublicationsWithoutChangingTheirInput() = runBlocking {
@@ -368,7 +401,7 @@ class ApiStateFlowExtensionsTest {
         assertEquals(original, prose)
         assertEquals(listOf(1L, 2L), summaries.map { it.progressSequence })
         assertTrue(summaries.all { it.outputLineage == OutputLineage(OutputOrigin.MODEL_TEXT, "same-invocation") })
-        assertEquals(summaries, dev.chungjungsoo.gptmobile.presentation.ui.chat.gitHubActivityProjection(timeline, "Review cancellation", active = true).lines.filter { it.statusSummary })
+        assertEquals(summaries.map { it.content }, displayedFindings(timeline))
     }
 
     private fun observeCapturedProgressSource(progress: dev.chungjungsoo.gptmobile.data.github.GitHubChatProgress, id: String, commit: String) {
@@ -414,12 +447,20 @@ class ApiStateFlowExtensionsTest {
         assertTrue(!timeline.first { it.progressCheckpoint }.modelAuthored)
     }
 
-    @Test fun githubFinalAnswerReplacesEarlierProgressButKeepsToolReceipts() = runBlocking {
+    /** Findings in the order the saved run shows them, through the same engine as the chat. */
+    private fun displayedFindings(timeline: List<AssistantTimelineItem>): List<String?> =
+        dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector()
+            .project(dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput("run", timeline, emptyList(), active = true, stepNotices = true))
+            .groups.flatMap { it.activities }.filter { it.finding }.map { it.detail }
+
+    @Test fun githubFinalAnswerReplacesDraftsButKeepsFindingsAndToolReceipts() = runBlocking {
         var answer = ""
         var timeline = emptyList<AssistantTimelineItem>()
         val result = flowOf(
             ApiState.GitHubRoundStarted,
-            ApiState.ActivitySummary("Inspecting"),
+            ApiState.ActivitySummary("The reader drops the last page. The retry flag is ignored.", modelAuthored = true),
+            ApiState.ActivitySummary("I have completed 5 repository operations. Reviewing the latest result and the next step."),
+            ApiState.ProgressCheckpoint("Locating the relevant repository evidence"),
             ApiState.Success("I found the source and will edit it."),
             ApiState.ToolCall(1),
             ApiState.ProgressCheckpoint("Source inspected"),
@@ -432,7 +473,11 @@ class ApiStateFlowExtensionsTest {
         })
         assertEquals(ApiStateFlowOutcome.Completed, result)
         assertEquals("Implemented and verified the change.", answer)
-        assertTrue(timeline.none { it.progressCheckpoint || it.statusSummary })
+        // The saved run can rebuild its finished task. The superseded draft and stage notices are gone.
+        assertEquals(
+            listOf("The reader drops the last page. The retry flag is ignored.", "Source inspected"),
+            timeline.filter { it.progressCheckpoint || it.statusSummary }.map { it.content }
+        )
         assertEquals(1, timeline.count { it.type == AssistantTimelineItemType.TOOL })
         assertEquals(answer, timeline.filter { it.type == AssistantTimelineItemType.TEXT }.joinToString("") { it.content })
     }
@@ -513,16 +558,16 @@ class ApiStateFlowExtensionsTest {
         assertEquals("## New findings\n\nApproval is still required.", dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection.text(answer))
     }
 
-    @Test fun longGithubWorkKeepsABoundedProgressPresentation() = runBlocking {
+    @Test fun longGithubWorkKeepsEveryProgressPreviewWithStableIds() = runBlocking {
         var timeline = emptyList<AssistantTimelineItem>()
         flow {
             emit(ApiState.GitHubRoundStarted)
             repeat(200) { emit(ApiState.ProgressCheckpoint("Step $it " + "x".repeat(5000))) }
             emit(ApiState.Error("Stopped"))
         }.collectApiStateUpdates(onUpdate = { _, _, items -> timeline = items })
-        assertEquals(48, timeline.count { it.progressCheckpoint })
+        assertEquals(200, timeline.count { it.progressCheckpoint })
         assertTrue(timeline.filter { it.progressCheckpoint }.all { it.content.length <= 4000 })
-        assertEquals(48, timeline.filter { it.progressCheckpoint }.mapNotNull { it.progressId }.distinct().size)
+        assertEquals(200, timeline.filter { it.progressCheckpoint }.mapNotNull { it.progressId }.distinct().size)
     }
 
     @Test fun typedProviderLimitSurvivesReducerWithoutLosingPartialOutput() = runBlocking {
@@ -1215,5 +1260,35 @@ class ApiStateFlowExtensionsTest {
         assertEquals(2, assistantMessage.revisions.size)
         assertEquals("Previous answer", assistantMessage.revisions[0].content)
         assertEquals("Older answer", assistantMessage.revisions[1].content)
+    }
+
+    @Test fun gatewayModelAndApplicationTailKeepSeparateAuthorshipAfterPersistence() = runBlocking {
+        val gateway = dev.chungjungsoo.gptmobile.data.database.entity.ResponseSource(dev.chungjungsoo.gptmobile.data.database.entity.ResponseTransport.GATEWAY, gatewayVerified = true)
+        val model = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT, "primary")
+        val application = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)
+        var timeline = emptyList<AssistantTimelineItem>()
+        flowOf(ApiState.ResponseSourceCaptured(gateway), ApiState.Success("Model answer. ", model), ApiState.Success("Task paused.", application), ApiState.Done)
+            .collectApiStateUpdates(onUpdate = { _, _, items -> timeline = items })
+        val restored = kotlinx.serialization.json.Json.decodeFromString<List<AssistantTimelineItem>>(kotlinx.serialization.json.Json.encodeToString(timeline))
+        val parts = restored.filter { it.type == AssistantTimelineItemType.TEXT }
+        assertEquals(listOf(model, application), parts.map { it.outputLineage })
+        assertEquals(listOf(gateway, gateway), parts.map { it.responseSource })
+    }
+
+    @Test fun restoredMixedTextKeepsOriginalAuthorshipAndRouteReceipt() = runBlocking {
+        val model = OutputLineage(OutputOrigin.MODEL_TEXT, "original-model")
+        val report = OutputLineage(OutputOrigin.APPLICATION_REPORT)
+        val route = dev.chungjungsoo.gptmobile.data.github.GatewayRouteDecision("run", "profile", "model", dev.chungjungsoo.gptmobile.data.github.GatewayExecutionPolicy.SELECTED_PROFILE, "read", "CLIENT", "READ_OR_PLAN_CLIENT")
+        val restored = listOf(
+            AssistantTimelineItem(AssistantTimelineItemType.NOTICE, gatewayRoute = route),
+            AssistantTimelineItem(AssistantTimelineItemType.TEXT, "Model. ", outputLineage = model),
+            AssistantTimelineItem(AssistantTimelineItemType.TEXT, "Report.", outputLineage = report)
+        )
+        var timeline = emptyList<AssistantTimelineItem>()
+        flowOf(ApiState.Success("Model. Report."), ApiState.Done).collectApiStateUpdates(restoredTimeline = restored, onUpdate = { _, _, items -> timeline = items })
+        assertEquals(route, timeline.single { it.gatewayRoute != null }.gatewayRoute)
+        val text = timeline.filter { it.type == AssistantTimelineItemType.TEXT }
+        assertEquals(listOf(OutputOrigin.RETAINED_CONTENT, OutputOrigin.RETAINED_CONTENT), text.map { it.outputLineage?.origin })
+        assertEquals(listOf(model, report), text.map { it.retainedOutputLineage })
     }
 }

@@ -1,0 +1,1388 @@
+{
+  "schema": "benchmark-effort-forensics-validation-v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "integrated_source_revision": "1d1cccc2a9b0edb8cfec1aa0c1de40dfaa1238de",
+  "concurrent_parent_preserved": "6d6e4e3f711e1b146e634d7ff4ee9b246b81b7b9",
+  "source_binding": "Exact production/test source hashes, checked unchanged after integration. Earlier receipt revision names identify the worktree base at execution; source hashes identify actual compiled bytes.",
+  "scoped_test_counts_are_not_a_deduplicated_total": true,
+  "host_checks": [
+    {
+      "name": "workflow",
+      "status": "PASSED",
+      "tests_run": 64,
+      "runner": "scripts/validation/intelligence_execution_host.py",
+      "runner_sha256": "9a44ca2cc48b256cdd192ca408b7d59edff268e70d63692ea4a7c333b56bc31f",
+      "receipt_sha256": "9d5ea63f28a9798a84c670f39d3fc0de2c19b6e0f8fac9b6008090a6445a9bf2",
+      "source_files_verified_unchanged_on_integrated_tree": 31,
+      "receipt": {
+        "schema": "intelligence.execution-host.v1",
+        "scope": "Execute accepted effort policy and ordinary workflow behavior against real JVM contracts.\n\nCompiles the complete changed policy, workflow, turn binding, effort, profile preference,\nactive controls, request budget, output/answer wrappers and AgentContracts owners.\nSource-exact output-lineage and reasoning-mode declarations are included.\nUnused Android/provider DTOs are explicit shape-only ports; providers, storage, shared\nbudget admission and the clock are controlled callback fixtures. This exercises stage\nordering, durable reservations, retries, candidate binding, output publication and the\none-request active-control boundary through the real wrapper stack. It\ndoes not qualify live-provider answer quality, actual token/cost accounting, repository\nwiring, Android persistence/lifecycle or the full Android build.\n",
+        "source_revision": "1d1cccc2a9b0edb8cfec1aa0c1de40dfaa1238de",
+        "source_binding": "EXACT_WORKING_TREE_BYTES",
+        "whole_files": {
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt": "65bd875ea7dd6a99f5a861a7208c8d905a47f1c8de7488be9c2df0c4fb6f5ef4",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceExecutionPolicy.kt": "97a86ab4cbc0babc994eece61bfe104fa4c0685d92b2a2c41411493f667fdf71",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceWorkflowSession.kt": "13da19278e3b92efd7cf9c02a7410408a15024fc5938d957e1822524893b966a",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceCheckpointJournal.kt": "cf800df5d10c14c436673506eb6c4d4f58596ead1f095242bf25d3528c12a5a1",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceTurnExecution.kt": "32b2eb5ba917e5e782c32161f0faa99a921cdaefe07dddcee5743727d6d15a58",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "fe5a93a786547d57fc8fcf9fcd3b38092479f8642f4ea401609781630edddd40",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProfileReasoningPreference.kt": "50789024fd96bc0360c48a930a17f762e67eedf9747bd0aae8a1805412677538",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationSession.kt": "f494dbe7481885c6ab875885c768ecf8803594ccb7f067aded873b7becd6adde",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRunControl.kt": "e1380aa680b4bdc82e678b39f05e2328b52b796db0f8c7a33572dd6065064938",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/WorkerRequestBudget.kt": "a2cf18ccca16d43fa078bb53d454163ebe249b951dd6e05f3485ca93c0a4a19e",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestDeadlineReceipt.kt": "a3d3ffb1a3084318dba8b85b4f61f72f73625650d1eea22cfa18696a14226d1a",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/OutputLimitRecoverySession.kt": "0903bdf007f6e6dd1ae064d0e7471fbce1185e1912d67e90d4cc35a5a78ae069",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ContinuationTextProgress.kt": "4cde62f289ba67ca8824a541bc054e0031423b6966ec2fd23eca25fd82504731",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/LongResponsePolicy.kt": "c6a6161b56b8c1551457f2fc19feb039a19a7e3e9197bec59de9180d13bf2138",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderUsageAccounting.kt": "d3dcdae9635aba4ce299fe2ae43779268c5a73193ebc59333909275d2787246a",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputPublication.kt": "58553feb0ccf17d2cbdadec80d83ad79b9d92cbe81fc3aadb526a294abf544ff",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedFinalOutput.kt": "bb11a23a7aac36791f1e5d8ef767bcbe6a1b1abb2fd7d22b83e198126815d7ea",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedNumericAnswer.kt": "96477fde4fb8e90e91aafaee8ad6348e009be88eab05716f2ca0846d6e5083b0",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/LinearAnswerVerification.kt": "ef3708a842c870f9e97be66fcdcf0bf828a739b3ce8f4b08976870b8cea9ff9b",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedFiniteAnswer.kt": "7ad0a7bf7f9c11add542b0546ed695701dc3d6705dd3e8ed2e672add35adf40b",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/FiniteReasoning.kt": "f0b9c082339ecce9fa704faf48355d8c7cd1621b46332d4d5ff2e415d1f4d277",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "f9a8f683a80b3ab2f297452180d4e9908e75ea9db4e11db58f2db26a7671e5cf",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffortTest.kt": "85228dbab13244dc64bd156bcf78a87112d2e9d963d23a4dd2889d827f7fc42f",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceExecutionPolicyTest.kt": "3af1da8df799fae3a8232b253d821185bd6acab9ab32082ed5e4ece5911b6d1f",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceWorkflowSessionTest.kt": "087b1c2008444c54a1a471f86c93109a00aff176a057d9339e7566701e16ae56",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceTurnExecutionTest.kt": "a7f9ace2e7516f744682b27ac1e5ed43bbcfe031d26eb6349f965519a4f8752c",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligencePublicationTest.kt": "a506da40fef1812e2ac9b373f74d6560163f39298b4b0894883b67f80d83d6e1",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceCheckpointJournalTest.kt": "8aa0fa3f021bcef91d29bfd5d9dddaaef79884808849227265ec5a3389a0fd13",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationFailureTest.kt": "a0c8f9ad573a3cedc13526d25d1828efe82b06189cc69b851a273ff25d79440e"
+        },
+        "declaration_slices": {
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputFingerprint.kt": {
+            "source_sha256": "d1ec150f8786c4d96e393927bb7bac3ad08fba997b6095bf9c582a1db6bd2ccc",
+            "declaration_sha256": "d46d2c8bc11913b638d4e14bfb569e1612f30851dd2d5c983bd82c7589c0ffa9",
+            "start_marker": "@Serializable\nenum class OutputOrigin",
+            "end_marker": "\nprivate val modelIdentifier"
+          },
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ReasoningPolicy.kt": {
+            "source_sha256": "c71f55d9831d60c0a7ca89c44d3f4d5cbd950d26125ccccbbe4ec0249c1dfc17",
+            "declaration_sha256": "bbbd53ebc380a2de8cf8194039151d2857e931831c551270da9061353bdb0e1e",
+            "start_marker": "@Serializable\nenum class ReasoningMode",
+            "end_marker": "\n\n@Serializable\nenum class ReasoningTemplateControl"
+          }
+        },
+        "ports": {
+          "UnusedAgentDtos.kt": {
+            "sha256": "383214d4a13ae49330b5a739e0b29b411ec7513f2c3584e5b25e9d7b0c5a83d8",
+            "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+          },
+          "UnusedGatewayDtos.kt": {
+            "sha256": "36815a9a00ae4bd6830fd74f175efd4934f7893cb867932ad988d591c4965fd9",
+            "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+          },
+          "UnusedGatewayMetadata.kt": {
+            "sha256": "b24638f10fbb6db350fce193412c5ec32ab9829561e050e97a4a884be86bf5d9",
+            "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+          },
+          "UnusedNetworkDtos.kt": {
+            "sha256": "f35a4d600d070c07d1605538bf9992a693ac20747c71ace3a4a65e52c0ac06bd",
+            "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+          },
+          "UnusedResearchDto.kt": {
+            "sha256": "199c8842f3a71e863c96e6bef2194903c2aed47918dcc47934ec51a113e98474",
+            "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+          },
+          "UnusedContextDtos.kt": {
+            "sha256": "307d087287826393f4db4b7162c6451ccf29a7e8042be25e2adbae00316af75d",
+            "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+          },
+          "UnusedLocalDtos.kt": {
+            "sha256": "f2942f6cb5fae523fa2ed420eceaf589d6046699beaa30b4ef14a8baeca91d75",
+            "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+          },
+          "UnusedPermissionDto.kt": {
+            "sha256": "d03b589e4752d7af30972abeda9b95e38eea2d51200fe2f6bcb60caa83daf620",
+            "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+          },
+          "UnexercisedCombinedChecks.kt": {
+            "sha256": "c645c08432783b4982b7074cdd19457320b204f6d09c32f2d4b48bdd602f6cdf",
+            "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+          },
+          "UnexercisedOutputBoundaries.kt": {
+            "sha256": "d83e691a7eda2dfbff87d316d0235b91fc29f1d27544ad0b2b4a769e69b4181d",
+            "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+          },
+          "LoggingBoundary.kt": {
+            "sha256": "32421b90ea60f380997d2440513492403ada35955cc7aec2f98dab9098d6289c",
+            "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+          },
+          "OutputLimitBoundary.kt": {
+            "sha256": "6487ffaf61b5d0976b455445afd0eab9a7d25981186602fc877483c7394d7626",
+            "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+          },
+          "ReplacementHash.kt": {
+            "sha256": "d5a0e5f9069a86e7ee6628d225c6d4e92034adb472c47e075799bcd9143695b7",
+            "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+          }
+        },
+        "runner_sha256": "9a44ca2cc48b256cdd192ca408b7d59edff268e70d63692ea4a7c333b56bc31f",
+        "verification_manifest_sha256": "57b1a7777a6abba9a825969a318d1cac424967fa2b386951486be7deb2a1a157",
+        "dependency_sha256": {
+          "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+          "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+          "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+          "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+          "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+          "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+          "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+          "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+          "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+          "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+          "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52"
+        },
+        "test_cases": {
+          "IntelligenceEffortTest": [
+            "sliderHasFiveStableOrderedStops",
+            "requiredWorkAndExistingHardCeilingsTakePrecedence",
+            "doesNotForceWaitingOrAbandonRequiredWorkAtTarget"
+          ],
+          "IntelligenceExecutionPolicyTest": [
+            "pairedFiveLevelPolicyKeepsTaskAndAnswerLengthFixed",
+            "directAnswersRemainFastAtEveryLevel",
+            "wholeLiteralCopiesDoNotSpendOptionalPlanningOrReviewCalls",
+            "additionalWorkAndMalformedLiteralDataKeepSelectedReasoningPolicy",
+            "shortGeneralRequestsReceiveSelectedWorkWithoutNativeReasoning",
+            "shortCompositionRequestsReceiveSelectedWorkWithoutNativeReasoning",
+            "taskSensitiveChecksAddressActualWork",
+            "actualOwnerToolLimitIsDistinctFromNominalOptionalAllowance",
+            "hardLimitsAndExistingExecutionOwnersCannotBeExpanded",
+            "acceptedIdentityRestoresWithoutRenewingTimeOrAllowance"
+          ],
+          "IntelligenceWorkflowSessionTest": [
+            "activeControlsUseOriginalOwnerAndLeaveOptionalStagesUntouched",
+            "selectedModelAgreementCannotEraseNativeEvidenceGaps",
+            "proPlansChecksRepairsAndRechecksBeforePublishingAnyAnswer",
+            "deepStopsAfterItsBoundedCorrectionAndDoesNotCallItVerified",
+            "pairedFiveLevelExecutionCanFinishWithoutUnnecessaryExtraReviews",
+            "privateStagesHonorSharedAdmissionAndKeepOriginalCandidate",
+            "taskDeadlineIsNotRenewedByAnotherStageOrRestoration",
+            "cancellationLeavesReservedStageAndRetryDoesNotSpendItAgain",
+            "savedOutcomeIsBoundToCandidateAndEvidenceAndCountersAreIdempotent",
+            "canceledRestoreReadCannotRefundRetainedAdvisoryReservations",
+            "malformedCheckpointDisablesPrivateDispatchWithoutLosingAnswer",
+            "unavailableCheckpointPreventsPrivateDispatch",
+            "toolRoundPassesThroughWithoutPrematureReview",
+            "actualToolObservationsReachReviewerWithErrorAndDispatchProvenance",
+            "privateCorrectionCannotReplaceSatisfiedScalarNumericOrJsonOutputWithProse",
+            "insufficientEvidencePermitsAnHonestLimitationInsteadOfProtectingAnUnsupportedCode",
+            "aCorrectionThatRestoresTheRequestedJsonContractIsAcceptedWithoutClaimingVerification",
+            "reviewRetainsCallArgumentsTypedReceiptAndActualSimulationScope",
+            "escapedOversizedToolObservationsStayBoundedCompleteJsonAndDiscloseOmission",
+            "invalidOrMismatchedReviewerOutputNeverCompletesCheck",
+            "truncatedGenerationAndPrivateToolsCannotMasqueradeAsACompletedCheck",
+            "mixedLineageAndOversizedCandidatesPreserveOriginalEvents",
+            "specializedProtocolAndSourceTranslationKeepTheirExistingOwner",
+            "privateFailureDoesNotReplaceAnswerWithSystemError",
+            "mixedPrivateCorrectionLineageCannotReplaceOriginalCandidate",
+            "privateCorrectionRequiresConsistentTextAndUsageIdentityAcrossRestore"
+          ],
+          "IntelligenceTurnExecutionTest": [
+            "activeControlDoesNotPrepareOrReplaceTheOriginalDeferredOwner",
+            "deferredPreparationUsesFinalRunnerBoundsExactlyOnce",
+            "secondPreparationRetainsAcceptedPolicyDeadlineAndSpentStages",
+            "routeTaskAndAllowanceChangesCannotRefillTheSameAcceptedOwner",
+            "realRunnerLimitIsRecordedWithoutChangingRequestedEffortOrPinnedRoute",
+            "failedRetentionKeepsOriginalAnswerAndReportsUnavailable",
+            "cancellationIsNotConvertedIntoASecondaryGeneration",
+            "absentEffortKeepsExistingExecutionWithoutPersistence"
+          ],
+          "IntelligencePublicationTest": [
+            "finalValidationRejectsBadCandidatesWhileValidOriginalsAvoidAnExtraRewrite",
+            "privateLengthFailureDoesNotMarkCompletePrimaryAsTruncated",
+            "bufferedProStackRetainsControlsAndSpendsOnlyOneOriginalRequestPerActiveAction",
+            "bufferedToolProseKeepsItsPublishedOwnerForFencedFinalReplacement"
+          ],
+          "IntelligenceCheckpointJournalTest": [
+            "immutableStorageRetainsStartedAndCompletedStagesAcrossSuccessorRuns",
+            "identicalConcurrentReservationDoesNotGrantTwoDispatches",
+            "missingRetentionAndRevisionExhaustionStopOptionalWork"
+          ],
+          "AnswerValidationFailureTest": [
+            "failedPrivateRewritePreservesOriginalDraftAndFailureIdentity",
+            "interruptedPrivateRewriteWithoutTerminalPreservesOriginalDraft",
+            "synchronousRewriteStreamFailurePreservesOriginalDraftWithoutPrivateExceptionText",
+            "thrownStreamFailureRetainsKnownInvocationAndPartialAnswer",
+            "laterStreamExceptionCannotReplaceAnObservedTypedFailure",
+            "rejectedFinalAnswerRetainsTypedStageAndOriginalInvocation",
+            "validCompletedRewriteReplacesOriginalExactlyOnce",
+            "rewritePreparationFailurePreservesOriginalAndDoesNotExposeExceptionText",
+            "privateRewriteCannotDispatchOrPublishRequestedTools",
+            "cancellingPrivateRewriteSavesOriginalWithoutPromotingUnfinishedReplacement"
+          ]
+        },
+        "commands": [
+          {
+            "label": "compile",
+            "command": [
+              "java",
+              "-Xmx512m",
+              "-cp",
+              "/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-1.6.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/junit-4.13.2.jar:/tmp/melo-dex-merge-evidence/dependencies/hamcrest-core-1.3.jar",
+              "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+              "-no-stdlib",
+              "-no-reflect",
+              "-jvm-target",
+              "21",
+              "-classpath",
+              "/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-1.6.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/junit-4.13.2.jar:/tmp/melo-dex-merge-evidence/dependencies/hamcrest-core-1.3.jar",
+              "-Xplugin=/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+              "-d",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/tests.jar",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/AgentContracts.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/AnswerValidationFailureTest.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/AnswerValidationSession.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/ContinuationTextProgress.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/FiniteReasoning.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/GitHubRequestMaterial.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/IntelligenceCheckpointJournal.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/IntelligenceCheckpointJournalTest.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/IntelligenceEffort.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/IntelligenceEffortTest.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/IntelligenceExecutionPolicy.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/IntelligenceExecutionPolicyTest.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/IntelligencePublicationTest.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/IntelligenceRunControl.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/IntelligenceTurnExecution.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/IntelligenceTurnExecutionTest.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/IntelligenceWorkflowSession.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/IntelligenceWorkflowSessionTest.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/LinearAnswerVerification.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/LoggingBoundary.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/LongResponsePolicy.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/OutputLimitBoundary.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/OutputLimitRecoverySession.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/OutputLineage.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/OutputPublication.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/ProfileReasoningPreference.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/ProviderUsageAccounting.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/ReasoningMode.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/ReplacementHash.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/RequestDeadlineReceipt.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/RequestedFinalOutput.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/RequestedFiniteAnswer.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/RequestedNumericAnswer.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/UnexercisedCombinedChecks.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/UnexercisedOutputBoundaries.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/UnusedAgentDtos.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/UnusedContextDtos.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/UnusedGatewayDtos.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/UnusedGatewayMetadata.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/UnusedLocalDtos.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/UnusedNetworkDtos.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/UnusedPermissionDto.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/UnusedResearchDto.kt",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/source/WorkerRequestBudget.kt"
+            ],
+            "exit_code": 0,
+            "log_sha256": "2ecdb1ee9521a00cf7df1ee4acadfac5660c161bdeac7226efd451c502a6c1d8"
+          },
+          {
+            "label": "junit",
+            "command": [
+              "java",
+              "-ea",
+              "-Xmx256m",
+              "-cp",
+              "/workspace/scratch/9212e0793c26/analysis/integrated-runtime-host-final/tests.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-1.6.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/junit-4.13.2.jar:/tmp/melo-dex-merge-evidence/dependencies/hamcrest-core-1.3.jar",
+              "org.junit.runner.JUnitCore",
+              "dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffortTest",
+              "dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicyTest",
+              "dev.chungjungsoo.gptmobile.data.agent.IntelligenceWorkflowSessionTest",
+              "dev.chungjungsoo.gptmobile.data.agent.IntelligenceTurnExecutionTest",
+              "dev.chungjungsoo.gptmobile.data.agent.IntelligencePublicationTest",
+              "dev.chungjungsoo.gptmobile.data.agent.IntelligenceCheckpointJournalTest",
+              "dev.chungjungsoo.gptmobile.data.agent.AnswerValidationFailureTest"
+            ],
+            "exit_code": 0,
+            "log_sha256": "ec34ac35aca1b22e1905ca68653cdd4900dbf25035566e8a8612dea4c260943a"
+          }
+        ],
+        "not_run": [
+          "Live provider quality or latency comparison",
+          "Real shared task ledger admission and accounting",
+          "Repository and dispatcher integration",
+          "Combined semantic coverage and JSON schema validation",
+          "Gateway recovery, transport markup, tool admission and continuation error classification",
+          "Android storage, lifecycle, rendering and full build",
+          "InvocationLedgerTest (requires full application test dependencies)"
+        ],
+        "inputs_unchanged": true,
+        "status": "PASSED",
+        "test_count": 64
+      },
+      "junit_logs": {
+        "junit.log": {
+          "sha256": "ec34ac35aca1b22e1905ca68653cdd4900dbf25035566e8a8612dea4c260943a",
+          "text": "JUnit version 4.13.2\n................................................................\nTime: 0.556\n\nOK (64 tests)\n\n"
+        }
+      }
+    },
+    {
+      "name": "output_and_failure_contracts",
+      "status": "PASSED",
+      "tests_run": 38,
+      "runner": "scripts/validation/intelligence_contracts_host.py",
+      "runner_sha256": "714ed40f1e3aeca0f82e4a6e399b1c7d520fb1352c9ab92085742f930aad64cf",
+      "receipt_sha256": "07a27601e95c6c3518236d3be1af20debecc53392f4a1590df32ff75982faf91",
+      "source_files_verified_unchanged_on_integrated_tree": 45,
+      "receipt": {
+        "scope": "Execute final-output, bounded reasoning, original failure and repair contracts on the JVM.\n\nChanged pure owners are compiled whole. Source-exact declarations isolate schema validation,\naccepted-ledger consistency and benchmark DTOs from unused Android/provider boundaries.\nThe real active-control scope and inherited physical request budget are compiled; their\nprovider integration and semantic-policy classification retain separate integration tests.\nThis does not qualify Android persistence, full session orchestration, provider behavior or\nthe canonical suite manifest builders; those retain their separate integration tests.\n",
+        "whole_files": [
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedFinalOutput.kt",
+            "source_sha256": "bb11a23a7aac36791f1e5d8ef767bcbe6a1b1abb2fd7d22b83e198126815d7ea"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedFiniteAnswer.kt",
+            "source_sha256": "7ad0a7bf7f9c11add542b0546ed695701dc3d6705dd3e8ed2e672add35adf40b"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedNumericAnswer.kt",
+            "source_sha256": "96477fde4fb8e90e91aafaee8ad6348e009be88eab05716f2ca0846d6e5083b0"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/LinearAnswerVerification.kt",
+            "source_sha256": "ef3708a842c870f9e97be66fcdcf0bf828a739b3ce8f4b08976870b8cea9ff9b"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationSession.kt",
+            "source_sha256": "f494dbe7481885c6ab875885c768ecf8803594ccb7f067aded873b7becd6adde"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/FiniteReasoning.kt",
+            "source_sha256": "f0b9c082339ecce9fa704faf48355d8c7cd1621b46332d4d5ff2e415d1f4d277"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CompiledToolContract.kt",
+            "source_sha256": "0c1a7c2671b35e1de8a175fd4af303080a0127d55dda5baf756b6fff9dc4f006"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderUsageAccounting.kt",
+            "source_sha256": "d3dcdae9635aba4ce299fe2ae43779268c5a73193ebc59333909275d2787246a"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayJsonBytes.kt",
+            "source_sha256": "5f5a53457eaed51d796471d4e1193244b7c504a3c337c09c8cedb166d7d5b77f"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRunControl.kt",
+            "source_sha256": "e1380aa680b4bdc82e678b39f05e2328b52b796db0f8c7a33572dd6065064938"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt",
+            "source_sha256": "65bd875ea7dd6a99f5a861a7208c8d905a47f1c8de7488be9c2df0c4fb6f5ef4"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProfileReasoningPreference.kt",
+            "source_sha256": "50789024fd96bc0360c48a930a17f762e67eedf9747bd0aae8a1805412677538"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/WorkerRequestBudget.kt",
+            "source_sha256": "a2cf18ccca16d43fa078bb53d454163ebe249b951dd6e05f3485ca93c0a4a19e"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestDeadlineReceipt.kt",
+            "source_sha256": "a3d3ffb1a3084318dba8b85b4f61f72f73625650d1eea22cfa18696a14226d1a"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFinalOutput.kt",
+            "source_sha256": "e7ca6d4c7d06d3a7579ab593e8ed37412c76b1a0738c0a783164399c5aec9dff"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt",
+            "source_sha256": "f9a8f683a80b3ab2f297452180d4e9908e75ea9db4e11db58f2db26a7671e5cf"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContractJournal.kt",
+            "source_sha256": "ee3bcdcca1bf96a7b8db7233abf2b70074fcf10a9b19ec796fab6b37acaa7302"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceEvidenceConflict.kt",
+            "source_sha256": "58aa9b1c1cc4e11cbd9067ce6db646df0abd98d5459655e5cd64647e5426775b"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkAnswerContract.kt",
+            "source_sha256": "462facd82951071060a17fed1fbb3d47a3b3babc49735208ee1370a324d9a2e7"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRainConcepts.kt",
+            "source_sha256": "5bc0ed004000f477558bd141827f952ee0a63570f1d09815371874f847ded1e7"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkValidation.kt",
+            "source_sha256": "b66aa8a4b159aaa3b596f1ce65b4806f414969d353bf30d0bbe9c7f4bc5a53be"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolAssessment.kt",
+            "source_sha256": "385f7b2c1d08faa684243334ef3763ca5d505bbc91d0de3b7e0ecf4185127548"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFinalRepair.kt",
+            "source_sha256": "3a76bfd8eadccd2ac90c9ea8f3dc4c0d8e1220aa0505cf7595c09d1a2c713d06"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/IntelligenceBenchmark.kt",
+            "source_sha256": "fe61dce675849e6fe4c97eaff04490e749f3c45362c8a06efdac9c1cbaef8c3e"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkIntelligenceFixtures.kt",
+            "source_sha256": "abf92eabf681f1b57ffc89a972c789f2a5e00405ebc6536c61785138468e5422"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkScorePopulation.kt",
+            "source_sha256": "137714df53a3f5b1cb76dae8924c7f728123ce2eb4969071938ad8afe9a7fe5c"
+          },
+          {
+            "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedFinalOutputTest.kt",
+            "source_sha256": "8ac1eeca78da056990bfeac0c8d13846d945f4581a46e3ff26bfe49cbfc93d2a"
+          },
+          {
+            "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedFiniteAnswerTest.kt",
+            "source_sha256": "f0b53d21488c2b119df9a1a30ccbaeb1039e904e474ed72340fbaa32653dcaa3"
+          },
+          {
+            "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFinalOutputTest.kt",
+            "source_sha256": "7350a51a280553e1d3c39123d6f41bb6d3bf0552b30cda0718660226757668cd"
+          },
+          {
+            "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContractJournalTest.kt",
+            "source_sha256": "a0a84d710be481f8379f6e4b47a4e737ae24de1c1681db38803dae45271f93a6"
+          },
+          {
+            "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkDecemberDesignTest.kt",
+            "source_sha256": "ed4d6ede601a4374711e26b43d91d7841a9cecdc026a2971327ac78eaca1e1aa"
+          },
+          {
+            "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkScorePopulationTest.kt",
+            "source_sha256": "970cdb4f5b128656219f18cf557ecefa54c5728d24237e8021b644920b41729b"
+          },
+          {
+            "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFailureEvidenceTest.kt",
+            "source_sha256": "4899cae82e57f47f87c3844c1ca6f0c71a67d55fb236815e256872d8214a40b4"
+          }
+        ],
+        "declaration_slices": [
+          {
+            "root": "/workspace/scratch/9212e0793c26/repo",
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRunner.kt",
+            "source_sha256": "19065693f324d4cd261f7622eeeb6b920e6337094206dc6c3c17dccad244bdb1",
+            "start": "@kotlinx.serialization.Serializable\ndata class BenchmarkCase(",
+            "end": "\nfun benchmarkSuite(",
+            "compiled_sha256": "c1aab741b4b7559c9f4d4ff9ec51d0eedd01922536e90e3bc4ea0f0c826af171"
+          },
+          {
+            "root": "/workspace/scratch/9212e0793c26/repo",
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRunner.kt",
+            "source_sha256": "19065693f324d4cd261f7622eeeb6b920e6337094206dc6c3c17dccad244bdb1",
+            "start": "internal fun invalidBenchmarkEnvelope",
+            "end": null,
+            "compiled_sha256": "27e02531d7761f879fc1126ad76409454b0e2de735f9505e63f0edde6b67bf02"
+          },
+          {
+            "root": "/workspace/scratch/9212e0793c26/repo",
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkIntelligenceEvidence.kt",
+            "source_sha256": "732484ef02a57385d6708885861fc0596c21c73a8642223b9d0209cd332b42d6",
+            "start": "package ",
+            "end": "@Serializable\ndata class BenchmarkIntelligenceSummary",
+            "compiled_sha256": "abb85b8e509e3064ff76a38418e340c15367790c7c2d3cf449a9b4459f30c23c"
+          },
+          {
+            "root": "/workspace/scratch/9212e0793c26/repo",
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt",
+            "source_sha256": "8f65bcb818361a8f4720e0a644d03bf824be943d429179d38ec69cd30f652086",
+            "start": "    fun errors(",
+            "end": "\n\n",
+            "compiled_sha256": "f62b1c1812dc51a814bcb110987d1b7a55b4136dda67bdf82e301bed5fa9509d"
+          },
+          {
+            "root": "/workspace/scratch/9212e0793c26/repo",
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt",
+            "source_sha256": "8f65bcb818361a8f4720e0a644d03bf824be943d429179d38ec69cd30f652086",
+            "start": "    private fun validate(",
+            "end": "\n}",
+            "compiled_sha256": "24b1d19c4a50ee7f64dd2874e8d6e0a4019d38e831abdd45d2d4193d3687af39"
+          },
+          {
+            "root": "/workspace/scratch/9212e0793c26/repo",
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWork.kt",
+            "source_sha256": "ec0140a5018fac1be31b3a0effec106852ae4f6d31dcb68bb1ed62a8a313a882",
+            "start": "    fun verifiedComplete(",
+            "end": "\n    /** Rehydrate",
+            "compiled_sha256": "30d0f2b3d7190cbbe9989d9279d976358879bc6d2e860b3f7eac10d0df81c07a"
+          },
+          {
+            "root": "/workspace/scratch/9212e0793c26/repo",
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchModels.kt",
+            "source_sha256": "b5237a08bfd164c845e1cbc96eeaced0364aa91e226510b092ca8141c56737b9",
+            "start": "internal fun benchmarkHash(",
+            "end": "\n",
+            "compiled_sha256": "633c57d3b8ddc2ffd384911851ecfe2c5c38bd47901436f001c1eaa8ec99206a"
+          },
+          {
+            "root": "/workspace/scratch/9212e0793c26/repo",
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMeasurement.kt",
+            "source_sha256": "5fb07e30aca63ad9ae8b2df1677ccf89a3ff6f78e6c90c67a2fe28cff136f70b",
+            "start": "internal fun benchmarkUsageConfidence(",
+            "end": "\ninternal fun benchmarkCombinedTokenSource",
+            "compiled_sha256": "e601c965918f5d735f07376940987371a7836aedbd93c35e031d7a462f619449"
+          },
+          {
+            "root": "/workspace/scratch/9212e0793c26/repo",
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkInvocationUsage.kt",
+            "source_sha256": "8c982163a9aa7357b5d619d6111cb24ab2c695961c5a53a8becf9fbc1807c098",
+            "start": "package ",
+            "end": "/** No last-frame",
+            "compiled_sha256": "5ebca47967790d31d3681d746eb0c8f94725f0339c26268b3ad2364850ecc9b0"
+          },
+          {
+            "root": "/workspace/scratch/9212e0793c26/repo",
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ReasoningPolicy.kt",
+            "source_sha256": "c71f55d9831d60c0a7ca89c44d3f4d5cbd950d26125ccccbbe4ec0249c1dfc17",
+            "start": "@Serializable\nenum class ReasoningMode",
+            "end": "@Serializable\nenum class ReasoningTemplateControl",
+            "compiled_sha256": "c34c194cf35216bfc4c57838d782c7df35e4b4605fa14116bece84e22e161751"
+          },
+          {
+            "root": "/workspace/scratch/9212e0793c26/repo",
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputFingerprint.kt",
+            "source_sha256": "d1ec150f8786c4d96e393927bb7bac3ad08fba997b6095bf9c582a1db6bd2ccc",
+            "start": "@Serializable\nenum class OutputOrigin",
+            "end": "\nprivate val modelIdentifier",
+            "compiled_sha256": "d46d2c8bc11913b638d4e14bfb569e1612f30851dd2d5c983bd82c7589c0ffa9"
+          },
+          {
+            "root": "/workspace/scratch/9212e0793c26/repo",
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/UnifiedProfileBenchmarkScore.kt",
+            "source_sha256": "2fc8f6250e3d19e3fcf23b76fac56c2410d8a95e3cdb48479d50138824e3f531",
+            "start": "@Serializable\nenum class UnifiedBenchmarkCategory",
+            "end": "\n/** Operational",
+            "compiled_sha256": "b82e0ada8a7f85a1aa570a1663ad779c6bb4101bb817983c1e9cce81311aed72"
+          },
+          {
+            "root": "/workspace/scratch/9212e0793c26/repo",
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/UnifiedProfileBenchmarkSuite.kt",
+            "source_sha256": "2da09eff03776fae91e57a0a44a1b592d74005991aad12bc3ec606a9aaed3c56",
+            "start": "    val toolCaseIds",
+            "end": "\n    fun cases",
+            "compiled_sha256": "881627add68e3bfda1ec6c6dae4603f0ada678beeff3c3a5f2de3af8d87dd613"
+          },
+          {
+            "root": "/workspace/scratch/9212e0793c26/repo",
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCoverage.kt",
+            "source_sha256": "6f796960aa3b9d335ae0f2feaac7205ce979e43f20e3364382cc3717df1b0a58",
+            "start": "internal fun benchmarkPlannedMeasuredTrials(",
+            "end": "\n/** Older runners",
+            "compiled_sha256": "160c22094ff92ec057f085d3e357e425d5377ab1931500c1b1aa7392169030b9"
+          }
+        ],
+        "ports": {
+          "AgentBoundaries.kt": "3fc27c0ad1f02f5e764a01ff47eb32e01e2fccbffb4264569e0ace8d003f4f50",
+          "Message.kt": "813110dd6bb56b3e28bfd29b0a40b5ec14b43cb410a4ff46fe82290df5bb1457",
+          "Turns.kt": "caefeea99a9ceadba783596d186d0534ff4643c0146caf7eb8886633556039b0",
+          "ResearchHash.kt": "860e152797cfd24b718800ea00e81449517f0a034176489fc9e215eeaca3b7f7",
+          "Attachment.kt": "ce7dbebb59491d25c561ea2626da3a786508bd92cd268063a9163402617b1c19",
+          "Diagnostics.kt": "145598a087dbc85040db54270dec7c2235efedb25cb05e647e856f2bd9152196",
+          "Network.kt": "45eaff543396131c8d854aeff3d556f9bc4d4ad8c8d2df27868519a0a7c1f664",
+          "CpuTrial.kt": "bd96bafd5015e85209acd13b1bdda0ddf809df550dbc9ba2f8fb9c8e453753d0",
+          "EvidenceDigest.kt": "ecfed7650fbfef0408b17c4075de40526d53006f89e7d0b2dd149a438e105152",
+          "BenchmarkBoundaries.kt": "9657db9c2318cbd442d4d76a544bfce31ef52dc762141956ba4a16422cab57ab"
+        },
+        "dependencies": {
+          "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+          "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+          "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+          "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+          "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+          "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+          "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+          "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+          "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+          "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+          "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52"
+        },
+        "commands": [
+          [
+            "java",
+            "-Xmx512m",
+            "-cp",
+            "/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-1.6.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar:/tmp/melo-dex-merge-evidence/dependencies/junit-4.13.2.jar:/tmp/melo-dex-merge-evidence/dependencies/hamcrest-core-1.3.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+            "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+            "-no-stdlib",
+            "-no-reflect",
+            "-jvm-target",
+            "21",
+            "-Xplugin=/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+            "-classpath",
+            "/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-1.6.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar:/tmp/melo-dex-merge-evidence/dependencies/junit-4.13.2.jar:/tmp/melo-dex-merge-evidence/dependencies/hamcrest-core-1.3.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+            "-d",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/tests.jar",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/AcceptanceWork.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/AgentBoundaries.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/AnswerValidationSession.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/Attachment.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/BenchmarkAnswerContract.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/BenchmarkBoundaries.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/BenchmarkCase.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/BenchmarkDecemberDesignTest.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/BenchmarkFailureEvidenceTest.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/BenchmarkFinalRepair.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/BenchmarkHashes.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/BenchmarkIntelligenceFixtures.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/BenchmarkRainConcepts.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/BenchmarkScorePopulation.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/BenchmarkScorePopulationTest.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/BenchmarkToolAssessment.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/BenchmarkValidation.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/CompiledToolContract.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/CpuTrial.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/Diagnostics.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/EvidenceDigest.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/FiniteReasoning.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/GitHubFinalOutput.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/GitHubFinalOutputTest.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/GitHubRequestMaterial.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/GitHubTaskContractJournal.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/GitHubTaskContractJournalTest.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/IntelligenceBenchmark.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/IntelligenceEffort.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/IntelligenceRunControl.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/InvocationUsage.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/LinearAnswerVerification.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/Message.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/Network.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/OutputLineage.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/ProfileReasoningPreference.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/ProviderUsageAccounting.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/QuestionEvidence.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/ReasoningMode.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/ReplayJsonBytes.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/RequestDeadlineReceipt.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/RequestedFinalOutput.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/RequestedFinalOutputTest.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/RequestedFiniteAnswer.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/RequestedFiniteAnswerTest.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/RequestedNumericAnswer.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/ResearchHash.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/SchemaValidation.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/ScorePolicy.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/SpeedValidation.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/Turns.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/UsageConfidence.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/WorkerRequestBudget.kt",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/source/WorkspaceEvidenceConflict.kt"
+          ],
+          [
+            "java",
+            "-ea",
+            "-Xmx256m",
+            "-cp",
+            "/workspace/scratch/9212e0793c26/analysis/final-contracts-host/tests.jar:/workspace/scratch/9212e0793c26/repo/app/src/test/resources:/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-1.6.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar:/tmp/melo-dex-merge-evidence/dependencies/junit-4.13.2.jar:/tmp/melo-dex-merge-evidence/dependencies/hamcrest-core-1.3.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+            "org.junit.runner.JUnitCore",
+            "dev.chungjungsoo.gptmobile.data.agent.RequestedFinalOutputTest",
+            "dev.chungjungsoo.gptmobile.data.agent.RequestedFiniteAnswerTest",
+            "dev.chungjungsoo.gptmobile.data.github.GitHubFinalOutputTest",
+            "dev.chungjungsoo.gptmobile.data.github.GitHubTaskContractJournalTest",
+            "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkDecemberDesignTest",
+            "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkScorePopulationTest",
+            "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkFailureEvidenceTest"
+          ]
+        ],
+        "test_cases": {
+          "RequestedFinalOutputTest": [
+            "advisoryScalarCodeFormatDoesNotGuessAReceiptFieldOrTrustQuotedDirections",
+            "acceptedShapesRoundTripWithoutTurningOrdinaryWordsIntoReceiptFields",
+            "publicValuesUseOnlyTheAcceptedFieldAndRetainConflicts",
+            "typedFormatsRejectFencesSchemaViolationsAndProseAppendedToScalar",
+            "quotedExamplesAndSuppliedRepositoryMaterialCannotSetDeliveryAuthority"
+          ],
+          "RequestedFiniteAnswerTest": [
+            "uniqueLogicAndRequestedScheduleTargetUseParsedPremises",
+            "ambiguousContradictoryOrUnparsedPremisesNeverForceAnAnswer",
+            "answerCompletionPipelineUsesTheFiniteVerifier",
+            "productionAnswerSessionRepairsTheWrongFiniteTargetOnceWithoutTools"
+          ],
+          "GitHubFinalOutputTest": [
+            "exactDeliveryComesFromAuthorizedPublicEvidenceWithoutAnExpectedAnswer",
+            "absentConflictingStaleAndWrongTaskSourcesRemainUnresolved",
+            "exactJsonIsProjectedFromVerifiedReportAndConstrainedProseCannotAcquireAnExplanation",
+            "validShapedDraftsDeliverOnlyCurrentVerifiedFacts"
+          ],
+          "GitHubTaskContractJournalTest": [
+            "derivedVersionsRestoreWithoutReplacingOriginalRequestOrItsAuthority",
+            "everyNonDerivedFieldIncludingFutureAuthorityIsImmutable",
+            "failedVersionOrPointerPublicationLeavesTheLastCompleteCheckpointUsable",
+            "originalDigestAndScopeBindEvenSameShapedForeignCheckpoints",
+            "aMatchingTruncatedLocatorCannotReplaceTheFullVersionDigest",
+            "correctlyHashedVersionsStillCannotImportUnknownOrAuthorityFields",
+            "rememberedTemporaryIdentityCannotBeReplacedByARefinementOrStorageReload",
+            "unreadableExistingPointersBlockReadsAndPublicationWithoutLookingLikeLegacyAbsence",
+            "unreadableOriginalCannotFallBackToRememberedIdentityOrCreateReplacementEvidence",
+            "missingOriginalWithRetainedRefinementsCannotBeMistakenForANewTask",
+            "staleInterpretationsCannotDropSemanticsReopenAnsweredWaitsOrChangeTheirTiming",
+            "separateWritersMergeTheirWaitsAfterVersionBeforePointerPublication"
+          ],
+          "BenchmarkDecemberDesignTest": [
+            "allTwentyObservedFailuresRetainOriginalGradeAndSeparateNewInterpretation",
+            "revisedBoxContractAndRainControlsNeverRewriteHistoricalSuites",
+            "exactPublicValueIsAssistedEvidenceAndNeverAnExpectedKeyInjection",
+            "oneRepairUsesMeasuredFeedbackAndRecordsAnUnchangedFailedAnswer"
+          ],
+          "BenchmarkScorePopulationTest": [
+            "completedEngineeringAndBasicToolScoresHaveDifferentExplicitDenominators",
+            "missingWorkflowAndDuplicateCaseEvidenceDoNotBecomeIndependentPasses"
+          ],
+          "BenchmarkFailureEvidenceTest": [
+            "prematureSendRetainsOrderCauseWhenTheActiveSchemaAlsoRejectsIt",
+            "earlierInvalidFieldsRemainThePrimaryCauseBeforeALaterOrderViolation",
+            "unsupportedActionRemainsAnAuthorityFailureEvenAfterWorkflowRecovery",
+            "arithmeticAndReadingFailuresNameTheirDomainsWithoutChangingAcceptedGrade",
+            "unparseableBatchDoesNotClaimEveryQuestionWasAnsweredIncorrectly",
+            "fencedCorrectBatchExposesOnlyItsFormatFailureWithoutRegradingHistory",
+            "correctBatchHasNoFailureReasonsAndRetainsItsOriginalAnswer"
+          ]
+        },
+        "source_revision": "c13d16f5cb91705e84b3abe6164f3a1515ac2042",
+        "source_state": "Working-tree source hashes identify the executed implementation.",
+        "runner_sha256": "714ed40f1e3aeca0f82e4a6e399b1c7d520fb1352c9ab92085742f930aad64cf",
+        "fixture_resource": {
+          "path": "app/src/test/resources/benchmark/intelligence-failures-2026-12-11.json",
+          "sha256": "8861dc38fa90b12b2db508ea8700ba113103e6fd3d24d5a2d3551e3227843863"
+        },
+        "compile_exit": 0,
+        "test_exit": 0,
+        "tests_run": 38
+      },
+      "junit_logs": {
+        "junit.log": {
+          "sha256": "f0f84d5fc974861688fdd4394e06952b68fcd50bfea777f01c359ee1e0b9bffb",
+          "text": "JUnit version 4.13.2\n......................................\nTime: 0.667\n\nOK (38 tests)\n\n"
+        }
+      }
+    },
+    {
+      "name": "effort_enrollment_and_grouping",
+      "status": "PASSED",
+      "tests_run": 13,
+      "runner": "scripts/validation/benchmark_effort_host.py",
+      "runner_sha256": "f26a37783531aea959bb657e2551a352337c8c47eaa4315186589387a3efa206",
+      "receipt_sha256": "98c691a3e29913857cd742fb201113f7c7a2cc7a4b6c1dfc1ff18c945e119aaf",
+      "source_files_verified_unchanged_on_integrated_tree": 19,
+      "receipt": {
+        "scope": "Exercise five-level benchmark enrollment, accepted context and per-invocation usage on the JVM.\n\nThe production experiment owner, persisted batch declarations, profile and task declarations\nare compiled, together with the complete invocation usage collector and token reconciler.\nUnrelated Android/runtime and provider event DTOs are ports. Tests execute no model request and\ndo not qualify Android rendering, task orchestration or actual model quality/latency.\n",
+        "dependencies": {
+          "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+          "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+          "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+          "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+          "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+          "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+          "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+          "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+          "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+          "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+          "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52"
+        },
+        "whole_files": [
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEffortComparison.kt",
+            "source_sha256": "d9105c67f27742f6e4eb7fe695cf15071974c8d64e1b6e34186a0708384a6b78"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkInvocationUsage.kt",
+            "source_sha256": "8c982163a9aa7357b5d619d6111cb24ab2c695961c5a53a8becf9fbc1807c098"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderUsageAccounting.kt",
+            "source_sha256": "d3dcdae9635aba4ce299fe2ae43779268c5a73193ebc59333909275d2787246a"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProfileReasoningPreference.kt",
+            "source_sha256": "50789024fd96bc0360c48a930a17f762e67eedf9747bd0aae8a1805412677538"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt",
+            "source_sha256": "65bd875ea7dd6a99f5a861a7208c8d905a47f1c8de7488be9c2df0c4fb6f5ef4"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/PlatformV2.kt",
+            "source_sha256": "cf1d9d0b65a6270968b427434a0cc399b48046d747cfa0e295d1a6df465fcc02"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ClientType.kt",
+            "source_sha256": "fc83ec0094968843a954d7306a9b3992b2d0d81b0e353a37ee9769b7ee63a114"
+          },
+          {
+            "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEffortComparisonTest.kt",
+            "source_sha256": "216f2e8f79c3b91e372edebab43fab98a2a5d4b923f88c8bff59711c92043fd8"
+          },
+          {
+            "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkInvocationUsageTest.kt",
+            "source_sha256": "448aae4861731e95ae4593e69a22d28a9c0ca6915c9674ee9e959fdbf663e63c"
+          }
+        ],
+        "declarations": [
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ReasoningPolicy.kt",
+            "source_sha256": "c71f55d9831d60c0a7ca89c44d3f4d5cbd950d26125ccccbbe4ec0249c1dfc17",
+            "start": "@Serializable\nenum class ReasoningMode",
+            "end": "@Serializable\nenum class ReasoningTemplateControl",
+            "compiled_sha256": "c34c194cf35216bfc4c57838d782c7df35e4b4605fa14116bece84e22e161751"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchModels.kt",
+            "source_sha256": "b5237a08bfd164c845e1cbc96eeaced0364aa91e226510b092ca8141c56737b9",
+            "start": "@Serializable\nenum class BenchmarkBatchState",
+            "end": "@Serializable\ndata class BenchmarkAttempt(",
+            "compiled_sha256": "72ea2589a39fe66e6c2aa1759adeede898d4cb88c641ee85229a5d5914be8d57"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchModels.kt",
+            "source_sha256": "b5237a08bfd164c845e1cbc96eeaced0364aa91e226510b092ca8141c56737b9",
+            "start": "internal fun PlatformV2.benchmarkSnapshot()",
+            "end": "\n",
+            "compiled_sha256": "42620ab689987d24de74d21ce17614fa826f376c2b8088f4f01411565c3e6a6b"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExecutionPolicy.kt",
+            "source_sha256": "776df752d80cba629b1dadb0092683744ccbe7b168e911a0bbadbabbf5e26956",
+            "start": "class BenchmarkRequestContext(",
+            "end": "@Serializable\ndata class BenchmarkProfileSettings(",
+            "compiled_sha256": "1a85f993c5eb14541fdf4c6cfcf05e81c1c066a1e2b8024bc4c7474584bd3ac1"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRunner.kt",
+            "source_sha256": "19065693f324d4cd261f7622eeeb6b920e6337094206dc6c3c17dccad244bdb1",
+            "start": "@kotlinx.serialization.Serializable\ndata class BenchmarkCase(",
+            "end": "\nfun benchmarkSuite(",
+            "compiled_sha256": "c1aab741b4b7559c9f4d4ff9ec51d0eedd01922536e90e3bc4ea0f0c826af171"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkTaskEfficiency.kt",
+            "source_sha256": "fcc34cbef1d8c6857e111f43b984e12481b56c1a6fe8f50f20f6dc30a5d91ec0",
+            "start": "@Serializable\ndata class BenchmarkTaskEfficiency(",
+            "end": "\nfun benchmarkTaskEfficiency(",
+            "compiled_sha256": "5bd83b2535ada407660b3296ce81f0e533d3ab53e101b6e82d74af5fd8626628"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCoverage.kt",
+            "source_sha256": "6f796960aa3b9d335ae0f2feaac7205ce979e43f20e3364382cc3717df1b0a58",
+            "start": "internal fun BenchmarkSample.knownExecuted()",
+            "end": "/** A retained plan",
+            "compiled_sha256": "4bf25c0cc0f4377fdb5866b22e2d54413fecabf9d955b07b6e2a93501dedced6"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCoverage.kt",
+            "source_sha256": "6f796960aa3b9d335ae0f2feaac7205ce979e43f20e3364382cc3717df1b0a58",
+            "start": "internal fun BenchmarkSample.isRunPreparationSample()",
+            "end": "\nfun benchmarkCoverage(",
+            "compiled_sha256": "8b4d7bc04650f0e99f36fb76f3f8cabb82fa06d1478bcee65b8e6f07c5687611"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
+            "source_sha256": "82c9f4602945a8cb5e03f00de0f731253b2b8856eaf2760cde9a3aba304a9b07",
+            "start": "internal fun benchmarkUniqueRuns(",
+            "end": null,
+            "compiled_sha256": "92668ab9a7b36f1ce5b78f49e0ab8b9b3d2955dfcc29c5aab1e196d483af0fd5"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFinalRepair.kt",
+            "source_sha256": "3a76bfd8eadccd2ac90c9ea8f3dc4c0d8e1220aa0505cf7595c09d1a2c713d06",
+            "start": "@Serializable\ndata class BenchmarkFinalRepairReceipt(",
+            "end": "\ninternal fun benchmarkFinalRepairKind(",
+            "compiled_sha256": "aa4727f11aa1248bd5ec1417945aec5a4a314debc02ac879cff219105a2a6051"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolAssessment.kt",
+            "source_sha256": "385f7b2c1d08faa684243334ef3763ca5d505bbc91d0de3b7e0ecf4185127548",
+            "start": "@Serializable\ndata class BenchmarkAssistedOutcome(",
+            "end": "\ninternal data class BenchmarkPublicScalar",
+            "compiled_sha256": "15b727ee27db744014480dc2b40141bbad02ec37fed4055510377ad665488c5a"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/DynamicScoreEngine.kt",
+            "source_sha256": "5d0ae31462dd8ba79a3d50375ea35763ced0a4d446ae15574f77ad2841281367",
+            "start": "    fun cohort(",
+            "end": "\n    fun snapshot(",
+            "compiled_sha256": "519cb081806cd025a6d6f098bc8f3a08d939f3518d98e9fd110cba31cc611a44"
+          }
+        ],
+        "ports": {
+          "Android.kt": "4aa42c2d17c6a9b723d998dd61f1c5478ad1ad2478de04373ee9caa35fd1a53d",
+          "Room.kt": "0f7295cd910db66913dadc19867ead587767fb08bca68bbb7a6a31429b1072c7",
+          "Parcelize.kt": "a503f3a0c25d6f3cc57e664ec802401863b495a91063574d315a419731e38e74",
+          "Model.kt": "63b3996c8ed014bacf76ee7a33d5ac790fa5ecb5fd9b74f625fcbd8a9f4fa344",
+          "Audit.kt": "8aade353dca2dd35f2c749df6677bd06f3d0e81cbcb4f4e628e46c86438f166d",
+          "Native.kt": "1abfcd169145b5415ff053eb8ee6404bebe538abd852725742c342653613c9e2",
+          "Agent.kt": "fc0d33fb3446cf962bc33a08e12d2a0acdc1924e978b5f8401edb553c7a6b7b2",
+          "Network.kt": "45eaff543396131c8d854aeff3d556f9bc4d4ad8c8d2df27868519a0a7c1f664",
+          "BenchmarkPorts.kt": "db06c13992720685e3106df8942b89f3bb1339669fee96a410ca1a948105fd17"
+        },
+        "commands": [
+          [
+            "java",
+            "-Xmx512m",
+            "-cp",
+            "/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-1.6.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar:/tmp/melo-dex-merge-evidence/dependencies/junit-4.13.2.jar:/tmp/melo-dex-merge-evidence/dependencies/hamcrest-core-1.3.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+            "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+            "-no-stdlib",
+            "-no-reflect",
+            "-jvm-target",
+            "21",
+            "-Xplugin=/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+            "-classpath",
+            "/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-1.6.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar:/tmp/melo-dex-merge-evidence/dependencies/junit-4.13.2.jar:/tmp/melo-dex-merge-evidence/dependencies/hamcrest-core-1.3.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+            "-d",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/tests.jar",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/Agent.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/Android.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/Audit.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/BenchmarkCase.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/BenchmarkEffortComparison.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/BenchmarkEffortComparisonTest.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/BenchmarkInvocationUsage.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/BenchmarkInvocationUsageTest.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/BenchmarkPorts.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/ClientType.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/Cohort.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/Execution.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/IntelligenceEffort.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/Metrics.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/Model.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/Native.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/Network.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/Parcelize.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/PlatformV2.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/ProfileReasoningPreference.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/ProviderUsageAccounting.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/Queue.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/ReasoningMode.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/RepairReceipts.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/RequestContext.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/source/Room.kt"
+          ],
+          [
+            "java",
+            "-ea",
+            "-Xmx256m",
+            "-cp",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/host/tests.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-1.6.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar:/tmp/melo-dex-merge-evidence/dependencies/junit-4.13.2.jar:/tmp/melo-dex-merge-evidence/dependencies/hamcrest-core-1.3.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+            "org.junit.runner.JUnitCore",
+            "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkEffortComparisonTest",
+            "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkInvocationUsageTest"
+          ]
+        ],
+        "live_requests": false,
+        "source_revision": "c13d16f5cb91705e84b3abe6164f3a1515ac2042",
+        "runner_sha256": "f26a37783531aea959bb657e2551a352337c8c47eaa4315186589387a3efa206",
+        "compile_exit": 0,
+        "test_exit": 0,
+        "tests_run": 13
+      },
+      "junit_logs": {
+        "junit.log": {
+          "sha256": "01f4063123295cebc7da3506ab32d6be9fffe2fb403467608c907293800aff8a",
+          "text": "JUnit version 4.13.2\n.............\nTime: 0.288\n\nOK (13 tests)\n\n"
+        }
+      }
+    },
+    {
+      "name": "suite_and_history",
+      "status": "PASSED",
+      "tests_run": 3,
+      "runner": "scripts/validation/benchmark_suite_history_host.py",
+      "runner_sha256": "1aea7d056f2b2393023f264d8f3a6cfe2d8cd73e6a202c170d469b7635165036",
+      "receipt_sha256": "dda0867cb3f39d430797c38b92088775f835e50c6ebfa506dc339842fbb07980",
+      "source_files_verified_unchanged_on_integrated_tree": 35,
+      "receipt": {
+        "scope": "Qualify actual suite builders and historical portable scoreboard round trips on the JVM.\n\nWhole registry and every builder exercised by Standard/Diagnostic/Quick are copied from\nthe reviewed source, together with the entire scoreboard owner and public serializer.\nThe complete GitHubEngineeringBenchmarkSuite declaration is\nextracted without edits from its mixed builder/runtime file. Unused registry modes\nthrow if invoked; Android-only DTO defaults and run/sample envelopes are type ports.\nThe complete semantic summary and readiness eligibility are production code.\nThis does not qualify Android storage, complete backup restoration, transport or live measurements.\nNo case list, prompt, answer, schema or exercised grading implementation is substituted.\nRaw-answer regrading is outside these retained-grade tests and throws if invoked.\n",
+        "source_revision": "c13d16f5cb91705e84b3abe6164f3a1515ac2042",
+        "source_state": "Working-tree source hashes identify the compiled implementation.",
+        "sources": [
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkSuiteRegistry.kt",
+            "source_sha256": "1fc82112b157f7c9a44a0e995b43887ff72f0ffeb185ffbbaa8aacaf6e5fb0d8",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkSuite7.kt",
+            "source_sha256": "d53863d0d7e5dc3ff4cc8fb94319c82d7eaafe5dc850dde2e1170d086db8edae",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkSuite8.kt",
+            "source_sha256": "deb3d454ab3049ed80167da08ecf81a0a71f7d6c2a86235d6abc26cfeda84bba",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkSuite9.kt",
+            "source_sha256": "9db06bde19e9bcf04d975c864b55411b0ca9c4c3f0aa4321c3bfbfbff55e6c89",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/UnifiedProfileBenchmarkSuite.kt",
+            "source_sha256": "2da09eff03776fae91e57a0a44a1b592d74005991aad12bc3ec606a9aaed3c56",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCapabilitySuite.kt",
+            "source_sha256": "cd90dbea32a6fee1b74e4a5f234ba36deed5eae35bd55e218f385b7c21c714ab",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCapabilitySuiteV2.kt",
+            "source_sha256": "ae8b5b7ec8d0775566c52144d4873a53d81dbc7f643366ac7d3f991b3a593b46",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkIntelligenceFixtures.kt",
+            "source_sha256": "abf92eabf681f1b57ffc89a972c789f2a5e00405ebc6536c61785138468e5422",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/IntelligenceBenchmark.kt",
+            "source_sha256": "fe61dce675849e6fe4c97eaff04490e749f3c45362c8a06efdac9c1cbaef8c3e",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkAnswerContract.kt",
+            "source_sha256": "462facd82951071060a17fed1fbb3d47a3b3babc49735208ee1370a324d9a2e7",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemas.kt",
+            "source_sha256": "8d56e9f69df19c083ed7d2a9d651a92c20570e318198eb6ecddd936b7322fb20",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRainConcepts.kt",
+            "source_sha256": "5bc0ed004000f477558bd141827f952ee0a63570f1d09815371874f847ded1e7",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/ReferenceTextTokenizer.kt",
+            "source_sha256": "ce499044f9ac9adf2d19b6dd96aca0061b05d2c2a55ed5ff78f1b89b75217729",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkScoreboard.kt",
+            "source_sha256": "b0ccffbf8feb3f4ce6712aab2cd9b9c24480e8c46566b7da2eccb6cc11e8dfad",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkIntelligenceEvidence.kt",
+            "source_sha256": "732484ef02a57385d6708885861fc0596c21c73a8642223b9d0209cd332b42d6",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
+            "source_sha256": "82c9f4602945a8cb5e03f00de0f731253b2b8856eaf2760cde9a3aba304a9b07",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkServingRoutes.kt",
+            "source_sha256": "9b1aa2c96b3b3783ca8bcd148ff681c029dcf7a8f9824248f3498c23b7966ea5",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkStructuredFormatCohort.kt",
+            "source_sha256": "a42943737eb088c0d6c2402d1b63ee62d8e53ee4b668c4f7be3e421cd6dfc27c",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkloadPlanner.kt",
+            "source_sha256": "a89f740c61bd20d64c94568f6a3e8d8c92e73ce6d40273cc0d4b62d4eef2a0d5",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkSuite19Test.kt",
+            "source_sha256": "c3227eca35123a5a9f35dd458ced99047b76dec88c0582868b1c148bcc5025e9",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkScoreboardHistoryTest.kt",
+            "source_sha256": "56a19b69bacef97cba03a6dfc38a206efb274de2919b7880a17c06a838e9927f",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ClientType.kt",
+            "source_sha256": "fc83ec0094968843a954d7306a9b3992b2d0d81b0e353a37ee9769b7ee63a114",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderServingRouteEvidence.kt",
+            "source_sha256": "4dc6972c360c7621b247167d353d1825eee72b17e7e7df799ae9ae872a8ad7a0",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRequestIdentity.kt",
+            "source_sha256": "9156994210c90a7d0010a69c61df866efe9b24ba622b44cff9cfb5dc08f01581",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt",
+            "source_sha256": "65bd875ea7dd6a99f5a861a7208c8d905a47f1c8de7488be9c2df0c4fb6f5ef4",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProfileReasoningPreference.kt",
+            "source_sha256": "50789024fd96bc0360c48a930a17f762e67eedf9747bd0aae8a1805412677538",
+            "mode": "whole"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRunner.kt",
+            "source_sha256": "19065693f324d4cd261f7622eeeb6b920e6337094206dc6c3c17dccad244bdb1",
+            "mode": "exact_declaration",
+            "start": "@kotlinx.serialization.Serializable\ndata class BenchmarkCase(",
+            "end": "\nfun benchmarkSuite(",
+            "compiled_sha256": "c1aab741b4b7559c9f4d4ff9ec51d0eedd01922536e90e3bc4ea0f0c826af171"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubProfileAuditSuite.kt",
+            "source_sha256": "de55a03e1b69133ace5d83995e4a4a37991876835f3f22c8c0dce8feb0ade626",
+            "mode": "exact_declaration",
+            "start": "internal object GitHubEngineeringBenchmarkSuite {",
+            "end": "\n/** A small deterministic state machine",
+            "compiled_sha256": "11e772d28e8ecee326d489f62a101ad0a9663e6ca06b71038c02b8f2443856ef"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkModels.kt",
+            "source_sha256": "66c0cde671b949d0424d49a2f1bef556f4f57b17f92098fa988deecdec7a9d86",
+            "mode": "exact_declaration",
+            "start": "@Serializable\nenum class BenchmarkMode",
+            "end": "\ndata class BenchmarkProgress",
+            "compiled_sha256": "1e2d1f74c45f61b1fd92bff981a4c17c005414a5f324905aa8bcc284f865af19"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRunner.kt",
+            "source_sha256": "19065693f324d4cd261f7622eeeb6b920e6337094206dc6c3c17dccad244bdb1",
+            "mode": "exact_declaration",
+            "start": "fun benchmarkSuite(",
+            "end": "\n/** Runs only synthetic",
+            "compiled_sha256": "b989899d60bfb79d9c9c0e19299e5899e4fdbb664effd3201a6465a1bc136709"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkModels.kt",
+            "source_sha256": "66c0cde671b949d0424d49a2f1bef556f4f57b17f92098fa988deecdec7a9d86",
+            "mode": "exact_declaration",
+            "start": "@Serializable\ndata class DelegationBenchmarkEvent(",
+            "end": "\n/** Transport observations",
+            "compiled_sha256": "549135e3729a4b31651000ca60cdcd33dcfa4d8e511c446e74d0a3c4ff6f9524"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkModels.kt",
+            "source_sha256": "66c0cde671b949d0424d49a2f1bef556f4f57b17f92098fa988deecdec7a9d86",
+            "mode": "exact_declaration",
+            "start": "/** Transport observations",
+            "end": "\n/** Adapter reports",
+            "compiled_sha256": "62c17789bf4f0fcf62578c41af2332487a09f9851644ae5f9243ddd31b081d70"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt",
+            "source_sha256": "f27b24de3e800303e3390702bbf0b65c51039413fd853097d3f1c636850fa470",
+            "mode": "exact_declaration",
+            "start": "internal fun benchmarkRequestIdentityHash(",
+            "end": "internal fun benchmarkReasoningControlEvidence(",
+            "compiled_sha256": "c130e0fcc6548be254cb343eaeabf6d58fc9619cb9ff82da252c16b33a0e536b"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExecutionPolicy.kt",
+            "source_sha256": "776df752d80cba629b1dadb0092683744ccbe7b168e911a0bbadbabbf5e26956",
+            "mode": "exact_declaration",
+            "start": "@Serializable\nenum class BenchmarkExecutionPolicy",
+            "end": "\n/** Keep assistance",
+            "compiled_sha256": "06bf2b08cad87a7552ae1d64916b35d8bd1bf1889a52807628dd00c649c31f45"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExecutionPolicy.kt",
+            "source_sha256": "776df752d80cba629b1dadb0092683744ccbe7b168e911a0bbadbabbf5e26956",
+            "mode": "exact_declaration",
+            "start": "@Serializable\nenum class BenchmarkStructuredOutputMode",
+            "end": "\n/** Request-scoped",
+            "compiled_sha256": "ac5e58116eb60d502e2cd0fe5163d031e6547cfcc5ced1f324b7d192d0130893"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExecutionPolicy.kt",
+            "source_sha256": "776df752d80cba629b1dadb0092683744ccbe7b168e911a0bbadbabbf5e26956",
+            "mode": "exact_declaration",
+            "start": "internal fun benchmarkReadinessExclusion(",
+            "end": "\n/** Bounded public generation",
+            "compiled_sha256": "f21588cef14ee04c57ac03451635abf41b784e2352569e2aa0595bd45dffae20"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/DynamicScoreEngine.kt",
+            "source_sha256": "5d0ae31462dd8ba79a3d50375ea35763ced0a4d446ae15574f77ad2841281367",
+            "mode": "exact_declaration",
+            "start": "    fun cohort(",
+            "end": "\n    fun snapshot(",
+            "compiled_sha256": "519cb081806cd025a6d6f098bc8f3a08d939f3518d98e9fd110cba31cc611a44"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEffortComparison.kt",
+            "source_sha256": "d9105c67f27742f6e4eb7fe695cf15071974c8d64e1b6e34186a0708384a6b78",
+            "mode": "exact_declaration",
+            "start": "@Serializable\ndata class BenchmarkEffortTrial(",
+            "end": "\ninternal fun benchmarkEffortComparisonBatch(",
+            "compiled_sha256": "03ac21c5729b1118813318d6a44de7b16d2cc660625c11f8436a010e23bd1c84"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchModels.kt",
+            "source_sha256": "b5237a08bfd164c845e1cbc96eeaced0364aa91e226510b092ca8141c56737b9",
+            "mode": "exact_declaration",
+            "start": "internal fun benchmarkHash(",
+            "end": "\n",
+            "compiled_sha256": "633c57d3b8ddc2ffd384911851ecfe2c5c38bd47901436f001c1eaa8ec99206a"
+          },
+          {
+            "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolAssessment.kt",
+            "source_sha256": "385f7b2c1d08faa684243334ef3763ca5d505bbc91d0de3b7e0ecf4185127548",
+            "mode": "exact_constant",
+            "compiled_sha256": "1704392c6906e80a5e229c303e00bb0810a0b063c1d382338392eda50ece2cfe"
+          }
+        ],
+        "ports": {
+          "UnusedModesAndTypes.kt": "f9f55d7c3f83bd69f959971afb5a7b41cd7be87ad931887a7867cfce79890836",
+          "UnusedContext.kt": "f9f00de4a21f57b4b20da65f2a4638394d918bbaa42b31cc4b8a9f7f807f7419",
+          "AttachmentType.kt": "df7030c2de978b176d858cc533e5814757468fed29431034ad651fa5df179648",
+          "CpuType.kt": "001ba84b4ee6ed7afeff701a6396b6ecf29c6ca98c043499ca173d94b77bda7d"
+        },
+        "dependencies": {
+          "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+          "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+          "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+          "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+          "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+          "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+          "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52",
+          "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+          "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+          "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+          "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+          "kotlinx-coroutines-test-jvm-1.11.0.jar": "d4f7ee71da708af4719dceb6d3200c8f9dc5146ea1a812cb628ed53c64196f96"
+        },
+        "commands": [
+          [
+            "java",
+            "-Xmx512m",
+            "-cp",
+            "/workspace/scratch/b15f1110260e/kotlin-deps/junit-4.13.2.jar:/workspace/scratch/b15f1110260e/kotlin-deps/hamcrest-core-1.3.jar:/workspace/scratch/b15f1110260e/kotlin-deps/annotations-23.0.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-reflect-1.6.10.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-coroutines-test-jvm-1.11.0.jar",
+            "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+            "-no-stdlib",
+            "-no-reflect",
+            "-jvm-target",
+            "21",
+            "-Xplugin=/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+            "-classpath",
+            "/workspace/scratch/b15f1110260e/kotlin-deps/junit-4.13.2.jar:/workspace/scratch/b15f1110260e/kotlin-deps/hamcrest-core-1.3.jar:/workspace/scratch/b15f1110260e/kotlin-deps/annotations-23.0.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-reflect-1.6.10.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-coroutines-test-jvm-1.11.0.jar",
+            "-d",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/tests.jar",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/AttachmentType.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/BenchmarkAnswerContract.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/BenchmarkCapabilitySuite.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/BenchmarkCapabilitySuiteV2.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/BenchmarkComparisonBinding.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/BenchmarkFixtureSchemas.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/BenchmarkIntelligenceEvidence.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/BenchmarkIntelligenceFixtures.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/BenchmarkRainConcepts.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/BenchmarkScoreboard.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/BenchmarkScoreboardHistoryTest.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/BenchmarkServingRoutes.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/BenchmarkStructuredFormatCohort.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/BenchmarkSuite19Test.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/BenchmarkSuite7.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/BenchmarkSuite8.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/BenchmarkSuite9.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/BenchmarkSuiteRegistry.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/BenchmarkWorkloadPlanner.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/Case.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/ClientType.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/Cohort.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/CpuType.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/DelegationMetrics.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/EffortFactor.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/EngineeringSuite.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/Hash.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/IntelligenceBenchmark.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/IntelligenceEffort.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/ModeAndOutcome.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/Policy.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/ProfileReasoningPreference.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/ProviderRequestIdentity.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/ProviderServingRouteEvidence.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/ProviderTiming.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/ReferenceTextTokenizer.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/RequestIdentity.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/SuiteForRun.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/UnifiedProfileBenchmarkSuite.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/UnusedContext.kt",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/source/UnusedModesAndTypes.kt"
+          ],
+          [
+            "java",
+            "-ea",
+            "-Xmx256m",
+            "-cp",
+            "/workspace/scratch/9212e0793c26/analysis/scoring/history-host/tests.jar:/workspace/scratch/b15f1110260e/kotlin-deps/junit-4.13.2.jar:/workspace/scratch/b15f1110260e/kotlin-deps/hamcrest-core-1.3.jar:/workspace/scratch/b15f1110260e/kotlin-deps/annotations-23.0.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-reflect-1.6.10.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-coroutines-test-jvm-1.11.0.jar",
+            "org.junit.runner.JUnitCore",
+            "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSuite19Test",
+            "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkScoreboardHistoryTest"
+          ]
+        ],
+        "live_requests": false,
+        "compile_exit": 0,
+        "test_exit": 0,
+        "tests": 3,
+        "runner_sha256": "1aea7d056f2b2393023f264d8f3a6cfe2d8cd73e6a202c170d469b7635165036"
+      },
+      "junit_logs": {
+        "junit.log": {
+          "sha256": "bbc9410269d68661ad1117c193fff2fe91754239d87df6c4d2dd27a7774ea157",
+          "text": "JUnit version 4.13.2\n...\nTime: 0.672\n\nOK (3 tests)\n\n"
+        }
+      }
+    }
+  ],
+  "canonical_fast": {
+    "command": "bash scripts/validate-local.sh fast",
+    "status": "PASSED",
+    "exit_code": 0,
+    "script_tests_run": 1579,
+    "script_tests_skipped": 10,
+    "script_tests_elapsed_seconds": 119.429,
+    "log_sha256": "de3215728db04fe4bd7ff9c140092ed224ceb7f037be03e58eef4bc0fb9f5279",
+    "scope": "Repository policy, ownership, generated references, dependency catalog, Gateway package, secret scan, script unit tests, Android regex/resource preflight, and diff whitespace. Does not execute the full Android build.",
+    "summary_tail": [
+      "..............................................................................................................................................................................",
+      "----------------------------------------------------------------------",
+      "Ran 1579 tests in 119.429s",
+      "",
+      "OK (skipped=10)",
+      "Prepared pinned Kokoro and streaming ASR JNI inputs; the required model execution gates have not run.",
+      "39 tool definition producers have explicit statistics coverage policies. This is not an end-to-end execution test.",
+      "Unified Reliability v2:  {'IN_PROGRESS': 48} {'NOT_RUN': 110} partial-component-only cases: 1",
+      "Formal promotions: 0. Receipt review and complete case qualification still required.",
+      "Unified Reliability v2:  {'IN_PROGRESS': 48} {'NOT_RUN': 110} partial-component-only cases: 0",
+      "Formal promotions: 0. Receipt review and complete case qualification still required.",
+      "Unified Reliability v2:  {'IN_PROGRESS': 48} {'NOT_RUN': 110} partial-component-only cases: 1",
+      "Formal promotions: 0. Receipt review and complete case qualification still required.",
+      "Android regex check: 2986 literal patterns, 199 dynamic patterns skipped, 0 errors.",
+      "Resource preflight passed (41 XML files checked).",
+      "Icon resources match the reference SVG.",
+      "QNN provenance matches LiteRT-LM 0.18.0 / QAIRT 2.52.0 / QNN EP 2.8.0; device execution remains unverified."
+    ]
+  },
+  "formatting": {
+    "status": "PASSED",
+    "tool": "ktlint 1.3.1",
+    "changed_kotlin_files": 20
+  },
+  "remaining_qualification": [
+    "Full Android compilation and complete application unit tests, including the complete score snapshot test",
+    "Saved-preference preview, lifecycle and persistence on the device",
+    "Live provider acceptance, answer quality, latency, billing and repeated paired effort trials",
+    "Real repository execution, compilation and release qualification"
+  ]
+}

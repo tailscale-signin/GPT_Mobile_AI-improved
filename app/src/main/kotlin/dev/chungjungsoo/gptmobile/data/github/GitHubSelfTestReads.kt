@@ -25,19 +25,22 @@ internal object GitHubSelfTestReads {
     fun next(tools: List<AgentToolDefinition>, receipts: List<JsonObject>): ProviderEvent.ToolCall? = available(tools, receipts).firstOrNull()
 
     /** Compute dependency recipes once per checklist, rather than once per capability row. */
-    fun available(tools: List<AgentToolDefinition>, receipts: List<JsonObject>): List<ProviderEvent.ToolCall> {
+    fun available(tools: List<AgentToolDefinition>, receipts: List<JsonObject>, task: String = ""): List<ProviderEvent.ToolCall> {
         val ready = mutableListOf<ProviderEvent.ToolCall>()
         val retiredRead = GitHubSelfTestFixtures.retiredReadPredicate(receipts.mapIndexed { index, receipt -> index.toString() to receipt }.toMap())
+        val selected = GitHubSelfTestPrerequisites.selected(receipts)
         // Supplemental source repositories cannot supply identifiers or completed
-        // reads for smoke tests executed in the selected workspace.
-        val observations = receipts.filter {
+        // reads for smoke tests executed in the selected workspace. The same
+        // boundary applies to every dependency and to prior-action suppression;
+        // a foreign successful read cannot consume this task's unexecuted read.
+        val observations = (selected?.receipts ?: receipts).filter {
             it["trusted"] == JsonPrimitive(true) &&
                 it["verification_eligible"] != JsonPrimitive(false) &&
                 it["repository_role"] != JsonPrimitive("READ_SOURCE") &&
                 !retiredRead(it)
         }
         GitHubPolicyReadRecovery.next(tools, observations)?.let { ready += it }
-        ready += GitHubSelfTestGraph.available(tools, observations)
+        ready += GitHubSelfTestGraph.available(tools, observations, GitHubChecklistScope.boundedConformance(task))
         // Old receipts may retain a count and only the first inventory row. Reacquire
         // their exact read once under today's authorization; never synthesize the lost rows.
         observations.forEachIndexed { index, receipt ->
@@ -54,9 +57,13 @@ internal object GitHubSelfTestReads {
             val tool = tools.firstOrNull { it.modelVisible && it.name == name && valid(it, args) } ?: return@forEachIndexed
             ready += ProviderEvent.ToolCall(id, tool.name, args)
         }
+        val selectorTools = listOf("github_issue", "github_release", "github_pr").associateWith { family ->
+            githubFamilyTools(tools, family).firstOrNull()?.name
+        }
         fun roots(tool: String, action: String? = null) = observations.filter {
             it["success"] == JsonPrimitive(true) &&
                 it.text("tool").githubOperationFamily() == tool &&
+                (tool == "github_context" || selectorTools[tool]?.githubReadFacadeMatches(it.text("tool")) == true) &&
                 (action == null || (it["arguments"] as? JsonObject)?.text("action") == action)
         }.mapNotNull(GitHubInventoryObservation::planningRoot).asReversed()
         fun records(tool: String, action: String, vararg fields: String) = roots(tool, action).flatMap { root ->
@@ -65,7 +72,16 @@ internal object GitHubSelfTestReads {
         val status = roots("github_context", "status").firstOrNull()
         val sha = (status?.get("commit_sha") as? JsonPrimitive)?.takeIf { it.content.matches(Regex("[a-fA-F0-9]{40}")) }
         val branch = status?.get("branch") ?: status?.get("ref")
-        val workflowJobs = GitHubSelfTestWorkflowJobs.select(observations, sha)
+        val pull = GitHubSelfTestPullReads.select(
+            observations.filter {
+                it.text("tool").githubOperationFamily() != "github_pr" || selectorTools["github_pr"]?.githubReadFacadeMatches(it.text("tool")) == true
+            }
+        )
+        val pr = pull?.row
+        val rejectedHead = GitHubSelfTestPullReads.rejectedHead(pull, observations)
+        val active = GitHubSelfTestPullReads.activeHead(pull, observations)
+        val ciHead = if (rejectedHead) null else active ?: sha
+        val workflowJobs = GitHubSelfTestWorkflowJobs.select(observations, ciHead)
         val currentRuns = workflowJobs.runs
         val run = currentRuns.firstOrNull { it.text("status") == "completed" && it.text("conclusion") in setOf("success", "failure", "timed_out", "action_required") }
             ?: currentRuns.firstOrNull { it.text("status") != "completed" }
@@ -76,16 +92,21 @@ internal object GitHubSelfTestReads {
         val job = workflowJobs.job
         val needsJobDependency = GitHubSelfTestWorkflowJobs.needsJobDependency(tools, observations)
         val jobsRun = if (needsJobDependency) workflowJobs.nextRun else run
-        val pull = GitHubSelfTestPullReads.select(observations)
-        val pr = pull?.row
         ready += GitHubSelfTestPullReads.recover(tools, observations, pull)
-        val issue = records("github_issue", "list", "items", "issues").firstOrNull { "pull_request" !in it }
-        val release = records("github_release", "list", "items", "releases").firstOrNull()
+        // A malformed first row cannot strand usable authorized selectors later on
+        // the page. Prefer an open issue, even when page two contains older rows.
+        val issues = records("github_issue", "list", "items", "issues").filter { "pull_request" !in it && it.positiveId("number") != null }
+        val issue = issues.firstOrNull { it.text("state") == "open" } ?: issues.firstOrNull()
+        val milestone = records("github_issue", "milestones", "items", "milestones").firstOrNull { it.positiveId("number") != null }
+        val releases = records("github_release", "list", "items", "releases")
+        val release = releases.firstOrNull { it.positiveId("id") != null }
+            ?: releases.firstOrNull { it["draft"] != JsonPrimitive(true) && it.selector("tag_name") != null }
+            ?: releases.firstOrNull { it.selector("tag_name") != null }
             ?: roots("github_release", "status").firstNotNullOfOrNull { root ->
                 (root["release"] as? JsonObject)?.takeIf { it["tag_name"] is JsonPrimitive }
                     ?: root.takeIf { it["published"] == JsonPrimitive(true) && it["tag_name"] is JsonPrimitive }
             }
-        val tag = records("github_release", "tags", "items", "tags").firstOrNull()
+        val tag = records("github_release", "tags", "items", "tags").firstNotNullOfOrNull { it.selector("name") }
         val path = GitHubInventoryObservation.searchPath(observations)
         if (path == null) legacySearchSource(tools, observations)?.let { ready += it }
         val recipes = buildList<Pair<String, JsonObject>> {
@@ -93,7 +114,13 @@ internal object GitHubSelfTestReads {
                 add(
                     tool to buildJsonObject {
                         put("action", action)
-                        if (tool in setOf("github_issue", "github_release") && action in setOf("list", "tags") && tools.any { it.name.githubOperationFamily() == tool && (it.inputSchema["properties"] as? JsonObject)?.containsKey("per_page") == true }) put("per_page", 100)
+                        if (tools.any { it.name.githubOperationFamily() == tool && (it.inputSchema["properties"] as? JsonObject)?.containsKey("per_page") == true }) {
+                            if (GitHubChecklistScope.boundedConformance(task) && GitHubPaginationConformance.collection(tool, buildJsonObject { put("action", action) })) {
+                                put("per_page", 10)
+                            } else if (tool in setOf("github_issue", "github_release") && action in setOf("list", "tags")) {
+                                put("per_page", 100)
+                            }
+                        }
                         if (tool == "github_issue" && action == "list" && tools.any { it.name.githubOperationFamily() == tool && (it.inputSchema["properties"] as? JsonObject)?.containsKey("direction") == true }) {
                             put("sort", "created")
                             put("direction", "desc")
@@ -102,6 +129,13 @@ internal object GitHubSelfTestReads {
                     }
                 )
             }
+            if (active != null && pr != null) {
+                recipe("github_context", "checks", "commit_sha" to active, "per_page" to JsonPrimitive(100))
+                GitHubSelfTestPullReads.comparisonBase(pr, active)?.let { base ->
+                    recipe("github_context", "changes", "base_sha" to base, "commit_sha" to active)
+                }
+                recipe("github_ci", "runs", "commit_sha" to active, "per_page" to JsonPrimitive(100))
+            }
             listOf("resolve", "index", "efficiency", "capabilities", "repository", "recovery").forEach { recipe("github_context", it) }
             listOf("capabilities", "status").forEach { action ->
                 GitHubRepositoryReadiness.read(action, tools, observations)?.arguments?.let { add("github_repository" to it) }
@@ -109,7 +143,6 @@ internal object GitHubSelfTestReads {
             if (sha != null) {
                 recipe("github_context", "commit", "commit_sha" to sha)
                 recipe("github_context", "commit_search", "query" to JsonPrimitive("hash:${sha.content}"))
-                recipe("github_context", "changes", "base_sha" to sha, "commit_sha" to sha)
             }
             if (branch != null) listOf("branch", "branch_dependencies").forEach { recipe("github_context", it, "branch" to branch) }
             // The programmer workspace is pinned to one repository; account-wide discovery is outside its scope.
@@ -124,69 +157,97 @@ internal object GitHubSelfTestReads {
                             buildJsonObject {
                                 put("path", path)
                                 put("start_line", 1)
-                                put("end_line", 40)
+                                put("end_line", 200)
                             }
                         )
                     )
                 )
                 // Exercise aliases explicitly on the observed path, without scanning the repository again.
-                listOf("search_repository", "search_code").forEach { recipe("github_search", it, "query" to path, "mode" to JsonPrimitive("paths"), "path_suffix" to path, "commit_sha" to sha) }
+                recipe("github_search", "search_repository", "query" to path, "mode" to JsonPrimitive("paths"), "path_suffix" to path, "commit_sha" to sha)
+                recipe("github_search", "search_code", "query" to JsonPrimitive("the"), "mode" to JsonPrimitive("literal"), "path_suffix" to path, "commit_sha" to sha)
             }
             recipe("github_issue", "list", "state" to JsonPrimitive("all"))
+            // Milestone discovery is repository-scoped. Its detail selector must
+            // come from that inventory, never from an issue or pull request ID.
+            recipe("github_issue", "milestones", "state" to JsonPrimitive("all"))
+            milestone?.get("number")?.let { recipe("github_issue", "milestone", "milestone_number" to it) }
             listOf("tags", "list").forEach { recipe("github_release", it) }
-            (release?.get("tag_name") ?: tag?.get("name"))?.let { recipe("github_release", "status", "tag_name" to it) }
-            tag?.get("name")?.let { recipe("github_release", "tag", "tag_name" to it) }
-            val releaseId = (release?.get("id") as? JsonPrimitive)?.takeIf { !it.isString && (it.longOrNull ?: 0) > 0 }
+            (release?.selector("tag_name") ?: tag)?.let { recipe("github_release", "status", "tag_name" to it) }
+            tag?.let { recipe("github_release", "tag", "tag_name" to it) }
+            val releaseId = release?.positiveId("id")
             if (releaseId != null && tools.any { it.name.githubOperationFamily() == "github_release" && (it.inputSchema["properties"] as? JsonObject)?.containsKey("release_id") == true }) {
                 recipe("github_release", "detail", "release_id" to releaseId)
             } else {
-                release?.get("tag_name")?.takeIf { release["draft"] != JsonPrimitive(true) }?.let { recipe("github_release", "detail", "tag_name" to it) }
+                release?.selector("tag_name")?.takeIf { release["draft"] != JsonPrimitive(true) }?.let { recipe("github_release", "detail", "tag_name" to it) }
             }
             // Actions inventory includes deleted and generated workflows. Discover definitions
             // from the pinned source tree instead of assuming the first live ID exists there.
             if (sha != null) recipe("github_ci", "definitions", "commit_sha" to sha)
             run?.get("id")?.let { id ->
-                listOf("run", "status", "artifacts").forEach { recipe("github_ci", it, "run_id" to id, "expected_head_sha" to sha) }
+                listOf("run", "status", "artifacts").forEach { recipe("github_ci", it, "run_id" to id, "expected_head_sha" to ciHead) }
             }
-            if (sha != null) {
+            if (ciHead != null) {
                 add(
                     "github_watch_checks" to buildJsonObject {
                         val runId = run?.get("id")
                         if (runId == null) put("all_checks", true) else put("run_id", runId)
-                        put("commit_sha", sha)
-                        put("wait_timeout_seconds", 1)
+                        put("commit_sha", ciHead)
+                        put("wait_timeout_seconds", GitHubBoundedCheckWait.CHECKLIST_SECONDS)
                     }
                 )
             }
-            jobsRun?.get("id")?.let { id -> recipe("github_ci", "jobs", "run_id" to id, "run_attempt" to jobsRun["run_attempt"], "expected_head_sha" to sha) }
-            if (sha != null) {
+            jobsRun?.get("id")?.let { id -> recipe("github_ci", "jobs", "run_id" to id, "run_attempt" to jobsRun["run_attempt"], "expected_head_sha" to ciHead) }
+            if (ciHead != null) {
                 // The native failure query supports an exact revision without a run ID.
                 // Its no_failed_run response exercises the query, not failure repair.
-                recipe("github_ci", "failure", "run_id" to failedRun?.get("id"), "expected_head_sha" to sha)
+                recipe("github_ci", "failure", "run_id" to failedRun?.get("id"), "expected_head_sha" to ciHead)
+            }
+            workflowJobs.metadataJob?.let { metadata ->
+                recipe("github_ci", "job", "job_id" to metadata["id"], "run_id" to metadata["run_id"], "run_attempt" to metadata["run_attempt"], "expected_head_sha" to ciHead)
             }
             job?.get("id")?.let { id ->
-                recipe("github_ci", "job", "job_id" to id, "run_id" to job["run_id"], "run_attempt" to job["run_attempt"], "expected_head_sha" to sha)
-                recipe("github_ci", "logs", "job_id" to id, "run_id" to job["run_id"], "run_attempt" to job["run_attempt"], "expected_head_sha" to sha, "start_line" to JsonPrimitive(1), "end_line" to JsonPrimitive(40))
+                recipe("github_ci", "logs", "job_id" to id, "run_id" to job["run_id"], "run_attempt" to job["run_attempt"], "expected_head_sha" to ciHead, "start_line" to JsonPrimitive(1), "end_line" to JsonPrimitive(40))
             }
             pr?.get("number")?.let { id ->
                 val head = ((pr["head"] as? JsonObject)?.get("sha") ?: pr["head_sha"]) as? JsonPrimitive
                 val expected = head?.takeIf { it.content.matches(Regex("[a-fA-F0-9]{40}")) }
                 val supportsHead = tools.any { it.name.githubOperationFamily() == "github_pr" && (it.inputSchema["properties"] as? JsonObject)?.containsKey("expected_head_sha") == true }
                 listOf("headers", "context", "comments", "reviews", "threads", "agent_merge_status").forEach { action ->
-                    recipe("github_pr", action, "pull_number" to id, "expected_head_sha" to expected.takeIf { supportsHead && action != "agent_merge_status" })
+                    val supportsHealth = tools.any {
+                        it.name.githubOperationFamily() == "github_pr" && (it.inputSchema["properties"] as? JsonObject)?.containsKey("include_health") == true
+                    }
+                    val qualify = action == "context" && active != null && supportsHealth
+                    recipe(
+                        "github_pr",
+                        action,
+                        "pull_number" to id,
+                        "expected_head_sha" to expected.takeIf { supportsHead && action != "agent_merge_status" },
+                        "include_health" to JsonPrimitive(true).takeIf { qualify }
+                    )
                 }
             }
             recipe("github_pr", "copilot_tasks")
-            records("github_pr", "copilot_tasks", "tasks").firstOrNull()?.let { observed ->
-                val key = listOf("gateway_job_id", "request_id", "id").firstOrNull { observed[it] is JsonPrimitive && observed.text(it).isNotBlank() }
-                if (key != null) recipe("github_pr", "copilot_task_status", (if (key == "id") "task_id" else key) to observed[key])
+            records("github_pr", "copilot_tasks", "tasks").firstNotNullOfOrNull { observed ->
+                listOf("gateway_job_id", "request_id", "task_id", "id").firstNotNullOfOrNull { key ->
+                    observed.selector(key)?.takeIf {
+                        it.content.length <= 256 && (key != "request_id" || it.content.matches(Regex("[A-Za-z0-9_.:-]{1,80}")))
+                    }?.let { (if (key == "id") "task_id" else key) to it }
+                }
+            }?.let { recipe("github_pr", "copilot_task_status", it) }
+            issue?.get("number")?.let { id ->
+                listOf("headers", "context", "comments", "history", "dependencies", "dependents").forEach { recipe("github_issue", it, "issue_number" to id) }
             }
-            issue?.get("number")?.let { id -> listOf("headers", "context", "comments", "history").forEach { recipe("github_issue", it, "issue_number" to id) } }
         }
         for ((name, recipe) in recipes) {
             if (name == "github_pr" && ready.any { it.name.githubOperationFamily() == name && it.arguments["action"] == recipe["action"] && it.arguments["pull_number"] == recipe["pull_number"] }) continue
             val pullRead = name == "github_pr" && recipe.text("action") in setOf("headers", "context", "comments", "reviews", "threads")
-            val tool = githubFamilyTools(tools, name).firstOrNull { valid(it, recipe) && (!pullRead || it.name == pull?.receipt?.text("tool")) } ?: continue
+            if (pullRead && rejectedHead) continue
+            // The compact inspection facade deliberately omits comments, reviews
+            // and threads. The full facade may use its observed PR selector only
+            // on the same connection; an exact tool-name match strands those reads.
+            val tool = githubFamilyTools(tools, name).firstOrNull {
+                valid(it, recipe) && (!pullRead || pull?.receipt?.text("tool")?.githubReadFacadeMatches(it.name) == true)
+            } ?: continue
             // A live-required capability should make its first admissible read
             // live. Re-reading every cached inventory page wastes the fixture
             // and verification budget without increasing capability coverage.
@@ -197,8 +258,17 @@ internal object GitHubSelfTestReads {
             }
             val prior = observations.filter {
                 val previous = it["arguments"] as? JsonObject
+                val revisionScoped = args.text("action") in setOf("checks", "changes", "runs")
+                val sameRevision = previous?.get("commit_sha") == active && previous?.get("base_sha") == args["base_sha"]
+                val matchesActiveRead = active == null || !revisionScoped || sameRevision
+                val headScoped = name in setOf("github_ci", "github_watch_checks") &&
+                    ("expected_head_sha" in args || name == "github_watch_checks")
+                val sameHead = (previous?.get("expected_head_sha") ?: previous?.get("commit_sha")) == active
+                val matchesHead = active == null || !headScoped || sameHead
                 tool.name.githubReadFacadeMatches(it.text("tool")) &&
                     previous?.text("action") == args.text("action") &&
+                    matchesActiveRead &&
+                    matchesHead &&
                     (
                         !pullRead ||
                             previous["pull_number"] == args["pull_number"] &&
@@ -302,6 +372,7 @@ internal object GitHubSelfTestReads {
     private fun priority(call: ProviderEvent.ToolCall): Int = when {
         call.callId.startsWith("policy-read-") -> 0
         call.callId.startsWith("pr-head-refresh-") || call.callId.startsWith("pr-head-retry-") -> 0
+        call.name.githubOperationFamily() == "github_context" && call.arguments.text("action") == "checks" -> 1
         call.callId.startsWith("inventory-source-") -> 0
         call.callId.startsWith("search-source-") -> 0
         call.callId.startsWith("graph-reconciliation-") -> 0
@@ -314,6 +385,12 @@ internal object GitHubSelfTestReads {
         // the shared acceptance budget. Failed batches still reconcile first.
         call.name.githubOperationFamily() == "repository_graph" && call.arguments.text("action") == "index" -> 4
         else -> 2
+    }
+
+    private fun JsonObject.positiveId(key: String) = (get(key) as? JsonPrimitive)?.takeIf { !it.isString && (it.longOrNull ?: 0) > 0 }
+
+    private fun JsonObject.selector(key: String) = (get(key) as? JsonPrimitive)?.takeIf {
+        it.isString && it.content.isNotBlank() && it.content.none(Char::isISOControl)
     }
 
     private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()

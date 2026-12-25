@@ -1,0 +1,16 @@
+Tugão, European Portuguese
+Voice contribution by Tugão, Nabu Casa and Open Home Foundation. The reference recording
+is distributed under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+Source: https://github.com/OHF-Voice/voice-datasets
+Recording: pt_PT/tugão/0000000001.mp3 at 1692a7c509e35eceb5d3bd6a7581a104629ded0f
+Source file: https://huggingface.co/datasets/OHF-Voice/voice-datasets/tree/1692a7c509e35eceb5d3bd6a7581a104629ded0f/pt_PT
+App adaptation: decoded to 24 kHz mono signed little-endian 16-bit PCM.
+Leading and trailing silence were trimmed to retain about 80 ms on each side.
+
+Portuguese Pocket model by Kyutai (https://huggingface.co/kyutai/pocket-tts).
+ONNX export by KevinAHM. Sherpa-compatible Portuguese bundle by haex-space,
+including the Portuguese start embedding and tokenizer conversion.
+https://huggingface.co/haex-space/pocket-tts-sherpa-onnx/tree/d8f5915ed8bd94e1aa3dbd5a219360b3bb966190/pt
+Model and conversions: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+The speaker reference is European Portuguese.

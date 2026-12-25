@@ -1,0 +1,535 @@
+{
+  "scope": "Execute the original app-search admission/cache tests with whole runtime owners.\n\nAppAssistedSearch, AdaptiveWebSearch, ToolExecutionBudget, finite-context planning,\nschema admission, receipt identity and result bounding execute their source code.\nThe fixtures have no Android persistence, Combined work, graph mutation, native\ntransport, private turn or telemetry database. Those unrelated ports fail when\nentered. ToolTraceSession is mocked by the original test, as in canonical JUnit.\nThis is a scoped JVM regression, not Android/device or real-network qualification.\n",
+  "status": "PASSED",
+  "whole_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt": "d6a0373839d49702b259a85f2effba15062bb981337d7a7da95df280a8e63330",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt": "d77ce6bd8172961f2c785651bbd33f907c393901a960650590cdc6ee169700e9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEvidenceContract.kt": "20d89a56d1f50a873ad73af2db1a38987392f44fe9b89bbec8623fff978fec98",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt": "7f9a4479edd8646fb29e622c259e498d4db8a128de1d7c48153ea847a84d820c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchEvidenceReceipt.kt": "318411a7a0fb24ed73a890f2158e91b742840a9fbc4f12d511c4f399ce490096",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchEffortReceipt.kt": "170e376ec60e42930f6316df6ce82b2082c17fe47e96295e70b0910f7682070f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProfileReasoningPreference.kt": "50789024fd96bc0360c48a930a17f762e67eedf9747bd0aae8a1805412677538",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBudgetPolicy.kt": "ea1a991bf69eec2614b9d1eb2e336a74dff6dddb0d52a8088c2b0570e114e026",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolObservationRetention.kt": "1274b1e8ca99c650f5aec5e776b720ffee37b94b8b0c6001fb3a77ff928e9d68",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt": "66690e86c2b6f5ef2fe151d4feae28d1b5400cb79811056cc6ad747eb311b17a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultProjection.kt": "02397aba37df7e33d9c483027f4e81262c4ee4115fc0a7896bab9f018406f187",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractIdentity.kt": "8b3a9d42923a2a1773388c4067eae89462c957c0d0eb04e1544d1756c7a1ac5a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractFingerprint.kt": "6cf158762a31030ae0cc65a6f6a2228c84303b961c7090c8ee59bcc69387d1b3",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CompiledToolContract.kt": "0c1a7c2671b35e1de8a175fd4af303080a0127d55dda5baf756b6fff9dc4f006",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentNormalization.kt": "5e3ee94b38730f22a7b9d7a83fc1c65bdc3073e0fffa5bb1d478084fcdf8984d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubInvocationReceipt.kt": "2eaa30340bb523c9827242c559515ddeda60e14c768adf972b208567e3eeeea9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolPayloadMetrics.kt": "59e3b47c02de38ca9ea38f1399f15364c7a0ede4ea170174a65a97cd66ef072d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayJsonBytes.kt": "5f5a53457eaed51d796471d4e1193244b7c504a3c337c09c8cedb166d7d5b77f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt": "65bd875ea7dd6a99f5a861a7208c8d905a47f1c8de7488be9c2df0c4fb6f5ef4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt": "8b445e03781a6ebb533e294af06920abdaabc5f5be4a012ea4b8aa5f0dc5c9fe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplaySafety.kt": "d6c966cb9f133336e3dc650f61330c69d2b99e12e27bba0f7c8e6bd2e94f76be",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolFailureMetadata.kt": "77b8116e852ffe5b9b6b811d86a08411d43fca0ff311c5ab8528e476544196b7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PhoneIndexInterruption.kt": "c334e5ebef924550af023260f423f258e5ea37fb3bc3b4ed346e4a38ef6dcc14",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/LocalToolTransport.kt": "e21b622558d733c3ba2962dda23fe7e85589c942eabe959dc0c89e7684982554",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTimeouts.kt": "b3aaf2c59435c84312b7c05a499f5631341f2dfa33001ff702ba0a67334c2068",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt": "55375edb50971e6713aab7d6b8c17c3a3ff5bb3505d5403d938a0e310f4d3525",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchBudgetTest.kt": "e1982b0d2d1d911bdfc42b7fbb23b5f6536b343c46d580edcc40ca34a13b8b27"
+  },
+  "declaration_slices": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": {
+      "source_sha256": "f32069a984e259314294c38f2ee592a71febe974264e4d3f7a1d8ba32c42084c",
+      "compiled_sha256": "75c20520eeb5037bd8217e2b579fd365f0c9714adb27741692bd44800ca690f6"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt": {
+      "source_sha256": "eb07281d1a1a0ef12026ccb438d40c809d4baf7d20e84796f0909e2880676161",
+      "compiled_sha256": "f7c166fe30ff917a468c7ba4c5083bc1e1db8e01cc975929cd2b6749fd53c926"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt": {
+      "source_sha256": "8f65bcb818361a8f4720e0a644d03bf824be943d429179d38ec69cd30f652086",
+      "compiled_sha256": "be2c0e5940e9854e05b2f7d994b0d91fd93c1302ca1333d2c6e83e8fff37e6f2",
+      "guarded_ports": [
+        "Unused GitHub schema correction"
+      ]
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRoundAdmission.kt": {
+      "source_sha256": "f804a070bec1f17fde0cdc4632dd5ee79e6d80b6c2453e78073c134cd6917303",
+      "compiled_sha256": "23129b3118be06f8b00d55859dc312bf2672e11efa851648113f7e926e6c5763"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedReadProgress.kt": {
+      "source_sha256": "4ced4ff234bc46281575f22942c74fb28b79847b39eb281f75843ccf1d653511",
+      "compiled_sha256": "773af3db7785cbf1291c034356782a97238b091106263f13328818ed39c0afa2"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRecoveryCalls.kt": {
+      "source_sha256": "1f68a6f0b8713c1e60165559405af5ba587ea614dc688723ce6283e4cec61db9",
+      "compiled_sha256": "7a72867552d197b469630234feb90fae9a3f24e6bf05125ed035c4882ab8455b"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBudgetScope.kt": {
+      "source_sha256": "02dc1bde733d5283cbf5630bd037118ad09e85f1556186496fe3cb84218daa14",
+      "compiled_sha256": "6e104c95cb36ae3a5dbb588a821f1589b4dd4ab9d06c5c52aea98bec1672f43d"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressTracker.kt": {
+      "source_sha256": "c1d9ad263438ea8701324b55ca4f987e74c3996519a86575d1e09bf19242afef",
+      "compiled_sha256": "53ae00b154b392bda56049ce6aab9d2bccdb2bc3ea828b28b1c913e56b7e47af"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubReplayRecovery.kt": {
+      "source_sha256": "317bb2b43246f65c7e761322a21e38d02a5991c03dfded903e00bed676dc4f80",
+      "compiled_sha256": "6b4f2ee8954492841fe9d546ed69b963c527883b1814cd23f00bd913e824ad61"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedToolWork.kt": {
+      "source_sha256": "4751afd2afa8c3988617d6c5eeb11c7dd86404c8112f1b1ff35ac06a9ac732fe",
+      "compiled_sha256": "f5aef20a688a5d4d89f0c52e8ac62d53a7f1fca0f1d2a666056038e7f59950a3",
+      "guarded_ports": [
+        "Unused Combined inspection classification"
+      ]
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt": {
+      "source_sha256": "85555b8de983951d69b2c8b9bcb83b9ec4a794d18c212b23cfe66ee805d3cccf",
+      "compiled_sha256": "a76ed33011b6119d6f823f686ea4b1bf7b7ab15fe21407b7af98a40355edc014"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ScopedToolGrant.kt": {
+      "source_sha256": "bd5e4258bbe00b91865929dce00fb6880ac045d640d06af6a279815945e95abe",
+      "compiled_sha256": "ac7764cfa3706591dfcef1d590cce3d0fb8de7ef40deed40fa3d64ca73fabc96"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": {
+      "source_sha256": "cfff8aacc85e8f34abcfe0fc913f51ddaa3bf22e4d5c81dbcb8a2f0f0e452c14",
+      "compiled_sha256": "34565eda84cda1354f604f8543ecc6e1d09cebcd0f5f9d42ad3d2efd40d081d1"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt": {
+      "source_sha256": "813437e3756c1f6c625f7a5a20fc9d58c68651c2c71c9f7c4895fa470b0b181a",
+      "compiled_sha256": "446ef698f837d69f058c6d0cf3ebfd791e3c2063f35979e7c43550b9743d0b1a"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ReasoningPolicy.kt": {
+      "source_sha256": "c71f55d9831d60c0a7ca89c44d3f4d5cbd950d26125ccccbbe4ec0249c1dfc17",
+      "compiled_sha256": "f67073daead73be5cab3923c0134d2e83bbe198aee65927549651a5a11542fa7"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalResearchWorkflow.kt": {
+      "source_sha256": "824c8258a6ce9804cf616c2a2b15cb1828bc959a0145e80284a9838e37413729",
+      "compiled_sha256": "046a4d87fa08314f5bfc64faf54e7d4d6d7d3b1cb79df251da932a33d8427ed2"
+    }
+  },
+  "ports": {
+    "MessageBoundary.kt": {
+      "sha256": "9b4a96caad93e5b6cf2dfe231703ac071c3a7781aefa6d875157707817299786",
+      "scope": "Message data only; Room persistence is absent. Original tests mock ToolEvent."
+    },
+    "TraceBoundary.kt": {
+      "sha256": "21daf1dd1bf9a6af8fd4d2eaa02ecfdf0b011e45ff211c88224dcb9c32501d39",
+      "scope": "Original test mocks the trace; no trace/persistence behavior is asserted."
+    },
+    "ApiBoundary.kt": {
+      "sha256": "98e60de1a891cc5d033d2042609ccbf1cfa9cd94fcf57f63aa6327558d455950",
+      "scope": "Transport-neutral events only; UI and error formatting are not tested."
+    },
+    "DiagnosticsBoundary.kt": {
+      "sha256": "794dd8dffab015c2487c6d6f6f544e4a6f29ecbaad13b3b208e6b0c982c8057c",
+      "scope": "Diagnostic sink and event aliases only; accepts only the exact nondispatched budget errors exercised here."
+    },
+    "AgentBoundaries.kt": {
+      "sha256": "5901191413de2ef6751d31f5faff3c94d8390984eb6297426c3a241b14079e75",
+      "scope": "No discovery, invalid-schema repair, durable checkpoint, unknown-outcome recovery or model serialization is exercised."
+    },
+    "CombinedBoundary.kt": {
+      "sha256": "dfc008d7d26d347d78321b9f95aff8083ea7e2a57150617a9c5e5a140484df1b",
+      "scope": "All Combined state/storage paths fail; no Combined context is supplied. Single ordinary operation units only."
+    },
+    "PermissionsBoundary.kt": {
+      "sha256": "216563f32300d19ef0dc9bee8efb344471b4bbeab49d8172b12aa20ee8ad93f5",
+      "scope": "No GitHub authorization is exercised; test callback authorization still runs in the whole budget owner."
+    },
+    "PrivacyBoundary.kt": {
+      "sha256": "d5333aab5d42025fa4adc335894bb9716d4a766f34ada2aa81182c99e20b7c6f",
+      "scope": "No Android privacy state is installed; only in-process test fixtures execute. PrivateTurn fails if entered."
+    },
+    "ToolBoundary.kt": {
+      "sha256": "6382ff72d430dec7c28f03dc47d4820bd0dfd5d178aca5c7bc1845e78adf7708",
+      "scope": "Only locally supplied web_search fixture tools exist; no resolver/network/GitHub failure classification is exercised."
+    },
+    "GitHubBoundary.kt": {
+      "sha256": "6a76af4b1f37e5e8a6bd7b4ca37dcbd338f5e0c4dad08d8692af4d77a73889ab",
+      "scope": "No GitHub requests, saved-page recovery, graph mutation or retry allowance is exercised."
+    },
+    "NetworkBoundary.kt": {
+      "sha256": "e9f0e54700968b8d7b0f73d3ff8bc75d9fde1f7612790a20cdafd7a9af291880",
+      "scope": "Tests perform no real network requests; unanticipated exception classification fails."
+    },
+    "ErrorBoundary.kt": {
+      "sha256": "0936f80b7c29b636513b0ad2feaef9999ed67d472819e3894c5eac96741afb61",
+      "scope": "No transport failures are classified."
+    },
+    "AuthorityBoundary.kt": {
+      "sha256": "abf6c706fbffa0b947c2f79679c6b1a041e7c0b77a05edc20495fc2fe46dec3f",
+      "scope": "No external runtime authority scope is installed; ToolExecutionBudget's real authorize callback remains intact."
+    },
+    "TelemetryBoundary.kt": {
+      "sha256": "170809adeae574ef685db8ac514c42199ddd134ba26efc154c4b3521ee710d83",
+      "scope": "Statistics repository is null; all database operations fail if entered."
+    },
+    "CancellationBoundary.kt": {
+      "sha256": "caf4f8658d961b3d2535aff9abf3aac9f3861bd09ef5d6b1c3e4b61c8e2892b5",
+      "scope": "No delegation cancellation context is installed."
+    }
+  },
+  "bound_source_sha256_before": {
+    "scripts/validation/app_search_dispatch_host.py": "27978381fb6294abfbeca1c252727a85c180943cdc0859342b41e19e62c0fedc",
+    "scripts/validation/app_search_reservation_host.py": "96df1bc191e22db7e34fed911ee0e434ee296c2ccba04d1524a55d88db05bc19",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt": "b889e893414943c19b606f3980eac01773c530d681afbe431b565cfbba0942ed",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/AppSearchResultReservation.kt": "bbc2a5ee46d85fccafaec689572aac4927da42e05566d1c423a7cf0eea144d04",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextCostBreakdown.kt": "3676343167ba6dbd19ac80244298cb7290b79579c09a038c7635af808472e3d6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/TextTokenEstimate.kt": "2885736816fd1d88f7f0044961c4d7220b28defb17b6325bc5abd1e7628e0d69",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PlannedContextCapacity.kt": "0777a997061b01fd09f1128fba85c85a2d3272ed4b60297e8170896a070eeaba",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt": "fbe16e9038fb851d3613cda9ded2648ac6a1a4a70907da52d807cfe7c6dd3bd6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAdmission.kt": "5c142d272f0e1e483cfc2c1472ad3ab5e8835f32551faed1ab68f4d2dd12d49b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "f32069a984e259314294c38f2ee592a71febe974264e4d3f7a1d8ba32c42084c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt": "8b445e03781a6ebb533e294af06920abdaabc5f5be4a012ea4b8aa5f0dc5c9fe",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/AppSearchResultReservationTest.kt": "22f35c02110e047412874c1cb3f6b6c29776f227572b223c0e89a8040f8a9af5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt": "d6a0373839d49702b259a85f2effba15062bb981337d7a7da95df280a8e63330",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt": "d77ce6bd8172961f2c785651bbd33f907c393901a960650590cdc6ee169700e9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEvidenceContract.kt": "20d89a56d1f50a873ad73af2db1a38987392f44fe9b89bbec8623fff978fec98",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt": "7f9a4479edd8646fb29e622c259e498d4db8a128de1d7c48153ea847a84d820c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchEvidenceReceipt.kt": "318411a7a0fb24ed73a890f2158e91b742840a9fbc4f12d511c4f399ce490096",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchEffortReceipt.kt": "170e376ec60e42930f6316df6ce82b2082c17fe47e96295e70b0910f7682070f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProfileReasoningPreference.kt": "50789024fd96bc0360c48a930a17f762e67eedf9747bd0aae8a1805412677538",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBudgetPolicy.kt": "ea1a991bf69eec2614b9d1eb2e336a74dff6dddb0d52a8088c2b0570e114e026",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolObservationRetention.kt": "1274b1e8ca99c650f5aec5e776b720ffee37b94b8b0c6001fb3a77ff928e9d68",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt": "66690e86c2b6f5ef2fe151d4feae28d1b5400cb79811056cc6ad747eb311b17a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultProjection.kt": "02397aba37df7e33d9c483027f4e81262c4ee4115fc0a7896bab9f018406f187",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractIdentity.kt": "8b3a9d42923a2a1773388c4067eae89462c957c0d0eb04e1544d1756c7a1ac5a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractFingerprint.kt": "6cf158762a31030ae0cc65a6f6a2228c84303b961c7090c8ee59bcc69387d1b3",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CompiledToolContract.kt": "0c1a7c2671b35e1de8a175fd4af303080a0127d55dda5baf756b6fff9dc4f006",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentNormalization.kt": "5e3ee94b38730f22a7b9d7a83fc1c65bdc3073e0fffa5bb1d478084fcdf8984d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubInvocationReceipt.kt": "2eaa30340bb523c9827242c559515ddeda60e14c768adf972b208567e3eeeea9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolPayloadMetrics.kt": "59e3b47c02de38ca9ea38f1399f15364c7a0ede4ea170174a65a97cd66ef072d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayJsonBytes.kt": "5f5a53457eaed51d796471d4e1193244b7c504a3c337c09c8cedb166d7d5b77f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt": "65bd875ea7dd6a99f5a861a7208c8d905a47f1c8de7488be9c2df0c4fb6f5ef4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplaySafety.kt": "d6c966cb9f133336e3dc650f61330c69d2b99e12e27bba0f7c8e6bd2e94f76be",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolFailureMetadata.kt": "77b8116e852ffe5b9b6b811d86a08411d43fca0ff311c5ab8528e476544196b7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PhoneIndexInterruption.kt": "c334e5ebef924550af023260f423f258e5ea37fb3bc3b4ed346e4a38ef6dcc14",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/LocalToolTransport.kt": "e21b622558d733c3ba2962dda23fe7e85589c942eabe959dc0c89e7684982554",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTimeouts.kt": "b3aaf2c59435c84312b7c05a499f5631341f2dfa33001ff702ba0a67334c2068",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt": "55375edb50971e6713aab7d6b8c17c3a3ff5bb3505d5403d938a0e310f4d3525",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchBudgetTest.kt": "e1982b0d2d1d911bdfc42b7fbb23b5f6536b343c46d580edcc40ca34a13b8b27",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt": "eb07281d1a1a0ef12026ccb438d40c809d4baf7d20e84796f0909e2880676161",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt": "8f65bcb818361a8f4720e0a644d03bf824be943d429179d38ec69cd30f652086",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRoundAdmission.kt": "f804a070bec1f17fde0cdc4632dd5ee79e6d80b6c2453e78073c134cd6917303",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedReadProgress.kt": "4ced4ff234bc46281575f22942c74fb28b79847b39eb281f75843ccf1d653511",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRecoveryCalls.kt": "1f68a6f0b8713c1e60165559405af5ba587ea614dc688723ce6283e4cec61db9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBudgetScope.kt": "02dc1bde733d5283cbf5630bd037118ad09e85f1556186496fe3cb84218daa14",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressTracker.kt": "c1d9ad263438ea8701324b55ca4f987e74c3996519a86575d1e09bf19242afef",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubReplayRecovery.kt": "317bb2b43246f65c7e761322a21e38d02a5991c03dfded903e00bed676dc4f80",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedToolWork.kt": "4751afd2afa8c3988617d6c5eeb11c7dd86404c8112f1b1ff35ac06a9ac732fe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt": "85555b8de983951d69b2c8b9bcb83b9ec4a794d18c212b23cfe66ee805d3cccf",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ScopedToolGrant.kt": "bd5e4258bbe00b91865929dce00fb6880ac045d640d06af6a279815945e95abe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "cfff8aacc85e8f34abcfe0fc913f51ddaa3bf22e4d5c81dbcb8a2f0f0e452c14",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt": "813437e3756c1f6c625f7a5a20fc9d58c68651c2c71c9f7c4895fa470b0b181a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ReasoningPolicy.kt": "c71f55d9831d60c0a7ca89c44d3f4d5cbd950d26125ccccbbe4ec0249c1dfc17",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalResearchWorkflow.kt": "824c8258a6ce9804cf616c2a2b15cb1828bc959a0145e80284a9838e37413729",
+    "gradle/verification-metadata.xml": "57b1a7777a6abba9a825969a318d1cac424967fa2b386951486be7deb2a1a157"
+  },
+  "bound_source_sha256_after": {
+    "scripts/validation/app_search_dispatch_host.py": "27978381fb6294abfbeca1c252727a85c180943cdc0859342b41e19e62c0fedc",
+    "scripts/validation/app_search_reservation_host.py": "96df1bc191e22db7e34fed911ee0e434ee296c2ccba04d1524a55d88db05bc19",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt": "b889e893414943c19b606f3980eac01773c530d681afbe431b565cfbba0942ed",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/AppSearchResultReservation.kt": "bbc2a5ee46d85fccafaec689572aac4927da42e05566d1c423a7cf0eea144d04",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextCostBreakdown.kt": "3676343167ba6dbd19ac80244298cb7290b79579c09a038c7635af808472e3d6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/TextTokenEstimate.kt": "2885736816fd1d88f7f0044961c4d7220b28defb17b6325bc5abd1e7628e0d69",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PlannedContextCapacity.kt": "0777a997061b01fd09f1128fba85c85a2d3272ed4b60297e8170896a070eeaba",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt": "fbe16e9038fb851d3613cda9ded2648ac6a1a4a70907da52d807cfe7c6dd3bd6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAdmission.kt": "5c142d272f0e1e483cfc2c1472ad3ab5e8835f32551faed1ab68f4d2dd12d49b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "f32069a984e259314294c38f2ee592a71febe974264e4d3f7a1d8ba32c42084c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt": "8b445e03781a6ebb533e294af06920abdaabc5f5be4a012ea4b8aa5f0dc5c9fe",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/AppSearchResultReservationTest.kt": "22f35c02110e047412874c1cb3f6b6c29776f227572b223c0e89a8040f8a9af5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt": "d6a0373839d49702b259a85f2effba15062bb981337d7a7da95df280a8e63330",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt": "d77ce6bd8172961f2c785651bbd33f907c393901a960650590cdc6ee169700e9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEvidenceContract.kt": "20d89a56d1f50a873ad73af2db1a38987392f44fe9b89bbec8623fff978fec98",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt": "7f9a4479edd8646fb29e622c259e498d4db8a128de1d7c48153ea847a84d820c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchEvidenceReceipt.kt": "318411a7a0fb24ed73a890f2158e91b742840a9fbc4f12d511c4f399ce490096",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchEffortReceipt.kt": "170e376ec60e42930f6316df6ce82b2082c17fe47e96295e70b0910f7682070f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProfileReasoningPreference.kt": "50789024fd96bc0360c48a930a17f762e67eedf9747bd0aae8a1805412677538",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBudgetPolicy.kt": "ea1a991bf69eec2614b9d1eb2e336a74dff6dddb0d52a8088c2b0570e114e026",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolObservationRetention.kt": "1274b1e8ca99c650f5aec5e776b720ffee37b94b8b0c6001fb3a77ff928e9d68",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt": "66690e86c2b6f5ef2fe151d4feae28d1b5400cb79811056cc6ad747eb311b17a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultProjection.kt": "02397aba37df7e33d9c483027f4e81262c4ee4115fc0a7896bab9f018406f187",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractIdentity.kt": "8b3a9d42923a2a1773388c4067eae89462c957c0d0eb04e1544d1756c7a1ac5a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractFingerprint.kt": "6cf158762a31030ae0cc65a6f6a2228c84303b961c7090c8ee59bcc69387d1b3",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CompiledToolContract.kt": "0c1a7c2671b35e1de8a175fd4af303080a0127d55dda5baf756b6fff9dc4f006",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentNormalization.kt": "5e3ee94b38730f22a7b9d7a83fc1c65bdc3073e0fffa5bb1d478084fcdf8984d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubInvocationReceipt.kt": "2eaa30340bb523c9827242c559515ddeda60e14c768adf972b208567e3eeeea9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolPayloadMetrics.kt": "59e3b47c02de38ca9ea38f1399f15364c7a0ede4ea170174a65a97cd66ef072d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayJsonBytes.kt": "5f5a53457eaed51d796471d4e1193244b7c504a3c337c09c8cedb166d7d5b77f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt": "65bd875ea7dd6a99f5a861a7208c8d905a47f1c8de7488be9c2df0c4fb6f5ef4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplaySafety.kt": "d6c966cb9f133336e3dc650f61330c69d2b99e12e27bba0f7c8e6bd2e94f76be",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolFailureMetadata.kt": "77b8116e852ffe5b9b6b811d86a08411d43fca0ff311c5ab8528e476544196b7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PhoneIndexInterruption.kt": "c334e5ebef924550af023260f423f258e5ea37fb3bc3b4ed346e4a38ef6dcc14",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/LocalToolTransport.kt": "e21b622558d733c3ba2962dda23fe7e85589c942eabe959dc0c89e7684982554",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTimeouts.kt": "b3aaf2c59435c84312b7c05a499f5631341f2dfa33001ff702ba0a67334c2068",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt": "55375edb50971e6713aab7d6b8c17c3a3ff5bb3505d5403d938a0e310f4d3525",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchBudgetTest.kt": "e1982b0d2d1d911bdfc42b7fbb23b5f6536b343c46d580edcc40ca34a13b8b27",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt": "eb07281d1a1a0ef12026ccb438d40c809d4baf7d20e84796f0909e2880676161",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt": "8f65bcb818361a8f4720e0a644d03bf824be943d429179d38ec69cd30f652086",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRoundAdmission.kt": "f804a070bec1f17fde0cdc4632dd5ee79e6d80b6c2453e78073c134cd6917303",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedReadProgress.kt": "4ced4ff234bc46281575f22942c74fb28b79847b39eb281f75843ccf1d653511",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRecoveryCalls.kt": "1f68a6f0b8713c1e60165559405af5ba587ea614dc688723ce6283e4cec61db9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBudgetScope.kt": "02dc1bde733d5283cbf5630bd037118ad09e85f1556186496fe3cb84218daa14",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressTracker.kt": "c1d9ad263438ea8701324b55ca4f987e74c3996519a86575d1e09bf19242afef",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubReplayRecovery.kt": "317bb2b43246f65c7e761322a21e38d02a5991c03dfded903e00bed676dc4f80",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedToolWork.kt": "4751afd2afa8c3988617d6c5eeb11c7dd86404c8112f1b1ff35ac06a9ac732fe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt": "85555b8de983951d69b2c8b9bcb83b9ec4a794d18c212b23cfe66ee805d3cccf",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ScopedToolGrant.kt": "bd5e4258bbe00b91865929dce00fb6880ac045d640d06af6a279815945e95abe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "cfff8aacc85e8f34abcfe0fc913f51ddaa3bf22e4d5c81dbcb8a2f0f0e452c14",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt": "813437e3756c1f6c625f7a5a20fc9d58c68651c2c71c9f7c4895fa470b0b181a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ReasoningPolicy.kt": "c71f55d9831d60c0a7ca89c44d3f4d5cbd950d26125ccccbbe4ec0249c1dfc17",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalResearchWorkflow.kt": "824c8258a6ce9804cf616c2a2b15cb1828bc959a0145e80284a9838e37413729",
+    "gradle/verification-metadata.xml": "57b1a7777a6abba9a825969a318d1cac424967fa2b386951486be7deb2a1a157"
+  },
+  "source_unchanged": true,
+  "context_generation": {
+    "scope": "Run actual app-search reservation and complete finite-context planning owners.\n\nOnly empty conversation/tool fixtures run here. History, Combined orchestration,\nAndroid persistence, physical search and the bound execution budget remain outside\nthis host scope; their unused ports fail if entered. Native JUnit tests also cover\nthe cache and bound dispatch integration.\n",
+    "whole_files": {
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt": "b889e893414943c19b606f3980eac01773c530d681afbe431b565cfbba0942ed",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/AppSearchResultReservation.kt": "bbc2a5ee46d85fccafaec689572aac4927da42e05566d1c423a7cf0eea144d04",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextCostBreakdown.kt": "3676343167ba6dbd19ac80244298cb7290b79579c09a038c7635af808472e3d6",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/TextTokenEstimate.kt": "2885736816fd1d88f7f0044961c4d7220b28defb17b6325bc5abd1e7628e0d69",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PlannedContextCapacity.kt": "0777a997061b01fd09f1128fba85c85a2d3272ed4b60297e8170896a070eeaba",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt": "fbe16e9038fb851d3613cda9ded2648ac6a1a4a70907da52d807cfe7c6dd3bd6",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/AppSearchResultReservationTest.kt": "22f35c02110e047412874c1cb3f6b6c29776f227572b223c0e89a8040f8a9af5"
+    },
+    "declaration_slices": {
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAdmission.kt": {
+        "source_sha256": "5c142d272f0e1e483cfc2c1472ad3ab5e8835f32551faed1ab68f4d2dd12d49b",
+        "compiled_sha256": "4cb624aad70afd8cb8ca9d0baf9ba7d3db2ff6966139f23f076d44c8ee1c5c36"
+      },
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": {
+        "source_sha256": "f32069a984e259314294c38f2ee592a71febe974264e4d3f7a1d8ba32c42084c",
+        "compiled_sha256": "cd00931b2fda3deb7ed9d98dfeec07b26fee7410e819dad371ba28c57298279c"
+      },
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt": {
+        "source_sha256": "8b445e03781a6ebb533e294af06920abdaabc5f5be4a012ea4b8aa5f0dc5c9fe",
+        "compiled_sha256": "65aee0855af23ce6b3e4bd3d3967543184ba113da3c7eaab97a8965ef7bdc5a6"
+      }
+    },
+    "ports": {
+      "MessageBoundary.kt": {
+        "sha256": "f6c40bd333a0713fc8174db095b667e18769e3491faae801719b4ab519e4add7",
+        "scope": "Only empty conversation/tool inputs run; these boundaries are not qualified."
+      },
+      "CombinedBoundary.kt": {
+        "sha256": "6d1f25e13f4c6084b63f553a0da0db52b12c18b09da2fa61c1cd23a419c7cffa",
+        "scope": "Only empty conversation/tool inputs run; these boundaries are not qualified."
+      },
+      "ContextBoundaries.kt": {
+        "sha256": "7a4ac05426fed39e69d0f6075af663483e066c60c3a9846dc594f62f40163ade",
+        "scope": "Only empty conversation/tool inputs run; these boundaries are not qualified."
+      }
+    },
+    "dependencies": {
+      "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+      "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+      "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+      "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+      "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+      "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+      "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+      "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+      "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+      "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
+    },
+    "source_revision": "9956ca022b39bee65d8a3db45fbe37f2751522d3",
+    "runner_sha256": "96df1bc191e22db7e34fed911ee0e434ee296c2ccba04d1524a55d88db05bc19",
+    "compile_exit": 0,
+    "test_exit": 0,
+    "passed": 8
+  },
+  "test_methods": [
+    "overlappingAndRepeatedInstantTurnsReuseOnlyFreshAuthorizedEvidence",
+    "initialDispatchReservesResultsBeforeAnAlreadyBoundSearchClosesAdmission",
+    "dispatchPreparationCannotOverrideCapacityClosedAdmissionOrSpentBudgets",
+    "deniedSearchPermissionRetainsUnsentContractWithoutSpendingAllowance"
+  ],
+  "source_revision": "9956ca022b39bee65d8a3db45fbe37f2751522d3",
+  "runner_sha256": "27978381fb6294abfbeca1c252727a85c180943cdc0859342b41e19e62c0fedc",
+  "compiled_sources": {
+    "AdaptiveWebSearch.kt": "d77ce6bd8172961f2c785651bbd33f907c393901a960650590cdc6ee169700e9",
+    "AgentBoundaries.kt": "5901191413de2ef6751d31f5faff3c94d8390984eb6297426c3a241b14079e75",
+    "AgentContractValidation.kt": "8b445e03781a6ebb533e294af06920abdaabc5f5be4a012ea4b8aa5f0dc5c9fe",
+    "AgentContracts.kt": "75c20520eeb5037bd8217e2b579fd365f0c9714adb27741692bd44800ca690f6",
+    "AgentRunner.kt": "f7c166fe30ff917a468c7ba4c5083bc1e1db8e01cc975929cd2b6749fd53c926",
+    "AgentToolResolver.kt": "a76ed33011b6119d6f823f686ea4b1bf7b7ab15fe21407b7af98a40355edc014",
+    "ApiBoundary.kt": "98e60de1a891cc5d033d2042609ccbf1cfa9cd94fcf57f63aa6327558d455950",
+    "AppAssistedSearch.kt": "d6a0373839d49702b259a85f2effba15062bb981337d7a7da95df280a8e63330",
+    "AppAssistedSearchBudgetTest.kt": "e1982b0d2d1d911bdfc42b7fbb23b5f6536b343c46d580edcc40ca34a13b8b27",
+    "AppAuditSourceInventory.kt": "446ef698f837d69f058c6d0cf3ebfd791e3c2063f35979e7c43550b9743d0b1a",
+    "AppSearchDispatchHostRunner.kt": "2a373dce14f553570ac4ce5aeb70993c633d90dae35df7b9fcce4d4801f58049",
+    "AppSearchResultReservation.kt": "bbc2a5ee46d85fccafaec689572aac4927da42e05566d1c423a7cf0eea144d04",
+    "AuthorityBoundary.kt": "abf6c706fbffa0b947c2f79679c6b1a041e7c0b77a05edc20495fc2fe46dec3f",
+    "CancellationBoundary.kt": "caf4f8658d961b3d2535aff9abf3aac9f3861bd09ef5d6b1c3e4b61c8e2892b5",
+    "CombinedBoundary.kt": "dfc008d7d26d347d78321b9f95aff8083ea7e2a57150617a9c5e5a140484df1b",
+    "CombinedToolWork.kt": "f5aef20a688a5d4d89f0c52e8ac62d53a7f1fca0f1d2a666056038e7f59950a3",
+    "CompiledToolContract.kt": "0c1a7c2671b35e1de8a175fd4af303080a0127d55dda5baf756b6fff9dc4f006",
+    "ContextBoundaries.kt": "7a4ac05426fed39e69d0f6075af663483e066c60c3a9846dc594f62f40163ade",
+    "ContextBudgetService.kt": "b889e893414943c19b606f3980eac01773c530d681afbe431b565cfbba0942ed",
+    "ContextCostBreakdown.kt": "3676343167ba6dbd19ac80244298cb7290b79579c09a038c7635af808472e3d6",
+    "ConversationTurn.kt": "fbe16e9038fb851d3613cda9ded2648ac6a1a4a70907da52d807cfe7c6dd3bd6",
+    "DiagnosticsBoundary.kt": "794dd8dffab015c2487c6d6f6f544e4a6f29ecbaad13b3b208e6b0c982c8057c",
+    "ErrorBoundary.kt": "0936f80b7c29b636513b0ad2feaef9999ed67d472819e3894c5eac96741afb61",
+    "GitHubBoundary.kt": "6a76af4b1f37e5e8a6bd7b4ca37dcbd338f5e0c4dad08d8692af4d77a73889ab",
+    "GitHubInvocationReceipt.kt": "2eaa30340bb523c9827242c559515ddeda60e14c768adf972b208567e3eeeea9",
+    "GitHubOperationFamily.kt": "55375edb50971e6713aab7d6b8c17c3a3ff5bb3505d5403d938a0e310f4d3525",
+    "GitHubRecoveryCalls.kt": "7a72867552d197b469630234feb90fae9a3f24e6bf05125ed035c4882ab8455b",
+    "GitHubReplayRecovery.kt": "6b4f2ee8954492841fe9d546ed69b963c527883b1814cd23f00bd913e824ad61",
+    "GitHubSavedReadProgress.kt": "773af3db7785cbf1291c034356782a97238b091106263f13328818ed39c0afa2",
+    "IntelligenceEffort.kt": "65bd875ea7dd6a99f5a861a7208c8d905a47f1c8de7488be9c2df0c4fb6f5ef4",
+    "LocalResearchWorkflow.kt": "046a4d87fa08314f5bfc64faf54e7d4d6d7d3b1cb79df251da932a33d8427ed2",
+    "LocalToolTransport.kt": "e21b622558d733c3ba2962dda23fe7e85589c942eabe959dc0c89e7684982554",
+    "MessageBoundary.kt": "9b4a96caad93e5b6cf2dfe231703ac071c3a7781aefa6d875157707817299786",
+    "NetworkBoundary.kt": "e9f0e54700968b8d7b0f73d3ff8bc75d9fde1f7612790a20cdafd7a9af291880",
+    "PermissionsBoundary.kt": "216563f32300d19ef0dc9bee8efb344471b4bbeab49d8172b12aa20ee8ad93f5",
+    "PhoneIndexInterruption.kt": "c334e5ebef924550af023260f423f258e5ea37fb3bc3b4ed346e4a38ef6dcc14",
+    "PlannedContextCapacity.kt": "0777a997061b01fd09f1128fba85c85a2d3272ed4b60297e8170896a070eeaba",
+    "PrivacyBoundary.kt": "d5333aab5d42025fa4adc335894bb9716d4a766f34ada2aa81182c99e20b7c6f",
+    "ProfileReasoningPreference.kt": "50789024fd96bc0360c48a930a17f762e67eedf9747bd0aae8a1805412677538",
+    "ReasoningPolicy.kt": "f67073daead73be5cab3923c0134d2e83bbe198aee65927549651a5a11542fa7",
+    "ReplayJsonBytes.kt": "5f5a53457eaed51d796471d4e1193244b7c504a3c337c09c8cedb166d7d5b77f",
+    "ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+    "RequestAdmission.kt": "4cb624aad70afd8cb8ca9d0baf9ba7d3db2ff6966139f23f076d44c8ee1c5c36",
+    "ResearchEvidence.kt": "34565eda84cda1354f604f8543ecc6e1d09cebcd0f5f9d42ad3d2efd40d081d1",
+    "ResearchTimeouts.kt": "b3aaf2c59435c84312b7c05a499f5631341f2dfa33001ff702ba0a67334c2068",
+    "ScopedToolGrant.kt": "ac7764cfa3706591dfcef1d590cce3d0fb8de7ef40deed40fa3d64ca73fabc96",
+    "SearchEffortReceipt.kt": "170e376ec60e42930f6316df6ce82b2082c17fe47e96295e70b0910f7682070f",
+    "SearchEvidenceContract.kt": "20d89a56d1f50a873ad73af2db1a38987392f44fe9b89bbec8623fff978fec98",
+    "SearchEvidenceReceipt.kt": "318411a7a0fb24ed73a890f2158e91b742840a9fbc4f12d511c4f399ce490096",
+    "TelemetryBoundary.kt": "170809adeae574ef685db8ac514c42199ddd134ba26efc154c4b3521ee710d83",
+    "TextTokenEstimate.kt": "2885736816fd1d88f7f0044961c4d7220b28defb17b6325bc5abd1e7628e0d69",
+    "ToolArgumentNormalization.kt": "5e3ee94b38730f22a7b9d7a83fc1c65bdc3073e0fffa5bb1d478084fcdf8984d",
+    "ToolArgumentValidator.kt": "be2c0e5940e9854e05b2f7d994b0d91fd93c1302ca1333d2c6e83e8fff37e6f2",
+    "ToolBoundary.kt": "6382ff72d430dec7c28f03dc47d4820bd0dfd5d178aca5c7bc1845e78adf7708",
+    "ToolBudgetPolicy.kt": "ea1a991bf69eec2614b9d1eb2e336a74dff6dddb0d52a8088c2b0570e114e026",
+    "ToolBudgetScope.kt": "6e104c95cb36ae3a5dbb588a821f1589b4dd4ab9d06c5c52aea98bec1672f43d",
+    "ToolContractFingerprint.kt": "6cf158762a31030ae0cc65a6f6a2228c84303b961c7090c8ee59bcc69387d1b3",
+    "ToolContractIdentity.kt": "8b3a9d42923a2a1773388c4067eae89462c957c0d0eb04e1544d1756c7a1ac5a",
+    "ToolExecutionBudget.kt": "7f9a4479edd8646fb29e622c259e498d4db8a128de1d7c48153ea847a84d820c",
+    "ToolFailureMetadata.kt": "77b8116e852ffe5b9b6b811d86a08411d43fca0ff311c5ab8528e476544196b7",
+    "ToolObservationRetention.kt": "1274b1e8ca99c650f5aec5e776b720ffee37b94b8b0c6001fb3a77ff928e9d68",
+    "ToolPayloadMetrics.kt": "59e3b47c02de38ca9ea38f1399f15364c7a0ede4ea170174a65a97cd66ef072d",
+    "ToolProgressTracker.kt": "53ae00b154b392bda56049ce6aab9d2bccdb2bc3ea828b28b1c913e56b7e47af",
+    "ToolReplaySafety.kt": "d6c966cb9f133336e3dc650f61330c69d2b99e12e27bba0f7c8e6bd2e94f76be",
+    "ToolResultEnvelope.kt": "66690e86c2b6f5ef2fe151d4feae28d1b5400cb79811056cc6ad747eb311b17a",
+    "ToolResultProjection.kt": "02397aba37df7e33d9c483027f4e81262c4ee4115fc0a7896bab9f018406f187",
+    "ToolRoundAdmission.kt": "23129b3118be06f8b00d55859dc312bf2672e11efa851648113f7e926e6c5763",
+    "TraceBoundary.kt": "21daf1dd1bf9a6af8fd4d2eaa02ecfdf0b011e45ff211c88224dcb9c32501d39"
+  },
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-2.4.10.jar": "25a1aef7454d46548ecaaf51021b0e52e38141a62ed75af124da109b7324c4e5",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+    "mockk-jvm-1.14.11.jar": "f16462fbfe0596d84af976c0d401e3ed252336c75e14b971ba8b08af2aa172a9",
+    "mockk-core-jvm-1.14.11.jar": "53a0ab8742aac4d1a6538cc77c6067de7e1a9c1a35358a873faa9c5ed2d58e51",
+    "mockk-dsl-jvm-1.14.11.jar": "486179b645632a041edc1ecd1913983cefbfce58e7eec3f43c5c62c7aa80c77c",
+    "mockk-agent-jvm-1.14.11.jar": "bb3af4f281c8d5d50141cad9d1a1f8dde9d2bd695b68054777830957708ea0b4",
+    "mockk-agent-api-jvm-1.14.11.jar": "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",
+    "byte-buddy-1.18.2.jar": "f55b145f4caada9b2943e49762ea3171b02599c4c7e230fba8afc66a4a5135de",
+    "byte-buddy-agent-1.18.2.jar": "d91e2d6d1b777687ab14a52b18b08aca32c4c91274131c99907674c661402a76",
+    "objenesis-3.4.jar": "95488102feaf2e2858adf6b299353677dac6c15294006f8ed1c5556f8e3cd251"
+  },
+  "verification_metadata_sha256": "57b1a7777a6abba9a825969a318d1cac424967fa2b386951486be7deb2a1a157",
+  "compile_command": [
+    "java",
+    "-Xmx640m",
+    "-cp",
+    "/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-reflect-2.4.10.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/annotations-23.0.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/junit-4.13.2.jar:/workspace/scratch/b15f1110260e/kotlin-deps/hamcrest-core-1.3.jar:/workspace/scratch/b15f1110260e/kotlin-deps/mockk-jvm-1.14.11.jar:/workspace/scratch/b15f1110260e/kotlin-deps/mockk-core-jvm-1.14.11.jar:/workspace/scratch/b15f1110260e/kotlin-deps/mockk-dsl-jvm-1.14.11.jar:/workspace/scratch/b15f1110260e/kotlin-deps/mockk-agent-jvm-1.14.11.jar:/workspace/scratch/b15f1110260e/kotlin-deps/mockk-agent-api-jvm-1.14.11.jar:/workspace/scratch/b15f1110260e/kotlin-deps/byte-buddy-1.18.2.jar:/workspace/scratch/b15f1110260e/kotlin-deps/byte-buddy-agent-1.18.2.jar:/workspace/scratch/b15f1110260e/kotlin-deps/objenesis-3.4.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "17",
+    "-classpath",
+    "/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-reflect-2.4.10.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/annotations-23.0.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/junit-4.13.2.jar:/workspace/scratch/b15f1110260e/kotlin-deps/hamcrest-core-1.3.jar:/workspace/scratch/b15f1110260e/kotlin-deps/mockk-jvm-1.14.11.jar:/workspace/scratch/b15f1110260e/kotlin-deps/mockk-core-jvm-1.14.11.jar:/workspace/scratch/b15f1110260e/kotlin-deps/mockk-dsl-jvm-1.14.11.jar:/workspace/scratch/b15f1110260e/kotlin-deps/mockk-agent-jvm-1.14.11.jar:/workspace/scratch/b15f1110260e/kotlin-deps/mockk-agent-api-jvm-1.14.11.jar:/workspace/scratch/b15f1110260e/kotlin-deps/byte-buddy-1.18.2.jar:/workspace/scratch/b15f1110260e/kotlin-deps/byte-buddy-agent-1.18.2.jar:/workspace/scratch/b15f1110260e/kotlin-deps/objenesis-3.4.jar",
+    "-d",
+    "/workspace/scratch/598a28042e7c/permission-integrated/tests.jar",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/AdaptiveWebSearch.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/AgentBoundaries.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/AgentContractValidation.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/AgentContracts.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/AgentRunner.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/AgentToolResolver.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ApiBoundary.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/AppAssistedSearch.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/AppAssistedSearchBudgetTest.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/AppAuditSourceInventory.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/AppSearchDispatchHostRunner.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/AppSearchResultReservation.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/AuthorityBoundary.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/CancellationBoundary.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/CombinedBoundary.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/CombinedToolWork.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/CompiledToolContract.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ContextBoundaries.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ContextBudgetService.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ContextCostBreakdown.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ConversationTurn.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/DiagnosticsBoundary.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ErrorBoundary.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/GitHubBoundary.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/GitHubInvocationReceipt.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/GitHubOperationFamily.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/GitHubRecoveryCalls.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/GitHubReplayRecovery.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/GitHubSavedReadProgress.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/IntelligenceEffort.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/LocalResearchWorkflow.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/LocalToolTransport.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/MessageBoundary.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/NetworkBoundary.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/PermissionsBoundary.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/PhoneIndexInterruption.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/PlannedContextCapacity.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/PrivacyBoundary.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ProfileReasoningPreference.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ReasoningPolicy.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ReplayJsonBytes.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ReplayUtf8.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/RequestAdmission.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ResearchEvidence.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ResearchTimeouts.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ScopedToolGrant.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/SearchEffortReceipt.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/SearchEvidenceContract.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/SearchEvidenceReceipt.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/TelemetryBoundary.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/TextTokenEstimate.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ToolArgumentNormalization.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ToolArgumentValidator.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ToolBoundary.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ToolBudgetPolicy.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ToolBudgetScope.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ToolContractFingerprint.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ToolContractIdentity.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ToolExecutionBudget.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ToolFailureMetadata.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ToolObservationRetention.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ToolPayloadMetrics.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ToolProgressTracker.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ToolReplaySafety.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ToolResultEnvelope.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ToolResultProjection.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/ToolRoundAdmission.kt",
+    "/workspace/scratch/598a28042e7c/permission-integrated/sources/TraceBoundary.kt"
+  ],
+  "compile_exit": 0,
+  "test_command": [
+    "java",
+    "-Xmx384m",
+    "-javaagent:/workspace/scratch/b15f1110260e/kotlin-deps/byte-buddy-agent-1.18.2.jar",
+    "-cp",
+    "/workspace/scratch/598a28042e7c/permission-integrated/tests.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-reflect-2.4.10.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/annotations-23.0.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/junit-4.13.2.jar:/workspace/scratch/b15f1110260e/kotlin-deps/hamcrest-core-1.3.jar:/workspace/scratch/b15f1110260e/kotlin-deps/mockk-jvm-1.14.11.jar:/workspace/scratch/b15f1110260e/kotlin-deps/mockk-core-jvm-1.14.11.jar:/workspace/scratch/b15f1110260e/kotlin-deps/mockk-dsl-jvm-1.14.11.jar:/workspace/scratch/b15f1110260e/kotlin-deps/mockk-agent-jvm-1.14.11.jar:/workspace/scratch/b15f1110260e/kotlin-deps/mockk-agent-api-jvm-1.14.11.jar:/workspace/scratch/b15f1110260e/kotlin-deps/byte-buddy-1.18.2.jar:/workspace/scratch/b15f1110260e/kotlin-deps/byte-buddy-agent-1.18.2.jar:/workspace/scratch/b15f1110260e/kotlin-deps/objenesis-3.4.jar",
+    "AppSearchDispatchHostRunnerKt"
+  ],
+  "test_exit": 0,
+  "tests_run": 4,
+  "failures": 0,
+  "passed": 4
+}

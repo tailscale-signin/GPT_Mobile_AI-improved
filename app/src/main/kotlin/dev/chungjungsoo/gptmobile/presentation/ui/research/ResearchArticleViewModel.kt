@@ -79,7 +79,7 @@ class ResearchArticleViewModel @Inject constructor(private val archive: Research
             try {
                 val details = withContext(ioDispatcher) {
                     val work = requireNotNull(archive.dao.work(workId)) { "Saved article is unavailable" }
-                    val version = requireNotNull(versionId?.let { archive.dao.version(it) } ?: archive.dao.latestVersion(workId)) { "Saved version is missing" }
+                    val version = requireNotNull(if (versionId != null) archive.dao.version(versionId) else archive.dao.latestVersion(workId)) { "The cited saved version is unavailable. Other captures remain separate." }
                     require(version.workId == workId && (version.publicSource || version.authority == authority)) { "Article access is no longer authorized" }
                     val available = archive.text(version, authority) != null
                     ArticleDetailState(work, archive.dao.version(version.versionId), archive.dao.fields(version.versionId), archive.dao.passages(version.versionId), archive.dao.appraisals(version.versionId), available, validations = archive.dao.sourceValidations(version.versionId), relationships = archive.dao.identityResolutions(workId), reviews = archive.dao.studyReviews(version.versionId))

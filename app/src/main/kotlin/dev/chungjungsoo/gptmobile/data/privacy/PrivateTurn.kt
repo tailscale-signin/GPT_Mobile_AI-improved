@@ -24,13 +24,19 @@ internal class PrivateTurn private constructor(
     companion object Key : CoroutineContext.Key<PrivateTurn> {
         suspend fun capture(store: PrivacyModeStore): PrivateTurn {
             val context = currentCoroutineContext()
-            val conversation = context[ConversationPrivacyContext] ?: ConversationPrivacyContext.capture() ?: ConversationPrivacyContext(null, false)
+            val conversation = context[ConversationPrivacyContext] ?: ConversationPrivacyContext.capture()
+                ?: if (context[RequestAuthorizationGuard]?.authority?.chatId != null) ConversationPrivacyContext.unknown(context[RequestAuthorizationGuard]?.authority?.chatId) else ConversationPrivacyContext.system()
+            conversation.requireKnownAuthority()
             val policy = if (conversation.enabled) store.effectiveSnapshot(true) else PrivacyModeState()
+            if (conversation.enabled && conversation.policyRevision != null && conversation.policyRevision != policy.protectionRevision) {
+                throw DispatchPolicyChangedException(listOf("devicePrivacy"))
+            }
             return PrivateTurn(store, conversation, policy, context[Job])
         }
     }
 
     suspend fun validate() {
+        conversation.requireKnownAuthority()
         owner?.ensureActive()
         currentCoroutineContext().ensureActive()
         if (conversation.enabled && store.effectiveSnapshot(true) != policy) throw DispatchPolicyChangedException(listOf("devicePrivacy"))

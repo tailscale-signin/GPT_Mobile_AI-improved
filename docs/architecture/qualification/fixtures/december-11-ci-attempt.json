@@ -1,0 +1,11 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "head_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "run_id": 47928771412,
+  "attempt": 1,
+  "job_id": 147011188777,
+  "step_number": 3,
+  "step_name": "Run python3 scripts/audit_locked_dependencies.py",
+  "category": "dependency",
+  "evidence_line": "npm cross-spawn 6.0.6 — GHSA-ghv9-86vm-4v8m"
+}

@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "scope": "Whole MCP configuration revision, binding projection and existing five configuration tests, plus exact new resolver reuse-callback slice. Android repositories/profile policy and encrypted record storage use explicit fixture ports. No plaintext credential reads, live MCP transport, full Android resolver or device qualification.",
+  "wholeFiles": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpConfigurationRevision.kt": "9e88e8e15314697dcba6b076624fe29fd191035541ceedd1d9d4cff015d1dbe8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RecoveryBindingGrant.kt": "2ad9dc5073f0f469992636d6d8035e952f330df7cc1cb8637c4b2d54ed7e8554",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/ToolConnection.kt": "2b168aaa0f954a86a614fae540fa57bbcc07c85c3f2ad67216fbd3a0afc7c5c4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ScopedToolGrant.kt": "bd5e4258bbe00b91865929dce00fb6880ac045d640d06af6a279815945e95abe",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpConfigurationRevisionTest.kt": "de612e975c735d4d00c04457e75cf57d09bc3c5420bd738ad564095abe18f412"
+  },
+  "declarationSlices": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/EndpointSecrets.kt": {
+      "sourceSha256": "8c03fb367568f4bb62a0e64f0e6e459eba796868170c233555b4d18692bedf93",
+      "bodySha256": "d902d070e493660b0d9b16b0cd662f026cc1cb4181aa7ad63d10632e24aa1e04",
+      "start": "object EndpointSecrets {",
+      "end": "\nobject DiagnosticRedactor"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVault.kt": {
+      "sourceSha256": "ce5692a56e43fdf80f92e3a25d379ef981bf32f4aa28152a17055a1b44b5ca63",
+      "bodySha256": "221c1357c8d1304b5c287421ac2edd7337bb64ffa99612f40ae7163c57e003ce",
+      "start": "interface SecretVault {",
+      "end": "\nclass SecretVaultException"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt": {
+      "sourceSha256": "5d0166523416c16ae1e88036ef2dc420eb159d165760e79fb5e75896a54673b9",
+      "bodySha256": "f182a9240ac43deac7f9bf4a54671b05e8be07003de2bdcdacdf3fd069f16da3",
+      "start": "canReuseResult = if (approvedReadOnly && reuseRevision != null) {",
+      "end": "ResolvedAgentTool constructor end"
+    }
+  },
+  "compiledSources": {
+    "BindingPorts.kt": "aa29cef2e5e7c88947583f36806fe731e0f913528c8b201c9ecf11c88291bcf4",
+    "ScopedToolGrant.kt": "bd5e4258bbe00b91865929dce00fb6880ac045d640d06af6a279815945e95abe",
+    "ToolConnection.kt": "2b168aaa0f954a86a614fae540fa57bbcc07c85c3f2ad67216fbd3a0afc7c5c4",
+    "RecoveryBindingGrant.kt": "2ad9dc5073f0f469992636d6d8035e952f330df7cc1cb8637c4b2d54ed7e8554",
+    "RoomPorts.kt": "0e2cdd2e258627a7c5b2f9359cceed52879b66eabc06bd893c3f40cd5be0512a",
+    "McpConfigurationRevisionTest.kt": "de612e975c735d4d00c04457e75cf57d09bc3c5420bd738ad564095abe18f412",
+    "SecretVault.kt": "426c2ad8804d3c4b26c7154e9b2fbce0de163811acf0148634a6029f7198b013",
+    "McpConfigurationRevision.kt": "9e88e8e15314697dcba6b076624fe29fd191035541ceedd1d9d4cff015d1dbe8",
+    "McpLiveReuseGuardTest.kt": "10213cfb3785eb5d3f73eb1158498de0bb625504c7f7599e51d8f4613556b998",
+    "EndpointSecrets.kt": "18de1b8f64f54020953a5ee75dc3870fc045b4eaefa1754e51d38d2f4f152ff5"
+  },
+  "compileCommand": [
+    "java",
+    "-Xmx256m",
+    "-XX:ActiveProcessorCount=2",
+    "-cp",
+    "/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-reflect-1.6.10.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/annotations-23.0.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/junit-4.13.2.jar:/workspace/scratch/b15f1110260e/kotlin-deps/hamcrest-core-1.3.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-coroutines-test-jvm-1.11.0.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "21",
+    "-classpath",
+    "/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-reflect-1.6.10.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/annotations-23.0.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/junit-4.13.2.jar:/workspace/scratch/b15f1110260e/kotlin-deps/hamcrest-core-1.3.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-coroutines-test-jvm-1.11.0.jar",
+    "-d",
+    "/workspace/scratch/7c85990fc278/ci-audit/crawler-authority-scope/live-guard/tests.jar",
+    "/workspace/scratch/7c85990fc278/ci-audit/crawler-authority-scope/live-guard/source/BindingPorts.kt",
+    "/workspace/scratch/7c85990fc278/ci-audit/crawler-authority-scope/live-guard/source/EndpointSecrets.kt",
+    "/workspace/scratch/7c85990fc278/ci-audit/crawler-authority-scope/live-guard/source/McpConfigurationRevision.kt",
+    "/workspace/scratch/7c85990fc278/ci-audit/crawler-authority-scope/live-guard/source/McpConfigurationRevisionTest.kt",
+    "/workspace/scratch/7c85990fc278/ci-audit/crawler-authority-scope/live-guard/source/McpLiveReuseGuardTest.kt",
+    "/workspace/scratch/7c85990fc278/ci-audit/crawler-authority-scope/live-guard/source/RecoveryBindingGrant.kt",
+    "/workspace/scratch/7c85990fc278/ci-audit/crawler-authority-scope/live-guard/source/RoomPorts.kt",
+    "/workspace/scratch/7c85990fc278/ci-audit/crawler-authority-scope/live-guard/source/ScopedToolGrant.kt",
+    "/workspace/scratch/7c85990fc278/ci-audit/crawler-authority-scope/live-guard/source/SecretVault.kt",
+    "/workspace/scratch/7c85990fc278/ci-audit/crawler-authority-scope/live-guard/source/ToolConnection.kt"
+  ],
+  "compileExit": 0,
+  "testCommand": [
+    "java",
+    "-ea",
+    "-Xmx256m",
+    "-cp",
+    "/workspace/scratch/7c85990fc278/ci-audit/crawler-authority-scope/live-guard/tests.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-reflect-1.6.10.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/annotations-23.0.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/junit-4.13.2.jar:/workspace/scratch/b15f1110260e/kotlin-deps/hamcrest-core-1.3.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-coroutines-test-jvm-1.11.0.jar",
+    "org.junit.runner.JUnitCore",
+    "dev.chungjungsoo.gptmobile.data.agent.tool.McpConfigurationRevisionTest",
+    "dev.chungjungsoo.gptmobile.data.agent.tool.McpLiveReuseGuardTest"
+  ],
+  "testExit": 0,
+  "testsRun": 8,
+  "sourceBytesStable": true
+}

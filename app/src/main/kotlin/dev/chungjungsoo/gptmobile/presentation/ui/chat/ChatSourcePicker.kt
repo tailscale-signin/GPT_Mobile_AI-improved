@@ -97,8 +97,8 @@ internal fun ChatResponseSources(answer: String, events: List<ToolEvent>, conten
 
 /** Compact transparent provenance action beside the response's other actions. */
 @Composable
-internal fun ChatSourcePicker(sources: ChatSources, contentIdentity: Any, modifier: Modifier = Modifier) {
-    if (sources.isEmpty) return
+internal fun ChatSourcePicker(sources: ChatSources, contentIdentity: Any, modifier: Modifier = Modifier, showEmpty: Boolean = false) {
+    if (sources.isEmpty && !showEmpty) return
     var origin by remember(contentIdentity) { mutableStateOf<Offset?>(null) }
     var center by remember { mutableStateOf(Offset.Zero) }
     val label = pluralStringResource(R.plurals.chat_source_count, sources.sources.size, sources.sources.size)
@@ -121,7 +121,7 @@ internal fun ChatSourcePicker(sources: ChatSources, contentIdentity: Any, modifi
 }
 
 @Composable
-private fun SourceLogo(brand: ChatSourceBrand?, engine: Boolean, modifier: Modifier = Modifier) {
+internal fun SourceLogo(brand: ChatSourceBrand?, engine: Boolean, modifier: Modifier = Modifier, compact: Boolean = false) {
     val background = when {
         brand == null -> MaterialTheme.colorScheme.primaryContainer
         brand.monochrome -> Color(brand.color)
@@ -133,7 +133,7 @@ private fun SourceLogo(brand: ChatSourceBrand?, engine: Boolean, modifier: Modif
                 Image(
                     painterResource(brand.icon),
                     contentDescription = null,
-                    modifier = Modifier.fillMaxSize().padding(7.dp),
+                    modifier = Modifier.fillMaxSize().padding(if (compact) 3.dp else 7.dp),
                     colorFilter = if (brand.monochrome) ColorFilter.tint(if (background.luminance() > 0.5f) Color.Black else Color.White) else null
                 )
             } else {
@@ -141,7 +141,7 @@ private fun SourceLogo(brand: ChatSourceBrand?, engine: Boolean, modifier: Modif
                     if (engine) Icons.Rounded.Search else Icons.Rounded.Public,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.fillMaxSize().padding(7.dp)
+                    modifier = Modifier.fillMaxSize().padding(if (compact) 3.dp else 7.dp)
                 )
             }
         }
@@ -149,7 +149,7 @@ private fun SourceLogo(brand: ChatSourceBrand?, engine: Boolean, modifier: Modif
 }
 
 @Composable
-private fun SourceListDialog(sources: ChatSources, origin: Offset, onDismiss: () -> Unit) {
+internal fun SourceListDialog(sources: ChatSources, origin: Offset, onDismiss: () -> Unit) {
     val progress = remember { Animatable(0f) }
     var closing by remember { mutableStateOf(false) }
     var center by remember { mutableStateOf<Offset?>(null) }
@@ -218,7 +218,7 @@ private fun SourceListDialog(sources: ChatSources, origin: Offset, onDismiss: ()
                             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                             IconButton(onClick = dismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.chat_sources_close)) }
                         }
-                        Text(pluralStringResource(R.plurals.chat_source_count, sources.sources.size, sources.sources.size), Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.chat_sources_summary, pluralStringResource(R.plurals.chat_source_count, sources.sources.size, sources.sources.size), sources.openedCount), Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             item { FilterChip(selected = group == null, onClick = { group = null }, label = { Text("All") }) }
                             items(groups, key = { it.id }) { brand ->
@@ -292,6 +292,7 @@ private fun SourceLinkRow(source: ChatSource) {
         Column(Modifier.weight(1f)) {
             Text(source.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(source.compactLink, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(if (source.opened) R.string.chat_source_opened else R.string.chat_source_preview), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (source.engines.isNotEmpty()) Text("Found by ${source.engines.joinToString()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)

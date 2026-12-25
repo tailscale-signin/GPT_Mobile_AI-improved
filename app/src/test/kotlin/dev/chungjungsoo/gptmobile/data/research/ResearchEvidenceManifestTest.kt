@@ -192,9 +192,17 @@ class ResearchEvidenceManifestTest {
         store.deleteChat(1)
         assertFalse(current.retainDeliveryReceipt(receipt))
         assertNull(current.retainPartial("EXTRACT", "p1", "after deletion"))
-        val retained = File(files.root, "research-history").listFiles().orEmpty()
-        assertEquals(listOf(researchHash("deleted-chat:1") + ".deleted-chat"), retained.map { it.name })
-        assertEquals("deleted", retained.single().readText())
+        val history = File(files.root, "research-history")
+        val tombstone = researchHash("deleted-chat:1") + ".deleted-chat"
+        assertEquals(setOf(tombstone, "task-index"), history.listFiles().orEmpty().map { it.name }.toSet())
+        val indexFolder = File(history, "task-index")
+        assertTrue(indexFolder.isDirectory)
+        assertEquals(setOf("complete"), indexFolder.listFiles().orEmpty().map { it.name }.toSet())
+        assertTrue(File(indexFolder, "complete").isFile)
+        val index = ResearchTaskIndex(history)
+        assertTrue(index.ready())
+        assertTrue(index.entries(null) { _, failure -> throw failure }.isEmpty())
+        assertEquals("deleted", File(history, tombstone).readText())
         assertNull(ResearchSessionStore(context).acceptedTask(root))
     }
 

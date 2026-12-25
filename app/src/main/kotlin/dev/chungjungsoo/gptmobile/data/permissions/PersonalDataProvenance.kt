@@ -61,6 +61,16 @@ internal class PersonalDataContext(
         if (retained.isEmpty()) return
         check(profile.isPrivateDestination() || retained.none { it.localOnly }) { "PERSONAL_DATA_LOCAL_ONLY: This saved context can only be used by a local destination." }
         val policy = ProviderPrivacyPolicy.forProfile(profile)
+        // A different writer, an unreviewed endpoint or a copied chat cannot inherit a repository grant.
+        retained.filter { FreeGitHubAccess.isGrant(it.sourceToolId) }.forEach { label ->
+            check(
+                policy?.personalDataAllowed == true &&
+                    profile.uid == label.sourceProfileUid &&
+                    chatId != null &&
+                    chatId == label.retentionChatId &&
+                    policy.recipients == label.sourceRecipients
+            ) { "PERSONAL_DATA_PERMISSION_REQUIRED: Keep private repository results in the approved conversation and profile." }
+        }
         if (policy == null) {
             check(profile.isPrivateDestination() || retained.none { it.sourceRecipients.isNotEmpty() && it.sourceProfileUid != profile.uid }) {
                 "PERSONAL_DATA_RECIPIENT_REVIEW_REQUIRED: A source grant for another provider cannot authorize this writer. Keep the saved work with an approved recipient or explicitly provide the selected material in a new conversation."
@@ -101,7 +111,14 @@ internal class PersonalDataContext(
         // No inferred redaction can prove a model-generated query excludes all source facts.
         // Require an explicit service grant, or keep this request local and explain the gap.
         val grant = grants?.grantFor(profile, toolId, chatId)
-        return if (grant != null && "tool-service:$toolId" in grant.downstreamRecipients && retained.all { grant.categories.containsAll(it.categories) && covers(grant, it) }) null else ToolAuthorizationRejected("PERSONAL_DATA_SERVICE_PERMISSION_REQUIRED", "PERSONAL_DATA_SERVICE_PERMISSION_REQUIRED: This conversation contains personal context. Its derived query cannot be sent to $toolId without permission for that service. Use a new conversation with a nonpersonal query, or keep the work with the approved model.")
+        // A repository grant permits follow-up selectors based only on this same source.
+        val sameSource = !FreeGitHubAccess.isGrant(toolId) ||
+            chatId != null &&
+            grant?.chatId == chatId &&
+            retained.all {
+                it.sourceToolId == toolId && it.sourceProfileUid == profile.uid && it.retentionChatId == chatId
+            }
+        return if (sameSource && grant != null && "tool-service:$toolId" in grant.downstreamRecipients && retained.all { grant.categories.containsAll(it.categories) && covers(grant, it) }) null else ToolAuthorizationRejected("PERSONAL_DATA_SERVICE_PERMISSION_REQUIRED", "PERSONAL_DATA_SERVICE_PERMISSION_REQUIRED: This conversation contains personal context. Its derived query cannot be sent to $toolId without permission for that service. Use a new conversation with a nonpersonal query, or keep the work with the approved model.")
     }
 
     private fun covers(grant: PersonalDataGrant, label: PersonalDataProvenance): Boolean {
@@ -147,7 +164,9 @@ internal class ProvenanceGuardedTool(
                 if (personal) context?.add(listOf(sourceLabel(callId, context.chatId)))
                 throw error
             }
-            val own = if (personal && result.dispatched && result.personalData.none { it.sourceToolId == toolId && it.sourceProfileUid == profile.uid }) {
+            // A shared native observation is still private to this authorized subscriber.
+            val acquired = result.dispatched || dev.chungjungsoo.gptmobile.data.agent.tool.SharedGitHubRead.follower(result)
+            val own = if (personal && acquired && result.personalData.none { it.sourceToolId == toolId && it.sourceProfileUid == profile.uid }) {
                 listOf(sourceLabel(callId, context?.chatId))
             } else {
                 emptyList()

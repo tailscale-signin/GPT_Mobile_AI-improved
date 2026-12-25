@@ -25,6 +25,13 @@ def discover(backend, job, action, checks):
     paths = sorted(path for path, entry in job['data']['tree'].items()
                    if entry['mode'] in {'100644', '100755'} and 'test' in path.casefold()
                    and query.casefold() in path.casefold() and path.endswith(('.py', '.kt', '.java')))
+    selected = action.get('paths')
+    if selected is not None:
+        if (not isinstance(selected, list) or not 1 <= len(selected) <= 100
+                or any(not isinstance(path, str) or path not in paths for path in selected)
+                or len(set(selected)) != len(selected)):
+            raise ValueError('Select 1–100 distinct test paths in the pinned source and query')
+        paths = sorted(selected)
     binding = hashlib.sha256(json.dumps([job['data']['head_sha'], query, paths, checks], sort_keys=True).encode()).hexdigest()
     cursor = action.get('cursor')
     if cursor is None:

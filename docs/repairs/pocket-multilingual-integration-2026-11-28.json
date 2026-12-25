@@ -1,0 +1,366 @@
+{
+  "schema_version": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "source_parent": "8be5c2d6baa08574367afd1fecda46aebfe2762f",
+  "date": "2026-11-28",
+  "scope": "Post-reconciliation working-tree integration qualification. The backend was recompiled and its complete 18-test family rerun against the merged 38-test factory artifact. The unchanged dialog and selected playback receipts were retained only after exact production/test source, artifact and dependency hashes were rechecked. Exact source and dependency identities below are authoritative; this is not a complete Android application or physical-device qualification.",
+  "task_checkpoint": "docs/repairs/pocket-multilingual-acoustic-alignment-2026-11-28-task.json",
+  "related_setup_and_metrics_receipt": "docs/repairs/pocket-multilingual-setup-and-evidence-2026-11-28.json",
+  "validation": [
+    {
+      "id": "backend",
+      "artifact_directory": "multilingual-alignment-backend/reconciled-080",
+      "result": "PASS",
+      "test_count": 18,
+      "source_manifest_sha256": "2e085db67ada597932675dab287283ae867172f8dfa46585ce9d18dd239cad95",
+      "whole_or_extracted_source_parents_checked": 11,
+      "source_mismatches": [],
+      "artifacts_sha256": {
+        "production.jar": "4ac016106192d844da66054f0399825205df4645792b1b662fb584b1523aac66",
+        "tests.jar": "9e35ab9782bac783399899c731473bb6f84eed72671f4bd9357ba292d099be27",
+        "production-compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "tests-compile.log": "66f1c72ff1f75383d037a41ce7405def032260ff742ea659e2edeb01bb1e6423",
+        "junit.log": "3a27403a80d6612d0fe330465ecf6b646608efd1d91ddbaf2acaf91ffee8deee",
+        "classpath.txt": "3eaeef467bad16c09c1d3347c5775581cb7267fb85510ecc1c30cae1e17354a5"
+      },
+      "harness_sha256": "481d7f50e51871c37be82ecc36a6d59b31592c86f20216b2171e482b0687a0d8",
+      "dependencies": {
+        "factory.jar": {
+          "jar_sha256": "1cfbc38776e25ebfa276f2f1786371377d2054fc5d7c4709df1da2402d6918ad",
+          "manifest_sha256": "09b03e6c2b5c6da381c75b6e589aaac20cc081e75220745597805044ccc38109"
+        },
+        "metrics.jar": {
+          "jar_sha256": "162fd72694c302ec993a9f1332bc0959ba514dc7b51ed612561a53c79dc3d672",
+          "manifest_sha256": "6ec40f28caf162b7dadd78e06837aa28c16f2a962238d799e4805555c31490a2"
+        },
+        "caption.jar": {
+          "jar_sha256": "b7fb8329df37c8d776870bf9432775d5b4b48b03f2d4b5aace287506d9ac4edc",
+          "manifest_sha256": "e8a153cc7771ac29b2acd112b46aa122487f827a1d287390daacd85447323c68"
+        },
+        "setup.jar": {
+          "jar_sha256": "b36a15fffe01f9c0c27dc3ef518994137e4c5bac35fa9cd34fe5f2e646f7d915",
+          "manifest_sha256": "8445b1c3f3f61864c6a57d97988623ff754bce570c0e007abc26307fa8cfa9cb"
+        },
+        "core.jar": {
+          "jar_sha256": "3bbaf4754360b1bb334931156bf87a9673c9824ec036a1b31321b5c76f1a0266",
+          "manifest_sha256": "580e0f1390c94400fa7cd74b55f1179717c90e7cb2bcf2d9eea42e6e4bec54b8"
+        }
+      },
+      "dependency_inventory": {
+        "entries": 210,
+        "canonical_inventory_sha256": "eeba78c54fe681c1127f308dc8f962f82a3da16fe7fdf80006c96047c7199f94",
+        "observation": "Exact classpath file/tree hashes recorded after the reconciled backend compile and 18-test run; copied production dependency jars and manifests are also bound above."
+      },
+      "android_resources_sha256": {
+        "voice-setup-ui/resources.apk": "7b5bd4ac3ceda99c25995734ac3d67015f7ee25d4d82ec8084617173e9798b59",
+        "voice-setup-ui/AndroidManifest.xml": "2fd676eef3d6f15dacaaee54df00290103014704e33f90f096b1da68a0307426",
+        "voice-setup-ui/test-config/com/android/tools/test_config.properties": "c03ebba61b2c28fbfb2c3a0334992b832fd1ed8f75925340086ee2076e8ac359"
+      },
+      "ports_sha256": {
+        "SettingRepositoryPort.kt": "a82f236d4b551f27ca2f40585829ce7e5ab88286342f02c76fbdb3be45fed75d",
+        "GatewayEnginePort.kt": "e88a3ee99e95c50a8456db6e23accbfd7371d4c30760be20ba6374f2c79bd258",
+        "GatewayFactory.kt": "7086f8082a4ae3839cd98a8b2245b6bf7bf70ce54266f61db2487dbcbb150efa"
+      },
+      "extractions": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/GatewayVoicePhraseEngineFactory.kt",
+          "declaration": "whole GatewayVoicePhraseEngineFactory class",
+          "sha256": "7086f8082a4ae3839cd98a8b2245b6bf7bf70ce54266f61db2487dbcbb150efa"
+        }
+      ],
+      "scope": "Whole current VoiceBackendViewModel and preference store plus complete test family, linked to actual current MediaPipe/compiled Pocket factories and actual caption/voice/model stores from independently manifested jars. Actual native Kokoro factory/capability policy compiled; construction/identity only, no native speech execution. Exact whole Gateway factory class extracted; unrelated network engine and settings repository interface are explicit ports. Robolectric supplies Android application/SharedPreferences, repository test cases inject controlled stores/install jobs. No real download, physical Android, native caption timing, GPU/NPU or full Android build qualification."
+    },
+    {
+      "id": "dialog",
+      "artifact_directory": "multilingual-alignment-dialog/current",
+      "result": "PASS",
+      "test_count": 11,
+      "source_manifest_sha256": "a47aa32879720e647ecd584f93e58319518f5dd8797ffb63b23ebb8683c8ccde",
+      "whole_or_extracted_source_parents_checked": 17,
+      "source_mismatches": [],
+      "artifacts_sha256": {
+        "production.jar": "92b8bb0d18b3426af8ec90381bd9329e165cbfd00e35c4d3c61d1ba004b07d9f",
+        "tests.jar": "245e2d5f4ce1173ab0443a73803df166a019483b3fe9669cc26e2f8f88f95136",
+        "production-compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "tests-compile.log": "c2e21b565a587aefd6c82accb262a1f5d09bc531b7d0f1a92d1cbd89a61d1ac9",
+        "junit.log": "a1d04c37189d1195c99ae3691cf705fd8cf16e416632864af6081e2fd9978b60",
+        "qualification.json": "ad27d3a08ee28aec9da0d837b38e1a3f6658d44e86fc8194a6c51db2e313b10d"
+      },
+      "harness_sha256": "deabb7ba0be0ad257856591526e53d757367025d4faaaff6d2c1da5905c65e03",
+      "dependencies": {
+        "recognition_support": {
+          "jar_sha256": "3bbaf4754360b1bb334931156bf87a9673c9824ec036a1b31321b5c76f1a0266",
+          "manifest_sha256": "580e0f1390c94400fa7cd74b55f1179717c90e7cb2bcf2d9eea42e6e4bec54b8",
+          "scope": "Separately recorded reconciled-08a support DTOs and interfaces; not a claim that this old support jar compiles the current entire app."
+        }
+      },
+      "dependency_inventory": {
+        "entries": 203,
+        "canonical_inventory_sha256": "b101dc7a761ee4fb77c46865aa9678106269b8a3ef55dfa6758d99747111e940",
+        "observation": "Existing classpath artifacts rehashed during receipt verification; original harness manifests separately bind compiled production dependency jars."
+      },
+      "android_resources_sha256": {
+        "voice-setup-ui/resources.apk": "7b5bd4ac3ceda99c25995734ac3d67015f7ee25d4d82ec8084617173e9798b59",
+        "voice-setup-ui/AndroidManifest.xml": "2fd676eef3d6f15dacaaee54df00290103014704e33f90f096b1da68a0307426",
+        "voice-setup-ui/test-config/com/android/tools/test_config.properties": "c03ebba61b2c28fbfb2c3a0334992b832fd1ed8f75925340086ee2076e8ac359"
+      },
+      "ports_sha256": {
+        "VoiceChoice.kt": "ef0e01626507c4322446028fbc8b5b47b55fa706f73451df289b0a4f144075ed",
+        "UnrelatedRenderers.kt": "924df2083dadd466958716c9c20eed2854303be9544c14b29c02f4a8fa540a31",
+        "ProfileEntity.kt": "9ef1df0900f982f6a0ad74831c756000d0dcd195d06bb3c8b425ebac515a7436",
+        "PopupAnimation.kt": "01b19642d2f2bb921d2aa0516c1e952fa9248c67666792d13bdc3ccd4f227189",
+        "DeviceIdentity.kt": "98af83e7d32f00184b43e302082ae7144ee5f99f255406ccb75031d16608963c"
+      },
+      "extractions": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+          "declaration": "whole VoiceChoice composable",
+          "parent_sha256": "de51517bc0eb1c073a2891d0f1270198fb57d9af0d415a85d2ef5b508de90ef4",
+          "sha256": "8c5a1730e62884c1288ea7eed54af46552407c1463b4cf3fb20f2c76fe0fe859"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeSpeechNpu.kt",
+          "declaration": "whole isSm8750SpeechDevice helper",
+          "parent_sha256": "24d6827db69014dfb71fc27d8ab7efe032335fb1c254d1aac8ec37a95d7add0d",
+          "sha256": "1cfd03a51979d2188abed6002c3cb410c3584581e20451f538f40cfc20be1143"
+        }
+      ],
+      "scope": "Complete current translation recognition setup, language dialog, conversation screen, progress, model setup and microphone controls. Exact VoiceChoice function extracted from current VoiceChatScreen. Actual Compose/Material runtime and resources with Robolectric SDK34. Full current repository UI tests exercise status, real clicks, quota recovery action routing and duplicate-card prevention. Declared unrelated ports replace waveform/caption/timing renderers, motion preference, profile entity and popup animation wrapper. Core source/jar identity is separately recorded. No production VoiceChatScreen action execution, native recognition, speech-service recovery, real HTTP/model inference, physical device, or full app-build qualification."
+    },
+    {
+      "id": "playback",
+      "artifact_directory": "multilingual-caption-playback/current",
+      "result": "PASS",
+      "test_count": 9,
+      "selection": "Nine extracted repository test methods with their real helper bodies, not the entire KokoroStreamingOutputTest class.",
+      "source_manifest_sha256": "71f12a3dbdbcb1bacf54050259514909ea9ffabb19f80c2b6f4b6fc3ecd6b3e1",
+      "test_receipt_sha256": "a4c9a3e3dc9d271aab22d6ddae1f3b0065fea5ff68bfc37f892fd61875a65c8a",
+      "whole_production_sources_checked": 55,
+      "actual_java_sources_checked": 3,
+      "extracted_source_parents_checked": 7,
+      "source_mismatches": [],
+      "artifacts_sha256": {
+        "tests.jar": "251508b6af654f69bcf9d3977b30adf37efc4ee6be8f6b8176160075606995fb",
+        "compile.log": "b8839b38157fec560a45fb9f4db38200306615a4c314580f7bb2e33d920d5ebb",
+        "junit.log": "801903d4988dfff27430c8bb4a1f0480ea8813320b707a8301ff6a1d8f84e394",
+        "SelectedRegressions.kt": "c92f5f39b1ae6c174957cc1a1bc9a0da453f8be528118ae5bded46992dd18cbc",
+        "classpath.txt": "67cdb963b1a631633d72f730ccd6e3696e16cbdcd3f92b04cb0a22aab60b6eed",
+        "run.py": "d365960e07a1684ebc2cf2e047ecd48d346b653a6772d3701c8afc0f730af172"
+      },
+      "harness_sha256": "7f488b6ae92d15df849c572696e4df72babaf8c9e9e8615c157698a2f13aab93",
+      "java_classes": {
+        "file_count": 12,
+        "tree_sha256": "d5f6169cb7a45f37e7f40e6fb12f05fc6daf1316b259d78ba1eb3c37992afa5a"
+      },
+      "dependency_inventory": {
+        "entries": 101,
+        "canonical_inventory_sha256": "f63b5192e07aa685951f07059c77458d649a430b4a476e9dbc4292931fd40457",
+        "observation": "Existing classpath artifacts rehashed during receipt verification; original harness manifests separately bind compiled production dependency jars."
+      },
+      "verified_moonshine_classes": {
+        "name": "moonshine-voice-0.1.6-classes.jar",
+        "sha256": "573286a599f606abce11eb81050eb849dd363b657548d12865d50f0779d8998b",
+        "bytes": 103981,
+        "native_execution": false
+      },
+      "ports_sha256": {
+        "ExtractedEvidence.kt": "384b1d69197364bf6420baf37754b08ee9f91a24d9b70f92a9fc6a16ce1b580e",
+        "AppLogRecorder.kt": "b7d4209986fe516dafff07858d59a5bb571c7f7f6ee99c9b7f96a9cfbc692fa4",
+        "VoiceExternalPorts.kt": "f96d929ac3ecf4f94caf8eb76df5c06cce94bd2de52a78b42a6e75a21939edbb",
+        "ExtractedSpeechChunks.kt": "b2e6aa661540255d24a14244cd0da596d560f0756eb47a151d1a7472461b46d1",
+        "DeviceHardwareGovernor.kt": "462e240811678514984ec324d3867dafe9afacd202dfbf190e15be499d3f67b5",
+        "ExtractedContracts.kt": "f363bbb2c1282d8a13f3f71655987629c9a7d3b8c7a7dedeab9aa59db6351d37"
+      },
+      "selected_methods": [
+        "translationVoiceSelectionReusesTheOpeningMultilingualModel",
+        "userStopCancelsTheOriginalFactoryAfterTranslationVoiceSelection",
+        "aDifferentTranslationModelCancelsTheOldPreparationBeforeOpeningAnother",
+        "pocketCaptionsReachThePresentedClockWhenTimingArrivesAfterItsPcm",
+        "incrementalPocketCaptionsReachThePresentedClockWhenTimingArrivesAfterItsPcm",
+        "answerHandoffReusesAnOpeningGraphAndUserStopStillCancelsIt",
+        "compiledPocketPreparationFailureKeepsTheRequestedGraphAndNeverMasqueradesAsFallbackSpeech",
+        "cpuCaptionEvidenceSurvivesFinalMetadataAndFailureWithoutHardwareEvidence",
+        "captionAlignmentPreferenceIsCapturedPerPlaybackWithBoundObserversAndAWarmEngine"
+      ],
+      "scope": "Whole current KokoroVoiceOutput workers, caption/presentation clocks, PCM/tempo/stream/text pipeline and MediaPipe engine compile with real Java ABI sources. Robolectric AudioTrack is the repository PausePcmTrack shadow, and test-controlled factories supply audio. KokoroOutput, VoiceReplyPlayback, measurement observer, prewarm enum, model constants, evidence and speechChunks are exact current extractions. Diagnostic/log sinks, storage interface and hardware governor/calibration are explicit host ports. The measurement observer contract is an exact extraction; its measurement implementation is qualified separately. No native model inference, actual handset audio presentation, real model download, device memory, GPU/NPU or full Android build qualification."
+    }
+  ],
+  "dependency_inventory": {
+    "artifact_directory": "multilingual-integration-receipt",
+    "filename": "dependency-inventory-reconciled-080.json",
+    "sha256": "ef0f9ac64df77d0e19ccd2e77cae899c0012ac6973c9ceae6e8d7cbda2e40ce8",
+    "scope": "Deduplicated exact file/tree hashes for each recorded compile classpath. Backend entries bind the reconciled compile; unchanged dialog/playback entries are byte-for-byte preserved from their verified original inventory. Production dependency manifests and hashes remain separately recorded above."
+  },
+  "full_android_gate": {
+    "status": "BLOCKED",
+    "preflight_status": "UNKNOWN",
+    "observation_sha256": "d5728b113c029ccbbb12a8600d74fba8d7a90847cce433de9b8aad02f52bc2db",
+    "log_sha256": "302ba59e69aa71d737c2a69c52db8f755d3f45818bca8b583c6e7677528a655f",
+    "observation": {
+      "availableBytes": null,
+      "cgroups": null,
+      "heapMiB": 6144,
+      "metaspaceMiB": 768,
+      "ram": {
+        "MemAvailable": 5853143040,
+        "MemTotal": 10451427328,
+        "SwapFree": 0,
+        "SwapTotal": 0
+      },
+      "requiredBytes": 9395240960,
+      "reserveMiB": 2048,
+      "schemaVersion": 1,
+      "status": "UNKNOWN",
+      "swapCountsAsHeadroom": false
+    },
+    "compilation_started": false,
+    "retry_started": false,
+    "reason": "Production compilation requires 8960 MiB of verified RAM/cgroup headroom; swap is excluded. No compilation or retry was started."
+  },
+  "limits": [
+    "No complete Android application, generated Hilt graph, APK or physical device was compiled/executed by these harnesses.",
+    "The dialog harness executes actual model-card and recovery callbacks against test handlers. It does not execute the surrounding VoiceChatScreen action implementation.",
+    "The native acoustic implementation and publisher fixture runs have separate source-bound receipts; these 18/11/9 host cases do not measure independent annotated word-boundary accuracy.",
+    "Exact selected ports/extractions are retained; a passing fixture does not qualify the omitted network, native storage, hardware or renderer behavior.",
+    "A subsequent branch merge must recheck changed source and dependency identities before reusing these results."
+  ],
+  "source_sha256": {
+    "app/src/main/java/dev/chungjungsoo/gptmobile/data/voice/Sonic.java": "6a034abae8ceb1d372daab776cfd153f84f8e2e8a2002453677fcfcfff6ae529",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/ProviderConnection.kt": "9095165d3f7533cbf6ee4f4b05b0f4bc24b7c2b9dc1270e584f20b9f36e5781f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/QualcommSocSupport.kt": "8d04f5d5618d2012a3d69398be7442d6fd4255976eda11374eab58ff0d3caf7e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ClientType.kt": "fc83ec0094968843a954d7306a9b3992b2d0d81b0e353a37ee9769b7ee63a114",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationPrivacyContext.kt": "e0eeb6263103844f100d119c683b22ef16c30856ca675985bea7dbe98a66436b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/GatewayVoiceCapabilityUnavailable.kt": "f5f41d6f0cdac0ca05c85fc218c0657936f5f9aeb571f33ac46647d0f484ac5d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/GatewayVoicePhraseEngineFactory.kt": "10f511b8efbc64107c2494e5445666f6d7035858aa491698be2356f69db281eb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroFocusPolicy.kt": "effc6f0cd1970d0e4f40703bb2c88ef114bdeedae55bd1c15e06608902e08dd4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroLexicon.kt": "25c759558008ae21a14df54d699b7860af35aa6a0dbca29ff669cd4e97a1d15b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroModelPack.kt": "58dbf4b8895485e57b1b198ea634a0c0d572374d43fa76a15b59de658dc3f358",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroModelVariant.kt": "38f375f0ebcd31a3069ca611704e188a25b138b4b363dc7ee991d217f6321fb4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroPcmBatches.kt": "00d68c1a0c9f5414ce65986fe8a413d87c284fb125d0e4d972a854e942fd9da9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroPhrasePlan.kt": "08b272945968280428b2c731ac36f55259dcff9fb14342e96c6c4a49c7e7efff",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroSpeechText.kt": "262848c1940fcb2293dee8ff4536147d57cb3e2c36e2d5f7dadfe5bd178b4565",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroVoice.kt": "5beef69fc7913b0478cbb174098dba3ff2abb133cd095312e896a48a22ba9989",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroVoiceOutput.kt": "89d790e8c406b38712f653241886ade3295e4baa065798189f93b8ff5eeb2a61",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/LocalizedVoiceReadings.kt": "4869aff6adc3e6ce216721f9a6a522df551495f38584123167643b6f57910308",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeCaptionBuffer.kt": "c34ecde8cbdf88aad735c609c8f1183f442754050f7051ce057139d442d3ff93",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeKokoroBucket.kt": "ee5d75d6b0c31211b2b60171b7bf595901f64d221a327763c760afe1df633866",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipePlaybackRecovery.kt": "6bbdc4e96ff8e0dede5a64ba98c57c0e5efa2934ed9fb89eccb4e79933f26502",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeSpeechCatalog.kt": "767be5bf9a4ec057012b5870adbb340c1a154fe3522988684aadbacd9b5b92e4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeSpeechNpu.kt": "24d6827db69014dfb71fc27d8ab7efe032335fb1c254d1aac8ec37a95d7add0d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeSpeechTask.kt": "11a42e32ed7aab15735a31a2111ba79eb8cd232c298230a09844fc736ca18cc9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeSpeechVoices.kt": "36cd35cbb3bcff60d50014910685717cdf48446d9dd23b29267a33e0e4d8e113",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeVoicePhraseEngine.kt": "4dd96daa397072313315c2d2c664259eb77bc0bd1dfac7af03a451d3cf9b98b5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeWordCueMapper.kt": "ae44a4feea80b582a3a27d0c2985fc82d29816d61139f7e8c4939eb48688fa26",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionModelStore.kt": "b777530d25bc950eb42a17d09926d36f566b4358218687a552baeffaeb5809ef",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledPreparationFailure.kt": "b1fcb9d4473fc5b353e62bdd323eb3168919942d7ca4823a0270ae0d7357a90c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledRuntime.kt": "7e63fe75d3e085c7996f927f76d0c72a830c87c416c577a5d92aed2987bb1301",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentModelStore.kt": "6ea026c97a922514467f183d9b15eec79a15e008a44dafe2bbcb660899e68447",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/QualcommVoicePhraseEngineFactory.kt": "e864c0d98f68fb130818ded26fa5960477467498e9339fdeea9f71f9ee374b2d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/ReasoningTagScanner.kt": "c4e398159fbe183935089dc7b82ac3ded7db1c71c72cd9a92147f94de47f8c12",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SpeechLanguages.kt": "b50d0befae98f00f99a442118f9d033635f9aa5c2400924a7e011114cdd043ae",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBackendCapabilityStore.kt": "36ac60b6f0a6df5dd24596f49247c87518b0f15bf05d09b93c2e1676a2d4ef3d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionRouteCalibration.kt": "900db9855623da81e9a9432d13c7cbe59fd28ab779c632a7f113a7133a201b86",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionRouteIdentity.kt": "8d10995480021fae2e969ac093218fc71e9fcbc86686a41066b0f31078888b08",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionTiming.kt": "479b2edced99998d36fe8453a74db86fc659c1e089f7f9ebf85ae7e196f60bce",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCompiledContextDirectory.kt": "418bcad01d08e8857e8692e66f26999b4f372109552b51e62fa2a616fdce338d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCpuCalibrationProtocol.kt": "44c938b24ff03487df8c04ad979ceb00b57d326d8e572c7278b1881070d314c1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCpuSchedulingPolicy.kt": "3d772e084f5200f1de730a57a82798095a0b606c14e1d1c145f9429b57d34927",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceFailoverPhraseEngine.kt": "9951076d4573112c922e349ae0f671f73f3bcd4c64d918497411577c0329370a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceIncrementalTextMap.kt": "35db58110b0bde95b2de176518fb0cc6ad7a65f21b3e23b2dfec5b9870dd6cb2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceNativeEngineGate.kt": "272d6d0712a48410f818446146abd5c050839ad1ea6d75852dcdced8a87e47a7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceNativePreparationRetirement.kt": "0fa89647e716917b3d63ed445d63d26207cde31acce63cbb246fe27db2409cb6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePcmCaptions.kt": "325777f808412c36f33fa8a8fc8dcc412009ad50fe57e2534c04e2d57ab584aa",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePhraseBoundaries.kt": "7a3fd7fcf7ff96ce62c225351c4093677ef894a1bd93a2d49bb0a12a5fa52e6e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePhraseEngine.kt": "881560e91f76d9b9a33a41f1efa08acfb119b4963d42d558776340c6ce7ac467",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackClock.kt": "ea1d474d138a982965d1a57164477899a2f8da4ec2951b910f0ba23b05164363",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackControl.kt": "a911d17b8f4d77fc33664774a6b48b9b8104890a756a5885e2c28c8ec181edbe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackFailure.kt": "5ee58566080cf7b5e6eb396559bc092c86c84932750acb2ed83c001e1ccea20d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginAudio.kt": "b6f845499a997c784d134328af67b5bca5bdc31af11b5c36719d34555e2659a5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePronunciationLocales.kt": "2657e76f180bfef5b8a91b81806b4b43a6fe9baca04ac01029919ddae0abab1a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePronunciationOverrides.kt": "e36df9293cb143042a539d8bc4233d10a5516b909dfccc185f188ac09238804e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionBackend.kt": "6ada878d7fee9614157dc0a78eea2e20f854a90694bb322c6934917d591d4f88",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionModel.kt": "f57a29c6982d0729711e11e4d5680f90eac2912cda5f0d57e814b31ecf29ca66",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceReplyTextQueue.kt": "f8b3d318f9e2eed934739ff4a9c6511792fb389b2c079f2ca6f39205fbda912e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSession.kt": "7bce242c7d981fe6d9b989790b26b720316b8d3fc154c171c9a695037f87d3de",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSilentWarmup.kt": "b4b28a19e9229f10646a0a369d1982aafb26957bc8bcb149cc4b9883d97f0a6e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechBackend.kt": "fcc33ffef52b341fba49be23d73e8a61f62a98e5dd187da6e4974f84d7aea800",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechBuffer.kt": "157e21df939abb17632ce58b7979f1de7c797231619f864d2a98d12788b8f1c7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechExecutionEvidence.kt": "8eccd5ecf6437fa9ddeb0cab9e6c83bffba62903b3d3a315eb8c7b651c005f6c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechJoinTracker.kt": "6ee7193efa048a2b8ffd71f16e81821cca1328a96b9342d826176af1d0ec43d0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechPlaybackProtocol.kt": "a451e7d162fa0dd1c640c90c58a47515fac52f9e32d54d900bec04fd8adf723a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechPlaybackResult.kt": "144b31e29f8c92ef8654e13d776f5123fe260a92ea7756a70113c54dc20969f7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechText.kt": "a7ef6b2eb1a4ab570184017cff4f9a9427c562624dd8b1ac2872e115fcf98b1c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpokenLead.kt": "7152bd7516382ca313488316e273c08b8daa33abe5744e70a58408fdf47eddea",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamDeliveryCadence.kt": "61cc04567e272b28bf5cd315245fe92b02e22bbc51dd9389cf93bc39d97792e4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamFrames.kt": "56b2d46ae9c8564abccce0f45cc5dff73d6bde560a5aa29fae378bc30f4a0d62",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamPause.kt": "4853062aab3d6ab77c3c24ecd29f03f5becca53b8ebad26d4f43b6a21018750d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamingPhrasePlan.kt": "6130043322f4044753398bcb30c5159a889b2a64d5e141c1c5b5b09cad2c5ed7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSynthesisFeedback.kt": "a9b91ed12c849a8f82fb87e2ee4528aa13c8ce8c90650ea6bbb19d6432effedc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSynthesisPerformanceHint.kt": "8316fe237889d7a389d73558adf00235b59067e94d83ea210226a5e433693ec4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTempoProcessor.kt": "782833fa67cb451a087ba58a13fdcbbca5933ddbe578edb606b116c8336b6e4b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTimelineTransform.kt": "ad221ac36a0b95c60bfe0e11862b25bf43a6da24574f71a85e81a773e9b06732",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/LocalVoiceSetupCard.kt": "3e05c8306179e4a959c1fedde2a336b7aa40740adf36e032676f4440e91cb13e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PocketCaptionModelCard.kt": "27a03fc9c59f44a3594cec683522a6155f99b1618cbfc619fff7ea226caff3a3",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PocketCompiledModelCard.kt": "f3d1056e7ccc96a7e6ccfedc2fd9cf0578ead15ff4b06d4fafc0485fc2e8eda3",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PocketForcedAlignmentModelCard.kt": "58144908e88b9bb10cdd7ffce43424d64b3aa589d72d4f1f0437168dad40bc77",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/StreamingVoiceModelCard.kt": "d9cae1cb363f03bc67d5c566023dca8ea366d6fdc46632bdf9525e2a6a664f97",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendPreferenceStore.kt": "72a612db457e6cb2c48e2611b959c85bd8ad258f47e07e5fdb9f28d11c11feae",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendViewModel.kt": "df256386652c0aec42762458f7271e62e2e5070390c8e2a4246cd40a73c9e1d2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt": "de51517bc0eb1c073a2891d0f1270198fb57d9af0d415a85d2ef5b508de90ef4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceConversationContent.kt": "16ac20cdb01c325a26819be6019479e0dc4add93d4fe67a6aace1b4a163e8eaa",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSettings.kt": "3fb05ad705e761945354bbfdd7003c0a0babc81b46a5a4fe1757743147a637e0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMicrophoneButton.kt": "ab048a111e53ee49bf818c957bc7906b860571c9fe9d154cc6a0c0ef8259176c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRepairAction.kt": "9b8b5d5d85b92ad9e6dc55cc9e3f285e9eb4a107ab47d60ecc9a668cebb633a2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTransferProgress.kt": "c6eff3c66e7cded35e01fe207a30a7f709956137ef4f1d40902a747d27ea4b17",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTranslationRecognitionSetup.kt": "fc2cf47fdba9a9a026f2729fa7f63385cc95ba03e4bb35e0093155f81f740821",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroStreamingOutputTest.kt": "da2b33361a638fdd1f16e452f9000b14a5448d41f0067f274b79f9025064ead5",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendViewModelTest.kt": "6a63c12f8857fa804f8650564d31264104b10ac99db02d5afb57d58a85f994e9",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTranslationRecognitionSetupTest.kt": "ebc9f604dabf2b61325af9944bd053e2dbeab1618e447a7a561afbfbe315fd7c",
+    "local-kokoro-runtime/src/main/java/dev/melo/kokoro/KokoroFrontend.java": "f44c3df7c556cc23488309b1ea276f941dd853903374d0b787e8510e3971b9f5",
+    "local-kokoro-runtime/src/main/java/dev/melo/kokoro/TimedKokoro.java": "3c02a73463815def49f10b7aa8e6763a527770ebb1afa19e4bdc5bdc36067a13"
+  },
+  "final_source_check": {
+    "unique_source_parents": 93,
+    "mismatches": []
+  },
+  "post_merge_revalidation": {
+    "merged_source_parent": "8be5c2d6baa08574367afd1fecda46aebfe2762f",
+    "superseded_source_parent": "527521ef05326079b02498a1b40ac012303ee5e8",
+    "superseded_audit_sha256": "8f7e3c2a0a2c473474fbd5082ccc3047a76c4071352a36526cd35eb1a50806ca",
+    "backend": {
+      "action": "RECOMPILED_AND_RERUN",
+      "test_count": 18,
+      "superseded_artifact_directory": "multilingual-alignment-backend/current",
+      "superseded_source_manifest_sha256": "2c1b3cc51c1257763a487c59899dd3b63d7f82913afd0df7d3a9595a8e3bd231",
+      "superseded_factory_jar_sha256": "13493a4686dedcce0dfbd64f0c1bed748ae804bcbcf504d1963ac67df0ea85a9",
+      "superseded_factory_manifest_sha256": "62f2ba7962105522867c08289516a45b12991fe2e5c34daba7488a63f9c5de1b",
+      "factory_artifact_directory": "pocket-forced-caption-factory/reconciled-080",
+      "factory_test_count": 38,
+      "factory_jar_sha256": "1cfbc38776e25ebfa276f2f1786371377d2054fc5d7c4709df1da2402d6918ad",
+      "factory_manifest_sha256": "09b03e6c2b5c6da381c75b6e589aaac20cc081e75220745597805044ccc38109",
+      "factory_source_parents_checked": 24,
+      "factory_source_mismatches": []
+    },
+    "retained_unchanged": [
+      {
+        "id": "dialog",
+        "test_count": 11,
+        "action": "ORIGINAL_RECEIPT_RETAINED",
+        "basis": "All 17 source parents, recorded artifacts, compile classpath files/trees and declared dependencies match the original receipt; no compile or test rerun."
+      },
+      {
+        "id": "playback",
+        "test_count": 9,
+        "action": "ORIGINAL_RECEIPT_RETAINED",
+        "basis": "All 55 whole production sources, 3 Java sources, 7 extraction parents and the selected-test source parent, recorded artifacts and classpath files/trees match; the original nine selected-method result is retained without rerunning."
+      }
+    ],
+    "prior_dependency_inventory_files_rehashed": 240,
+    "prior_dependency_inventory_differences": [],
+    "dependency_verification_artifact": "multilingual-integration-receipt/reconciled-080-dependency-check.json",
+    "dependency_verification_sha256": "8cd444872970d80f51cbb4e4c10a3356d7a5e0080c0354c37ec4c9fc92b09613",
+    "full_android_gate": "Prior BLOCKED/UNKNOWN observation preserved; no new full Android compilation or retry was attempted during this reconciliation."
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "repair_commit": "d0d483beeaafdfee60b511b9cb684840aa6041ec",
+  "observed_windows_job": "150897672790",
+  "scope": "Three Windows CI fixture defects repaired; portable tests and explicit resource/output probes executed on Linux. A current-head Windows rerun remains required.",
+  "changes": [
+    "Close receipt-inspection SQLite connections after their original transaction context",
+    "Emit explicit binary LF from the controlled validation child without altering production output hashing"
+  ],
+  "modules": [
+    "test_gateway_github_credential_suspension_desktop",
+    "test_gateway_scheduled_engineering",
+    "test_gateway_v14_evidence"
+  ],
+  "passed": 56,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "elapsed_seconds": 6.74,
+  "sqlite_baseline_open_connections_per_case": [
+    1,
+    1,
+    1
+  ],
+  "sqlite_fixed_open_connections_per_case": [
+    0,
+    0,
+    0
+  ],
+  "source_sha256": {
+    "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "cde6c152956026b7a15ba684f27f219169330827b8cd0e32f3b1ae66c3425950",
+    "gateway/tests/test_gateway_scheduled_engineering.py": "ce74b1abbae035609baebcbfb043da8f50a4d57aeaab2b9bc48082c7efe7701a",
+    "gateway/tests/test_gateway_v14_evidence.py": "39d29f5578468e6415499d8869727b985c77f6331d22f5eaa9d7abd199efe402"
+  },
+  "evidence_sha256": {
+    "baseline.json": "5220f75fd7bced2c79468ae7b4d8209b1f71777770671c65f3edea8ba89592f2",
+    "fixed.json": "e08dd3dd4665ebc6e1e00cc003326b7d49c331bda8a776e4cc49267bc20f9697",
+    "modules.log": "dd85b865f36fc44b4e1080ffc0bfa9c9ff27e09aa9aa84b5d64d5ed744bc6bed",
+    "newline.json": "63d3fa17a6f7ec88527101463bd3fdf01d8711373c1c038bc4aae0bec3d217bb"
+  },
+  "git_diff_check": "passed",
+  "worktree_clean": true
+}

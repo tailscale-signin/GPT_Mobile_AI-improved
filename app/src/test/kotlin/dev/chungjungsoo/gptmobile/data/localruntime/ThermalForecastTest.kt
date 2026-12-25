@@ -9,11 +9,11 @@ import org.junit.Test
 class ThermalForecastTest {
     @Test
     fun `forecast throttles before current thermal status becomes severe`() {
-        val state = DeviceHardwareState(thermalHeadroom = 1.05f)
+        val state = DeviceHardwareState(thermalState = DeviceThermalState.NORMAL, thermalHeadroom = 1.05f)
         assertEquals(DeviceThermalState.NORMAL, state.thermalState)
         assertTrue(state.isThrottlingRequired)
-        assertNull(DeviceHardwareGovernor.computeThrottlingPolicy(state, true).maxTokensClamp)
-        assertEquals(1f, DeviceHardwareGovernor.computeThrottlingPolicy(state, true).topKReductionRatio)
+        assertNull(deviceThrottlingPolicy(state, true).maxTokensClamp)
+        assertEquals(1f, deviceThrottlingPolicy(state, true).topKReductionRatio)
     }
 
     @Test

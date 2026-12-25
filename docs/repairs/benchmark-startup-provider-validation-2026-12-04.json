@@ -1,0 +1,219 @@
+{
+  "schema": "benchmark-startup-provider-validation.v1",
+  "validationDate": "2026-12-04",
+  "repairBaseCommit": "fcacc68b0d812f6b96813a3208c30c4329851859",
+  "result": {
+    "compilation": "passed",
+    "junit": "passed",
+    "testCount": 28,
+    "failureCount": 0,
+    "skippedCount": 0
+  },
+  "toolchain": {
+    "java": "21",
+    "jvmTarget": "21",
+    "kotlinCompiler": "2.4.20",
+    "serializationCompilerPlugin": "2.4.20",
+    "kotlinxSerialization": "1.11.0",
+    "junit": "4.13.2"
+  },
+  "testClasses": [
+    "dev.chungjungsoo.gptmobile.data.agent.provider.ProviderResponseFormatPolicyTest",
+    "dev.chungjungsoo.gptmobile.data.agent.provider.ProviderStructuredOutputWireTest",
+    "dev.chungjungsoo.gptmobile.data.agent.provider.ProviderStructuredOutputReceiptTest",
+    "dev.chungjungsoo.gptmobile.data.network.ProviderSchemaRejectionBoundaryTest"
+  ],
+  "coverage": [
+    "Existing Chat Completions response-format behavior and generic object compatibility.",
+    "Strictness opt-in, exact raw schema preservation, and prewrapped user contract conversion.",
+    "Real Responses, Anthropic, and Gemini DTO serialization and decode round trips; default omission.",
+    "Observed response-format receipts retain original schema identity and actual serialized format identity.",
+    "Only a confirmed HTTP schema rejection with no payload, gateway work, job identity, prior inference, or uncertainty can retire the request."
+  ],
+  "sourceScope": "Whole production/test files except the explicitly extracted immutable RequestConfigured declaration.",
+  "sources": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ClientType.kt",
+      "sha256": "fc83ec0094968843a954d7306a9b3992b2d0d81b0e353a37ee9769b7ee63a114",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderResponseFormatPolicy.kt",
+      "sha256": "8a18c53bf3722836c9f6484dafc0e8e36d32304811b115169d6728267f443a37",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/openai/request/ResponsesRequest.kt",
+      "sha256": "369279b4b8651de59d254b2fa33744aa32baae4f09f7d406f7d73636e902fdb3",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/anthropic/request/MessageRequest.kt",
+      "sha256": "d1fde2fc117732bb545b1038b6bec3b2737abfac2508887aba8f5432de858df5",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/anthropic/request/InputMessage.kt",
+      "sha256": "079d3eed1caab389a55c5eef933ddd51efc028823d6084d86195ab8cb8557979",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/anthropic/request/RequestMetadata.kt",
+      "sha256": "6fb23143d49b4ab8fd70ecbd0430ab68eae8160fd21a11b94f08b70616c7f68b",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/google/request/GenerateContentRequest.kt",
+      "sha256": "bef0bbc29bf969d3bc0e540969619d72801f7d6e4dc180c4f5c455e9ec47a5fe",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/anthropic/common/ContentType.kt",
+      "sha256": "11461d0d1c17e823de747869bac5ea90085bbcf8feba33c38e7f226348960f2c",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/anthropic/common/DocumentContent.kt",
+      "sha256": "d436aceafa71c16ed4b2017eaa92e0fe4bd31df9421a8b01b7063cb0c4fef172",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/anthropic/common/ImageContent.kt",
+      "sha256": "c1b8c6cfe8bb2b7a4a492f332011104c81d0aee0231f3d036f44735065e9f46f",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/anthropic/common/ImageSource.kt",
+      "sha256": "a89ebbc904a9a0fbb0609ff3a2561485f8b20f518f9e309d46efd39d529a1eea",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/anthropic/common/ImageSourceType.kt",
+      "sha256": "f7327865f746b3ddee5cc8a5d69418381d935b1b81b62e2b626b02b3d9d6e6bc",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/anthropic/common/MediaType.kt",
+      "sha256": "2fe17bd4c528ac2b3c6321aadf6eaac9104a3463951b12b86b6f6c0cb8f3b70b",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/anthropic/common/MessageContent.kt",
+      "sha256": "b33c0119abc93a2863b0fc1f2d6225fd0382960d82c38c050f39c931ef977f9e",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/anthropic/common/MessageRole.kt",
+      "sha256": "1314b8e6a782f81b7f6aab1a97b5bef1aad348401eb24973815955f09a4562db",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/anthropic/common/RedactedThinkingContent.kt",
+      "sha256": "ecf29292f7740c49c657150a6a0bff3d493cc78325dccf0de5d2b501335fc0f1",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/anthropic/common/TextContent.kt",
+      "sha256": "7db35952316ea13e452c336767611fb225edec27091ab4fd1e3561addf33c514",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/anthropic/common/ThinkingContent.kt",
+      "sha256": "56517263d9a91c4f33b0266b37abde1ade9c0ca56b5a45e716b11c40a025f307",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/anthropic/common/ToolContent.kt",
+      "sha256": "1d5dc32273fc79fc8493dd54a23127bce8cda8168622c7cab330acb584ffc900",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/google/common/Content.kt",
+      "sha256": "a1d1859cf263959827e2df49ce03b39f4bc9a001fc7960e4c8fb96c886b8130f",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/google/common/Role.kt",
+      "sha256": "7198aa05492f18b82ac8a738a72a6d02ba90584dced86abb63373057baeb9906",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderResponseFormatPolicyTest.kt",
+      "sha256": "023e9f4ed84788f2b535acde7775b6ac6d619a050c55418b83a41a6117cf9048",
+      "scope": "whole test file"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderStructuredOutputWireTest.kt",
+      "sha256": "ff00f7f5c45e0bc5effe51daf60d87c8a904abe80425a956330a4e493fdde093",
+      "scope": "whole test file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalAdmissionReceipt.kt",
+      "sha256": "13ce9a2af915cc80e0859a53d930fc963d9b1d3441603090f78dddc61749a329",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/MemoryPlanReceipt.kt",
+      "sha256": "6df9b0c6a64bc7af838ff90be076d8056616a882c7d19ec2ac1057e56cc0275c",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderStructuredOutputReceipt.kt",
+      "sha256": "2356ef87a884cc1785885a8a2b5abe99190b9b5f9f2750b5bdb162d34564c614",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderSchemaRejectionBoundary.kt",
+      "sha256": "b6a347623eb6bede8c0a93e958f71eaa9b3b0aba8fd1e8309a82de0f2891aa16",
+      "scope": "whole production file"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderStructuredOutputReceiptTest.kt",
+      "sha256": "1840955cb1bfd9d86e1fdc8fe95b9bfe11f5aacf02946491dc18dfa9e11df50d",
+      "scope": "whole test file"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderSchemaRejectionBoundaryTest.kt",
+      "sha256": "5f2708a0285c0a35797760100e611b03baded76f7222167ba34bd7c541ea00f1",
+      "scope": "whole test file"
+    }
+  ],
+  "extractions": [
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+      "sourceSha256": "855ef84cbefaaad6e7ca320e9d4b4222821bbf8c817deeb0e8c48eb3c82fb41a",
+      "declaration": "ProviderEvent.RequestConfigured",
+      "declarationSha256": "ba196c1a1f46b54a70eed0e2eec6d8869cd0235b8d5d2e64ae7e9bbc3443de83",
+      "method": "Exact declaration text compiled in a minimal ProviderEvent sealed-interface container; no fields or behavior changed.",
+      "dependencies": "Real LocalAdmissionReceipt.kt and MemoryPlanReceipt.kt compiled as whole production files."
+    }
+  ],
+  "notRun": [
+    "Full Gradle Android application compilation.",
+    "Full AgentContracts.kt compilation with unrelated agent/executor dependencies.",
+    "ProviderAdaptersTest and full Android adapter/network integration tests.",
+    "Compose UI and Android instrumentation tests.",
+    "Live provider or installed-device benchmark execution."
+  ],
+  "review": {
+    "files": [
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdapters.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIAPIImpl.kt"
+    ],
+    "method": "Independent source review of repair diff; these full files were not part of the host compilation.",
+    "finding": "No additional confirmed blocker found in the reviewed diffs. Live provider acceptance and Android build validation remain outstanding."
+  },
+  "lint": {
+    "tool": "ktlint",
+    "version": "1.3.1",
+    "result": "passed",
+    "files": [
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderSchemaRejectionBoundary.kt",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderSchemaRejectionBoundaryTest.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderStructuredOutputReceipt.kt",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderStructuredOutputReceiptTest.kt"
+    ]
+  },
+  "diffWhitespaceCheck": "passed"
+}

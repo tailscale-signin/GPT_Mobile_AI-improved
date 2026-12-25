@@ -1,0 +1,19 @@
+{
+  "normalizations": [
+    {
+      "path": "positive/compile.log",
+      "before_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "after_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes_removed": 1,
+      "reason": "Empty compiler output is retained as an empty file; verbatim stdout and original harness identity stay in the execution receipt."
+    },
+    {
+      "path": "without-owner-guards/compile.log",
+      "before_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "after_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes_removed": 1,
+      "reason": "Empty compiler output is retained as an empty file; verbatim stdout and original harness identity stay in the execution receipt."
+    }
+  ],
+  "scope": "Metadata-only log retention; no new execution or changed test result."
+}

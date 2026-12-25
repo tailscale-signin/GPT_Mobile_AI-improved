@@ -61,7 +61,7 @@ fun McpToolsSelectionScreen(
     fun selected(service: ToolServiceItem) = bindings.pendingMcpTools.any { selection -> service.connections.any { it.connectionUid == selection.connectionUid } }
     val filtered = sortedToolServices(services, "", ToolkitFilter.MCP, sort, ::selected) { it.requiredFields(emptyMap()).isNotEmpty() }.filter { service ->
         search.isBlank() ||
-            service.definition.name.contains(search, true) ||
+            service.definition.displayName.contains(search, true) ||
             bindings.mcpToolOptions.any { option ->
                 service.connections.any { it.connectionUid == option.connectionUid } && "${option.toolName} ${option.description.orEmpty()} ${option.connectionName}".contains(search, true)
             }
@@ -123,7 +123,7 @@ fun McpToolsSelectionScreen(
                                 val connectionTools = tools.filter { it.connectionUid == connection.connectionUid }
                                 Text(connection.name, style = MaterialTheme.typography.titleSmall)
                                 if (connectionTools.isEmpty()) Text("No tools discovered. Check the connection's setup.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                                connectionTools.filter { search.isBlank() || service.definition.name.contains(search, true) || "${it.toolName} ${it.description.orEmpty()}".contains(search, true) }.forEach { option ->
+                                connectionTools.filter { search.isBlank() || service.definition.displayName.contains(search, true) || "${it.toolName} ${it.description.orEmpty()}".contains(search, true) }.forEach { option ->
                                     McpSelectionRow(
                                         option,
                                         ToolBindingSelection(option.connectionUid, option.toolName) in bindings.pendingMcpTools,

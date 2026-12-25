@@ -1,0 +1,157 @@
+{
+  "scope": "Actual legacy v4 policy class and current policy/task/request/response-detail sources compiled with real serialization plugin. Exact CombinedRecoverySnapshot contract-comparison block; only snapshot/message holders for that block are ports. Three unchanged answer-policy tests and three unchanged task-contract tests are source slices. This does not execute full CombinedRecoverySnapshot owner, sealed snapshot/Room recovery, Android or provider routes; those three new native regression tests require hosted Android.",
+  "lane": "fixed",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskObjectiveLineage.kt": "def9b09d59878553d38252628f4690189f8cc3a63eadfb454164221d8912a723",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PolicyShadowObservation.kt": "6e13adda3a69ffc16c286338b7593d9a2267a95ad500aee77f255d1a03e68b21",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetail.kt": "5af1c6bb5b8362bbfabbda2bb94a591768a3c4eaac52cccf4d10552d5c749e84",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedAnswerPolicy.kt": "4cfb38089306e4760254fd09df06b70f129ad219ed84db988af80f223af973e3",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTaskContract.kt": "9d31993ad300769609cd3cc870ff4373cb291b7b477222ad6961f971e7e2a168",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRequestScope.kt": "adc5d8dab2dc921e55ed7e790a55eb37d111a2afe14fea2809f399958b5efad2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RoutineTaskPolicy.kt": "3d4bc1e18102faefb7188d35ca941baddc11b2334342bd0e53fb4f23af319b98",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CurrentRequestContract.kt": "ee4d2da7fda57503fd5fe078519d66bd3dcf8b4cd530f8756bbefd0af58a5fd2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt": "fbe16e9038fb851d3613cda9ded2648ac6a1a4a70907da52d807cfe7c6dd3bd6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverage.kt": "9c7478f58071a04e16bfb2b6780f96deabd8e7d3536fcdae04f8f360a83a45a7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "2c3a8ee0ecf3eeaa5af6de1665d0fc72ba4c90a4c63225d092515304830f9a67",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt": "5756bebb0385ea9758d45103a7f5e18f8c924cc8a5c1689340331a84f3ba75db",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchIntent.kt": "c8064b057871acaf9c0d5b9dd3e577d94a681eb5c9e3dd3fb1860ba51813769d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ChatAttachment.kt": "a691f1f4f9039a22083e6f055520b0a84f041e6cc45c6d32062bb00a35deb479",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "257b2a96a2de1255d1531df4609c0e879f984b6220b8ac4ed1be7a6e9ca8449a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt": "8b445e03781a6ebb533e294af06920abdaabc5f5be4a012ea4b8aa5f0dc5c9fe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContentCoverage.kt": "af697304644d64773b92f2e0d8aa9f1ac2cf656c919d345ca0f6711e6c843614",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedFallbackAppendix.kt": "522e480d28772900b78e28572c7f0fdb34a79ed6c4b39d2e4824883f2f3a1859",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "f3c2aeffaa3b5481dd83f6eb76942d0c49d1ed186ca6b0097d757d756b7e687f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshot.kt": "2237f98cd0139da2f5d5b175d0a71009cd3fb24d2a01383f92b05c8971debc59",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedAnswerPolicyTest.kt": "d05015af478337fa98169e5eec6f427af855d8733e56145eff75015cbc3ba8a5",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTaskRegressionTest.kt": "88c6912c20dc2afb20dd57328c8c22f5ecf1b1e3d62d2887e9ed72564dc3280e"
+  },
+  "whole_sources": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskObjectiveLineage.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PolicyShadowObservation.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetail.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedAnswerPolicy.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTaskContract.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRequestScope.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RoutineTaskPolicy.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CurrentRequestContract.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverage.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchIntent.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ChatAttachment.kt"
+  ],
+  "slices": [
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+      "compiled": "AgentContracts.kt",
+      "sha256": "1c6c30ec76d5531f9b288ddcfeede6268865206888c8231e7fc34718ddca7060"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt",
+      "compiled": "AgentContractVersion.kt",
+      "sha256": "2cd6a8868ad7bcb8581e05726f50f7317bf7ddd892b3722861abab8651b90c23"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContentCoverage.kt",
+      "compiled": "CoverageText.kt",
+      "sha256": "438464ed47d029f84aa2e820a00391558aa611e828bd6a1500b1881e863a61b4"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedFallbackAppendix.kt",
+      "compiled": "Marker.kt",
+      "sha256": "393e6f0480706583f8e6f2edb1f6b35613d3cad3d870de697d73f3fcac1647cc"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt",
+      "compiled": "Hash.kt",
+      "sha256": "971e188f76cfcbd97ff3a2211f38ec3666d99a14ea2928b788ccbeb79f9a4958"
+    },
+    {
+      "source": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedAnswerPolicyTest.kt",
+      "compiled": "CombinedAnswerPolicyTest.kt",
+      "sha256": "e4584f6f68ac1206e3254bc6aaaf83c36600c50cf4865c1a0c69d1aee748b9dd"
+    },
+    {
+      "source": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTaskRegressionTest.kt",
+      "compiled": "ExistingTaskContractCasesTest.kt",
+      "sha256": "6a64a0629741272cf6579660815d15eb5f3d6032c7d16ad3e5b1ae24970a15c8"
+    }
+  ],
+  "legacy_policy": {
+    "revision": "4ed495a612b2511e0219d045fc58867d4c6d6c00",
+    "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedAnswerPolicy.kt",
+    "source_sha256": "b972ada9441012e6c9d114dd78f5cf6a765224603cb0a72f8aabb450b92cb198",
+    "renamed_class_sha256": "8e313ce45c8e0b4374367ed9f085f848a9ce755d21c78f906ea52d22dd1ed658"
+  },
+  "recovery_comparison": {
+    "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshot.kt",
+    "revision": "working_tree",
+    "source_sha256": "2237f98cd0139da2f5d5b175d0a71009cd3fb24d2a01383f92b05c8971debc59",
+    "slice_sha256": "7cf29262edd3707581630cf81d7042baf17a776d660b10da5403821db54767e8"
+  },
+  "ports": {
+    "Opaque.kt": "17f2cc5f9d4b01869ca396f03e60a123d576e25b9ccc61e067f5737c03ba47fc",
+    "OpaquePermissions.kt": "4f6d9e25b1b5c4d520c41130a8016e77ec20d4dbfbe66725f5ce684b4372932e",
+    "Immutable.kt": "8cc090a8bb5aee0c9292777da2033d7b4a6c8301f685de4e4f4574cef40271fe",
+    "Message.kt": "c313a762b22185417722c20a0e0ceb30ae6e2b9b129081647892ec30fe8d3ebe"
+  },
+  "probe_sha256": "060d72ed82e6217537fa3615609c4e85384d9d57247652ac67e6b90e5668672c",
+  "compile_command": [
+    "java",
+    "-Xmx700m",
+    "-cp",
+    "/workspace/scratch/9c85f625932e/intake/hostdeps/annotations-13.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/hamcrest-core-1.3.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/junit-4.13.2.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-reflect-1.6.10.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-json-jvm-1.11.0.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "17",
+    "-classpath",
+    "/workspace/scratch/9c85f625932e/intake/hostdeps/annotations-13.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/hamcrest-core-1.3.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/junit-4.13.2.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-reflect-1.6.10.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-json-jvm-1.11.0.jar",
+    "-Xplugin=/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+    "-d",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/tests.jar",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/AgentContractVersion.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/AgentContracts.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/ChatAttachment.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/CombinedAnswerPolicy.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/CombinedAnswerPolicyTest.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/CombinedRequestScope.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/CombinedTaskContract.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/ConversationContextCoverage.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/ConversationTurn.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/CoverageText.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/CurrentRequestContract.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/ExistingTaskContractCasesTest.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/GitHubFailurePresentation.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/GitHubRequestMaterial.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/Hash.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/Immutable.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/LegacyPolicy.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/Marker.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/Message.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/Opaque.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/OpaquePermissions.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/PolicyCompatibilityProbeTest.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/PolicyShadowObservation.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/ResearchIntent.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/ResponseDetail.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/RoutineTaskPolicy.kt",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/sources/TaskObjectiveLineage.kt"
+  ],
+  "test_command": [
+    "java",
+    "-ea",
+    "-Xmx256m",
+    "-cp",
+    "/workspace/scratch/8d9a3890e6da/backlog-validation/policy-compatibility/fixed/tests.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/annotations-13.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/hamcrest-core-1.3.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/junit-4.13.2.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-reflect-1.6.10.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-json-jvm-1.11.0.jar",
+    "org.junit.runner.JUnitCore",
+    "dev.chungjungsoo.gptmobile.data.agent.PolicyCompatibilityProbeTest",
+    "dev.chungjungsoo.gptmobile.data.agent.CombinedAnswerPolicyTest",
+    "dev.chungjungsoo.gptmobile.data.agent.ExistingTaskContractCasesTest"
+  ],
+  "compile_exit": 0,
+  "test_exit": 0,
+  "junit": "JUnit version 4.13.2\n..........\nTime: 0.357\n\nOK (10 tests)\n\n"
+}

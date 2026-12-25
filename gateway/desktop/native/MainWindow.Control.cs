@@ -63,7 +63,7 @@ public partial class MainWindow
             {
                 if (owner.SelectedItem is OwnerChoice choice && choice.Principal != settingsOwner) { settingsOwner = choice.Principal; Navigate(currentRoute); }
             };
-            body.Children.Add(Ui.Text("Engineering applies only to the selected owner. Capacity, model route, startup and update settings apply to this PC.", 13, "MutedBrush"));
+            body.Children.Add(Ui.Text("Engineering is built into Gateway. Repository access belongs to the selected owner; capacity, model route, startup and updates apply to this PC. Manage individual work in Jobs.", 13, "MutedBrush"));
             }
             var readers = new Dictionary<string, Func<JsonNode?>>();
             void Toggle(string key, string name)
@@ -84,7 +84,8 @@ public partial class MainWindow
                 var input = Ui.Select(body, name + " · effective " + effective.Text(key), values, desired.Text(key));
                 readers[key] = () => JsonValue.Create(input.SelectedItem?.ToString());
             }
-            Toggle("engineering_enabled", "Accept new engineering jobs for this owner (pause for maintenance)");
+            if(tab=="Execution") body.Children.Add(Ui.Text(effective.Flag("engineering_enabled")
+                ? "Engineering · Ready" : "Engineering · Complete the connection and runtime prerequisites below", 14, "MutedBrush"));
             Integer("workers", "Concurrent workers (1–16)"); Integer("active_chats", "Admitted chats (workers–64)");
             Selection("batch_mode", "Batch mode", ["standard", "smart", "full"]);
             Integer("local_validation_workers", "Local validation workers (1–4)");
@@ -181,9 +182,14 @@ public partial class MainWindow
     private void BuildConnectPhone()
     {
         int viewEpoch = epoch;
-        var form = Ui.Column(Ui.Text("Connect your phone", 22, bold: true));
+        var form = Ui.Column(Ui.Text("Connect your phone", 26, bold: true),
+            Ui.Text("Open GPT Mobile AI on the same private Wi-Fi. Choose this PC and tap Connect.", 15),
+            Ui.Text("If this PC already recognizes your phone or account, it connects automatically.", 15));
+        AddNearbyRequests(form);
         var hint = Ui.Text("Checking this PC's private connection…", 15, "MutedBrush");
         form.Children.Add(hint);
+        if (setupStep == 1)
+            form.Children.Add(Ui.Button("Continue setup after connecting", () => { setupStep = 2; Navigate("Setup"); }));
         page.Children.Add(Ui.Card(form, true));
         Run(async () =>
         {
@@ -204,6 +210,7 @@ public partial class MainWindow
                 address.IsReadOnly = true;
                 address.FontSize = 20;
                 address.MinHeight = 48;
+                form.Children.Add(Ui.Button("Show pairing QR code", () => PairAtHost(host), true));
                 form.Children.Add(Ui.Button("Copy Tailscale address", () =>
                 {
                     Clipboard.SetText(direct);
@@ -252,8 +259,10 @@ public partial class MainWindow
 
         string SelectedHost() => adapter?.SelectedItem?.ToString() ?? host;
         string Address() => new UriBuilder("http", SelectedHost(), port, "v1").Uri.AbsoluteUri;
-        hint.Text = "Enter this PC’s IP in Gateway settings on your phone. On Wi-Fi, the same saved GitHub personal access token on both devices enables settings and Engineering.";
-        var address = Ui.Field(form, "PC address", Address());
+        hint.Text = "If the PC does not appear on your phone, check Automatic in AI center or use a connection option below.";
+        var alternative = Ui.Column(Ui.Text("Scan the private invitation, or copy the PC address for a basic connection.", 15, "MutedBrush"));
+        form.Children.Add(new Expander { Header = "Other connection options", Content = alternative });
+        var address = Ui.Field(alternative, "PC address", Address());
         address.IsReadOnly = true;
         address.FontSize = 20;
         address.MinHeight = 48;
@@ -262,9 +271,8 @@ public partial class MainWindow
         copy.ContentTemplate = null;
         copy.Content = Ui.NavigationLabel("\uE8C8", "Copy PC address");
         copy.MinHeight = 48;
-        form.Children.Add(copy);
-        var alternative = Ui.Column(Ui.Text("Use this link if this phone has a different GitHub credential.", 15, "MutedBrush"));
-        form.Children.Add(new Expander { Header = "Other connection options", Content = alternative });
+        alternative.Children.Add(Ui.Button("Show pairing QR code", () => PairAtHost(SelectedHost()), true));
+        alternative.Children.Add(copy);
         alternative.Children.Add(Ui.Button("Copy secure phone link", () => Run(async () =>
         {
             // A short-lived TLS-pinned owner invitation; never use the legacy
@@ -319,7 +327,7 @@ public partial class MainWindow
         }
         setup.Children.Add(Ui.Actions(enable, Ui.Button("Allow private control-port access", () => Run(() => Firewall(false))),
             Ui.Button("Remove control-port rule", () => Run(() => Firewall(true)))));
-        page.Children.Add(Ui.Button("Connect a phone by address",()=>Navigate("Connect phone"),true));
+        page.Children.Add(Ui.Button("Review nearby phones",()=>Navigate("Devices"),true));
         page.Children.Add(new Expander{Header="Advanced control listener and private firewall",Content=Ui.Card(setup)});
         var approvals = Ui.Column(Ui.Text("Pending device approvals", 20, bold: true));
         var pendingList = new ListBox { Height = 180 }; approvals.Children.Add(pendingList);
@@ -328,7 +336,7 @@ public partial class MainWindow
         async Task Pending()
         {
             var claims = (await Call("control-pairing-list")).Array("items").OfType<JsonObject>()
-                .Where(item => item.Text("state") == "awaiting_confirmation").ToArray();
+                .Where(item => item.Text("state") == "awaiting_confirmation" && item.Text("approval_match", "") == "").ToArray();
             Ui.Rows(pendingList, claims, "device_name", "state");
             legacyClaims.Visibility = claims.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         }

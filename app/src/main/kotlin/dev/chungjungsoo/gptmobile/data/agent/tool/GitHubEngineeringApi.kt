@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
+import dev.chungjungsoo.gptmobile.data.github.GitHubCooldownActive
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -31,6 +32,20 @@ internal open class GitHubEngineeringApi(private val token: suspend () -> String
     internal var expectedWriteActor: String? = null
     open suspend fun request(path: String, method: String = "GET", body: JSONObject? = null): String = execute(path, method, body)
 
+    /** Contents larger than 1 MiB require raw media. Keep exact bytes for receipt hashes. */
+    open suspend fun readRepositoryText(owner: String, repo: String, path: String, revision: String): String {
+        require(revision.matches(Regex("[a-fA-F0-9]{40}"))) { "Repository reports require an immutable revision." }
+        require(path.length in 1..1024 && !path.startsWith('/') && '\\' !in path && path.none { it.code < 32 || it.code == 127 })
+        val segments = path.split('/')
+        require(segments.none { it.isBlank() || it == "." || it == ".." })
+        return execute(
+            "${root(owner, repo)}/contents/${segments.joinToString("/") { segment(it) }}?ref=$revision",
+            "GET",
+            null,
+            rawRepositoryText = true
+        )
+    }
+
     // Fixed query only: arbitrary GraphQL mutations still require approved write identity.
     open suspend fun pullRequestHealth(owner: String, repo: String, number: Int): String {
         root(owner, repo)
@@ -48,7 +63,27 @@ internal open class GitHubEngineeringApi(private val token: suspend () -> String
         }.toString()
     }
 
-    private suspend fun execute(path: String, method: String, body: JSONObject?, readOnlyHealthQuery: Boolean = false): String = withContext(Dispatchers.IO) {
+    private var reportsReads = false
+
+    /** A direct observation reports its physical reads to the calling tool's receipt. */
+    internal fun reportingReads(): GitHubEngineeringApi = apply { reportsReads = true }
+
+    private suspend fun <T> observedRead(path: String, method: String, request: suspend ((Response) -> Unit) -> T): T {
+        if (!reportsReads || method != "GET") return request {}
+        val observation = dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting.started(false, path)
+        var status = 0
+        var serverRequestId: String? = null
+        try {
+            return request { response ->
+                status = response.code
+                serverRequestId = response.header("X-GitHub-Request-Id")
+            }
+        } finally {
+            if (status > 0) dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting.responded(false, status, observation, serverRequestId)
+        }
+    }
+
+    private suspend fun execute(path: String, method: String, body: JSONObject?, readOnlyHealthQuery: Boolean = false, rawRepositoryText: Boolean = false): String = withContext(Dispatchers.IO) {
         dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.requireUnprotectedTransport()
         val privacy = dev.chungjungsoo.gptmobile.data.network.CapturedRequestPrivacy.capture(kotlinx.coroutines.currentCoroutineContext())
         require(path.startsWith("/") && !path.startsWith("//") && '\r' !in path && '\n' !in path)
@@ -62,77 +97,104 @@ internal open class GitHubEngineeringApi(private val token: suspend () -> String
         val limits = dev.chungjungsoo.gptmobile.data.github.GitHubSessionCaches.rateLimitsForCredential(credential, origins.hostIdentity)
         val cache = dev.chungjungsoo.gptmobile.data.github.GitHubSessionCaches.forCredential(credential, origins.hostIdentity)
         val authentication = dev.chungjungsoo.gptmobile.data.github.GitHubSessionCaches.authenticationForCredential(credential, origins.hostIdentity)
-        val key = "${origins.rest}:${dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(credential)}:$method:$path"
-        scheduler.execute(if (method == "GET") "engineering:$key" else null) {
-            check(!authentication.get()) { "GitHub authentication was rejected. Reconnect before retrying." }
-            val delay = limits.retryDelayMillis()
-            if (delay > 0) throw engineeringApiFailure(429, (delay / 1000 + 1).toString(), null, null, null, "", System.currentTimeMillis())
-            val cached = if (method == "GET") cache.get(key) else null
-            val requestBody = body?.toString()?.toRequestBody(JSON_MEDIA)
-                ?: if (method in setOf("POST", "PUT", "PATCH")) ByteArray(0).toRequestBody(JSON_MEDIA) else null
-            val request = Request.Builder()
-                .tag(dev.chungjungsoo.gptmobile.data.network.CapturedRequestPrivacy::class.java, privacy)
-                .url(if (path == "/graphql") origins.graphQl else "${origins.rest}$path")
-                .header("Authorization", "Bearer $credential")
-                .header("Accept", "application/vnd.github+json")
-                .header("X-GitHub-Api-Version", dev.chungjungsoo.gptmobile.data.github.GitHubWorkspaceClient.API_VERSION)
-                .apply { cached?.etag?.takeIf(String::isNotBlank)?.let { header("If-None-Match", it) } }
-                .method(method, requestBody)
-                .build()
-            fun readResponse(response: Response): String {
-                check(response.code != 304 || cached != null) { "GITHUB_CACHE_BODY_MISSING: unconditional revalidation returned no body." }
-                limits.record(io.ktor.http.Headers.build { response.headers.names().forEach { name -> appendAll(name, response.headers.values(name)) } }, response.code)
-                if (response.code == 401) authentication.set(true)
-                if (response.code in setOf(401, 403)) cache.clear()
-                if (response.code == 304 && cached != null) {
-                    cache.revalidated(key, cached)
-                    scheduler.recordCacheHit()
-                    return cached.value.toString()
+        val media = if (rawRepositoryText) "application/vnd.github.raw+json" else "application/vnd.github+json"
+        val key = "${origins.rest}:${dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(credential)}:$method:$path" + if (rawRepositoryText) ":raw" else ""
+        try {
+            scheduler.executeForPath(path, key = if (method == "GET") "engineering:$key" else null, readOnly = method == "GET" || readOnlyHealthQuery) {
+                check(!authentication.get()) { "GitHub authentication was rejected. Reconnect before retrying." }
+                val route = path.substringBefore('?').substringBefore('#')
+                limits.requireAvailable(
+                    when {
+                        route == "/graphql" -> "graphql"
+                        route.startsWith("/search/") -> "search"
+                        else -> "core"
+                    }
+                )
+                // JSON reserialization changes receipt bytes; compact parsed snapshots are
+                // retained by the report owner instead of caching raw source in this cache.
+                val cached = if (method == "GET" && !rawRepositoryText) cache.get(key) else null
+                val requestBody = body?.toString()?.toRequestBody(JSON_MEDIA)
+                    ?: if (method in setOf("POST", "PUT", "PATCH")) ByteArray(0).toRequestBody(JSON_MEDIA) else null
+                val request = Request.Builder()
+                    .tag(dev.chungjungsoo.gptmobile.data.network.CapturedRequestPrivacy::class.java, privacy)
+                    .url(if (path == "/graphql") origins.graphQl else "${origins.rest}$path")
+                    .header("Authorization", "Bearer $credential")
+                    .header("Accept", media)
+                    .header("X-GitHub-Api-Version", dev.chungjungsoo.gptmobile.data.github.GitHubWorkspaceClient.API_VERSION)
+                    .apply { cached?.etag?.takeIf(String::isNotBlank)?.let { header("If-None-Match", it) } }
+                    .method(method, requestBody)
+                    .build()
+                fun readResponse(response: Response): String {
+                    check(response.code != 304 || cached != null) { "GITHUB_CACHE_BODY_MISSING: unconditional revalidation returned no body." }
+                    limits.record(io.ktor.http.Headers.build { response.headers.names().forEach { name -> appendAll(name, response.headers.values(name)) } }, response.code)
+                    if (response.code == 401) authentication.set(true)
+                    if (response.code in setOf(401, 403)) cache.clear()
+                    if (response.code == 304 && cached != null) {
+                        cache.revalidated(key, cached)
+                        scheduler.recordCacheHit()
+                        return cached.value.toString()
+                    }
+                    if (response.code !in 200..299) {
+                        // Error text is inspected locally and bounded; never include response
+                        // bodies, repository content or credentials in the exception/log.
+                        val message = runCatching {
+                            val payload = Json.parseToJsonElement(response.peekBody(8192).string()) as? JsonObject
+                            (payload?.get("message") as? JsonPrimitive)?.contentOrNull.orEmpty()
+                        }.getOrDefault("")
+                        if (method == "GET" && response.code == 404 && path.endsWith("/protection") && message == "Branch not protected") {
+                            throw EngineeringApiException(404, null, "EXPLICIT_BRANCH_NOT_PROTECTED")
+                        }
+                        throw engineeringApiFailure(
+                            response.code,
+                            response.header("Retry-After"),
+                            response.header("X-RateLimit-Reset"),
+                            response.header("X-RateLimit-Remaining"),
+                            response.header("X-GitHub-SSO"),
+                            message,
+                            System.currentTimeMillis()
+                        )
+                    }
+                    val output = java.io.ByteArrayOutputStream()
+                    response.body?.byteStream()?.use { input ->
+                        val buffer = ByteArray(8192)
+                        while (output.size() <= 4 * 1024 * 1024) {
+                            val count = input.read(buffer, 0, minOf(buffer.size, 4 * 1024 * 1024 + 1 - output.size()))
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                    check(output.size() <= 4 * 1024 * 1024) { "GitHub response exceeds inspection budget" }
+                    val text = output.toString(Charsets.UTF_8.name())
+                    scheduler.recordBytes(output.size().toLong())
+                    if (method == "GET" && !rawRepositoryText) {
+                        runCatching { Json.parseToJsonElement(text) }.getOrNull()?.let { cache.put(key, response.header("ETag"), it) }
+                    } else if (method != "GET" && !readOnlyHealthQuery) {
+                        cache.invalidateMutable()
+                    }
+                    return text
                 }
-                if (response.code !in 200..299) {
-                    // Error text is inspected locally and bounded; never include response
-                    // bodies, repository content or credentials in the exception/log.
-                    val message = runCatching {
-                        val payload = Json.parseToJsonElement(response.peekBody(8192).string()) as? JsonObject
-                        (payload?.get("message") as? JsonPrimitive)?.contentOrNull.orEmpty()
-                    }.getOrDefault("")
-                    throw engineeringApiFailure(
-                        response.code,
-                        response.header("Retry-After"),
-                        response.header("X-RateLimit-Reset"),
-                        response.header("X-RateLimit-Remaining"),
-                        response.header("X-GitHub-SSO"),
-                        message,
-                        System.currentTimeMillis()
-                    )
-                }
-                val output = java.io.ByteArrayOutputStream()
-                response.body?.byteStream()?.use { input ->
-                    val buffer = ByteArray(8192)
-                    while (output.size() <= 4 * 1024 * 1024) {
-                        val count = input.read(buffer, 0, minOf(buffer.size, 4 * 1024 * 1024 + 1 - output.size()))
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
+                scheduler.recordRequest()
+                val first = observedRead(path, method) { seen ->
+                    http.newCall(request).awaitEngineeringResponse { response ->
+                        seen(response)
+                        if (method == "GET" && response.code == 304 && cached == null) null else readResponse(response)
                     }
                 }
-                check(output.size() <= 4 * 1024 * 1024) { "GitHub response exceeds inspection budget" }
-                val text = output.toString(Charsets.UTF_8.name())
-                scheduler.recordBytes(output.size().toLong())
-                if (method == "GET") {
-                    runCatching { Json.parseToJsonElement(text) }.getOrNull()?.let { cache.put(key, response.header("ETag"), it) }
-                } else if (!readOnlyHealthQuery) {
-                    cache.invalidateMutable()
+                first ?: run {
+                    scheduler.recordRequest()
+                    observedRead(path, method) { seen ->
+                        http.newCall(request.newBuilder().removeHeader("If-None-Match").build()).awaitEngineeringResponse { response ->
+                            seen(response)
+                            readResponse(response)
+                        }
+                    }
                 }
-                return text
             }
-            scheduler.recordRequest()
-            val first = http.newCall(request).awaitEngineeringResponse { response ->
-                if (method == "GET" && response.code == 304 && cached == null) null else readResponse(response)
-            }
-            first ?: run {
-                scheduler.recordRequest()
-                http.newCall(request.newBuilder().removeHeader("If-None-Match").build()).awaitEngineeringResponse(::readResponse)
-            }
+        } catch (cooldown: GitHubCooldownActive) {
+            // Keep the native watcher's deadline without counting local quota
+            // admission as an HTTP transport failure in the scheduler circuit.
+            val category = if (cooldown.remainingRequests == 0L) "GITHUB_PRIMARY_RATE_LIMITED" else "GITHUB_SECONDARY_RATE_LIMITED"
+            throw EngineeringApiException(429, cooldown.retryNotBeforeMillis, category).apply { initCause(cooldown) }
         }
     }
 

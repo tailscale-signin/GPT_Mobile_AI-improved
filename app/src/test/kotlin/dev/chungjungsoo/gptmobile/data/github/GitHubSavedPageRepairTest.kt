@@ -23,6 +23,10 @@ class GitHubSavedPageRepairTest {
     private val tools = listOf(AgentToolDefinition(modelName, "Selected repository reads", json("""{"properties":{"action":{"const":"branches"},"view_cursor":{"type":"string"}}}""")))
     private val task = "test all tools read only"
 
+    private fun selectedSource() = json("""{"receipt_id":"selected-source","binding":"selected-scope","repository":"team/project","trusted":true,"success":true,"dispatched":true,"evidence_origin":"LIVE","tool":"$modelName","arguments":{"action":"status"},"result":{"branch":"main","commit_sha":"${"a".repeat(40)}"}}""")
+
+    private fun withSelectedSource(records: Map<String, JsonObject>) = linkedMapOf("selected-source" to selectedSource()).apply { putAll(records) }
+
     @Test fun contextConflictRepairsOnlyTheIssuedLocalReadAndRestoresAfterRestart() {
         val views = GitHubResultViews(pageBytes = 2048)
         val source = views.present(
@@ -45,7 +49,7 @@ class GitHubSavedPageRepairTest {
         assertFalse(rejected.dispatched)
         assertEquals(JsonPrimitive("SAVED_VIEW_CONTEXT_MISMATCH"), result(rejected)["reason"])
         assertEquals(json("""{"fields":["action","commit_sha"]}""")["fields"], result(rejected)["conflicting_fields"])
-        val records = linkedMapOf("source" to receipt(json("""{"action":"branches"}"""), source), "rejected" to receipt(rejectedArgs, rejected))
+        val records = withSelectedSource(linkedMapOf("source" to receipt(json("""{"action":"branches"}"""), source), "rejected" to receipt(rejectedArgs, rejected)))
         val correction = requireNotNull(GitHubTestChecklist.nextCall(task, tools, records))
         assertEquals(modelName, correction.name)
         assertEquals(args, correction.arguments)
@@ -62,7 +66,7 @@ class GitHubSavedPageRepairTest {
     }
 
     @Test fun legacyConflictingSelectorReceiptHasOneExactCorrectionAcrossResume() {
-        val records = linkedMapOf("failure" to legacyFailure())
+        val records = withSelectedSource(linkedMapOf("failure" to legacyFailure()))
         val next = requireNotNull(GitHubTestChecklist.nextCall(task, tools, records))
         assertEquals(json("""{"view_cursor":"saved:1:2048"}"""), next.arguments)
         records["attempt"] = json("""{"trusted":true,"success":false,"dispatched":false,"tool":"$modelName","arguments":${next.arguments},"error_code":"SAVED_VIEW_UNAVAILABLE","result":{}}""")
@@ -91,7 +95,7 @@ class GitHubSavedPageRepairTest {
         )
         for (correction in corrections) {
             val rejected = JsonObject(original + ("result" to JsonObject(root + ("correction_call" to correction))))
-            assertNoRepair(GitHubTestChecklist.nextCall(task, tools, mapOf("failure" to rejected)))
+            assertNoRepair(GitHubTestChecklist.nextCall(task, tools, withSelectedSource(mapOf("failure" to rejected))))
         }
         for (replacement in listOf(
             "dispatched" to JsonPrimitive(true),
@@ -100,16 +104,31 @@ class GitHubSavedPageRepairTest {
             "error_code" to JsonPrimitive("PERMISSION_REVOKED"),
             "result" to JsonObject(root - "schema")
         )) {
-            assertNoRepair(GitHubTestChecklist.nextCall(task, tools, mapOf("failure" to JsonObject(original + replacement))))
+            assertNoRepair(GitHubTestChecklist.nextCall(task, tools, withSelectedSource(mapOf("failure" to JsonObject(original + replacement)))))
         }
     }
 
     @Test fun missingSelectedToolOrExhaustedBudgetCannotRunTheCorrection() {
-        val records = mapOf("failure" to legacyFailure())
+        val records = withSelectedSource(mapOf("failure" to legacyFailure()))
         assertNotNull(GitHubTestChecklist.nextCall(task, tools, records))
         assertEquals(null, GitHubTestChecklist.nextCall(task, emptyList(), records))
         assertEquals(null, GitHubTestChecklist.nextCall(task, tools.map { it.copy(modelVisible = false) }, records))
-        assertEquals(null, GitHubTestChecklist.nextCall(task, tools, records, remainingToolCalls = 2))
+        assertNotNull(GitHubTestChecklist.nextCall(task, tools, records, remainingToolCalls = 2))
+        assertEquals(null, GitHubTestChecklist.nextCall(task, tools, records, remainingToolCalls = 0))
+        assertEquals(null, GitHubTestChecklist.nextCall(task, tools, records, remainingToolCalls = 2, verificationReserve = 2))
+    }
+
+    @Test fun savedPageCorrectionRequiresLiveSelectedRepositoryContext() {
+        val records = mapOf("failure" to legacyFailure())
+        assertEquals(null, GitHubTestChecklist.nextCall(task, tools, records))
+        for (source in listOf(
+            JsonObject(selectedSource() + mapOf("evidence_origin" to JsonPrimitive("CACHED"), "dispatched" to JsonPrimitive(false))),
+            JsonObject(selectedSource() + ("shared_result" to JsonPrimitive(true))),
+            JsonObject(selectedSource() + ("verification_eligible" to JsonPrimitive(false)))
+        )) {
+            assertEquals(null, GitHubTestChecklist.nextCall(task, tools, mapOf("selected-source" to source) + records))
+        }
+        assertNotNull(GitHubTestChecklist.nextCall(task, tools, withSelectedSource(records)))
     }
 
     @Test fun orphanedSavedCursorIndexIsDistinguishedFromMissingViewBody() = runBlocking {

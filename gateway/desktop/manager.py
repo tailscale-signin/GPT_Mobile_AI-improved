@@ -1,6 +1,8 @@
 """Per-user supervisor and transactional same-schema updates; never terminates active work."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+import errno
+import hashlib
 import json
 import logging
 from logging.handlers import RotatingFileHandler
@@ -20,17 +22,140 @@ import uuid
 import zipfile
 
 import requests
-from desktop.configuration import atomic_json, authority, control_host, environment, load
+from desktop.configuration import (atomic_json, authority, control_host, environment, load,
+                                   settings_write_lock, validate)
 from desktop import releases, windows_job
 from desktop.control_store import ControlError
 from v14.state_lock import StateDirectoryLock, StateDirectoryAlreadyOwned
 from v14.journal import backup_database
 
 RESTART = 75
+MAX_SETTINGS_BACKUP_BYTES = 2 * 1024 * 1024
+
+
+class StartupConfirmationError(TimeoutError):
+    def __init__(self, cause):
+        super().__init__('Gateway startup confirmation timed out: ' + cause)
+        self.cause = cause
+
+
+def startup_failure(error):
+    """Public repair causes are typed; host paths and transport errors stay in logs."""
+    if isinstance(error, StartupConfirmationError):
+        return error.cause
+    if isinstance(error, OSError) and (error.errno == errno.EADDRINUSE or getattr(error, 'winerror', None) == 10048):
+        return 'RUNTIME_PORT_IN_USE'
+    if isinstance(error, (TimeoutError, requests.Timeout)):
+        return 'RUNTIME_STARTUP_TIMEOUT'
+    if isinstance(error, PermissionError):
+        return 'RUNTIME_FILES_UNAVAILABLE'
+    if isinstance(error, ValueError):
+        return 'RUNTIME_PACKAGE_INVALID'
+    return 'RUNTIME_START_FAILED'
+
+
+def _settings_backup(root):
+    """Read one validated, ordinary settings file without following a link."""
+    path = Path(root) / 'settings.json'
+    if path.is_symlink() or not path.is_file():
+        raise ValueError('Gateway settings are not a regular file')
+    size = path.stat().st_size
+    if not 1 <= size <= MAX_SETTINGS_BACKUP_BYTES:
+        raise ValueError('Gateway settings exceed the backup bound')
+    raw = path.read_bytes()
+    if len(raw) != size:
+        raise OSError('Gateway settings changed while the update backup was read')
+    validate(json.loads(raw.decode('utf-8')))
+    return raw, {'path': 'settings.json', 'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()}
+
+
+def _complete_update_backup(path):
+    """Verify a legacy database-only or current database-and-settings snapshot."""
+    try:
+        if not path.is_dir() or path.is_symlink():
+            return False
+        marker = path / 'backup-complete.json'
+        if marker.is_symlink() or not marker.is_file() or marker.stat().st_size > 65536:
+            return False
+        value = json.loads(marker.read_text(encoding='utf-8'))
+        current = isinstance(value, dict) and set(value) == {'version', 'databases', 'configuration'}
+        if not isinstance(value, dict) or set(value) not in ({'version', 'databases'}, {'version', 'databases', 'configuration'}):
+            return False
+        releases.version(value['version'])
+        names = value['databases']
+        if (not isinstance(names, list) or any(not isinstance(name, str) or not name.endswith('.sqlite3')
+                or '/' in name or '\\' in name or ':' in name for name in names) or len(set(names)) != len(names)):
+            return False
+        expected = set(names) | {'backup-complete.json'}
+        if current:
+            configuration = value['configuration']
+            if (not isinstance(configuration, dict) or set(configuration) != {'path', 'bytes', 'sha256'}
+                    or configuration['path'] != 'settings.json'
+                    or type(configuration['bytes']) is not int
+                    or not 1 <= configuration['bytes'] <= MAX_SETTINGS_BACKUP_BYTES
+                    or not isinstance(configuration['sha256'], str)
+                    or not re.fullmatch(r'[a-f0-9]{64}', configuration['sha256'])):
+                return False
+            settings = path / 'settings.json'
+            if settings.is_symlink() or not settings.is_file() or settings.stat().st_size != configuration['bytes']:
+                return False
+            raw = settings.read_bytes()
+            if hashlib.sha256(raw).hexdigest() != configuration['sha256']:
+                return False
+            validate(json.loads(raw.decode('utf-8')))
+            expected.add('settings.json')
+        elif not names:
+            # Old snapshots had no configuration record. An empty legacy marker
+            # was never a usable recovery point and stays invalid.
+            return False
+        files = list(path.iterdir())
+        return ({file.name for file in files} == expected
+                and all(file.is_file() and not file.is_symlink() for file in files))
+    except (OSError, UnicodeError, ValueError, TypeError):
+        return False
+
+
+def retained_work_request(supervisor, action, payload):
+    """Use only the independent local supervisor credential, never an old owner."""
+    if not isinstance(payload, dict):
+        raise ValueError('Choose an original retained job.')
+    path, params, body = '/gateway/admin/retained-work', None, None
+    if action == 'list-retained-work':
+        if set(payload) - {'cursor'} or payload.get('cursor') is not None and (not isinstance(payload['cursor'], str) or len(payload['cursor']) > 4096):
+            raise ValueError('Refresh the retained job list before continuing.')
+        params = {'cursor': payload['cursor']} if payload.get('cursor') else None
+    else:
+        fields = {'job_id'} | ({'command_id', 'target'} if action == 'cancel-retained-work' else {'command_id'} if action == 'read-retained-work-cancel' else set())
+        job_id = payload.get('job_id')
+        if set(payload) != fields or not isinstance(job_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', job_id):
+            raise ValueError('Choose an original retained job.')
+        path += '/' + job_id
+        if action in {'cancel-retained-work', 'read-retained-work-cancel'}:
+            command = payload['command_id']
+            if not isinstance(command, str) or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,128}', command):
+                raise ValueError('Choose the original cancellation command.')
+            path += '/cancel'
+            if action == 'cancel-retained-work':
+                target = payload['target']
+                if not isinstance(target, dict) or set(target) != {'gateway_id', 'principal_id', 'job_kind', 'revision', 'generation'}:
+                    raise ValueError('Read the exact retained job before stopping it.')
+                body = dict(target, command_id=command)
+            else:
+                path += '/' + command
+    url = 'http://' + authority(control_host(supervisor.cfg), supervisor.cfg['port']) + path
+    kwargs = dict(headers={'X-Gateway-Management': supervisor.token}, timeout=(2, 8), allow_redirects=False)
+    if body is not None:
+        response = supervisor.http.post(url, json=body, **kwargs)
+    else:
+        response = supervisor.http.get(url, params=params, **kwargs)
+    response.raise_for_status()
+    return response.json()
 
 
 class UpdateCycle:
     """One release lookup/download at a time. Only the supervisor may switch runtimes."""
+
+    RETRY_DELAYS = (60, 300, 900)
 
     def __init__(self, supervisor, worker):
         self.host = supervisor
@@ -39,6 +164,8 @@ class UpdateCycle:
         self.future = None
         self.staging = False
         self.target = None
+        self.install_digest = None
+        self.retries = 0
         self.mode = None
         self.install = False
         self.candidate = None
@@ -49,30 +176,91 @@ class UpdateCycle:
             try:
                 saved = json.loads(self.ticket.read_text(encoding='utf-8'))
                 current = read_pointer(self.host.root)
+                retries = saved.get('retries', 0) if isinstance(saved, dict) else None
+                if type(retries) is not int or not 0 <= retries <= len(self.RETRY_DELAYS):
+                    raise ValueError('Invalid update retry counter')
+                digest = saved.get('sha256')
+                if digest is not None and (not isinstance(digest, str) or not re.fullmatch('[a-f0-9]{64}', digest)):
+                    raise ValueError('Invalid update ticket digest')
                 if (saved['from'] == current['version'] and saved['target'] != current.get('failedVersion') and
                         releases.version(saved['target']) > releases.version(current['version'])):
-                    self.target, self.install, self.next_check = saved['target'], True, 0
+                    retry_at = saved.get('retry_at', 0)
+                    if type(retry_at) is not int or not 0 <= retry_at <= time.time() + 100000:
+                        raise ValueError('Invalid update retry time')
+                    self.retries, self.install_digest = retries, digest
+                    self.target, self.install = saved['target'], True
+                    self.next_check = time.monotonic() + max(0, retry_at - time.time()) if retry_at else 0
+                    if retry_at:
+                        self.host.publish(updateState='retrying', availableVersion=self.target, updateRetryAt=retry_at)
                 else:
                     self.ticket.unlink(missing_ok=True)
             except (KeyError, TypeError, ValueError):
                 self.ticket.unlink(missing_ok=True)
 
+    def _save_install(self, retry_at=0):
+        ticket = {'from': read_pointer(self.host.root)['version'], 'target': self.target,
+                  'retries': self.retries, 'retry_at': retry_at, 'sha256': self.install_digest}
+        atomic_json(self.ticket, ticket)
+
+    def _retry_transfer(self, error):
+        # Retry only the read/download path. Runtime activation, validation
+        # failures and ambiguous supervisor writes never enter this path.
+        if not self.install or not self.target or self.retries >= len(self.RETRY_DELAYS):
+            return False
+        if isinstance(error, requests.exceptions.SSLError):
+            return False
+        delay = self.RETRY_DELAYS[self.retries]
+        if isinstance(error, requests.HTTPError):
+            response = error.response
+            if response is None or response.status_code not in {408, 429, 500, 502, 503, 504}:
+                return False
+            retry_after = response.headers.get('Retry-After')
+            if retry_after is not None:
+                if not re.fullmatch('[0-9]{1,5}', retry_after):
+                    return False
+                delay = max(delay, int(retry_after))
+        elif not isinstance(error, (requests.Timeout, requests.ConnectionError, requests.exceptions.ChunkedEncodingError)):
+            return False
+        self.retries += 1
+        retry_at = int(time.time()) + delay + 1
+        self._save_install(retry_at)
+        self.staging, self.candidate = False, None
+        self.next_check = time.monotonic() + delay
+        self.host.publish(updateState='retrying', updateError=None, availableVersion=self.target, updateRetryAt=retry_at)
+        return True
+
     def tick(self, action, ident, cfg, recovering):
         now = time.monotonic()
         manual = action in {'check', 'install'}
-        if self.mode is not None and cfg['update_mode'] != self.mode:
+        if self.mode is not None and cfg['update_mode'] != self.mode and not self.retries:
             self.next_check = now
         self.mode = cfg['update_mode']
         if action == 'install' and recovering:
             raise RuntimeError('Install is available when Gateway has recovered')
+        if manual and self.retries:
+            if action == 'install' and self.host._request_payload.get('target') != self.target:
+                raise ValueError('A different Windows package is already queued for retry')
+            if self.future is None and now < self.next_check:
+                self.host.respond({'id': ident, 'accepted': True, 'updateState': 'retrying'})
+                return False
         if action == 'install':
-            self.install = True
-            self.target = self.host._request_payload.get('target')
+            target = self.host._request_payload.get('target')
+            if target is not None and releases.version(target) <= releases.version(read_pointer(self.host.root)['version']):
+                raise ValueError('Select a newer Gateway release')
+            if self.staging and target != self.candidate['version']:
+                raise ValueError('Another Gateway release is already being staged')
+            # A duplicate request can arrive as a saved retry becomes due,
+            # before a catalog refresh has restored the in-memory candidate.
+            if not self.install or target != self.target:
+                digest = self.candidate.get('sha256') if self.candidate and self.candidate['version'] == target else None
+                if target:
+                    atomic_json(self.ticket, {'from': read_pointer(self.host.root)['version'], 'target': target, 'sha256': digest})
+                self.install_digest, self.retries, self.install, self.target = digest, 0, True, target
         if self.future is None and (manual or (self.install or cfg['update_mode'] != 'off') and now >= self.next_check):
             self.next_check = now + cfg['update_interval_hours'] * 3600
             self.candidate = None
             self.next_activate = 0
-            self.host.publish(updateState='checking', updateError=None, availableVersion=None)
+            self.host.publish(updateState='checking', updateError=None, availableVersion=None, updateRetryAt=None)
             self.future = self.worker.submit(releases.check, read_pointer(self.host.root)['version'], cancelled=self.cancelled)
         if manual:
             self.host.respond({'id': ident, 'accepted': True, 'updateState': self.host.status.get('updateState')})
@@ -81,9 +269,15 @@ class UpdateCycle:
                 if not self.future.done():
                     return False
                 completed, self.future = self.future, None
-                result = completed.result()
+                try:
+                    result = completed.result()
+                except requests.RequestException as error:
+                    if self._retry_transfer(error):
+                        return False
+                    raise
                 if self.staging:
                     self.staging = False
+                    self.retries = 0
                     if not self.should_install(cfg, recovering):
                         self.host.publish(updateState='available')
                 else:
@@ -93,13 +287,17 @@ class UpdateCycle:
                     if self.target and (not result or result['version'] != self.target):
                         self.install = False
                         self.target = None
+                        self.install_digest, self.retries = None, 0
+                    if result and self.install_digest and result.get('sha256') != self.install_digest:
+                        raise ValueError('The selected Windows package changed. Review the release again before installation.')
                     if result and cfg['update_mode'] == 'notify' and not self.install:
                         self.host.notify(result['version'])
                     if not result:
                         self.install = False
                     if result and self.install:
                         self.target = result['version']
-                        atomic_json(self.ticket, {'from': read_pointer(self.host.root)['version'], 'target': self.target})
+                        self.install_digest = result.get('sha256')
+                        self._save_install()
                     else:
                         self.ticket.unlink(missing_ok=True)
                     if result and self.should_install(cfg, recovering):
@@ -120,11 +318,17 @@ class UpdateCycle:
                 self.next_activate = now + 60
                 return self.host.activate(self.candidate['version'])
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, requests.RequestException, zipfile.BadZipFile) as error:
-            self.host.log.exception('Gateway update failed')
-            self.host.publish(updateState='error', updateError=str(error)[:500])
+            if isinstance(error, requests.RequestException):
+                self.host.log.warning('Gateway update transfer failed: %s', type(error).__name__)
+                message = 'Gateway could not retrieve the Windows update. Check the connection and try again.'
+            else:
+                self.host.log.exception('Gateway update failed')
+                message = str(error)[:500]
+            self.host.publish(updateState='error', updateError=message, updateRetryAt=None)
             self.next_check = now + 3600
             self.candidate = None
             self.install = self.staging = False
+            self.target, self.install_digest, self.retries = None, None, 0
             self.ticket.unlink(missing_ok=True)
         return False
 
@@ -277,6 +481,9 @@ class Supervisor:
         self.http = requests.Session()
         self.http.trust_env = False
         self.child = None
+        self._pending_resume = None
+        self._resume_retry_at = 0
+        self._recovery_failure = None
         self._request_claimed = self._request_busy = False
         self._request_payload = {}
         self._control_settings = None
@@ -306,11 +513,23 @@ class Supervisor:
         atomic_json(self.root / 'response.json', payload, retry_windows_sharing=True)
 
     def control(self, action=None):
-        url = 'http://' + authority(control_host(self.cfg), self.cfg['port']) + '/gateway/admin/maintenance'
-        response = self.http.request('POST' if action else 'GET', url,
-            headers={'X-Gateway-Management': self.token}, json={'action': action} if action else None, timeout=(2, 8))
-        response.raise_for_status()
-        return response.json()
+        # Startup admission must remain independent of backend, usage and
+        # dashboard observations. Older installed releases use maintenance.
+        base = 'http://' + authority(control_host(self.cfg), self.cfg['port']) + '/gateway/admin/'
+        headers = {'X-Gateway-Management': self.token}
+        if action is None:
+            response = self.http.get(base + 'startup', headers=headers, timeout=(2, 3), allow_redirects=False)
+            if response.status_code == 404:
+                response.close()
+                response = self.http.get(base + 'maintenance', headers=headers, timeout=(2, 8), allow_redirects=False)
+        else:
+            response = self.http.post(base + 'maintenance', headers=headers, json={'action': action},
+                                      timeout=(2, 8), allow_redirects=False)
+        try:
+            response.raise_for_status()
+            return response.json()
+        finally:
+            response.close()
 
     def export_diagnostics(self):
         """Fetch a consistent live snapshot with the existing local manager identity."""
@@ -361,17 +580,31 @@ class Supervisor:
                     self.log.info('%s', chunk.decode('utf-8', errors='replace').rstrip())
         threading.Thread(target=capture, name='gateway-log', daemon=True).start()
         deadline = time.monotonic() + 45
+        cause = 'RUNTIME_CONTROL_UNREACHABLE'
         while time.monotonic() < deadline:
             if child.poll() is not None:
                 raise RuntimeError('Gateway exited during startup; inspect logs/gateway.log')
             try:
                 health = self.control()
-                if health.get('protocol') == 1 and health.get('version') == number and health.get('runtimeHealthy'):
+                if isinstance(health, dict):
+                    checks = health.get('checks')
+                    journal = checks.get('journal') if isinstance(checks, dict) else None
+                    if journal in {'busy', 'unavailable', 'write_failed'}:
+                        cause = 'RUNTIME_JOURNAL_UNAVAILABLE'
+                    elif health.get('version') != number or health.get('protocol') != 1:
+                        cause = 'RUNTIME_PROTOCOL_MISMATCH'
+                    else:
+                        cause = 'RUNTIME_ADMISSION_UNCONFIRMED'
+                if (isinstance(health, dict) and health.get('protocol') == 1
+                        and health.get('version') == number and health.get('runtimeHealthy') is True
+                        and isinstance(health.get('instanceId'), str) and health['instanceId']
+                        and isinstance(health.get('service'), dict) and health['service'].get('draining') is True
+                        and isinstance(health.get('checks'), dict) and isinstance(health['checks'].get('backend'), str)):
                     return health
             except (requests.RequestException, ValueError):
                 pass
             time.sleep(.25)
-        raise TimeoutError('Gateway runtime health check exceeded 45 seconds')
+        raise StartupConfirmationError(cause)
 
     def stop(self):
         if self.child is None or self.child.poll() is not None:
@@ -411,14 +644,64 @@ class Supervisor:
                 self.child.wait(timeout=15)
 
     def backup(self):
-        destination = self.root / 'data' / 'backups' / ('before-update-' + uuid.uuid4().hex)
-        for path in (self.root / 'data').glob('*.sqlite3'):
-            with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
-                backup_database(db, destination / path.name)
-        # Keep the latest three complete backup sets; failed backup aborts activation.
-        backups = sorted(destination.parent.glob('before-update-*'), key=lambda p: p.stat().st_mtime, reverse=True)
+        databases = sorted((self.root / 'data').glob('*.sqlite3'))
+        with settings_write_lock(self.root):
+            settings, configuration = _settings_backup(self.root)
+        root = self.root / 'data' / 'backups'
+        root.mkdir(parents=True, exist_ok=True)
+        destination = root / ('before-update-' + uuid.uuid4().hex)
+        # An interrupted snapshot must never occupy a completed retention slot.
+        with tempfile.TemporaryDirectory(prefix='.before-update-', dir=root) as temporary:
+            staging = Path(temporary)
+            for path in databases:
+                with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
+                    backup_database(db, staging / path.name)
+            settings_path = staging / 'settings.json'
+            with settings_path.open('xb') as stream:
+                stream.write(settings)
+                stream.flush()
+                os.fsync(stream.fileno())
+            atomic_json(staging / 'backup-complete.json', {
+                'version': read_pointer(self.root)['version'],
+                'databases': [path.name for path in databases],
+                'configuration': configuration,
+            })
+            os.replace(staging, destination)
+
+        backups = sorted((path for path in root.glob('before-update-*') if _complete_update_backup(path)),
+                         key=lambda path: (path.stat().st_mtime_ns, path.name), reverse=True)
         for old in backups[3:]:
             shutil.rmtree(old)
+
+    def restore_update_configuration(self, version):
+        """Restore the newest verified settings snapshot for a failed update."""
+        releases.version(version)
+        root = self.root / 'data' / 'backups'
+        candidates = []
+        for path in root.glob('before-update-*'):
+            if not _complete_update_backup(path):
+                continue
+            marker = json.loads((path / 'backup-complete.json').read_text(encoding='utf-8'))
+            if marker['version'] == version and 'configuration' in marker:
+                candidates.append(path)
+        if not candidates:
+            return False
+        selected = max(candidates, key=lambda path: (path.stat().st_mtime_ns, path.name))
+        raw = (selected / 'settings.json').read_bytes()
+        record = json.loads((selected / 'backup-complete.json').read_text(encoding='utf-8'))['configuration']
+        if len(raw) != record['bytes'] or hashlib.sha256(raw).hexdigest() != record['sha256']:
+            raise ValueError('Gateway settings backup changed before restore')
+        value = validate(json.loads(raw.decode('utf-8')))
+        with settings_write_lock(self.root):
+            atomic_json(self.root / 'settings.json', value, retry_windows_sharing=True)
+        return True
+
+    def restore_update_configuration_safely(self, version):
+        try:
+            return self.restore_update_configuration(version)
+        except (OSError, UnicodeError, ValueError, TypeError):
+            self.log.warning('Could not restore the pre-update Gateway settings snapshot')
+            return False
 
     def stage(self, candidate, *, cancelled=None):
         destination = release_path(self.root, candidate['version'])
@@ -467,6 +750,7 @@ class Supervisor:
         pointer = read_pointer(self.root)
         if pointer.get('pending') and pointer.get('attempted'):
             # Power loss or supervisor crash during trial: return to the last good release.
+            self.restore_update_configuration_safely(pointer['previous'])
             pointer = {'version': pointer['previous'], 'failedVersion': pointer['version']}
             atomic_json(self.root / 'current.json', pointer)
             return RESTART
@@ -474,23 +758,84 @@ class Supervisor:
             atomic_json(self.root / 'current.json', dict(pointer, attempted=True))
         try:
             health = self.spawn(pointer['version'])
-            self.control('resume')
+            # Commit the verified runtime while it still cannot admit work.
+            # A response lost after resume must never trigger trial rollback or
+            # the forceful cleanup reserved for an unadmitted failed startup.
+            atomic_json(self.root / 'current.json', {'version': pointer['version'], 'previous': pointer.get('previous'), 'failedVersion': pointer.get('failedVersion')})
         except Exception:
             self.discard_failed_start()
             if pointer.get('pending') and pointer.get('previous'):
+                self.restore_update_configuration_safely(pointer['previous'])
                 atomic_json(self.root / 'current.json', {'version': pointer['previous'], 'failedVersion': pointer['version']})
                 self.publish(state='rollback', updateState='startup-failed', failedVersion=pointer['version'])
                 self.log.exception('Update startup failed; rolling back')
                 return RESTART
             raise
-        atomic_json(self.root / 'current.json', {'version': pointer['version'], 'previous': pointer.get('previous'), 'failedVersion': pointer.get('failedVersion')})
         update = {}
         if pointer.get('failedVersion'):
             update = dict(updateState='rolled-back', failedVersion=pointer['failedVersion'])
         elif pointer.get('pending'):
             update = dict(updateState='installed')
-        self.publish(state='running', version=pointer['version'], backend=health['checks']['backend'], build=health.get('build', {}), **update)
+        self._pending_resume = dict(version=pointer['version'], health=health, update=update)
+        self._resume_retry_at = 0
+        self.resume_verified_runtime(first=True)
         return 0
+
+    def resume_verified_runtime(self, *, first=False):
+        """Keep the same child alive while an ambiguous admission response settles."""
+        pending = self._pending_resume
+        if pending is None:
+            return True
+        now = time.monotonic()
+        if not first and now < self._resume_retry_at:
+            return False
+        self._resume_retry_at = now + 2
+        try:
+            if not first:
+                health = self.control()
+                if (not isinstance(health, dict) or health.get('protocol') != 1 or health.get('version') != pending['version']
+                        or health.get('runtimeHealthy') is not True
+                        or health.get('instanceId') != pending['health'].get('instanceId')
+                        or not isinstance(health.get('service'), dict)
+                        or type(health['service'].get('draining')) is not bool):
+                    raise ValueError('The original runtime admission state is not confirmed')
+                admitted = health['service']['draining'] is False
+            else:
+                admitted = False
+            if not admitted:
+                response = self.control('resume')
+                if (not isinstance(response, dict) or response.get('accepted') is not True
+                        or not isinstance(response.get('service'), dict)
+                        or response['service'].get('draining') is not False):
+                    raise ValueError('Runtime admission was not confirmed')
+        except (requests.RequestException, OSError, ValueError, TypeError):
+            attempts = pending.get('attempts', 0) + 1
+            pending['attempts'] = attempts
+            delay = min(30, 2 ** min(5, attempts))
+            self._resume_retry_at = time.monotonic() + delay
+            try:
+                self.publish(state='recovering', version=pending['version'],
+                             recoveryCause='RUNTIME_ADMISSION_UNCONFIRMED',
+                             recoveryAction='OBSERVE_ORIGINAL_RUNTIME', recoveryAttempt=attempts,
+                             recoveryRetryAt=time.time() + delay)
+            except OSError:
+                self.log.warning('Runtime admission observation could not be published; retaining the original process')
+            return False
+        health = pending['health']
+        try:
+            self.publish(state='running', version=pending['version'], backend=health['checks']['backend'],
+                         build=health.get('build', {}), recoveryCause=None, recoveryAction=None,
+                         recoveryAttempt=None, recoveryRetryAt=None,
+                         runtimeVerification=dict(protocol=1, version=pending['version'],
+                             instanceId=health.get('instanceId'), verifiedAt=time.time(),
+                             startupReason=getattr(self, 'startup_reason', 'supervisor_start')),
+                         **pending['update'])
+        except OSError:
+            self.log.warning('Verified runtime status could not be published; retaining the original process')
+            return False
+        self._pending_resume = None
+        self._recovery_failure = None
+        return True
 
     def open_window(self, command):
         if command == 'dashboard' and self.dashboard_child and self.dashboard_child.poll() is None:
@@ -597,7 +942,16 @@ class Supervisor:
         return None, None
 
     def run(self):
-        result = self.boot()
+        try:
+            result = self.boot()
+        except (OSError, ValueError, RuntimeError, requests.RequestException) as error:
+            if self.child is not None and self.child.poll() is None:
+                raise
+            # Initial startup has the same bounded repair owner as a later
+            # crash. A transient port conflict must not require a user login.
+            self._recovery_failure = startup_failure(error)
+            self.log.warning('Gateway initial boot failed: %s', self._recovery_failure)
+            result = 0
         if result:
             return result
         from desktop.control_settings import Controller
@@ -610,39 +964,70 @@ class Supervisor:
         self.start_desktop_observer()
         with ThreadPoolExecutor(max_workers=1, thread_name_prefix='gateway-update') as worker:
             updates = UpdateCycle(self, worker)
+            from desktop.gateway_discovery import start_discovery
+            discovery = start_discovery(self)
             try:
                 return self.run_loop(updates)
             finally:
+                discovery.set()
                 updates.cancelled.set()
 
     def run_loop(self, updates):
         next_settings = 0
         crashes, retry_at = [], None
         while True:
+            # Recovery may back off for minutes. Keep the desktop's supervisor
+            # observation current while preserving the original retry deadline.
+            if self.status.get('state') == 'recovering' and time.time() - self.status.get('updatedAt', time.time()) >= 10:
+                try:
+                    self.publish()
+                except OSError:
+                    self.log.warning('Gateway recovery heartbeat could not be published')
             if self.child is None or self.child.poll() is not None:
+                self._pending_resume = None
                 now = time.monotonic()
                 if retry_at is not None and now >= retry_at:
                     try:
+                        # A user may repair the bind address or port while the
+                        # engine is down. Never retry with the startup snapshot
+                        # forever, and never change a live child's identity.
+                        self.cfg = load(self.root)
                         result = self.boot()
-                    except (OSError, RuntimeError, requests.RequestException) as error:
+                    except (OSError, ValueError, RuntimeError, requests.RequestException) as error:
                         # Restart failures only return to the watchdog when the
                         # process is gone. Never duplicate a live engine.
                         if self.child is not None and self.child.poll() is None:
                             raise
-                        self.log.warning('Gateway recovery boot failed: %s', type(error).__name__)
+                        self._recovery_failure = startup_failure(error)
+                        self.log.warning('Gateway recovery boot failed: %s', self._recovery_failure)
                         retry_at = None
                     else:
                         if result:
                             return result
                         retry_at = None
-                        self.publish(recoveryAttempt=None, recoveryRetryAt=None)
+                        if not getattr(self, '_pending_resume', None):
+                            self.publish(recoveryAttempt=None, recoveryRetryAt=None)
                 if (self.child is None or self.child.poll() is not None) and retry_at is None:
                     crashes = [t for t in crashes if now - t < 600]
                     crashes.append(now)
                     delay = min(300, 2 ** min(9, len(crashes)))
                     retry_at = now + delay
-                    self.publish(state='recovering', recoveryAttempt=len(crashes), recoveryRetryAt=time.time() + delay)
+                    self.publish(state='recovering', recoveryAttempt=len(crashes), recoveryRetryAt=time.time() + delay,
+                                 recoveryCause=getattr(self, '_recovery_failure', None) or 'RUNTIME_EXITED',
+                                 recoveryAction='RETRY_RETAINED_RUNTIME', runtimeVerification=None)
                     self.startup_reason = 'crash_recovery'
+            elif getattr(self, '_pending_resume', None):
+                self.resume_verified_runtime()
+            service = getattr(self, 'service', None)
+            if service:
+                try:
+                    if service.poll(self):
+                        return 0
+                except (OSError, ValueError, requests.RequestException, subprocess.TimeoutExpired):
+                    self.log.warning('Service control is awaiting runtime confirmation')
+                if service.stop.is_set():
+                    time.sleep(2)
+                    continue
             action, ident = self.take_control_request()
             try:
                 if action and action.startswith('control-'):
@@ -651,6 +1036,19 @@ class Supervisor:
                     action, ident = None, None
                 if action == 'phone-update':
                     action = self.owner_controls.phone_update_action(self._request_payload)
+                if action == 'retry-startup':
+                    # A manual retry expedites observation or a dead engine's
+                    # next boot. It must never replace a live, possibly admitted
+                    # engine or replay a command with an unknown outcome.
+                    if self.child is None or self.child.poll() is not None:
+                        retry_at = time.monotonic()
+                        self.respond({'id': ident, 'accepted': True, 'result': 'boot_scheduled'})
+                    elif getattr(self, '_pending_resume', None):
+                        self._resume_retry_at = 0
+                        self.respond({'id': ident, 'accepted': True, 'result': 'admission_check_scheduled'})
+                    else:
+                        self.respond({'id': ident, 'accepted': True, 'result': 'already_running'})
+                    action, ident = None, None
                 current_cfg = load(self.root)
                 if action in {'stop', 'restart'}:
                     accepted = self.stop()
@@ -665,14 +1063,9 @@ class Supervisor:
                     response.raise_for_status()
                     self.respond({'id': ident, 'accepted': True, 'result': response.json()})
                     ident = None
-                elif action == 'read-retained-work':
-                    job_id = self._request_payload.get('job_id')
-                    if set(self._request_payload) != {'job_id'} or not isinstance(job_id, str) or not re.fullmatch(r'(?:eng_|cp_)[a-f0-9]{32}', job_id):
-                        raise ValueError('Choose an original retained engineering or Copilot job.')
-                    url = 'http://' + authority(control_host(self.cfg), self.cfg['port']) + '/gateway/admin/retained-work/' + job_id
-                    response = self.http.get(url, headers={'X-Gateway-Management': self.token}, timeout=(2, 8), allow_redirects=False)
-                    response.raise_for_status()
-                    self.respond({'id': ident, 'accepted': True, 'result': response.json()})
+                elif action in {'read-retained-work', 'list-retained-work', 'cancel-retained-work', 'read-retained-work-cancel'}:
+                    result = retained_work_request(self, action, self._request_payload)
+                    self.respond({'id': ident, 'accepted': True, 'result': result})
                     ident = None
                 elif action in {'read-admission', 'change-admission'}:
                     # Keep the compatibility account panel, but the local owner
@@ -711,7 +1104,8 @@ class Supervisor:
                     ident = None
                 elif action not in {None, 'check', 'install'}:
                     raise ValueError('Unknown manager command')
-                if self.child is not None and self.child.poll() is None and time.monotonic() >= next_settings:
+                if (self.child is not None and self.child.poll() is None and not getattr(self, '_pending_resume', None)
+                        and time.monotonic() >= next_settings):
                     # Optional phone controls must never consume a stop/restart
                     # request or prevent watchdog recovery if their journal or
                     # listener is temporarily unavailable.
@@ -724,7 +1118,9 @@ class Supervisor:
                             return RESTART
                     except (OSError, ValueError, RuntimeError, ControlError, requests.RequestException):
                         self.log.warning('Owner settings could not be reconciled; retrying while Gateway continues')
-                if updates.tick(action, ident, current_cfg, retry_at is not None):
+                if getattr(self, '_pending_resume', None) and action in {'check', 'install'}:
+                    raise RuntimeError('Updates are available after runtime admission is confirmed')
+                if not getattr(self, '_pending_resume', None) and updates.tick(action, ident, current_cfg, retry_at is not None):
                     return RESTART
             except Exception as exc:
                 self.log.exception('Manager operation failed')
@@ -741,15 +1137,18 @@ class Supervisor:
             time.sleep(.5)
 
 
-def supervise(root, *, headless=False):
+def supervise(root, *, headless=False, service=None):
     lock = StateDirectoryLock(Path(root) / 'manager.sqlite3')
     try:
         lock.acquire()
     except StateDirectoryAlreadyOwned:
-        return 0  # Idempotent launch; existing process continues.
+        return 1 if service else 0  # A service must own the supervisor it reports.
     manager = None
     try:
         manager = Supervisor(root, headless=headless)
+        manager.service = service
+        if service:
+            manager.startup_reason = 'windows_service'
         return manager.run()
     except Exception as exc:
         if manager:

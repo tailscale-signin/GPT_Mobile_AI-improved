@@ -1,0 +1,40 @@
+JUnit version 4.13.2
+..E..........
+Time: 0.186
+There was 1 failure:
+1) preparedOperationRejectsAPrHeadChangedBeforeItsDispatch(dev.chungjungsoo.gptmobile.data.github.GitHubBoundRepositoryToolTest)
+java.lang.AssertionError: expected:<GITHUB_TASK_SOURCE_MISMATCH> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubBoundRepositoryToolTest$preparedOperationRejectsAPrHeadChangedBeforeItsDispatch$1.invokeSuspend(GitHubBoundRepositoryToolTest.kt:63)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubBoundRepositoryToolTest$preparedOperationRejectsAPrHeadChangedBeforeItsDispatch$1.invoke(GitHubBoundRepositoryToolTest.kt)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubBoundRepositoryToolTest$preparedOperationRejectsAPrHeadChangedBeforeItsDispatch$1.invoke(GitHubBoundRepositoryToolTest.kt)
+	at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt$runTest$2$1$1.invokeSuspend(TestBuilders.kt:317)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.test.TestDispatcher.processEvent$kotlinx_coroutines_test(TestDispatcher.kt:24)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.tryRunNextTaskUnless$kotlinx_coroutines_test(TestCoroutineScheduler.kt:98)
+	at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt$runTest$2$1$workRunner$1.invokeSuspend(TestBuilders.kt:326)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:256)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:54)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlockingImpl(Builders.kt:30)
+	at kotlinx.coroutines.BuildersKt.runBlockingImpl(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK(Builders.concurrent.kt:172)
+	at kotlinx.coroutines.BuildersKt.runBlockingK(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK$default(Builders.concurrent.kt:157)
+	at kotlinx.coroutines.BuildersKt.runBlockingK$default(Unknown Source)
+	at kotlinx.coroutines.test.TestBuildersJvmKt.createTestResult(TestBuildersJvm.kt:10)
+	at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt.runTest-8Mi8wO0(TestBuilders.kt:309)
+	at kotlinx.coroutines.test.TestBuildersKt.runTest-8Mi8wO0(TestBuilders.kt:1)
+	at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt.runTest-8Mi8wO0(TestBuilders.kt:167)
+	at kotlinx.coroutines.test.TestBuildersKt.runTest-8Mi8wO0(TestBuilders.kt:1)
+	at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt.runTest-8Mi8wO0$default(TestBuilders.kt:159)
+	at kotlinx.coroutines.test.TestBuildersKt.runTest-8Mi8wO0$default(TestBuilders.kt:1)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubBoundRepositoryToolTest.preparedOperationRejectsAPrHeadChangedBeforeItsDispatch(GitHubBoundRepositoryToolTest.kt:53)
+
+FAILURES!!!
+Tests run: 12,  Failures: 1

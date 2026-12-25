@@ -25,6 +25,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
@@ -72,9 +73,9 @@ class GitHubAcceptancePublicationEvidenceTest {
         return Fixture(book, saved).also { it.read("private-check-call", "github_context", "checks", """{"checks":1}""") }
     }
 
-    private suspend fun fact(fixture: Fixture): String {
+    private suspend fun fact(fixture: Fixture, value: Int = 1): String {
         val id = fixture.book.snapshot().first.entries.first { it.value["call_id"] == JsonPrimitive("private-check-call") }.key
-        return """{"claims":[{"kind":"fact","receipt_id":"$id","pointer":"/checks","value":1}]}"""
+        return """{"claims":[{"kind":"fact","receipt_id":"$id","pointer":"/checks","value":$value}]}"""
     }
 
     private fun session(
@@ -343,23 +344,58 @@ class GitHubAcceptancePublicationEvidenceTest {
         assertEquals(missingValues["acceptance_publication_entry"], approvedValues(delivered.single(), retained = true)["acceptance_publication_entry"])
     }
 
-    @Test fun batchLimitPublicationRetainsActualPlanCountWithoutExtractorDispatch() = runBlocking {
+    @Test fun multiWindowPublicationRetainsActualPlanCountAndEveryCompletedBatch() = runBlocking {
         val fixture = fixture()
         val published = mutableListOf<JsonObject>()
         val task = (1..33).joinToString("\n") { "Requirement $it must remain covered" }
+        val requests = mutableListOf<JsonObject>()
         var limits = 0
         val events = session(fixture, published, task, {
             limits++
             8192
-        }) { error("An incomplete batch plan must not dispatch") }
+        }) { payload ->
+            val request = json(payload).also(requests::add)
+            answer(
+                buildJsonObject {
+                    put("claims", JsonArray(listOf(json("""{"kind":"not_measured","subject":"Requirement evidence has not been collected"}"""))))
+                    put(
+                        "requirement_claims",
+                        JsonObject(
+                            request.getValue("requirements").jsonArray.associate { requirement ->
+                                (requirement.jsonObject.getValue("id") as JsonPrimitive).content to JsonArray(listOf(JsonPrimitive(0)))
+                            }
+                        )
+                    )
+                }.toString()
+            )
+        }
             .streamRound(emptyList(), emptyList()).toList()
 
-        assertEquals(1, limits)
-        assertEquals("GITHUB_EXTRACTION_UNAVAILABLE", (events.last() as ProviderEvent.Failed).errorCode)
+        // Verify the planning and admission samples, plus a fresh limit check before each provider request.
+        assertEquals(2 + requests.size, limits)
+        assertEquals((1..9).map(::JsonPrimitive), requests.map { it["batch"] })
+        assertEquals(List(8) { JsonPrimitive(1) } + JsonPrimitive(2), requests.map { it["window"] })
+        assertTrue(requests.all { it["batches"] == JsonPrimitive(9) && it["windows"] == JsonPrimitive(2) })
+        val requirements = requests.flatMap { it.getValue("requirements").jsonArray }
+        assertEquals(33, requirements.size)
+        assertEquals(
+            GitHubRequestCompletion.requirements(task).map(GitHubRequestCompletion::id).toSet(),
+            requirements.map { (it.jsonObject.getValue("id") as JsonPrimitive).content }.toSet()
+        )
+        assertTrue(requests.all { it.getValue("requirements").jsonArray.size in 1..GitHubClaimBatches.REQUIREMENTS_PER_BATCH })
+        assertEquals("GITHUB_EVIDENCE_REQUIRED", (events.last() as ProviderEvent.Failed).errorCode)
         val verdict = published.single()
         val values = approvedValues(verdict)
-        assertObservation(values, "PARTIAL_FALLBACK", "PLAN_BATCH_LIMIT", "PRESENT", 1)
+        assertObservation(values, "CLAIM_EXTRACTION", "COMPLETED", "PRESENT", 1)
         assertEquals(JsonPrimitive(9), values["acceptance_extraction_planned_batches"])
+        assertEquals(JsonPrimitive(9), verdict["extraction_batches_completed"])
+        assertEquals(JsonPrimitive(9), verdict["extraction_batches_total"])
+        assertEquals(JsonPrimitive(2), verdict["extraction_windows_total"])
+        assertEquals(33, verdict.getValue("requirements").jsonArray.size)
+        assertEquals(JsonPrimitive(false), verdict["completion_verified"])
+        val retained = requireNotNull(fixture.book.retainedClaimExtraction())
+        assertEquals(9, retained.getValue("batches").jsonArray.size)
+        assertEquals(JsonPrimitive(false), retained["pending"])
         assertNull(values["acceptance_extraction_required_tokens"])
         assertNull(values["acceptance_extraction_input_limit_tokens"])
         assertEquals(JsonPrimitive((verdict["claims"] as JsonArray).size), values["acceptance_claim_count"])
@@ -747,10 +783,10 @@ class GitHubAcceptancePublicationEvidenceTest {
         var extractions = 0
         val events = session(fixture, published) {
             extractions++
-            // Each observed revision advances the real book epoch, so a saved
-            // claim from the previous snapshot cannot suppress this restart.
+            // Each observed revision advances the real book epoch. A claim that contradicts
+            // its receipt cannot be reused for a refresh, so every restart extracts again.
             fixture.read("private-late-$extractions", "github_context", "status", """{"commit_sha":"${extractions.toString().repeat(40)}"}""")
-            answer(fact(fixture))
+            answer(fact(fixture, value = 2))
         }.streamRound(emptyList(), emptyList()).toList()
 
         assertEquals(3, extractions)

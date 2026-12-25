@@ -252,7 +252,7 @@ class GitHubChatProgressTest {
         clock = 45_000
         val summary = progress.tick().filterIsInstance<ApiState.ActivitySummary>().single().text
         assertEquals(1, progress.summarySnapshot().completed)
-        assertTrue(summary.contains("source read", ignoreCase = true))
+        assertTrue(summary.contains("read response", ignoreCase = true))
         assertTrue(summary.contains("Reader.kt"))
         assertTrue(summary.split(Regex("\\s+")).size in 8..80)
     }
@@ -263,8 +263,8 @@ class GitHubChatProgressTest {
             "Exaine repo summaries, they are too repetitive. The first summary should reflect this prompt."
         ) { clock }
         val first = progress.tick().filterIsInstance<ApiState.ActivitySummary>().single().text
-        assertTrue(first.contains("repo summaries"))
-        assertTrue(first.contains("short, distinct updates"))
+        assertTrue(first.contains("summaries"))
+        assertTrue(first.contains("same wording repeats"))
         assertFalse(first.contains("Next,") || first.contains("Repository findings") || first.contains("**Observed:**"))
         clock = 3_000
         assertTrue(progress.tick().none { it is ApiState.ActivitySummary })
@@ -567,6 +567,20 @@ class GitHubChatProgressTest {
         assertFalse(preview.contains("tool calls") || preview.contains("10"))
     }
 
+    @Test fun directoryProgressUsesCheckpointCountWithoutClaimingTheTotal() {
+        val progress = GitHubChatProgress { 0L }
+        val args = json("""{"action":"changes","base_sha":"${"a".repeat(40)}","commit_sha":"${"b".repeat(40)}"}""")
+        val call = ProviderEvent.ToolCall("walk", "github_context", args)
+        val data = json("""{"files":[],"files_observed":70,"tree_complete":false,"tree_walk":{"status":"IN_PROGRESS","directories_compared":48}}""")
+        val facts = GitHubSemanticSummary.from(call.name, args, data)
+        assertFalse("changed_files_observed" in facts)
+        assertEquals(JsonPrimitive(false), facts["source_review_verified"])
+        val result = AgentToolResult("walk", ToolResultContent.Text("Private payload"), false, executionReceipt = kotlinx.serialization.json.JsonObject(mapOf("semantic_summary" to facts)))
+        val preview = progress.observeResult(call, result).orEmpty()
+        assertTrue(preview, preview.contains("48 directories compared") && preview.contains("70 changed files so far"))
+        assertFalse(preview.contains("Private payload"))
+    }
+
     @Test fun existingSemanticFactsReplaceLabelOnlyProgressWithoutExposingRawBodies() {
         var clock = 0L
         val progress = GitHubChatProgress("Test the GitHub integration") { clock }
@@ -622,7 +636,7 @@ class GitHubChatProgressTest {
         clock = 45_000
         val summary = progress.tick().filterIsInstance<ApiState.ActivitySummary>().single().text
         assertTrue(summary.contains("From saved results") && summary.contains("Current state still needs verification"))
-        assertTrue(summary.contains("merge readiness cannot be established"))
+        assertTrue(summary.contains("can’t confirm merge readiness") && summary.contains("required-check rules aren’t available"))
         assertFalse(summary.contains("ready to merge") || summary.contains("all checks passed"))
     }
 

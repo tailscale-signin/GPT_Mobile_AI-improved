@@ -10,6 +10,34 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubReasoningPolicyTest {
+    @Test fun claimFormattingUsesOnlyAdvertisedLightweightControlsAtEveryEngineeringLevel() {
+        val advertised = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.Limits(
+            context = 32768,
+            output = 8192,
+            reasoningControlAdvertised = true,
+            reasoningMandatory = false,
+            reasoningEfforts = setOf("high", "low", "none")
+        )
+        for (level in dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.entries) {
+            val primary = RequestConstraints(
+                maxOutputTokens = 2048,
+                reasoningModeOverride = ReasoningMode.AUTO,
+                maximizeReasoning = true,
+                gitHubIntelligenceLevel = level,
+                gitHubEffort = dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM
+            )
+            val claims = primary.withoutTools().forRole("github-claim-extraction")
+            assertEquals("none", GitHubReasoningPolicy.visibleOutputEffort(claims, advertised))
+            assertEquals("low", GitHubReasoningPolicy.visibleOutputEffort(claims, advertised.copy(reasoningMandatory = true)))
+            assertNull(GitHubReasoningPolicy.visibleOutputEffort(claims, advertised.copy(reasoningEfforts = setOf("high"))))
+            assertNull(GitHubReasoningPolicy.visibleOutputEffort(claims.copy(reasoningModeOverride = ReasoningMode.ON), advertised))
+            assertEquals(2048, claims.outputLimit(8192))
+            assertFalse(claims.allowTools)
+            assertEquals(dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM, primary.gitHubEffort)
+            assertTrue(primary.maximizeReasoning)
+        }
+    }
+
     @Test fun automaticIntelligentRepairChangesEffortWithoutChangingPolicyOrOutputCeiling() {
         val role = dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.VISIBLE_OUTPUT_REPAIR_ROLE
         val original = RequestConstraints(
@@ -27,8 +55,8 @@ class GitHubReasoningPolicyTest {
         for (mode in listOf(ReasoningMode.ON, ReasoningMode.OFF)) {
             assertEquals(original.gitHubEffort, original.copy(reasoningModeOverride = mode).forRole(role).gitHubEffort)
         }
-        assertEquals(original.gitHubEffort, original.copy(gitHubIntelligenceLevel = dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.DEEP_ENGINEERING).forRole(role).gitHubEffort)
-        assertEquals(dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM, original.copy(gitHubEffort = dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM).forRole(role).gitHubEffort)
+        assertEquals(dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.LOW, original.copy(gitHubIntelligenceLevel = dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.DEEP_ENGINEERING).forRole(role).gitHubEffort)
+        assertEquals(dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.LOW, original.copy(gitHubEffort = dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM).forRole(role).gitHubEffort)
     }
 
     @Test fun visibleOutputRecoveryKeepsExplicitHighEffortAndTheAcceptedOutputLimit() {
@@ -73,11 +101,15 @@ class GitHubReasoningPolicyTest {
         assertNull(GitHubReasoningPolicy.visibleOutputEffort(repair.forRole("primary"), advertised))
         for (level in listOf(dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.DEEP_ENGINEERING, dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE)) {
             val explicit = repair.copy(gitHubIntelligenceLevel = level)
-            assertFalse(GitHubReasoningPolicy.automaticVisibleDelivery(explicit))
-            assertNull(GitHubReasoningPolicy.visibleOutputEffort(explicit, advertised))
-            assertNull(GitHubReasoningPolicy.visibleOutputEffort(explicit.forRole("github-final-summary"), advertised))
+            assertTrue(GitHubReasoningPolicy.automaticVisibleDelivery(explicit))
+            assertEquals("low", GitHubReasoningPolicy.visibleOutputEffort(explicit, advertised))
+            assertEquals("low", GitHubReasoningPolicy.visibleOutputEffort(explicit.forRole("github-final-summary"), advertised))
         }
-        assertNull(GitHubReasoningPolicy.visibleOutputEffort(repair.copy(gitHubEffort = dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM), advertised))
+        assertEquals("low", GitHubReasoningPolicy.visibleOutputEffort(repair.copy(gitHubEffort = dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM), advertised))
+        val claims = repair.forRole("github-claim-extraction")
+        assertEquals("none", GitHubReasoningPolicy.visibleOutputEffort(claims, advertised.copy(reasoningMandatory = false)))
+        assertEquals("low", GitHubReasoningPolicy.visibleOutputEffort(claims, advertised))
+        assertNull(GitHubReasoningPolicy.visibleOutputEffort(claims.copy(reasoningModeOverride = ReasoningMode.ON), advertised))
         assertEquals(4096, repair.maxOutputTokens)
     }
 
@@ -147,7 +179,7 @@ class GitHubReasoningPolicyTest {
     @Test fun helperRolesAndTextContinuationsRetainEachExplicitUserContract() {
         for (originalMode in ReasoningMode.entries) {
             val original = RequestConstraints(reasoningModeOverride = originalMode, maximizeReasoning = true, lockSelectedRoute = true, permissionRevision = "accepted", contextCeiling = 8192)
-            for (role in listOf("answer_contract_rewrite", "github-claim-extraction", "github-progress-summary", "github-review-preflight", "github-review-preflight-output-retry", "github-review-verdict")) {
+            for (role in listOf("answer_contract_rewrite", "github-claim-extraction", "github-progress-summary", "github-read-replan", "github-review-preflight", "github-review-preflight-output-retry", "github-review-verdict")) {
                 val helper = original.forRole(role).withoutTools()
                 assertTrue(helper.allowReasoning)
                 assertEquals(originalMode, helper.reasoningModeOverride)

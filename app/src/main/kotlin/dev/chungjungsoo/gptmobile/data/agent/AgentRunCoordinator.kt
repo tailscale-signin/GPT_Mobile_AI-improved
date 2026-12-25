@@ -31,10 +31,12 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.recoveryDisposition
 import dev.chungjungsoo.gptmobile.data.network.gateway.savedFailure
 import dev.chungjungsoo.gptmobile.data.repository.ChatRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.data.research.ResearchBackgroundRuns
+import dev.chungjungsoo.gptmobile.data.research.readableWorkCount
 import dev.chungjungsoo.gptmobile.presentation.service.AgentRunForegroundService
 import dev.chungjungsoo.gptmobile.util.ApiStateFlowOutcome
 import dev.chungjungsoo.gptmobile.util.LOW_POWER_STREAM_PUBLISH_INTERVAL_MILLIS
-import dev.chungjungsoo.gptmobile.util.STANDARD_STREAM_PUBLISH_INTERVAL_MILLIS
+import dev.chungjungsoo.gptmobile.util.LenientJson
 import dev.chungjungsoo.gptmobile.util.collectApiStateUpdates
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -76,7 +78,10 @@ data class AgentRunRequest(
     val providerGitHubCheckpoint: dev.chungjungsoo.gptmobile.data.network.GitHubProviderCheckpoint? = null,
     /** A live master-tool change can revoke an unsubmitted host command. */
     val gatewayAdmissionAllowed: (() -> Boolean)? = null,
-    val providerWaitClaimId: String? = null
+    val providerWaitClaimId: String? = null,
+    val providerGitHubTransportCheckpoint: dev.chungjungsoo.gptmobile.data.network.GitHubTransportCheckpoint? = null,
+    val localMemoryResume: LocalMemoryWaitCheckpoint? = null,
+    val gatewayCapabilityResume: dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityWaitCheckpoint? = null
 )
 
 data class ActiveAgentRun(
@@ -103,7 +108,13 @@ data class ActiveAgentRun(
     val gatewaySelectedToolCount: Int? = null,
     val gatewayRecoveryAttempt: Int? = null,
     val gatewayWorkState: GatewayWorkState = GatewayWorkState.STARTING,
-    val gatewayActivity: List<GatewayActivitySample> = emptyList()
+    val gatewayActivity: List<GatewayActivitySample> = emptyList(),
+    val intelligenceEstimate: IntelligenceLatencyEstimate? = null,
+    val intelligenceEstimateStartedNanos: Long? = null,
+    val acceptedIntelligenceEffort: IntelligenceEffort? = null,
+    val intelligenceForecast: IntelligenceLatencyForecast? = null,
+    val intelligenceControl: IntelligenceRunControlSnapshot? = null,
+    val researchRootWorkId: String? = null
 )
 
 data class AgentRunNotice(
@@ -125,13 +136,15 @@ class AgentRunCoordinator @Inject constructor(
     private val providerWaits: ProviderWaitStore? = null,
     private val collectionDecisions: CombinedCollectionDecisionStore? = null,
     private val gatewayChatSubmission: GatewayChatSubmission? = null,
-    private val gatewayQueue: dev.chungjungsoo.gptmobile.data.queue.GatewayQueueStore? = null
+    private val gatewayQueue: dev.chungjungsoo.gptmobile.data.queue.GatewayQueueStore? = null,
+    private val researchRuntimeFactory: dev.chungjungsoo.gptmobile.data.research.ResearchRuntimeFactory? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = ConcurrentHashMap<String, Job>()
     private val providerTransfers = ConcurrentHashMap<String, Job>()
     private val checkpointWriteGate = CheckpointWriteGate()
     private val cancellationContexts = ConcurrentHashMap<String, dev.chungjungsoo.gptmobile.data.delegation.DelegationCancellationContext>()
+    private val intelligenceControls = ConcurrentHashMap<String, IntelligenceRunControlScope>()
     private val combinedRoots = ConcurrentHashMap<String, String>()
     private val researchLifecycles = ConcurrentHashMap<String, dev.chungjungsoo.gptmobile.data.research.ResearchDispatchLifecycle>()
     private val recoveryLock = Mutex()
@@ -160,16 +173,19 @@ class AgentRunCoordinator @Inject constructor(
     internal val publishIntervalMillis: Long
         get() {
             return try {
-                val hardwareState = DeviceHardwareGovernor.inspectHardwareState(context)
-                val policy = DeviceHardwareGovernor.computeThrottlingPolicy(hardwareState, isHighMemoryDevice)
-                policy.streamPublishIntervalMillis.coerceAtLeast(33L)
+                resolvePublishInterval(DeviceHardwareGovernor.inspectHardwareState(context), isHighMemoryDevice)
             } catch (_: Exception) {
-                if (isHighMemoryDevice) STANDARD_STREAM_PUBLISH_INTERVAL_MILLIS else LOW_POWER_STREAM_PUBLISH_INTERVAL_MILLIS
+                resolvePublishInterval(null, isHighMemoryDevice)
             }
         }
 
     val activeRuns = _activeRuns.asStateFlow()
     val notices = _notices.asSharedFlow()
+
+    internal fun activeResearchAttemptId(rootWorkId: String): String? =
+        researchLifecycles.values
+            .filter { it.rootWorkId == rootWorkId && jobs[it.runId]?.isActive == true }
+            .maxByOrNull { it.attempt.generation }?.attempt?.attemptId
 
     fun start(requests: List<AgentRunRequest>) {
         scope.launch {
@@ -235,22 +251,31 @@ class AgentRunCoordinator @Inject constructor(
                 return@mapNotNull null
             }
             try {
+                if (action.saved.mode == ProviderWaitMode.LOCAL_MEMORY) {
+                    withContext(NonCancellable) {
+                        val claimed = providerWaits?.resumeMemory(action)
+                        if (claimed != null) transferProviderWait(claimed)
+                    }
+                    return@mapNotNull null
+                }
                 val decision = requireNotNull(action.saved.decision) { "PROVIDER_WAIT_DECISION_UNAVAILABLE" }
                 val authority = requireNotNull(decision.authority) { "PROVIDER_WAIT_AUTHORITY_UNAVAILABLE" }
                 authority.validate(settingRepository)
-                if (action.saved.mode == ProviderWaitMode.GITHUB_STEP) {
+                if (action.saved.mode in setOf(ProviderWaitMode.GITHUB_STEP, ProviderWaitMode.GITHUB_TRANSPORT)) {
                     // A worker can be replaced immediately after committing the
                     // claim. Install an independent owner before cancellation can
                     // return control; preparation stays outside this local handoff.
                     withContext(NonCancellable) {
-                        val claimed = providerWaits?.resumeGitHubStep(action)?.copy(providerWaitAuthority = authority)
+                        val claimed = (if (action.saved.mode == ProviderWaitMode.GITHUB_TRANSPORT) providerWaits?.resumeGitHubTransport(action) else providerWaits?.resumeGitHubStep(action))?.copy(providerWaitAuthority = authority)
                         if (claimed == null) providerWaits?.blockIfCurrent(action, "PROVIDER_WAIT_REVIEW_REQUIRED") else transferProviderWait(claimed)
                     }
                     return@mapNotNull null
                 }
                 when (action.saved.mode) {
                     ProviderWaitMode.INITIAL -> request
+                    ProviderWaitMode.LOCAL_MEMORY -> null // Claimed above, using its local resource authority.
                     ProviderWaitMode.GITHUB_STEP -> providerWaits?.resumeGitHubStep(action)
+                    ProviderWaitMode.GITHUB_TRANSPORT -> providerWaits?.resumeGitHubTransport(action)
                     ProviderWaitMode.TEXT_CONTINUATION -> providerWaits?.resumeTextContinuation(action)
                     ProviderWaitMode.RESEARCH_STAGE -> providerWaits?.resumeResearch(action)
                     ProviderWaitMode.COMBINED_APPEND -> synthesisPlanner?.prepareAppendResume(request.chatId, request.runId, decision)
@@ -309,7 +334,7 @@ class AgentRunCoordinator @Inject constructor(
             "profile_id" to (decision?.profileUid ?: request.platform.uid),
             "model" to (decision?.model ?: request.platform.model),
             "stage" to "provider_wait",
-            "provider_wait_checkpoint_hash" to dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext.identifierHash("provider-wait-checkpoint", decision?.gitHubCheckpoint?.digest),
+            "provider_wait_checkpoint_hash" to dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext.identifierHash("provider-wait-checkpoint", decision?.gitHubCheckpoint?.digest ?: decision?.gitHubTransportCheckpoint?.digest),
             "recovery_observation" to when {
                 result.waiting && result.schedulerState == "ENQUEUED" -> "RETRY_SCHEDULED"
                 result.waiting -> "WAITING_RETRY"
@@ -330,6 +355,59 @@ class AgentRunCoordinator @Inject constructor(
         runCatching { dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidents.providerRecoveryObservation(observation) }
     }
 
+    private suspend fun createIntelligenceControl(request: AgentRunRequest, authority: kotlin.coroutines.CoroutineContext): IntelligenceRunControlScope? {
+        val config = request.chatToolConfig
+        val userId = request.userMessages.lastOrNull()?.id ?: return null
+        if (request.chatId <= 0 ||
+            userId <= 0 ||
+            request.assistantMessage.id <= 0 ||
+            request.researchParticipantUids.singleOrNull() != request.platform.uid ||
+            config?.github != null ||
+            config?.combined != null ||
+            config?.research?.researchToggle == true ||
+            config?.voiceResponsePolicy != null ||
+            request.stage != null ||
+            request.providerWaitClaimId != null ||
+            request.localMemoryResume != null
+        ) {
+            return null
+        }
+        val room = chatRepository.fetchChatRoom(request.chatId) ?: return null
+        if (room.conversationMode != dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.STANDARD || room.activePlatform.singleOrNull() != request.platform.uid) return null
+        val owner = IntelligenceRunIdentity(request.runId, request.chatId, userId, request.assistantMessage.id, request.platform.uid, request.assistantMessage.ownershipFence)
+        return IntelligenceRunControlScope(
+            owner,
+            config?.intelligenceEffort,
+            persist = chatRepository::persistIntelligenceRunRevision,
+            resolve = chatRepository::resolveIntelligenceRunRevision,
+            validate = {
+                jobs[owner.runId]?.isActive == true &&
+                    owner.runId !in interruptingRunIds &&
+                    owner.runId !in excludedRunIds &&
+                    chatRepository.researchPersistenceAllowed(owner.chatId) &&
+                    chatRepository.conversationPrivacyLocked(owner.chatId) == false &&
+                    chatRepository.fetchChatRoom(owner.chatId)?.let { current ->
+                        current.conversationMode == dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.STANDARD && current.activePlatform.singleOrNull() == owner.profileUid
+                    } == true &&
+                    run {
+                        authority[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.validate?.invoke()
+                        true
+                    }
+            },
+            changed = { control ->
+                _activeRuns.update { runs ->
+                    runs[owner.runId]?.takeIf { it.assistantMessageId == owner.assistantMessageId }?.let { active ->
+                        runs + (owner.runId to active.copy(intelligenceControl = control))
+                    } ?: runs
+                }
+            }
+        )
+    }
+
+    suspend fun requestIntelligenceControl(expected: IntelligenceRunControlSnapshot, action: IntelligenceRunAction): Boolean = withChatGate(expected.owner.chatId) {
+        intelligenceControls[expected.owner.runId]?.request(expected, action) == true
+    }
+
     private suspend fun startUnlocked(incoming: List<AgentRunRequest>) {
         // Persisted quotas and the device identity must be restored before preflight
         // or a worker may calculate a new scope and bypass a previous cooldown.
@@ -346,7 +424,7 @@ class AgentRunCoordinator @Inject constructor(
         val included = incoming.filterNot { stopExcludedContributor(it) }
         val participantsBeforeWait = included.groupBy { rootWorkId(it.userMessages, it.runId) }.mapValues { (_, runs) -> runs.map { it.platform.uid }.distinct() }
         val requests = included.map { it.copy(researchParticipantUids = it.researchParticipantUids.ifEmpty { participantsBeforeWait[rootWorkId(it.userMessages, it.runId)].orEmpty() }) }.filter { request ->
-            val cooldown = dev.chungjungsoo.gptmobile.data.network.providerPreflightLimit(request.platform)
+            val cooldown = if (request.providerGitHubTransportCheckpoint != null) null else dev.chungjungsoo.gptmobile.data.network.providerPreflightLimit(request.platform)
             val deadline = cooldown?.retryAt
             val deferred = if (deadline != null && deadline > System.currentTimeMillis()) {
                 val result = providerWaits?.deferResult(request) ?: ProviderWaitSchedulingResult.refused(ProviderWaitSchedulingResult.NoWaitReason.WAIT_STORE_UNAVAILABLE)
@@ -387,16 +465,31 @@ class AgentRunCoordinator @Inject constructor(
                 val waitAuthority = request.providerWaitAuthority?.requestGuard(settingRepository)
                 val savedAuthority = gatewayQueue?.guard(request, waitAuthority) ?: waitAuthority ?: kotlin.coroutines.EmptyCoroutineContext
                 val checkpointContext = request.providerGitHubCheckpoint?.let { GitHubProviderResumeContext(it, request.providerWaitClaimId, request.assistantMessage.ownershipFence) } ?: kotlin.coroutines.EmptyCoroutineContext
-                val job = scope.launch(context = cancellation + savedAuthority + checkpointContext, start = CoroutineStart.LAZY) {
+                val transportContext = request.providerGitHubTransportCheckpoint?.let { GitHubTransportResumeContext(it, request.providerWaitClaimId, request.assistantMessage.ownershipFence) } ?: kotlin.coroutines.EmptyCoroutineContext
+                val memoryScope = LocalMemoryWaitScope(request.runId).also {
+                    it.taskDeadlineMillis = listOfNotNull(request.localMemoryResume?.taskDeadlineMillis, request.gatewayCapabilityResume?.taskDeadlineMillis).minOrNull()
+                    it.continuationRevision = request.localMemoryResume?.continuationRevision
+                    it.outputCheckpoint = request.localMemoryResume?.outputCheckpoint
+                }
+                val memoryResume = request.localMemoryResume?.let(::LocalMemoryResumeContext) ?: kotlin.coroutines.EmptyCoroutineContext
+                val capabilityResume = request.gatewayCapabilityResume?.let { dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityResumeContext(it) } ?: kotlin.coroutines.EmptyCoroutineContext
+                val acceptedEffort = AcceptedIntelligenceEffortScope(
+                    request.chatToolConfig?.takeUnless { it.voiceResponsePolicy?.translationOnly == true }?.intelligenceEffort,
+                    request.chatToolConfig?.profileReasoningPreferences
+                )
+                val activeControl = createIntelligenceControl(request, savedAuthority)
+                val job = scope.launch(context = cancellation + savedAuthority + checkpointContext + transportContext + memoryScope + memoryResume + capabilityResume + acceptedEffort + (activeControl ?: kotlin.coroutines.EmptyCoroutineContext), start = CoroutineStart.LAZY) {
                     execute(request)
                 }
                 if (jobs.putIfAbsent(request.runId, job) == null) {
                     cancellationContexts[request.runId] = cancellation
+                    activeControl?.let { intelligenceControls[request.runId] = it }
                     request.chatToolConfig?.combined?.let { combinedRoots[request.runId] = it.rootBudgetId }
                     job.invokeOnCompletionCleanup {
                         runCatching {
                             if (!jobs.remove(request.runId, job)) return@runCatching
                             cancellationContexts.remove(request.runId)
+                            intelligenceControls.remove(request.runId)?.retire()
                             combinedRoots.remove(request.runId)
                             researchLifecycles.remove(request.runId)
                             _streamMessages.update { current ->
@@ -421,7 +514,13 @@ class AgentRunCoordinator @Inject constructor(
                         chatId = request.chatId,
                         profileUid = request.platform.uid,
                         assistantMessageId = request.assistantMessage.id.takeIf { it > 0 },
-                        combinedStage = request.chatToolConfig?.combined?.let { if (it.role.finalization) CombinedDeliveryPhase.VALIDATING else CombinedDeliveryPhase.COLLECTING }
+                        researchRootWorkId = if (request.chatToolConfig?.research?.researchToggle == true || request.chatToolConfig?.combined?.requested?.acceptedResearch != null) {
+                            request.stage?.acceptedTask?.rootWorkId ?: rootWorkId(request.userMessages, request.runId)
+                        } else {
+                            null
+                        },
+                        combinedStage = request.chatToolConfig?.combined?.let { if (it.role.finalization) CombinedDeliveryPhase.VALIDATING else CombinedDeliveryPhase.COLLECTING },
+                        acceptedIntelligenceEffort = request.chatToolConfig?.intelligenceEffort
                     )
                 }
             }
@@ -472,7 +571,7 @@ class AgentRunCoordinator @Inject constructor(
         val current = chatRepository.observeAgentRuns(run.chatId).first().filter { candidate ->
             candidate.assistantMessageId == run.assistantMessageId &&
                 candidate.profileUid == run.profileUid &&
-                candidate.status in setOf(AgentRunStatus.QUEUED, AgentRunStatus.RUNNING, AgentRunStatus.WAITING_PROVIDER_LIMIT) &&
+                candidate.status in setOf(AgentRunStatus.QUEUED, AgentRunStatus.RUNNING, AgentRunStatus.WAITING_MEMORY, AgentRunStatus.WAITING_PROVIDER_LIMIT) &&
                 CombinedAcceptedTurn.context(candidate.synthesisSnapshot)?.let { it.rootBudgetId == rootBudgetId && it.role == CombinedRunRole.CONTRIBUTOR } == true
         }
         withContext(NonCancellable) {
@@ -539,6 +638,7 @@ class AgentRunCoordinator @Inject constructor(
     private fun locksFor(chatIds: List<Int>): List<Mutex> = chatIds.distinct().sorted().map { chatLocks.computeIfAbsent(it) { Mutex() } }
 
     private fun requestCancellation(runIds: Set<String>, isInterrupted: Boolean) {
+        runIds.forEach { intelligenceControls[it]?.retire() }
         if (runIds.isEmpty()) return
         scope.launch {
             terminalizeAndCancel(runIds, isInterrupted)
@@ -551,6 +651,8 @@ class AgentRunCoordinator @Inject constructor(
     suspend fun gatewayOwnsConversation(chatId: Int): Boolean = gatewayChatSubmission?.ownsConversation(chatId) == true
 
     suspend fun gatewayConversationWriteBlocker(chatId: Int): String? = gatewayChatSubmission?.conversationWriteBlocker(chatId)
+
+    suspend fun pendingGatewayClientHandoff(chatId: Int, profileUid: String, endpoint: String, model: String) = gatewayChatSubmission?.pendingClientHandoff(chatId, profileUid, endpoint, model)
 
     suspend fun gatewayOwnsRequest(runId: String): Boolean = try {
         gatewayChatSubmission?.ownsRequest(runId) == true
@@ -576,6 +678,7 @@ class AgentRunCoordinator @Inject constructor(
         .mapTo(linkedSetOf()) { it.runId }
 
     private suspend fun terminalizeAndCancel(runIds: Set<String>, isInterrupted: Boolean, origin: dev.chungjungsoo.gptmobile.data.delegation.CancellationOrigin = dev.chungjungsoo.gptmobile.data.delegation.CancellationOrigin.USER_WHOLE_RUN) {
+        runIds.forEach { intelligenceControls[it]?.retire() }
         if (runIds.isEmpty()) return
         val gatewayOwned = runIds.filter { !jobs.containsKey(it) && !providerTransfers.containsKey(it) && !deferredStarts.containsKey(it) && gatewayOwnsRequest(it) }.toSet()
         if (gatewayOwned.isNotEmpty()) {
@@ -638,6 +741,7 @@ class AgentRunCoordinator @Inject constructor(
             if (isInterrupted || cancelCombined) {
                 researchRoots.forEach { lifecycle ->
                     runCatching {
+                        ResearchBackgroundRuns.clear(lifecycle.rootWorkId, lifecycle.attempt.attemptId)
                         lifecycle.terminal(if (isInterrupted) dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.INTERRUPTED else dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.CANCELLED, origin.name)
                     }.onFailure { AppLogRecorder.record("Research", "TERMINAL_JOURNAL_PENDING · root=${lifecycle.rootWorkId} · reason=${it.javaClass.simpleName}", "W") }
                 }
@@ -731,10 +835,12 @@ class AgentRunCoordinator @Inject constructor(
     }
 
     private class GatewayRecoveryAttempt(val run: AgentRun, val jobId: String, val nowSeconds: Long) {
+        val diagnosticEpoch = AppLogRecorder.diagnosticCaptureEpoch()
         var localStatus = run.status
         var outcome = "READ_UNAVAILABLE"
         var remoteStatus = "unobserved"
         var resultCommitted = false
+        var observation: dev.chungjungsoo.gptmobile.data.network.gateway.GatewayJobObservation? = null
     }
 
     private suspend fun parkUnavailableGatewayResult(attempt: GatewayRecoveryAttempt) {
@@ -795,9 +901,23 @@ class AgentRunCoordinator @Inject constructor(
         val token = dev.chungjungsoo.gptmobile.data.network.ApiCredentialRotator
             .keysForNewRequest(profile.providerConnectionUid ?: profile.uid, profile.token).firstOrNull()
         val config = ProviderRequestConfig(baseUrl, token, profileUid = profile.uid)
-        // Read only the saved identity; optional discovery and new inference are unnecessary.
-        val result = gatewayAPI.getJobResult(attempt.jobId, config)
+        // Replay is capability-gated and bounded. Its only fallback reads this same saved job.
+        val result = try {
+            gatewayAPI.observeSavedJobResult(attempt.jobId, run.gatewayLastSequence, config) {
+                dev.chungjungsoo.gptmobile.data.privacy.requireUnprotectedConversationPrivacy(run.chatId, chatRepository::conversationPrivacyLocked)
+                val current = settingRepository.fetchPlatformV2s().singleOrNull { it.uid == profile.uid }
+                check(current != null && current.enabled && current.token == profile.token && current.model == profile.model && current.providerConnectionUid == profile.providerConnectionUid && sameGatewayEndpoint(current.apiUrl, baseUrl)) {
+                    "The saved gateway connection changed while observing its retained job."
+                }
+            }
+        } finally {
+            attempt.observation = gatewayAPI.jobObservation(attempt.jobId, config)
+        }
         if (result == null) {
+            if (attempt.observation?.resultReadDeferred == true) {
+                attempt.outcome = "WAITING_FOR_OBSERVATION_DEADLINE"
+                return
+            }
             gatewayRecoveryFailures.merge(run.runId, 1, Int::plus)
             parkUnavailableGatewayResult(attempt)
             return
@@ -896,7 +1016,27 @@ class AgentRunCoordinator @Inject constructor(
         val run = attempt.run
         dev.chungjungsoo.gptmobile.data.diagnostics.GatewayReportDiagnostics.recovery(run, attempt.jobId, attempt.remoteStatus)
             ?.let(dev.chungjungsoo.gptmobile.data.diagnostics.ReportDiagnosticSnapshots::retain)
-        AppLogRecorder.record("CombinedRetry", "RECOVERY_OUTCOME · initiator=AUTOMATIC_RECOVERY · runId=${run.runId} · profileUid=${run.profileUid} · jobId=${attempt.jobId} · outcome=${attempt.outcome} · remoteStatus=${attempt.remoteStatus} · localStatus=${attempt.localStatus} · ownershipFence=${run.ownershipFence} · newInferenceDispatched=false")
+        AppLogRecorder.recordCaptured(attempt.diagnosticEpoch, "CombinedRetry", "RECOVERY_OUTCOME · initiator=AUTOMATIC_RECOVERY · runId=${run.runId} · profileUid=${run.profileUid} · jobId=${attempt.jobId} · outcome=${attempt.outcome} · remoteStatus=${attempt.remoteStatus} · localStatus=${attempt.localStatus} · ownershipFence=${run.ownershipFence} · newInferenceDispatched=false")
+        attempt.observation?.let { observation ->
+            AppLogRecorder.recordCapturedEvent(
+                attempt.diagnosticEpoch,
+                "Gateway",
+                "SAVED_JOB_OBSERVATION",
+                mapOf(
+                    "job_hash" to dev.chungjungsoo.gptmobile.data.research.researchHash(attempt.jobId),
+                    "progress_revision" to observation.progressRevision,
+                    "generation_hash" to observation.generationHash,
+                    "heartbeat_age_ms" to observation.heartbeatAgeMillis,
+                    "progress_age_ms" to observation.progressAgeMillis,
+                    "wait_reason" to observation.waitReason.name,
+                    "stream_state" to observation.streamState.name,
+                    "next_observation_delay_ms" to observation.nextObservationDelayMillis,
+                    "next_observation_at_ms" to observation.nextObservationAtMillis,
+                    "result_read_deferred" to observation.resultReadDeferred,
+                    "terminal" to observation.terminal
+                )
+            )
+        }
     }
     private fun updateGatewayProgress(runId: String, progress: GatewayProgress) {
         _activeRuns.update { runs ->
@@ -927,14 +1067,17 @@ class AgentRunCoordinator @Inject constructor(
         val participants = existing?.accepted?.participantUids ?: combined?.requested?.participantUids ?: request.researchParticipantUids.ifEmpty { listOf(request.platform.uid) }
         val authority = dev.chungjungsoo.gptmobile.data.research.researchHash(profiles.joinToString { "${it.uid}:${it.compatibleType}:${it.apiUrl}:${it.model}:${it.secretRef}:${it.disableAllTools}:${it.disableRemoteTools}" })
         val research = selection?.applyTo(features.delegationFor(request.platform.uid))?.deepResearch ?: features.delegationFor(request.platform.uid).deepResearch
+        val sourceGoal = combined?.requested?.acceptedResearch?.sourceGoal?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: research.customSourceTarget ?: dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings.targetForEffort(selection?.depth ?: research.effort)
+        val intelligencePolicy = existing?.accepted?.researchIntelligencePolicyJson ?: if (existing == null) researchRuntimeFactory?.freeze(request.platform, features, profiles, request.chatId, request.chatToolConfig ?: ChatMcpToolConfig(), sourceGoal, authority)?.serializedJson() else null
         store.acceptTask(
             request.chatId, root, request.stage?.acceptedTask?.originatingUserMessageId ?: recovery?.sourceMessageId ?: original.id,
             recovery?.originalRequest ?: original.content, participants, combined?.requested?.preferredOwnerUid ?: request.platform.uid,
             dev.chungjungsoo.gptmobile.data.research.researchHash(featurePolicy + policy), authority, persistent,
             acceptedPolicyJson = kotlinx.serialization.json.JsonObject(mapOf("features" to kotlinx.serialization.json.Json.parseToJsonElement(featurePolicy), "chat" to kotlinx.serialization.json.Json.parseToJsonElement(policy))).toString(),
             sourceScope = combined?.requested?.acceptedResearch?.contentScope ?: selection?.scope?.name ?: research.contentScope.name,
-            targetSources = combined?.requested?.acceptedResearch?.sourceGoal?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: research.customSourceTarget ?: dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings.targetForEffort(selection?.depth ?: research.effort),
-            requestedModels = combined?.requested?.requestedModels ?: profiles.filter { it.uid in participants }.associate { it.uid to it.model }
+            targetSources = sourceGoal,
+            requestedModels = combined?.requested?.requestedModels ?: profiles.filter { it.uid in participants }.associate { it.uid to it.model },
+            researchIntelligencePolicyJson = intelligencePolicy
         )
         val accepted = store.execution(root, persistent) ?: error("RESEARCH_ACCEPTANCE_UNAVAILABLE")
         val authorityGuard = if (ineligibleReason == null) {
@@ -946,7 +1089,7 @@ class AgentRunCoordinator @Inject constructor(
         }
         val savedFeatures = runCatching {
             val envelope = kotlinx.serialization.json.Json.parseToJsonElement(accepted.accepted.acceptedPolicyJson) as? kotlinx.serialization.json.JsonObject
-            envelope?.get("features")?.let { kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromJsonElement(dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings.serializer(), it) }
+            envelope?.get("features")?.let { LenientJson.decodeFromJsonElement(dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings.serializer(), it) }
         }.getOrNull()
         val frozenPolicyRevision = savedFeatures?.takeIf { accepted.attempt.generation == 0L }?.let { dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.policyRevision(it, request.platform.uid, request.chatId) }
         // Claim the row for this attempt before queueing, including recovered answers that
@@ -981,7 +1124,7 @@ class AgentRunCoordinator @Inject constructor(
             val accepted = execution.accepted
             val ownedIds = execution.attempt.dispatchedRunIds + execution.receipts.filter { it.attemptId == lifecycle.attempt.attemptId && it.generation == lifecycle.attempt.generation }.mapNotNull { it.runId }
             val turnRuns = chatRepository.observeAgentRuns(request.chatId).first().filter { it.userMessageId == accepted.originatingUserMessageId || it.runId in ownedIds }
-            val active = turnRuns.any { it.runId != request.runId && it.status in setOf(AgentRunStatus.QUEUED, AgentRunStatus.RUNNING, AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_REMOTE_JOB, "STOPPING") }
+            val active = turnRuns.any { it.runId != request.runId && it.status in setOf(AgentRunStatus.QUEUED, AgentRunStatus.RUNNING, AgentRunStatus.WAITING_MEMORY, AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_REMOTE_JOB, "STOPPING") }
             val currentRuns = turnRuns.filter { it.runId in ownedIds }
             val allBlocked = currentRuns.isNotEmpty() &&
                 currentRuns.all { run ->
@@ -989,20 +1132,45 @@ class AgentRunCoordinator @Inject constructor(
                 }
             if (active) return
             val retained = store.exportTurn(request.chatId, setOf(lifecycle.rootWorkId))
-            val readable = retained.flatMap { it.snapshot.sources }.filter { it.readable }.map { it.equivalenceGroup.ifBlank { it.canonicalUrl.ifBlank { it.id } } }.distinct().size
+            val readable = retained.flatMap { it.snapshot.sources }.readableWorkCount()
             val receipt = message.timeline.mapNotNull { it.researchDeliveryReceipt }.lastOrNull { it.matchesRevision(message.content) }
             val combined = message.timeline.mapNotNull { it.combinedQuality }.lastOrNull { it.answerDigest == dev.chungjungsoo.gptmobile.data.research.researchHash(message.content) }
             val checkpoint = receipt?.revisionId ?: combined?.answerDigest
+            val policy = accepted.researchIntelligencePolicyJson?.let(dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy::decode)
+                ?.takeUnless { it.provenance == dev.chungjungsoo.gptmobile.data.model.ResearchPolicyProvenance.LEGACY_UNKNOWN }
+            val projections = retained.map { store.deliveryProjection(request.chatId, lifecycle.rootWorkId, it.snapshot) }
+            val aggregate = projections.lastOrNull()?.let { dev.chungjungsoo.gptmobile.data.research.mergeResearchSnapshots(projections.dropLast(1), it) }
+            val reportAccepted = receipt?.accepted == true || combined?.let { it.complete && !it.correctionRequired && it.deliveredScopeStatus in setOf("COMPLETED", "COMPLETED_WITH_LIMITS") } == true
+            val completion = dev.chungjungsoo.gptmobile.data.research.assessResearchCompletion(
+                aggregate,
+                accepted.targetSources,
+                policy?.reviewRequirement == dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement.REQUIRED_INDEPENDENT,
+                reportAccepted,
+                message.id > 0 && checkpoint != null && message.content.isNotBlank(),
+                automaticSourceGoal = policy?.automaticEffortFor(accepted.taskText) != null
+            )
+            if (receipt != null && message.id > 0) store.acknowledgeReport(lifecycle.rootWorkId, request.runId, lifecycle.attempt, message.id, receipt.revisionId, drawn = false, persistent = lifecycle.persistent)
             val state = when {
                 status == AgentRunStatus.CANCELED -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.CANCELLED
                 status == AgentRunStatus.INTERRUPTED -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.INTERRUPTED
-                !contributorsExhausted && readable > 0 && status == AgentRunStatus.COMPLETED && (receipt?.accepted == true || combined?.let { it.complete && !it.correctionRequired && it.deliveredScopeStatus in setOf("COMPLETED", "COMPLETED_WITH_LIMITS") } == true) -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.COMPLETED
-                !contributorsExhausted && readable > 0 && checkpoint != null && message.content.isNotBlank() && (receipt?.partial == true || combined != null) -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.PARTIAL
+                !contributorsExhausted && readable > 0 && status == AgentRunStatus.COMPLETED && reportAccepted && (policy == null || completion.complete) -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.COMPLETED
+                !contributorsExhausted && checkpoint != null && message.content.isNotBlank() && (receipt != null || combined != null) -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.PARTIAL
                 allBlocked -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.BLOCKED_CONFIGURATION
                 readable > 0 -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.FAILED_DELIVERY
                 else -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.FAILED_NO_EVIDENCE
             }
-            lifecycle.terminal(state, if (allBlocked) "ALL_SELECTED_PROFILES_INCOMPATIBLE" else reason, checkpoint, readable)
+            val settled = lifecycle.terminal(state, if (allBlocked) "ALL_SELECTED_PROFILES_INCOMPATIBLE" else reason, checkpoint, readable)
+            val background = AgentRunForegroundService.isResearchInBackground(lifecycle)
+            if (settled != null && checkpoint != null && !contributorsExhausted) {
+                try {
+                    store.retainPublishedReport(settled, lifecycle, message, receipt, aggregate, completion.complete, request.chatToolConfig?.research?.continuation?.reportId, unread = background)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    AppLogRecorder.record("Research", "REPORT_LIBRARY_WRITE_FAILED · reason=${failure.javaClass.simpleName}", "W")
+                }
+            }
+            AgentRunForegroundService.publishResearchCompletion(context, lifecycle, settled, message, checkpoint, chatRepository, settingRepository, background)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -1037,6 +1205,17 @@ class AgentRunCoordinator @Inject constructor(
         private val eligibilityFailure = combinedEligibilityFailure(request)
         private val startedAt = currentEpochSeconds()
         private val executionStartNanos = System.nanoTime()
+        private var intelligenceLatencyAdmission: IntelligenceLatencyHistory.Admission? = null
+
+        private fun latencyCohort(): String? {
+            val config = request.chatToolConfig ?: return null
+            if (config.intelligenceEffort == null || config.combined != null || config.github != null || config.research?.researchToggle == true || config.voiceResponsePolicy != null || request.stage != null || request.researchParticipantUids.size > 1 || request.providerWaitClaimId != null || request.providerGitHubCheckpoint != null || request.providerGitHubTransportCheckpoint != null || request.localMemoryResume != null) return null
+            if (request.userMessages.any { it.attachments.isNotEmpty() } || request.assistantMessages.flatten().any { it.attachments.isNotEmpty() }) return null
+            val characters = request.userMessages.sumOf { it.content.length.toLong() } + request.assistantMessages.sumOf { row -> row.sumOf { it.content.length.toLong() } }
+            val profile = dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.profileRevision(request.platform)
+            val policy = kotlinx.serialization.json.Json.encodeToString(ChatMcpToolConfig.serializer(), config)
+            return dev.chungjungsoo.gptmobile.data.research.researchHash("$profile:$policy:${IntelligenceLatencyHistory.sizeBucket(characters)}")
+        }
 
         init {
             AppLogRecorder.record("Agent", "RUN_EXECUTION_STARTED · runId=${request.runId} · chatId=${request.chatId} · phase=PREPARATION · providerDispatched=unknown")
@@ -1113,7 +1292,11 @@ class AgentRunCoordinator @Inject constructor(
 
         private fun observeClaimedProviderWait(status: String? = null) {
             val claim = request.providerWaitClaimId ?: return
-            val checkpoint = request.providerGitHubCheckpoint
+            if (request.localMemoryResume != null) {
+                AppLogRecorder.record("Memory", "MEMORY_RESUME · runId=${request.runId} · operation=${request.localMemoryResume.operation} · status=${status ?: "RUNNING"}")
+                return
+            }
+            val checkpointDigest = request.providerGitHubCheckpoint?.digest ?: request.providerGitHubTransportCheckpoint?.digest
             val report = dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext
             runCatching {
                 dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidents.providerRecoveryObservation(
@@ -1124,7 +1307,7 @@ class AgentRunCoordinator @Inject constructor(
                         "stage" to "provider_wait",
                         "provider_wait_state" to "RESUMED",
                         "provider_wait_persisted" to true,
-                        "provider_wait_checkpoint_hash" to report.identifierHash("provider-wait-checkpoint", checkpoint?.digest),
+                        "provider_wait_checkpoint_hash" to report.identifierHash("provider-wait-checkpoint", checkpointDigest),
                         "provider_wait_claim_hash" to report.identifierHash("provider-wait-claim", claim),
                         "provider_wait_terminal_status" to status,
                         "recovery_observation" to when (status) {
@@ -1150,7 +1333,9 @@ class AgentRunCoordinator @Inject constructor(
                     checkpoints.drain()
                     chatRepository.updateAgentMessage(assistantMessage)
                 } catch (failure: Exception) {
-                    retainWaitDecision(decision, ProviderWaitSchedulingResult.refused(ProviderWaitSchedulingResult.NoWaitReason.MESSAGE_CHECKPOINT_FAILED, failure))
+                    val refused = ProviderWaitSchedulingResult.refused(ProviderWaitSchedulingResult.NoWaitReason.MESSAGE_CHECKPOINT_FAILED, failure)
+                    retainWaitDecision(decision, refused)
+                    if (decision.gitHubTransportCheckpoint != null) providerWaits?.reconcileUnscheduledTransportWait(request, decision, refused)
                     throw failure
                 }
                 val result = try {
@@ -1161,14 +1346,24 @@ class AgentRunCoordinator @Inject constructor(
                     ProviderWaitSchedulingResult.uncertain(failure)
                 }
                 retainWaitDecision(decision, result)
+                if (decision.gitHubTransportCheckpoint != null) providerWaits?.reconcileUnscheduledTransportWait(request, decision, result)
                 val waiting = result.valueOrThrow()
                 AppLogRecorder.record(
                     "ProviderRetry",
                     "JOB_WAIT · runId=${request.runId} · provider=${decision.provider} · scope=${decision.scope} · retryAtMs=${decision.retryAt} · source=${decision.retrySource ?: "PROVIDER_POLICY"} · count=${decision.consecutiveRejections} · githubCheckpoint=${decision.gitHubCheckpoint != null} · persisted=$waiting"
                 )
                 if (waiting) {
-                    researchLifecycle?.terminal(dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.WAITING_PROVIDER_LIMIT, "PROVIDER_LIMIT:${decision.retryAt}")
-                    val notice = if (result.schedulerState == "ENQUEUED") "Work saved. The provider step will resume automatically when it is eligible." else "Work saved. The retry scheduler needs recovery; the saved step will be reconciled before resuming."
+                    val pauseReason = if (decision.gitHubTransportCheckpoint != null) "GITHUB_TOOL_TRANSPORT:${decision.category}:${decision.retryAt}" else "PROVIDER_LIMIT:${decision.retryAt}"
+                    researchLifecycle?.terminal(dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.WAITING_PROVIDER_LIMIT, pauseReason)
+                    val notice = if (result.schedulerState != "ENQUEUED") {
+                        "Work saved. The retry scheduler needs recovery; the saved step will be reconciled before resuming."
+                    } else if (decision.gatewayCapabilityCheckpoint != null) {
+                        "Work saved. Waiting for fresh Gateway capabilities before any inference is sent."
+                    } else if (decision.gitHubTransportCheckpoint != null) {
+                        "Work saved. The GitHub read will resume automatically after its transport wait."
+                    } else {
+                        "Work saved. The provider step will resume automatically when it is eligible."
+                    }
                     _notices.tryEmit(AgentRunNotice(request.chatId, request.runId, notice, true))
                 }
                 waiting
@@ -1184,6 +1379,7 @@ class AgentRunCoordinator @Inject constructor(
             } catch (error: Throwable) {
                 failRun(error)
             } finally {
+                intelligenceLatencyAdmission?.let(IntelligenceLatencyHistory.shared::abandon)
                 withContext(NonCancellable) {
                     checkpoints.cancelAndJoin()
                     providerWaits?.reconcileTerminalCheckpointSafely(request.runId)
@@ -1196,25 +1392,23 @@ class AgentRunCoordinator @Inject constructor(
             val locked = checkNotNull(chatRepository.conversationPrivacyLocked(request.chatId)) {
                 "CONVERSATION_POLICY_UNAVAILABLE: The saved conversation is no longer available."
             }
-            return withContext(dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext(request.chatId, locked)) {
-                executeUnderConversationPrivacy()
+            val privacy = dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext(request.chatId, locked, taskBinding = request.runId)
+            return withContext(privacy) {
+                privacy.requireKnownAuthority()
+                executeUnderConversationPrivacy(locked)
             }
         }
 
-        private suspend fun executeUnderConversationPrivacy(): Boolean {
-            // Gateway admission can fail before the chat pipeline registers this run.
-            // Resolve privacy first so those failures retain the same minimal journal.
-            RunDiagnostics.journal?.let { journal ->
-                val persistenceAllowed = try {
-                    chatRepository.researchPersistenceAllowed(request.chatId)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    // Unknown privacy remains unregistered until the ordinary pipeline resolves it.
-                    null
-                }
-                persistenceAllowed?.let { journal.setRunPrivacy(request.runId, isTemporary = !it) }
+        private suspend fun executeUnderConversationPrivacy(locked: Boolean): Boolean {
+            // Resolve privacy before recording diagnostics or transient timing observations.
+            val persistenceAllowed = try {
+                chatRepository.researchPersistenceAllowed(request.chatId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
             }
+            RunDiagnostics.journal?.setRunPrivacy(request.runId, isTemporary = locked || persistenceAllowed != true)
             currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.validate?.invoke()
             request.providerWaitAuthority?.validate(settingRepository)
             researchLifecycle = prepareResearchLifecycle(request, eligibilityFailure)
@@ -1233,7 +1427,12 @@ class AgentRunCoordinator @Inject constructor(
             if (!ownsExecution) return false
             observeClaimedProviderWait()
             val gatewayHandoff = try {
-                gatewayChatSubmission?.submitIfSupported(request)
+                gatewayChatSubmission?.takeUnless { locked }?.submitIfSupported(request) { decision ->
+                    val retained = assistantMessage.timeline.filterNot { it.gatewayRoute?.runId == request.runId }
+                    assistantMessage = assistantMessage.copy(timeline = retained + dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem(dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType.NOTICE, gatewayRoute = decision))
+                    chatRepository.updateAgentMessage(assistantMessage)
+                    dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Gateway", "ROUTE_DECISION · runId=${decision.runId} · policy=${decision.policy} · scope=${decision.scope} · owner=${decision.owner} · reason=${decision.reason} · capabilityVerified=${decision.capabilityVerified} · dispatched=${decision.dispatched}")
+                }
             } catch (failure: dev.chungjungsoo.gptmobile.data.github.GatewayAdmissionException) {
                 if (failure.phase == dev.chungjungsoo.gptmobile.data.github.GatewayAdmissionPhase.PRECHECK &&
                     failure.dispatchState == dev.chungjungsoo.gptmobile.data.github.GatewayAdmissionDispatchState.NOT_DISPATCHED
@@ -1244,6 +1443,14 @@ class AgentRunCoordinator @Inject constructor(
                         throw cancelled
                     } catch (_: Exception) {
                         false
+                    }
+                    if (gatewayPreflightKnownUnsent) {
+                        val prior = assistantMessage.timeline.lastOrNull { it.gatewayRoute?.runId == request.runId }?.gatewayRoute
+                        prior?.copy(owner = "BLOCKED_PRECHECK", reason = failure.reason.name, dispatched = false)?.let { decision ->
+                            assistantMessage = assistantMessage.copy(timeline = assistantMessage.timeline.filterNot { it.gatewayRoute?.runId == request.runId } + dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem(dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType.NOTICE, gatewayRoute = decision))
+                            chatRepository.updateAgentMessage(assistantMessage)
+                            dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Gateway", "ROUTE_PRECHECK_REJECTED · runId=${request.runId} · reason=${failure.reason.name} · surface=${failure.surface.name} · dispatched=false")
+                        }
                     }
                 }
                 throw failure
@@ -1270,8 +1477,37 @@ class AgentRunCoordinator @Inject constructor(
                 }
                 return false
             }
+            // Only locally owned execution belongs to the local timing population.
+            // Gateway prechecks and remote handoffs must not allocate or invalidate a cohort.
+            intelligenceLatencyAdmission = IntelligenceLatencyHistory.shared.beginLocalExecution(
+                localExecutionOwned = ownsExecution && gatewayHandoff == null,
+                allowed = {
+                    !locked &&
+                        persistenceAllowed == true &&
+                        chatRepository.researchPersistenceAllowed(request.chatId) &&
+                        chatRepository.conversationPrivacyLocked(request.chatId) == false
+                },
+                cohortKey = ::latencyCohort
+            )
+            authorizedLatencyAdmission()?.let { admission ->
+                val forecast = IntelligenceLatencyHistory.shared.forecast(admission)
+                if (forecast != null) {
+                    _activeRuns.update { runs ->
+                        runs[request.runId]?.let { active ->
+                            val updated = active.copy(
+                                intelligenceEstimate = forecast.initialEstimate,
+                                intelligenceEstimateStartedNanos = executionStartNanos,
+                                intelligenceForecast = forecast
+                            )
+                            runs + (request.runId to updated)
+                        } ?: runs
+                    }
+                }
+            }
             return finishResponse(collectResponse())
         }
+
+        private val searchDelivery = SearchDelivery(request.runId)
 
         private suspend fun collectResponse(): ApiStateFlowOutcome {
             val recovered = recoveredCombinedAnswer(request)
@@ -1287,8 +1523,26 @@ class AgentRunCoordinator @Inject constructor(
                     request.stage
                 )
             }
-            return response.flowOn(researchLifecycle ?: kotlin.coroutines.EmptyCoroutineContext).collectApiStateUpdates(
-                restoredTimeline = request.assistantMessage.timeline,
+            val forecast = authorizedLatencyAdmission()?.let(IntelligenceLatencyHistory.shared::forecast)
+            val writerHint = forecast?.let(::WriterLatencyHint) ?: kotlin.coroutines.EmptyCoroutineContext
+            val researchRoot = researchLifecycle?.let { researchRuntimeFactory?.context(it.rootWorkId, it.persistent) }
+            val selection = request.chatToolConfig?.research
+            val timed = if (recovered == null && researchRoot != null && selection?.researchToggle == true && selection.effortPreset != null) {
+                researchRoot.runtime.limitToDeadline(
+                    response,
+                    terminal = { it == dev.chungjungsoo.gptmobile.data.dto.ApiState.Done || it is dev.chungjungsoo.gptmobile.data.dto.ApiState.Error },
+                    expired = {
+                        dev.chungjungsoo.gptmobile.data.dto.ApiState.Error(
+                            "Research reached the time limit. Any saved sources and partial results are still available.",
+                            errorCode = "RESEARCH_DEADLINE_REACHED"
+                        )
+                    }
+                )
+            } else {
+                response
+            }
+            return timed.flowOn((researchLifecycle ?: kotlin.coroutines.EmptyCoroutineContext) + writerHint + searchDelivery + (researchRoot ?: kotlin.coroutines.EmptyCoroutineContext)).collectApiStateUpdates(
+                restoredTimeline = assistantMessage.timeline,
                 diagnosticRunId = request.runId,
                 diagnosticProvider = request.platform.compatibleType.name,
                 onOutputPublication = { content, lineage, first ->
@@ -1415,6 +1669,37 @@ class AgentRunCoordinator @Inject constructor(
             )
         }
 
+        private suspend fun authorizedLatencyAdmission(): IntelligenceLatencyHistory.Admission? {
+            val admission = intelligenceLatencyAdmission ?: return null
+            val stillAllowed = IntelligenceLatencyHistory.shared.revalidateOwnedPrivacy(admission) {
+                chatRepository.researchPersistenceAllowed(request.chatId) &&
+                    chatRepository.conversationPrivacyLocked(request.chatId) == false
+            }
+            if (stillAllowed) return admission
+            intelligenceLatencyAdmission = null
+            _activeRuns.update { runs ->
+                runs[request.runId]?.let { active ->
+                    val updated = active.copy(
+                        intelligenceEstimate = null,
+                        intelligenceEstimateStartedNanos = null,
+                        intelligenceForecast = null
+                    )
+                    runs + (request.runId to updated)
+                } ?: runs
+            }
+            return null
+        }
+
+        private suspend fun recordLatencyOutcome(status: String, usefulCompletion: Boolean = false) {
+            val admission = authorizedLatencyAdmission() ?: return
+            IntelligenceLatencyHistory.shared.recordCommittedOutcome(
+                admission,
+                status,
+                usefulCompletion,
+                ((System.nanoTime() - executionStartNanos) / 1_000_000L).coerceAtLeast(0L)
+            )
+        }
+
         private suspend fun finishResponse(outcome: ApiStateFlowOutcome): Boolean {
             val failedOutcome = outcome as? ApiStateFlowOutcome.Failed
             val limit = failedOutcome?.providerLimit
@@ -1432,8 +1717,20 @@ class AgentRunCoordinator @Inject constructor(
             checkpoints.drain()
             request.providerWaitAuthority?.validate(settingRepository)
             AppLogRecorder.record("Streaming", "CHECKPOINT_WRITER · queueAgeMs=${checkpoints.lastQueueAgeMillis} · writeMs=${checkpoints.lastWriteMillis}")
+            val objective = searchDelivery.outcome(request.userMessages.lastOrNull()?.content.orEmpty(), assistantMessage.content)
             val terminal = outcome.toTerminalUpdate().let { update ->
-                if (limit?.mayWait == true) {
+                if (update.status == AgentRunStatus.COMPLETED &&
+                    request.chatToolConfig?.combined == null &&
+                    request.chatToolConfig?.github == null &&
+                    request.chatToolConfig?.voiceResponsePolicy?.translationOnly != true &&
+                    objective in setOf(SearchDelivery.Outcome.EVIDENCE_UNAVAILABLE, SearchDelivery.Outcome.ANSWER_MISMATCH)
+                ) {
+                    if (objective == SearchDelivery.Outcome.ANSWER_MISMATCH) {
+                        AgentRunTerminalUpdate(AgentRunStatus.PARTIAL, "SEARCH_ANSWER_MISMATCH: The reported value differs from the retrieved reading.")
+                    } else {
+                        AgentRunTerminalUpdate(AgentRunStatus.EVIDENCE_MISSING, "SEARCH_EVIDENCE_UNAVAILABLE: The response was delivered but the requested evidence is missing.")
+                    }
+                } else if (limit?.mayWait == true) {
                     AgentRunTerminalUpdate(AgentRunStatus.BLOCKED, "PROVIDER_WAIT_REVIEW_REQUIRED: Saved work needs review before it can resume.")
                 } else if (update.status == AgentRunStatus.FAILED && assistantMessage.timeline.lastOrNull { it.profileFailure != null }?.profileFailure?.isUnsentSetup == true) {
                     update.copy(status = AgentRunStatus.BLOCKED)
@@ -1454,7 +1751,7 @@ class AgentRunCoordinator @Inject constructor(
             val completedAt = currentEpochSeconds()
             val waitingRemote = terminal.status == AgentRunStatus.WAITING_REMOTE_JOB
             val terminalMessage = terminalAgentMessage(assistantMessage, terminal.error.takeUnless { waitingRemote }, completedAt).withCombinedOutcome(terminal.status)
-            val committed = withContext(NonCancellable) {
+            val committed = withContext(NonCancellable + searchDelivery) {
                 traceReducedOutput(terminalMessage)
                 if (completedCombinedPublication && terminal.status == AgentRunStatus.COMPLETED) {
                     true
@@ -1462,6 +1759,7 @@ class AgentRunCoordinator @Inject constructor(
                     chatRepository.commitAgentRun(terminalMessage, request.runId, terminal.status, completedAt, terminal.error)
                 }
             }
+            if (committed && terminal.status != AgentRunStatus.COMPLETED) recordLatencyOutcome(terminal.status)
             if (committed && waitingRemote) {
                 _notices.tryEmit(AgentRunNotice(request.chatId, request.runId, "The remote job is still waiting. Its job ID and any answer are saved; check its status or continue without this profile.", true))
                 return false
@@ -1473,6 +1771,9 @@ class AgentRunCoordinator @Inject constructor(
             }
             if (committed && terminal.status == AgentRunStatus.COMPLETED && terminalMessage.id > 0) {
                 completionStore.record(request.runId, request.chatId, terminalMessage.id, completedAt)
+                recordLatencyOutcome(terminal.status, firstAnswerCheckpoint && terminalMessage.content.isNotBlank())
+            } else if (committed && terminal.status == AgentRunStatus.COMPLETED) {
+                recordLatencyOutcome(terminal.status)
             }
             return true
         }
@@ -1503,7 +1804,11 @@ class AgentRunCoordinator @Inject constructor(
                         completedAt,
                         cancellationReason
                     )
-                    if (committed) settleResearchOutcome(request, researchLifecycle, cancelledMessage, if (isInterrupted) AgentRunStatus.INTERRUPTED else AgentRunStatus.CANCELED, cancellationReason)
+                    if (committed) {
+                        val status = if (isInterrupted) AgentRunStatus.INTERRUPTED else AgentRunStatus.CANCELED
+                        recordLatencyOutcome(status)
+                        settleResearchOutcome(request, researchLifecycle, cancelledMessage, status, cancellationReason)
+                    }
                 }.onFailure { failure -> finishUnavailablePolicy(failure, if (isInterrupted) AgentRunStatus.INTERRUPTED else AgentRunStatus.CANCELED) }
             }
         }
@@ -1511,6 +1816,27 @@ class AgentRunCoordinator @Inject constructor(
         private suspend fun failRun(error: Throwable) {
             withContext(NonCancellable) {
                 var terminalFailure = error
+                val memoryFailure = memoryDeferred(error)
+                var memoryScheduling: ProviderWaitSchedulingResult? = null
+                if (memoryFailure != null) {
+                    try {
+                        checkpoints.drain()
+                        chatRepository.updateAgentMessage(assistantMessage)
+                        val result = providerWaits?.deferMemory(request.copy(assistantMessage = assistantMessage), memoryFailure, currentCoroutineContext()[LocalMemoryWaitScope]) ?: ProviderWaitSchedulingResult.refused(ProviderWaitSchedulingResult.NoWaitReason.WAIT_STORE_UNAVAILABLE)
+                        memoryScheduling = result
+                        if (result.waiting) {
+                            dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryPressure.releaseOptional("run_memory_wait", force = true)
+                            _notices.tryEmit(AgentRunNotice(request.chatId, request.runId, if (result.schedulerState == "ENQUEUED") "Waiting for memory. Saved work will resume when capacity is available." else "Work is saved while memory recovers. The saved wait will be reconciled before resuming.", true))
+                            return@withContext
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        memoryScheduling = ProviderWaitSchedulingResult.uncertain(failure)
+                        // A failed pause must not erase the original local cause or
+                        // turn an uncertain previous operation into a replay grant.
+                    }
+                }
                 val deferredStage = (error as? dev.chungjungsoo.gptmobile.data.research.ResearchProviderDeferred)?.checkpoint
                 val caughtLimit = deferredStage?.limit ?: (error as? Exception)?.let {
                     dev.chungjungsoo.gptmobile.data.network.providerExceptionDetails(it, assistantMessage.content.isNotBlank() || assistantMessage.thoughts.isNotBlank())?.providerLimit
@@ -1537,9 +1863,37 @@ class AgentRunCoordinator @Inject constructor(
                 if (providerWaitScheduling == null && providerWaitDecisionRequired(null, originalFailure)) {
                     retainWaitDecision(null, ProviderWaitSchedulingResult.refused(ProviderWaitSchedulingResult.NoWaitReason.DECISION_UNAVAILABLE))
                 }
-                val typedFailure = originalFailure?.let { failure -> providerWaitScheduling?.retain(failure) ?: failure }
+                val typedFailure = originalFailure?.let { failure ->
+                    if (memoryFailure != null) {
+                        val result = memoryScheduling
+                        val nextAction = if (failure.category in setOf("TOOL_OUTCOME_UNKNOWN", GatewayOutcomeRecovery.ERROR_CODE)) {
+                            "RECONCILE_TOOL_RECEIPTS"
+                        } else if (result?.persisted == null) {
+                            "RECONCILE_WAIT_OWNERSHIP"
+                        } else {
+                            "REVIEW_SAVED_RECOVERY"
+                        }
+                        failure.copy(
+                            recoveryActions = listOf(nextAction),
+                            recoveryDetails = kotlinx.serialization.json.JsonObject(
+                                memoryFailure.details() + failure.recoveryDetails.orEmpty() + kotlinx.serialization.json.buildJsonObject {
+                                    put("task_state", JsonPrimitive("BLOCKED"))
+                                    put("recovery_state", JsonPrimitive("BLOCKED"))
+                                    put("next_action", JsonPrimitive(nextAction))
+                                    result?.persisted?.let { put("memory_wait_persisted", JsonPrimitive(it)) }
+                                    put("memory_wait_scheduler_state", JsonPrimitive(result?.schedulerState ?: "NOT_SCHEDULED"))
+                                    result?.noWaitReason?.let { put("memory_wait_no_wait_reason", JsonPrimitive(it.name)) }
+                                }
+                            )
+                        )
+                    } else {
+                        providerWaitScheduling?.retain(failure) ?: failure
+                    }
+                }
                 val status = when {
+                    memoryFailure != null -> AgentRunStatus.BLOCKED
                     revokedWait -> AgentRunStatus.INTERRUPTED
+                    terminalFailure is dev.chungjungsoo.gptmobile.data.github.GatewayRouteRequiredException -> AgentRunStatus.BLOCKED
                     providerWaitScheduling?.persisted == null && providerWaitScheduling != null -> AgentRunStatus.BLOCKED
                     typedFailure?.category in ProviderRecoveryFailure.CODES -> AgentRunStatus.BLOCKED
                     typedFailure?.isUnsentSetup == true -> AgentRunStatus.BLOCKED
@@ -1547,7 +1901,7 @@ class AgentRunCoordinator @Inject constructor(
                 }
                 if (finishUnavailablePolicy(terminalFailure, status)) return@withContext
                 retainRecoveryFailure(typedFailure)
-                if (assistantMessage.content.isBlank() && !revokedWait && typedFailure?.category !in ProviderRecoveryFailure.CODES) {
+                if (assistantMessage.content.isBlank() && memoryFailure == null && !revokedWait && typedFailure?.category !in ProviderRecoveryFailure.CODES) {
                     val fallback = runCatching { chatRepository.publishCombinedRetainedFallback(request.runId, message) }.getOrNull()
                     if (fallback != null) {
                         assistantMessage = fallback
@@ -1571,6 +1925,7 @@ class AgentRunCoordinator @Inject constructor(
                         AppLogRecorder.record("Agent", "ADMISSION_FAILURE_LINK · runId=${request.runId} · causalIncidentId=$operationId · operation_id=$operationId · dependentDispatch=${typedFailure?.dispatched} · preparationPost=${admission?.preparationPost ?: (preparation != null)}")
                     }
                     if (committed) {
+                        recordLatencyOutcome(status)
                         observeClaimedProviderWait(status)
                         settleResearchOutcome(request, researchLifecycle, terminalMessage, status, message)
                     }
@@ -1654,12 +2009,16 @@ internal fun gatewayRecoveryExpired(
 
 internal data class AgentRunTerminalUpdate(val status: String, val error: String?)
 
+// Keep long agent transcripts bounded even when the hardware query fails.
+private const val AGENT_PUBLISH_FLOOR_MILLIS = 33L
+
 internal fun resolvePublishInterval(
-    hardwareState: dev.chungjungsoo.gptmobile.data.localruntime.DeviceHardwareState,
+    hardwareState: dev.chungjungsoo.gptmobile.data.localruntime.DeviceHardwareState?,
     isHighMemoryDevice: Boolean
 ): Long {
+    if (hardwareState == null) return if (isHighMemoryDevice) AGENT_PUBLISH_FLOOR_MILLIS else LOW_POWER_STREAM_PUBLISH_INTERVAL_MILLIS
     val policy = DeviceHardwareGovernor.computeThrottlingPolicy(hardwareState, isHighMemoryDevice)
-    return policy.streamPublishIntervalMillis.coerceAtLeast(33L)
+    return policy.streamPublishIntervalMillis.coerceAtLeast(AGENT_PUBLISH_FLOOR_MILLIS)
 }
 
 /** Response delivery never upgrades missing task acceptance to success or a generic transport error. */
@@ -1685,6 +2044,12 @@ internal fun coordinatorFailureRecord(message: MessageV2, error: Throwable, gate
     priorFailures.lastOrNull { it.category in setOf(GatewayOutcomeRecovery.ERROR_CODE, "TOOL_OUTCOME_UNKNOWN") }?.let {
         return it.copy(retryAllowed = false, recoveryDetails = (error as? ProviderRecoveryFailure)?.event()?.failureDetails?.let(ProviderRecoveryFailure::retainedDetails) ?: it.recoveryDetails)
     }
+    memoryDeferred(error)?.let { failure ->
+        return ProfileFailureRecord(category = "LOCAL_MEMORY_WAIT", retryAllowed = false, phase = failure.operation, requestReplayAllowed = false, recoveryActions = listOf("WAIT_FOR_MEMORY"), recoveryDetails = failure.details())
+    }
+    if (error is dev.chungjungsoo.gptmobile.data.github.GatewayRouteRequiredException) {
+        return ProfileFailureRecord(category = "INCOMPATIBLE_CONFIGURATION", retryAllowed = false, dispatched = false, remoteAcceptance = RemoteRequestAcceptance.NO, phase = "gateway_routing", requestReplayAllowed = false)
+    }
     val partial = message.content.isNotBlank() || message.thoughts.isNotBlank()
     val bindingFailure = AgentFailureEvidence.exception(error, partial)
     val detail = (error as? Exception)?.let { dev.chungjungsoo.gptmobile.data.network.providerExceptionDetails(it, partial) }
@@ -1692,7 +2057,8 @@ internal fun coordinatorFailureRecord(message: MessageV2, error: Throwable, gate
     val pristine = message.content.isBlank() &&
         message.thoughts.isBlank() &&
         message.timeline.all {
-            it.profileFailure?.let { failure -> failure.dispatched == false && failure.remoteAcceptance == RemoteRequestAcceptance.NO } == true &&
+            (it.gatewayRoute?.dispatched == false || it.profileFailure?.let { failure -> failure.dispatched == false && failure.remoteAcceptance == RemoteRequestAcceptance.NO } == true) &&
+                it.content.isBlank() &&
                 it.generation == null &&
                 it.toolSequence == null &&
                 it.recovery == null

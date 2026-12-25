@@ -288,6 +288,15 @@
       "upstreamAttempts": "Observable MCP calls and correlated Ktor sends (including request retries/redirects); gateway-internal retries remain unavailable unless explicitly reported"
     },
     {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/TemporaryGitHubTool.kt",
+      "canonicalOwner": "GitHub read operation and selected native connection",
+      "capture": "Shared admission budget and ObservedTool record the client tool outcome. No credential or response body is a metric.",
+      "outcome": "Bounded verified read, undispatched argument rejection or generic access failure",
+      "probe": "TemporaryGitHubResolutionTest and TemporaryGitHubToolTest",
+      "configuration": "Project GitHub App, temporary read broker and selected repository. Private reads require a conversation grant.",
+      "upstreamAttempts": "Broker-internal GitHub requests and cleanup attempts are unavailable to client statistics."
+    },
+    {
       "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/UnifiedMemoryTool.kt",
       "canonicalOwner": "ToolIdentity.of(realToolName, connectionUid); marketplace package instance retained",
       "capture": "ToolExecutionBudget after admission; ObservedTool records distinct child subjects under inherited collection policy and suppresses same-subject double wrapping",
@@ -315,7 +324,7 @@
       "upstreamAttempts": "Observable MCP calls and correlated Ktor sends (including request retries/redirects); gateway-internal retries remain unavailable unless explicitly reported"
     },
     {
-      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerIntegration.kt",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CachedPageReader.kt",
       "canonicalOwner": "Native read_url with shared capture cache",
       "capture": "Bound Web Fetch records cache results as shared and not dispatched; underlying reader captures acquisition telemetry",
       "outcome": "Committed evidence, partial, paused, cancelled and unavailable remain distinct; restart does not imply dispatch",
@@ -331,12 +340,29 @@
       "configuration": "Crawlers plugin and per-profile selected reader settings; saved jobs and shared ToolStatisticsPanel"
     },
     {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerRequestPolicy.kt",
+      "canonicalOwner": "Delegated native read_url identity; CrawlerPolicyReader preserves the reader definition and creates no separate tool subject",
+      "capture": "MultiCrawlerTool binds the robots reader wrapper through ToolExecutionBudget; managesExecutionBudget avoids a nested tool semaphore while retaining admitted child statistics and the delegated result",
+      "outcome": "The wrapper forwards native results and exceptions unchanged; dispatch, cache provenance, typed refusals and uncertain outcomes remain the delegated reader's observations",
+      "probe": "No discovery or status probe; robots reads occur only as policy children of admitted crawls, including redirect destinations, and scoped policy cache hits do not fetch",
+      "configuration": "Internal wrapper with no independent setting; inherits the Crawlers plugin, profile/source authorization, crawler scope and shared tool statistics collection policy",
+      "upstreamAttempts": "The wrapper sends no requests itself; delegated native Ktor sends retain the inherited statistics context and physical request/byte accounting. Trusted robots metadata skips content-page admission only"
+    },
+    {
       "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/MultiCrawlerTool.kt",
       "canonicalOwner": "Managed crawler job plus distinct selected reader children",
       "capture": "ToolExecutionBudget binds every child, including robots reads; coordinator does not hold a child semaphore",
       "outcome": "Committed evidence, partial, paused, cancelled and unavailable remain distinct; restart does not imply dispatch",
       "probe": "No unsolicited page generation; robots reads are explicit acquisition children",
       "configuration": "Crawlers plugin and per-profile selected reader settings; saved jobs and shared ToolStatisticsPanel"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/WebIntelligenceTool.kt",
+      "canonicalOwner": "Canonical web operations delegate to the scoped crawler",
+      "capture": "Child crawler execution retains shared budgets and reader telemetry; the facade does not dispatch a separate network request",
+      "outcome": "Exact passage matching uses retained authorized evidence; missing sources and invalid ranges fail",
+      "probe": "No probes are performed by the facade",
+      "configuration": "Web Intelligence inherits the Crawlers plugin and profile permissions"
     },
     {
       "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/marketplace/NativeMarketplaceCatalog.kt",
@@ -346,6 +372,14 @@
       "probe": "Passive connection metadata only; no arbitrary business operation probe",
       "configuration": "Shared ToolStatisticsPanel/ToolStatisticsLink in service, profile, connection and MCP selectors",
       "upstreamAttempts": "Observable MCP calls and correlated Ktor sends (including request retries/redirects); gateway-internal retries remain unavailable unless explicitly reported"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/GatewayResearchReader.kt",
+      "canonicalOwner": "Delegated native read_url identity through the selected Gateway research reader",
+      "capture": "The outer tool execution owns statistics; Gateway acquisition retains its bounded research ledger and evidence",
+      "outcome": "Preserve typed refusals, partial evidence and uncertain dispatch; do not infer Gateway-internal retries",
+      "probe": "No independent probe. Only explicitly admitted research reads dispatch",
+      "configuration": "Crawlers plugin, selected Gateway and current research permissions"
     }
   ]
 }

@@ -1,0 +1,231 @@
+{
+  "schema": "gateway.host-evidence.v1",
+  "source_revision": "fb4a613bd106ee152ce486f899c1784f7df47840",
+  "ending_source_revision": "fb4a613bd106ee152ce486f899c1784f7df47840",
+  "environment": "Linux x86_64 JUnit 4.13.2",
+  "scope": "Execute optional Gateway mirror policy and caller routes with explicit host ports.\n\nWhole policy, condition reader, service, mirror, monitor, recovery poller and\nWorkManager worker sources execute; their control, freshness and decision owners\ncompile from complete production files. GatewayGraphRepository.synchronize is an\nexact declaration slice; HTTP/account lookup, Android sensors/scheduling,\nencrypted disk storage and Hilt/Compose remain unqualified boundary ports.\n",
+  "outcome": "PASSED",
+  "source_hashes": {
+    "scripts/validation/gateway_passive_sync_host.py": "4d5c1745d42ef9555176e43c895fa9abca3510ebe3a0afb77c7e21353764175e",
+    "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/DeviceHardwareState.kt": "14ec89810ff5886bbf3af22a024b3a1a9f9a68e9d2e459038733e83b46263719",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ReadinessSettings.kt": "30e1524407c188f9bcdfa6d3bcebd1142245b7fe2b51ef1e7ddfac17fc9d3354",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ReadinessWorkloadSignals.kt": "5bff6e0766bfec09f4c96fcdf5bb64160c451f4bad78d74b99ce3818e699b033",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGitHubHostPolicy.kt": "52a50b815662ac845db076de5ad9a93065e74571035ceddcdb06f8e9fdd34076",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubApiOrigins.kt": "1ce22ba0e18820c43a44f28b0229429d0403e1216dd35ee5b76e532b7f301c0d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncPolicy.kt": "4a8d7ac3599c0142fcbb09b6082ce87753bbe1ab63ed1e65a378c90ff0463acc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncConditions.kt": "8a3039c39f36abee3a495dc6a21f061d35e88f5ed6323a0113492e71aed84810",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncService.kt": "83014a7f3fb31a621b5633f49b9e026840475de1ac0aab257c5c2e1d207be1c7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncEligibility.kt": "ac08d1820a176276f293fc1980d06cec74baf73fad69a54f344ad8c0a5cc11fb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncBackoff.kt": "74fdda532c7199d5ca07ba00de715014d59f8f78d4f6e66fde080e280c6770d9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncProgress.kt": "e3eb7c3c36df5a0171a9271e129a2794127c320ce3c4b90701cc235f45fd0145",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryIndexMirror.kt": "e3fc79abb93e04c4c6c7a621f28a7f6f4756f71b1fbea066f627d67fe1c0e25e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphAdmissionException.kt": "de231a8b706f2eb5d23d7db76b51d2d641d9475177351a7e5d156d6718cfc6b9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphCoordination.kt": "09624189be7e423dded5243303e42849dcac95374ea8086737c9b6786313a89d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringSyncWorker.kt": "38eeaae8f417bf6c9b0db942eb436fae07e1c7e3e57c6d40573d7d9b46cc71ef",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringObservationConditions.kt": "701a6bf72d8c45985dbe6b7b6296c4ed1fa1acb6a957c20fcc0dd7bbee0e560f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRecoveryObserver.kt": "36a0891a8a934889d59c7fffe03d073a8574cc8087a4b05c0d4ca0d82b84f708",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayObservationPolicy.kt": "6bad09f9efd7c26d50b6d86c9028755e90f7431ec72a9451a1ca1f13dbc95362",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringControlPolicy.kt": "adee2f3dcc397e29fd398c8b816847e7d092d8130edab0ab955ec39e9166f0c0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringControlObservations.kt": "8a169364818f71c2189a9ed93574cbe4c7afa05171c40bc2c0d1236cca2ecc62",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringDecisions.kt": "b98c3b5fd8d6433f7c92dd1e9649db5f338ecc090fb31e9bafd9bc8e4dfa97f0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayNetworkRecoveryMonitor.kt": "3e221f6c59788dfc721b97cf2b37d81a695811b5de9a1b220aac69e20ebb79eb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayRecoveryPoller.kt": "59c07216c85d23f76aa7131697a128bfc16f1674b820a6f313d269b2d5d9b45d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncPolicyTest.kt": "51ebcbe5f2f5ed963b90adf998fdc8cd31e24eb051777d864571a1dbb09b05be",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphRepository.kt": "5b8094be294a1ebbba79994d679d1e2992120dd996100f814ca56d74632972cc",
+    "scripts/validation/fixtures/gateway_passive_sync/AndroidNetwork.kt": "e904422ff85def5f81605c73e1fd4e5cdd6a0f43a3c1cb037c7d71d9f96c22cc",
+    "scripts/validation/fixtures/gateway_passive_sync/ApplicationContext.kt": "5909f8a7459517237e23a9e453c95daa45341e565be131833b18ef1f921a7883",
+    "scripts/validation/fixtures/gateway_passive_sync/Assisted.kt": "a3e0ed6e6046fbac92abbfb0aa9634b8baa2d037ec31892ac33fcce01a38daf8",
+    "scripts/validation/fixtures/gateway_passive_sync/BuildConfig.kt": "50f31c2440c4adfe5d2021c162f0c6ad05363dbb1707303512d0f4fc324c524b",
+    "scripts/validation/fixtures/gateway_passive_sync/ChatRoomV2Dao.kt": "eb3c0d3cb959827613e030e0c980686e3a4c69b80b55354d79a5f21d374a58b0",
+    "scripts/validation/fixtures/gateway_passive_sync/Context.kt": "76ad4f2766b8af5dcbbcb37e282811782c468de8957f018b822a7ce4ed0bef0c",
+    "scripts/validation/fixtures/gateway_passive_sync/DeviceHardwareGovernor.kt": "c8721d7b13b9b11f898afd2791c35a2b4043dd5a2cf8b22b65b5ce1aa0caab26",
+    "scripts/validation/fixtures/gateway_passive_sync/DiagnosticsBoundary.kt": "d04e3ad067f8c59eb8e58e3b12c3ecd8f408728f6f5d3c08271d98ddd4f2fccf",
+    "scripts/validation/fixtures/gateway_passive_sync/EntitiesBoundary.kt": "735161daf3a6ac91394c43ec7bc5c79e137566492a2cdc5d84606573d0ea472a",
+    "scripts/validation/fixtures/gateway_passive_sync/FeaturesBoundary.kt": "de53efcb2dae53de5e525d66d6a1ffb6c210692773219b600e8ff9fc88b9771d",
+    "scripts/validation/fixtures/gateway_passive_sync/GatewayPassiveSyncRoutesTest.kt": "3a9d8ca30e5ad874252abd8f668fd78cc5efc4235d6241b2559992c06960eb13",
+    "scripts/validation/fixtures/gateway_passive_sync/GraphBoundary.kt.in": "4b579692fc1be196652b2ff00b8ace7cfdd582d07e7db20a6e0bbd3a08f6576b",
+    "scripts/validation/fixtures/gateway_passive_sync/HealthBoundary.kt": "e529b218dee8355bacd39fbb39c10c0ea1f4875a7c93a8ae4c02a13c558fe341",
+    "scripts/validation/fixtures/gateway_passive_sync/HiltWorker.kt": "e705b647d87b911ee996df15deb51c0bb0f4075ed5a2a778d2b4cc0039cfbf08",
+    "scripts/validation/fixtures/gateway_passive_sync/Injection.kt": "ac671e879e60d84527c9bd5538425ba9fc9c10465a63f2fecf473daff1ae3a6a",
+    "scripts/validation/fixtures/gateway_passive_sync/ReadinessHints.kt": "8ff3257734f24a79c4f436cf2d63ab976f063389517c1295399026b2d4a064dc",
+    "scripts/validation/fixtures/gateway_passive_sync/RecoveryBoundary.kt": "0fa45dfbce32d643c4f073dfbefb1d28ae1321cc74c730f2cb852187387126fb",
+    "scripts/validation/fixtures/gateway_passive_sync/ResearchArchiveRepository.kt": "bcb02cfe3b3f9194b38bbb1c64c47915e2bf06702edf24cc3f4514da5eb0546b",
+    "scripts/validation/fixtures/gateway_passive_sync/ResearchExaminationWorker.kt": "60162537fec7179ac74a1287278c8289b9d83146da13f4ee381535f4172eb701",
+    "scripts/validation/fixtures/gateway_passive_sync/SettingsBoundary.kt": "2bba0940d8cbfffca8122878d040967789b5a8e45f4fee7262f7c184c0587877",
+    "scripts/validation/fixtures/gateway_passive_sync/StartupRecoveryGate.kt": "5c538c80e061f9374a890a35f97d7a2e394db59cc49650a5fdb582e66b6e8c80",
+    "scripts/validation/fixtures/gateway_passive_sync/SystemClock.kt": "a34906bede85aaae94a80a5453e051325733584ccf7711a7e0f78e933a6e2a16",
+    "scripts/validation/fixtures/gateway_passive_sync/WorkManager.kt": "25639ee3ef86d9ae6554f2c9d3c596a4cedd62de1adeb47fa9f2776ed1b67a5a"
+  },
+  "runner": {
+    "path": "scripts/validation/GatewayLedgerCases.java",
+    "sha256": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b"
+  },
+  "log": {
+    "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/exact-passive_sync.log",
+    "sha256": "97086afcea8e0c3f8cd323b31681bf15aa181c54c5a3ce85997af5576b64e9bf"
+  },
+  "tests_run": 26,
+  "cases": {
+    "passive-sync-b618db734a1d8b69": {
+      "case": "observedUnmeteredRouteAndAvailableHardwareAdmitOptionalSync",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncPolicyTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncPolicyTest.observedUnmeteredRouteAndAvailableHardwareAdmitOptionalSync",
+      "outcome": "PASSED"
+    },
+    "passive-sync-f5f211a2e85a3503": {
+      "case": "meteredNetworkRequiresTheExistingOptionalPreparationPreference",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncPolicyTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncPolicyTest.meteredNetworkRequiresTheExistingOptionalPreparationPreference",
+      "outcome": "PASSED"
+    },
+    "passive-sync-f75ff34d57831b8d": {
+      "case": "unavailableNetworkAndUnknownNetworkHaveDifferentExplicitReasons",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncPolicyTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncPolicyTest.unavailableNetworkAndUnknownNetworkHaveDifferentExplicitReasons",
+      "outcome": "PASSED"
+    },
+    "passive-sync-94055bc7feec38e0": {
+      "case": "batterySaverDefersEvenWhenChargingAndMeteringIsAllowed",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncPolicyTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncPolicyTest.batterySaverDefersEvenWhenChargingAndMeteringIsAllowed",
+      "outcome": "PASSED"
+    },
+    "passive-sync-d4d326fa876d8ade": {
+      "case": "existingLowBatteryThresholdDefersUntilChargingOrBatteryRecovery",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncPolicyTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncPolicyTest.existingLowBatteryThresholdDefersUntilChargingOrBatteryRecovery",
+      "outcome": "PASSED"
+    },
+    "passive-sync-678d392caa0f23e3": {
+      "case": "thermalAndForecastPressureReuseTheHardwareGovernorThresholds",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncPolicyTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncPolicyTest.thermalAndForecastPressureReuseTheHardwareGovernorThresholds",
+      "outcome": "PASSED"
+    },
+    "passive-sync-1d59f7d53547cf91": {
+      "case": "everyRequiredMissingHardwareObservationStaysUnknown",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncPolicyTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncPolicyTest.everyRequiredMissingHardwareObservationStaysUnknown",
+      "outcome": "PASSED"
+    },
+    "passive-sync-daf5f468aed06280": {
+      "case": "deferredDecisionCarriesASeparateReasonAndBoundedRecheckCadence",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncPolicyTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncPolicyTest.deferredDecisionCarriesASeparateReasonAndBoundedRecheckCadence",
+      "outcome": "PASSED"
+    },
+    "passive-sync-16425cdb069efe2c": {
+      "case": "returningHealthyConditionsReopensTheSamePolicyWithoutStickyFailure",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncPolicyTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncPolicyTest.returningHealthyConditionsReopensTheSamePolicyWithoutStickyFailure",
+      "outcome": "PASSED"
+    },
+    "passive-sync-9612546271d4531b": {
+      "case": "conditionStatusIsExplicitlyOptionalAndNeverClaimsSynchronizationCompleted",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncPolicyTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncPolicyTest.conditionStatusIsExplicitlyOptionalAndNeverClaimsSynchronizationCompleted",
+      "outcome": "PASSED"
+    },
+    "passive-sync-dbe7975684b1c635": {
+      "case": "malformedOrForeignStatusCannotCrashOrInventADeferralMessage",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncPolicyTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncPolicyTest.malformedOrForeignStatusCannotCrashOrInventADeferralMessage",
+      "outcome": "PASSED"
+    },
+    "passive-sync-261dce5cc33f1075": {
+      "case": "disabledCacheIsDisplayedAsASettingInsteadOfNetworkFailure",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncPolicyTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncPolicyTest.disabledCacheIsDisplayedAsASettingInsteadOfNetworkFailure",
+      "outcome": "PASSED"
+    },
+    "passive-sync-6686ae9f51f8945b": {
+      "case": "remoteStatusCannotForgeOrOverrideLocalConditionProvenance",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncPolicyTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncPolicyTest.remoteStatusCannotForgeOrOverrideLocalConditionProvenance",
+      "outcome": "PASSED"
+    },
+    "passive-sync-e31cec1e6198f792": {
+      "case": "androidObservationPreservesLanRoutesAndRespectsMetering",
+      "test": "scripts/validation/fixtures/gateway_passive_sync/GatewayPassiveSyncRoutesTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayPassiveSyncRoutesTest.androidObservationPreservesLanRoutesAndRespectsMetering",
+      "outcome": "PASSED"
+    },
+    "passive-sync-2a380132fd820a2d": {
+      "case": "missingAndroidServicesCapabilitiesAndSensorsRemainUnknown",
+      "test": "scripts/validation/fixtures/gateway_passive_sync/GatewayPassiveSyncRoutesTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayPassiveSyncRoutesTest.missingAndroidServicesCapabilitiesAndSensorsRemainUnknown",
+      "outcome": "PASSED"
+    },
+    "passive-sync-f3af0b0a9a7cefed": {
+      "case": "sensorCancellationIsNotConvertedIntoUnknownHealthyOrDeferredSuccess",
+      "test": "scripts/validation/fixtures/gateway_passive_sync/GatewayPassiveSyncRoutesTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayPassiveSyncRoutesTest.sensorCancellationIsNotConvertedIntoUnknownHealthyOrDeferredSuccess",
+      "outcome": "PASSED"
+    },
+    "passive-sync-2ccc518759338b16": {
+      "case": "serviceDefersBeforeCapabilitiesAndRetainsNormalRetryBudget",
+      "test": "scripts/validation/fixtures/gateway_passive_sync/GatewayPassiveSyncRoutesTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayPassiveSyncRoutesTest.serviceDefersBeforeCapabilitiesAndRetainsNormalRetryBudget",
+      "outcome": "PASSED"
+    },
+    "passive-sync-a5314ea3f833d266": {
+      "case": "meteredOptInIsReadFromCurrentSettingsOnEverySlice",
+      "test": "scripts/validation/fixtures/gateway_passive_sync/GatewayPassiveSyncRoutesTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayPassiveSyncRoutesTest.meteredOptInIsReadFromCurrentSettingsOnEverySlice",
+      "outcome": "PASSED"
+    },
+    "passive-sync-1f0b408c04320f0a": {
+      "case": "privateTemporaryAndLockedRoomsRemainIneligibleEvenWithHealthyConditions",
+      "test": "scripts/validation/fixtures/gateway_passive_sync/GatewayPassiveSyncRoutesTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayPassiveSyncRoutesTest.privateTemporaryAndLockedRoomsRemainIneligibleEvenWithHealthyConditions",
+      "outcome": "PASSED"
+    },
+    "passive-sync-8b334745b762b3b0": {
+      "case": "foregroundWorkPreemptsAnAutomaticReadBeforeAnyCheckpointWrite",
+      "test": "scripts/validation/fixtures/gateway_passive_sync/GatewayPassiveSyncRoutesTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayPassiveSyncRoutesTest.foregroundWorkPreemptsAnAutomaticReadBeforeAnyCheckpointWrite",
+      "outcome": "PASSED"
+    },
+    "passive-sync-5ac0dabba6987608": {
+      "case": "workerStillObservesEngineeringWhileOptionalIndexIsDeferred",
+      "test": "scripts/validation/fixtures/gateway_passive_sync/GatewayPassiveSyncRoutesTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayPassiveSyncRoutesTest.workerStillObservesEngineeringWhileOptionalIndexIsDeferred",
+      "outcome": "PASSED"
+    },
+    "passive-sync-875d6abce7a4effe": {
+      "case": "monitorStillRecoversSavedJobsWhileOptionalIndexIsDeferred",
+      "test": "scripts/validation/fixtures/gateway_passive_sync/GatewayPassiveSyncRoutesTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayPassiveSyncRoutesTest.monitorStillRecoversSavedJobsWhileOptionalIndexIsDeferred",
+      "outcome": "PASSED"
+    },
+    "passive-sync-3489dddf0873f684": {
+      "case": "resourceChangeAfterAReceivedPageCommitsItAndResumesItsExactCursor",
+      "test": "scripts/validation/fixtures/gateway_passive_sync/GatewayPassiveSyncRoutesTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayPassiveSyncRoutesTest.resourceChangeAfterAReceivedPageCommitsItAndResumesItsExactCursor",
+      "outcome": "PASSED"
+    },
+    "passive-sync-177a1918e971885d": {
+      "case": "permissionRevokedAfterResponseStillPreventsPageCommit",
+      "test": "scripts/validation/fixtures/gateway_passive_sync/GatewayPassiveSyncRoutesTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayPassiveSyncRoutesTest.permissionRevokedAfterResponseStillPreventsPageCommit",
+      "outcome": "PASSED"
+    },
+    "passive-sync-b6384fbdf3cf15e7": {
+      "case": "directGraphSynchronizationKeepsItsExistingAuthorityWithoutImplicitResourcePolicy",
+      "test": "scripts/validation/fixtures/gateway_passive_sync/GatewayPassiveSyncRoutesTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayPassiveSyncRoutesTest.directGraphSynchronizationKeepsItsExistingAuthorityWithoutImplicitResourcePolicy",
+      "outcome": "PASSED"
+    },
+    "passive-sync-351b44d38439cfdd": {
+      "case": "resourceDeferralHasNoFalseNetworkOrPermissionRepairInstruction",
+      "test": "scripts/validation/fixtures/gateway_passive_sync/GatewayPassiveSyncRoutesTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayPassiveSyncRoutesTest.resourceDeferralHasNoFalseNetworkOrPermissionRepairInstruction",
+      "outcome": "PASSED"
+    }
+  },
+  "changed_inputs": [],
+  "discovery_error": null,
+  "host_suite": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/passive_sync.json",
+  "host_suite_receipt_sha256": "a8d07c512f9741179901d56e22cf9a666e81387eebc2144a38c920a19584a3c6"
+}

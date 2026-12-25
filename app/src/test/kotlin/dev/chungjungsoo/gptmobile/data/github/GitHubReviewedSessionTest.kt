@@ -6,12 +6,14 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.diagnostics.AmpleDiagnosticMemory
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentCapsule
 import dev.chungjungsoo.gptmobile.data.diagnostics.ReportFeature
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -25,9 +27,29 @@ import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class GitHubReviewedSessionTest {
+    @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
+
+    @Test fun aContinuationInsideTheReviewGateCannotHideReplaySubstitutionFromTheRunner() = runBlocking {
+        val proof = dev.chungjungsoo.gptmobile.data.agent.ToolReplayDeliveryScope()
+        val next = dev.chungjungsoo.gptmobile.data.agent.ProviderEvent.ToolCall("next", "github_read", JsonObject(emptyMap()))
+        val first = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(ProviderEvent.TextDelta("First finding. "), ProviderEvent.Failed("The response reached its output limit.", transportComplete = true))
+        }
+        val continued = dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession(first) { _, _, _ ->
+            object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(next, ProviderEvent.Completed)
+            }
+        }
+        val reviewed = GitHubReviewedSession(continued, GitHubReviewEvidence(), "Continue the source inspection", 8192, { _, _ -> error("An unfinished tool round is not a final answer") }, {})
+        val events = reviewed.streamRound(emptyList(), emptyList()).flowOn(proof).toList()
+        assertTrue(events.any { it == next })
+        assertFalse(proof.acknowledgesCallerBodies)
+    }
+
     @Test fun finalVerdictValidationCauseIsRetainedWithoutChangingTheFormatRepairLimit() = runBlocking {
         var passes = 0
         val evidence = GitHubReviewEvidence().also { receipt(it) }

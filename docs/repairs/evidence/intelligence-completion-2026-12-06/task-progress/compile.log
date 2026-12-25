@@ -1,0 +1,94 @@
+[0.001s][warning][perf,memops] Cannot use file /tmp/hsperfdata_agent/5 because it is locked by another process (errno = 11)
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/DiagnosticDrawTiming.kt:88:94: warning: unnecessary safe call on a non-null receiver of type 'OutputFingerprint'.
+        if (input.outputFingerprint != committed.outputFingerprint || input.outputFingerprint?.utf8Bytes == 0L) continue
+                                                                                             ^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:22:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:60:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:110:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:112:23: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        testScheduler.advanceTimeBy(251)
+                      ^^^^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:113:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:125:13: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+            runCurrent()
+            ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:129:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:143:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:153:17: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+                runCurrent()
+                ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:174:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:194:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:280:13: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+            runCurrent()
+            ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:301:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:304:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:306:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:332:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:352:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:388:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:429:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:446:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:452:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:464:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:477:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:482:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:497:13: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+            runCurrent()
+            ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:512:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:528:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:531:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:544:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/task-progress-host/sources/RunDiagnosticJournalHostTest.kt:558:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^

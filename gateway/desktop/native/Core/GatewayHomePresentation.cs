@@ -1,0 +1,55 @@
+using System.Text.Json.Nodes;
+
+namespace Gateway.Desktop.Core;
+
+/// <summary>Beginner-facing status derived only from current observations.</summary>
+public sealed record GatewayHomePresentation(string Title, string Guidance, string AiStatus, int? RecentDevices, bool CanStart)
+{
+    public static GatewayHomePresentation From(JsonObject snapshot)
+    {
+        var manager = snapshot.Object("manager");
+        string state = snapshot.Flag("managerFresh") ? manager.Text("state", "unknown") : "unknown";
+        string title = state switch
+        {
+            "running" => "Your Gateway is online",
+            "starting" or "restarting" => "Gateway is starting",
+            "recovering" => "Gateway is reconnecting",
+            "stopped" => "Gateway is stopped",
+            "rollback" => "Gateway restored its previous version",
+            _ => "Gateway status unavailable"
+        };
+        string guidance = state switch
+        {
+            "running" => "Connect your phone or open a chat to use your personal AI.",
+            "starting" or "restarting" or "recovering" => "Gateway is checking this PC automatically. Your saved work stays here.",
+            "stopped" => "Start Gateway to use AI on this PC.",
+            _ => "Refresh the status or open Diagnostics for details."
+        };
+        string backend = manager.Text("backend", "unchecked");
+        string ai = state == "unknown" ? "Status unavailable" : state != "running" ? "Gateway offline" : backend switch
+        {
+            "ready" => "Ready at startup",
+            "loading" => "Loading in background",
+            "unavailable" => "Model needs attention",
+            _ => "Available on request"
+        };
+        if (state == "running" && snapshot.Flag("fresh") && snapshot.Object("service").Number("preparingModels") > 0)
+            ai = "Preparing model";
+        int? devices = snapshot.Flag("fresh") && snapshot["devices"] is JsonArray
+            ? snapshot.Array("devices").Count(device => device.Text("state", "") is "active" or "recent") : null;
+        return new(title, guidance, ai, devices, state is "stopped" or "unknown");
+    }
+
+    public string DeviceLabel => RecentDevices is int count ? count.ToString() : "Unknown";
+
+    public static string WorkerSummary(JsonObject snapshot)
+    {
+        var service = snapshot.Object("service");
+        if (!snapshot.Flag("fresh") || !snapshot.Flag("managerFresh") || snapshot.Object("manager").Text("state") != "running" ||
+            service.Number("activeWorkers") is not double active || service.Number("maxWorkers") is not double capacity ||
+            service.Number("queuedWorkers") is not double queued || capacity <= 0 || active < 0 || active > capacity || queued < 0 ||
+            !double.IsFinite(active + capacity + queued))
+            return "Waiting for current worker activity.";
+        return $"{active:0} of {capacity:0} workers busy · {queued:0} awaiting dispatch";
+    }
+}

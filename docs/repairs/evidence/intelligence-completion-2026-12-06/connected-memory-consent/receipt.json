@@ -1,0 +1,88 @@
+{
+  "scope": "Whole production connected recall, consent receipt, and RequestAuthorizationGuard. Uses real compiled FactVaultSettings/Snapshot after source fingerprint verification, source-exact AgentProviderSession/truncation/researchText slices, and minimal unexercised tool/provider contract ports. Exercises real guard/Flow dispatch gating with fake provider, not Android ChatRepositoryImpl, actual FactVault durable mutation, provider SDK or remote service. The actual prepared-authority lambda and saved-evidence validation prefix are source-exact compiled slices exercised for profile revocation during the first and final connector checks. Full repository physical-dispatch regression is added separately and awaits hosted execution.",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecall.kt": "f98fc66ce0c73265bd4369f7790fa7757e4d900579bdea9698ee945d365b6135",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsent.kt": "96ee95439ece67691d9b94ffccceba6a56d5ed43a3592dffca069d94b2b3c713",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAuthorizationGuard.kt": "db8ab736ad099638a2049dafedc537b8f4dd61427c1a0a8c7d1813d992c6ad39",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsentTest.kt": "eb9b618a05c1a25dda4fbd55e6e5236484ab7ed35e325a039f5e63d5720b1d62"
+  },
+  "dependency_receipt": "/workspace/scratch/8d9a3890e6da/memory-research-host/memory/receipt.json",
+  "slices": {
+    "Truncate.kt": {
+      "file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+      "sha256": "8961a0420d73df4bca8043b94357bea1b03dae8bffe0394ba81731b32d760545",
+      "start": "internal fun truncateUtf8(text: String",
+      "end": "/** Reaches page readers"
+    },
+    "ResearchText.kt": {
+      "file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalResearchWorkflow.kt",
+      "sha256": "cd1c7ba4b8a342e42a22de784bd4a4cebb6f0f601e3267a112afb45ed4330d09",
+      "start": "internal fun ToolResultContent.researchText()",
+      "end": "internal fun ToolResultContent.researchPayload"
+    },
+    "Session.kt": {
+      "file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+      "sha256": "80bc4faca223f38a4b4ff21d8c5281d7eae13554fbabcc6ff2d6bff41de03f96",
+      "start": "interface AgentProviderSession {",
+      "end": "sealed interface AgentRunEvent {"
+    },
+    "PreparedGuard.kt": {
+      "file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+      "sha256": "0cbf8932a01c489750c64e73633eb9640076dc63c0b4a598e0b3cd402de0d2b3",
+      "scope": "Exact actual prepared RequestAuthorizationGuard constructor/lambda"
+    },
+    "SavedEvidenceGuard.kt": {
+      "file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+      "sha256": "922ccf094c9e5785dd909a3f65cae76fc43110dae77e53f9bc025ffe18025982",
+      "scope": "Exact ordered validation prefix of actual saved-evidence callback; denial projection omitted"
+    }
+  },
+  "ports": {
+    "Contracts.kt": "11d4f3bbad9c7380f4e20f57a48102648d3b1be675e417c985376498c787578a",
+    "Resolved.kt": "e16a443a030c7b1c993543437fc0d850de12348670fd9dd88c443599a1cdda53",
+    "Authority.kt": "0dd7324d13eeb447ea93f5178031cc6c11966bb4d2d208334ef9537f84643366"
+  },
+  "compile_exit": 0,
+  "commands": [
+    [
+      "java",
+      "-Xmx500m",
+      "-cp",
+      "/workspace/scratch/8d9a3890e6da/memory-research-host/memory/classes:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/junit-4.13.2.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/hamcrest-core-1.3.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-reflect-1.6.10.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/annotations-13.0.jar",
+      "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+      "-no-stdlib",
+      "-no-reflect",
+      "-jvm-target",
+      "17",
+      "-classpath",
+      "/workspace/scratch/8d9a3890e6da/memory-research-host/memory/classes:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/junit-4.13.2.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/hamcrest-core-1.3.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-reflect-1.6.10.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/annotations-13.0.jar",
+      "-d",
+      "/workspace/scratch/8d9a3890e6da/memory-research-host/connected-consent/classes",
+      "/workspace/scratch/8d9a3890e6da/memory-research-host/connected-consent/ConnectedAuthorityHookHostTest.kt",
+      "/workspace/scratch/8d9a3890e6da/memory-research-host/connected-consent/Resolved.kt",
+      "/workspace/scratch/8d9a3890e6da/memory-research-host/connected-consent/Contracts.kt",
+      "/workspace/scratch/8d9a3890e6da/memory-research-host/connected-consent/Session.kt",
+      "/workspace/scratch/8d9a3890e6da/memory-research-host/connected-consent/PreparedGuard.kt",
+      "/workspace/scratch/8d9a3890e6da/memory-research-host/connected-consent/Truncate.kt",
+      "/workspace/scratch/8d9a3890e6da/memory-research-host/connected-consent/Authority.kt",
+      "/workspace/scratch/8d9a3890e6da/memory-research-host/connected-consent/SavedEvidenceGuard.kt",
+      "/workspace/scratch/8d9a3890e6da/memory-research-host/connected-consent/ResearchText.kt",
+      "/workspace/scratch/8d9a3890e6da/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecall.kt",
+      "/workspace/scratch/8d9a3890e6da/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsent.kt",
+      "/workspace/scratch/8d9a3890e6da/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAuthorizationGuard.kt",
+      "/workspace/scratch/8d9a3890e6da/repo/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsentTest.kt"
+    ],
+    [
+      "java",
+      "-ea",
+      "-Xmx256m",
+      "-cp",
+      "/workspace/scratch/8d9a3890e6da/memory-research-host/connected-consent/classes:/workspace/scratch/8d9a3890e6da/memory-research-host/memory/classes:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/junit-4.13.2.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/hamcrest-core-1.3.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-reflect-1.6.10.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/annotations-13.0.jar",
+      "org.junit.runner.JUnitCore",
+      "dev.chungjungsoo.gptmobile.data.agent.tool.ConnectedMemoryRecallConsentTest",
+      "dev.chungjungsoo.gptmobile.data.repository.ConnectedAuthorityHookHostTest"
+    ]
+  ],
+  "test_exit": 0,
+  "test_output": "JUnit version 4.13.2\n.....\nTime: 0.993\n\nOK (5 tests)\n\n"
+}

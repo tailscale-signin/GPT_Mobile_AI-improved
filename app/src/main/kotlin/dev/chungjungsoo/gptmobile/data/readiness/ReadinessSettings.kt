@@ -15,5 +15,6 @@ data class ReadinessSettings(
     val strategy: PreparationStrategy = PreparationStrategy.BALANCED,
     val lazyCatalogues: Boolean = true,
     val cacheGeneration: Long = 0,
-    val prepareSelectedLocalModel: Boolean = false
+    val prepareSelectedLocalModel: Boolean = false,
+    val routeOpenAiPromptCache: Boolean = false
 )

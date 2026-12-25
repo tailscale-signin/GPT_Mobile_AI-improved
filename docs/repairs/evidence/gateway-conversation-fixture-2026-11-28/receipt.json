@@ -1,0 +1,69 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_sha": "8e186559ce69b4c57fdd7a8bc53722111feb8f85",
+  "parent_pr": 2651,
+  "intent": "Correct only two invalid MockK extension stubs in retained conversation handoff tests.",
+  "runtime_changed": false,
+  "diagnosis": "coEvery on the four-argument Kotlin extension records the underlying member and nested config/header operations. Its later real invocation reaches a synthetic MockK header iterator and fails before the existing ownership assertions. Stub only the two-argument repository member already supplied by @Before.",
+  "original_ci": {
+    "run_id": 46180534115,
+    "job_id": 141090952225,
+    "revision": "0808822b653368279a587bc9bd2d167080777a81",
+    "cases": [
+      "pendingOrdinaryHandoffUsesFreshJobAndOriginalLocalOwnerDespiteLaterUnboundFailure",
+      "dependentInstructionNeedsExactTerminalJobProofAndCannotTrustIdleConversationAlone"
+    ]
+  },
+  "regression": {
+    "before": "Identical MockK Iterator(child^5).hasNext missing-answer failure reproduced against exact current extension and DTO source.",
+    "after": "Host fixture-boundary reproduction passed: exact installation and principal headers, config equality, one underlying member lookup.",
+    "host_tests": 1,
+    "original_scenario_assertions": "All ownership, original source-message, fresh revision, foreign job, terminal status and changed model assertions are retained unchanged.",
+    "whole_android_room_scenarios": "Not executed locally; require the full Android CI job."
+  },
+  "validation": {
+    "source_bound_mockk": "PASS after reproduced baseline failure",
+    "ktlint": "PASS, changed Kotlin test file",
+    "git_diff_check": "PASS",
+    "canonical_fast": {
+      "exit": 0,
+      "summary": "Ran 914 tests in 25.612s\n\nOK (skipped=7)"
+    },
+    "initial_fast_invocation": "Failed solely because a narrowed PATH omitted Node and selected a venv without PyYAML. Repeated with the normal installed runtime; no dependency, check or policy was weakened.",
+    "identical_stub_search": "All remaining coEvery originalRoute sites under app/src/test and app/src/androidTest use the two-argument member; no further four-argument extension stubs found."
+  },
+  "toolchain": {
+    "kotlin": "2.4.20",
+    "mockk": "1.14.11",
+    "byte_buddy": "1.17.7",
+    "junit": "4.13.2",
+    "java": "21"
+  },
+  "host_scope": "MockK1.14.11 reproduction using complete real ProviderRequestConfig and exact current originalRoute/withIdentity/withGatewayIdentity source, and fixture stubbing copied from the current repository test. Repository member is an explicit mocked port; Room and the full two Android conversation scenarios are not executed by this host harness.",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRequestConfig.kt": "db4b73588e32139f6e841ecd6f284a61945e249f9f9bb832ac434b9fc7d5e53d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayJobRepository.kt": "544529d7391103ddb9a898764491d233e0ac5926223bfd8ed15745af23991ae3",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/EngineeringGatewayConnection.kt": "9eed40effba7195ced7ca4913467ecec5e03aa23a188771f1d33f37984892511",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayJobModels.kt": "0fefc682bebba22e6741750c59c45a272ec2118282e7fab453694af805da5409",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayConversationRepositoryTest.kt": "d208533563145e6895e67543ec9044ec6b2ff220ce97ed856aa7267f8405f460"
+  },
+  "host_ports": [
+    "RepositoryPort.kt",
+    "AgentPort.kt",
+    "FreeProviderPort.kt",
+    "NvidiaPort.kt",
+    "ReceiptPort.kt",
+    "ContextPort.kt",
+    "FreePort.kt"
+  ],
+  "retained_files_sha256": {
+    "baseline-junit.log": "b6544888de9d10a1150d78b86cb6c0072cdc19d0e58683ee978a3317a2f2f4d6",
+    "fixed-junit.log": "7f3df8ce701e5df39e6e2eb5e5dfd9be79c5e403837f3a0338f692512fba0e3b",
+    "reproduce.py": "64859af58d5458d7cfe91e825de5045fca44db76585de82dac572fc3b0484efa"
+  },
+  "limitations": [
+    "No production route, identity, authority or handoff behavior changed.",
+    "The host reproduction uses a mocked member boundary and does not claim Room, complete Android test-class or device qualification.",
+    "Full Android local build remains gated by the existing 8960 MiB headroom requirement."
+  ]
+}

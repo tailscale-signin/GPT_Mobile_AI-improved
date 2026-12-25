@@ -14,12 +14,14 @@ from dataclasses import asdict
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .contracts import CrawlerError, WorkGrant, canonical_json, digest, require
+from .contracts import CrawlerError, WorkGrant, canonical_json, digest, grant_payload, require
+from .intelligence import trusted_policy
+from .intelligence_store import IntelligenceStore
 
 TERMINAL = frozenset(("completed", "cancelled", "failed"))
 
 
-class Store:
+class Store(IntelligenceStore):
     def __init__(self, path, clock=time.time, service_bytes=512 * 1024 * 1024, principal_bytes=128 * 1024 * 1024):
         self.clock = clock
         self.service_bytes, self.principal_bytes = service_bytes, principal_bytes
@@ -30,9 +32,9 @@ class Store:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=FULL")
         previous_version = self.db.execute("PRAGMA user_version").fetchone()[0]
-        require(previous_version in (0, 1, 2, 3), "Crawler store requires a compatible service version.", "SCHEMA_INCOMPATIBLE")
+        require(previous_version in (0, 1, 2, 3, 4), "Crawler store requires a compatible service version.", "SCHEMA_INCOMPATIBLE")
         require(self.db.execute("PRAGMA quick_check").fetchone()[0] == "ok", "Crawler store integrity check failed; retain the database for recovery.", "SCHEMA_INCOMPATIBLE")
-        if 0 < previous_version < 3 and str(path) != ":memory:":
+        if 0 < previous_version < 4 and str(path) != ":memory:":
             backup_path = Path(str(path) + f".schema{previous_version}.{uuid.uuid4().hex}.backup")
             target = sqlite3.connect(str(backup_path))
             try:
@@ -87,6 +89,7 @@ class Store:
                 watermark INTEGER NOT NULL, metadata TEXT NOT NULL, created REAL NOT NULL);
         """)
         with self.transaction() as db:
+            self.intelligence_schema(db)
             if previous_version < 2:
                 for row in db.execute("SELECT grant_json,SUM(requests) AS requests,SUM(downloaded) AS downloaded FROM jobs GROUP BY grant_json").fetchall():
                     grant_id = json.loads(row["grant_json"])["grant_id"]
@@ -103,6 +106,7 @@ class Store:
                 db.execute("UPDATE chunks SET text=''")
                 db.execute("PRAGMA user_version=3")
             db.execute("INSERT OR IGNORE INTO settings VALUES ('cursor_secret',?)", (secrets.token_hex(32),))
+            db.execute("PRAGMA user_version=4")
         self.cursor_secret = bytes.fromhex(self.db.execute("SELECT value FROM settings WHERE key='cursor_secret'").fetchone()[0])
         if str(path) != ":memory:":
             Path(path).chmod(0o600)
@@ -162,27 +166,32 @@ class Store:
         return job
 
     def _active(self, job, generation):
-        require(job["state"] not in TERMINAL and not job["deleted"] and job["generation"] == generation, "Work was cancelled or superseded.", "CANCELLED")
+        require(job["state"] not in TERMINAL | {'paused'} and not job["deleted"] and job["generation"] == generation, "Work was cancelled or superseded.", "CANCELLED")
         require(self.clock() < job["deadline"], "Accepted deadline or parent lease expired.", "BUDGET_EXHAUSTED")
 
     def start(self, requested, grant: WorkGrant):
         self.expire_jobs()
         require(grant.expires_at > self.clock(), "Parent grant expired.", "PERMISSION_DENIED")
-        fingerprint = digest(canonical_json({"request": requested, "scope": grant.scope}))
+        fingerprint = digest(canonical_json({"request": requested, "scope": grant.scope,
+                                            **({'intelligence': grant.intelligence} if grant.intelligence is not None else {})}))
         with self.transaction() as db:
             previous = db.execute("SELECT * FROM jobs WHERE principal=? AND idempotency_key=?", (grant.principal, requested["idempotencyKey"])).fetchone()
             if previous:
                 require(previous["fingerprint"] == fingerprint, "Idempotency key already belongs to different work.", "IDEMPOTENCY_CONFLICT")
                 require(not previous["deleted"], "Prior work was deleted; use a new accepted request.", "RESULTS_EXPIRED")
                 return previous["id"]
-            payload = canonical_json(asdict(grant))
+            payload = canonical_json(grant_payload(grant))
             existing_grant = db.execute("SELECT payload FROM grants WHERE id=?", (grant.grant_id,)).fetchone()
             require(existing_grant is None or existing_grant[0] == payload, "Grant identity belongs to different authorization.", "PERMISSION_DENIED")
             db.execute("INSERT OR IGNORE INTO grants (id,payload) VALUES (?,?)", (grant.grant_id, payload))
             effective = dict(requested)
+            policy = trusted_policy(grant.intelligence)
+            effective['maxPages'] = min(requested['maxPages'], policy['maxPages'] if policy else 100)
+            effective['intelligence'] = policy
+            effective['acquisitionWorkers'] = policy['acquisitionWorkers'] if policy else 8
             effective["maxPhysicalRequests"] = min(requested["maxPhysicalRequests"], grant.max_requests)
             effective["maxDownloadedBytes"] = min(requested["maxDownloadedBytes"], grant.max_downloaded_bytes)
-            reasons = ["accepted_parent_grant"] if any(effective[k] != requested[k] for k in ("maxPhysicalRequests", "maxDownloadedBytes")) else []
+            reasons = ["accepted_parent_grant"] if any(effective[k] != requested[k] for k in ("maxPhysicalRequests", "maxDownloadedBytes", "maxPages")) else []
             effective["limitReasons"] = reasons
             parent = None
             seeds = requested.get("seeds", [])
@@ -192,21 +201,29 @@ class Store:
                 require(not db.execute("SELECT 1 FROM attempts WHERE job_id=? AND state IN ('reserved','uncertain')", (parent["id"],)).fetchone(),
                         "Reconcile the original job's uncertain physical work before resuming.", "ACCOUNTING_UNAVAILABLE")
                 effective["scope"] = json.loads(parent["effective"])["scope"]
+                original = json.loads(parent['effective'])
+                require(original.get('intelligence') == policy, 'Resume retains its original crawler intelligence policy.', 'PERMISSION_DENIED')
+                require(requested.get('query', original.get('query', '')) == original.get('query', ''), 'Resume retains its original research question.', 'PERMISSION_DENIED')
+                effective['query'] = original.get('query', '')
                 seeds = [row[0] for row in db.execute("SELECT url FROM frontier WHERE job_id=? AND state!='done' ORDER BY depth,url", (parent["id"],))]
             job_id = uuid.uuid4().hex
             deadline = min(self.clock() + requested["deadlineMs"] / 1000, grant.expires_at)
             db.execute("INSERT INTO jobs (id,principal,scope,idempotency_key,fingerprint,parent_id,requested,effective,grant_json,created,deadline) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                        (job_id, grant.principal, grant.scope, requested["idempotencyKey"], fingerprint, parent["id"] if parent else None,
-                        canonical_json(requested), canonical_json(effective), canonical_json(asdict(grant)), self.clock(), deadline))
+                        canonical_json(requested), canonical_json(effective), payload, self.clock(), deadline))
             for url in seeds[:effective["maxPages"]]:
                 db.execute("INSERT INTO frontier (job_id,url,depth) VALUES (?,?,0)", (job_id, url))
             if parent:
                 db.execute("INSERT INTO documents SELECT revision,?,source_id,metadata,text,artifact,1 FROM documents WHERE job_id=?", (job_id, parent["id"]))
                 db.execute("INSERT INTO chunks (job_id,revision,chunk_id,start_offset,end_offset,text) SELECT ?,revision,chunk_id,start_offset,end_offset,text FROM chunks WHERE job_id=? ORDER BY sequence", (job_id, parent["id"]))
+                db.execute("INSERT INTO intelligence_processing SELECT ?,revision,operation_id,0,state,result,error FROM intelligence_processing WHERE job_id=? AND state='completed'", (job_id, parent['id']))
             return job_id
 
-    def cached_fetch(self, url, mode, grant, versions, max_age=300):
+    def cached_fetch(self, url, mode, grant, versions, max_age=86400):
         """Reuse one completed single-page acquisition only within its exact access/render scope."""
+        # A replay URL can resolve to a different historical capture on another request.
+        if urlsplit(url).hostname == "web.archive.org":
+            return None
         with self.lock:
             rows = self.db.execute(
                 "SELECT j.id,j.grant_json,d.metadata FROM jobs j JOIN documents d ON d.job_id=j.id "
@@ -219,21 +236,52 @@ class Store:
                 metadata = json.loads(row["metadata"])
                 original = json.loads(row["grant_json"])
                 age = self.clock() - metadata.get("fetchedAt", 0)
+                freshness = metadata.get('httpCache') or {}
                 if (0 <= age <= max_age and metadata.get("retrievalStatus") == "readable"
+                        and freshness.get('reusable') is True and self.clock() < freshness.get('freshUntil', 0)
                         and original.get("ephemeral", False) == grant.ephemeral
                         and versions.get(metadata.get("engine")) == metadata.get("engineVersion")):
                     return {"jobId": row["id"], "ageSeconds": age, "fetchedAt": metadata["fetchedAt"]}
             return None
 
+    def reuse_cached_fetch(self, job_id, grant, source_job, url):
+        """Reuse acquired bytes without replacing this new question's identity."""
+        with self.transaction() as db:
+            job = self._job(db, job_id, grant)
+            self._active(job, job['generation'])
+            parent = self._job(db, source_job, grant)
+            require(parent['state'] == 'completed', 'The cached source job is no longer reusable.', 'CACHE_STALE')
+            rows = db.execute("SELECT * FROM documents WHERE job_id=? AND json_extract(metadata,'$.requestedUrl')=?", (source_job, url)).fetchall()
+            for row in rows:
+                metadata = json.loads(row['metadata'])
+                freshness = metadata.get('httpCache') or {}
+                require(freshness.get('reusable') is True and self.clock() < freshness.get('freshUntil', 0),
+                        'The cached representation needs a fresh acquisition.', 'CACHE_STALE')
+                metadata.pop('intelligence', None)
+                db.execute('INSERT INTO documents VALUES (?,?,?,?,?,?,1)', (row['revision'], job_id, row['source_id'], canonical_json(metadata), '', b''))
+                db.execute('INSERT INTO chunks (job_id,revision,chunk_id,start_offset,end_offset,text) '
+                           'SELECT ?,revision,chunk_id,start_offset,end_offset,text FROM chunks WHERE job_id=? AND revision=? ORDER BY sequence',
+                           (job_id, source_job, row['revision']))
+            require(bool(rows), 'Cached source evidence disappeared.', 'CACHE_STALE')
+            db.execute("UPDATE frontier SET state='done' WHERE job_id=? AND url=?", (job_id, url))
+
     def claim(self, job_id, grant, lease_seconds=30):
         with self.transaction() as db:
             job = self._job(db, job_id, grant)
             self._active(job, job["generation"])
-            # A job has one acquisition owner. Six jobs can still use six HTTP slots.
-            require(not db.execute("SELECT 1 FROM frontier WHERE job_id=? AND state='running'", (job_id,)).fetchone(), "A worker already owns this job.", "JOB_BUSY")
+            settings = json.loads(job['effective'])
+            active = db.execute("SELECT COUNT(*) FROM frontier WHERE job_id=? AND state='running'", (job_id,)).fetchone()[0]
+            require(active < settings.get('acquisitionWorkers', 1), 'The job acquisition slots are occupied.', 'JOB_BUSY')
             row = db.execute("SELECT * FROM frontier WHERE job_id=? AND state='queued' ORDER BY depth,url LIMIT 1", (job_id,)).fetchone()
             if not row:
                 return None
+            root_limit = (settings.get('intelligence') or {}).get('maxPages', 100)
+            db.execute('INSERT OR IGNORE INTO crawler_root_limits VALUES (?,?,?)', (grant.principal, grant.root_run_id, root_limit))
+            limit = db.execute('SELECT max_pages FROM crawler_root_limits WHERE principal=? AND root_id=?', (grant.principal, grant.root_run_id)).fetchone()[0]
+            already = db.execute('SELECT 1 FROM crawler_root_pages WHERE principal=? AND root_id=? AND url=?', (grant.principal, grant.root_run_id, row['url'])).fetchone()
+            count = db.execute('SELECT COUNT(*) FROM crawler_root_pages WHERE principal=? AND root_id=?', (grant.principal, grant.root_run_id)).fetchone()[0]
+            require(already or count < min(limit, root_limit), 'The shared research page allowance was reached.', 'BUDGET_EXHAUSTED')
+            db.execute('INSERT OR IGNORE INTO crawler_root_pages VALUES (?,?,?)', (grant.principal, grant.root_run_id, row['url']))
             lease = uuid.uuid4().hex
             db.execute("UPDATE frontier SET state='running',lease=?,lease_until=?,generation=? WHERE job_id=? AND url=?", (lease, self.clock() + lease_seconds, job["generation"], job_id, row["url"]))
             db.execute("UPDATE jobs SET state='running' WHERE id=?", (job_id,))
@@ -243,7 +291,7 @@ class Store:
         with self.transaction() as db:
             job = self._job(db, job_id, grant)
             self._active(job, generation)
-            require(job["grant_json"] == canonical_json(asdict(grant)), "Work authorization changed.", "PERMISSION_DENIED")
+            require(job["grant_json"] == canonical_json(grant_payload(grant)), "Work authorization changed.", "PERMISSION_DENIED")
             parent = db.execute("SELECT * FROM grants WHERE id=?", (grant.grant_id,)).fetchone()
             require(parent is not None and parent["requests"] < grant.max_requests and parent["downloaded"] < grant.max_downloaded_bytes,
                     "Shared parent physical allowance reached.", "BUDGET_EXHAUSTED")
@@ -259,9 +307,11 @@ class Store:
         with self.lock:
             job = self._job(self.db, job_id, grant)
             self._active(job, generation)
-            require(job["grant_json"] == canonical_json(asdict(grant)), "Work authorization changed.", "PERMISSION_DENIED")
+            require(job["grant_json"] == canonical_json(grant_payload(grant)), "Work authorization changed.", "PERMISSION_DENIED")
             parent = self.db.execute("SELECT downloaded FROM grants WHERE id=?", (grant.grant_id,)).fetchone()
-            return min(json.loads(job["effective"])["maxDownloadedBytes"] - job["downloaded"], grant.max_downloaded_bytes - parent[0])
+            held = self.db.execute('SELECT COALESCE(SUM(bytes),0) FROM response_byte_reservations WHERE grant_id=?', (grant.grant_id,)).fetchone()[0]
+            job_held = self.db.execute('SELECT COALESCE(SUM(bytes),0) FROM response_byte_reservations WHERE job_id=?', (job_id,)).fetchone()[0]
+            return max(0, min(json.loads(job["effective"])["maxDownloadedBytes"] - job["downloaded"] - job_held, grant.max_downloaded_bytes - parent[0] - held))
 
     def record_bytes(self, attempt, downloaded, decoded):
         require(type(downloaded) is int and type(decoded) is int and downloaded >= 0 and decoded >= 0, "Invalid physical byte receipt.", "ACCOUNTING_UNAVAILABLE")
@@ -280,6 +330,8 @@ class Store:
             require(row is not None, "Unknown attempt receipt.", "ACCOUNTING_UNAVAILABLE")
             if row["state"] != "reserved":
                 return
+            if not uncertain:
+                db.execute('DELETE FROM response_byte_reservations WHERE attempt_id=?', (attempt,))
             db.execute("UPDATE attempts SET state=?,error=? WHERE id=?", ("uncertain" if uncertain else "finished", error, attempt))
             db.execute("UPDATE jobs SET receipt_seq=receipt_seq+1 WHERE id=?", (row["job_id"],))
 
@@ -290,7 +342,11 @@ class Store:
             self._active(job, claim["generation"])
             owner = db.execute("SELECT * FROM frontier WHERE job_id=? AND url=?", (job_id, claim["url"])).fetchone()
             require(owner["state"] == "running" and owner["lease"] == claim["lease"] and owner["lease_until"] > self.clock(), "Worker lease expired before publication.", "LEASE_EXPIRED")
-            require(not db.execute("SELECT 1 FROM attempts WHERE job_id=? AND state IN ('reserved','uncertain')", (job_id,)).fetchone(), "Reconcile physical work before publishing or retrying.", "ACCOUNTING_UNAVAILABLE")
+            require(not db.execute("SELECT 1 FROM attempts WHERE job_id=? AND state='uncertain'", (job_id,)).fetchone(), "Reconcile physical work before publishing or retrying.", "ACCOUNTING_UNAVAILABLE")
+            for attempt in document.get('attemptIds', []):
+                physical = db.execute('SELECT state,job_id FROM attempts WHERE id=?', (attempt,)).fetchone()
+                require(physical is not None and physical['job_id'] == job_id and physical['state'] == 'finished',
+                        'The source capture has an unconfirmed physical request.', 'ACCOUNTING_UNAVAILABLE')
             body = document["text"]
             revision = document["documentRevision"]
             require(document["contentHash"] == digest(body), "Extraction content hash mismatch.", "PARSE_FAILED")
@@ -317,15 +373,27 @@ class Store:
         with self.transaction() as db:
             db.execute("UPDATE frontier SET state='failed',error=?,lease=NULL,lease_until=NULL WHERE job_id=? AND url=? AND lease=? AND generation=?", (code, claim["job_id"], claim["url"], claim["lease"], claim["generation"]))
 
+    @staticmethod
+    def _document_coverage(db, job_id):
+        """Count only explicitly readable newly captured sources toward a new-source goal."""
+        rows = db.execute("SELECT metadata FROM documents WHERE job_id=? AND inherited=0", (job_id,)).fetchall()
+        metadata = [json.loads(row[0]) for row in rows]
+        discovery = sum(doc.get("coverage", {}).get("discoveryOnly") is True for doc in metadata)
+        readable = sum(doc.get("retrievalStatus") == "readable" and doc.get("coverage", {}).get("discoveryOnly") is not True for doc in metadata)
+        return len(rows), readable, discovery
+
     def finish(self, job_id, grant, reason):
         with self.transaction() as db:
             job = self._job(db, job_id, grant)
-            if job["state"] in TERMINAL:
+            if job["state"] in TERMINAL | {'paused'}:
                 return
             require(not db.execute("SELECT 1 FROM frontier WHERE job_id=? AND state='running'", (job_id,)).fetchone(), "A worker is still active.", "JOB_BUSY")
-            count = db.execute("SELECT COUNT(*) FROM documents WHERE job_id=? AND inherited=0", (job_id,)).fetchone()[0]
+            count, readable, discovery = self._document_coverage(db, job_id)
             goal = json.loads(job["effective"])["sourceGoal"]
-            outcome = "complete" if count >= goal else "partial" if count else "empty"
+            failures = db.execute("SELECT 1 FROM frontier WHERE job_id=? AND state='failed'", (job_id,)).fetchone()
+            uncertain = db.execute("SELECT 1 FROM attempts WHERE job_id=? AND state IN ('reserved','uncertain')", (job_id,)).fetchone()
+            complete = readable >= goal and readable + discovery == count and not failures and not uncertain
+            outcome = "complete" if complete else "partial" if count else "empty"
             db.execute("UPDATE jobs SET state='completed',outcome=?,reason=?,receipt_seq=receipt_seq+1 WHERE id=?", (outcome, reason, job_id))
 
     def cancel(self, job_id, grant):
@@ -340,24 +408,35 @@ class Store:
         """Startup never replays an unconfirmed network request or revives a terminal job."""
         with self.transaction() as db:
             for job in db.execute("SELECT * FROM jobs WHERE state NOT IN ('completed','cancelled','failed')").fetchall():
+                physical = db.execute("SELECT 1 FROM attempts WHERE job_id=? AND state IN ('reserved','uncertain')", (job['id'],)).fetchone()
                 db.execute("UPDATE attempts SET state='uncertain',error='process_interrupted' WHERE job_id=? AND state='reserved'", (job["id"],))
                 db.execute("UPDATE frontier SET state='failed',error='process_interrupted',lease=NULL,lease_until=NULL WHERE job_id=? AND state='running'", (job["id"],))
-                db.execute("UPDATE jobs SET state='failed',outcome='partial',reason='ACCOUNTING_UNAVAILABLE',generation=generation+1,receipt_seq=receipt_seq+1 WHERE id=?", (job["id"],))
+                if physical:
+                    db.execute("UPDATE jobs SET state='failed',outcome='partial',reason='ACCOUNTING_UNAVAILABLE',generation=generation+1,receipt_seq=receipt_seq+1 WHERE id=?", (job["id"],))
+                else:
+                    db.execute("UPDATE frontier SET state='queued',error=NULL WHERE job_id=? AND error='process_interrupted'", (job['id'],))
+                    db.execute("UPDATE jobs SET state='paused',reason='process_interrupted',generation=generation+1,receipt_seq=receipt_seq+1 WHERE id=?", (job['id'],))
+                db.execute("UPDATE intelligence_processing SET state='uncertain' WHERE job_id=? AND state='dispatched'", (job['id'],))
 
     def status(self, job_id, grant):
         with self.lock:
             job = self._job(self.db, job_id, grant)
             counts = dict(self.db.execute("SELECT state,COUNT(*) FROM frontier WHERE job_id=? GROUP BY state", (job_id,)).fetchall())
             documents = dict(self.db.execute("SELECT inherited,COUNT(*) FROM documents WHERE job_id=? GROUP BY inherited", (job_id,)).fetchall())
+            total_new, readable_new, discovery_new = self._document_coverage(self.db, job_id)
             uncertain = self.db.execute("SELECT COUNT(*) FROM attempts WHERE job_id=? AND state IN ('reserved','uncertain')", (job_id,)).fetchone()[0]
+            active_requests = self.db.execute("SELECT COUNT(*) FROM attempts WHERE job_id=? AND state='reserved'", (job_id,)).fetchone()[0]
             return {"jobId": job_id, "state": job["state"], "outcome": job["outcome"], "stopReason": job["reason"],
                     "requestedSettings": json.loads(job["requested"]), "effectiveSettings": json.loads(job["effective"]),
                     "progress": {"admittedUrls": sum(counts.values()), "activeWorkers": counts.get("running", 0), "pendingUrls": counts.get("queued", 0),
-                                 "failedUrls": counts.get("failed", 0), "newDocuments": documents.get(0, 0), "inheritedDocuments": documents.get(1, 0)},
+                                 "failedUrls": counts.get("failed", 0), "newDocuments": total_new, "readableNewDocuments": readable_new, "partialOrUnknownNewDocuments": total_new - readable_new - discovery_new, "discoveryNewDocuments": discovery_new, "inheritedDocuments": documents.get(1, 0)},
                     "accounting": {"receiptId": f"{job_id}:{job['receipt_seq']}", "sequence": job["receipt_seq"], "grantId": json.loads(job["grant_json"])["grant_id"],
                                    "physicalRequests": job["requests"], "downloadedBytes": job["downloaded"], "decodedBytes": job["decoded"],
-                                   "uncertainRequests": uncertain, "final": job["state"] in TERMINAL and uncertain == 0},
-                    "resultsAvailable": bool(documents), "resumeEligible": job["state"] in TERMINAL and uncertain == 0}
+                                   "uncertainRequests": uncertain, 'inFlightRequests': active_requests,
+                                   'unreconciledRequests': uncertain - active_requests,
+                                   "final": job["state"] in TERMINAL and uncertain == 0},
+                    'intelligence': self.intelligence_status(self.db, job_id),
+                    "resultsAvailable": bool(documents), "resumeEligible": job["state"] in TERMINAL | {'paused'} and uncertain == 0}
 
     def _encode_cursor(self, payload):
         raw = canonical_json(payload).encode()
@@ -389,13 +468,22 @@ class Store:
                 snapshot_id = uuid.uuid4().hex
                 watermark = db.execute("SELECT COALESCE(MAX(sequence),0) FROM chunks WHERE job_id=?", (job_id,)).fetchone()[0]
                 metadata = self.status(job_id, grant)
+                metadata['intelligenceEvidence'] = {row['revision']: json.loads(row['result']) for row in db.execute(
+                    "SELECT revision,result FROM intelligence_processing WHERE job_id=? AND state='completed'", (job_id,))}
+                metadata['documentMetadata'] = {row['revision']: json.loads(row['metadata']) for row in db.execute(
+                    'SELECT revision,metadata FROM documents WHERE job_id=?', (job_id,))}
                 db.execute("INSERT INTO snapshots VALUES (?,?,?,?,?,?)", (snapshot_id, job_id, grant.scope, watermark, canonical_json(metadata), self.clock()))
                 snapshot = db.execute("SELECT * FROM snapshots WHERE id=?", (snapshot_id,)).fetchone()
                 after = 0
-            rows = db.execute("SELECT c.sequence,c.chunk_id,c.start_offset,c.end_offset,substr(o.text,c.start_offset+1,c.end_offset-c.start_offset) AS text,d.metadata FROM chunks c JOIN documents d ON c.job_id=d.job_id AND c.revision=d.revision JOIN jobs j ON j.id=c.job_id JOIN content_objects o ON o.scope=j.scope AND o.revision=c.revision WHERE c.job_id=? AND sequence>? AND sequence<=? ORDER BY sequence", (job_id, after, snapshot["watermark"])).fetchall()
+            rows = db.execute("SELECT c.sequence,c.revision,c.chunk_id,c.start_offset,c.end_offset,substr(o.text,c.start_offset+1,c.end_offset-c.start_offset) AS text,d.metadata FROM chunks c JOIN documents d ON c.job_id=d.job_id AND c.revision=d.revision JOIN jobs j ON j.id=c.job_id JOIN content_objects o ON o.scope=j.scope AND o.revision=c.revision WHERE c.job_id=? AND sequence>? AND sequence<=? ORDER BY sequence", (job_id, after, snapshot["watermark"])).fetchall()
+            snapshot_metadata = json.loads(snapshot['metadata'])
             base = {"snapshotId": snapshot["id"], "jobId": job_id, "chunks": [], "format": format,
-                    "jobTerminal": json.loads(snapshot["metadata"])["state"] in TERMINAL,
-                    "accounting": json.loads(snapshot["metadata"])["accounting"], "tokenEstimateMethod": "utf8_bytes_divided_by_three"}
+                    "jobTerminal": snapshot_metadata['state'] in TERMINAL,
+                    "accounting": snapshot_metadata['accounting'], "tokenEstimateMethod": "utf8_bytes_divided_by_three",
+                    'intelligenceEvidence': [], 'intelligenceEvidenceOmitted': False}
+            intelligence = snapshot_metadata.get('intelligenceEvidence', {})
+            document_metadata = snapshot_metadata.get('documentMetadata', {})
+            included_intelligence = set()
             def envelope(sequence, more):
                 return {**base, "hasMoreWithinSnapshot": more, "outputTruncated": more,
                         "nextCursor": self._encode_cursor({"version": 1, "job": job_id, "snapshot": snapshot["id"], "scope": grant.scope, "format": format, "after": sequence}) if more else None}
@@ -405,11 +493,18 @@ class Store:
             for index, row in enumerate(rows):
                 base["chunks"].append({"chunkId": row["chunk_id"], "startOffset": row["start_offset"], "endOffset": row["end_offset"],
                                        "offsetUnit": "UNICODE_CODE_POINT_V1", "textHash": digest(row["text"]), "utf8Bytes": len(row["text"].encode("utf-8")),
-                                       "text": row["text"], "document": json.loads(row["metadata"])})
+                                       "text": row["text"], "document": document_metadata.get(row['revision'], json.loads(row['metadata']))})
                 if measure(envelope(row["sequence"], index < len(rows) - 1)) > bound:
                     base["chunks"].pop()
                     require(bool(base["chunks"]), "Output budget cannot fit one evidence chunk; increase the visible output limit.", "OUTPUT_LIMIT_TOO_SMALL")
                     break
+                if row['revision'] in intelligence and row['revision'] not in included_intelligence:
+                    base['intelligenceEvidence'].append(intelligence[row['revision']])
+                    if measure(envelope(row['sequence'], index < len(rows) - 1)) > bound:
+                        base['intelligenceEvidence'].pop()
+                        base['intelligenceEvidenceOmitted'] = True
+                    else:
+                        included_intelligence.add(row['revision'])
                 sequence = row["sequence"]
             return envelope(sequence, sequence < snapshot["watermark"])
 
@@ -444,7 +539,7 @@ class Store:
     def _delete_job(self, db, job_id, reason):
         db.execute("UPDATE jobs SET deleted=1,generation=generation+1,state='cancelled',reason=? WHERE id=?", (reason, job_id))
         db.execute("UPDATE frontier SET state='cancelled',lease=NULL,lease_until=NULL WHERE job_id=?", (job_id,))
-        for table in ("chunks", "documents", "snapshots", "retained_jobs"):
+        for table in ("chunks", "documents", "snapshots", "retained_jobs", "intelligence_processing"):
             db.execute(f"DELETE FROM {table} WHERE job_id=?", (job_id,))
 
     def delete(self, job_id, grant):

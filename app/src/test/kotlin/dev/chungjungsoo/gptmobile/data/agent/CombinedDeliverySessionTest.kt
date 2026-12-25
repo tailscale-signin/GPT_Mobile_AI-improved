@@ -17,6 +17,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CombinedDeliverySessionTest {
+    @Test fun acceptedMajorityAnswerDisclosesDeferredRepliesWithoutAnEditorialFailure() = runTest {
+        val answer = "The river carries sediment."
+        val selected = listOf(
+            CombinedModelResponse("a", "A", content = answer),
+            CombinedModelResponse("b", "B", content = answer)
+        )
+        val wrapper = CombinedDeliverySession(
+            session(answer),
+            selected,
+            10000,
+            validateAccess = {},
+            maxRepairRounds = 0,
+            collectionQuorum = CombinedCollectionQuorum(setOf("a", "b"), mapOf("c" to "c-1"), 2)
+        ) { _, _ -> error("A bounded collection scope does not authorize an extra writer") }
+        val events = wrapper.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(answer, events.answer())
+        assertEquals(ProviderEvent.Completed, events.last())
+        assertTrue(events.quality().complete)
+        assertEquals("COMPLETED_WITH_LIMITS", events.quality().deliveredScopeStatus)
+        assertTrue("COLLECTION_QUORUM_LIMITED" in events.quality().issues)
+        assertEquals(setOf("a", "b"), events.quality().consideredProfileUids)
+        assertTrue(events.filterIsInstance<ProviderEvent.Notice>().any { it.message.contains("1 other reply was still running") })
+    }
+
     @Test fun reversedParticipantsRetainAnUnfinishedDraftInsteadOfPassingFinalCoverage() = runTest {
         val original = "Northwind acquired Contoso after lengthy regulatory negotiations."
         for (answer in listOf(

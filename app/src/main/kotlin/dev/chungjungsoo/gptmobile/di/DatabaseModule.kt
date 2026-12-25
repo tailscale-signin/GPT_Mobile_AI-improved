@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.RoomDatabase
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -19,6 +20,7 @@ import dev.chungjungsoo.gptmobile.data.database.dao.OpenRouterBatchCacheDao
 import dev.chungjungsoo.gptmobile.data.database.dao.PlatformV2Dao
 import dev.chungjungsoo.gptmobile.data.database.dao.ProviderConnectionDao
 import dev.chungjungsoo.gptmobile.data.database.dao.ToolConnectionDao
+import dev.chungjungsoo.gptmobile.data.queue.PendingPromptDao
 import javax.inject.Singleton
 
 @Module
@@ -34,9 +36,11 @@ object DatabaseModule {
             "chat_database_v2"
         )
         .openHelperFactory(dev.chungjungsoo.gptmobile.data.security.EncryptedChatDatabase(context))
+        .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
         .addMigrations(*ChatDatabaseV2Migrations.ALL_MIGRATIONS)
         .addCallback(dev.chungjungsoo.gptmobile.data.database.RunPolicySnapshotDatabase.callback)
         .addCallback(dev.chungjungsoo.gptmobile.data.database.AgentToolBindingDatabase.callback)
+        .addCallback(dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchDatabase.callback)
         .build()
 
     @Provides
@@ -69,4 +73,7 @@ object DatabaseModule {
 
     @Provides
     fun provideOpenRouterBatchCacheDao(database: ChatDatabaseV2): OpenRouterBatchCacheDao = database.openRouterBatchCacheDao()
+
+    @Provides
+    fun providePendingPromptDao(database: ChatDatabaseV2): PendingPromptDao = database.pendingPromptDao()
 }

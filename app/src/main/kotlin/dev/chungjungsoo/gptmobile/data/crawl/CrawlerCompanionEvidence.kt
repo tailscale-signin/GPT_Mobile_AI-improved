@@ -40,7 +40,8 @@ internal object CrawlerCompanionEvidence {
                 end = requireNotNull(next)
             }
         }
-        val truncated = (evidence["outputTruncated"] as? JsonPrimitive)?.booleanOrNull != false || first["retrievalStatus"] == JsonPrimitive("partial") || (first["storedCharacters"] as? JsonPrimitive)?.intOrNull != end
+        val discoveryOnly = (first["coverage"] as? JsonObject)?.get("discoveryOnly") == JsonPrimitive(true)
+        val truncated = discoveryOnly || (evidence["outputTruncated"] as? JsonPrimitive)?.booleanOrNull != false || first["retrievalStatus"] == JsonPrimitive("partial") || (first["storedCharacters"] as? JsonPrimitive)?.intOrNull != end
         return buildJsonObject {
             put("url", first["resolvedUrl"] ?: JsonPrimitive(url))
             put("title", first["title"] ?: JsonPrimitive(""))
@@ -48,11 +49,15 @@ internal object CrawlerCompanionEvidence {
             put("truncated", truncated)
             put("sourceId", source ?: JsonPrimitive(""))
             put("documentRevision", revision ?: JsonPrimitive(""))
+            first["httpCache"]?.let { put("httpCache", it) }
+            first[CrawlerRemotePolicy.RECEIPT_KEY]?.let { put(CrawlerRemotePolicy.RECEIPT_KEY, it) }
+            (first["fetchedAt"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }?.let { put("retrievedAt", (it * 1000).toLong()) }
             put(
                 "citationMetadata",
                 buildJsonObject {
                     put("acquisitionSourceId", source ?: JsonPrimitive(""))
                     put("documentRevision", revision ?: JsonPrimitive(""))
+                    put("discoveryOnly", discoveryOnly)
                     first["contentHash"]?.let { put("contentHash", it) }
                 }
             )

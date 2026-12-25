@@ -1,0 +1,609 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "branch": "feature/windows-native-benchmark-kit",
+  "observedParent": "8c87ce30d0bcdae09de527ff13b83979add21cff",
+  "base": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "incident": {
+    "source": "dbcd5fd3912d2d29386ad833df89e32d0af2275a",
+    "archive": "fa5cfc5d-d7be-4def-8b2d-4a792ad35b99",
+    "partial": true,
+    "observations": [
+      "REST PR file cap 3000",
+      "repeated unsuitable calls",
+      "source-sharing gate must be preserved",
+      "~15 MiB Java headroom",
+      "0/3 criteria"
+    ]
+  },
+  "sourceRoot": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/",
+  "evidenceScope": "Owner and test candidate filenames observed at parent; candidate listings are not production wiring, passing tests, or acceptance evidence. Prior scoped results do not qualify this commit. Ledger is tracking only; not implementation.",
+  "acceptedCount": 0,
+  "entries": [
+    {
+      "id": 1,
+      "scope": "Adaptive persistent controller and authorized dependency alternatives",
+      "ownerCandidates": [
+        "agent/AgentRunCoordinator.kt",
+        "agent/AdaptiveProgressPolicy.kt",
+        "agent/tool/GitHubEngineeringController.kt",
+        "github/GitHubReviewComparison.kt",
+        "agent/AgentRunner.kt",
+        "agent/OutputLimitRecoverySession.kt",
+        "agent/ToolRoundAdmission.kt"
+      ],
+      "testCandidates": [
+        "AgentRunCoordinatorTest",
+        "GitHubEngineeringControllerIntegrationTest",
+        "GitHubReviewContinuationTest",
+        "ToolRoundAdmissionTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Authority-preserving alternatives and durable planning not yet qualified Planner now recognizes directly observed, exact-pair and current-authority terminal ordinary PR file coverage at the REST ceiling as well as dedicated review inventory refusal. The checkpoint records the observed count, outside-REST gap and verified prefix only when supported, including when an authorized pinned comparison is unavailable. Added ordinary terminal-page and contradictory/foreign receipt regressions; hosted compilation and execution, full comparison-route qualification and device acceptance remain pending. Buffered provider recovery now propagates the original typed rejection instead of discarding its complete-call identity count; runner charges known rejected calls even for non-count threshold violations before repair admission. Stream argument delta and continuation low-yield byte measurements use allocation-free ReplayUtf8 with existing per-fragment encoder semantics. Strengthened wrapper storm regression, added actual runner observed-cap regression and exact multibyte boundary test. Integrated tests and device qualification pending."
+    },
+    {
+      "id": 2,
+      "scope": "Revision-pinned large PR inventory or explicit partial coverage",
+      "ownerCandidates": [
+        "github/GitHubPullFileInventory.kt",
+        "agent/tool/GitHubPaginationBoundary.kt",
+        "github/GitHubReviewComparison.kt"
+      ],
+      "testCandidates": [
+        "GitHubPullFileInventoryTest",
+        "DecemberNineLargePullRequestRegressionTest",
+        "GitHubReviewContinuationTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "REST inventory ceiling and gap recovery are implemented; planner now recognizes exact pinned refusal evidence despite stale counts or cursor changes. Exact-head regressions, full coverage through a suitable authorized mechanism or explicit partial results, and device qualification remain pending. Planner now recognizes directly observed, exact-pair and current-authority terminal ordinary PR file coverage at the REST ceiling as well as dedicated review inventory refusal. The checkpoint records the observed count, outside-REST gap and verified prefix only when supported, including when an authorized pinned comparison is unavailable. Added ordinary terminal-page and contradictory/foreign receipt regressions; hosted compilation and execution, full comparison-route qualification and device acceptance remain pending."
+    },
+    {
+      "id": 3,
+      "scope": "Permanent-operation loop prevention",
+      "ownerCandidates": [
+        "agent/ToolRepeatAdmissionHistory.kt",
+        "agent/ToolRoundAdmission.kt",
+        "github/GitHubReviewComparison.kt",
+        "agent/AgentRunner.kt",
+        "agent/OutputLimitRecoverySession.kt"
+      ],
+      "testCandidates": [
+        "ToolRepeatAdmissionHistoryTest",
+        "ToolRoundAdmissionTest",
+        "GitHubReviewContinuationTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Implemented planner-level deterministic refusal for directly observed, trusted, current-binding PR REST ceiling across cursor variants; preserves authorized pinned comparison, rejects mismatched/foreign/shared/revoked evidence. Broader permanent-operation admission, production recovery and regression qualification remain pending. Planner now recognizes directly observed, exact-pair and current-authority terminal ordinary PR file coverage at the REST ceiling as well as dedicated review inventory refusal. The checkpoint records the observed count, outside-REST gap and verified prefix only when supported, including when an authorized pinned comparison is unavailable. Added ordinary terminal-page and contradictory/foreign receipt regressions; hosted compilation and execution, full comparison-route qualification and device acceptance remain pending. Buffered provider recovery now propagates the original typed rejection instead of discarding its complete-call identity count; runner charges known rejected calls even for non-count threshold violations before repair admission. Stream argument delta and continuation low-yield byte measurements use allocation-free ReplayUtf8 with existing per-fragment encoder semantics. Strengthened wrapper storm regression, added actual runner observed-cap regression and exact multibyte boundary test. Integrated tests and device qualification pending."
+    },
+    {
+      "id": 4,
+      "scope": "Coordinated Java/native/cache/voice/worker memory admission",
+      "ownerCandidates": [
+        "diagnostics/IntelligenceMemoryPressure.kt",
+        "agent/LocalMemoryWait.kt",
+        "agent/ReplayUtf8.kt",
+        "agent/ToolExecutionBudget.kt",
+        "agent/ToolObservationRetention.kt",
+        "agent/ToolResultProjection.kt",
+        "github/GitHubEngineeringMemoryPolicy.kt",
+        "agent/DurableTransitionJournal.kt",
+        "agent/CompiledToolContract.kt",
+        "agent/ReplayJsonBytes.kt",
+        "github/GitHubRepositoryStateStore.kt",
+        "agent/tool/GitHubResultViews.kt",
+        "agent/tool/SavedJsonTextWindow.kt",
+        "agent/tool/GitHubSavedEvidenceQuery.kt",
+        "agent/tool/SavedQueryMatchWindow.kt",
+        "github/GitHubPersonalContextIsolation.kt",
+        "agent/ToolExchangeCompactor.kt",
+        "agent/ToolReplayIndex.kt",
+        "github/GitHubCommitReconciliation.kt",
+        "github/GitHubSpecialistEvidence.kt",
+        "github/GitHubSpecialistWork.kt",
+        "agent/ToolPayloadMetrics.kt",
+        "github/PhoneRepositoryWarmupAdmission.kt",
+        "github/PhoneRepositoryWarmupQueue.kt",
+        "agent/LocalToolHealth.kt",
+        "github/GitHubWorkflowPageCapture.kt",
+        "agent/SavedPageReading.kt",
+        "agent/ToolResultDeliveryProof.kt",
+        "agent/AgentRunner.kt",
+        "agent/OutputLimitRecoverySession.kt",
+        "agent/ToolRoundAdmission.kt",
+        "github/GitHubEvidenceBook.kt"
+      ],
+      "testCandidates": [
+        "LocalMemoryWaitTest",
+        "StagedDiagnosticCaptureHeapTest",
+        "ReplayUtf8Test",
+        "ToolResultProjectionTest",
+        "GitHubEngineeringMemoryFindingBudgetTest",
+        "DurableTransitionJournalTest",
+        "CompiledToolContractTest",
+        "GitHubSourceStorageTest",
+        "GitHubResultViewsStressTest",
+        "GitHubSavedEvidenceQueryTest",
+        "GitHubPersonalContextIsolationTest",
+        "ToolReplayIndexTest",
+        "ToolObservationRetentionTest",
+        "GitHubRestMutationFenceTest",
+        "GitHubSpecialistEvidenceTest",
+        "GitHubSpecialistWorkTest",
+        "ToolPayloadMetricsTest",
+        "PhoneRepositoryWarmupAdmissionTest",
+        "PhoneRepositoryWarmupQueueTest",
+        "LocalToolHealthTest",
+        "GitHubWorkflowDefinitionCaptureTest",
+        "SavedPageReadingCapacityTest",
+        "ToolResultDeliveryProofTest",
+        "ToolRoundAdmissionTest",
+        "GitHubEvidenceRetentionTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "256 MiB integrated device qualification pending Shared tool output reservation and settlement now measure compact bytes without body-sized UTF-8 buffers or joined checkpoint copies; observation text admission avoids copying oversized prefixes. Standalone JVM joined-byte parity passed 1,106 cases under a 64 MiB heap for helper blob bd67e2c35194b1d2e8c6089fc60d4efcdb7e762f; production budget, serialization integration, Android/device and complete current-head acceptance remain unverified. Source-outline projection now has a shared 256 Ki-character scan cap and a 1,024-character per-line regex admission limit; oversized lines are skipped without losing later native line numbers and incomplete scans are identified. Two regression tests added; integrated execution and device memory qualification pending. Engineering memory retained findings now preflight a shared 6000-byte compact JSON limit without serializing oversized observations, avoid indexing rejected nested claims, and retain complete later fitting receipt records. Added oversized nested result and multibyte evidence regressions; hosted execution and full authority/revision-bound integration remain pending. Transition journal now checks UTF-8 and frame/file limits before body encoding or hydration, writes the existing hash-chain format using bounded chunks and verifies checkpointed prefixes without body hydration. Host JVM with AtomicFile shim passed 70 legacy byte/hash/replay parity cases and 30 MiB append/prefix, rejection/corruption/torn-frame checks at 128 MiB; 64 MiB parity passed but the harness failed constructing the large input before the journal call. Exact production blobs 95fdd4841f4804aafcfbf566295d1da2f09ec9ce and e4cad2289189655be6d3f2d07b1b71d29f54e6da. New transition bodies still hydrate as strings; Android AtomicFile/process-death, encrypted evidence and device qualification remain outstanding. Enum and const execution now compare JSON structurally with the existing normalized numeric identity, without repeatedly materializing canonical argument strings. Invalid enum diagnostics preflight compact character size and omit an oversized choice rather than serialize it for truncation. Added pairwise legacy-identity parity and nested numeric/large-choice regression tests; hosted compilation, real serialization test execution and integrated provider/device qualification pending. Unique-items canonicalization and schema ownership/cache memory are unchanged. Unique-items validation now computes structural digests over length-prefixed raw UTF-16 units and normalized primitive identities, with exact structural comparison for matching digests, rather than retaining canonical serialized copies of all array items. Added 441 pairwise identity parity cases and nested large-item validation regression. Preserved the concurrent worker's formatting repair for the three comparison branches reported by ktlint run 48492384782; real Kotlin serialization/hosted test execution is still pending. Schema ownership/cache and 256 MiB device qualification remain open. Compiled contract cache now uses weak source identity, a 256-entry and 4 MiB estimated owned-plan retention budget, FIFO weight eviction, and no retained failed compilations. Valid overweight plans still validate uncached; immutable string primitives no longer serialize and parse to create an owned copy. Added large valid uncached plan and weighted eviction regression tests; fixed the uniqueness test wrapping reported by run 48494626879 when still present. Weight is conservative accounting, not measured total heap; source identity cache semantics remain until eviction/GC, not a new admission limit. Real serialization and Android/device qualification remain pending. Saved-view writes now preflight the compact JSON byte/depth limit and encrypt UTF-8 chunks directly into the atomic temporary record using the existing IV/ciphertext/tag format and identity AAD, without allocating full plaintext or ciphertext byte arrays. General and protected writes preflight their existing byte caps. Added encryption/legacy read compatibility, scope isolation, oversize preservation and authentication tamper regression. Existing compact JSON string and full read hydration remain; independent encrypted fragment indexing and selective hydration are not implemented by this change. Hosted compilation/test execution and device qualification remain pending. Compressed saved-view restore now verifies the complete decompressed UTF-8 source without retaining its full text; ordinary json_text pages hydrate only their bounded UTF-16 window, preserving original offsets, surrogate boundaries and source/payload digests. Exact host helper blob a6245f20d5aaba6c68b21dfdc65fa914d28374ba passed 250 window comparisons and five rejection checks on a 64 MiB JVM (including a 4 MiB source). Added production compressed-page/restore regression, not yet executed. Full structured queries/file-range reads still hydrate the source; independently encrypted fragment storage, selective disk reads and Android/device qualification remain outstanding. Saved structured queries now scan the exact captured array while retaining only up to the requested 100 match indexes (zero for count-only), preflight filter/projection bounds before map allocation and measure candidate envelopes before rendering oversized records. Cursor identity, captured match count and whole-record order are unchanged. Standalone JVM helper blob 9d85a2c8dc12abd5a02cbb29f47a0ae918a9d1f9 passed 613 parity/admission cases at 64 MiB, including 100,000 dense rows. Added three production regressions; integrated execution, full structured-source hydration and 256 MiB device qualification remain outstanding. History isolation now checks archived Combined local-only source labels as well as current labels and all revision timelines, and short-circuits without allocating flattened history/timeline lists. Added two production regressions for historical Combined labels and early restriction on large history. Existing same-chat/connection private-destination rule retained; hosted tests and device qualification outstanding. Original wire call metadata sizing now measures compact JSON bytes directly for indexed and non-indexed replay estimates, rather than allocating serialized argument and concatenated name strings each time. Excessively nested or unmeasurable metadata saturates admission instead of undercounting. Added Unicode/escape/large argument parity and excessive-depth retention tests; hosted execution, fingerprint/body serialization and integrated device qualification remain pending. Optional replay control, request keys and projected control now have a separate conservative 256 KiB retention cap, and oversized task ranking keys are not pinned. Detached/unretained snapshots skip copying cache-only request metadata. Added two regressions for oversized control, key and ranking retention with ordinary cache-hit controls; hosted execution and integrated 256 MiB qualification remain pending. Oversized structured text retention now limits parse input to 256 Ki UTF-16 units, nesting to 64 and structural separators to 16 Ki; beyond these limits it emits an explicit incomplete unparsed excerpt, not a native source record. URL extraction scans only the bounded prefix and rejects a URL cut at the scan boundary. Five regression cases added; hosted execution, full original evidence storage and device qualification remain pending. Commit blob identity and receipt byte accounting now use bounded UTF-8 chunks rather than allocating a full file-sized byte array for each hash and receipt. Host JVM copy of the changed hash function with exact ReplayUtf8 blob 95fdd4841f4804aafcfbf566295d1da2f09ec9ce passed 258 byte/hash parity inputs at 64 MiB and the known Git hello blob digest; production JSON receipt regression added but not executed. Android, complete reconciliation, and integrated memory qualification remain pending. Specialist preparation retains only the newest 64 receipt references in insertion order instead of copying the full evidence book. Worker and verifier response admission now rejects oversized text before UTF-8 allocation or parsing; reusable advisory results use bounded compact JSON measurement before serialization. Added newest-window, oversized worker/verifier and stored-advice regressions; integrated tests and physical-device qualification remain pending. Tool payload telemetry now measures raw text, structured JSON and individual resource-link rows without body-sized serialized strings or UTF-8 arrays; nullable result telemetry represents excessive depth or unrepresentable sizes. Added text/JSON/empty-link parity and deep-tree refusal tests; integrated execution and device qualification pending. Saved chat-bound warmup now rechecks the live per-chat preparation opt-in, archive status and selected active profile before resolving account authority; timeout status reconciliation reuses the existing preparation lease and background authority guard, and typed heap deferrals preserve the retry budget in both index and recovery paths. Added three regressions and strengthened the durable frontier recovery test. Hosted compilation, regression execution, contention and physical-device qualification remain outstanding. Local tool health now uses bounded structured-text preflight, incremental compact JSON/resource-link size measurement, and bounded structural omission-flag inspection, with nullable unknown sizes and atomic state updates instead of serializing retained and admitted payloads repeatedly. Four focused regression cases added; integrated execution and physical-device qualification remain pending. Current-head hosted compilation exposed the nullable tool-health counter UI consumer; benchmark rendering now formats missing measurements with the existing localized Unknown label rather than passing nullable arguments or inventing zero. Also repaired the exact concurrent thermal-admission wrapping violations. Exact new-head compilation/lint and device qualification are pending. Workflow-page cache now preflights the existing two-MiB byte limit and retains exact measured UTF-8 weights, eliminating full payload byte-array allocation during admission, replacement, expiration and eviction. Added multibyte boundary, malformed UTF-16 replacement, invalidation, expiration and eviction regression; hosted execution and integrated device qualification remain pending. Saved-page reading checkpoint validation and note admission now use bounded compact JSON measurement rather than full serialization and UTF-8 arrays, reject excessive nesting and avoid repeated fitting when the new source alone cannot fit; text byte and token accounting reuses ReplayUtf8. Added Unicode/escaped-byte allowance parity and oversized/deep malformed checkpoint regressions. Integrated execution and device qualification pending. Exact delivery acknowledgement now distinguishes actual replay/observation text excerpts from complete source, checks generic JSON-text projection markers using bounded structured-text preflight, and rejects either reconciliation-receipt spelling. Semantic summary delivery scope retains explicit projection status for text excerpts. Three production-path regression methods cover real compaction/retention, generic and oversized structured text, unresolved receipts and positive controls. Integrated execution pending; legacy unmarked prefixes and complete original evidence storage remain unqualified. Buffered provider recovery now propagates the original typed rejection instead of discarding its complete-call identity count; runner charges known rejected calls even for non-count threshold violations before repair admission. Stream argument delta and continuation low-yield byte measurements use allocation-free ReplayUtf8 with existing per-fragment encoder semantics. Strengthened wrapper storm regression, added actual runner observed-cap regression and exact multibyte boundary test. Integrated tests and device qualification pending. Receipt persistence now measures UTF-8 once without allocating repeated complete byte arrays and uses bounded digest updates. Lazy original-page reads and full restoration share a bounded manifest-layout validator for canonical chunk identities, contiguous offsets, declared total, positive lengths and hashes. Paging verifies only the addressed body and explicitly does not claim full original digest verification; restoration checks cumulative encoded-byte limit and surrogate boundaries before exact reassembly. Added production-path malformed manifest and lazy positive-control regression. Integrated execution pending; serialization and full restoration still materialize the complete JSON string, so full streaming and physical-device acceptance remain unqualified."
+    },
+    {
+      "id": 5,
+      "scope": "Encrypted fragmented evidence and lazy hydration",
+      "ownerCandidates": [
+        "agent/tool/GitHubSavedFragments.kt",
+        "diagnostics/DiagnosticJsonFragments.kt",
+        "github/GitHubRepositoryStateStore.kt",
+        "agent/tool/GitHubResultViews.kt",
+        "agent/tool/SavedJsonTextWindow.kt",
+        "agent/tool/GitHubSavedEvidenceQuery.kt",
+        "agent/tool/SavedQueryMatchWindow.kt",
+        "agent/ToolObservationRetention.kt",
+        "agent/ToolResultDeliveryProof.kt",
+        "agent/ToolExchangeCompactor.kt",
+        "github/GitHubEvidenceBook.kt"
+      ],
+      "testCandidates": [
+        "GitHubSourceStorageTest",
+        "GitHubResultViewsStressTest",
+        "GitHubSavedEvidenceQueryTest",
+        "ToolObservationRetentionTest",
+        "ToolResultDeliveryProofTest",
+        "GitHubEvidenceRetentionTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Encryption and lazy hydration end-to-end not established Saved-view writes now preflight the compact JSON byte/depth limit and encrypt UTF-8 chunks directly into the atomic temporary record using the existing IV/ciphertext/tag format and identity AAD, without allocating full plaintext or ciphertext byte arrays. General and protected writes preflight their existing byte caps. Added encryption/legacy read compatibility, scope isolation, oversize preservation and authentication tamper regression. Existing compact JSON string and full read hydration remain; independent encrypted fragment indexing and selective hydration are not implemented by this change. Hosted compilation/test execution and device qualification remain pending. Compressed saved-view restore now verifies the complete decompressed UTF-8 source without retaining its full text; ordinary json_text pages hydrate only their bounded UTF-16 window, preserving original offsets, surrogate boundaries and source/payload digests. Exact host helper blob a6245f20d5aaba6c68b21dfdc65fa914d28374ba passed 250 window comparisons and five rejection checks on a 64 MiB JVM (including a 4 MiB source). Added production compressed-page/restore regression, not yet executed. Full structured queries/file-range reads still hydrate the source; independently encrypted fragment storage, selective disk reads and Android/device qualification remain outstanding. Saved structured queries now scan the exact captured array while retaining only up to the requested 100 match indexes (zero for count-only), preflight filter/projection bounds before map allocation and measure candidate envelopes before rendering oversized records. Cursor identity, captured match count and whole-record order are unchanged. Standalone JVM helper blob 9d85a2c8dc12abd5a02cbb29f47a0ae918a9d1f9 passed 613 parity/admission cases at 64 MiB, including 100,000 dense rows. Added three production regressions; integrated execution, full structured-source hydration and 256 MiB device qualification remain outstanding. Oversized structured text retention now limits parse input to 256 Ki UTF-16 units, nesting to 64 and structural separators to 16 Ki; beyond these limits it emits an explicit incomplete unparsed excerpt, not a native source record. URL extraction scans only the bounded prefix and rejects a URL cut at the scan boundary. Five regression cases added; hosted execution, full original evidence storage and device qualification remain pending. Exact delivery acknowledgement now distinguishes actual replay/observation text excerpts from complete source, checks generic JSON-text projection markers using bounded structured-text preflight, and rejects either reconciliation-receipt spelling. Semantic summary delivery scope retains explicit projection status for text excerpts. Three production-path regression methods cover real compaction/retention, generic and oversized structured text, unresolved receipts and positive controls. Integrated execution pending; legacy unmarked prefixes and complete original evidence storage remain unqualified. Receipt persistence now measures UTF-8 once without allocating repeated complete byte arrays and uses bounded digest updates. Lazy original-page reads and full restoration share a bounded manifest-layout validator for canonical chunk identities, contiguous offsets, declared total, positive lengths and hashes. Paging verifies only the addressed body and explicitly does not claim full original digest verification; restoration checks cumulative encoded-byte limit and surrogate boundaries before exact reassembly. Added production-path malformed manifest and lazy positive-control regression. Integrated execution pending; serialization and full restoration still materialize the complete JSON string, so full streaming and physical-device acceptance remain unqualified."
+    },
+    {
+      "id": 6,
+      "scope": "Byte-weighted replay and exact delivery proofs",
+      "ownerCandidates": [
+        "agent/ReplayUtf8.kt",
+        "agent/ToolReplayIndex.kt",
+        "agent/ToolResultDeliveryProof.kt",
+        "agent/ToolResultEnvelope.kt",
+        "agent/ToolResultProjection.kt",
+        "agent/ReplayJsonBytes.kt",
+        "agent/ToolExecutionBudget.kt",
+        "agent/ToolObservationRetention.kt",
+        "github/GitHubEngineeringMemoryPolicy.kt",
+        "agent/tool/GitHubResultViews.kt",
+        "agent/tool/SavedJsonTextWindow.kt",
+        "agent/tool/GitHubSavedEvidenceQuery.kt",
+        "agent/tool/SavedQueryMatchWindow.kt",
+        "agent/ToolExchangeCompactor.kt",
+        "github/GitHubCommitReconciliation.kt",
+        "agent/ToolPayloadMetrics.kt",
+        "agent/LocalToolHealth.kt",
+        "github/GitHubWorkflowPageCapture.kt",
+        "agent/SavedPageReading.kt",
+        "agent/AgentRunner.kt",
+        "agent/OutputLimitRecoverySession.kt",
+        "agent/ToolRoundAdmission.kt",
+        "github/GitHubEvidenceBook.kt"
+      ],
+      "testCandidates": [
+        "ReplayUtf8Test",
+        "ToolReplayIndexTest",
+        "ToolResultProjectionTest",
+        "ReplayJsonBytesTest",
+        "GitHubEngineeringMemoryFindingBudgetTest",
+        "ToolResultDeliveryProofTest",
+        "GitHubResultViewsStressTest",
+        "GitHubSavedEvidenceQueryTest",
+        "ToolObservationRetentionTest",
+        "GitHubRestMutationFenceTest",
+        "ToolPayloadMetricsTest",
+        "LocalToolHealthTest",
+        "GitHubWorkflowDefinitionCaptureTest",
+        "SavedPageReadingCapacityTest",
+        "ToolRoundAdmissionTest",
+        "GitHubEvidenceRetentionTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Production result envelope and projection now use bounded compact JSON byte measurement without rendering oversized JSON solely for byte accounting. Depth beyond 128 is conservatively treated as over-budget. Real kotlinx.serialization parity, integrated replay and 256 MiB device qualification remain pending. Progress checkpoint attachment now preflights exact joined-text and root JSON replacement sizes before constructing the combined result, with bounded projection fallback; Android compilation, regression execution and 256 MiB integrated measurement are still unverified. Shared tool output reservation and settlement now measure compact bytes without body-sized UTF-8 buffers or joined checkpoint copies; observation text admission avoids copying oversized prefixes. Standalone JVM joined-byte parity passed 1,106 cases under a 64 MiB heap for helper blob bd67e2c35194b1d2e8c6089fc60d4efcdb7e762f; production budget, serialization integration, Android/device and complete current-head acceptance remain unverified. Source-outline projection now has a shared 256 Ki-character scan cap and a 1,024-character per-line regex admission limit; oversized lines are skipped without losing later native line numbers and incomplete scans are identified. Two regression tests added; integrated execution and device memory qualification pending. Engineering memory retained findings now preflight a shared 6000-byte compact JSON limit without serializing oversized observations, avoid indexing rejected nested claims, and retain complete later fitting receipt records. Added oversized nested result and multibyte evidence regressions; hosted execution and full authority/revision-bound integration remain pending. Exact delivery qualification now rejects generic typed projection/observation wrappers, compact native representations and replay placeholders without claiming original-source delivery; unchanged native partial pages and semantic summaries retain their own scope. Three regression methods added; hosted execution and production recovery remain unverified. Compressed saved-view restore now verifies the complete decompressed UTF-8 source without retaining its full text; ordinary json_text pages hydrate only their bounded UTF-16 window, preserving original offsets, surrogate boundaries and source/payload digests. Exact host helper blob a6245f20d5aaba6c68b21dfdc65fa914d28374ba passed 250 window comparisons and five rejection checks on a 64 MiB JVM (including a 4 MiB source). Added production compressed-page/restore regression, not yet executed. Full structured queries/file-range reads still hydrate the source; independently encrypted fragment storage, selective disk reads and Android/device qualification remain outstanding. Saved structured queries now scan the exact captured array while retaining only up to the requested 100 match indexes (zero for count-only), preflight filter/projection bounds before map allocation and measure candidate envelopes before rendering oversized records. Cursor identity, captured match count and whole-record order are unchanged. Standalone JVM helper blob 9d85a2c8dc12abd5a02cbb29f47a0ae918a9d1f9 passed 613 parity/admission cases at 64 MiB, including 100,000 dense rows. Added three production regressions; integrated execution, full structured-source hydration and 256 MiB device qualification remain outstanding. Original wire call metadata sizing now measures compact JSON bytes directly for indexed and non-indexed replay estimates, rather than allocating serialized argument and concatenated name strings each time. Excessively nested or unmeasurable metadata saturates admission instead of undercounting. Added Unicode/escape/large argument parity and excessive-depth retention tests; hosted execution, fingerprint/body serialization and integrated device qualification remain pending. Optional replay control, request keys and projected control now have a separate conservative 256 KiB retention cap, and oversized task ranking keys are not pinned. Detached/unretained snapshots skip copying cache-only request metadata. Added two regressions for oversized control, key and ranking retention with ordinary cache-hit controls; hosted execution and integrated 256 MiB qualification remain pending. Oversized structured text retention now limits parse input to 256 Ki UTF-16 units, nesting to 64 and structural separators to 16 Ki; beyond these limits it emits an explicit incomplete unparsed excerpt, not a native source record. URL extraction scans only the bounded prefix and rejects a URL cut at the scan boundary. Five regression cases added; hosted execution, full original evidence storage and device qualification remain pending. Commit blob identity and receipt byte accounting now use bounded UTF-8 chunks rather than allocating a full file-sized byte array for each hash and receipt. Host JVM copy of the changed hash function with exact ReplayUtf8 blob 95fdd4841f4804aafcfbf566295d1da2f09ec9ce passed 258 byte/hash parity inputs at 64 MiB and the known Git hello blob digest; production JSON receipt regression added but not executed. Android, complete reconciliation, and integrated memory qualification remain pending. Tool payload telemetry now measures raw text, structured JSON and individual resource-link rows without body-sized serialized strings or UTF-8 arrays; nullable result telemetry represents excessive depth or unrepresentable sizes. Added text/JSON/empty-link parity and deep-tree refusal tests; integrated execution and device qualification pending. Local tool health now uses bounded structured-text preflight, incremental compact JSON/resource-link size measurement, and bounded structural omission-flag inspection, with nullable unknown sizes and atomic state updates instead of serializing retained and admitted payloads repeatedly. Four focused regression cases added; integrated execution and physical-device qualification remain pending. Current-head hosted compilation exposed the nullable tool-health counter UI consumer; benchmark rendering now formats missing measurements with the existing localized Unknown label rather than passing nullable arguments or inventing zero. Also repaired the exact concurrent thermal-admission wrapping violations. Exact new-head compilation/lint and device qualification are pending. Workflow-page cache now preflights the existing two-MiB byte limit and retains exact measured UTF-8 weights, eliminating full payload byte-array allocation during admission, replacement, expiration and eviction. Added multibyte boundary, malformed UTF-16 replacement, invalidation, expiration and eviction regression; hosted execution and integrated device qualification remain pending. Saved-page reading checkpoint validation and note admission now use bounded compact JSON measurement rather than full serialization and UTF-8 arrays, reject excessive nesting and avoid repeated fitting when the new source alone cannot fit; text byte and token accounting reuses ReplayUtf8. Added Unicode/escaped-byte allowance parity and oversized/deep malformed checkpoint regressions. Integrated execution and device qualification pending. Exact delivery acknowledgement now distinguishes actual replay/observation text excerpts from complete source, checks generic JSON-text projection markers using bounded structured-text preflight, and rejects either reconciliation-receipt spelling. Semantic summary delivery scope retains explicit projection status for text excerpts. Three production-path regression methods cover real compaction/retention, generic and oversized structured text, unresolved receipts and positive controls. Integrated execution pending; legacy unmarked prefixes and complete original evidence storage remain unqualified. Buffered provider recovery now propagates the original typed rejection instead of discarding its complete-call identity count; runner charges known rejected calls even for non-count threshold violations before repair admission. Stream argument delta and continuation low-yield byte measurements use allocation-free ReplayUtf8 with existing per-fragment encoder semantics. Strengthened wrapper storm regression, added actual runner observed-cap regression and exact multibyte boundary test. Integrated tests and device qualification pending. Receipt persistence now measures UTF-8 once without allocating repeated complete byte arrays and uses bounded digest updates. Lazy original-page reads and full restoration share a bounded manifest-layout validator for canonical chunk identities, contiguous offsets, declared total, positive lengths and hashes. Paging verifies only the addressed body and explicitly does not claim full original digest verification; restoration checks cumulative encoded-byte limit and surrogate boundaries before exact reassembly. Added production-path malformed manifest and lazy positive-control regression. Integrated execution pending; serialization and full restoration still materialize the complete JSON string, so full streaming and physical-device acceptance remain unqualified."
+    },
+    {
+      "id": 7,
+      "scope": "Durable safe recovery",
+      "ownerCandidates": [
+        "agent/GitHubTaskRecovery.kt",
+        "agent/RecoveryManifest.kt",
+        "github/GitHubRequestCircuit.kt",
+        "agent/DurableTransitionJournal.kt",
+        "agent/ReplayUtf8.kt",
+        "github/GitHubRepositoryStateStore.kt",
+        "agent/tool/GitHubResultViews.kt",
+        "agent/tool/SavedJsonTextWindow.kt",
+        "github/GitHubApprovalBinding.kt",
+        "agent/tool/GitHubEngineeringPublication.kt",
+        "github/GitHubCommitReconciliation.kt",
+        "github/PhoneRepositoryWarmupAdmission.kt",
+        "github/PhoneRepositoryWarmupQueue.kt",
+        "github/GitHubVerificationReserve.kt",
+        "agent/SavedPageReading.kt",
+        "agent/ToolResultDeliveryProof.kt",
+        "agent/ToolExchangeCompactor.kt",
+        "agent/ToolObservationRetention.kt",
+        "agent/AgentRunner.kt",
+        "agent/OutputLimitRecoverySession.kt",
+        "agent/ToolRoundAdmission.kt",
+        "github/GitHubEvidenceBook.kt"
+      ],
+      "testCandidates": [
+        "GitHubTaskRecoveryTest",
+        "GitHubRequestCircuitTest",
+        "DurableTransitionJournalTest",
+        "GitHubSourceStorageTest",
+        "GitHubResultViewsStressTest",
+        "GitHubApprovalBindingTest",
+        "GitHubRestMutationFenceTest",
+        "PhoneRepositoryWarmupAdmissionTest",
+        "PhoneRepositoryWarmupQueueTest",
+        "GitHubVerificationReserveTest",
+        "SavedPageReadingCapacityTest",
+        "ToolResultDeliveryProofTest",
+        "ToolRoundAdmissionTest",
+        "GitHubEvidenceRetentionTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Process death and pressure/network fault injection pending Transport circuit cooldowns now use monotonic elapsed time with explicit nullable open state, avoiding wall-clock jumps, zero-deadline collision and deadline addition overflow. Added two focused regression tests; hosted execution, production transport and device qualification pending. Transition journal now checks UTF-8 and frame/file limits before body encoding or hydration, writes the existing hash-chain format using bounded chunks and verifies checkpointed prefixes without body hydration. Host JVM with AtomicFile shim passed 70 legacy byte/hash/replay parity cases and 30 MiB append/prefix, rejection/corruption/torn-frame checks at 128 MiB; 64 MiB parity passed but the harness failed constructing the large input before the journal call. Exact production blobs 95fdd4841f4804aafcfbf566295d1da2f09ec9ce and e4cad2289189655be6d3f2d07b1b71d29f54e6da. New transition bodies still hydrate as strings; Android AtomicFile/process-death, encrypted evidence and device qualification remain outstanding. Saved-view writes now preflight the compact JSON byte/depth limit and encrypt UTF-8 chunks directly into the atomic temporary record using the existing IV/ciphertext/tag format and identity AAD, without allocating full plaintext or ciphertext byte arrays. General and protected writes preflight their existing byte caps. Added encryption/legacy read compatibility, scope isolation, oversize preservation and authentication tamper regression. Existing compact JSON string and full read hydration remain; independent encrypted fragment indexing and selective hydration are not implemented by this change. Hosted compilation/test execution and device qualification remain pending. Compressed saved-view restore now verifies the complete decompressed UTF-8 source without retaining its full text; ordinary json_text pages hydrate only their bounded UTF-16 window, preserving original offsets, surrogate boundaries and source/payload digests. Exact host helper blob a6245f20d5aaba6c68b21dfdc65fa914d28374ba passed 250 window comparisons and five rejection checks on a 64 MiB JVM (including a 4 MiB source). Added production compressed-page/restore regression, not yet executed. Full structured queries/file-range reads still hydrate the source; independently encrypted fragment storage, selective disk reads and Android/device qualification remain outstanding. Native durable publication receipts now carry the frozen patch digest and reject self-parent commit receipts. Pinned chat publication notification/continuation requires the exact saved parent and patch digest; legacy bindings without those fields retain compatibility. Added a restart regression for wrong parent, wrong/missing patch, and self-parent publication plus positive exact proof. Hosted compilation, regression execution, production recovery and device qualification remain pending. Unknown commit reconciliation now rejects a base commit response whose SHA is absent or differs from the frozen parent and requires valid Git mode/type pairs for every returned tree row, including unchanged entries. Added six negative and four positive controls against the production readback function. Hosted execution and complete unknown-mutation, tree and device qualification remain pending. Saved chat-bound warmup now rechecks the live per-chat preparation opt-in, archive status and selected active profile before resolving account authority; timeout status reconciliation reuses the existing preparation lease and background authority guard, and typed heap deferrals preserve the retry budget in both index and recovery paths. Added three regressions and strengthened the durable frontier recovery test. Hosted compilation, regression execution, contention and physical-device qualification remain outstanding. Verification reserve now uses the existing exact native reconciliation ledger rather than permanently blocking on historical lost-response receipts, while unresolved mutation/graph outcomes, pending approvals and outstanding dispatches still block reserve admission. Added a production-path lost-commit proof regression with foreign authority, branch, ineligible and in-flight negative controls. Integrated execution pending. Saved-page reading checkpoint validation and note admission now use bounded compact JSON measurement rather than full serialization and UTF-8 arrays, reject excessive nesting and avoid repeated fitting when the new source alone cannot fit; text byte and token accounting reuses ReplayUtf8. Added Unicode/escaped-byte allowance parity and oversized/deep malformed checkpoint regressions. Integrated execution and device qualification pending. Exact delivery acknowledgement now distinguishes actual replay/observation text excerpts from complete source, checks generic JSON-text projection markers using bounded structured-text preflight, and rejects either reconciliation-receipt spelling. Semantic summary delivery scope retains explicit projection status for text excerpts. Three production-path regression methods cover real compaction/retention, generic and oversized structured text, unresolved receipts and positive controls. Integrated execution pending; legacy unmarked prefixes and complete original evidence storage remain unqualified. Buffered provider recovery now propagates the original typed rejection instead of discarding its complete-call identity count; runner charges known rejected calls even for non-count threshold violations before repair admission. Stream argument delta and continuation low-yield byte measurements use allocation-free ReplayUtf8 with existing per-fragment encoder semantics. Strengthened wrapper storm regression, added actual runner observed-cap regression and exact multibyte boundary test. Integrated tests and device qualification pending. Receipt persistence now measures UTF-8 once without allocating repeated complete byte arrays and uses bounded digest updates. Lazy original-page reads and full restoration share a bounded manifest-layout validator for canonical chunk identities, contiguous offsets, declared total, positive lengths and hashes. Paging verifies only the addressed body and explicitly does not claim full original digest verification; restoration checks cumulative encoded-byte limit and surrogate boundaries before exact reassembly. Added production-path malformed manifest and lazy positive-control regression. Integrated execution pending; serialization and full restoration still materialize the complete JSON string, so full streaming and physical-device acceptance remain unqualified."
+    },
+    {
+      "id": 8,
+      "scope": "Progressive verified answer and synthesis reserve",
+      "ownerCandidates": [
+        "agent/QueuedAnswerRecovery.kt",
+        "agent/GitHubPartialReadProgress.kt",
+        "github/GitHubVerificationReserve.kt",
+        "agent/ToolResultEnvelope.kt",
+        "agent/ReplayJsonBytes.kt",
+        "github/GitHubWorkflowJobEvidence.kt",
+        "github/GitHubRequestCompletion.kt",
+        "agent/SavedPageReading.kt",
+        "agent/ToolResultDeliveryProof.kt",
+        "agent/ToolExchangeCompactor.kt",
+        "agent/ToolObservationRetention.kt",
+        "agent/AgentRunner.kt",
+        "agent/OutputLimitRecoverySession.kt",
+        "agent/ToolRoundAdmission.kt"
+      ],
+      "testCandidates": [
+        "QueuedAnswerRecoveryTest",
+        "GitHubPartialReadProgressTest",
+        "ToolResultProjectionTest",
+        "GitHubVerificationReserveTest",
+        "SavedPageReadingCapacityTest",
+        "ToolResultDeliveryProofTest",
+        "ToolRoundAdmissionTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Protected synthesis and useful partial answer under pressure not qualified Progress checkpoint attachment now preflights exact joined-text and root JSON replacement sizes before constructing the combined result, with bounded projection fallback; Android compilation, regression execution and 256 MiB integrated measurement are still unverified. Workflow job evidence now rejects contradictory terminal prefixes, trailing pages, invalid page indexes and explicit pagination instability; last observation for each page still wins. Added production acceptance-path positive and negative controls; hosted execution and full release qualification pending. Engineering acceptance now requires the shared native completed publication proof with matching returned SHA rather than trusting the action name commit, isolates named and legacy unqualified CI routes, and excludes verification-ineligible/read-source observations from latest-attempt supersession. Added three production acceptance-path regression methods with invalid publication, route, supersession and positive controls. Hosted execution and physical-device qualification pending. Verification reserve now uses the existing exact native reconciliation ledger rather than permanently blocking on historical lost-response receipts, while unresolved mutation/graph outcomes, pending approvals and outstanding dispatches still block reserve admission. Added a production-path lost-commit proof regression with foreign authority, branch, ineligible and in-flight negative controls. Integrated execution pending. Retained workflow job pagination normalizes positive numeric job IDs across string and number encodings, rejects duplicate or malformed IDs and contradictory reported child run/attempt/head identities, and rejects explicit truncated pages. Builds the retained proof in one pass rather than flattening and duplicating ID lists. Added production acceptance positive and negative controls; integrated execution remains pending. Saved-page reading checkpoint validation and note admission now use bounded compact JSON measurement rather than full serialization and UTF-8 arrays, reject excessive nesting and avoid repeated fitting when the new source alone cannot fit; text byte and token accounting reuses ReplayUtf8. Added Unicode/escaped-byte allowance parity and oversized/deep malformed checkpoint regressions. Integrated execution and device qualification pending. Exact delivery acknowledgement now distinguishes actual replay/observation text excerpts from complete source, checks generic JSON-text projection markers using bounded structured-text preflight, and rejects either reconciliation-receipt spelling. Semantic summary delivery scope retains explicit projection status for text excerpts. Three production-path regression methods cover real compaction/retention, generic and oversized structured text, unresolved receipts and positive controls. Integrated execution pending; legacy unmarked prefixes and complete original evidence storage remain unqualified. Buffered provider recovery now propagates the original typed rejection instead of discarding its complete-call identity count; runner charges known rejected calls even for non-count threshold violations before repair admission. Stream argument delta and continuation low-yield byte measurements use allocation-free ReplayUtf8 with existing per-fragment encoder semantics. Strengthened wrapper storm regression, added actual runner observed-cap regression and exact multibyte boundary test. Integrated tests and device qualification pending."
+    },
+    {
+      "id": 9,
+      "scope": "Criterion-driven evidence and verification",
+      "ownerCandidates": [
+        "github/GitHubAcceptanceLedger.kt",
+        "github/GitHubVerificationCheckpoint.kt",
+        "agent/ToolResultDeliveryProof.kt",
+        "github/GitHubReviewComparison.kt",
+        "github/GitHubWorkflowJobEvidence.kt",
+        "github/GitHubRequestCompletion.kt",
+        "github/GitHubCommitReconciliation.kt",
+        "github/GitHubVerificationReserve.kt",
+        "agent/ToolExchangeCompactor.kt",
+        "agent/ToolObservationRetention.kt",
+        "github/GitHubEvidenceBook.kt"
+      ],
+      "testCandidates": [
+        "GitHubAcceptanceLedgerTest",
+        "ToolResultDeliveryProofTest",
+        "GitHubReviewContinuationTest",
+        "GitHubVerificationReserveTest",
+        "GitHubRestMutationFenceTest",
+        "GitHubEvidenceRetentionTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Original incident 0/3; current production acceptance not proven Exact delivery qualification now rejects generic typed projection/observation wrappers, compact native representations and replay placeholders without claiming original-source delivery; unchanged native partial pages and semantic summaries retain their own scope. Three regression methods added; hosted execution and production recovery remain unverified. Planner now recognizes directly observed, exact-pair and current-authority terminal ordinary PR file coverage at the REST ceiling as well as dedicated review inventory refusal. The checkpoint records the observed count, outside-REST gap and verified prefix only when supported, including when an authorized pinned comparison is unavailable. Added ordinary terminal-page and contradictory/foreign receipt regressions; hosted compilation and execution, full comparison-route qualification and device acceptance remain pending. Workflow job evidence now rejects contradictory terminal prefixes, trailing pages, invalid page indexes and explicit pagination instability; last observation for each page still wins. Added production acceptance-path positive and negative controls; hosted execution and full release qualification pending. Engineering acceptance now partitions CI pages, run-attempt supersession and head observations by the implementation's retained task binding and repository, and isolates CI connection routes. Added foreign task/repository/route and foreign head regressions; legacy absent scope remains comparable only to absent scope. Hosted tests, integration and device acceptance remain pending. Unknown commit reconciliation now rejects a base commit response whose SHA is absent or differs from the frozen parent and requires valid Git mode/type pairs for every returned tree row, including unchanged entries. Added six negative and four positive controls against the production readback function. Hosted execution and complete unknown-mutation, tree and device qualification remain pending. Engineering acceptance now requires the shared native completed publication proof with matching returned SHA rather than trusting the action name commit, isolates named and legacy unqualified CI routes, and excludes verification-ineligible/read-source observations from latest-attempt supersession. Added three production acceptance-path regression methods with invalid publication, route, supersession and positive controls. Hosted execution and physical-device qualification pending. Verification reserve now uses the existing exact native reconciliation ledger rather than permanently blocking on historical lost-response receipts, while unresolved mutation/graph outcomes, pending approvals and outstanding dispatches still block reserve admission. Added a production-path lost-commit proof regression with foreign authority, branch, ineligible and in-flight negative controls. Integrated execution pending. Retained workflow job pagination normalizes positive numeric job IDs across string and number encodings, rejects duplicate or malformed IDs and contradictory reported child run/attempt/head identities, and rejects explicit truncated pages. Builds the retained proof in one pass rather than flattening and duplicating ID lists. Added production acceptance positive and negative controls; integrated execution remains pending. Exact delivery acknowledgement now distinguishes actual replay/observation text excerpts from complete source, checks generic JSON-text projection markers using bounded structured-text preflight, and rejects either reconciliation-receipt spelling. Semantic summary delivery scope retains explicit projection status for text excerpts. Three production-path regression methods cover real compaction/retention, generic and oversized structured text, unresolved receipts and positive controls. Integrated execution pending; legacy unmarked prefixes and complete original evidence storage remain unqualified. Receipt persistence now measures UTF-8 once without allocating repeated complete byte arrays and uses bounded digest updates. Lazy original-page reads and full restoration share a bounded manifest-layout validator for canonical chunk identities, contiguous offsets, declared total, positive lengths and hashes. Paging verifies only the addressed body and explicitly does not claim full original digest verification; restoration checks cumulative encoded-byte limit and surrogate boundaries before exact reassembly. Added production-path malformed manifest and lazy positive-control regression. Integrated execution pending; serialization and full restoration still materialize the complete JSON string, so full streaming and physical-device acceptance remain unqualified."
+    },
+    {
+      "id": 10,
+      "scope": "Contract-driven tool selection and argument validation",
+      "ownerCandidates": [
+        "agent/CompiledToolContract.kt",
+        "agent/AgentContractValidation.kt",
+        "agent/ReplayJsonBytes.kt",
+        "agent/AgentRunner.kt",
+        "agent/OutputLimitRecoverySession.kt",
+        "agent/ToolRoundAdmission.kt"
+      ],
+      "testCandidates": [
+        "CompiledToolContractTest",
+        "CompiledToolContractUnicodeTest",
+        "ToolRoundAdmissionTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Integrated provider/tool contract qualification pending Enum and const execution now compare JSON structurally with the existing normalized numeric identity, without repeatedly materializing canonical argument strings. Invalid enum diagnostics preflight compact character size and omit an oversized choice rather than serialize it for truncation. Added pairwise legacy-identity parity and nested numeric/large-choice regression tests; hosted compilation, real serialization test execution and integrated provider/device qualification pending. Unique-items canonicalization and schema ownership/cache memory are unchanged. Unique-items validation now computes structural digests over length-prefixed raw UTF-16 units and normalized primitive identities, with exact structural comparison for matching digests, rather than retaining canonical serialized copies of all array items. Added 441 pairwise identity parity cases and nested large-item validation regression. Preserved the concurrent worker's formatting repair for the three comparison branches reported by ktlint run 48492384782; real Kotlin serialization/hosted test execution is still pending. Schema ownership/cache and 256 MiB device qualification remain open. Compiled contract cache now uses weak source identity, a 256-entry and 4 MiB estimated owned-plan retention budget, FIFO weight eviction, and no retained failed compilations. Valid overweight plans still validate uncached; immutable string primitives no longer serialize and parse to create an owned copy. Added large valid uncached plan and weighted eviction regression tests; fixed the uniqueness test wrapping reported by run 48494626879 when still present. Weight is conservative accounting, not measured total heap; source identity cache semantics remain until eviction/GC, not a new admission limit. Real serialization and Android/device qualification remain pending. Buffered provider recovery now propagates the original typed rejection instead of discarding its complete-call identity count; runner charges known rejected calls even for non-count threshold violations before repair admission. Stream argument delta and continuation low-yield byte measurements use allocation-free ReplayUtf8 with existing per-fragment encoder semantics. Strengthened wrapper storm regression, added actual runner observed-cap regression and exact multibyte boundary test. Integrated tests and device qualification pending."
+    },
+    {
+      "id": 11,
+      "scope": "Authorized Gateway/MCP/native fallback and health",
+      "ownerCandidates": [
+        "github/GitHubRequestCircuit.kt",
+        "agent/LocalToolHealth.kt",
+        "agent/tool/McpReadRecovery.kt",
+        "github/GitHubRequestScheduler.kt",
+        "agent/ToolObservationRetention.kt"
+      ],
+      "testCandidates": [
+        "GitHubRequestCircuitTest",
+        "GitHubRequestSchedulerStressTest",
+        "LocalToolHealthTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Cross-route authorization and recovery not qualified Scheduler singleflight admission now excludes all non-read-only operations and partitions shared reads by transport circuit scope, preventing keyed mutations from receiving unrelated read/write results. Three coroutine regressions added; hosted execution and actual-device route/approval/fairness qualification remain pending. Transport circuit cooldowns now use monotonic elapsed time with explicit nullable open state, avoiding wall-clock jumps, zero-deadline collision and deadline addition overflow. Added two focused regression tests; hosted execution, production transport and device qualification pending. Local tool health now uses bounded structured-text preflight, incremental compact JSON/resource-link size measurement, and bounded structural omission-flag inspection, with nullable unknown sizes and atomic state updates instead of serializing retained and admitted payloads repeatedly. Four focused regression cases added; integrated execution and physical-device qualification remain pending."
+    },
+    {
+      "id": 12,
+      "scope": "Revision-aware repo graph and source/test retrieval",
+      "ownerCandidates": [
+        "github/PhoneRepositoryGraph.kt",
+        "github/PhoneRepositoryGraphRepository.kt",
+        "github/RepositoryGraphRevisionAssertion.kt",
+        "agent/ToolResultProjection.kt",
+        "github/PhoneRepositoryWarmupAdmission.kt",
+        "github/PhoneRepositoryWarmupQueue.kt"
+      ],
+      "testCandidates": [
+        "PhoneRepositoryGraphRepositoryTest",
+        "PhoneRepositoryGraphSessionTest",
+        "ToolResultProjectionTest",
+        "PhoneRepositoryWarmupAdmissionTest",
+        "PhoneRepositoryWarmupQueueTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Complete source/test retrieval qualification pending Source-outline projection now has a shared 256 Ki-character scan cap and a 1,024-character per-line regex admission limit; oversized lines are skipped without losing later native line numbers and incomplete scans are identified. Two regression tests added; integrated execution and device memory qualification pending. Saved chat-bound warmup now rechecks the live per-chat preparation opt-in, archive status and selected active profile before resolving account authority; timeout status reconciliation reuses the existing preparation lease and background authority guard, and typed heap deferrals preserve the retry budget in both index and recovery paths. Added three regressions and strengthened the durable frontier recovery test. Hosted compilation, regression execution, contention and physical-device qualification remain outstanding."
+    },
+    {
+      "id": 13,
+      "scope": "Bounded specialists and verifier",
+      "ownerCandidates": [
+        "github/GitHubSpecialistAdmission.kt",
+        "github/GitHubSpecialistEvidence.kt",
+        "github/GitHubSpecialistWork.kt"
+      ],
+      "testCandidates": [
+        "GitHubSpecialistAdmissionTest",
+        "GitHubSpecialistEvidenceTest",
+        "GitHubSpecialistWorkTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Production specialist budget and independent verification pending Specialist execution now atomically admits only the durably reserved number of distinct worker roles and preserves the separately funded verifier role. Added concurrent single-worker contention regression; hosted execution and integrated acceptance remain pending. Specialist preparation retains only the newest 64 receipt references in insertion order instead of copying the full evidence book. Worker and verifier response admission now rejects oversized text before UTF-8 allocation or parsing; reusable advisory results use bounded compact JSON measurement before serialization. Added newest-window, oversized worker/verifier and stored-advice regressions; integrated tests and physical-device qualification remain pending."
+    },
+    {
+      "id": 14,
+      "scope": "Validated revision/authority-bound recovery knowledge",
+      "ownerCandidates": [
+        "github/GitHubEngineeringMemory.kt",
+        "github/GitHubEngineeringMemoryPolicy.kt",
+        "github/GitHubPersonalContextIsolation.kt",
+        "github/GitHubRequestCompletion.kt",
+        "github/GitHubWorkflowJobEvidence.kt"
+      ],
+      "testCandidates": [
+        "GitHubEngineeringMemoryTest",
+        "GitHubEngineeringMemoryAccessRejectedTest",
+        "GitHubEngineeringMemoryFindingBudgetTest",
+        "GitHubPersonalContextIsolationTest",
+        "GitHubVerificationReserveTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Authority/revision-bound integration pending Engineering memory retained findings now preflight a shared 6000-byte compact JSON limit without serializing oversized observations, avoid indexing rejected nested claims, and retain complete later fitting receipt records. Added oversized nested result and multibyte evidence regressions; hosted execution and full authority/revision-bound integration remain pending. History isolation now checks archived Combined local-only source labels as well as current labels and all revision timelines, and short-circuits without allocating flattened history/timeline lists. Added two production regressions for historical Combined labels and early restriction on large history. Existing same-chat/connection private-destination rule retained; hosted tests and device qualification outstanding. Engineering acceptance now partitions CI pages, run-attempt supersession and head observations by the implementation's retained task binding and repository, and isolates CI connection routes. Added foreign task/repository/route and foreign head regressions; legacy absent scope remains comparable only to absent scope. Hosted tests, integration and device acceptance remain pending. Engineering acceptance now requires the shared native completed publication proof with matching returned SHA rather than trusting the action name commit, isolates named and legacy unqualified CI routes, and excludes verification-ineligible/read-source observations from latest-attempt supersession. Added three production acceptance-path regression methods with invalid publication, route, supersession and positive controls. Hosted execution and physical-device qualification pending. Retained workflow job pagination normalizes positive numeric job IDs across string and number encodings, rejects duplicate or malformed IDs and contradictory reported child run/attempt/head identities, and rejects explicit truncated pages. Builds the retained proof in one pass rather than flattening and duplicating ID lists. Added production acceptance positive and negative controls; integrated execution remains pending."
+    },
+    {
+      "id": 15,
+      "scope": "Progress-aware context/time/token budgeting",
+      "ownerCandidates": [
+        "agent/ToolExecutionBudget.kt",
+        "agent/ToolCallBudgetCheckpoint.kt",
+        "agent/ReplayUtf8.kt",
+        "agent/ToolObservationRetention.kt",
+        "github/GitHubRequestCircuit.kt",
+        "github/GitHubSpecialistAdmission.kt",
+        "agent/ToolResultProjection.kt",
+        "agent/tool/GitHubSavedEvidenceQuery.kt",
+        "agent/tool/SavedQueryMatchWindow.kt",
+        "agent/ToolExchangeCompactor.kt",
+        "agent/ToolReplayIndex.kt",
+        "github/GitHubSpecialistEvidence.kt",
+        "github/GitHubSpecialistWork.kt",
+        "agent/ToolPayloadMetrics.kt",
+        "agent/LocalToolHealth.kt",
+        "github/GitHubVerificationReserve.kt",
+        "github/GitHubWorkflowPageCapture.kt",
+        "agent/SavedPageReading.kt",
+        "agent/ToolResultDeliveryProof.kt",
+        "agent/AgentRunner.kt",
+        "agent/OutputLimitRecoverySession.kt",
+        "agent/ToolRoundAdmission.kt",
+        "github/GitHubEvidenceBook.kt"
+      ],
+      "testCandidates": [
+        "ToolCallBudgetCheckpointTest",
+        "ReplayUtf8Test",
+        "GitHubRequestCircuitTest",
+        "GitHubSpecialistAdmissionTest",
+        "ToolResultProjectionTest",
+        "GitHubSavedEvidenceQueryTest",
+        "ToolReplayIndexTest",
+        "GitHubSpecialistEvidenceTest",
+        "GitHubSpecialistWorkTest",
+        "ToolPayloadMetricsTest",
+        "LocalToolHealthTest",
+        "GitHubVerificationReserveTest",
+        "GitHubWorkflowDefinitionCaptureTest",
+        "SavedPageReadingCapacityTest",
+        "ToolResultDeliveryProofTest",
+        "ToolRoundAdmissionTest",
+        "GitHubEvidenceRetentionTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Progress/deadline/synthesis tests pending current-head qualification Shared tool output reservation and settlement now measure compact bytes without body-sized UTF-8 buffers or joined checkpoint copies; observation text admission avoids copying oversized prefixes. Standalone JVM joined-byte parity passed 1,106 cases under a 64 MiB heap for helper blob bd67e2c35194b1d2e8c6089fc60d4efcdb7e762f; production budget, serialization integration, Android/device and complete current-head acceptance remain unverified. Transport circuit cooldowns now use monotonic elapsed time with explicit nullable open state, avoiding wall-clock jumps, zero-deadline collision and deadline addition overflow. Added two focused regression tests; hosted execution, production transport and device qualification pending. Specialist execution now atomically admits only the durably reserved number of distinct worker roles and preserves the separately funded verifier role. Added concurrent single-worker contention regression; hosted execution and integrated acceptance remain pending. Source-outline projection now has a shared 256 Ki-character scan cap and a 1,024-character per-line regex admission limit; oversized lines are skipped without losing later native line numbers and incomplete scans are identified. Two regression tests added; integrated execution and device memory qualification pending. Saved structured queries now scan the exact captured array while retaining only up to the requested 100 match indexes (zero for count-only), preflight filter/projection bounds before map allocation and measure candidate envelopes before rendering oversized records. Cursor identity, captured match count and whole-record order are unchanged. Standalone JVM helper blob 9d85a2c8dc12abd5a02cbb29f47a0ae918a9d1f9 passed 613 parity/admission cases at 64 MiB, including 100,000 dense rows. Added three production regressions; integrated execution, full structured-source hydration and 256 MiB device qualification remain outstanding. Original wire call metadata sizing now measures compact JSON bytes directly for indexed and non-indexed replay estimates, rather than allocating serialized argument and concatenated name strings each time. Excessively nested or unmeasurable metadata saturates admission instead of undercounting. Added Unicode/escape/large argument parity and excessive-depth retention tests; hosted execution, fingerprint/body serialization and integrated device qualification remain pending. Optional replay control, request keys and projected control now have a separate conservative 256 KiB retention cap, and oversized task ranking keys are not pinned. Detached/unretained snapshots skip copying cache-only request metadata. Added two regressions for oversized control, key and ranking retention with ordinary cache-hit controls; hosted execution and integrated 256 MiB qualification remain pending. Specialist preparation retains only the newest 64 receipt references in insertion order instead of copying the full evidence book. Worker and verifier response admission now rejects oversized text before UTF-8 allocation or parsing; reusable advisory results use bounded compact JSON measurement before serialization. Added newest-window, oversized worker/verifier and stored-advice regressions; integrated tests and physical-device qualification remain pending. Tool payload telemetry now measures raw text, structured JSON and individual resource-link rows without body-sized serialized strings or UTF-8 arrays; nullable result telemetry represents excessive depth or unrepresentable sizes. Added text/JSON/empty-link parity and deep-tree refusal tests; integrated execution and device qualification pending. Local tool health now uses bounded structured-text preflight, incremental compact JSON/resource-link size measurement, and bounded structural omission-flag inspection, with nullable unknown sizes and atomic state updates instead of serializing retained and admitted payloads repeatedly. Four focused regression cases added; integrated execution and physical-device qualification remain pending. Verification reserve now uses the existing exact native reconciliation ledger rather than permanently blocking on historical lost-response receipts, while unresolved mutation/graph outcomes, pending approvals and outstanding dispatches still block reserve admission. Added a production-path lost-commit proof regression with foreign authority, branch, ineligible and in-flight negative controls. Integrated execution pending. Workflow-page cache now preflights the existing two-MiB byte limit and retains exact measured UTF-8 weights, eliminating full payload byte-array allocation during admission, replacement, expiration and eviction. Added multibyte boundary, malformed UTF-16 replacement, invalidation, expiration and eviction regression; hosted execution and integrated device qualification remain pending. Saved-page reading checkpoint validation and note admission now use bounded compact JSON measurement rather than full serialization and UTF-8 arrays, reject excessive nesting and avoid repeated fitting when the new source alone cannot fit; text byte and token accounting reuses ReplayUtf8. Added Unicode/escaped-byte allowance parity and oversized/deep malformed checkpoint regressions. Integrated execution and device qualification pending. Exact delivery acknowledgement now distinguishes actual replay/observation text excerpts from complete source, checks generic JSON-text projection markers using bounded structured-text preflight, and rejects either reconciliation-receipt spelling. Semantic summary delivery scope retains explicit projection status for text excerpts. Three production-path regression methods cover real compaction/retention, generic and oversized structured text, unresolved receipts and positive controls. Integrated execution pending; legacy unmarked prefixes and complete original evidence storage remain unqualified. Buffered provider recovery now propagates the original typed rejection instead of discarding its complete-call identity count; runner charges known rejected calls even for non-count threshold violations before repair admission. Stream argument delta and continuation low-yield byte measurements use allocation-free ReplayUtf8 with existing per-fragment encoder semantics. Strengthened wrapper storm regression, added actual runner observed-cap regression and exact multibyte boundary test. Integrated tests and device qualification pending. Receipt persistence now measures UTF-8 once without allocating repeated complete byte arrays and uses bounded digest updates. Lazy original-page reads and full restoration share a bounded manifest-layout validator for canonical chunk identities, contiguous offsets, declared total, positive lengths and hashes. Paging verifies only the addressed body and explicitly does not claim full original digest verification; restoration checks cumulative encoded-byte limit and surrogate boundaries before exact reassembly. Added production-path malformed manifest and lazy positive-control regression. Integrated execution pending; serialization and full restoration still materialize the complete JSON string, so full streaming and physical-device acceptance remain unqualified."
+    },
+    {
+      "id": 16,
+      "scope": "Exact resumable approvals and unknown mutation reconciliation",
+      "ownerCandidates": [
+        "github/GitHubApprovalBinding.kt",
+        "github/GitHubCommitReconciliation.kt",
+        "github/GitHubRequestScheduler.kt",
+        "agent/tool/GitHubEngineeringPublication.kt",
+        "github/GitHubRequestCompletion.kt",
+        "github/GitHubVerificationReserve.kt",
+        "agent/ToolResultDeliveryProof.kt",
+        "agent/ToolExchangeCompactor.kt",
+        "agent/ToolObservationRetention.kt"
+      ],
+      "testCandidates": [
+        "GitHubApprovalBindingTest",
+        "GitHubApprovalRecoveryTest",
+        "GitHubRequestSchedulerStressTest",
+        "GitHubRestMutationFenceTest",
+        "GitHubVerificationReserveTest",
+        "ToolResultDeliveryProofTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Unknown-outcome reconciliation and approval fault tests pending Scheduler singleflight admission now excludes all non-read-only operations and partitions shared reads by transport circuit scope, preventing keyed mutations from receiving unrelated read/write results. Three coroutine regressions added; hosted execution and actual-device route/approval/fairness qualification remain pending. Native durable publication receipts now carry the frozen patch digest and reject self-parent commit receipts. Pinned chat publication notification/continuation requires the exact saved parent and patch digest; legacy bindings without those fields retain compatibility. Added a restart regression for wrong parent, wrong/missing patch, and self-parent publication plus positive exact proof. Hosted compilation, regression execution, production recovery and device qualification remain pending. Unknown commit reconciliation now rejects a base commit response whose SHA is absent or differs from the frozen parent and requires valid Git mode/type pairs for every returned tree row, including unchanged entries. Added six negative and four positive controls against the production readback function. Hosted execution and complete unknown-mutation, tree and device qualification remain pending. Commit blob identity and receipt byte accounting now use bounded UTF-8 chunks rather than allocating a full file-sized byte array for each hash and receipt. Host JVM copy of the changed hash function with exact ReplayUtf8 blob 95fdd4841f4804aafcfbf566295d1da2f09ec9ce passed 258 byte/hash parity inputs at 64 MiB and the known Git hello blob digest; production JSON receipt regression added but not executed. Android, complete reconciliation, and integrated memory qualification remain pending. Engineering acceptance now requires the shared native completed publication proof with matching returned SHA rather than trusting the action name commit, isolates named and legacy unqualified CI routes, and excludes verification-ineligible/read-source observations from latest-attempt supersession. Added three production acceptance-path regression methods with invalid publication, route, supersession and positive controls. Hosted execution and physical-device qualification pending. Verification reserve now uses the existing exact native reconciliation ledger rather than permanently blocking on historical lost-response receipts, while unresolved mutation/graph outcomes, pending approvals and outstanding dispatches still block reserve admission. Added a production-path lost-commit proof regression with foreign authority, branch, ineligible and in-flight negative controls. Integrated execution pending. Exact delivery acknowledgement now distinguishes actual replay/observation text excerpts from complete source, checks generic JSON-text projection markers using bounded structured-text preflight, and rejects either reconciliation-receipt spelling. Semantic summary delivery scope retains explicit projection status for text excerpts. Three production-path regression methods cover real compaction/retention, generic and oversized structured text, unresolved receipts and positive controls. Integrated execution pending; legacy unmarked prefixes and complete original evidence storage remain unqualified."
+    },
+    {
+      "id": 17,
+      "scope": "Fair scheduling and maintenance isolation",
+      "ownerCandidates": [
+        "github/GitHubRequestScheduler.kt",
+        "github/PhoneRepositoryWarmupAdmission.kt",
+        "github/PhoneRepositoryWarmupQueue.kt"
+      ],
+      "testCandidates": [
+        "GitHubRequestSchedulerStressTest",
+        "PhoneRepositoryGraphForegroundTest",
+        "PhoneRepositoryWarmupAdmissionTest",
+        "PhoneRepositoryWarmupQueueTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Interactive fairness under contention not qualified Scheduler singleflight admission now excludes all non-read-only operations and partitions shared reads by transport circuit scope, preventing keyed mutations from receiving unrelated read/write results. Three coroutine regressions added; hosted execution and actual-device route/approval/fairness qualification remain pending. Saved chat-bound warmup now rechecks the live per-chat preparation opt-in, archive status and selected active profile before resolving account authority; timeout status reconciliation reuses the existing preparation lease and background authority guard, and typed heap deferrals preserve the retry budget in both index and recovery paths. Added three regressions and strengthened the durable frontier recovery test. Hosted compilation, regression execution, contention and physical-device qualification remain outstanding."
+    },
+    {
+      "id": 18,
+      "scope": "Memory-aware diagnostic capture and critical journal",
+      "ownerCandidates": [
+        "diagnostics/StagedDiagnosticCapture.kt",
+        "diagnostics/DiagnosticCaptureMemoryPolicy.kt",
+        "agent/DurableTransitionJournal.kt",
+        "agent/ReplayUtf8.kt",
+        "agent/ToolObservationRetention.kt",
+        "agent/ToolPayloadMetrics.kt",
+        "agent/LocalToolHealth.kt",
+        "github/GitHubWorkflowPageCapture.kt",
+        "agent/SavedPageReading.kt",
+        "agent/AgentRunner.kt",
+        "agent/OutputLimitRecoverySession.kt",
+        "agent/ToolRoundAdmission.kt",
+        "github/GitHubEvidenceBook.kt"
+      ],
+      "testCandidates": [
+        "StagedDiagnosticCaptureTest",
+        "StagedDiagnosticCaptureHeapTest",
+        "DurableTransitionJournalTest",
+        "ToolObservationRetentionTest",
+        "ToolPayloadMetricsTest",
+        "LocalToolHealthTest",
+        "GitHubWorkflowDefinitionCaptureTest",
+        "SavedPageReadingCapacityTest",
+        "ToolRoundAdmissionTest",
+        "GitHubEvidenceRetentionTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Adaptive single-row and streaming repair 11876f15 present; current Android/archive regressions pending Transition journal now checks UTF-8 and frame/file limits before body encoding or hydration, writes the existing hash-chain format using bounded chunks and verifies checkpointed prefixes without body hydration. Host JVM with AtomicFile shim passed 70 legacy byte/hash/replay parity cases and 30 MiB append/prefix, rejection/corruption/torn-frame checks at 128 MiB; 64 MiB parity passed but the harness failed constructing the large input before the journal call. Exact production blobs 95fdd4841f4804aafcfbf566295d1da2f09ec9ce and e4cad2289189655be6d3f2d07b1b71d29f54e6da. New transition bodies still hydrate as strings; Android AtomicFile/process-death, encrypted evidence and device qualification remain outstanding. Oversized structured text retention now limits parse input to 256 Ki UTF-16 units, nesting to 64 and structural separators to 16 Ki; beyond these limits it emits an explicit incomplete unparsed excerpt, not a native source record. URL extraction scans only the bounded prefix and rejects a URL cut at the scan boundary. Five regression cases added; hosted execution, full original evidence storage and device qualification remain pending. Tool payload telemetry now measures raw text, structured JSON and individual resource-link rows without body-sized serialized strings or UTF-8 arrays; nullable result telemetry represents excessive depth or unrepresentable sizes. Added text/JSON/empty-link parity and deep-tree refusal tests; integrated execution and device qualification pending. Local tool health now uses bounded structured-text preflight, incremental compact JSON/resource-link size measurement, and bounded structural omission-flag inspection, with nullable unknown sizes and atomic state updates instead of serializing retained and admitted payloads repeatedly. Four focused regression cases added; integrated execution and physical-device qualification remain pending. Current-head hosted compilation exposed the nullable tool-health counter UI consumer; benchmark rendering now formats missing measurements with the existing localized Unknown label rather than passing nullable arguments or inventing zero. Also repaired the exact concurrent thermal-admission wrapping violations. Exact new-head compilation/lint and device qualification are pending. Workflow-page cache now preflights the existing two-MiB byte limit and retains exact measured UTF-8 weights, eliminating full payload byte-array allocation during admission, replacement, expiration and eviction. Added multibyte boundary, malformed UTF-16 replacement, invalidation, expiration and eviction regression; hosted execution and integrated device qualification remain pending. Saved-page reading checkpoint validation and note admission now use bounded compact JSON measurement rather than full serialization and UTF-8 arrays, reject excessive nesting and avoid repeated fitting when the new source alone cannot fit; text byte and token accounting reuses ReplayUtf8. Added Unicode/escaped-byte allowance parity and oversized/deep malformed checkpoint regressions. Integrated execution and device qualification pending. Buffered provider recovery now propagates the original typed rejection instead of discarding its complete-call identity count; runner charges known rejected calls even for non-count threshold violations before repair admission. Stream argument delta and continuation low-yield byte measurements use allocation-free ReplayUtf8 with existing per-fragment encoder semantics. Strengthened wrapper storm regression, added actual runner observed-cap regression and exact multibyte boundary test. Integrated tests and device qualification pending. Receipt persistence now measures UTF-8 once without allocating repeated complete byte arrays and uses bounded digest updates. Lazy original-page reads and full restoration share a bounded manifest-layout validator for canonical chunk identities, contiguous offsets, declared total, positive lengths and hashes. Paging verifies only the addressed body and explicitly does not claim full original digest verification; restoration checks cumulative encoded-byte limit and surrogate boundaries before exact reassembly. Added production-path malformed manifest and lazy positive-control regression. Integrated execution pending; serialization and full restoration still materialize the complete JSON string, so full streaming and physical-device acceptance remain unqualified."
+    },
+    {
+      "id": 19,
+      "scope": "Chat/research/voice isolation and incident fixes",
+      "ownerCandidates": [
+        "agent/AgentRunCoordinator.kt",
+        "agent/ResearchRunLedger.kt",
+        "github/GitHubPersonalContextIsolation.kt",
+        "github/PhoneRepositoryWarmupAdmission.kt",
+        "github/PhoneRepositoryWarmupQueue.kt",
+        "agent/AgentRunner.kt",
+        "agent/OutputLimitRecoverySession.kt",
+        "agent/ToolRoundAdmission.kt"
+      ],
+      "testCandidates": [
+        "AgentRunCoordinatorTest",
+        "GitHubPersonalContextIsolationTest",
+        "PhoneRepositoryWarmupAdmissionTest",
+        "PhoneRepositoryWarmupQueueTest",
+        "ToolRoundAdmissionTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "Service isolation and device voice lifecycle qualification pending History isolation now checks archived Combined local-only source labels as well as current labels and all revision timelines, and short-circuits without allocating flattened history/timeline lists. Added two production regressions for historical Combined labels and early restriction on large history. Existing same-chat/connection private-destination rule retained; hosted tests and device qualification outstanding. Saved chat-bound warmup now rechecks the live per-chat preparation opt-in, archive status and selected active profile before resolving account authority; timeout status reconciliation reuses the existing preparation lease and background authority guard, and typed heap deferrals preserve the retry budget in both index and recovery paths. Added three regressions and strengthened the durable frontier recovery test. Hosted compilation, regression execution, contention and physical-device qualification remain outstanding. Current-head hosted compilation exposed the nullable tool-health counter UI consumer; benchmark rendering now formats missing measurements with the existing localized Unknown label rather than passing nullable arguments or inventing zero. Also repaired the exact concurrent thermal-admission wrapping violations. Exact new-head compilation/lint and device qualification are pending. Buffered provider recovery now propagates the original typed rejection instead of discarding its complete-call identity count; runner charges known rejected calls even for non-count threshold violations before repair admission. Stream argument delta and continuation low-yield byte measurements use allocation-free ReplayUtf8 with existing per-fragment encoder semantics. Strengthened wrapper storm regression, added actual runner observed-cap regression and exact multibyte boundary test. Integrated tests and device qualification pending."
+    },
+    {
+      "id": 20,
+      "scope": "Production-path benchmark and release qualification",
+      "ownerCandidates": [
+        "github/GitHubPhoneBenchmarkApi.kt",
+        "github/GitHubWorkflowJobEvidence.kt",
+        "github/GitHubRequestCompletion.kt",
+        "github/GitHubCommitReconciliation.kt",
+        "github/GitHubVerificationReserve.kt",
+        "agent/ToolResultDeliveryProof.kt",
+        "agent/ToolExchangeCompactor.kt",
+        "agent/ToolObservationRetention.kt",
+        "agent/AgentRunner.kt",
+        "agent/OutputLimitRecoverySession.kt",
+        "agent/ToolRoundAdmission.kt",
+        "github/GitHubEvidenceBook.kt"
+      ],
+      "testCandidates": [
+        "GitHubVerificationReserveTest",
+        "GitHubRestMutationFenceTest",
+        "ToolResultDeliveryProofTest",
+        "ToolRoundAdmissionTest",
+        "GitHubEvidenceRetentionTest"
+      ],
+      "status": "NOT_ACCEPTED",
+      "remaining": "No exact-current-head full production benchmark or signed publication proof Workflow job evidence now rejects contradictory terminal prefixes, trailing pages, invalid page indexes and explicit pagination instability; last observation for each page still wins. Added production acceptance-path positive and negative controls; hosted execution and full release qualification pending. Engineering acceptance now partitions CI pages, run-attempt supersession and head observations by the implementation's retained task binding and repository, and isolates CI connection routes. Added foreign task/repository/route and foreign head regressions; legacy absent scope remains comparable only to absent scope. Hosted tests, integration and device acceptance remain pending. Unknown commit reconciliation now rejects a base commit response whose SHA is absent or differs from the frozen parent and requires valid Git mode/type pairs for every returned tree row, including unchanged entries. Added six negative and four positive controls against the production readback function. Hosted execution and complete unknown-mutation, tree and device qualification remain pending. Engineering acceptance now requires the shared native completed publication proof with matching returned SHA rather than trusting the action name commit, isolates named and legacy unqualified CI routes, and excludes verification-ineligible/read-source observations from latest-attempt supersession. Added three production acceptance-path regression methods with invalid publication, route, supersession and positive controls. Hosted execution and physical-device qualification pending. Current-head hosted compilation exposed the nullable tool-health counter UI consumer; benchmark rendering now formats missing measurements with the existing localized Unknown label rather than passing nullable arguments or inventing zero. Also repaired the exact concurrent thermal-admission wrapping violations. Exact new-head compilation/lint and device qualification are pending. Verification reserve now uses the existing exact native reconciliation ledger rather than permanently blocking on historical lost-response receipts, while unresolved mutation/graph outcomes, pending approvals and outstanding dispatches still block reserve admission. Added a production-path lost-commit proof regression with foreign authority, branch, ineligible and in-flight negative controls. Integrated execution pending. Retained workflow job pagination normalizes positive numeric job IDs across string and number encodings, rejects duplicate or malformed IDs and contradictory reported child run/attempt/head identities, and rejects explicit truncated pages. Builds the retained proof in one pass rather than flattening and duplicating ID lists. Added production acceptance positive and negative controls; integrated execution remains pending. Exact delivery acknowledgement now distinguishes actual replay/observation text excerpts from complete source, checks generic JSON-text projection markers using bounded structured-text preflight, and rejects either reconciliation-receipt spelling. Semantic summary delivery scope retains explicit projection status for text excerpts. Three production-path regression methods cover real compaction/retention, generic and oversized structured text, unresolved receipts and positive controls. Integrated execution pending; legacy unmarked prefixes and complete original evidence storage remain unqualified. Buffered provider recovery now propagates the original typed rejection instead of discarding its complete-call identity count; runner charges known rejected calls even for non-count threshold violations before repair admission. Stream argument delta and continuation low-yield byte measurements use allocation-free ReplayUtf8 with existing per-fragment encoder semantics. Strengthened wrapper storm regression, added actual runner observed-cap regression and exact multibyte boundary test. Integrated tests and device qualification pending. Receipt persistence now measures UTF-8 once without allocating repeated complete byte arrays and uses bounded digest updates. Lazy original-page reads and full restoration share a bounded manifest-layout validator for canonical chunk identities, contiguous offsets, declared total, positive lengths and hashes. Paging verifies only the addressed body and explicitly does not claim full original digest verification; restoration checks cumulative encoded-byte limit and surrogate boundaries before exact reassembly. Added production-path malformed manifest and lazy positive-control regression. Integrated execution pending; serialization and full restoration still materialize the complete JSON string, so full streaming and physical-device acceptance remain unqualified."
+    }
+  ],
+  "release": {
+    "state": "BLOCKED_PENDING_QUALIFICATION",
+    "merge": false,
+    "publication": false,
+    "priorLintFailureHead": "669216280b236fc6dc8e1ff4ac00bf5316f89673",
+    "lintRepairParent": "31aa102e0ffec5406eee7525839c7f161ce7c404",
+    "lastObservedCiFailureHead": "7fd5b62b8c637c8645eb011539c4daf437c7bfb3",
+    "lastObservedBlockers": [
+      "Parent 8c87ce30d0bcdae09de527ff13b83979add21cff includes concurrent Pocket formatting repair; its exact-head checks had not completed at observation.",
+      "Prior 4234458fb2581b4c1abc5442a4f59065fc82d80f lint run 48691579017 failed on Pocket formatting; concurrent worker repaired the reported formatting in 8c87ce30d0bcdae09de527ff13b83979add21cff; not yet independently qualified.",
+      "Windows Gateway stability job 149629010974 reported fixture settlement timeout for blocked-diagnostic-progress; root cause remains unconfirmed. Integrated regression, physical-device qualification and signed publication remain pending."
+    ]
+  }
+}

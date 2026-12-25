@@ -1,0 +1,10 @@
+test_graph_projection_preserves_first_ranked_anchor_and_never_dangling_edges (test_gateway_graph_context.GraphContextTests.test_graph_projection_preserves_first_ranked_anchor_and_never_dangling_edges) ... ok
+test_partial_prompt_receipt_counts_visible_nodes_without_source_names (test_gateway_graph_context.GraphContextTests.test_partial_prompt_receipt_counts_visible_nodes_without_source_names) ... ok
+test_restored_receipt_cannot_publish_source_fields_or_arbitrary_enum_values (test_gateway_graph_context.GraphContextTests.test_restored_receipt_cannot_publish_source_fields_or_arbitrary_enum_values) ... ok
+test_retrieval_receipt_keeps_fixed_provider_reason_and_cache_budget_evidence (test_gateway_graph_context.GraphContextTests.test_retrieval_receipt_keeps_fixed_provider_reason_and_cache_budget_evidence) ... ok
+test_review_focus_prioritizes_changes_and_repair_uses_bounded_ci_context (test_gateway_graph_context.GraphContextTests.test_review_focus_prioritizes_changes_and_repair_uses_bounded_ci_context) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.006s
+
+OK

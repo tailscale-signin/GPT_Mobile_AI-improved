@@ -1,0 +1,15 @@
+test_active_leased_owner_keeps_persisted_phase_identity_and_deadline (test_gateway_evidence_inspection.EvidenceInspectionTests.test_active_leased_owner_keeps_persisted_phase_identity_and_deadline) ... ok
+test_expired_execution_can_be_read_without_renewing_execution_authority (test_gateway_evidence_inspection.EvidenceInspectionTests.test_expired_execution_can_be_read_without_renewing_execution_authority) ... ok
+test_paused_and_completed_inspections_retain_their_actual_phase (test_gateway_evidence_inspection.EvidenceInspectionTests.test_paused_and_completed_inspections_retain_their_actual_phase) ... ok
+test_cancelled_or_revoked_inspection_returns_no_result (test_gateway_evidence_inspection.EvidenceInspectionTests.test_cancelled_or_revoked_inspection_returns_no_result) ... ok
+test_revocation_or_cancellation_during_metadata_prevents_delivery (test_gateway_evidence_inspection.EvidenceInspectionTests.test_revocation_or_cancellation_during_metadata_prevents_delivery) ... ok
+test_original_account_and_repository_permission_remain_mandatory (test_gateway_evidence_inspection.EvidenceInspectionTests.test_original_account_and_repository_permission_remain_mandatory) ... ok
+test_account_change_between_identity_and_metadata_is_rejected (test_gateway_evidence_inspection.EvidenceInspectionTests.test_account_change_between_identity_and_metadata_is_rejected) ... ok
+test_private_read_deadline_is_bounded_and_owner_movement_stays_fenced (test_gateway_evidence_inspection.EvidenceInspectionTests.test_private_read_deadline_is_bounded_and_owner_movement_stays_fenced) ... ok
+test_inspection_deadline_and_read_scope_also_bind_publication_phases (test_gateway_evidence_inspection.EvidenceInspectionTests.test_inspection_deadline_and_read_scope_also_bind_publication_phases) ... ok
+test_test_update_cannot_select_companion_extension_or_dispatch_another_check (test_gateway_test_updates.TestUpdateTests.test_test_update_cannot_select_companion_extension_or_dispatch_another_check) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 1.860s
+
+OK

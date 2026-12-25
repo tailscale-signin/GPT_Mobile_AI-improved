@@ -1,0 +1,16 @@
+{
+  "schema": "scoped-junit-output.v1",
+  "scope": "Original captured UTF-8 output and byte digest. Readable .log copies remove trailing empty lines for repository formatting; no execution receipt or Gateway log was changed.",
+  "outputs": [
+    {
+      "file": "production-junit.log",
+      "sha256": "751cff105e07eb2acb5e5753ec056d0fbec552a6e559093ce3d3d6fa9c8bc34a",
+      "utf8": "JUnit version 4.13.2\n...........................\nTime: 0.344\n\nOK (27 tests)\n\n"
+    },
+    {
+      "file": "missing-revision-pin-junit.log",
+      "sha256": "f2eae40f511bb45d550f93596b714aed90bda35049730e9c1f55291d44228f5c",
+      "utf8": "JUnit version 4.13.2\n.........E..................\nTime: 0.264\nThere was 1 failure:\n1) unissuedPatchIdentityCannotCreateATestTransition(dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkWorkflowStateProjectionTest)\njava.lang.AssertionError: expected null, but was:<BenchmarkPublicWorkflowPlan(tool=benchmark_github_workflow, sourceCallHash=5d7963c4f471e142f5a72214a9666fb164718f9ba1066a7862ac1c5041887940, observation=PATCH_APPLIED, preferredAction=test, sessionHash=null, issuedArguments={sha=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb})>\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat org.junit.Assert.failNotNull(Assert.java:756)\n\tat org.junit.Assert.assertNull(Assert.java:738)\n\tat org.junit.Assert.assertNull(Assert.java:748)\n\tat dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkWorkflowStateProjectionTest.unissuedPatchIdentityCannotCreateATestTransition(BenchmarkWorkflowStateProjectionTest.kt:99)\n\nFAILURES!!!\nTests run: 27,  Failures: 1\n\n"
+    }
+  ]
+}

@@ -22,6 +22,26 @@ from gateway_security import DeviceStore, current_device
 
 
 class ActivityTests(unittest.TestCase):
+    def test_inventory_cursor_survives_live_health_and_execution_but_rejects_route_changes(self):
+        health = {'authorized': True, 'schemaKnown': True, 'connectionHealthy': True,
+                  'executionTool': 'one', 'executionAvailable': True}
+        runtime = SimpleNamespace(
+            get_all_mcp_tools=lambda: [{'function': {'name': name, 'parameters': {}}} for name in ('one', 'two')],
+            load_mcp_config=lambda: {'repo': {}},
+            gateway_catalogue=SimpleNamespace(key=lambda name, config: name, health={'repo': health}),
+            mcp_tool_metadata={name: {'server': 'repo', 'tool': name} for name in ('one', 'two')})
+        tracker = ActivityTracker()
+        first = capability_inventory(runtime, tracker, 'owner', page_size=1, now=lambda: 1)
+        health.update(executionTool='two', connectionHealthy=False, reasonCode='TRANSPORT_UNAVAILABLE')
+        second = capability_inventory(runtime, tracker, 'owner', page_size=1, cursor=first['nextCursor'], now=lambda: 2)
+        self.assertEqual('two', second['tools'][0]['name'])
+        self.assertTrue(second['tools'][0]['executableNow'])
+        self.assertEqual('PARTIAL', second['catalogStatus'])
+        self.assertEqual(2, second['readinessObservedAt'])
+        runtime.mcp_tool_metadata['two']['tool'] = 'replacement_route'
+        with self.assertRaises(InventoryChanged):
+            capability_inventory(runtime, tracker, 'owner', page_size=1, cursor=first['nextCursor'])
+
     def test_normalized_inventory_ids_and_metrics_are_shared_without_claiming_completeness(self):
         clock = [100.0]
         tracker = ActivityTracker(now=lambda: clock[0])
@@ -42,6 +62,22 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual(1, inventory['tools'][0]['metrics']['success'])
         self.assertEqual(250, inventory['tools'][0]['metrics']['p50Millis'])
         self.assertIn('outside the selected Gateway', inventory['reason'])
+
+    def test_full_contract_pages_keep_nested_constraints_and_revision_bound_output(self):
+        fields = {'type': 'object', 'properties': {'items': {'type': 'array', 'items': {'type': 'integer'}}}, 'required': ['items']}
+        runtime = SimpleNamespace(
+            get_all_mcp_tools=lambda: [{'function': {'name': name, 'parameters': fields}} for name in ('one', 'two')],
+            mcp_tool_metadata={name: {'server': 'github', 'outputSchema': {'type': 'boolean'}} for name in ('one', 'two')},
+        )
+        tracker = ActivityTracker()
+        preview = capability_inventory(runtime, tracker, 'profile', page_size=1)
+        self.assertNotIn('inputSchema', preview['tools'][0])
+        first = capability_inventory(runtime, tracker, 'profile', page_size=1, include_contracts=True)
+        self.assertEqual(fields, first['tools'][0]['inputSchema'])
+        self.assertEqual({'type': 'boolean'}, first['tools'][0]['outputSchema'])
+        runtime.mcp_tool_metadata['two']['outputSchema'] = {'type': 'integer'}
+        with self.assertRaises(InventoryChanged):
+            capability_inventory(runtime, tracker, 'profile', page_size=1, cursor=first['nextCursor'], include_contracts=True)
 
     def test_inventory_is_complete_only_for_fully_discovered_authorized_gateway_sources(self):
         tracker = ActivityTracker(now=lambda: 100.0)
@@ -354,6 +390,47 @@ class MobileDashboardTests(unittest.TestCase):
             self.assertEqual(['first/repo'], [item['title'] for item in snapshot['engineering']])
             self.assertNotIn('hidden model', json.dumps(snapshot))
             self.assertFalse(snapshot['availability']['usage'])
+
+    def test_resources_are_scoped_and_measured_without_exposing_private_fields(self):
+        from v14.activity import resource_snapshot
+        tracker = ActivityTracker()
+        memory = {'origin': 'MEASURED', 'source': 'PROC_MEMINFO', 'total_bytes': 100,
+                  'available_bytes': 25, 'private': 'never publish'}
+        with patch('v14.inference_resources.host_memory', return_value=memory) as reader:
+            initial = resource_snapshot(tracker, clock=lambda: 10, cpu_clock=lambda: 1)
+            cached = resource_snapshot(tracker, clock=lambda: 12, cpu_clock=lambda: 2)
+            measured = resource_snapshot(tracker, clock=lambda: 15, cpu_clock=lambda: 11)
+            self.assertIsNone(initial['processCpuPercent'])
+            self.assertEqual(2000, cached['sampleAgeMs'])
+            self.assertEqual(200, measured['processCpuPercent'])
+            self.assertEqual({'source': 'PROC_MEMINFO', 'totalBytes': 100, 'availableBytes': 25}, measured['hostMemory'])
+            self.assertEqual(2, reader.call_count)
+            self.assertNotIn('private', json.dumps(measured))
+        runtime = SimpleNamespace(GATEWAY_DURABLE_JOBS=False, durable_job_initialized=False)
+        service = SimpleNamespace(instance_id='a' * 32, snapshot=lambda: {'activeWorkers': 0})
+        with patch('v14.activity.resource_snapshot', return_value=measured) as observe:
+            ordinary = client_snapshot(runtime, service, tracker, Principal('reader', frozenset({'chat'})), None)
+            self.assertNotIn('resources', ordinary)
+            observe.assert_not_called()
+            engineering = client_snapshot(runtime, service, tracker, Principal('engineer', frozenset({'chat', 'engineering'})), None)
+            self.assertEqual(measured, engineering['resources'])
+
+    def test_system_cpu_rejects_invalid_and_missing_counter_intervals(self):
+        from v14.activity import resource_snapshot, system_cpu_delta
+        self.assertEqual({'source': 'PROC_STAT', 'utilizationPercent': 75},
+                         system_cpu_delta(('PROC_STAT', 100, 20), ('PROC_STAT', 200, 45)))
+        self.assertIsNone(system_cpu_delta(('PROC_STAT', 100, 20), ('PROC_STAT', 99, 20)))
+        self.assertIsNone(system_cpu_delta(('PROC_STAT', 100, 20), ('PROC_STAT', 200, 19)))
+        self.assertIsNone(system_cpu_delta(('PROC_STAT', 100, 20), ('WINDOWS_SYSTEM_TIMES', 200, 45)))
+        tracker = ActivityTracker()
+        samples = iter([('PROC_STAT', 100, 20), ('PROC_STAT', 200, 45), None, ('PROC_STAT', 400, 80)])
+        with patch('v14.inference_resources.host_memory', return_value=None):
+            results = [resource_snapshot(tracker, clock=lambda: stamp, cpu_clock=lambda: 0,
+                                         system_clock=lambda: next(samples)) for stamp in (10, 15, 20, 25)]
+        self.assertIsNone(results[0]['systemCpu'])
+        self.assertEqual(75, results[1]['systemCpu']['utilizationPercent'])
+        self.assertIsNone(results[2]['systemCpu'])
+        self.assertIsNone(results[3]['systemCpu'])
 
     def test_unavailable_inventory_never_becomes_a_zero_job_measurement(self):
         runtime = SimpleNamespace(GATEWAY_DURABLE_JOBS=False, durable_job_initialized=False)

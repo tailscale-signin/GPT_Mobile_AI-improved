@@ -136,8 +136,9 @@ class BenchmarkColdStreamingExportStoreTest {
                             .getValue("enrolledRevision")
                             .jsonPrimitive.content
                     )
+                    // The export omits text above the diagnostic limit; the saved row below keeps it.
                     assertEquals(
-                        originalBody,
+                        "[oversized diagnostic message omitted]",
                         actual
                             .getValue(
                                 "runs"

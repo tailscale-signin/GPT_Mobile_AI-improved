@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.network.gateway
 
+import dev.chungjungsoo.gptmobile.llama.LlamaLaunchSettings
 import java.net.URI
 import java.net.URLDecoder
 import java.security.MessageDigest
@@ -130,6 +131,7 @@ internal enum class GatewayControlField(val wire: String, val label: String, val
     BACKEND("backend", "Approved model backend"),
     MODEL("model", "Selected Gateway model"),
     MAPS("public_repository_maps", "Public repository maps"),
+    LLAMA_STARTUP("llama_startup", "Next llama-server launch", ownerOnly = true),
     STARTUP("start_at_login", "Start Gateway at sign-in"),
     UPDATE_MODE("update_mode", "Gateway updates", choices = listOf("off", "notify", "auto")),
     UPDATE_INTERVAL("update_interval_hours", "Update interval (hours)", minimum = 1, maximum = 168),
@@ -139,6 +141,7 @@ internal enum class GatewayControlField(val wire: String, val label: String, val
     val boolean: Boolean get() = this in setOf(ENGINEERING, MAPS, STARTUP, DIAGNOSTICS)
 
     fun accepts(value: JsonElement): Boolean {
+        if (this == LLAMA_STARTUP) return value is JsonObject && (value.isEmpty() || LlamaLaunchSettings.fromGateway(value) != null)
         val primitive = value as? JsonPrimitive ?: return false
         return when {
             this == VALIDATION_PROFILE -> primitive.isString && (primitive.content in setOf("disabled", "invalid") || primitive.content.matches(Regex("[a-f0-9]{64}")))
@@ -209,9 +212,15 @@ internal data class GatewayControlSnapshot(
         return this
     }
 
+    fun offersLlamaStartup(): Boolean = role == "owner" &&
+        GatewayControlField.LLAMA_STARTUP.wire in desired &&
+        GatewayControlField.LLAMA_STARTUP.wire in writableFields &&
+        (capabilities["llamaStartup.v1"] == null || capabilities["llamaStartup.v1"] == JsonPrimitive(true))
+
     fun validateChanges(changes: JsonObject) {
         require(role == "owner" && changes.isNotEmpty() && changes.size <= GatewayControlField.entries.size)
         changes.forEach { (key, value) -> require(key in writableFields && GatewayControlField.fromWire(key)?.accepts(value) == true) }
+        if (GatewayControlField.LLAMA_STARTUP.wire in changes) require(offersLlamaStartup())
         changes["validation_profile"]?.let { require((it as JsonPrimitive).content in validationProfiles) }
         changes["backend"]?.let { require((it as JsonPrimitive).content in approvedBackends) }
         if ("host_request" in changes) require(changes.size == 1)
@@ -296,7 +305,8 @@ internal data class GatewayControlBinding(
     val pending: GatewayControlCommand? = null,
     val snapshot: GatewayControlSnapshot? = null,
     val lastConfirmedAtMillis: Long? = null,
-    val connectedAccount: Boolean = false
+    val connectedAccount: Boolean = false,
+    val qualifiedReadRoutes: List<GatewayQualifiedReadRoute> = emptyList()
 )
 
 @Serializable
@@ -327,7 +337,9 @@ internal data class GatewayControlState(
     val deviceFingerprint: String? = null,
     val targetEndpoint: String? = null,
     val revocationPending: Boolean = false,
-    val pendingCommand: GatewayControlCommand? = null
+    val pendingCommand: GatewayControlCommand? = null,
+    val qualifiedReadRoutes: List<GatewayQualifiedReadRoute> = emptyList(),
+    val readRouteRegistrationAllowed: Boolean = false
 ) {
     val writable: Boolean get() = phase == GatewayControlPhase.LIVE && snapshot?.role == "owner" && !revocationPending
 }

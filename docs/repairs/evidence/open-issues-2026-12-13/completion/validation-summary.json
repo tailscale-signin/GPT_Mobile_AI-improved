@@ -1,0 +1,71 @@
+{
+  "baseRevision": "449a2c2db794574777622f49b661726d83c02a3e",
+  "worktree": "/workspace/scratch/598a28042e7c/wt-completion",
+  "worktreeBranch": "issue-completion-repair",
+  "completedChecks": [
+    {
+      "command": "python scripts/validation/intelligence_execution_host.py --dependencies /workspace/scratch/b15f1110260e/kotlin-deps --out /workspace/scratch/598a28042e7c/completion-validation-delivery",
+      "receipt": "/workspace/scratch/598a28042e7c/completion-validation-delivery/receipt.json",
+      "result": "PASS",
+      "tests": 55,
+      "inputsUnchanged": true,
+      "scope": "Whole answer/output/execution policy owners, including 10 added answer failure tests; not the full Android/provider/classifier/receiver-submission stack."
+    },
+    {
+      "command": "python -m unittest authentication.test_incident_report_contract authentication.test_app",
+      "result": "PASS",
+      "tests": 232,
+      "durationSeconds": 13.065,
+      "scope": "Complete Python receiver modules; no server deployment."
+    },
+    {
+      "command": "python scripts/validation/app_search_dispatch_host.py --repo /workspace/scratch/598a28042e7c/wt-completion --dependencies /workspace/scratch/b15f1110260e/kotlin-deps --out /workspace/scratch/598a28042e7c/permission-validation-final",
+      "result": "PASS",
+      "tests": 12,
+      "receipt": "/workspace/scratch/598a28042e7c/permission-validation-final/receipt.json"
+    },
+    {
+      "command": "python scripts/validation/open_issue_recovery_host.py --repo /workspace/scratch/598a28042e7c/wt-completion --dependencies /workspace/scratch/b15f1110260e/kotlin-deps --out /workspace/scratch/598a28042e7c/replay-validation",
+      "result": "PASS",
+      "tests": 17,
+      "receipt": "/workspace/scratch/598a28042e7c/replay-validation/receipt.json"
+    },
+    {
+      "command": "python scripts/validation/verification_checkpoint_host.py --repo /workspace/scratch/598a28042e7c/wt-completion --tools /workspace/scratch/b15f1110260e/kotlin-deps --out /workspace/scratch/598a28042e7c/checkpoint-validation --terminal-projection",
+      "result": "PASS",
+      "tests": 28,
+      "receipt": "/workspace/scratch/598a28042e7c/checkpoint-validation/receipt.json"
+    },
+    {
+      "command": "ktlint 1.3.1 --format (all changed Kotlin source/tests)",
+      "result": "PASS",
+      "scope": "No dependency pins changed."
+    },
+    {
+      "command": "git diff --check",
+      "result": "PASS"
+    }
+  ],
+  "hostedTestsNotExecuted": [
+    "ProfileFailureRecordTest",
+    "ProviderFailureReportTest",
+    "IssueReportSubmissionTest",
+    "whole AgentRunner/GitHubVerifiedSession/status/provider integration tests"
+  ],
+  "peerReview": {
+    "reviewer": "/root/contracts_budgets",
+    "result": "No blocking concern after correcting invalid Completed replacement retention, unknown thrown-boundary provenance, repeated-auth receipt identity, ordinary answer response format, six-location immutable-payload feature negotiation."
+  },
+  "priorFailedAttempt": {
+    "scope": "app_search_dispatch_host first execution",
+    "cause": "Stale harness boundary omitted SearchEvidenceContract/SearchEvidenceReceipt/current SearchEffortReceipt and ReasoningMode/read-shell predicate. Updated harness uses whole actual current owners and exact declarations; final 12 tests pass. No production dependency or pins altered."
+  },
+  "limits": [
+    "Focused JVM scopes use explicit unexercised ports and declaration slices documented in their receipts. They do not prove full Android build, UI, persistence, live backend availability or provider behavior.",
+    "New issue-report service capability must be deployed before approved ANSWER code reports dispatch. Older report payloads retain established compatibility.",
+    "No pushes, issue comments, issue closures, external credential or permission changes performed by this agent."
+  ],
+  "deliveryCommit": "6333d75e2b886781236e00a103bea26e54cb3727",
+  "totalExecutedTests": 344,
+  "worktreeCleanAfterCommit": true
+}

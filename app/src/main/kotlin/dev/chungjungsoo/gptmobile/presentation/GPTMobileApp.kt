@@ -2,7 +2,6 @@ package dev.chungjungsoo.gptmobile.presentation
 
 import android.app.ActivityManager
 import android.app.Application
-import android.content.ComponentCallbacks2
 import android.content.Context
 import android.os.StrictMode
 import android.os.SystemClock
@@ -17,6 +16,7 @@ import dagger.hilt.android.HiltAndroidApp
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.chungjungsoo.gptmobile.R
+import dev.chungjungsoo.gptmobile.RuntimePlugin
 import dev.chungjungsoo.gptmobile.data.agent.AgentRunCoordinator
 import dev.chungjungsoo.gptmobile.data.backup.SanitizedChatBackup
 import dev.chungjungsoo.gptmobile.data.database.dao.AgentPersistenceDao
@@ -28,14 +28,13 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayNetworkRecoveryMon
 import dev.chungjungsoo.gptmobile.data.repository.LocalModelRepository
 import dev.chungjungsoo.gptmobile.data.repository.SecretMigrationError
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.util.runSuspendCatching
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -88,14 +87,20 @@ class GPTMobileApp :
 
     @javax.inject.Inject lateinit var conversationDeletion: javax.inject.Provider<dev.chungjungsoo.gptmobile.data.privacy.ConversationDeletion>
 
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        dev.chungjungsoo.gptmobile.PlayPluginDelivery.attach(this)
+    }
+
     override fun onCreate() {
         val startupStartTime = SystemClock.elapsedRealtime()
 
         // Provider fields keep the child process from eagerly opening Room or starting app services.
         dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.initialize(this)
+        RuntimePlugin.initialize(this)
         super.onCreate()
         dev.chungjungsoo.gptmobile.data.localmodel.LinkedModelSources.initialize(this)
-        if (dev.chungjungsoo.gptmobile.data.localruntime.isInferenceProcess()) return
+        if (dev.chungjungsoo.gptmobile.data.localruntime.isInferenceProcess() || android.app.Application.getProcessName().endsWith(":image_studio")) return
         dev.chungjungsoo.gptmobile.data.security.DevicePrivacySettings.initialize(this)
         IssueReportIncidents.initialize(this)
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.initialize(this)
@@ -118,6 +123,11 @@ class GPTMobileApp :
             )
         }
         registerActivityLifecycleCallbacks(AppForegroundTracker)
+        FeaturePreparation.configure(
+            applicationScope,
+            localModels = { startupDependencies().localModelRepository().reconcile() },
+            downloads = { startupDependencies().localModelRepository().awaitActiveDownloadScheduling() }
+        )
         StartupRecoveryGate.start(applicationScope) {
             val gateStartTime = SystemClock.elapsedRealtime()
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -139,6 +149,8 @@ class GPTMobileApp :
                         override fun onStart(owner: androidx.lifecycle.LifecycleOwner) {
                             backgroundRelease?.cancel()
                             applicationScope.launch {
+                                StartupRecoveryGate.awaitReady()
+                                gatewayNetworkRecoveryMonitor.get().onForeground()
                                 dev.chungjungsoo.gptmobile.data.research.work.ResearchExaminationWorker.reconcile(this@GPTMobileApp, startupDependencies().researchArchiveRepository())
                             }
                         }
@@ -149,15 +161,16 @@ class GPTMobileApp :
                                 StartupRecoveryGate.awaitReady()
                                 val startup = startupDependencies()
                                 if (AppForegroundTracker.isBackgrounded && startup.agentRunCoordinator().activeRuns.value.isEmpty() && !dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.isExclusiveBusy) {
-                                    semanticMemory.get().releaseWhenIdle(0L)
-                                    if (startup.settingRepository().getFeatureSettings().localIdleMinutes > 0) startup.localRuntime().unloadIfIdle(0L)
+                                    if (RuntimePlugin.MEMORY.available) semanticMemory.get().releaseWhenIdle(0L)
+                                    if (RuntimePlugin.LOCAL.available && startup.settingRepository().getFeatureSettings().localIdleMinutes > 0) {
+                                        startup.localRuntime().unloadIfIdle(0L)
+                                    }
                                 }
                             }
                         }
                     })
                 }
             }
-            dev.chungjungsoo.gptmobile.data.research.work.ResearchExaminationWorker.reconcile(this@GPTMobileApp, startupDependencies().researchArchiveRepository())
             val startup = startupDependencies()
             val temporary = conversationDatabase.get().chatRoomDao().temporaryChats()
             if (temporary.isNotEmpty()) {
@@ -201,15 +214,19 @@ class GPTMobileApp :
                     }
                 }
             }
-            StartupRecoveryGate.step("engineering-recovery") {
-                dev.chungjungsoo.gptmobile.data.agent.tool.GitHubEngineeringCiScheduler.recover(this@GPTMobileApp)
-            }
             StartupRecoveryGate.step("maintenance") {
                 secretMigrationErrors = runStartupMaintenance(
                     interruptPersistedWork = {
                         val interruptedAt = System.currentTimeMillis() / 1000
                         startup.agentRunDao().interruptActiveRuns(interruptedAt)
                         startup.agentPersistenceDao().cancelInterruptedToolEvents(interruptedAt)
+                        val persistence = startup.agentPersistenceDao()
+                        dev.chungjungsoo.gptmobile.data.agent.restoreInterruptedSummaries(
+                            persistence::blankInterruptedReplies,
+                            persistence::restoreInterruptedReply
+                        ) {
+                            Log.w(TAG, "Interrupted reply summary unavailable. The original run is retained.")
+                        }
                         startup.combinedLifecycleReconciler().reconcile()
                         startup.researchStartupReconciler().reconcile()
                     },
@@ -217,7 +234,7 @@ class GPTMobileApp :
                 )
             }
             if (secretMigrationErrors.isNotEmpty()) {
-                runCatching {
+                runSuspendCatching {
                     withContext(Dispatchers.Main) {
                         Toast.makeText(
                             this@GPTMobileApp,
@@ -229,11 +246,18 @@ class GPTMobileApp :
                     Log.e(TAG, "Unable to show credential migration warning.", error)
                 }
             }
-            startup.localModelRepository().reconcile()
-            startup.localModelRepository().awaitActiveDownloadScheduling()
             gatewayNetworkRecoveryMonitor.get().start()
             durablePromptQueue.get().start()
             Log.i(TAG, "Startup maintenance completed in ${SystemClock.elapsedRealtime() - gateStartTime}ms")
+        }
+        FeaturePreparation.start()
+
+        // These only schedule background work. A scheduling failure must not keep the app
+        // on the recovery screen, and the research observer above queues its own work.
+        applicationScope.launch {
+            StartupRecoveryGate.awaitReady()
+            runSuspendCatching { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubEngineeringCiScheduler.recover(this@GPTMobileApp) }
+                .onFailure { Log.w(TAG, "Saved GitHub checks were not scheduled. The next app start tries again.", it) }
         }
 
         applicationScope.launch {
@@ -245,11 +269,14 @@ class GPTMobileApp :
             StartupRecoveryGate.awaitReady()
             while (isActive) {
                 delay(60_000L)
+                if (!RuntimePlugin.MEMORY.available && !RuntimePlugin.LOCAL.available) continue
                 val startup = startupDependencies()
                 val backgroundIdle = AppForegroundTracker.isBackgrounded && startup.agentRunCoordinator().activeRuns.value.isEmpty() && !dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.isExclusiveBusy
-                semanticMemory.get().releaseWhenIdle(if (backgroundIdle) 0L else 180_000L)
-                val idleMinutes = startup.settingRepository().getFeatureSettings().localIdleMinutes.coerceIn(0, 60)
-                if (idleMinutes > 0) startup.localRuntime().unloadIfIdle(if (backgroundIdle) 0L else idleMinutes * 60_000L)
+                if (RuntimePlugin.MEMORY.available) semanticMemory.get().releaseWhenIdle(if (backgroundIdle) 0L else 180_000L)
+                if (RuntimePlugin.LOCAL.available) {
+                    val idleMinutes = startup.settingRepository().getFeatureSettings().localIdleMinutes.coerceIn(0, 60)
+                    if (idleMinutes > 0) startup.localRuntime().unloadIfIdle(if (backgroundIdle) 0L else idleMinutes * 60_000L)
+                }
             }
         }
 
@@ -258,14 +285,19 @@ class GPTMobileApp :
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (dev.chungjungsoo.gptmobile.data.localruntime.isInferenceProcess() || !StartupRecoveryGate.ready) return
-        applicationScope.launch {
-            val memoryPressure = dev.chungjungsoo.gptmobile.data.memory.MemoryTrimPolicy.releaseImmediately(level)
-            semanticMemory.get().releaseWhenIdle(if (memoryPressure) 0L else 180_000L, memoryPressure = memoryPressure, trimSignal = level)
+        dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryPressure.releaseOptional("android_trim", force = true)
+        dev.chungjungsoo.gptmobile.data.agent.tool.SharedToolMemoryPressure.trim()
+        if (dev.chungjungsoo.gptmobile.data.localruntime.isInferenceProcess() || android.app.Application.getProcessName().endsWith(":image_studio") || !StartupRecoveryGate.ready) return
+        if (RuntimePlugin.MEMORY.available) {
+            applicationScope.launch {
+                val memoryPressure = dev.chungjungsoo.gptmobile.data.memory.MemoryTrimPolicy.releaseImmediately(level)
+                semanticMemory.get().releaseWhenIdle(if (memoryPressure) 0L else 180_000L, memoryPressure = memoryPressure, trimSignal = level)
+            }
         }
         applicationScope.launch { readiness.get().trim(trimSignal = level) }
-        dev.chungjungsoo.gptmobile.data.github.GitHubSessionCaches.clear()
+        dev.chungjungsoo.gptmobile.data.github.GitHubSessionCaches.releaseOptionalMemory()
         dev.chungjungsoo.gptmobile.presentation.ui.chat.clearChatRenderingCaches()
+        if (!RuntimePlugin.LOCAL.available) return
         val hasActiveRuns = runCatching {
             startupDependencies().agentRunCoordinator().activeRuns.value.isNotEmpty()
         }.getOrDefault(false)
@@ -275,17 +307,7 @@ class GPTMobileApp :
             return
         }
 
-        // On devices with 10GB+ RAM, do not prematurely unload local model weights on moderate
-        // background/running-low signals (TRIM_MEMORY_RUNNING_LOW/TRIM_MEMORY_RUNNING_CRITICAL/TRIM_MEMORY_UI_HIDDEN).
-        // Only unload when the system is under genuine severe pressure (TRIM_MEMORY_COMPLETE).
-        @Suppress("DEPRECATION")
-        val shouldUnload = if (isHighRamDevice) {
-            level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE
-        } else {
-            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
-        }
-
-        if (shouldUnload) {
+        if (dev.chungjungsoo.gptmobile.data.memory.MemoryTrimPolicy.releaseLocalModel(level, android.os.Build.VERSION.SDK_INT, isHighRamDevice)) {
             applicationScope.launch {
                 startupDependencies().localRuntime().unloadIfIdle(0L)
             }
@@ -313,6 +335,7 @@ class GPTMobileApp :
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface StartupDependencies {
+    fun gatewayEngineeringRepository(): dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringRepository
     fun pendingLocalPlatformActivator(): PendingLocalPlatformActivator
     fun localModelRepository(): LocalModelRepository
     fun settingRepository(): SettingRepository
@@ -323,66 +346,4 @@ interface StartupDependencies {
     fun researchStartupReconciler(): dev.chungjungsoo.gptmobile.data.research.ResearchStartupReconciler
     fun localRuntime(): LocalRuntime
     fun agentRunCoordinator(): AgentRunCoordinator
-}
-
-object StartupRecoveryGate {
-    @Volatile private var job: kotlinx.coroutines.Deferred<Unit>? = null
-    private var recoveryScope: CoroutineScope? = null
-    private var recoveryBlock: (suspend () -> Unit)? = null
-    private val completedSteps = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-    private val successful = kotlinx.coroutines.flow.MutableStateFlow(false)
-
-    @Synchronized
-    fun start(scope: CoroutineScope, block: suspend () -> Unit) {
-        completedSteps.clear()
-        successful.value = false
-        recoveryScope = scope
-        recoveryBlock = block
-        launchRecovery()
-    }
-
-    private fun launchRecovery() {
-        val scope = checkNotNull(recoveryScope)
-        val block = checkNotNull(recoveryBlock)
-        val recovery = scope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
-            block()
-            successful.value = true
-        }
-        job = recovery
-        recovery.start()
-    }
-
-    @Synchronized
-    fun retry() {
-        if (job?.isActive == true || ready) return
-        launchRecovery()
-    }
-
-    /** Completed migration phases are not repeated after a later phase fails. Individual
-     * interrupted phases retain their existing transactional journals for process recovery. */
-    suspend fun step(name: String, block: suspend () -> Unit) {
-        if (name in completedSteps) return
-        block()
-        completedSteps.add(name)
-    }
-
-    val ready: Boolean get() = job?.let { it.isCompleted && !it.isCancelled } == true
-    suspend fun await() {
-        job?.await()
-    }
-    suspend fun awaitReady() {
-        successful.first { it }
-    }
-}
-
-internal suspend fun runStartupMaintenance(
-    interruptPersistedWork: suspend () -> Unit,
-    migrateSecrets: suspend () -> List<SecretMigrationError>
-): List<SecretMigrationError> {
-    interruptPersistedWork()
-    return try {
-        migrateSecrets()
-    } catch (error: Exception) {
-        listOf(SecretMigrationError("startup", error.message ?: "Credential migration failed."))
-    }
 }

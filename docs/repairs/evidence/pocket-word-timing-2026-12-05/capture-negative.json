@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "scope": "Compiled actual capture and known-source interfaces; eight PocketCaptionRecoveryTest behavior cases. Android model-store/JNI-open boundaries use host fixtures.",
+  "mutation": {
+    "source_path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionCapture.kt",
+    "description": "Disable accepted-acoustic-frame search correction; preserve known-source and all other behavior",
+    "source_sha256": "3309e5ee0d11e25a0c27ed2bd5900273969b0060c26e5d774a49f605d0e47498",
+    "mutated_sha256": "71247d3df119d0a876c41818960aceb3d9d827ee15c8a83628bab3876d57de1e"
+  },
+  "regression_source": {
+    "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionRecoveryTest.kt",
+    "sha256": "9f6acf8cf49c83fa7b7f43d515daa8a674ed8296732168463791f0b5ae64b21b"
+  },
+  "result": {
+    "compiled": true,
+    "tests_run": 8,
+    "expected_failure_count": 4,
+    "failed_methods": [
+      "anAnchorOutsideRetainedAudioCannotKeepShiftingFreshSearches",
+      "acceptedAudioBoundaryKeepsTheNextDriftingWordInsideItsSearchWindow",
+      "aLateOlderAcousticResultAndAnEstimatedCueCannotReplaceANewerAnchor",
+      "theFinalUnreportedTailUsesItsAcceptedEarlierAudioBoundary"
+    ]
+  },
+  "qualification": "This mutation control demonstrates detection of missing accepted-acoustic-frame search correction; it does not qualify full Android, handset alignment accuracy or playback latency."
+}

@@ -24,22 +24,35 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
+import dev.chungjungsoo.gptmobile.presentation.common.FeatureMaturityBadge
+import dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyControl
+import dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyOptions
+import dev.chungjungsoo.gptmobile.presentation.common.PrivateConversationScreenProtection
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NewChatTypeScreen(
+    privacySelected: Boolean,
+    onPrivacyChanged: (Boolean) -> Unit,
     features: dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings = dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(),
     revealOrigin: androidx.compose.ui.geometry.Offset = androidx.compose.ui.geometry.Offset.Unspecified,
     onBack: () -> Unit,
     onChoose: (NewChatType) -> Unit
 ) {
+    var privacyOptionsOpen by rememberSaveable { mutableStateOf(false) }
+    PrivateConversationScreenProtection(privacySelected)
     NewChatRevealPanel(revealOrigin) {
         Scaffold(
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -50,6 +63,16 @@ internal fun NewChatTypeScreen(
                         IconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back")
                         }
+                    },
+                    actions = {
+                        NewChatPrivacyControl(
+                            selected = privacySelected,
+                            enabled = true,
+                            onChanged = onPrivacyChanged,
+                            tag = "new_chat_privacy",
+                            compact = true,
+                            onSettings = { privacyOptionsOpen = true }
+                        )
                     },
                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent, titleContentColor = MaterialTheme.colorScheme.primary, navigationIconContentColor = MaterialTheme.colorScheme.primary)
                 )
@@ -66,8 +89,10 @@ internal fun NewChatTypeScreen(
                         Text("Plugins", Modifier.padding(top = 20.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     }
                     val icon = conversationTypeIcon(option)
+                    val available = !privacySelected || dev.chungjungsoo.gptmobile.data.privacy.PrivateWorkflowPolicy.available(option)
                     Surface(
-                        modifier = Modifier.fillMaxWidth().clickable { onChoose(option) }.testTag("new_chat_type_" + option.name),
+                        modifier = Modifier.fillMaxWidth().alpha(if (available) 1f else 0.5f)
+                            .clickable(enabled = available) { onChoose(option) }.testTag("new_chat_type_" + option.name),
                         shape = RoundedCornerShape(24.dp),
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
@@ -104,16 +129,18 @@ internal fun NewChatTypeScreen(
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
+                                FeatureMaturityBadge(option.maturity)
+                                val description = androidx.compose.ui.res.stringResource(
+                                    when (option) {
+                                        NewChatType.SINGLE -> dev.chungjungsoo.gptmobile.R.string.audit_single_description
+                                        NewChatType.MULTI_CHAT -> dev.chungjungsoo.gptmobile.R.string.audit_multi_description
+                                        NewChatType.COMBINED -> dev.chungjungsoo.gptmobile.R.string.audit_combined_description
+                                        NewChatType.GITHUB -> dev.chungjungsoo.gptmobile.R.string.github_chat_description
+                                        NewChatType.RESEARCH -> dev.chungjungsoo.gptmobile.R.string.audit_research_description
+                                    }
+                                )
                                 Text(
-                                    androidx.compose.ui.res.stringResource(
-                                        when (option) {
-                                            NewChatType.SINGLE -> dev.chungjungsoo.gptmobile.R.string.audit_single_description
-                                            NewChatType.MULTI_CHAT -> dev.chungjungsoo.gptmobile.R.string.audit_multi_description
-                                            NewChatType.COMBINED -> dev.chungjungsoo.gptmobile.R.string.audit_combined_description
-                                            NewChatType.GITHUB -> dev.chungjungsoo.gptmobile.R.string.github_chat_description
-                                            NewChatType.RESEARCH -> dev.chungjungsoo.gptmobile.R.string.audit_research_description
-                                        }
-                                    ),
+                                    if (available) description else "Not available in Privacy Mode. Turn it off to choose this.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
                                 )
@@ -124,4 +151,5 @@ internal fun NewChatTypeScreen(
             }
         }
     }
+    if (privacyOptionsOpen) NewChatPrivacyOptions { privacyOptionsOpen = false }
 }

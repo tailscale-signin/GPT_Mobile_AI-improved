@@ -14,7 +14,10 @@ internal object ToolContractFingerprint {
 
     fun schema(value: JsonObject): String = digest(normalize(value).toString())
 
-    fun definition(value: AgentToolDefinition): String = schema(value.contractSchema)
+    fun definition(value: AgentToolDefinition): String = value.contractFingerprint
+
+    /** Exact canonical bytes retain documentation and argument values; only their digest leaves admission. */
+    fun exact(value: JsonElement): String = digest(canonical(value).toString())
 
     private fun normalize(value: JsonElement): JsonElement = when (value) {
         is JsonObject -> JsonObject(

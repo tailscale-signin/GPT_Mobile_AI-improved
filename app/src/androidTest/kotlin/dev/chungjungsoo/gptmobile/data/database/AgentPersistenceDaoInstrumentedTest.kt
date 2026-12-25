@@ -18,6 +18,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
 import dev.chungjungsoo.gptmobile.data.database.entity.BuiltInAgentTool
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
+import dev.chungjungsoo.gptmobile.data.database.entity.GatewaySubmissionRecord
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PersistAgentRetryRequest
 import dev.chungjungsoo.gptmobile.data.database.entity.PersistAgentTurnRequest
@@ -501,6 +502,86 @@ class AgentPersistenceDaoInstrumentedTest {
     }
 
     @Test
+    fun startupRestoresOnlyBlankInterruptedDirectRepliesOnce() = runBlocking {
+        val first = persistTurn(newChat(), "Question", "interrupted", 100L)
+        val second = persistTurn(newChat(), "Second", "partial", 110L)
+        val dao = database.agentPersistenceDao()
+        database.agentRunDao().updateStatus("partial", AgentRunStatus.RUNNING, 112L, null, null)
+        assertTrue(dao.checkpointRunningMessage(second.assistantMessages.single().copy(content = "Retained")))
+        database.agentRunDao().interruptActiveRuns(120L)
+        assertEquals(listOf("interrupted"), dao.blankInterruptedReplies())
+        assertTrue(dao.restoreInterruptedReply("interrupted"))
+        assertFalse(dao.restoreInterruptedReply("interrupted"))
+        assertFalse(dao.restoreInterruptedReply("partial"))
+        assertTrue(dao.recoveryMessage(first.assistantMessages.single().id)?.content.orEmpty().contains("interrupted"))
+        assertEquals("Retained", dao.recoveryMessage(second.assistantMessages.single().id)?.content)
+        assertEquals(AgentRunStatus.INTERRUPTED, dao.recoveryRun("interrupted")?.status)
+    }
+
+    @Test
+    fun startupRechecksLocalOwnershipBeforeRestoringAnInterruptedReply() = runBlocking {
+        val dao = database.agentPersistenceDao()
+        val local = persistTurn(newChat(), "Question", "local", 100L)
+        persistTurn(newChat().copy(conversationMode = "GATEWAY"), "Gateway", "gateway", 101L)
+        val leased = persistTurn(newChat(), "Lease", "leased", 102L)
+        database.agentRunDao().interruptActiveRuns(120L)
+        assertEquals(setOf("local", "leased"), dao.blankInterruptedReplies().toSet())
+
+        database.gatewayJobDao().saveSubmission(
+            GatewaySubmissionRecord(
+                commandId = "command",
+                chatId = leased.chatRoom.id,
+                userMessageId = leased.userMessage.id,
+                assistantMessageId = leased.assistantMessages.single().id,
+                runId = "leased",
+                connectionProfileUid = "profile-1",
+                endpoint = "https://gateway.invalid",
+                executionProfileUid = "profile-1",
+                fingerprint = "test",
+                payload = "",
+                state = "LOCAL_QUEUE_ACTIVE",
+                createdAtMillis = 121000L
+            )
+        )
+        val message = local.assistantMessages.single()
+        assertFalse(dao.restoreInterruptedReply("gateway"))
+        assertFalse(dao.restoreInterruptedReply("leased"))
+        assertEquals("", dao.recoveryMessage(leased.assistantMessages.single().id)?.content)
+        dao.rawUpdateMessage(message.copy(platformType = "other"))
+        assertFalse(dao.restoreInterruptedReply("local"))
+        dao.rawUpdateMessage(message.copy(linkedMessageId = leased.userMessage.id))
+        assertFalse(dao.restoreInterruptedReply("local"))
+        dao.rawUpdateMessage(message.copy(ownershipFence = message.ownershipFence + 1))
+        assertFalse(dao.restoreInterruptedReply("local"))
+        dao.rawUpdateMessage(message)
+        database.agentRunDao().updateStatus("local", AgentRunStatus.CANCELED, null, 123L, "USER_CANCELLED")
+        assertFalse(dao.restoreInterruptedReply("local"))
+        assertTrue(dao.blankInterruptedReplies().isEmpty())
+    }
+
+    @Test
+    fun startupRecoversWhitespaceWithoutOverwritingATimelineAnswer() = runBlocking {
+        val dao = database.agentPersistenceDao()
+        val turn = persistTurn(newChat(), "Question", "whitespace", 100L)
+        val message = turn.assistantMessages.single().copy(content = " \t\r\n")
+        val text = AssistantTimelineItem(AssistantTimelineItemType.TEXT, content = "First finding")
+        val tool = AssistantTimelineItem(AssistantTimelineItemType.TOOL, toolSequence = 1)
+        database.agentRunDao().interruptActiveRuns(120L)
+        dao.rawUpdateMessage(message.copy(timeline = listOf(tool, text)))
+        assertFalse(dao.restoreInterruptedReply("whitespace"))
+        assertEquals(text, dao.recoveryMessage(message.id)?.timeline?.last())
+
+        dao.rawUpdateMessage(message.copy(timeline = listOf(tool, text.copy(content = message.content))))
+        assertEquals(listOf("whitespace"), dao.blankInterruptedReplies())
+        assertTrue(dao.restoreInterruptedReply("whitespace"))
+        val saved = requireNotNull(dao.recoveryMessage(message.id))
+        assertTrue(saved.content.contains("1 tool entry."))
+        assertEquals(saved.content, saved.timeline.single { it.type == AssistantTimelineItemType.TEXT }.content)
+        assertEquals("INTERRUPTED", saved.timeline.last().answerDelivery?.persistedOutcome)
+        assertTrue(dao.blankInterruptedReplies().isEmpty())
+    }
+
+    @Test
     fun finalAnswerCommit_rollsBackAnswerWhenTerminalStatusWriteFails() = runBlocking {
         val persisted = persistTurn(newChat(), "Question", "run-1", 100L)
         val dao = database.agentPersistenceDao()
@@ -927,6 +1008,15 @@ class AgentPersistenceDaoInstrumentedTest {
         } finally {
             source.close()
         }
+    }
+
+    @Test fun retryingAnEarlierSessionReportSeesOnlyItsPrecedingChatTurns() = runBlocking {
+        val earlier = persistTurn(newChat(), "Read issues", "first", 1)
+        val report = persistTurn(earlier.chatRoom, "Audit this session", "report", 3)
+        persistTurn(earlier.chatRoom, "A later task", "later", 4)
+        persistTurn(newChat(), "An unrelated conversation", "other", 1)
+        val runs = database.agentRunDao().sessionAuditRuns(earlier.chatRoom.id, "report-retry", report.userMessage.id)
+        assertEquals(listOf("first"), runs.map { it.runId })
     }
 
     private fun bindingConnection(uid: String) = ToolConnection(uid, uid, uid, ToolConnectionType.MCP, null, ToolConnectionAuthType.NONE, null, null)

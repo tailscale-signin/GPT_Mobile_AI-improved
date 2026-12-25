@@ -209,10 +209,74 @@ class ResearchDeliveryTest {
         assertTrue(result.issues.contains("OMITTED_LEADING_STUDY:S1"))
     }
 
+    @Test fun exactRegisteredLinkCanRestoreAnUnknownLabelWithoutASecondWriter() = runTest {
+        val packet = packet()
+        val draft = "Partial coverage. Independent review is not available.\n\nThe synthetic trial enrolled 20 participants and reported scores of 9 versus 14 points. [S99](${read.url})\n\nThe surgery paper is unread. [S2](${unread.url})"
+        val writer = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                emit(ProviderEvent.TextDelta(draft))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        var calls = 0
+        val session = ResearchDeliverySession(writer, { packet }, true) { _, _ ->
+            calls++
+            writer
+        }
+        val events = session.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(1, calls)
+        assertEquals(draft.replace("[S99]", "[S1]"), events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertEquals(ProviderEvent.Completed, events.last())
+    }
+
+    @Test fun ambiguousOrUnlinkedCitationsRequireRepairAndUnreadLinksStayUnread() {
+        val packet = packet()
+        val ambiguous = packet.copy(studies = listOf(read, read.copy(id = "S3")))
+        val linked = "The trial enrolled 20 participants. [S99](${read.url})"
+        fun check(text: String, data: ResearchDeliveryPacket) = ResearchDeliveryValidator.validate(ResearchReportReferences.render(text, data), data)
+        assertTrue("UNKNOWN_CITATION" in check(linked, ambiguous).issues)
+        assertTrue("UNKNOWN_CITATION" in check(linked.replace(read.url, "https://example.org/unknown"), packet).issues)
+        val bare = check("The trial enrolled 20 participants. [S99]", packet)
+        assertTrue("UNKNOWN_CITATION" in bare.issues)
+        assertTrue(bare.repairHints.any { "[S99]" in it && "[S1]" in it })
+        assertTrue("METADATA_PRESENTED_AS_READ" in check(linked.replace(read.url, unread.url), packet).issues)
+        assertTrue("NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE" in check(linked.replace("20", "200"), packet).issues)
+    }
+
     @Test fun validSourcedBriefPassesStructuralChecksWithoutClaimingSemanticVerification() {
         val text = "Partial coverage. Independent review is not available.\n\nThe synthetic trial enrolled 20 participants and reported scores of 9 versus 14 points; follow-up was short and safety remains uncertain. [S1]\n\nThe surgery paper is unread; retrieval failed. [S2]\n\n## References\n\n[S1] https://example.org/study\n\n[S2] https://example.org/surgery"
         val result = ResearchDeliveryValidator.validate(text, packet())
         assertEquals(emptyList<String>(), result.issues)
+    }
+
+    @Test fun staleQuotesCannotCountOrAppearInTheFallback() {
+        val original = packet()
+        val claim = original.claims.single().copy(quote = "A fabricated result from another capture.", independentReview = true)
+        val changed = original.copy(claims = listOf(claim))
+        val result = ResearchDeliveryValidator.validate("Synthetic scores. [S1]", changed)
+        assertEquals(0, result.coveredClaimCount)
+        assertFalse(result.semanticCoverageVerified)
+        val fallback = ResearchDeliveryValidator.fallback(changed)
+        assertFalse(fallback.contains(claim.quote))
+        assertFalse(fallback.contains("Independent review is recorded"))
+        assertTrue(fallback.contains("20 participants"))
+    }
+
+    @Test fun localRepairChecksRejectWrongArithmeticWithoutRepeatingGlobalObligations() {
+        val report = packet()
+        val checks = ResearchReportRepair.sectionIssues("3 out of 6 (10%) [S1]", report)
+        assertTrue("INCONSISTENT_PROPORTION" in checks)
+        assertFalse(checks.any { it.startsWith("OMITTED_") || it.startsWith("QUESTION_") })
+        assertFalse(ResearchDeliveryValidator.validate("3 out of 6 (10%) [S1]", report).semanticCoverageVerified)
+    }
+
+    @Test fun repeatedExtractsCannotCrowdOutTheDistinctFinding() {
+        val repeated = List(7) { index -> ResearchClaim("Enrollment $index", "S1", "A synthetic randomized trial enrolled 20 participants.", "Supported", exactQuoteVerified = true) }
+        val novel = ResearchClaim("Comparison result", "S1", "Scores were 9 versus 14 points.", "Supported", exactQuoteVerified = true)
+        val selected = ResearchDeliveryPacket.build(packet().snapshot.copy(claims = repeated + novel), ResearchReportDetail.DETAILED)
+        assertTrue(novel in selected.claims)
+        assertTrue(selected.claims.size <= 6)
+        assertEquals(8, selected.claims.size + selected.omitted.getValue("claimsByBudget"))
     }
 
     @Test fun reportCannotPassWhenAPlannedQuestionHasNoSupportedSourceBoundClaim() {

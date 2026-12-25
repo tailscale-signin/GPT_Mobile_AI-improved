@@ -4,7 +4,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -27,7 +26,7 @@ internal fun AdaptiveAnswerTypography(source: String, answerLength: Int?, conten
     val density = LocalDensity.current
     val window = LocalWindowInfo.current.containerSize
     val pane = LocalAnswerPane.current ?: with(density) { AnswerPane(window.width.toDp().value, window.height.toDp().value) }
-    val body = MaterialTheme.typography.bodyMedium
+    val baseFontSp = dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort.current.size.bodySp.toFloat()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Tables, code and formulas retain their layout; prose uses the full answer's
         // length, including when research/Combined output is split into small blocks.
@@ -39,7 +38,7 @@ internal fun AdaptiveAnswerTypography(source: String, answerLength: Int?, conten
                 answerLength,
                 if (maxWidth.value.isFinite()) maxWidth.value else pane.widthDp,
                 pane.heightDp,
-                body.fontSize.value,
+                baseFontSp,
                 density.fontScale,
                 source.count { it == '\n' } + 1
             )

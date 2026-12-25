@@ -1,0 +1,46 @@
+{
+  "base_revision": "93a8521c326a53add193df9f4d95d9ba7ba384d5",
+  "working_edits_included": true,
+  "production_files_modified_by_rerun": false,
+  "prior_receipts": "/workspace/scratch/8d9a3890e6da/memory-research-host/pre-merge-receipts/20261206T231832Z",
+  "connected_receipt": "/workspace/scratch/8d9a3890e6da/memory-research-host/connected-consent/receipt.json",
+  "connected_compile_exit": 0,
+  "connected_test_exit": 0,
+  "connected_tests": 5,
+  "actual_ChatRepository_closure_bindings": {
+    "PreparedGuard.kt": {
+      "previous": "0cbf8932a01c489750c64e73633eb9640076dc63c0b4a598e0b3cd402de0d2b3",
+      "merged": "0cbf8932a01c489750c64e73633eb9640076dc63c0b4a598e0b3cd402de0d2b3",
+      "unchanged": true
+    },
+    "SavedEvidenceGuard.kt": {
+      "previous": "922ccf094c9e5785dd909a3f65cae76fc43110dae77e53f9bc025ffe18025982",
+      "merged": "922ccf094c9e5785dd909a3f65cae76fc43110dae77e53f9bc025ffe18025982",
+      "unchanged": true
+    }
+  },
+  "research_receipt": "/workspace/scratch/8d9a3890e6da/memory-research-host/orphan-recovery/receipt.json",
+  "research_compile_exit": 0,
+  "research_test_exit": 0,
+  "research_tests": 30,
+  "research_count_change": "Previously 29 tests. Upstream added one case in ResearchSourceDiversityTest; this same selected suite now runs 30.",
+  "changed_compiled_research_sources": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": {
+      "previous": "f3c2aeffaa3b5481dd83f6eb76942d0c49d1ed186ca6b0097d757d756b7e687f",
+      "merged": "cfff8aacc85e8f34abcfe0fc913f51ddaa3bf22e4d5c81dbcb8a2f0f0e452c14"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversity.kt": {
+      "previous": "3c30c5db886fea9376f7bbfce41af111c080e75fcdae4b6f6431a40151bac310",
+      "merged": "1adc7cda8a4304b5ea17ada954205c2b784b036ca69a2d9b697b63a929b91ab2"
+    },
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversityTest.kt": {
+      "previous": "7c2bcb7dc574bd17d852b6d8823381565f1085038f11d386e9fdef989e7567d9",
+      "merged": "600e5c166cf4c5a4a6499a55e379e4c7d4fb9beff004e4103f94977187c7e41e"
+    }
+  },
+  "limits": "Existing explicit portable adapters and source slices are unchanged. Android AtomicFile, full ChatRepository/ViewModel/Compose execution, native provider SDKs and live services remain unqualified by these suites. Earlier negative controls were preserved, not rerun; both guarded source slices are unchanged.",
+  "receipt_sha256": {
+    "/workspace/scratch/8d9a3890e6da/memory-research-host/connected-consent/receipt.json": "f22058b4e4066b91ba37085d77929cfa1e215ff617685b47636943ca97b7253c",
+    "/workspace/scratch/8d9a3890e6da/memory-research-host/orphan-recovery/receipt.json": "ad713efbeac87db091933f546344a2fbea9903b981ab5865f27e9500c1416e85"
+  }
+}

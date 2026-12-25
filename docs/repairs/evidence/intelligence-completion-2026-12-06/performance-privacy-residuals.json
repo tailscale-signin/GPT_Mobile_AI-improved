@@ -1,0 +1,572 @@
+{
+  "schema_version": 1,
+  "author": "/root/gateway_collaboration",
+  "scope": "Read-only IE241–264 current-source residual assessment for /root/memory_research. This is not an execution receipt or new implementation claim.",
+  "working_tree": "/workspace/scratch/8d9a3890e6da/repo",
+  "base_revision": "4ed495a612b2511e0219d045fc58867d4c6d6c00",
+  "qualification_claim": "None from this audit; parent-owned and previously recorded tests retain their own exact scopes.",
+  "disposition": [
+    {
+      "id": "IE-241",
+      "existing_code": "Identified heavy paths use staged/background diagnostic capture, IO-confined vault reads/writes, bounded document projection on Dispatchers.Default and parsing caches.",
+      "production_gap_remaining": "No specific new missing implementation identified in the inspected paths; this does not establish that every caller performs heavy work off the UI thread.",
+      "qualification_remaining": "Release-build profiling of capture, decryption, indexing, export and markdown during interaction.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "UI-thread isolation",
+      "acceptance": "Profiling verifies that the identified expensive work no longer blocks the UI thread.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCapture.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVault.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/chat/util/ChatMarkdownParser.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdownParser.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticStartupThreadTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVaultThreadTest.kt"
+      ],
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCapture.kt": "9d7c1fa0b498d24573011b51c1acd65002efc38fd142a00c07b91378c4f7932e",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVault.kt": "ce5692a56e43fdf80f92e3a25d379ef981bf32f4aa28152a17055a1b44b5ca63",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/chat/util/ChatMarkdownParser.kt": "4ac5fbd70db95ef62c2d515d4a30799e13dc9830612afee9e75f85e88b95ffd2",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdownParser.kt": "922ccb0d3807fcccbddb5443405c49d66dfb855b30c46382e571adfea3e478dc"
+      }
+    },
+    {
+      "id": "IE-242",
+      "existing_code": "ConflatedCheckpointWriter keeps one in-flight write plus the latest pending snapshot, skips unchanged writes and drains at terminal ownership; bounded documents and transcript controller retain separate live/window behavior.",
+      "production_gap_remaining": "New projections and callers still need to use existing bounded owners; no universal incremental projection enforcement is present.",
+      "qualification_remaining": "Streaming/checkpoint recomposition and whole-history work measurements with long real transcripts.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "Incremental state projections",
+      "acceptance": "Streaming and checkpoint updates avoid whole-transcript recomposition.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ConflatedCheckpointWriter.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/BoundedAssistantDocument.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationTranscriptController.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ConflatedCheckpointWriterTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/BoundedAssistantDocumentTransitionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationTranscriptControllerTest.kt"
+      ],
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ConflatedCheckpointWriter.kt": "62b49808dd0d2ac5224439c916f3bdc9fdbaf97048d0f25ad87a2fe50480de5c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/BoundedAssistantDocument.kt": "8a491a3803da3969d092a6c2c5b0aca16a99db88d17d7dadd8d596218fb12241",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationTranscriptController.kt": "83784cbcc554929a4f50b674098bac32a683633e399173c01f69e187a5580700"
+      }
+    },
+    {
+      "id": "IE-243",
+      "existing_code": "ConversationTranscriptController caps the retained window at120 turns, uses overlapping bidirectional pagination and checks the originating chat before committing asynchronous page results.",
+      "production_gap_remaining": "No concrete missing production path identified in this controller.",
+      "qualification_remaining": "Handset heap scaling, navigation continuity, anchor stability and concurrent live-response tests on long conversations.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "Bounded transcript windows",
+      "acceptance": "Long conversations remain navigable without linear memory growth.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationTranscriptController.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationTranscriptControllerTest.kt"
+      ],
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationTranscriptController.kt": "83784cbcc554929a4f50b674098bac32a683633e399173c01f69e187a5580700"
+      }
+    },
+    {
+      "id": "IE-244",
+      "existing_code": "JavaHeapWorkGate reserves aggregate allocation bytes with admission permits; LocalWorkloadAdmission subtracts current Java reservations from measured available memory and honors reserves/thermal/optional-work policy.",
+      "production_gap_remaining": "The inspected owners do not provide an exhaustive registry proving every Java/native/payload consumer participates; any uncovered allocator remains an implementation integration gap.",
+      "qualification_remaining": "Simultaneous workload accounting and physical heap/native/buffer measurements across supported devices.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "Unified memory admission",
+      "acceptance": "Simultaneous tasks cannot each assume the same free memory is exclusively available.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/JavaHeapWorkGate.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalMemoryBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalWorkloadAdmission.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalMemoryBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalMemoryReservationAdmissionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalWorkloadAdmissionTest.kt"
+      ],
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/JavaHeapWorkGate.kt": "680064d418ea4f8f50acc4078e3b1dbcf712be7babf1f3e1158b44b0ea0391d8",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalMemoryBudget.kt": "466178e5b54fa56ea99b4b9da8062a954b34d28a3a91353d25f53010ecb81b40",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalWorkloadAdmission.kt": "835d7e03541c194724aba0351b2ed58ebd91301c04e6ad7f2a91419e0d45a0d5"
+      }
+    },
+    {
+      "id": "IE-245",
+      "existing_code": "StagedDiagnosticCapture writes bounded record streams with committed byte/cursor boundaries, digest chains, continuation and memory guards; VoiceExportJsonWriter serializes arrays incrementally.",
+      "production_gap_remaining": "No new missing streaming code identified in these supported exports. Other large export paths were not converted or certified by this audit.",
+      "qualification_remaining": "Fixed large-corpus latency and peak-heap comparison, including interruption and continuation integrity.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "Streaming serialization",
+      "acceptance": "Large diagnostics do not require a second complete in-memory representation.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCapture.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceExportJsonWriter.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCaptureHeapTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamingExportTest.kt"
+      ],
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCapture.kt": "9d7c1fa0b498d24573011b51c1acd65002efc38fd142a00c07b91378c4f7932e",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceExportJsonWriter.kt": "c166d607b9a49b8df97cb8933fb404fc2e222b29e3788ccea00aee58e43ce7d7"
+      }
+    },
+    {
+      "id": "IE-246",
+      "existing_code": "DiagnosticExportDeduplicator deduplicates only exact identity+digest recaptures, retains canonical source/line/digest references, limits its index and batches references. DiagnosticPayloadReferences bind retained payload locations and versions.",
+      "production_gap_remaining": "The reviewed implementation is diagnostic/export deduplication; a universal cross-domain body store is not introduced.",
+      "qualification_remaining": "Measured storage/export reduction with complete reference resolution and changed-body negative controls.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "Payload deduplication",
+      "acceptance": "Space and export costs fall while references remain complete and verifiable.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportDeduplicator.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticPayloadReferences.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportDeduplicatorTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticPayloadReferencesTest.kt"
+      ],
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportDeduplicator.kt": "60234990e9559af7b6a8bd71a73bf3e2f8d82c85ff6b83ab9e09b80168be1e18",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticPayloadReferences.kt": "b8edf6d914f9b821a6142a56358d76d071e230850cc8678da4955ae96a4b9280"
+      }
+    },
+    {
+      "id": "IE-247",
+      "existing_code": "MemoryTrimPolicy distinguishes pressure and idle eviction; markdown parsing has a byte-budgeted LRU and document page caches are bounded. Derived cache eviction leaves canonical owners intact.",
+      "production_gap_remaining": "No exhaustive cache inventory or universal pressure policy enforcement is established by these files.",
+      "qualification_remaining": "Real-device memory-pressure behavior, reuse degradation and source-state integrity under repeated trim/restore.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "Bounded caches",
+      "acceptance": "Cache pressure degrades reuse without corrupting canonical task state.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/memory/MemoryTrimPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/BoundedAssistantDocument.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/memory/MemoryTrimPolicyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatRenderingCacheBoundaryTest.kt"
+      ],
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/memory/MemoryTrimPolicy.kt": "9db91b40742c4cb7e64d28dc15aa50a09d6cb74e2201df19a3c58b3509f91621",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/BoundedAssistantDocument.kt": "8a491a3803da3969d092a6c2c5b0aca16a99db88d17d7dadd8d596218fb12241"
+      }
+    },
+    {
+      "id": "IE-248",
+      "existing_code": "Conflated checkpoints suppress unchanged/redundant snapshots, use shared write gating and retain bounded latest work. GitHub verification receipts and ResearchTaskStore retain their original checkpoint owners.",
+      "production_gap_remaining": "Conflation still writes snapshots; a universal delta journal with replay/compaction is not implemented by these paths.",
+      "qualification_remaining": "Quantified checkpoint byte/write/latency reduction and crash-recovery equivalence.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "Incremental checkpointing",
+      "acceptance": "Checkpoint overhead decreases while crash-recovery guarantees remain intact.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ConflatedCheckpointWriter.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpoint.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStore.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ConflatedCheckpointWriterTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpointTest.kt"
+      ],
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ConflatedCheckpointWriter.kt": "62b49808dd0d2ac5224439c916f3bdc9fdbaf97048d0f25ad87a2fe50480de5c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpoint.kt": "101561224a2443063e84a2f87dae6d8037d3d71de6848832ba4090936da8b068",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStore.kt": "8a021845d5e12f81579b0783a91c61cf868006d0027813c88764abea1baa711c"
+      }
+    },
+    {
+      "id": "IE-249",
+      "existing_code": "Optional memory enrichment observes WorkManager battery constraints, reports WAITING_FOR_BATTERY with observed/unknown evidence, and uses bounded retry/preparation behavior.",
+      "production_gap_remaining": "These changes cover optional memory enrichment, not a single policy for all optional indexing/synchronization/model-preparation tasks.",
+      "qualification_remaining": "Battery-saver/thermal journeys showing optional work deferred while accepted foreground tasks continue.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "Battery-aware background work",
+      "acceptance": "Battery-saving mode defers optional work without stopping accepted foreground tasks.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/memory/MemoryEnrichmentBattery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/memory/MemoryEnrichmentScheduling.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/memory/MemoryEnrichmentWorker.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/memory/MemoryEnrichmentSchedulingTest.kt"
+      ],
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/memory/MemoryEnrichmentBattery.kt": "7b5dcb0f5a4989618eee20a4f3c2536191c6d556deac41c5c7d367844f417539",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/memory/MemoryEnrichmentScheduling.kt": "bc4bb068a6d495056c1ac8ebdab7ecb9fad68b0a4421b0aaecd418765f2b4730",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/memory/MemoryEnrichmentWorker.kt": "1a02287ec067633502cadabaf67364411cea6653a3d119ae15c7bcbd0b42d7e3"
+      }
+    },
+    {
+      "id": "IE-250",
+      "existing_code": "Pocket native gates serialize physical operations; PocketCompiledRuntime retains unconfirmed cleanup resources, and local workload admission keeps ownership separate from user-visible cancellation.",
+      "production_gap_remaining": "No concrete new missing retirement owner identified in the inspected supported runtime; all native backends still require exact ownership audit.",
+      "qualification_remaining": "Physical late-call/cancellation/native-memory retirement on actual CPU/GPU/NPU backends; coroutine tests alone are insufficient.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "Native resource ownership",
+      "acceptance": "Cancelled workers cannot release memory still used by native code.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalWorkloadAdmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionNativeGate.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledRuntime.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalMemoryReservationAdmissionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionCompletionTest.kt"
+      ],
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalWorkloadAdmission.kt": "835d7e03541c194724aba0351b2ed58ebd91301c04e6ad7f2a91419e0d45a0d5",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionNativeGate.kt": "81de73a90a4e5e5f6ea2f4e94635096ef7a6ba6c6e4386ddc7cec686a96a2ea2",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledRuntime.kt": "7e63fe75d3e085c7996f927f76d0c72a830c87c416c577a5d92aed2987bb1301"
+      }
+    },
+    {
+      "id": "IE-251",
+      "existing_code": "Baseline-profile tooling validates bounded profile inputs and compares explicit build modes; macrobenchmarks exercise cold start and interaction journeys.",
+      "production_gap_remaining": "No measured optimization change is justified solely by tooling presence.",
+      "qualification_remaining": "Matched release binary/source/device before-after startup measurements and baseline-profile effectiveness.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "Measured startup optimization",
+      "acceptance": "Release-build measurements demonstrate improvements without changing the compared binary scope.",
+      "production_paths": [
+        "macrobenchmark/src/main/kotlin/dev/chungjungsoo/gptmobile/benchmark/AppPerformanceBenchmark.kt",
+        "scripts/baseline_profiles.py"
+      ],
+      "test_paths": [
+        "scripts/tests/test_baseline_profiles.py"
+      ],
+      "source_sha256": {
+        "macrobenchmark/src/main/kotlin/dev/chungjungsoo/gptmobile/benchmark/AppPerformanceBenchmark.kt": "815845319a7808e4126aaf5be2ad1e7bdb6c0b6778958984351a4c816dd9ae4d",
+        "scripts/baseline_profiles.py": "0a7b327c600a4114c20974df28fdd3969306ea6e8e3f96dcafc33aab7509fdc9"
+      }
+    },
+    {
+      "id": "IE-252",
+      "existing_code": "AppPerformanceBenchmark covers startup, frame timing, scrolling, streaming, multi-profile and reconnect journeys; VoiceSpeechBenchmarkRunner records watchdog/thermal/native backend outcomes.",
+      "production_gap_remaining": "Agreed enforceable numerical startup/frame/heap/thermal/sustained-throughput budgets are not defined by these harnesses alone.",
+      "qualification_remaining": "Representative hardware budget baselines, repeated variance-aware runs and rollout regression decisions.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "Performance regression budgets",
+      "acceptance": "Changes that exceed agreed budgets are explained or corrected before rollout.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechBenchmarkRunner.kt",
+        "macrobenchmark/src/main/kotlin/dev/chungjungsoo/gptmobile/benchmark/AppPerformanceBenchmark.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechSustainedSeriesTest.kt"
+      ],
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechBenchmarkRunner.kt": "401959381ffffc5ecd3c2bfaeec4154c8472f71c285219b470c4c550458e5df5",
+        "macrobenchmark/src/main/kotlin/dev/chungjungsoo/gptmobile/benchmark/AppPerformanceBenchmark.kt": "815845319a7808e4126aaf5be2ad1e7bdb6c0b6778958984351a4c816dd9ae4d"
+      }
+    },
+    {
+      "id": "IE-253",
+      "existing_code": "ScopedToolGrant hashes chat/schema/resource/action; ToolTrustStore persists endpoint/auth/client/tool-bound permanent or scoped grants, one-hour scoped expiry and current revocation snapshots. GitHub uses its explicit authorization boundary.",
+      "production_gap_remaining": "No new missing capability identified in these supported grant paths; arbitrary connectors still need a resource/action mapping rather than blanket reuse.",
+      "qualification_remaining": "Cross-turn reuse, account/schema/resource change, expiry and revocation replay through each supported adapter.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "Durable scoped authorization",
+      "acceptance": "Already authorized work proceeds; changed scope receives the appropriate fresh decision.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubAuthorizationBoundary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ScopedToolGrant.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolGrantRevocations.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubAuthorizationBoundaryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ScopedToolGrantTest.kt"
+      ],
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubAuthorizationBoundary.kt": "b52bf48a578fd123073db1afe4c16b977204db09a8075ee49c86d48f12b7f477",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ScopedToolGrant.kt": "bd5e4258bbe00b91865929dce00fb6880ac045d640d06af6a279815945e95abe",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolGrantRevocations.kt": "5a754a053c1a942c0a2f35c48ef70343280e8b6868a293fc9410e70bac32c72b"
+      }
+    },
+    {
+      "id": "IE-254",
+      "existing_code": "RequestAuthorizationGuard revalidates captured authority before physical provider streaming. Research accepted-plan and GitHub argument provenance owners keep task scope separate from evidence. New TaskObjectiveLineage and delegated evidence contracts preserve parent objective identity/advisory status.",
+      "production_gap_remaining": "These mechanisms do not prove every retrieval/log/repository/tool projection retains authority separation; missing adapter propagation would be a production integration gap.",
+      "qualification_remaining": "Adversarial prompt-injection fixtures through each actual route, including nested delegated and resumed work.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "Authority-data separation",
+      "acceptance": "Prompt-injection fixtures cannot expand action authority or replace the task goal.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAuthorizationGuard.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubArgumentProvenance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanContract.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAuthorizationGuardTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubAuthorizationBoundaryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanTest.kt"
+      ],
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAuthorizationGuard.kt": "db8ab736ad099638a2049dafedc537b8f4dd61427c1a0a8c7d1813d992c6ad39",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubArgumentProvenance.kt": "6791afabdd5a60bfde2b215417f1b4090f6e0ab6c174a225fd559f18458efece",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanContract.kt": "ed17b2bdf7c534ed28ae06c24f42d0d32a32312fe7b89703f60f67a4caf5456d"
+      }
+    },
+    {
+      "id": "IE-255",
+      "existing_code": "ToolContractIdentity binds current advertised/executor contracts and marks identity as non-authorizing. GitHub and PersonalDataGuardedTool recheck current scope before preparation, execution and result release; worker tools retain read-only admission.",
+      "production_gap_remaining": "No general least-privilege grant is created by identity metadata; every secondary adapter must apply its current action/resource guard.",
+      "qualification_remaining": "Exact-route mutation-negative tests for read-only tasks across native, MCP, plugin and delegated adapters.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "Least-privilege execution",
+      "acceptance": "A read-only task cannot perform mutation through a secondary adapter.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractIdentity.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubAuthorizationBoundary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/PersonalDataGuardedTool.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionContractIdentityTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/PersonalDataGuardedToolTest.kt"
+      ],
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractIdentity.kt": "8b3a9d42923a2a1773388c4067eae89462c957c0d0eb04e1544d1756c7a1ac5a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubAuthorizationBoundary.kt": "b52bf48a578fd123073db1afe4c16b977204db09a8075ee49c86d48f12b7f477",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/PersonalDataGuardedTool.kt": "3c919982a9375497687b5e07829074b7a976210c7372f854768182612faf7e36"
+      }
+    },
+    {
+      "id": "IE-256",
+      "existing_code": "SecretVault encrypts private entries and confines IO; WorkspaceRepository stores protected context/checkpoints in bounded vault chunks with scoped references/digests. CompleteBackupManager requires encryption for credentials, memory, health, repository drafts and research sections and separates backup/key destinations.",
+      "production_gap_remaining": "This does not mean every ordinary conversation or user-chosen export is encrypted. Cross-profile archive selection and every persisted-domain key boundary require continued owner-specific coverage.",
+      "qualification_remaining": "Backups/restores/diagnostics inspection with seeded credentials and cross-profile records; Android Keystore and portable-key journeys.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "Encrypted sensitive state",
+      "acceptance": "Backups and diagnostics cannot expose plaintext credentials or cross-profile content.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManager.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVault.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRepository.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManagerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVaultThreadTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedSynthesisCheckpointTest.kt"
+      ],
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManager.kt": "62398c1e63b052a8a9b47eac75401bdea11ff0b81fe6518f9be29255415307e3",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVault.kt": "ce5692a56e43fdf80f92e3a25d379ef981bf32f4aa28152a17055a1b44b5ca63",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRepository.kt": "669b6b801d6e5bfa6ae4576e0e64c38655d30ef44d30a7bdcb474ae998e5a2b5"
+      }
+    },
+    {
+      "id": "IE-257",
+      "existing_code": "DiagnosticPrivacy redacts known credential fields/text under bounds; DiagnosticStoredValue separately handles structured, quoted and malformed stored values rather than treating every value as interchangeable text.",
+      "production_gap_remaining": "No new code gap identified in the reviewed supported projections; complete secret vocabulary/encoding/type coverage is not established.",
+      "qualification_remaining": "Adversarial secret fixtures across all formats while retaining explicit types, source positions and useful failure context.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "Secret-safe diagnostics",
+      "acceptance": "Redaction neither leaks test secrets nor changes a value's recorded type ambiguously.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticPrivacy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticStoredValue.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticPrivacyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticStoredValueTest.kt"
+      ],
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticPrivacy.kt": "51a72b3bfb6cb28ea9edd5c98bd70d82b9d849ee38e6584520d999ecec40a4d6",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticStoredValue.kt": "0e0bd2149ca7decebe35a0a022ce291c15fc1107fc0978e4eba6ce1cc8dacc0a"
+      }
+    },
+    {
+      "id": "IE-258",
+      "existing_code": "PersonalDataProvenance carries scope/category/source/profile/recipient restrictions without values; PersonalDataContext validates downstream model/tool recipients. PersonalDataGuardedTool enforces current range/precision and rechecks after execution; PrivateDispatchContext examines actual outgoing surfaces.",
+      "production_gap_remaining": "Universal propagation through every derived summary, embedding and delegated context is not established; missing labels in a downstream producer would remain an implementation gap.",
+      "qualification_remaining": "End-to-end derived-data egress-negative cases on every relevant provider/worker/embedding route.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "Data-egress policy",
+      "acceptance": "A derived summary cannot bypass a restriction on its source data.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/PersonalDataGuardedTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/PersonalDataProvenance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateDispatchContext.kt",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/PersonalDataProvenance.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/PersonalDataProvenanceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateDispatchContextTest.kt"
+      ],
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/PersonalDataGuardedTool.kt": "3c919982a9375497687b5e07829074b7a976210c7372f854768182612faf7e36",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/PersonalDataProvenance.kt": "18e793285a7ee2620ccce673295364962adffadb1e7be68d531d9798a9d32dec",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateDispatchContext.kt": "fb54ea456520ac2821287d7b08e34c1598f76136e8578db71f6ea193b746a9f5",
+        "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/PersonalDataProvenance.kt": "9cdc6b781d778be0d6935cbe3065a3f70f06e3f83fd7a856306b8877df007415"
+      }
+    },
+    {
+      "id": "IE-259",
+      "existing_code": "ToolContractIdentity detects changed advertised/executor name, version and schema and attaches explicit identity evidence without authority. ToolTrustStore keys trust to connection destination/auth/client identity and records catalog change.",
+      "production_gap_remaining": "These owners do not independently authenticate the origin and bytes of every installed package; plugin/adapter package pinning remains owned by installation paths.",
+      "qualification_remaining": "Exact installed tool origin/version/digest change tests, including stale qualification and restored-schema cases.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "Tool supply-chain identity",
+      "acceptance": "Changed executors or untrusted packages cannot inherit previous qualification silently.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractIdentity.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolTrustStore.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractIdentityTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolTrustStoreTest.kt"
+      ],
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractIdentity.kt": "8b3a9d42923a2a1773388c4067eae89462c957c0d0eb04e1544d1756c7a1ac5a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolTrustStore.kt": "621e435202a8abd3bbe7bcef59d752a4d0aae2659e162b00bfc527deb1651206"
+      }
+    },
+    {
+      "id": "IE-260",
+      "existing_code": "The benchmark sandboxes use locally inspected immutable image digests, no network, read-only mounts, dropped capabilities, no-new-privileges and CPU/memory/PID bounds; container cleanup is identity-bound.",
+      "production_gap_remaining": "These files sandbox benchmark candidates, not all arbitrary generated code or all production tool workers. Production worker adapters retain separate filesystem/network restrictions.",
+      "qualification_remaining": "Supported-environment path traversal, symlink/mount escape and unexpected-network adversarial execution on real container hosts.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "Sandboxed file access",
+      "acceptance": "Path traversal and unexpected-network fixtures are blocked before external effects.",
+      "production_paths": [
+        "gateway/benchmarks/repository_sandbox.py",
+        "gateway/benchmarks/sandbox.py"
+      ],
+      "test_paths": [
+        "gateway/tests/test_gateway_workspace_qualification.py"
+      ],
+      "source_sha256": {
+        "gateway/benchmarks/repository_sandbox.py": "6046019aeb9e0b58df2efc2d53e379619ad9ea4d84bf906d8b0f0761776d6fc2",
+        "gateway/benchmarks/sandbox.py": "39dba32cb9c39e1487b2950c8d83fad762ebf72c03462bc9e7f8734d3c774526"
+      }
+    },
+    {
+      "id": "IE-261",
+      "existing_code": "RequestAuthorizationGuard validates current authority at dispatch independently of retained tool schemas; ToolGrantRevocations records pending and completed generations, and prepared personal-data tools recheck before dispatch/release.",
+      "production_gap_remaining": "No new missing implementation identified in these owners; every cached/prepared secondary adapter must actually call its guard.",
+      "qualification_remaining": "Account/permission/approval revocation races across cached schema, prepared call, reconnect and result release.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "Revocation propagation",
+      "acceptance": "Cached schemas remain navigable but cannot preserve revoked execution rights.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAuthorizationGuard.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolGrantRevocations.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAuthorizationGuardTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolGrantRevocationTest.kt"
+      ],
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAuthorizationGuard.kt": "db8ab736ad099638a2049dafedc537b8f4dd61427c1a0a8c7d1813d992c6ad39",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolGrantRevocations.kt": "5a754a053c1a942c0a2f35c48ef70343280e8b6868a293fc9410e70bac32c72b"
+      }
+    },
+    {
+      "id": "IE-262",
+      "existing_code": "New ConversationDeletionReceipt reports observed local record/file cleanup, shared/external/failed file counts and retained memory policy; Home UI shows concrete scope before deletion and a result afterward. ConversationInvocationDeletionSql randomizes retained paid-row identity, strips conversation/profile/model/request/usage metadata and coarsens time to anonymous daily cost totals; unpaid/remaining chat invocations are deleted before run rows. Cleanup reuses the existing deletion transaction and cancellation gate.",
+      "production_gap_remaining": "Research/diagnostic cleanup is reported as requested, not independently proven complete. Exports, backups and remote provider/Gateway records remain separately owned and are explicitly disclosed; this action does not delete those destinations.",
+      "qualification_remaining": "Full Android database/filesystem/deletion-with-shared-drafts/research/restore journeys, failure reporting and user-visible scope confirmation.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "Retention and deletion",
+      "acceptance": "The UI reports deletion scope and any separately retained authorized artifacts accurately.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManager.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletion.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/feature/ResearchRetentionMigration.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletionReceipt.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationInvocationDeletionSql.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeViewModel.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeScreen.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManagerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletionReceiptTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationInvocationDeletionSqlTest.kt"
+      ],
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManager.kt": "62398c1e63b052a8a9b47eac75401bdea11ff0b81fe6518f9be29255415307e3",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletion.kt": "e77e9d73f09d98c4893e22cb5f371e08f3bd941ac9f1a1e3f5d9cd8493a91e3c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/feature/ResearchRetentionMigration.kt": "7d80e84714e0b0913cb0cc6014ed91a3a3d0ad305fbfaec1cad20524b584374e",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletionReceipt.kt": "5e6e56d03e554212b832c6e576d86ee20546561f06ea8ab61104317b56990aac",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationInvocationDeletionSql.kt": "18d9e8e8b54a96f664b3a7e18bd00cc9c981de7ec87fb79f5ed00c0a97721bab",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeViewModel.kt": "cec38c859067e67e635cdedc80df6db6570122c9f27c15533b00923932bbf1f9",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeScreen.kt": "91e515d175b61717cbcb8329221f0655d9c311abfe00d2a663441f202e737964"
+      }
+    },
+    {
+      "id": "IE-263",
+      "existing_code": "GitHub authorization uses the accepted repository/account binding and current connection; ConversationPrivacyBoundary reloads durable privacy state before external workflows. Scoped trust includes connection identity; IE225 artifact queries also fence original chat/task/run.",
+      "production_gap_remaining": "No universal audit establishes that every cache/memory/evidence/operation key includes all account/workspace dimensions.",
+      "qualification_remaining": "Cross-account switch/revoke/restore with stale caches and pending mutations on each supported route.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "Cross-account isolation",
+      "acceptance": "Switching accounts never exposes or mutates another account's data.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubAuthorizationBoundary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationPrivacyBoundary.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/WorkspaceGitHubAuthorizationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationPrivacyBoundaryTest.kt"
+      ],
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubAuthorizationBoundary.kt": "b52bf48a578fd123073db1afe4c16b977204db09a8075ee49c86d48f12b7f477",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationPrivacyBoundary.kt": "954fe537d90f333ae95295bf9404a1985fb3d82f8ec75cc6a94c842359a8d788"
+      }
+    },
+    {
+      "id": "IE-264",
+      "existing_code": "GitHubFixtureApproval validates exact canonical plan digest, repository/binding/source revision and task-scoped durable choices; GitHubDecisionCard presents concrete choices and current review input. Existing accepted choices are reused only for the matching plan.",
+      "production_gap_remaining": "This covers supported fixture/repository actions, not every consequential action in every connector.",
+      "qualification_remaining": "Actual plan/preview/permission-change/execute/cleanup journeys showing unchanged authority reused and changed effects require a fresh concrete decision.",
+      "changed_by_this_read_only_audit": false,
+      "acceptance_satisfied": false,
+      "title": "Reversible action previews",
+      "acceptance": "User review shows the actual proposed change and does not add repetitive approval loops.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureApproval.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubDecisionCard.kt"
+      ],
+      "test_paths": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubAuthorizationBoundaryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubDecisionCardTest.kt"
+      ],
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureApproval.kt": "28bed38ee86ac4d10629f9123e0ac730bf06cb81c3e29bd4fb19f5630ac9ed09",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubDecisionCard.kt": "e9bdbd221bc8c5a12402b1e3ff62d730f4dd64b1d878deccdbfa4d91629578f5"
+      }
+    }
+  ]
+}

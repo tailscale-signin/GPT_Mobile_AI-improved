@@ -1,0 +1,4 @@
+[0.001s][warning][perf,memops] Cannot use file /tmp/hsperfdata_agent/5 because it is locked by another process (errno = 11)
+app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticFatalFailureHandler.kt:51:68: warning: 'class ThreadDeath : Error' is deprecated. Deprecated in Java.
+                if (observed is VirtualMachineError || observed is ThreadDeath) return true
+                                                                   ^^^^^^^^^^^

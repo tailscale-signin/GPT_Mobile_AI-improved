@@ -6,6 +6,7 @@ import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.nio.channels.ClosedChannelException
 import java.nio.channels.UnresolvedAddressException
 import java.security.cert.CertificateException
 import java.util.Collections
@@ -49,7 +50,7 @@ internal fun classifyNetworkFailure(failure: Throwable): NetworkFailureClassific
         causes.any { it is UnknownHostException || it is UnresolvedAddressException } || "unable to resolve host" in message || "dns_recovery" in message -> NetworkFailureKind.DNS
         causes.any { it is SocketTimeoutException || it.javaClass.simpleName in setOf("HttpRequestTimeoutException", "ConnectTimeoutException", "SocketTimeoutException") } || "timed out" in message || "timeout" in message -> NetworkFailureKind.TIMEOUT
         causes.any { it is ConnectException || it is NoRouteToHostException } || "network is unreachable" in message || "network_disconnected" in message -> NetworkFailureKind.DISCONNECTED
-        causes.any { it is EOFException } ||
+        causes.any { it is EOFException || it is ClosedChannelException || it.javaClass.simpleName == "ClosedByteChannelException" } ||
             causes.any { it is IOException } &&
             listOf(
                 "software caused connection abort", "connection abort", "connection reset", "broken pipe", "unexpected end", "end of stream", "unexpected eof", "socket closed", "connection closed", "prematurely closed", "stream was reset"
@@ -101,7 +102,7 @@ internal fun NetworkFailureKind.userMessage(partialOutput: Boolean, responseAcce
             partialOutput -> " Your partial response is saved. Review the saved task and request outcome before continuing."
             responseAccepted -> " The request was accepted before the interruption. Review the saved task and request outcome before continuing."
             else -> " Review the saved task and request outcome before continuing."
-        } + " This TLS failure is not automatically retried."
+        } + if (tlsFailureKind(failure) == TlsFailureKind.PROTOCOL) "" else " This TLS failure is not automatically retried."
     }
     NetworkFailureKind.CANCELLED -> "The request was cancelled."
     NetworkFailureKind.UNKNOWN -> "The request failed during transport. Review the connection diagnostics before retrying."

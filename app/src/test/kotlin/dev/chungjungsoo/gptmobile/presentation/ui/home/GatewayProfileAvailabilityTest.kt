@@ -69,6 +69,24 @@ class GatewayProfileAvailabilityTest {
     @get:Rule val compose = createComposeRule(effectContext = durationScale)
     private val profile = PlatformV2(uid = "saved", name = "A long saved gateway profile name", compatibleType = ClientType.LLAMA, model = "selected-model", apiUrl = "http://127.0.0.1/v1")
 
+    @Test fun gatewayTabFollowsConnectionAvailability() {
+        var connected by mutableStateOf(false)
+        var opened = 0
+        compose.setContent {
+            MaterialTheme {
+                HomeNavigationTabs(HomeDestination.FAVORITES, connected, {}, { opened++ }, {})
+            }
+        }
+        compose.onNodeWithTag("home_gateway").assertDoesNotExist()
+        compose.runOnIdle { connected = true }
+        compose.onNodeWithTag("home_gateway").assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            assertEquals(1, opened)
+            connected = false
+        }
+        compose.onNodeWithTag("home_gateway").assertDoesNotExist()
+    }
+
     @Test fun profileDetailsKeepTheRouteShownWhenTheCardWasTapped() {
         val insight = ProfileInsight(profile, null, false, null, AppFeatureSettings(), 0L)
         var receipt by mutableStateOf<GatewayAvailability?>(GatewayAvailability(gatewayProfileUid = profile.uid, instanceId = "gateway-one"))
@@ -83,7 +101,8 @@ class GatewayProfileAvailabilityTest {
         compose.runOnIdle { receipt = null }
         compose.onNodeWithText(ConfiguredInferenceRoute.GATEWAY.detail).assertExists()
         compose.runOnIdle { opened = null }
-        compose.onNodeWithText(ConfiguredInferenceRoute.NETWORK.label).assertExists()
+        compose.onNodeWithTag("profile_insights_${profile.uid}").performClick()
+        compose.onNodeWithText(ConfiguredInferenceRoute.NETWORK.detail).assertExists()
     }
 
     // Legacy graphics reports one line regardless of width; wrapping needs native font metrics.

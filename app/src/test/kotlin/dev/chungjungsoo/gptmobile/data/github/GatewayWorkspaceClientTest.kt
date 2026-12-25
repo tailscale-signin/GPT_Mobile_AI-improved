@@ -5,7 +5,9 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
+import io.ktor.http.headersOf
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
@@ -141,6 +143,91 @@ class GatewayWorkspaceClientTest {
             assertNull(observed.checkIndex)
             assertEquals("UNVERIFIED", observed.status)
             assertEquals(candidate.checkId, observed.checkId)
+        }
+    }
+
+    @Test fun artifactRangesCarryTheOriginalDigestAndRejectInvalidResumeBindings() = runTest {
+        val artifact = "artifact_" + "c".repeat(40)
+        val digest = "d".repeat(64)
+        var calls = 0
+        HttpClient(
+            MockEngine { request ->
+                calls++
+                assertEquals("GET", request.method.value)
+                assertEquals("65536", request.url.parameters["offset"])
+                assertEquals("65536", request.url.parameters["length"])
+                assertEquals(digest, request.url.parameters["expected_sha256"])
+                respond("{}")
+            }
+        ) { install(HttpTimeout) }.use { http ->
+            val client = GatewayEngineeringClient(http)
+            client.artifactPage(config, command.jobId, artifact, 65536, digest)
+            assertTrue(runCatching { client.artifactPage(config, command.jobId, artifact, 65536, "changed/../digest") }.isFailure)
+            assertEquals(1, calls)
+        }
+    }
+
+    @Test fun artifactConditionalReadsKeepProfilePermissionAndRangeBoundaries() = runTest {
+        val tag = "\"gateway-artifact-v1-" + "a".repeat(64) + "\""
+        val artifact = "artifact_" + "c".repeat(40)
+        val digest = "d".repeat(64)
+        var calls = 0
+        HttpClient(
+            MockEngine { request ->
+                calls++
+                if (calls == 2) {
+                    assertEquals(tag, request.headers["If-None-Match"])
+                    respond("", HttpStatusCode.NotModified, headersOf("ETag", tag))
+                } else {
+                    assertNull(request.headers["If-None-Match"])
+                    respond("""{"page":"original"}""", HttpStatusCode.OK, headersOf("ETag", tag))
+                }
+            }
+        ) { install(HttpTimeout) }.use { http ->
+            val client = GatewayEngineeringClient(http)
+            val first = client.artifactPage(config, command.jobId, artifact, 0, digest)
+            assertEquals(first, client.artifactPage(config, command.jobId, artifact, 0, digest))
+            client.artifactPage(config.copy(permissionRevision = "new-permission"), command.jobId, artifact, 0, digest)
+            client.artifactPage(config.copy(permissionRevision = "new-permission"), command.jobId, artifact, 65536, digest)
+            client.artifactPage(config.copy(profileUid = "another-profile"), command.jobId, artifact, 0, digest)
+            assertEquals(5, calls)
+        }
+    }
+
+    @Test fun artifact304WithoutLocalBodyRetriesOnceWithoutValidator() = runTest {
+        val tag = "\"gateway-artifact-v1-" + "a".repeat(64) + "\""
+        var calls = 0
+        HttpClient(
+            MockEngine { request ->
+                assertNull(request.headers["If-None-Match"])
+                if (++calls == 1) respond("", HttpStatusCode.NotModified, headersOf("ETag", tag)) else respond("{}")
+            }
+        ) { install(HttpTimeout) }.use { http ->
+            GatewayEngineeringClient(http).artifactPage(config, command.jobId, "artifact_" + "c".repeat(40), 0, "d".repeat(64))
+            assertEquals(2, calls)
+        }
+    }
+
+    @Test fun revokedArtifactResponseCannotReturnOrRetainTheCachedBody() = runTest {
+        val tag = "\"gateway-artifact-v1-" + "a".repeat(64) + "\""
+        var calls = 0
+        HttpClient(
+            MockEngine { request ->
+                if (++calls == 2) {
+                    assertEquals(tag, request.headers["If-None-Match"])
+                    respond("""{"error":"revoked"}""", HttpStatusCode.Forbidden)
+                } else {
+                    assertNull(request.headers["If-None-Match"])
+                    respond("{}", HttpStatusCode.OK, headersOf("ETag", tag))
+                }
+            }
+        ) { install(HttpTimeout) }.use { http ->
+            val client = GatewayEngineeringClient(http)
+            suspend fun page() = client.artifactPage(config, command.jobId, "artifact_" + "c".repeat(40), 0, "d".repeat(64))
+            page()
+            assertTrue(runCatching { page() }.isFailure)
+            page()
+            assertEquals(3, calls)
         }
     }
 }

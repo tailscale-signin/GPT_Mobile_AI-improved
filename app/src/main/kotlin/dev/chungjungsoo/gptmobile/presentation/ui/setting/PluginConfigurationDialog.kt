@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -25,10 +26,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.amazon.AmazonProducts
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.AppFeature
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
+import dev.chungjungsoo.gptmobile.data.model.PluginRecommendationGroup
+import dev.chungjungsoo.gptmobile.data.model.PluginRecommendations
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.presentation.common.DetailsSection
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as DropdownMenu
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
@@ -43,11 +48,20 @@ internal fun PluginConfigurationDialog(
     onConnection: () -> Unit,
     onDismiss: () -> Unit,
     onRevokePermissions: () -> Unit = {},
-    isAmazon: Boolean = id == ToolPluginId.AMAZON_SEARCH
+    isAmazon: Boolean = id == ToolPluginId.AMAZON_SEARCH,
+    profiles: List<PlatformV2> = emptyList()
 ) {
     var config by remember(id) { mutableStateOf(features.pluginExecution[id] ?: (if (isAmazon) features.pluginExecution[ToolPluginId.AMAZON_SEARCH] else null) ?: PluginExecutionSettings()) }
     var options by remember(id) { mutableStateOf(features) }
     var marketplaceMenu by remember(id) { mutableStateOf(false) }
+    var validCrawlerBudget by remember(id) { mutableStateOf(true) }
+    var retrievalValid by remember(id) { mutableStateOf(true) }
+    var resetGeneration by remember(id) { mutableStateOf(0) }
+    val recommendationId = if (isAmazon) ToolPluginId.AMAZON_SEARCH else id
+    val recommendationGroups = PluginRecommendations.groups(recommendationId)
+    var recommendationGroup by remember(id) { mutableStateOf(recommendationGroups.first()) }
+    var recommendationMenu by remember(id) { mutableStateOf(false) }
+    var undo by remember(id) { mutableStateOf<Triple<PluginRecommendationGroup, PluginExecutionSettings, AppFeatureSettings>?>(null) }
     val nativeAmazon = id == ToolPluginId.AMAZON_FREE
     val validZone = config.timeZone.isBlank() || runCatching { java.time.ZoneId.of(config.timeZone) }.isSuccess
     AlertDialog(
@@ -102,37 +116,41 @@ internal fun PluginConfigurationDialog(
                     }
                 }
                 if (id == ToolPluginId.GITHUB) {
-                    SettingsPanel("GitHub Copilot · Cloud work") {
-                        Text(
-                            "Allow Copilot cloud tasks, review requests, and Agent Merge repairs. Direct app access works without a Gateway. Native cloud tasks require the Business or Enterprise task API preview; MCP cloud tools use the separately configured GitHub connection.",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        PluginSwitch("Allow Copilot tools", config.githubCopilotEnabled) {
-                            config = config.copy(githubCopilotEnabled = it)
-                        }
-                        PluginSwitch("Fix failing CI checks", config.githubCopilotFixCi) {
-                            config = config.copy(githubCopilotFixCi = it)
-                        }
-                        PluginSwitch("Resolve merge conflicts", config.githubCopilotResolveConflicts) {
-                            config = config.copy(githubCopilotResolveConflicts = it)
-                        }
-                        Text(
-                            "Off by default. Each conversation also needs opt-in. This switch never starts a task, enrolls a PR or enables auto-merge. Turning it off blocks new calls; accepted tasks continue on GitHub. Use agent_merge_disable on a watched PR to end its enrollment.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    SettingsPanel("Connection & workspace") {
+                        Text("Use your GitHub account and the repository selected in chat.", style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = onConnection) { Text("Account, token & permissions") }
                     }
-                    SettingsPanel("Speed & efficiency") {
+                    SettingsPanel("Behavior") {
+                        Text("GitHub tools are available for this conversation’s task.", style = MaterialTheme.typography.bodySmall)
+                        Text("Recommended · Keep file caching on to reuse unchanged source.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         PluginSwitch("Conditional requests", options.githubConditionalReads) { options = options.copy(githubConditionalReads = it) }
                         PluginSwitch("Cache files by content hash", options.githubBlobCache) { options = options.copy(githubBlobCache = it) }
-                        PluginSlider("Repository list freshness", config.githubCacheSeconds, 0..120, "s") { config = config.copy(githubCacheSeconds = it) }
-                        TextButton(onClick = onConnection) { Text("Account, token & permissions") }
+                    }
+                    DetailsSection("Copilot cloud work") {
+                        Text("Requires an eligible GitHub account. This setting starts no work.", style = MaterialTheme.typography.bodySmall)
+                        PluginSwitch("Copilot cloud work", config.githubCopilotEnabled) {
+                            config = config.copy(githubCopilotEnabled = it)
+                        }
+                        if (config.githubCopilotEnabled) {
+                            PluginSwitch("Fix failing CI checks", config.githubCopilotFixCi) { config = config.copy(githubCopilotFixCi = it) }
+                            PluginSwitch("Resolve merge conflicts", config.githubCopilotResolveConflicts) { config = config.copy(githubCopilotResolveConflicts = it) }
+                        }
+                        Text("Turning it off blocks new work. Accepted tasks continue on GitHub; end Agent Merge enrollment from the watched pull request.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 if (id == ToolPluginId.WEB_SEARCH) {
                     SettingsPanel("Search") {
                         PluginSlider("Results per engine", config.searchResults, 1..10) { config = config.copy(searchResults = it) }
-                        Text("Selected engines search concurrently. Returned sources alternate between engines.", style = MaterialTheme.typography.bodySmall)
+                        Text("Search uses only selected, authorized engines. DuckDuckGo HTML and Lite share one provider; a selected independent engine can cover an outage.", style = MaterialTheme.typography.bodySmall)
+                        Text("SafeSearch · ${config.searchSafeSearch.name.lowercase().replaceFirstChar { it.uppercase() }}", style = MaterialTheme.typography.labelLarge)
+                        Row {
+                            dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch.entries.forEach { mode ->
+                                TextButton(onClick = { config = config.copy(searchSafeSearch = mode) }, enabled = mode != config.searchSafeSearch) {
+                                    Text(mode.name.lowercase().replaceFirstChar { it.uppercase() })
+                                }
+                            }
+                        }
+                        Text("Moderate requests filtering where supported and reports unsupported providers. Strict skips providers without a strict setting. Provider filtering cannot guarantee that every result is suitable.", style = MaterialTheme.typography.bodySmall)
                         PluginSwitch("Combine duplicate URLs", options.deduplicateSearch) { options = options.copy(deduplicateSearch = it) }
                         PluginSwitch("Reuse identical searches", options.reuseSearchRequests) { options = options.copy(reuseSearchRequests = it) }
                         PluginSwitch("Group similar coverage (trial)", options.deduplicateSearchContent) { options = options.copy(deduplicateSearchContent = it) }
@@ -140,17 +158,50 @@ internal fun PluginConfigurationDialog(
                         Text("Choose engines and crawlers in each model profile.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
+                if (id in setOf(ToolPluginId.WEB_SEARCH, ToolPluginId.CRAWLERS)) {
+                    TextButton(onClick = {
+                        config = config.withEverydaySourceDefaults()
+                        resetGeneration++
+                    }, enabled = config.crawlerIntelligence.isSupported) { Text("Use everyday defaults") }
+                    Text("Gateway helper, no AI fallback, adaptive acquisition, caching and source checks. Keeps disabled features, selected readers and lower saved limits. Cloud permissions remain separate.", style = MaterialTheme.typography.bodySmall)
+                }
+                if (id in setOf(ToolPluginId.WEB_SEARCH, ToolPluginId.CRAWLERS, ToolPluginId.READ_URL, ToolPluginId.READ_FILES)) {
+                    if (id == ToolPluginId.CRAWLERS) Text("Retrieval Intelligence is used when dedicated Crawler Intelligence is off for the profile.", style = MaterialTheme.typography.bodySmall)
+                    key(id, resetGeneration) {
+                        RetrievalIntelligenceSettingsPanel(
+                            title = when (id) {
+                                ToolPluginId.WEB_SEARCH -> "WebSearch Intelligence"
+                                ToolPluginId.CRAWLERS -> "Retrieval Intelligence"
+                                else -> "Document Intelligence"
+                            },
+                            settings = if (id == ToolPluginId.CRAWLERS) config.crawlerRetrievalIntelligence() else config.retrievalIntelligence,
+                            profiles = profiles,
+                            onChange = { config = if (id == ToolPluginId.CRAWLERS) config.withCrawlerRetrievalIntelligence(it) else config.copy(retrievalIntelligence = it) },
+                            onValidityChange = { retrievalValid = it },
+                            maxPageLimit = if (id == ToolPluginId.CRAWLERS) 100 else 200,
+                            privateDocumentEvidence = id == ToolPluginId.READ_FILES
+                        )
+                    }
+                }
                 if (id == ToolPluginId.CRAWLERS) {
-                    SettingsPanel("Multi-crawler") {
+                    Text("Crawler Intelligence controls dedicated Gateway processing of acquired pages. Turning it off allows the Retrieval Intelligence policy above to process crawler evidence. Saved profile page permissions apply to either policy.", style = MaterialTheme.typography.bodySmall)
+                    key(id, resetGeneration) {
+                        CrawlerIntelligenceSettingsPanel(
+                            settings = config.crawlerIntelligence.copy(maxPages = minOf(config.crawlerMaxPages, config.crawlerIntelligence.maxPages)),
+                            features = features,
+                            onChange = { config = config.copy(crawlerIntelligence = it, crawlerMaxPages = it.maxPages) },
+                            onValidityChanged = { validCrawlerBudget = it }
+                        )
+                    }
+                    SettingsPanel("Sources and discovery") {
                         PluginSwitch("Native HTML, PDF and Office reader · free", config.crawlerNative) { config = config.copy(crawlerNative = it) }
                         PluginSwitch("Jina Reader · optional public URL sharing", config.crawlerJina) { config = config.copy(crawlerJina = it) }
                         Text("Jina receives each selected public URL. Anonymous access has shared limits; select it separately in each profile's crawler list. No conversation, cookies or credentials are sent.", style = MaterialTheme.typography.bodySmall)
-                        PluginSlider("Pages per job", config.crawlerMaxPages, 1..100) { config = config.copy(crawlerMaxPages = it) }
                         PluginSlider("Maximum deep-crawl depth", config.crawlerMaxDepth, 0..5) { config = config.copy(crawlerMaxDepth = it) }
-                        Text("Quick and smart modes read seed pages. Deep mode follows links only within the seed hosts. Two workers share tool budgets, robots rules and source hashes. Paused jobs continue only when resumed; status and results never start downloads.", style = MaterialTheme.typography.bodySmall)
+                        Text("Deep discovery follows allowed links within the seed hosts. Source permissions, robots rules and domain throttling apply to every job. Viewing saved progress never starts downloads.", style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = onConnection) { Text("Connected crawler engines") }
-                        CrawlerJobsPanel()
                     }
+                    CrawlerJobsPanel()
                 }
                 if (id == ToolPluginId.CALCULATOR) {
                     PluginSlider("Displayed decimal places", config.decimalPlaces, 0..15) { config = config.copy(decimalPlaces = it) }
@@ -170,27 +221,56 @@ internal fun PluginConfigurationDialog(
                 if (id == ToolPluginId.READ_FILES) {
                     PluginSlider("Maximum lines per excerpt", config.fileExcerptLines, 10..2000) { config = config.copy(fileExcerptLines = it) }
                 }
-                SettingsPanel(
-                    if (id == ToolPluginId.READ_FILES) {
-                        "File excerpts"
-                    } else if (id == ToolPluginId.READ_URL) {
-                        "Page reading"
-                    } else {
-                        "Execution limits"
+                DetailsSection("Advanced") {
+                    if (id == ToolPluginId.GITHUB) PluginSlider("Repository list freshness", config.githubCacheSeconds, 0..120, "s") { config = config.copy(githubCacheSeconds = it) }
+                    SettingsPanel(
+                        if (id == ToolPluginId.READ_FILES) {
+                            "File excerpts"
+                        } else if (id == ToolPluginId.READ_URL) {
+                            "Page reading"
+                        } else {
+                            "Execution limits"
+                        }
+                    ) {
+                        PluginSlider("Timeout", config.timeoutSeconds, 5..120, "s") { config = config.copy(timeoutSeconds = it) }
+                        PluginSlider("Maximum result characters", config.maxOutputCharacters, 1000..128000) { config = config.copy(maxOutputCharacters = it) }
                     }
-                ) {
-                    PluginSlider("Timeout", config.timeoutSeconds, 5..120, "s") { config = config.copy(timeoutSeconds = it) }
-                    PluginSlider("Maximum result characters", config.maxOutputCharacters, 1000..128000) { config = config.copy(maxOutputCharacters = it) }
+                    TextButton(onClick = onRevokePermissions) { Text("Revoke saved permissions · all models") }
                 }
-                TextButton(onClick = onRevokePermissions) { Text("Revoke saved permissions · all models") }
+                TextButton(onClick = { recommendationMenu = true }, enabled = recommendationGroups.size > 1) { Text("Apply to · ${recommendationGroup.title}") }
+                DropdownMenu(recommendationMenu, { recommendationMenu = false }) {
+                    recommendationGroups.forEach { group ->
+                        DropdownMenuItem(text = { Text(group.title) }, onClick = {
+                            recommendationGroup = group
+                            recommendationMenu = false
+                        })
+                    }
+                }
                 TextButton(onClick = {
-                    config = PluginExecutionSettings()
-                    options = AppFeatureSettings()
+                    undo = Triple(recommendationGroup, config, options)
+                    config = PluginRecommendations.apply(recommendationId, recommendationGroup, config)
+                    if (recommendationGroup == PluginRecommendationGroup.BEHAVIOR) {
+                        if (id == ToolPluginId.GITHUB) options = options.copy(githubConditionalReads = true, githubBlobCache = true)
+                        if (id == ToolPluginId.WEB_SEARCH) options = options.copy(reuseSearchRequests = true, deduplicateSearch = true, deduplicateSearchContent = false)
+                    }
+                    resetGeneration++
                 }) { Text("Recommended defaults") }
+                Text("Only ${recommendationGroup.title.lowercase()} changes. Account, region, custom processing and other settings are kept. Save to apply.", style = MaterialTheme.typography.bodySmall)
+                undo?.let { (group, before, beforeOptions) ->
+                    TextButton(onClick = {
+                        config = PluginRecommendations.restore(recommendationId, group, config, before)
+                        if (group == PluginRecommendationGroup.BEHAVIOR) {
+                            if (id == ToolPluginId.GITHUB) options = options.copy(githubConditionalReads = beforeOptions.githubConditionalReads, githubBlobCache = beforeOptions.githubBlobCache)
+                            if (id == ToolPluginId.WEB_SEARCH) options = options.copy(reuseSearchRequests = beforeOptions.reuseSearchRequests, deduplicateSearch = beforeOptions.deduplicateSearch, deduplicateSearchContent = beforeOptions.deduplicateSearchContent)
+                        }
+                        undo = null
+                        resetGeneration++
+                    }) { Text("Undo recommended defaults") }
+                }
             }
         },
         confirmButton = {
-            TextButton(enabled = validZone, onClick = {
+            TextButton(enabled = validZone && retrievalValid && (id != ToolPluginId.CRAWLERS || validCrawlerBudget), onClick = {
                 if (id == ToolPluginId.GITHUB) {
                     onFeature(AppFeature.GITHUB_CONDITIONAL_READS, options.githubConditionalReads)
                     onFeature(AppFeature.GITHUB_BLOB_CACHE, options.githubBlobCache)

@@ -57,9 +57,21 @@ Each distinct provider/tool-continuation segment uses its own command ID. A retr
 
 After admission, response headers include `X-Gateway-ID`, `X-Gateway-Principal-ID`, `X-Gateway-Conversation-ID`, `X-Gateway-Command-ID`, and `X-Gateway-Detach-Safe`. A `true` detach header is issued only for committed durable admission. HTTP acceptance of a stream is not published before the admission transaction succeeds.
 
-`store_conversation: false` is mandatory for temporary/private chats and internal helper requests. It prevents their prompt, result, progress events and transcript from entering the durable job/conversation stores. Such a request is not listed in the saved conversation browser and is not given a durable detach promise. Minimal side-effect certainty receipts can still retain identifiers/digests to prevent unsafe replay, but private tool output is omitted.
+`store_conversation: false` is mandatory for ordinary temporary chats and internal helper requests. It prevents their prompt, result, progress events and transcript from entering the durable job/conversation stores. Such a request is not listed in the saved conversation browser and is not given a durable detach promise. Minimal side-effect certainty receipts can still retain identifiers/digests to prevent unsafe replay, but private tool output is omitted.
 
 The optional `X-Gateway-Conversation-Retention: full|none` header supports callers without canonical conversation metadata. `full` requires the original profile ID; absent opt-in defaults to no additional transcript. When JSON `store_conversation` is present, it is authoritative and a contradictory header is rejected before admission. Header-only `none` retains the existing ordinary result-journal policy but creates no saved conversation, title text or message copies; it is distinct from canonical `false`, which also excludes temporary content from the ordinary durable journal. Retention is immutable for an admitted job and included in retry identity. Canonical requests already bind it in JSON, so their existing idempotency receipts survive the header upgrade unchanged.
+
+## Privacy Mode and local inference
+
+Privacy Mode bypasses ordinary gateway conversations, durable jobs, tools, delegation and fallback. Setting `store_conversation: false` on an ordinary request controls retention only. Upgrade the Android client and Gateway together for private local inference. Either side rejects the older protocol before forwarding a prompt to a model.
+
+Ordinary Gateway chats and jobs are not private. Models, saved results, logs and progress lines keep their exact text, including a password that a file or a reply mentions. Only sign-ins of the Gateway itself are removed: secrets in its environment, secrets of its configured connections and the GitHub tokens it uses. Commits, file names and commit messages are still checked for credentials before publication.
+
+1. With chat authorization, call `GET /gateway/privacy/inference`. Require `protocol` to equal `private-local-text-v2`, `provider_kind` to match the selected llama.cpp or Ollama profile, and the exact model to appear in both `models` and `bindings`.
+2. Send the selected model's opaque binding in `X-Melo-Private-Route` with the same authorization on `POST /gateway/privacy/inference`. The body accepts only `model`, text-only `messages` and `max_tokens`. The Gateway rejects that header on ordinary routes.
+3. The Gateway checks the binding before scheduling and again immediately before inference, including the caller's current authorization. A change of principal, Gateway process, configured backend, model name, reported GGUF path (llama.cpp) or model digest (Ollama) invalidates the binding. If verification fails, stop and verify again before a new send.
+
+The binding checks reported metadata. It cannot detect a file replaced at the same llama.cpp path or attest to a host's behavior. Use a trusted Gateway, secure connection and trusted loopback model server.
 
 ## Engineering submission and task scope
 

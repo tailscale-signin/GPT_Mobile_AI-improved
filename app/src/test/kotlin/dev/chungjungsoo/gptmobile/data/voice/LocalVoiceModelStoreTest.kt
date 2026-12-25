@@ -12,12 +12,14 @@ import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -61,6 +63,37 @@ class LocalVoiceModelStoreTest {
         store.install()
         assertEquals(1, downloads.get())
         assertFalse(File(store.modelDirectory().parentFile, "installing").exists())
+    }
+
+    @Test fun optionalVerificationDoesNotWaitForOrOverwriteAnActiveDownload() = runBlocking {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val downloads = AtomicInteger()
+        val store = store {
+            downloads.incrementAndGet()
+            entered.countDown()
+            check(release.await(5, TimeUnit.SECONDS))
+            ByteArrayInputStream(contents)
+        }
+        val installing = async(Dispatchers.IO) { store.install() }
+        try {
+            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            val downloading = store.state.value
+            assertEquals(LocalVoiceModelStatus.DOWNLOADING, downloading.status)
+            assertFalse(withTimeout(1_000) { store.refreshIfIdle(forceVerification = false) })
+            assertSame(downloading, store.state.value)
+            assertFalse(installing.isCompleted)
+        } finally {
+            release.countDown()
+            withTimeout(3_000) { installing.await() }
+        }
+        assertTrue(store.isInstalled())
+        assertTrue(store.refreshIfIdle(forceVerification = false))
+        assertEquals(1, downloads.get())
+        File(store.modelDirectory(), asset.name).writeBytes(ByteArray(contents.size))
+        assertTrue(store.refreshIfIdle())
+        assertFalse(store.isInstalled())
+        assertEquals(LocalVoiceModelStatus.NOT_INSTALLED, store.state.value.status)
     }
 
     @Test fun slowProgressMayExceedFiveMinutesButAnIdleDownloadTimesOut() = runBlocking {

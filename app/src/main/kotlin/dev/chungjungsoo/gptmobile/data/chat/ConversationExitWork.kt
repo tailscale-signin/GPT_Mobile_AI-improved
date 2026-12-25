@@ -38,6 +38,24 @@ class ConversationExitWork internal constructor(private val scope: CoroutineScop
         return job
     }
 
+    /** A startup exit can allocate its room after leaving; reopening that room must await the same checkpoint. */
+    @Synchronized
+    fun bindAllocatedDraft(previousId: Int, allocatedId: Int) {
+        if (allocatedId <= 0 || previousId == allocatedId) return
+        val source = pending[previousId] ?: return
+        val previous = pending[allocatedId]
+        if (previous === source) return
+        // This independent barrier can await the source even when called by the source itself.
+        // New work for the allocated room also waits for any work already registered there.
+        val barrier = scope.launch(start = CoroutineStart.LAZY) {
+            previous?.join()
+            source.join()
+        }
+        pending[allocatedId] = barrier
+        barrier.invokeOnCompletion { pending.remove(allocatedId, barrier) }
+        barrier.start()
+    }
+
     /** Reopening waits in a coroutine before restoring a draft, never on the UI thread. */
     suspend fun awaitPending(chatId: Int) {
         pending[chatId]?.join()

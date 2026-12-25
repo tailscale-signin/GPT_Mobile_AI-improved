@@ -10,7 +10,6 @@ import org.junit.runner.RunWith
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.ArgumentMatchers.eq
-import org.mockito.ArgumentMatchers.isNull
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.times
@@ -178,7 +177,7 @@ class AndroidSpeechCatalogRecoveryTest {
             assertEquals(1, failures.size)
             assertTrue(failures.single().contains("disconnected"))
             assertEquals(SpeechVoiceCatalogState.UNAVAILABLE, audio.voiceCatalogState.value)
-            verify(engine, never()).speak(any(CharSequence::class.java), eq(TextToSpeech.QUEUE_ADD), isNull(), anyString())
+            verify(engine, never()).speak(any(CharSequence::class.java), eq(TextToSpeech.QUEUE_ADD), any(android.os.Bundle::class.java), anyString())
             verify(engine, never()).shutdown()
         } finally {
             audio.close()

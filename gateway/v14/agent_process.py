@@ -5,6 +5,7 @@ Gateway connection. The child owns only /task/checkout and /task/home; neither
 the control socket nor its dispatch/event ledger is writable by the agent.
 """
 import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,32 @@ import time
 
 MAX_EVENT = 65536
 MAX_EVENTS = 4096
+
+# This standalone control program is shared by host admission and sealed child
+# launch. It never imports code from the repository being edited.
+SIGNING_NAMES = frozenset({'KEYSTORE_BASE64', 'KEYSTORE_PASSWORD', 'KEYSTORE_PATH', 'KEY_ALIAS', 'KEY_PASSWORD',
+                           'CSC_LINK', 'CSC_KEY_PASSWORD', 'GPG_PRIVATE_KEY', 'GPG_PASSPHRASE'})
+
+
+def signing_environment_name(name):
+    return isinstance(name, str) and (name.upper() in SIGNING_NAMES or
+        re.search(r'(^|_)(SIGNING|KEYSTORE|CODESIGN|AUTHENTICODE|PKCS12|PFX)(_|$)', name.upper()) is not None)
+
+
+def validate_worker_environment(values, ambient=None):
+    """Reject release-purpose credentials and aliases of loaded release values.
+
+    Errors carry neither variable names nor secret values. This boundary does
+    not pretend to classify opaque, externally stored keys.
+    """
+    ambient = os.environ if ambient is None else ambient
+    release_values = {v.encode() for k, v in ambient.items()
+                      if signing_environment_name(k) and isinstance(v, str) and v}
+    for name, value in values.items():
+        if signing_environment_name(name) or (isinstance(value, str) and value and
+                any(hmac.compare_digest(value.encode(), secret) for secret in release_values)):
+            raise ValueError('Release signing credentials are unavailable to ordinary workers')
+    return values
 
 
 def canonical(value):
@@ -219,10 +246,11 @@ class AgentProcess:
         self.backend = config['backend']
         self.model_id = config['model_id']
         self.baseline = config['baseline']
-        self.source_catalog()
         environment = {k: v for k, v in os.environ.items() if k in {'PATH', 'JAVA_HOME', 'ANDROID_HOME', 'LANG'}}
         environment.update(config.get('environment', {}))
         environment['HOME'] = str(self.workspace.parent / 'home')
+        validate_worker_environment(environment)
+        self.source_catalog()
         argv = config['command']
         privileges = {'user': self.user, 'group': self.user, 'extra_groups': []} if self.user is not None else {}
         # Preparation can outlive a cancellation. Publish the child under the

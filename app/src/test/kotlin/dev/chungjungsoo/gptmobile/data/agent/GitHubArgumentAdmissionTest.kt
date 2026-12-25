@@ -18,6 +18,56 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubArgumentAdmissionTest {
+    @Test fun comparisonSchemaRequiresABaseAndOffersOnlyLocalDiscoveryForADisplacedAction() {
+        val missing = args("""{"action":"changes","owner":"team","repo":"project"}""")
+        val supplied = JsonObject(missing + ("base_sha" to JsonPrimitive("main")))
+        for (operation in listOf("github_context", "github_context_inspect")) {
+            val full = GitHubOperationTool.definition(operation, "${operation}__selected")
+            val projected = requireNotNull(GitHubActionSchema.project(full, "changes"))
+            for (definition in listOf(full, projected)) {
+                assertTrue(ToolArgumentValidator.errors(missing, definition.inputSchema).isNotEmpty())
+                assertTrue(ToolArgumentValidator.errors(supplied, definition.inputSchema).isEmpty())
+                assertTrue(ToolArgumentValidator.errors(args("""{"view_cursor":"issued"}"""), definition.inputSchema).isEmpty())
+                val failure = ToolArgumentValidator.rejection("no-base", definition.name, missing, definition.inputSchema)
+                assertFalse(failure.dispatched)
+                assertEquals(JsonArray(listOf(JsonPrimitive("base_sha"))), failure.executionReceipt?.get("missing_fields"))
+                assertNull(((failure.content as ToolResultContent.Json).value as JsonObject)["correction_call"])
+            }
+            for (allowed in listOf("{}", """{"action":"status"}""", """{"action":"resolve","owner":"team","repo":"project"}""")) {
+                assertTrue(ToolArgumentValidator.errors(args(allowed), full.inputSchema).isEmpty())
+            }
+            val displaced = requireNotNull(GitHubActionSchema.project(full, "status"))
+            fun correction(input: JsonObject): JsonObject? {
+                val failure = ToolArgumentValidator.rejection("wrong-action", displaced.name, input, displaced.inputSchema)
+                assertFalse(failure.dispatched)
+                return ((failure.content as ToolResultContent.Json).value as JsonObject)["correction_call"] as? JsonObject
+            }
+            val lookup = requireNotNull(correction(missing))
+            assertEquals(JsonPrimitive(ProgressiveToolCatalog.NAME), lookup["tool"])
+            assertEquals(args("""{"action":"changes","names":["${full.name}"],"catalog_only":true}"""), lookup["arguments"])
+            assertEquals(lookup, correction(supplied))
+            assertNull(correction(JsonObject(missing - "owner")))
+            assertNull(correction(JsonObject(missing + ("view_cursor" to JsonPrimitive("issued")))))
+            assertNull(correction(JsonObject(missing + ("action" to JsonPrimitive("commit")))))
+        }
+    }
+
+    @Test fun commitChecksPreserveStringRefsInBothAdvertisedSchemas() = runBlocking {
+        for (projected in listOf(false, true)) {
+            val backend = RecordingBackend()
+            val native = GitHubOperationTool("github_context", backend, "check-ref", "github_context__selected")
+            val definition = if (projected) requireNotNull(GitHubActionSchema.project(native.definition, "checks")) else native.definition
+            val tool = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 1)).bindPresented(native, definition)
+            val input = args("""{"action":"checks","owner":"test","repo":"project","ref":"12345"}""")
+            val invalid = JsonObject(input + ("ref" to JsonPrimitive(12345)))
+            assertTrue(ToolArgumentValidator.errors(invalid, definition.inputSchema).isNotEmpty())
+            assertTrue(ToolArgumentValidator.errors(input, definition.inputSchema).isEmpty())
+            assertFalse(tool.execute("check-ref", input).isError)
+            assertEquals(input["ref"], backend.calls.single()["ref"])
+            assertEquals(JsonPrimitive("get_commit_status_summary"), backend.calls.single()["action"])
+        }
+    }
+
     @Test fun fullAndProjectedRangesRejectConflictingFiniteLimitsAndNormalizeBoundedEof() = runBlocking {
         for (projected in listOf(false, true)) {
             val backend = RecordingBackend()
@@ -25,7 +75,7 @@ class GitHubArgumentAdmissionTest {
             val definition = if (projected) requireNotNull(GitHubActionSchema.project(native.definition, "ranges")) else native.definition
             val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 1))
             val tool = budget.bindPresented(native, definition)
-            for (end in listOf(-2, 10, 20)) {
+            for (end in listOf(-2, 10, 21)) {
                 val invalid = args("""{"action":"ranges","ranges":[{"path":"README.md","start_line":1,"end_line":$end,"max_lines":20}]}""")
                 assertTrue(ToolArgumentValidator.errors(invalid, definition.inputSchema).isNotEmpty())
                 val result = tool.execute("invalid-$end", invalid)
@@ -33,7 +83,7 @@ class GitHubArgumentAdmissionTest {
                 if (end > 0) {
                     val body = (result.content as ToolResultContent.Json).value as JsonObject
                     val correction = body.getValue("correction_call") as JsonObject
-                    val intended = args("""{"action":"ranges","ranges":[{"path":"README.md","start_line":1,"end_line":$end}]}""")
+                    val intended = args("""{"action":"ranges","ranges":[{"path":"README.md","start_line":1,"end_line":${minOf(end, 20)}}]}""")
                     assertEquals(intended, correction["arguments"])
                 }
                 assertFalse(result.dispatched)
@@ -49,6 +99,18 @@ class GitHubArgumentAdmissionTest {
             assertTrue(result.dispatched)
             assertEquals(1, budget.usedCalls())
             assertEquals(corrected["ranges"], backend.calls.single()["ranges"])
+
+            // The inclusive range 1..20 and max_lines=20 describe the same
+            // read. Preserve its exact end, and charge the one real dispatch.
+            val same = args("""{"action":"ranges","ranges":[{"path":"README.md","start_line":1,"end_line":20,"max_lines":20}]}""")
+            val equivalent = args("""{"action":"ranges","ranges":[{"path":"README.md","start_line":1,"end_line":20}]}""")
+            val fresh = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 1))
+            val accepted = fresh.bindPresented(native, definition).execute("equivalent", same)
+            assertFalse(accepted.isError)
+            assertTrue(accepted.dispatched)
+            assertEquals(1, fresh.usedCalls())
+            assertEquals(2, backend.calls.size)
+            assertEquals(equivalent["ranges"], backend.calls.last()["ranges"])
         }
     }
 
@@ -200,6 +262,27 @@ class GitHubArgumentAdmissionTest {
         }
     }
 
+    @Test fun missingIssueSelectorPreservesExplicitInventoryFiltersWithoutSkippingEarlierPages() {
+        val definition = GitHubOperationTool.definition("github_issue", "github_issue__selected")
+        val invalid = args("""{"action":"context","owner":"team","repo":"project","state":"open","page":4,"per_page":100,"response_detail":"compact","verify_live":true}""")
+        val expected = args("""{"action":"list","owner":"team","repo":"project","state":"open","page":1,"per_page":100,"response_detail":"compact","verify_live":true}""")
+        assertTrue(ToolArgumentValidator.errors(invalid, definition.inputSchema).isNotEmpty())
+        val result = ToolArgumentValidator.rejection("missing-issue", definition.name, invalid, definition.inputSchema)
+        assertEquals("INVALID_ARGUMENTS", result.errorCode)
+        assertFalse(result.dispatched)
+        val body = (result.content as ToolResultContent.Json).value as JsonObject
+        val correction = body.getValue("correction_call") as JsonObject
+        assertEquals(JsonPrimitive(definition.name), correction["tool"])
+        assertEquals(expected, correction["arguments"])
+        assertTrue(ToolArgumentValidator.errors(expected, definition.inputSchema).isEmpty())
+        assertTrue(GitHubOperationArguments.errors("github_issue", expected).isEmpty())
+
+        val incomplete = JsonObject(invalid - "repo")
+        val refused = ToolArgumentValidator.rejection("incomplete-repo", definition.name, incomplete, definition.inputSchema)
+        assertFalse(refused.dispatched)
+        assertNull(((refused.content as ToolResultContent.Json).value as JsonObject)["correction_call"])
+    }
+
     @Test fun savedViewCursorIsExclusiveInFullProjectedAndInspectSchemas() {
         val cases = listOf(
             Triple("github_context", "branches", """{"action":"branches","page":1}"""),
@@ -221,10 +304,9 @@ class GitHubArgumentAdmissionTest {
             val fresh = args(freshSource)
             for (definition in variants) {
                 val schema = definition.inputSchema
-                for (branch in schema.getValue("oneOf") as kotlinx.serialization.json.JsonArray) {
-                    val declared = (branch as JsonObject).getValue("properties") as JsonObject
-                    assertTrue("Branch only needs field names", declared.values.all { it == buildJsonObject {} })
-                }
+                // Both a field-presence projection and an absence predicate can
+                // express exclusivity. Validate behavior rather than duplicating
+                // the entire inventory in each alternate schema branch.
                 assertTrue(ToolArgumentValidator.errors(args("""{"view_cursor":42}"""), schema).isNotEmpty())
                 if (operation == "github_read") {
                     assertTrue(ToolArgumentValidator.errors(args("""{"action":"ranges"}"""), schema).isNotEmpty())

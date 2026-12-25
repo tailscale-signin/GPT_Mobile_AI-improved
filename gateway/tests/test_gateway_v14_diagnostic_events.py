@@ -1,4 +1,5 @@
 """Behavior tests for D01-D04. No model, repository write or physical device is simulated as verified."""
+import asyncio
 import hashlib
 import io
 import json
@@ -19,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from v14.config import Config
-from v14.debug import (DebugLogStore, DebugMiddleware, install_routes, diagnostic_trace_headers,
+from v14.debug import (DebugLogStore, DebugMiddleware, DiagnosticDownload, install_routes, diagnostic_trace_headers,
                        capture_context_snapshot, execution_diagnostic_context, diagnostic_execution_event,
                        current_diagnostic_capture, current_diagnostic_trace)
 from v14.diagnostic_events import (DiagnosticSessionJournal, DiagnosticProtocolError, event_identity,
@@ -181,6 +182,39 @@ class DiagnosticJournalTests(unittest.TestCase):
         duplicate_gap = self.store.ingest('paired-owner', batch(gaps=[gap]))
         self.assertEqual(1, duplicate_gap['watermarks'][0]['lost_count'])
 
+    def test_protected_watermark_reads_reject_corrupt_persisted_metadata(self):
+        self.store.ingest('paired-owner', batch([event(2), event(4)], [
+            {'origin_device_pseudonym': ORIGIN, 'origin_boot_id': BOOT,
+             'first': 1, 'last': 1, 'reason': 'OFFLINE_EVICTED'}]))
+        db = self.store.db
+        original = dict(db.execute('SELECT * FROM origins').fetchone())
+        valid = self.store.read('paired-owner', SESSION)['watermarks'][0]
+        self.assertEqual([[4, 4]], valid['pending_accounted_ranges'])
+        self.assertEqual('OFFLINE_EVICTED', valid['gaps'][0]['reason'])
+        for column, value in (
+            ('ranges', '[["private-range",2]]'),
+            ('ranges', ' ' * 65537 + '[]'),
+            ('ranges', '[' * 2000 + ']' * 2000),
+            ('gaps', '[{"first":1,"last":1,"reason":"private-gap"}]'),
+            ('gaps', '[{"first":1,"last":1,"reason":"OFFLINE_EVICTED","private":"secret"}]'),
+            ('updated', 'private-timestamp'),
+        ):
+            with self.subTest(column=column, size=len(value)):
+                db.execute(f'UPDATE origins SET {column}=?', (value,))
+                db.commit()
+                try:
+                    for operation in (self.store.read, self.store.export):
+                        with self.assertRaises(DiagnosticProtocolError) as caught:
+                            operation('paired-owner', SESSION)
+                        self.assertEqual(('DEBUG_STORAGE_UNAVAILABLE', 503),
+                                         (caught.exception.code, caught.exception.status))
+                finally:
+                    db.execute(f'UPDATE origins SET {column}=?', (original[column],))
+                    db.commit()
+        self.assertEqual(valid, self.store.read('paired-owner', SESSION)['watermarks'][0])
+        manifest, _, _ = unpack(self.store.export('paired-owner', SESSION))
+        self.assertEqual(valid['gaps'], manifest['sources'][0]['gaps'])
+
     def test_batched_insert_preserves_in_batch_duplicate_conflict_and_restart(self):
         identical = event(1)
         changed = event(1, bounded_attributes={'status': 503})
@@ -255,6 +289,90 @@ class DiagnosticJournalTests(unittest.TestCase):
         self.assertFalse(manifest['complete'])
         self.assertIsNone(manifest['clock_uncertainty_ms'])
 
+    def test_export_rejected_retained_event_prevents_complete_manifest(self):
+        self.store.ingest('paired-owner', batch([event(1), event(2)]))
+        self.store.ingest('paired-owner', batch([event(1, origin='d' * 32, boot='e' * 32)]), local=True)
+        before, rows, _ = unpack(self.store.export('paired-owner', SESSION))
+        self.assertTrue(before['complete'])
+        self.assertEqual(3, len(rows))
+
+        # Simulate a retained row that no longer passes export-time projection.
+        with self.store.lock:
+            connection = self.store._connection()
+            with connection:
+                connection.execute('UPDATE events SET payload=? WHERE cursor=2',
+                                   (json.dumps(dict(rows[1], event_id='invalid')),))
+
+        after, rows, raw = unpack(self.store.export('paired-owner', SESSION))
+        self.assertEqual([], after['missing_sources'])
+        self.assertEqual(0, after['rejected_count'])
+        self.assertEqual(1, after['export_rejected_count'])
+        self.assertEqual(2, len(rows))
+        self.assertNotIn(b'invalid', raw)
+        self.assertFalse(after['complete'])
+
+    def test_export_rejects_malformed_rows_and_unchecked_observation_metadata(self):
+        self.store.ingest('paired-owner', batch([event(n) for n in range(1, 8)]))
+        self.store.ingest('paired-owner', batch([event(1, origin='d' * 32, boot='e' * 32)]), local=True)
+        before, rows, _ = unpack(self.store.export('paired-owner', SESSION))
+        self.assertTrue(before['complete'])
+        with self.store.lock:
+            connection = self.store._connection()
+            with connection:
+                damaged = [
+                    ('{', 2),
+                    ('[]', 3),
+                    (json.dumps(dict(rows[3], observed_at_utc='PRIVATE_MARKER')), 4),
+                    (json.dumps(dict(rows[4], gateway_ingest_sequence=1)), 5),
+                    (json.dumps(dict(rows[5], owner='gateway')), 6),
+                    (json.dumps(rows[6]) + ' ' * MAX_EVENT_BYTES, 7),
+                ]
+                connection.executemany('UPDATE events SET payload=? WHERE cursor=?', damaged)
+                connection.execute('UPDATE events SET payload=? WHERE cursor=1',
+                                   (json.dumps(dict(rows[0], untrusted_extra='PRIVATE_MARKER')),))
+
+        # Paired read delivery returns a verified prefix, never a forged
+        # observation or an acknowledgement across an unreadable cursor.
+        page = self.store.read('paired-owner', SESSION)
+        self.assertEqual([1], [item['gateway_ingest_sequence'] for item in page['events']])
+        self.assertEqual(1, page['next_cursor'])
+        self.assertTrue(page['has_more'])
+        self.assertNotIn('PRIVATE_MARKER', json.dumps(page))
+        for cursor in range(1, 7):
+            with self.subTest(cursor=cursor), self.assertRaises(DiagnosticProtocolError) as failure:
+                self.store.read('paired-owner', SESSION, after=cursor)
+            self.assertEqual('DEBUG_STORAGE_UNAVAILABLE', failure.exception.code)
+        tail = self.store.read('paired-owner', SESSION, after=7)
+        self.assertEqual([8], [item['gateway_ingest_sequence'] for item in tail['events']])
+        self.assertEqual(8, tail['next_cursor'])
+        self.assertFalse(tail['has_more'])
+
+        after, clean, raw = unpack(self.store.export('paired-owner', SESSION))
+        self.assertEqual([1, 8], [item['gateway_ingest_sequence'] for item in clean])
+        self.assertEqual(6, after['export_rejected_count'])
+        self.assertEqual([], after['missing_sources'])
+        self.assertFalse(after['complete'])
+        self.assertNotIn(b'PRIVATE_MARKER', raw)
+
+        # The full local support bundle must not trust a different copy of
+        # the stored payload or falsely certify forged Gateway observations.
+        streamed = []
+        buffered, metadata = self.store.local_snapshot(emit_event=streamed.append)
+        self.assertEqual([], buffered)
+        self.assertEqual([1, 8], [item['gateway_ingest_sequence'] for item in streamed])
+        self.assertEqual(6, metadata['exportRejectedCount'])
+        self.assertEqual(2, metadata['exportedCount'])
+        self.assertEqual(0, metadata['omittedRetainedCount'])
+        self.assertFalse(metadata['retainedExportComplete'])
+        self.assertEqual({'android', 'gateway'}, {item['owner'] for item in streamed})
+        self.assertNotIn('PRIVATE_MARKER', json.dumps(streamed))
+        # The stopped-journal read-only path uses the same projection.
+        self.store.close()
+        retained, stopped = self.store.local_snapshot()
+        self.assertEqual(streamed, retained)
+        self.assertEqual(6, stopped['exportRejectedCount'])
+        self.assertFalse(stopped['retainedExportComplete'])
+
     def test_read_pages_never_echo_origin_and_return_eviction_gaps(self):
         self.restore_full_capture()
         self.append(5001, 5001)
@@ -298,6 +416,39 @@ class DiagnosticJournalTests(unittest.TestCase):
                 self.assertEqual(len(rows), len({row['event_id'] for row in rows}))
                 self.assertEqual(manifest['last_ingest_sequence'], rows[-1]['gateway_ingest_sequence'])
             writer.result(timeout=20)
+
+    def test_session_export_spools_records_before_compression_and_caps_retention(self):
+        self.append(1, 3)
+        entered, release = threading.Event(), threading.Event()
+        original_open = zipfile.ZipFile.open
+
+        def blocked_open(archive, name, mode='r', *args, **kwargs):
+            if name == 'events.jsonl' and mode == 'w':
+                entered.set()
+                self.assertTrue(release.wait(5))
+            return original_open(archive, name, mode, *args, **kwargs)
+
+        with patch.object(zipfile.ZipFile, 'open', blocked_open), ThreadPoolExecutor(max_workers=2) as pool:
+            export = pool.submit(self.store.export, 'paired-owner', SESSION)
+            try:
+                self.assertTrue(entered.wait(5))
+                writer = pool.submit(self.append, 4, 4)
+                writer.result(timeout=3)
+            finally:
+                release.set()
+            manifest, rows, _ = unpack(export.result(timeout=5))
+        self.assertEqual(3, manifest['last_ingest_sequence'])
+        self.assertEqual([1, 2, 3], [row['origin_sequence'] for row in rows])
+        self.assertEqual(3, manifest['sources'][0]['retained_count'])
+        self.assertEqual(4, self.store.read('paired-owner', SESSION)['last_ingest_sequence'])
+
+        # Lower the limit only after real committed ingestion to model a damaged
+        # retention invariant without creating thousands of corrupt database rows.
+        with patch('v14.diagnostic_events.MAX_EVENTS', 2):
+            with self.assertRaises(DiagnosticProtocolError) as failure:
+                self.store.export('paired-owner', SESSION)
+            self.assertEqual('DEBUG_STORAGE_UNAVAILABLE', failure.exception.code)
+            self.assertEqual(503, failure.exception.status)
 
     def test_full_bundle_streams_every_retained_capture_and_reports_clock_domains(self):
         sessions = [SESSION, 'd' * 32]
@@ -385,6 +536,89 @@ class DiagnosticJournalTests(unittest.TestCase):
         self.assertIsNone(manifest['confirmed_defect_count'])
 
 
+    def test_incident_evidence_preserves_unknown_causes_and_separates_identifier_types(self):
+        shared = 'op_' + 'f' * 32
+        rows = [dict(event(1, operation_id=shared), severity='warning'),
+                dict(event(2, error_code='PRECHECK_REJECTED', operation_id=shared), severity='error'),
+                dict(event(3, request_id=shared), severity='error')]
+        self.store.ingest('paired-owner', batch(rows))
+        manifest, _, _ = unpack(self.store.export('paired-owner', SESSION))
+        self.assertEqual(2, manifest['incident_key_version'])
+        groups = {group['correlation_field']: group for group in manifest['incidents']}
+        self.assertEqual({'operation_id', 'request_id'}, set(groups))
+        self.assertEqual(('mixed', 1, 2), tuple(groups['operation_id'][key] for key in
+                         ('cause_status', 'unknown_cause_count', 'occurrences')))
+        self.assertEqual(('unknown', 1), tuple(groups['request_id'][key] for key in ('cause_status', 'occurrences')))
+        self.assertNotEqual(groups['operation_id']['incident_id'], groups['request_id']['incident_id'])
+        self.assertEqual([row['event_id'] for row in rows[:2]], groups['operation_id']['event_ids'])
+        self.assertIsNone(manifest['confirmed_defect_count'])
+
+
+class DiagnosticDownloadTests(unittest.IsolatedAsyncioTestCase):
+    scope = {'type': 'http', 'asgi': {'spec_version': '2.4'}, 'method': 'GET', 'headers': []}
+
+    async def test_chunk_boundary_and_cleanup_cover_slow_and_aborted_downloads(self):
+        store = SimpleNamespace(download_lock=threading.Lock())
+        payload = b'0123456789' * 22000
+        files, sizes, busy_messages = [], [], []
+        def write(*, output):
+            files.append(output)
+            output.write(payload)
+        download = DiagnosticDownload(None, store, 'capture.zip', write)
+        async def no_receive():
+            self.fail('HTTP 2.4 streams directly to send')
+        async def collect_busy(message):
+            busy_messages.append(message)
+        async def send(message):
+            if message['type'] == 'http.response.start':
+                headers = dict(message['headers'])
+                self.assertEqual(str(len(payload)).encode(), headers[b'content-length'])
+                self.assertEqual(b'no-store', headers[b'cache-control'])
+                await download(self.scope, no_receive, collect_busy)
+                return
+            sizes.append(len(message['body']))
+        await download(self.scope, no_receive, send)
+        self.assertEqual(429, busy_messages[0]['status'])
+        self.assertEqual([65536, 65536, 65536, len(payload) - 3 * 65536, 0], sizes)
+        self.assertEqual(1, len(files))
+        self.assertTrue(files[0].closed)
+        async def abort(message):
+            if message['type'] == 'http.response.body':
+                raise asyncio.CancelledError()
+        with self.assertRaises(asyncio.CancelledError):
+            await download(self.scope, no_receive, abort)
+        self.assertTrue(files[-1].closed)
+        self.assertFalse(store.download_lock.locked())
+
+    async def test_cancelled_preparation_keeps_slot_until_the_writer_finishes(self):
+        store = SimpleNamespace(download_lock=threading.Lock())
+        entered, finish = threading.Event(), threading.Event()
+        files = []
+        def write(*, output):
+            files.append(output)
+            entered.set()
+            if not finish.wait(5):
+                raise TimeoutError('writer did not resume')
+            output.write(b'completed')
+        async def unexpected(*args):
+            self.fail('Cancelled preparation cannot deliver a response')
+        download = DiagnosticDownload(None, store, 'capture.zip', write)
+        task = asyncio.create_task(download(self.scope, unexpected, unexpected))
+        try:
+            self.assertTrue(await asyncio.to_thread(entered.wait, 5))
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+            self.assertTrue(store.download_lock.locked())
+            self.assertFalse(files[0].closed)
+        finally:
+            finish.set()
+        async with asyncio.timeout(5):
+            while store.download_lock.locked():
+                await asyncio.sleep(.01)
+        self.assertTrue(files[0].closed)
+
+
 class DiagnosticProtocolHTTPTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -422,6 +656,25 @@ class DiagnosticProtocolHTTPTests(unittest.TestCase):
         manifest, rows, _ = unpack(export.content)
         self.assertEqual(3, len(rows))
         self.assertEqual([], manifest['missing_sources'])
+
+    def test_session_export_storage_failures_are_typed_and_release_the_export_slot(self):
+        response = self.client.post('/gateway/debug/events', json=batch([event(1)]))
+        self.assertEqual(200, response.status_code)
+        for target in ('v14.diagnostic_events.tempfile.TemporaryFile',
+                       'v14.diagnostic_events.zipfile.ZipFile.open'):
+            with self.subTest(target=target):
+                with patch(target, side_effect=OSError('private export path')):
+                    failed = self.client.get('/gateway/debug/export', params={'session_id': SESSION})
+                self.assertEqual(503, failed.status_code)
+                self.assertEqual('no-store', failed.headers['cache-control'])
+                self.assertEqual('DEBUG_STORAGE_UNAVAILABLE', failed.json()['error']['code'])
+                self.assertNotIn('private export path', failed.text)
+                # Failed preparation must not consume the export slot or damage
+                # the retained capture. Retry through the same authorized route.
+                retry = self.client.get('/gateway/debug/export', params={'session_id': SESSION})
+                self.assertEqual(200, retry.status_code)
+                _, rows, _ = unpack(retry.content)
+                self.assertEqual([event(1)['event_id']], [row['event_id'] for row in rows])
 
     def test_disabled_capture_no_upload_and_invalid_body_do_not_grant_admin(self):
         self.store.set_enabled(False)

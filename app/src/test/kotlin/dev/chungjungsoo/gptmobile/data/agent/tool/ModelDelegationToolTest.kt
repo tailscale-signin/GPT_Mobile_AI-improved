@@ -1,6 +1,10 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationFallback
+import dev.chungjungsoo.gptmobile.data.delegation.WorkerSelectionMode
+import dev.chungjungsoo.gptmobile.data.localruntime.DeviceHardwareState
+import dev.chungjungsoo.gptmobile.data.localruntime.DeviceThermalState
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
 import kotlinx.coroutines.CancellationException
@@ -15,10 +19,59 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModelDelegationToolTest {
+    @Test fun acceptedParentExclusionsReachTheWorkerWithChildLineage() = runTest {
+        val request = "Compare the options. Do not publish or change remote files."
+        val objective = dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage.accepted("41:23", request, "run-a")
+        val parent = dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveScope.accepted(objective, request)
+        var delivered = ""
+        var child: dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage? = null
+        val tool = ModelDelegationTool(source, { enabled }, { listOf(target) }) { _, task, _ ->
+            delivered = task
+            child = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveScope]?.lineage
+            "Observed facts"
+        }
+        val result = kotlinx.coroutines.withContext(parent) { tool.execute("child-a", task) }
+        assertFalse(result.isError)
+        assertTrue(delivered.contains("Do not publish or change remote files."))
+        assertTrue(delivered.contains("Summarize this text"))
+        assertEquals(objective.rootId, child?.rootId)
+        assertEquals(objective.objectiveVersion, child?.objectiveVersion)
+        assertEquals(objective.attemptId, child?.parentAttemptId)
+        assertEquals(child?.receipt(), result.executionReceipt?.get("child_task_objective"))
+    }
+
+    @Test fun inheritedConstraintsCannotBeSilentlyOmittedToFitAChildRequest() = runTest {
+        val config = enabled.normalized()
+        val request = "Do not publish " + "x".repeat(config.maxInputCharacters)
+        val scope = dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveScope.accepted(dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage.accepted("41:23", request, "run-a"), request)
+        var dispatches = 0
+        val tool = ModelDelegationTool(source, { config }, { listOf(target) }) { _, _, _ ->
+            dispatches++
+            "Unexpected dispatch"
+        }
+        val result = kotlinx.coroutines.withContext(scope) { tool.execute("child-a", task) }
+        assertEquals("DELEGATION_CONSTRAINT_ALLOWANCE", result.errorCode)
+        assertFalse(result.dispatched)
+        assertEquals(0, dispatches)
+    }
+
     private val source = PlatformV2(uid = "source", name = "Main", compatibleType = ClientType.OPENAI)
     private val target = PlatformV2(uid = "target", name = "Local", compatibleType = ClientType.LLAMA, apiUrl = "http://192.168.1.20:8080/v1")
     private val enabled = ModelDelegationSettings(enabled = true, processingOwnership = 50, targetProfileUid = target.uid, localPlatformsOnly = false, maxCallsPerTurn = 1)
     private val task = buildJsonObject { put("task", "Summarize this text") }
+
+    @Test
+    fun missingHardwareReadingsDoNotAdmitAnOptionalLocalWorkerOrAnUnapprovedReplacement() = runTest {
+        val local = target.copy(uid = "on-device", compatibleType = ClientType.LITERT_LM, model = "local-fixture")
+        val config = enabled.copy(targetProfileUid = local.uid, fallbackToAnotherProfile = false)
+        var dispatched = false
+        val tool = ModelDelegationTool(source, { config }, { listOf(local, target) }, { dev.chungjungsoo.gptmobile.data.localruntime.DeviceHardwareState() }) { _, _, _ ->
+            dispatched = true
+            "Should wait for readings"
+        }
+        assertTrue(tool.execute("unknown-sensors", task).isError)
+        assertFalse(dispatched)
+    }
 
     @Test
     fun hardwareFallbackUsesOnlyApprovedDestinationsAndFixedSelectionCanWait() = runTest {
@@ -119,8 +172,9 @@ class ModelDelegationToolTest {
 
     @Test
     fun permitsNonFreeProviderTypesWhenConfiguredAndRejectsOversizedInput() = runTest {
+        val healthyHardware = { DeviceHardwareState(thermalState = DeviceThermalState.NORMAL, batteryPct = 80, isCharging = false, isPowerSaveMode = false) }
         for (type in ClientType.entries.filterNot { it == ClientType.FREE }) {
-            val tool = ModelDelegationTool(source, { enabled.copy(localPlatformsOnly = false) }, { listOf(target.copy(compatibleType = type)) }) { _, _, _ -> "OK" }
+            val tool = ModelDelegationTool(source, { enabled.copy(localPlatformsOnly = false) }, { listOf(target.copy(compatibleType = type)) }, healthyHardware) { _, _, _ -> "OK" }
             assertFalse(type.name, tool.execute("1", task).isError)
         }
         val tool = ModelDelegationTool(source, { enabled }, { listOf(target) }) { _, _, _ -> error("Must not run") }
@@ -132,6 +186,44 @@ class ModelDelegationToolTest {
         val config = dev.chungjungsoo.gptmobile.data.model.ConversationDelegationSettings(true, "missing").applyTo(enabled)
         val tool = ModelDelegationTool(source, { config }, { listOf(target) }) { _, _, _ -> error("A different helper must not receive this task") }
         assertTrue(tool.execute("chat-choice", task).isError)
+    }
+
+    @Test
+    fun explicitFallbackRestrictionsPreventUnapprovedDispatch() = runTest {
+        val configurations = listOf(
+            enabled.copy(targetProfileUid = "missing", fallbackPolicy = DelegationFallback.NONE),
+            enabled.copy(targetProfileUid = "missing", fallbackPolicy = DelegationFallback.ASK),
+            enabled.copy(targetProfileUid = "missing", fallbackPolicy = DelegationFallback.APPROVED_ORDER, fallbackToAnotherProfile = false),
+            enabled.copy(targetProfileUid = "", selectionMode = WorkerSelectionMode.FIXED)
+        )
+        for ((index, config) in configurations.withIndex()) {
+            var dispatched = 0
+            val tool = ModelDelegationTool(source, { config }, { listOf(target) }) { _, _, _ ->
+                dispatched++
+                "Unexpected dispatch"
+            }
+            val result = tool.execute("restricted-$index", task)
+            assertTrue(result.isError)
+            assertFalse(result.dispatched)
+            assertEquals(0, dispatched)
+        }
+    }
+
+    @Test
+    fun thermalPressureDoesNotOverrideExplicitFallbackRestrictions() = runTest {
+        val local = target.copy(uid = "on-device", compatibleType = ClientType.LITERT_LM, model = "local-fixture")
+        val hardware = { dev.chungjungsoo.gptmobile.data.localruntime.DeviceHardwareState(thermalState = dev.chungjungsoo.gptmobile.data.localruntime.DeviceThermalState.SEVERE) }
+        for (policy in listOf(DelegationFallback.NONE, DelegationFallback.ASK, DelegationFallback.APPROVED_ORDER)) {
+            val config = enabled.copy(targetProfileUid = local.uid, approvedWorkerUids = listOf(target.uid), fallbackPolicy = policy)
+            val dispatched = mutableListOf<String>()
+            val tool = ModelDelegationTool(source, { config }, { listOf(local, target) }, hardware) { profile, _, _ ->
+                dispatched += profile.uid
+                "Done"
+            }
+            val result = tool.execute("thermal-${policy.name}", task)
+            assertEquals(policy != DelegationFallback.APPROVED_ORDER, result.isError)
+            assertEquals(if (policy == DelegationFallback.APPROVED_ORDER) listOf(target.uid) else emptyList<String>(), dispatched)
+        }
     }
 
     @Test

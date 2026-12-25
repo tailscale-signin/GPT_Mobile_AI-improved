@@ -28,10 +28,10 @@ class MultiCrawlerTest {
             "Reader",
             buildJsonObject {
                 put("type", "object")
-                put("properties", buildJsonObject { put("url", buildJsonObject { put("type", "string") }) })
+                put("properties", buildJsonObject { put("url", crawlerPolicyUrlFixture()) })
             }
         )
-        override suspend fun execute(callId: String, arguments: JsonObject) = read(arguments.getValue("url").toString().trim('"')).copy(callId = callId)
+        override suspend fun execute(callId: String, arguments: JsonObject) = crawlerFixtureResult((arguments.getValue("url") as JsonPrimitive).content, read((arguments.getValue("url") as JsonPrimitive).content).copy(callId = callId))
     }
     private val robots = reader { AgentToolResult("robots", ToolResultContent.Text("User-agent: *\nDisallow: /private\n"), false) }
 

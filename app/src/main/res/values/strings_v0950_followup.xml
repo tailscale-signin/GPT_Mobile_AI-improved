@@ -72,14 +72,14 @@
     <string name="v0950_text_6bc7e7d523">Send a message with this profile to start collecting everyday performance.</string>
     <string name="v0950_text_6be7d01034">Measurement notes</string>
     <string name="v0950_text_6e1ee292ad">Storage used · %1$s</string>
-    <string name="v0950_text_6e4feb616c">Delegation lab</string>
+    <string name="v0950_text_6e4feb616c">ULTRA lab</string>
     <string name="v0950_text_71f2343818">Clear selection</string>
     <string name="v0950_text_73d63d9b5c">Running · %1$s</string>
     <string name="v0950_text_73d69870d1">Everyday performance · %1$s</string>
     <string name="v0950_text_74a5983a25">Timing score breakdown</string>
     <string name="v0950_text_76488c74ee">The run will be removed from history and its profile rating will be recalculated.</string>
     <string name="v0950_text_79142200ad">Previous format · excluded from ratings</string>
-    <string name="v0950_text_79924cacd3">A delegate can research, read pages, and compress tool results so the main model receives a focused answer with evidence.</string>
+    <string name="v0950_text_79924cacd3">Choose a helper here or assign a team in AI Profiles → ULTRA. Team drafts are advisory. Your main profile writes the answer.</string>
     <string name="v0950_text_7de7a0624a">%1$s of %2$s models selected</string>
     <string name="v0950_text_7e1b41296b">Precision: %1$s · Candidate; device qualification required</string>
     <string name="v0950_text_867ad70f96">Draft conflict</string>
@@ -197,12 +197,12 @@
     <string name="v0950_text_48e2868cc8">Delegate Input Characters Per Step</string>
     <string name="v0950_text_4a4c808f00">Use anyway</string>
     <string name="v0950_text_4aee5d8247">Cloud delegates receive delegated content and use their provider\'s tokens. Turn this off to use only this device or a private server.</string>
-    <string name="v0950_text_4b60f3436b">Recommended on for substantial delegation.</string>
+    <string name="v0950_text_4b60f3436b">Recommended for complex team tasks.</string>
     <string name="v0950_text_4e82c3d1ef">Fine-tune budgets, timeouts, and research breadth.</string>
     <string name="v0950_text_4f6a0e98b8">This profile · Retained lifetime</string>
     <string name="v0950_text_50f3b10110">Crawl Depth</string>
-    <string name="v0950_text_51ac45f570">Delegations Per Turn</string>
-    <string name="v0950_text_561ce4ad98">Delegation Amount</string>
+    <string name="v0950_text_51ac45f570">Helper Requests Per Turn</string>
+    <string name="v0950_text_561ce4ad98">Helper workload</string>
     <string name="v0950_text_5707007edb" formatted="false">Higher values move more work to the delegate. At 100%, the delegate prepares the task, a reviewer checks it, and the primary only writes the final answer.</string>
     <string name="v0950_text_5858360357">Retained lifetime outcomes</string>
     <string name="v0950_text_5a7df4ed2a">Reviewer Output Tokens</string>
@@ -260,7 +260,7 @@
     <string name="v0950_text_966d9aaf31">Cards</string>
     <string name="v0950_text_96ad4bd0f7">Profile</string>
     <string name="v0950_text_99c604ae83">Hide custom colours</string>
-    <string name="v0950_text_9a1b21a60e">%1$s%% Delegation Amount · %2$s Research Depth</string>
+    <string name="v0950_text_9a1b21a60e">%1$s%% Helper workload · %2$s Research Depth</string>
     <string name="v0950_text_9aa30d19f8">Idle-Token Timeout</string>
     <string name="v0950_text_9b98c5a243">Image and text candidate</string>
     <string name="v0950_text_9ca1ae9b7d">Whole-turn research and review deadline, including retries.</string>
@@ -291,7 +291,7 @@
     <string name="v0950_text_bf4ee490da">Output requests and bounded reasoning-only repairs use this cap, further limited by the helper profile/provider. The primary answer has its own output budget.</string>
     <string name="v0950_text_c08d94e2d8">Curated downloads include selected models and device-specific variants. Capabilities are catalog claims until tested on this device. Import your own files from the Local models Library.</string>
     <string name="v0950_text_c0abd23f65">Rejected evidence is corrected and reviewed again. If it still fails, the primary model recovers independently.</string>
-    <string name="v0950_text_c16c9ec628">Turn On To Give Tasks To A Delegate</string>
+    <string name="v0950_text_c16c9ec628">Enable agents for participating profiles</string>
     <string name="v0950_text_c328dc1cfc">current configuration</string>
     <string name="v0950_text_c8624a55ae">Run %1$s</string>
     <string name="v0950_text_c9d27ffc37">%1$s tokens</string>
@@ -306,12 +306,12 @@
     <string name="v0950_text_da4893b1ee">Curated catalog</string>
     <string name="v0950_text_da8ff75cb9">Shared by planning, page summaries and tool-result processing.</string>
     <string name="v0950_text_db7baa203a">%1$s theme</string>
-    <string name="v0950_text_dd2e9780d8">Maximum Worker Delegation Depth</string>
+    <string name="v0950_text_dd2e9780d8">Maximum Helper Depth</string>
     <string name="v0950_text_dd89b29224">Installed · Runtime verification remains separate</string>
     <string name="v0950_text_dd9a1d362c">Some text combinations have low contrast. You can edit the colours or use them anyway.</string>
     <string name="v0950_text_de8daee534">Provider-reported: %1$s input · %2$s output · %3$s/%4$s requests with usage</string>
     <string name="v0950_text_df3029a26b">QNN candidate</string>
-    <string name="v0950_text_dfd7a4833e">Open delegation scoreboard</string>
+    <string name="v0950_text_dfd7a4833e">Open ULTRA scoreboard</string>
     <string name="v0950_text_e120420698">Active: %1$s · %2$s</string>
     <string name="v0950_text_e35bb2f885">Your current colour edits will be discarded.</string>
     <string name="v0950_text_e39c1d939f">Retries rejected evidence through delegate correction and another independent review. Also retries malformed or unavailable assessments.</string>

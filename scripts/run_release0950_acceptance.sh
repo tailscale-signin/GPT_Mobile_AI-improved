@@ -51,6 +51,10 @@ timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.d
 privacy_migration_status=${PIPESTATUS[0]}
 timeout 240s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.data.database.AgentPersistenceDaoInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/agent-persistence-instrumentation.txt"
 agent_persistence_status=${PIPESTATUS[0]}
+# Verify persisted per-profile schemas, live permission fencing and restart reuse
+# on SQLite. A host-only metadata inspection cannot qualify these boundaries.
+timeout 240s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.data.agent.tool.ProfileToolRegistryTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/profile-tool-registry-instrumentation.txt"
+profile_tool_registry_status=${PIPESTATUS[0]}
 timeout 240s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.home.PlatformPickerInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/picker-instrumentation.txt"
 picker_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.home.GatewayProfileCardInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/gateway-profile-card-instrumentation.txt"
@@ -59,10 +63,20 @@ timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.p
 privacy_profile_selection_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.BubbleActionMenuInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/bubble-actions-instrumentation.txt"
 bubble_status=${PIPESTATUS[0]}
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseActionsInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/response-actions-instrumentation.txt"
+response_actions_status=${PIPESTATUS[0]}
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.InteractiveResponseInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/interactive-response-instrumentation.txt"
+interactive_response_status=${PIPESTATUS[0]}
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.setting.UltraProfileInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/ultra-profile-instrumentation.txt"
+ultra_profile_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/glass-instrumentation.txt"
 glass_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ComposerControlsInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/composer-controls-instrumentation.txt"
 composer_status=${PIPESTATUS[0]}
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatStartupContentInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/startup-content-instrumentation.txt"
+startup_content_status=${PIPESTATUS[0]}
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatStartupTransitionInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/startup-transition-instrumentation.txt"
+startup_transition_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ConversationGlassInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/conversation-glass-instrumentation.txt"
 conversation_glass_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedSettingsInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/combined-settings-instrumentation.txt"
@@ -71,6 +85,8 @@ timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.p
 combined_finalization_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowExecutionInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/github-workflow-execution-instrumentation.txt"
 github_workflow_execution_status=${PIPESTATUS[0]}
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubExecutionDashboardInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/github-execution-dashboard-instrumentation.txt"
+github_execution_dashboard_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.data.github.GitHubBoundTransportInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/github-bound-transport-instrumentation.txt"
 github_bound_transport_status=${PIPESTATUS[0]}
 # The suite requests both 320 dp and 600 dp layouts; the device must accommodate the wider one.
@@ -97,7 +113,7 @@ fi
 if [ "$settings_home_restore_status" -ne 0 ]; then
   printf 'Settings Home 320 dp viewport restore failed (exit %s).\n' "$settings_home_restore_status" >&2
 fi
-# The workflow disables animations. These suites measure intermediate navigation/chat frames.
+# These device suites measure intermediate navigation, chat and voice translation frames.
 navigation_setup_status=0
 for navigation_scale in animator_duration_scale window_animation_scale transition_animation_scale; do
   timeout 30s adb shell settings put global "$navigation_scale" 1
@@ -118,6 +134,10 @@ if [ "$navigation_setup_status" -eq 0 ]; then
   timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatBottomAutoScrollerInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/chat-bottom-scroll-instrumentation.txt"
   chat_bottom_scroll_status=${PIPESTATUS[0]}
 fi
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceConversationInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/voice-conversation-instrumentation.txt"
+voice_conversation_status=${PIPESTATUS[0]}
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceMicrophoneButtonInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/voice-microphone-instrumentation.txt"
+voice_microphone_status=${PIPESTATUS[0]}
 navigation_restore_status=0
 for navigation_scale in animator_duration_scale window_animation_scale transition_animation_scale; do
   timeout 30s adb shell settings put global "$navigation_scale" 0
@@ -140,8 +160,6 @@ timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.p
 local_voice_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceEntryInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/voice-entry-instrumentation.txt"
 voice_entry_status=${PIPESTATUS[0]}
-timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceConversationInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/voice-conversation-instrumentation.txt"
-voice_conversation_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceMessageControlsInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/voice-message-controls-instrumentation.txt"
 voice_message_controls_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceTranscriptInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/voice-transcript-instrumentation.txt"
@@ -173,9 +191,11 @@ done
 if [ "$secret_vault_status" -ne 0 ]; then exit "$secret_vault_status"; fi
 if [ "$privacy_migration_status" -ne 0 ]; then exit "$privacy_migration_status"; fi
 if [ "$agent_persistence_status" -ne 0 ]; then exit "$agent_persistence_status"; fi
+if [ "$profile_tool_registry_status" -ne 0 ]; then exit "$profile_tool_registry_status"; fi
 if [ "$local_voice_status" -ne 0 ]; then exit "$local_voice_status"; fi
 if [ "$voice_entry_status" -ne 0 ]; then exit "$voice_entry_status"; fi
 if [ "$voice_conversation_status" -ne 0 ]; then exit "$voice_conversation_status"; fi
+if [ "$voice_microphone_status" -ne 0 ]; then exit "$voice_microphone_status"; fi
 if [ "$voice_message_controls_status" -ne 0 ]; then exit "$voice_message_controls_status"; fi
 if [ "$voice_transcript_status" -ne 0 ]; then exit "$voice_transcript_status"; fi
 if [ "$voice_artifact_status" -ne 0 ]; then exit "$voice_artifact_status"; fi
@@ -189,6 +209,7 @@ if [ "$navigation_restore_status" -ne 0 ]; then exit "$navigation_restore_status
 if [ "$combined_settings_status" -ne 0 ]; then exit "$combined_settings_status"; fi
 if [ "$combined_finalization_status" -ne 0 ]; then exit "$combined_finalization_status"; fi
 if [ "$github_workflow_execution_status" -ne 0 ]; then exit "$github_workflow_execution_status"; fi
+if [ "$github_execution_dashboard_status" -ne 0 ]; then exit "$github_execution_dashboard_status"; fi
 if [ "$github_bound_transport_status" -ne 0 ]; then exit "$github_bound_transport_status"; fi
 if [ "$settings_home_status" -ne 0 ]; then exit "$settings_home_status"; fi
 if [ "$navigation_motion_status" -ne 0 ]; then exit "$navigation_motion_status"; fi
@@ -197,8 +218,13 @@ if [ "$chat_bottom_scroll_status" -ne 0 ]; then exit "$chat_bottom_scroll_status
 if [ "$settings_home_artifact_status" -ne 0 ]; then exit "$settings_home_artifact_status"; fi
 if [ "$conversation_glass_status" -ne 0 ]; then exit "$conversation_glass_status"; fi
 if [ "$composer_status" -ne 0 ]; then exit "$composer_status"; fi
+if [ "$startup_content_status" -ne 0 ]; then exit "$startup_content_status"; fi
+if [ "$startup_transition_status" -ne 0 ]; then exit "$startup_transition_status"; fi
 if [ "$glass_status" -ne 0 ]; then exit "$glass_status"; fi
 if [ "$bubble_status" -ne 0 ]; then exit "$bubble_status"; fi
+if [ "$response_actions_status" -ne 0 ]; then exit "$response_actions_status"; fi
+if [ "$interactive_response_status" -ne 0 ]; then exit "$interactive_response_status"; fi
+if [ "$ultra_profile_status" -ne 0 ]; then exit "$ultra_profile_status"; fi
 if [ "$picker_status" -ne 0 ]; then exit "$picker_status"; fi
 if [ "$gateway_profile_card_status" -ne 0 ]; then exit "$gateway_profile_card_status"; fi
 if [ "$privacy_profile_selection_status" -ne 0 ]; then exit "$privacy_profile_selection_status"; fi
@@ -239,6 +265,9 @@ for test in (
     'removedQueuedProfileCannotDispatchOrOverwriteCurrentMembership',
     'persistAgentTurn_assignsIdsAndQueuesEveryProfileInOneTransaction',
     'interruptActiveRuns_marksQueuedAndRunningWithoutTouchingTerminalRuns',
+    'startupRestoresOnlyBlankInterruptedDirectRepliesOnce',
+    'startupRechecksLocalOwnershipBeforeRestoringAnInterruptedReply',
+    'startupRecoversWhitespaceWithoutOverwritingATimelineAnswer',
     'finishActiveRun_terminalizesRunningRunBeforeLateCompletion',
     'persistAgentRetry_preservesPriorRunRevisionAndQueuesNewRun',
     'finalAnswerCommit_rollsBackAnswerWhenTerminalStatusWriteFails',
@@ -254,9 +283,11 @@ for test in (
     'builtInToolBinding_failedReplacementRollsBackThePreviousGrant',
     'builtInToolBinding_concurrentUiAndImportWritesKeepOneGrant',
     'builtInToolBinding_stagedRestorePreservesUnselectedTools',
+    'retryingAnEarlierSessionReportSeesOnlyItsPrecedingChatTurns',
 ):
     check_instrumentation(folder / 'agent-persistence-instrumentation.txt', 'dev.chungjungsoo.gptmobile.data.database.AgentPersistenceDaoInstrumentedTest', test)
 for test in (
+    'oneStartAndStopKeepsAReadableExport',
     'selectedStreamingPackCanStartVoiceChatWithoutTheNativeKokoroPack',
     'voiceButtonIsLeftOfNewChatAndReportsItsRevealOrigin',
     'disabledPluginWaitsForExplicitOptIn',
@@ -265,7 +296,11 @@ for test in (
 for test in (
     'longCaptionsAndLargeTextKeepTheMicrophoneVisibleAndFixed',
     'readablePreviewKeepsItsOpacityAndReaderWhenTimingArrivesAndSameTextReplayStartsFresh',
-    'captionsWaitForRestoredPreferencesAndExposeCheckedState',
+    'microphoneAndLanguageControlsFollowTheTurnAndPickerState',
+    'translationLanguageChoicesKeepEachVoiceAndOfferSourceRecoveryAndPackInstallation',
+    'quickRepliesRequireACompletedTurnAndYieldToDraftsAndTranslation',
+    'translationKeepsTheSourceAboveTheResponseAndControlsAcrossCaptures',
+    'translationSourceFadesWithinOneSecondAndKeepsItsOpacityOnPartialCorrections',
     'theProfilePickerChangesProfileOnlyBetweenTurns',
     'drawnHighlightsKeepGlyphGeometryAndSilenceKeepsItsPlace',
     'accessibilityCaptionScrollingCanReadEarlierWordsAndResumeFollowing',
@@ -275,6 +310,11 @@ for test in (
     'themedVoiceStagesRetainRenderedEvidence',
 ):
     check_instrumentation(folder / 'voice-conversation-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceConversationInstrumentedTest', test)
+for test in (
+    'pressingTheIdleMicrophoneHighlightsAndPulsesWhileStopRemainsStatic',
+    'reducedMotionKeepsCaptureHighlightedAndReadinessDisablesTheIdleControl',
+):
+    check_instrumentation(folder / 'voice-microphone-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceMicrophoneButtonInstrumentedTest', test)
 for test in (
     'fullDetailsActionKeepsTheOriginalMessageAndUsesTheSingleStopControl',
     'voiceAnswerShowsItsSpeechAndKeepsDetailsCollapsedUntilSelected',
@@ -320,6 +360,33 @@ check_instrumentation(folder / 'performance-instrumentation.txt', 'dev.chungjung
 for test in ('encryptedCutoverPreservesIdentityAndRejectsStaleWrites', 'portableRestoreUsesNewKeyAndCannotResurrectDeletedFacts'):
     check_instrumentation(folder / 'memory-durability-instrumentation.txt', 'dev.chungjungsoo.gptmobile.data.memory.MemoryDurabilityInstrumentedTest', test)
 check_instrumentation(folder / 'tool-budget-fence-instrumentation.txt', 'dev.chungjungsoo.gptmobile.data.agent.ToolCallBudgetFenceInstrumentedTest', 'privateFilesystemFenceSurvivesPayloadLossAndRejectsDeletedChatWrites')
+for test in (
+    'restartRestoresFullSchemaWithZeroDiscoveryCalls',
+    'warmReadsDoNotDecodeSchemasAndOneChangedContractWritesOnlyItsDeclaration',
+    'publishedAndWarmInventoriesOwnTheExactPersistedDeclaration',
+    'connectionInvalidationIsDurableScopedAndFencesPendingDiscovery',
+    'unsupportedExternalSchemaRetainsFullInventoryWithExplicitAvailabilityReason',
+    'retiredAuthorityQuotaCollectsUnreferencedBodiesAndPreservesActiveRefresh',
+    'v1MigrationPreservesCompleteGenerationsAndFullContracts',
+    'incompleteFailedAndCancelledListingsPreserveLastCompleteInventory',
+    'concurrentWarmReadersShareOneCompleteRefresh',
+    'profileProviderConnectionAndGrantsIsolateMetadataAndOutcomes',
+    'revokedGrantAndDeletedProfileFenceInFlightRefresh',
+    'removingAnotherProfileDoesNotInterruptActiveDiscovery',
+    'forgettingDuringSuspendedAuthorityCheckCannotReturnCachedInventory',
+    'completeReconciliationReplacesChangedAndRemovedContracts',
+    'healthHistoryAndChangesRemainBoundToTheObservedContractAndAuthority',
+    'corruptGenerationCannotSupplyAChangeComparison',
+    'repeatedSchemaErrorsOnlyExpireTheMatchingConnectionOnce',
+    'malformedRequiredFieldsCannotReplaceVerifiedSchema',
+    'corruptCurrentSnapshotRecoversFromPreviousAndIndependentCopy',
+    'unchangedLightweightProbeAvoidsListingAndChangedVersionReconciles',
+    'retryingAReceiptIsIdempotentAndDiscoveryNeverCountsAsExecution',
+    'failureKnowledgeSurvivesRestartWithoutCountingPrechecksAsExecution',
+    'v2MigrationPreservesHealthWithoutInventingVersionedFailureKnowledge',
+    'operationalQualificationCountsOnlyCurrentWindowWithoutLosingHistoricalHealth',
+):
+    check_instrumentation(folder / 'profile-tool-registry-instrumentation.txt', 'dev.chungjungsoo.gptmobile.data.agent.tool.ProfileToolRegistryTest', test)
 for test in ('compactLightSelectionAndAccessibleFavorite', 'compactDarkRtlSelectionAndAccessibleFavorite'):
     check_instrumentation(folder / 'picker-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.home.PlatformPickerInstrumentedTest', test)
 for test in ('onlineStatusRemainsReadableAndDoesNotChangeSelectionAtLargeText', 'onlineStatusRemainsReadableAndDoesNotChangeSelectionInDarkRtl'):
@@ -328,13 +395,36 @@ for test in ('privacyOffAndEveryVerificationStatusAllowSelectionAndDeselection',
     check_instrumentation(folder / 'privacy-profile-selection-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.home.PrivacyProfileSelectionInstrumentedTest', test)
 for test in ('dialogBlurSwitchActuallyFiltersTheBackground', 'stackedDialogSamplesItsVisibleParentInsteadOfOnlyTheActivity', 'settingsBackdropAndTypographyChangesKeepNavigationContentComposed', 'openingSettingsWhileHomeBlurStillDrawsDoesNotReplayLiveHomeLayers'):
     check_instrumentation(folder / 'glass-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropInstrumentedTest', test)
-for test in ('largeFontConversationRetainsSenderLabelsAndAnnouncesTerminalFailureAfterRestoration', 'selectedPdfPageRendersAsABoundedImageForTheVisionComposer', 'previewedImageReturnsToItsOriginalComposer', 'typingFollowUpKeepsStopAndSendIndependent', 'glassComposerKeepsSendStopAndLatestActionsIndependent', 'backgroundRunStartingDoesNotTakeFocusFromADraft'):
+for test in (
+    'explicitOverlayMatchesTheComposerAndOnlyOutsideTapCommits',
+    'openingAndClosingWithoutAdjustmentKeepsInheritedModeAndNoSettingsDialog',
+    'deselectionMovesBothControlsForOneSecondWithoutChangingTheDraft',
+    'narrowLargeFontComposerKeepsEffortStopAndSendReachable',
+    'largeFontConversationRetainsSenderLabelsAndAnnouncesTerminalFailureAfterRestoration',
+    'selectedPdfPageRendersAsABoundedImageForTheVisionComposer',
+    'previewedImageReturnsToItsOriginalComposer',
+    'typingFollowUpKeepsStopAndSendIndependent',
+    'glassComposerKeepsSendStopAndLatestActionsIndependent',
+    'backgroundRunStartingDoesNotTakeFocusFromADraft',
+):
     check_instrumentation(folder / 'composer-controls-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ComposerControlsInstrumentedTest', test)
 for test in (
-    'conversationGlassKeepsRequestedOpacityOverFadedMessages',
-    'conversationGlassFiltersDetailInComposerWithoutArrowSurface',
-    'conversationGlassDoesNotRevealMessagesBeforeEntryRestores',
-    'criticalPressureFallsBackAndIdleRecoveryRestoresForcedConversationGlass',
+    'privacySwitchIsAvailableDuringCreationAndAbsentFromComposer',
+    'singleSelectionAndRestoredProfileHaveAccessibleIdentity',
+    'selectedProfilesAreNamesOnlyAndBetaLabelsAreOwnedByTheirModes',
+    'modeSelectionRetainsProfilesAndMultiPickerStaysOpenUntilExplicitDismissal',
+    'multiPickerSurvivesSavingAndCanRemoveAnUnavailableParticipant',
+    'unavailableLastProfileRequiresExplicitChoiceAndOffersProfileManagement',
+    'disabledControlsAndUnregisteredModesCannotChangeSelection',
+    'largeTextInNarrowShortRtlWindowKeepsEveryModeReachable',
+):
+    check_instrumentation(folder / 'startup-content-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatStartupContentInstrumentedTest', test)
+check_instrumentation(folder / 'startup-transition-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatStartupTransitionInstrumentedTest', 'clippedSourcesAreSkippedAndRtlFlightUsesPhysicalBoundsWithImmediateReducedMotionExit')
+for test in (
+    'recessedComposerIsOpaqueOverBrightAndFadedMessages',
+    'composerRejectsBrightBackgroundDetailWithGlassEnabledOrDisabled',
+    'composerKeepsItsSurfaceBeforeAndAfterEntryRestoration',
+    'composerThemeRemainsStableDuringMemoryPressureAndRecovery',
     'jumpToBottomKeepsTheArrowWithoutItsFormerGlassCircle',
 ):
     check_instrumentation(folder / 'conversation-glass-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ConversationGlassInstrumentedTest', test)
@@ -343,6 +433,8 @@ for test in ('combinedTabStagesBothAxesAndRemovesDelegationCard', 'cancelKeepsCo
 check_instrumentation(folder / 'combined-finalization-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedFinalizationLifecycleInstrumentedTest', 'finalizationWhilePointerIsDownAndScrollingDisposesThePreviousRenderer')
 for test in ('savedAcceptanceStatesRemainDistinctFromSuccessfulOperations', 'recoverableReadRoutesResumeAndRetryToSavedRun', 'unavailableSavedReadOffersDetailsWithoutRepeatingTheExpiredView', 'unknownMutationOffersReconciliationAndIncidentDetailsWithoutRetry', 'unknownGatewayOutcomeKeepsDetailsWithoutResumeOrRetry', 'authorizationBlockKeepsDetailsWithoutRecovery', 'submittingRequestDisablesRecoveryButPreservesDetails'):
     check_instrumentation(folder / 'github-workflow-execution-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowExecutionInstrumentedTest', test)
+check_instrumentation(folder / 'github-execution-dashboard-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubExecutionDashboardInstrumentedTest', 'failedOperationCanExpandWithMotionDisabled')
+check_instrumentation(folder / 'github-execution-dashboard-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubExecutionDashboardInstrumentedTest', 'metricPreservesUnknownInsteadOfInventingZero')
 for test in ('boundReadUsesExactRepositoryAndRetainsRuntimeRevision', 'ownedDeletionReconcilesExactRefAbsenceWithoutRepeatingMutation'):
     check_instrumentation(folder / 'github-bound-transport-instrumentation.txt', 'dev.chungjungsoo.gptmobile.data.github.GitHubBoundTransportInstrumentedTest', test)
 expected_revision = os.environ.get('GITHUB_SHA') or subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
@@ -365,6 +457,21 @@ for test in ('openingExistingChat_overridesOldPositionAndShowsTrueBottomOfLongRe
     check_instrumentation(folder / 'chat-bottom-scroll-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatBottomAutoScrollerInstrumentedTest', test)
 for test in ('shortHoldDoesNotOpenMenuAndOneSecondHoldPreservesAction', 'movingToScrollCancelsTheHold'):
     check_instrumentation(folder / 'bubble-actions-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.BubbleActionMenuInstrumentedTest', test)
+for test in (
+    'favoritePreviewRendersTheOriginalResponseInsteadOfTheSearchSnippet',
+    'shortTapRevealsActionButChildTapAndLongPressDoNot',
+    'markingOnlySecondOccurrencePreservesTextAndChangingRevisionClearsTemporaryMark',
+):
+    check_instrumentation(folder / 'response-actions-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseActionsInstrumentedTest', test)
+for test in (
+    'mixedProjectionFencesBecomeTwoPlotsAndATableWithSortableValues',
+    'chartTapAndLegendUpdateValuesAndQuestionsRequireExplicitDraftConfirmation',
+    'chartExportRoundTripsPngSvgAndWorkbookForTheSelectedWindow',
+    'designSearchUndoAndImplementationPreserveOnlyMatchesAndTheirDependencies',
+):
+    check_instrumentation(folder / 'interactive-response-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.InteractiveResponseInstrumentedTest', test)
+for test in ('profileAssignmentsReachTheSamePlanUsedByOrdinaryChat',):
+    check_instrumentation(folder / 'ultra-profile-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.UltraProfileInstrumentedTest', test)
 for name in ('picker-light-200-percent.png', 'picker-dark-rtl-200-percent.png', 'glass-off.png', 'glass-40dp.png', 'glass-stacked.png', 'chat-glass-controls.png'):
     assert (folder / name).read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
 for theme in ('light', 'dark'):

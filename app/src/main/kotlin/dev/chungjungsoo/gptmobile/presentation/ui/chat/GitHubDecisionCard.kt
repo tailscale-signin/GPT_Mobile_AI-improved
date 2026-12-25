@@ -1,36 +1,33 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -41,13 +38,11 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.lifecycle.Lifecycle
@@ -55,9 +50,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.chungjungsoo.gptmobile.data.github.GitHubChatDecision
 import dev.chungjungsoo.gptmobile.data.github.GitHubChatPresence
-import dev.chungjungsoo.gptmobile.data.github.GitHubProgressPresentation
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+
+private val LocalQuestionHeader = androidx.compose.runtime.compositionLocalOf<(@Composable () -> Unit)?> { null }
 
 /** Only one card occupies the composer; the complete queue remains directly reachable. */
 @Composable
@@ -69,14 +63,16 @@ internal fun GitHubDecisionQueue(decisions: List<GitHubChatDecision>, content: @
         ?: decisions.first()
     val index = decisions.indexOf(active)
     Column(Modifier.fillMaxWidth().testTag("github_decision_queue")) {
-        if (decisions.size > 1) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Choice ${index + 1} of ${decisions.size}", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
-                IconButton(onClick = { selectedId = decisions[(index - 1 + decisions.size) % decisions.size].id }, modifier = Modifier.testTag("github_decision_previous")) {
-                    Icon(Icons.Rounded.ChevronLeft, "Previous choice", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                IconButton(onClick = { selectedId = decisions[(index + 1) % decisions.size].id }, modifier = Modifier.testTag("github_decision_next")) {
-                    Icon(Icons.Rounded.ChevronRight, "Next choice", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        val header: @Composable () -> Unit = {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("${index + 1} of ${decisions.size}", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                if (decisions.size > 1) {
+                    IconButton(onClick = { selectedId = decisions[(index - 1 + decisions.size) % decisions.size].id }, modifier = Modifier.testTag("github_decision_previous")) {
+                        Icon(Icons.Rounded.ChevronLeft, "Previous choice", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = { selectedId = decisions[(index + 1) % decisions.size].id }, modifier = Modifier.testTag("github_decision_next")) {
+                        Icon(Icons.Rounded.ChevronRight, "Next choice", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -84,40 +80,81 @@ internal fun GitHubDecisionQueue(decisions: List<GitHubChatDecision>, content: @
         decisions.forEach { decision ->
             key(decision.id) {
                 val editor = rememberSaveableStateHolder()
-                if (decision.id == active.id) editor.SaveableStateProvider(decision.id) { content(decision) }
+                if (decision.id == active.id) {
+                    editor.SaveableStateProvider(decision.id) {
+                        androidx.compose.runtime.CompositionLocalProvider(LocalQuestionHeader provides header) { content(decision) }
+                    }
+                }
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** An acknowledged choice is a receipt, not another unanswered form. */
+@Composable
+internal fun GitHubSavedDecisionActions(decisions: List<GitHubChatDecision>, busy: Boolean, onContinue: (String) -> Unit, onStop: (String) -> Unit) {
+    decisions.forEach { decision ->
+        key(decision.id) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("github_saved_decision_${decision.id}"), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (busy) "Continuing" else "Ready to continue", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = { onContinue(decision.id) }, enabled = !busy) { Text("Continue") }
+                TextButton(onClick = { onStop(decision.id) }) { Text("Stop task") }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun GitHubDecisionCard(decision: GitHubChatDecision, waiting: Boolean, onAnswer: (Int?, String?) -> Unit, onResume: () -> Unit, onStop: () -> Unit, runStartedMs: Long? = null, observedWorkMs: Long? = null, compact: Boolean = false) {
-    var custom by rememberSaveable(decision.id) { mutableStateOf(false) }
+    var selected by rememberSaveable(decision.id, decision.options) { mutableStateOf<Int?>(null) }
+    var minimized by rememberSaveable(decision.id) { mutableStateOf(false) }
     var answer by rememberSaveable(decision.id) { mutableStateOf("") }
     var expanded by rememberSaveable(decision.id) { mutableStateOf(false) }
-    val showDetails = !compact || expanded
+    val showDetails = !compact || expanded || decision.fixturePlan != null
     val revisionInput = decision.options.any { it.enterValue }
     val validAnswer = if (revisionInput) dev.chungjungsoo.gptmobile.data.github.GitHubReviewComparison.acceptsBaselineInput(answer) else answer.isNotBlank()
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(24.dp)
-    val title = remember(decision.question) { dev.chungjungsoo.gptmobile.data.github.gitHubDecisionTitle(decision.question) }
+    val shape = RoundedCornerShape(16.dp)
+    if (minimized && decision.answer == null) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { LocalQuestionHeader.current?.invoke() }
+            TextButton(onClick = { minimized = false }) { Text("Resume question") }
+        }
+        return
+    }
     Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).gitHubDecisionOutline(shape, active = decision.answer == null).testTag("github_decision_${decision.id}"),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag("github_decision_${decision.id}"),
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow),
         border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.3f))
     ) {
-        Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(colors.primaryContainer, colors.tertiaryContainer))).padding(start = 14.dp, end = if (compact) 4.dp else 14.dp, top = if (compact) 0.dp else 10.dp, bottom = if (compact) 0.dp else 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(Icons.Rounded.Tune, contentDescription = null, tint = colors.onPrimaryContainer)
-            Text(if (decision.answer == null) title else "Choice saved", style = MaterialTheme.typography.titleSmall, color = colors.onPrimaryContainer, maxLines = if (showDetails) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) {
+                val header = LocalQuestionHeader.current
+                if (header != null) {
+                    header()
+                } else {
+                    Text(if (decision.answer == null) "1 of 1" else "Choice saved", style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                }
+            }
             if (compact) {
-                IconButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("github_decision_details")) {
-                    Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (expanded) "Hide choice details" else "Show choice details", tint = colors.onPrimaryContainer)
+                TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("github_decision_details")) {
+                    Text(if (expanded) "Less" else "Details")
+                }
+            }
+            if (decision.answer == null) {
+                IconButton(onClick = { minimized = true }) {
+                    Icon(Icons.Rounded.Close, "Minimize question", tint = colors.onSurface)
                 }
             }
         }
-        Column(Modifier.padding(horizontal = 12.dp, vertical = if (compact) 4.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(
+            Modifier.weight(1f, fill = false).heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (decision.answer == null) {
+                Text(decision.question, style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
+            }
             if (showDetails) {
                 decision.offeredAtMillis?.takeIf { !decision.automatic }?.let { started ->
                     val now by produceState(System.currentTimeMillis(), decision.id, decision.answeredAtMillis) {
@@ -139,109 +176,81 @@ internal fun GitHubDecisionCard(decision: GitHubChatDecision, waiting: Boolean, 
                     observedWorkMs?.let { duration ->
                         Text("Recorded model and tool time before this choice · ${dev.chungjungsoo.gptmobile.data.github.githubElapsedTime(0, duration)}", style = MaterialTheme.typography.bodySmall)
                     }
-                    if (decision.answer == null) Text("Work on this choice is paused. An explicit task deadline keeps running while you decide.", style = MaterialTheme.typography.bodySmall)
+                    if (decision.answer == null) Text("This choice remains saved after restart. Waiting does not use model requests, worker capacity or active task time.", style = MaterialTheme.typography.bodySmall)
                 }
-                if (decision.answer == null && title != decision.question.trim()) Text(decision.question, style = MaterialTheme.typography.bodyMedium)
                 if (decision.context.isNotBlank()) Text(decision.context, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                decision.fixturePlan?.let { plan -> Text(dev.chungjungsoo.gptmobile.data.github.GitHubFixtureApproval.render(plan), style = MaterialTheme.typography.bodySmall) }
             }
             if (decision.answer == null) {
-                val select: (Int) -> Unit = { index -> if (decision.options[index].enterValue) custom = true else onAnswer(index, null) }
-                if (compact && !expanded) {
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val optionWidth = 128.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-                        val columns = if (maxWidth >= optionWidth * 2 + 8.dp) 2 else 1
-                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), maxItemsInEachRow = columns) {
-                            decision.options.forEachIndexed { index, option ->
-                                GitHubDecisionOptionButton(index, option, decision.recommended == index, false, { select(index) }, Modifier.weight(1f))
+                Column(Modifier.fillMaxWidth().selectableGroup()) {
+                    decision.options.forEachIndexed { index, option ->
+                        val checked = selected == index
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .selectable(checked, role = Role.RadioButton, onClick = { selected = index })
+                                .testTag("github_decision_option_$index"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            RadioButton(selected = checked, onClick = null)
+                            Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                                Text(option.label, style = MaterialTheme.typography.bodyMedium)
+                                if (decision.recommended == index) Text("Suggested", style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                                if ((showDetails || checked) && option.detail.isNotBlank()) {
+                                    Text(option.detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                }
                             }
                         }
                     }
-                } else {
-                    decision.options.forEachIndexed { index, option ->
-                        GitHubDecisionOptionButton(index, option, decision.recommended == index, true, { select(index) }, Modifier.fillMaxWidth())
-                    }
                 }
-                FlowRow(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    TextButton(onClick = { custom = !custom }) { Text(if (custom) "Hide custom answer" else "Write my own answer") }
-                    if (compact) TextButton(onClick = onStop) { Text("Stop task") }
-                }
-                if (custom) {
-                    OutlinedTextField(value = answer, onValueChange = { answer = it.take(2000) }, modifier = Modifier.fillMaxWidth().testTag("github_decision_custom"), label = { Text(if (revisionInput) "Commit, tag or branch" else "Your preference") }, minLines = if (compact) 1 else 2, maxLines = 5, supportingText = { Text(if (revisionInput) "Enter one revision, for example main or v1.0." else "${answer.length}/2000") })
-                    Button(onClick = { onAnswer(null, answer) }, enabled = validAnswer, modifier = Modifier.fillMaxWidth()) { Text("Use my answer") }
+                if (decision.fixturePlan == null) {
+                    OutlinedTextField(
+                        value = answer,
+                        onValueChange = {
+                            answer = it.take(2000)
+                            selected = null
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("github_decision_custom"),
+                        label = { Text(if (revisionInput) "Commit, tag or branch" else "Your answer") },
+                        minLines = 2,
+                        maxLines = 5,
+                        supportingText = {
+                            Text(
+                                when {
+                                    revisionInput -> "Enter one revision, for example main or v1.0."
+                                    selected?.let { decision.options.getOrNull(it)?.enterValue == false } == true && answer.isNotBlank() -> "Only the selected option will be sent."
+                                    else -> "Waiting for your answer"
+                                }
+                            )
+                        }
+                    )
                 }
             } else {
                 decision.bubble()?.let { GitHubDecisionBubble(it) }
                 if (!waiting && !decision.cancelled) Button(onClick = onResume, modifier = Modifier.fillMaxWidth()) { Text("Continue with my choice") }
             }
-            if (!compact || decision.answer != null) TextButton(onClick = onStop) { Text("Stop this task") }
+            if (showDetails || decision.answer != null) TextButton(onClick = onStop) { Text("Stop this task") }
         }
-    }
-}
-
-@Composable
-private fun GitHubDecisionOptionButton(index: Int, option: dev.chungjungsoo.gptmobile.data.github.GitHubDecisionOption, suggested: Boolean, showDetail: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    val colors = MaterialTheme.colorScheme
-    OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp).testTag("github_decision_option_$index"), shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.fillMaxWidth().padding(vertical = if (showDetail) 6.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(option.label, style = MaterialTheme.typography.labelLarge, maxLines = if (showDetail) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
-            if (suggested) Text("Suggested", style = MaterialTheme.typography.labelSmall, color = colors.primary)
-            if (showDetail && option.detail.isNotBlank()) Text(option.detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-internal fun GitHubLiveProgressCard(timeline: List<dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem>, task: String = "", events: List<dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent> = emptyList(), expanded: Boolean = false, active: Boolean = true) {
-    // Search receipts contain JSON and URLs; parse them off the composition thread.
-    val search by produceState<GitHubSearchActivity?>(null, events) {
-        value = withContext(Dispatchers.Default) { gitHubSearchActivity(events) }
-    }
-    val projection = remember(timeline, task, search != null, active) { gitHubActivityProjection(timeline, task, searchActive = search != null, active = active) }
-    val lines = projection.lines
-    val sourcePositions = remember(timeline) { timeline.mapIndexed { index, item -> (item.progressSequence ?: item.content) to index }.toMap() }
-    fun identity(item: dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem): Any =
-        item.progressId ?: "summary:${sourcePositions[item.progressSequence ?: item.content] ?: item.content}"
-    var visibleEntries by remember(task, expanded) { androidx.compose.runtime.mutableIntStateOf(20) }
-    // Saved history and rows revealed by "Show earlier" are already available;
-    // reserve the entrance fade for new arrivals during this presentation.
-    val seenEntries = remember(task) { lines.mapTo(mutableSetOf()) { identity(it) to it.statusSummary } }
-    SideEffect { lines.forEach { seenEntries.add(identity(it) to it.statusSummary) } }
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        val visibleLines = remember(lines, visibleEntries) { gitHubVisibleActivityLines(lines, compact = true, entryLimit = visibleEntries) }
-        val latestPreview = visibleLines.lastIndex.takeIf { active && projection.hasActivePreview && visibleLines.lastOrNull()?.statusSummary == false } ?: -1
-        val motion = rememberGitHubProgressMotion(latestPreview >= 0)
-        Column(Modifier.fillMaxWidth().testTag("github_live_activity"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (visibleLines.size < lines.size) {
-                TextButton(onClick = { visibleEntries = (visibleEntries + 20).coerceAtMost(lines.size) }, modifier = Modifier.testTag("github_activity_show_earlier")) { Text("Show earlier activity") }
-            }
-            visibleLines.forEachIndexed { index, item ->
-                val lineIdentity = identity(item)
-                androidx.compose.runtime.key(lineIdentity, item.statusSummary) {
-                    // Arrival eligibility is independent of animation preferences;
-                    // "Show earlier" only reveals retained rows and adds no reading budget.
-                    val animateEntry = remember { (lineIdentity to item.statusSummary) !in seenEntries }
-                    if (item.statusSummary) {
-                        GitHubActivitySummary(item.content, animateEntry, lineIdentity, sourceOwned = !item.modelAuthored)
-                    } else {
-                        val searchRow = search?.takeIf {
-                            item.progressId == "github-search-preview" ||
-                                index == latestPreview &&
-                                GitHubProgressPresentation.previewKind(item.content) == GitHubProgressPresentation.PreviewKind.WEB
-                        }
-                        GitHubActivityPreview(item.content, latest = index == latestPreview, motion = motion, search = searchRow, animateEntry = animateEntry, lineIdentity = lineIdentity)
-                    }
-                }
+        if (decision.answer == null) {
+            val choice = selected?.takeIf { decision.options.getOrNull(it)?.enterValue == false }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = { minimized = true }) { Text("Later") }
+                Button(
+                    onClick = { if (choice != null) onAnswer(choice, null) else onAnswer(null, answer) },
+                    enabled = choice != null || (decision.fixturePlan == null && validAnswer),
+                    modifier = Modifier.testTag("github_decision_send")
+                ) { Text("Send") }
             }
         }
     }
 }
 
 @Composable
-private fun GitHubActivitySummary(text: String, animateEntry: Boolean, lineIdentity: Any, sourceOwned: Boolean) {
+internal fun PublicActivitySummary(text: String, animateEntry: Boolean, lineIdentity: Any, sourceOwned: Boolean) {
     val entry = rememberGitHubActivityEntry(animateEntry)
     if (dev.chungjungsoo.gptmobile.data.github.GitHubRichSummaryPresentation.isRich(text)) {
         // The normal Markdown renderer already supports headings, bullets and
@@ -252,13 +261,15 @@ private fun GitHubActivitySummary(text: String, animateEntry: Boolean, lineIdent
                 .testTag("github_activity_rich_summary")
                 .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }
         ) {
-            ChatMarkdown(
-                content = text,
-                contentIdentity = "github-rich-summary:$lineIdentity",
-                streaming = false,
-                animateStreaming = false,
-                modifier = Modifier.fillMaxWidth()
-            )
+            androidx.compose.runtime.CompositionLocalProvider(LocalCompleteMarkdownContent provides true) {
+                ChatMarkdown(
+                    content = text,
+                    contentIdentity = "github-rich-summary:$lineIdentity",
+                    streaming = false,
+                    animateStreaming = false,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
             if (sourceOwned) GitHubRichSummaryChart(text)
         }
     } else {

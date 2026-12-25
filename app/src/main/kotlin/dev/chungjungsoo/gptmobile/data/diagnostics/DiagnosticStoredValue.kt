@@ -17,6 +17,8 @@ internal class DiagnosticValueProjector(
     private var remainingExpansionCharacters = maximumCharacters
     private var remainingParseCharacters = maximumCharacters.toLong() * 4
     private var remainingNodes = diagnosticNodeBudget(maximumCharacters)
+    internal var complete: Boolean = true
+        private set
 
     init {
         require(maximumCharacters in 1..1_048_576)
@@ -34,7 +36,7 @@ internal class DiagnosticValueProjector(
             remainingExpansionCharacters -= expected.toInt()
             val decoded = ArchivedTextCodec.decode(value)
             if (decoded == value) return missing("ARCHIVE_DECODE_FAILED")
-            return projectText(decoded, depth + 1)
+            return projectText(decoded, depth + 1, original?.let { JsonPrimitive(decoded) })
         }
         val trimmed = value.trimStart()
         if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
@@ -47,7 +49,10 @@ internal class DiagnosticValueProjector(
             } catch (_: IllegalArgumentException) {
                 null
             }
-            if (parsed != null) return projectElement(parsed, depth + 1)
+            if (parsed != null) {
+                val projected = projectElement(parsed, depth + 1)
+                return if (original != null && projected === parsed) original else projected
+            }
         }
         // A malformed or quoted container must never smuggle an opaque encoded secret.
         if (ArchivedTextCodec.PREFIX in value) return missing("EMBEDDED_ARCHIVE_NOT_EXPORTED")
@@ -65,12 +70,14 @@ internal class DiagnosticValueProjector(
                 fun copyPrefix() = value.entries.asSequence().take(processed).associateTo(linkedMapOf()) { (key, child) -> key to child }
                 for ((key, child) in value) {
                     if (ArchivedTextCodec.PREFIX in key) {
+                        complete = false
                         if (fields == null) fields = copyPrefix()
                         omitted("ARCHIVED_FIELD_NAME_NOT_EXPORTED")
                         processed++
                         continue
                     }
                     if (key.length > remainingCharacters || remainingNodes <= 0) {
+                        complete = false
                         if (fields == null) fields = copyPrefix()
                         omitted("DIAGNOSTIC_NODE_OR_CHARACTER_LIMIT")
                         break
@@ -87,6 +94,7 @@ internal class DiagnosticValueProjector(
                 var rows: MutableList<JsonElement>? = null
                 for ((index, child) in value.withIndex()) {
                     if (remainingNodes <= 0) {
+                        complete = false
                         if (rows == null) rows = value.take(index).toMutableList()
                         omitted("DIAGNOSTIC_NODE_LIMIT")
                         break
@@ -97,11 +105,35 @@ internal class DiagnosticValueProjector(
                 }
                 rows?.let(::JsonArray) ?: value
             }
-            is JsonPrimitive -> if (value.isString) projectText(value.content, depth + 1, value) else value
+            is JsonPrimitive -> if (value.isString) {
+                // A stored row is JSON text, but a string inside that row is still
+                // a string. Inspect embedded JSON/archives within the same limits
+                // without changing the provider argument type in exported evidence.
+                val available = remainingCharacters
+                val projected = projectText(value.content, depth + 1, value)
+                val retained = if (projected is JsonPrimitive) {
+                    projected
+                } else {
+                    val text = projected.toString()
+                    if (text == value.content) value else JsonPrimitive(text)
+                }
+                if (retained.content.length > available) {
+                    missing("RECORD_CHARACTER_LIMIT")
+                } else {
+                    // Traversal charges keys and values; retained JSON text also
+                    // contains whitespace, escapes and punctuation. Charge only
+                    // the remainder so other cells cannot reuse that allowance.
+                    remainingCharacters = minOf(remainingCharacters, available - retained.content.length)
+                    retained
+                }
+            } else {
+                value
+            }
         }
     }
 
     private fun missing(reason: String): JsonPrimitive {
+        complete = false
         omitted(reason)
         return JsonPrimitive("[diagnostic value omitted: $reason]")
     }
@@ -132,7 +164,7 @@ internal fun diagnosticJsonShapeFailure(value: Reader, maximumNodes: Int = 65_53
     }
 }
 
-private class DiagnosticJsonShapeScanner(private val maximumNodes: Int, private val maximumDepth: Int) {
+internal class DiagnosticJsonShapeScanner(private val maximumNodes: Int, private val maximumDepth: Int) {
     private var depth = 0
     private var nodes = 0
     private var quoted = false

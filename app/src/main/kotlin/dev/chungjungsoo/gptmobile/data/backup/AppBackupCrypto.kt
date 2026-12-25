@@ -199,7 +199,7 @@ object AppBackupCrypto {
         val magic = ByteArray(MAGIC.size)
         val readMagic = readInto(inputStream, magic)
         if (readMagic != magic.size || !magic.contentEquals(MAGIC)) {
-            throw IllegalArgumentException("Not a valid encrypted GPT Mobile backup file.")
+            throw IllegalArgumentException("Not a valid encrypted Nexus AI backup file.")
         }
 
         val version = inputStream.read()
@@ -276,10 +276,10 @@ object AppBackupCrypto {
     }
 
     private fun payloadTypeError(payloadType: Byte): String = when (payloadType) {
-        PAYLOAD_CONFIG -> "Selected file is not a GPT Mobile Configuration backup."
-        PAYLOAD_DATABASE -> "Selected file is not a GPT Mobile Database backup."
-        PAYLOAD_USER_BACKUP -> "Selected file is not a GPT Mobile User Backup."
-        PAYLOAD_FAVORITES -> "Selected file is not a GPT Mobile Favorites backup."
-        else -> "Selected file has an unsupported GPT Mobile backup type."
+        PAYLOAD_CONFIG -> "Selected file is not a Nexus AI Configuration backup."
+        PAYLOAD_DATABASE -> "Selected file is not a Nexus AI Database backup."
+        PAYLOAD_USER_BACKUP -> "Selected file is not a Nexus AI User Backup."
+        PAYLOAD_FAVORITES -> "Selected file is not a Nexus AI Favorites backup."
+        else -> "Selected file has an unsupported Nexus AI backup type."
     }
 }

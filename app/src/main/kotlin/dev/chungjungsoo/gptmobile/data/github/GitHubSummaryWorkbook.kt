@@ -15,9 +15,15 @@ internal object GitHubSummaryWorkbook {
 
     fun write(output: OutputStream, table: GitHubRichSummaryPresentation.CheckTable) {
         val rows = table.rows.map { listOf(it.label, it.count, table.source, table.coverage, table.observation) }
+        writeRows(output, table.headers, rows, "Recorded checks")
+    }
+
+    fun writeRows(output: OutputStream, headers: List<String>, rows: List<List<Any>>, sheetName: String) {
+        require(headers.size in 1..26 && rows.all { it.size == headers.size })
+        require(Regex("[A-Za-z0-9 ]{1,31}").matches(sheetName))
         val sheet = buildString {
             append("<worksheet xmlns=\"$SHEET_NS\"><sheetData>")
-            (listOf(table.headers) + rows).forEachIndexed { rowIndex, row ->
+            (listOf(headers) + rows).forEachIndexed { rowIndex, row ->
                 val number = rowIndex + 1
                 append("<row r=\"$number\">")
                 row.forEachIndexed { column, value ->
@@ -55,7 +61,7 @@ internal object GitHubSummaryWorkbook {
             )
             part(
                 "xl/workbook.xml",
-                "<workbook xmlns=\"$SHEET_NS\" xmlns:r=\"$DOCUMENT_RELS_NS\"><sheets><sheet name=\"Recorded checks\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>"
+                "<workbook xmlns=\"$SHEET_NS\" xmlns:r=\"$DOCUMENT_RELS_NS\"><sheets><sheet name=\"$sheetName\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>"
             )
             part(
                 "xl/_rels/workbook.xml.rels",

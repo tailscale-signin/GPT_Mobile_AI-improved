@@ -1,0 +1,83 @@
+{
+  "schema": "scoped-token-compatibility-validation.v1",
+  "date": "2026-12-12",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_revision": "972effd5a88c02410ee5779c61ab37c98b5f6c17",
+  "working_branch": "work/stateless-installation-token-compat",
+  "source_scope": "Working source and tests at the SHA-256 values below, layered on base_revision; parent integration and canonical validation are separate.",
+  "changed_source_and_test_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubEngineeringAuthorization.kt": "e1eff572b03566dd2364966d466b7ce790904d334810897dc1ad100e016926cd",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ChatDebugRedactor.kt": "66285910e8b1cc488eb70e9fbf9194858ba4a47e0a877e24d61f9e98180e1cda",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticPrivacy.kt": "7d7c3004c5674fb98ccf7823098db8e11920725c5d8c1af79980faae903ac94f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPatchValidation.kt": "6a841d239569cd295b34079b8b2f63192909261be990545ba2649102951b87ae",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateTextDetection.kt": "2c648329bc80aa3c351f1cf32ff91f1eed824d8a7c0864082318a1635153a10e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryLearning.kt": "f44cd36366c86984fed750dbd9de6403459e24632ac680a816f9793b3be8b16c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubEngineeringAuthorizationTest.kt": "2b857f48db9b2d889f8b9e13e6f84f3caac493b50611d36b78b63c9319928170",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ChatDebugRedactorTest.kt": "e257b69ea564db66208c1e10cbcb91e81987719be618b8c69f7a244a67057a4b",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPatchValidationTest.kt": "6788e6b4ad852fdebc2448a542d8c94f54f2297fdf003aacae910a1c42939ce8",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateTextMaskReceiptTest.kt": "0bd701da45e8868dd3262d02181a29cc87bc1df19926ea15bfd7a9ae56310711",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryLearningTest.kt": "e747629f70e9e062b11e70a2958a1d0480f224d29ac460c1a3997d8f4e82776b",
+    "authentication/issue_reports.py": "71a80cd38eca96ac43fd51bfe46410eb7d07fc832aa4d16e4d8d298b39674eb1",
+    "authentication/test_app.py": "66a978b60bd7e9d7c739e33549f5c60f235ffd09480be985987c2230ee0bb4b7",
+    "gateway/desktop/github_credentials.py": "1552765cf176341f2acd32b64c67498f67891e9394491ce1f56b0a2fe732fe83",
+    "gateway/desktop/native/MainWindow.Tools.cs": "df3e9b584f75e8340adbaad090e30e1ca9111928e55ee865ab0bedf80a92cc27",
+    "gateway/tests/test_gateway_desktop.py": "801304e3fd1152b5fa945a5c4d9067f5a499aa14f31fbbbfded378effd42268a",
+    "gateway/tests/test_gateway_engineering_rest_evidence.py": "3fa0477acb2dfa0f60ce62d3ee047dffbfb373638a82cabb876217ccd752f569",
+    "gateway/tests/test_gateway_generated_secret_scan.py": "7bc1a72832cdfb5b874681751a8503366dde61c66a729aca871ce6df268e5090",
+    "gateway/v14/engineering_ci_failure.py": "4fcdc647099309f0b3e9924a6f5c4a04616d48f9424b7338c91ecfc05748352b",
+    "gateway/v14/engineering_secret_scan.py": "28995e81919428f5327fda08fc62532bb4ab29ba37ff82d8056fa9ea75a3765f",
+    "scripts/collect_ci_diagnostics.py": "20fcde07d0dece0a1550af4bddd2a75cc1bd10f6114dd61bfbef37e908d90a30",
+    "scripts/github_conformance_core.py": "9935f79ccb601d36ba8341df1f4b93ab8dd6aedc747d5552fe3d2302b886d471",
+    "scripts/tests/test_ci_modernization.py": "363701ec6d8c04c5a58efcd8ddcbd2829f02586501974cec7a3b553c1548751e",
+    "scripts/tests/test_github_capability_acceptance.py": "7852e6c07b26e27300bf0ec566af89a3eff4dcc6e990b3655f0946dc890c99ec",
+    "scripts/validation/stateless_installation_tokens_host.py": "99dd5934b4dc4d6606b5ff2bb487395542403f77e1c14e9bf7fffab37d5e7843"
+  },
+  "primary_sources": [
+    "https://blog.github.com/changelog/2026-05-15-github-app-installation-tokens-per-request-override-header/",
+    "https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw"
+  ],
+  "python": {
+    "command": [
+      "/tmp/gateway20-venv/bin/python",
+      "-m",
+      "unittest",
+      "gateway.tests.test_gateway_generated_secret_scan",
+      "gateway.tests.test_gateway_engineering_rest_evidence",
+      "gateway.tests.test_gateway_desktop.SettingsTests",
+      "scripts.tests.test_ci_modernization.DiagnosticsTest",
+      "scripts.tests.test_github_capability_acceptance.TransportTests",
+      "authentication.test_app.IssueReportHttpTest.test_manual_report_redacts_complete_stateless_installation_tokens",
+      "authentication.test_app.IssueReportHttpTest.test_manual_report_and_retry_return_the_same_issue_after_restart"
+    ],
+    "observed_exit": 0,
+    "discovered": 56,
+    "passed": 55,
+    "skipped": 1,
+    "skipped_test": "gateway.tests.test_gateway_desktop.SettingsTests.test_windows_credential_manager_save_replace_and_remove",
+    "skip_reason": "Windows Credential Manager requires Windows; Linux adapter tests ran.",
+    "baseline": {
+      "production_revision": "972effd5a88c02410ee5779c61ab37c98b5f6c17",
+      "current_new_regression_methods": 6,
+      "methods_detecting_original_defect": 6,
+      "note": "Run before Python production edits. COMMIT filename/summary guard, streamed evidence, desktop storage, public issue-report HTTP projection, CI summaries, and nested conformance receipts all failed as expected. Full synthetic tokens from expected-failure output are not retained in repository diagnostics."
+    }
+  },
+  "android_host": {
+    "fixed": "android-fixed.json",
+    "fixed_junit": "android-fixed-junit.txt",
+    "baseline": "android-baseline.json",
+    "fixed_tests": 20,
+    "fixed_failures": 0,
+    "baseline_tests": 20,
+    "expected_baseline_failures": 4,
+    "scope": "Five complete changed Kotlin owners with dependencies and four full owner test classes; see receipt for explicit Android boundary ports and hash-bound declaration slices."
+  },
+  "not_executed": [
+    "GitHubEngineeringAuthorizationTest Robolectric suite, including its new regression",
+    "Android Gradle compilation, instrumentation, device ICU, Keystore and Room integration",
+    "Native Windows Credential Manager live roundtrip and WPF build/UI interaction",
+    "Live GitHub installation-token issuance, renewal, dispatch or principal/account qualification",
+    "Canonical full Gateway release validation in isolated worktree (owned by parent integration)"
+  ],
+  "criterion_assessment": "Scoped compatibility, disclosure prevention and generated-secret admission improvement. No remaining AC or AK criterion is promoted by this receipt."
+}

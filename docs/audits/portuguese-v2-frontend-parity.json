@@ -1,0 +1,185 @@
+{
+  "schema": "portuguese-v2-frontend-parity-validation-v1",
+  "validationDate": "2026-12-11",
+  "scope": "Exact token IDs and lexical stress for the production Kotlin v2 frontend, legacy frontend regressions, and original-text caption span preservation. This does not measure generated audio or physical Android behavior.",
+  "upstream": {
+    "repository": "https://github.com/joseruimemory/tiny-voca-pt-pt",
+    "commit": "fd2e21827959961551d08c158453f70aca65ab57",
+    "release": "v2.1.1",
+    "phonemizer": "pronuncia-pt",
+    "version": "0.4.6",
+    "vocabularySize": 53,
+    "lexicalExceptions": 219,
+    "codeLicense": "Apache-2.0",
+    "naturaTableLicense": "MPL-1.1",
+    "files": [
+      {
+        "path": "pronuncia-pt-0.4/pronuncia_pt/__init__.py",
+        "sha256": "b2faa339f9e02f68c6c39771c78bd8d672f302b9c8608503b0b14b4a470fa8c7"
+      },
+      {
+        "path": "pronuncia-pt-0.4/pronuncia_pt/numeros.py",
+        "sha256": "f24cbf63e6d3ac485f630557c082c780edb11f3d8ca7ef3da63f2b17f148c08b"
+      },
+      {
+        "path": "pronuncia-pt-0.4/LICENCA-TABELAS.md",
+        "sha256": "28e88a0f94d58045d5884faf56eefab36ca68044bbc009ef317839d12280f68b"
+      },
+      {
+        "path": "pronuncia-pt-0.4/pyproject.toml",
+        "sha256": "6d8a8e96846b8adf7aea026fdf013a82165785f1f28910ca87a17cba74a0e5f8"
+      },
+      {
+        "path": "docs/test/vectores.json",
+        "sha256": "0ed6ac3d246974ce5eb4cc3ab784247cb53b7fb1d8193251e4e55f0cf22f7865"
+      }
+    ]
+  },
+  "publisherParity": {
+    "corpus": "docs/test/vectores.json",
+    "corpusSha256": "0ed6ac3d246974ce5eb4cc3ab784247cb53b7fb1d8193251e4e55f0cf22f7865",
+    "compared": 13683,
+    "pronounceableInputs": 13681,
+    "noSpeechInputs": 2,
+    "tokenAndStressMismatches": 0,
+    "expectedEncodingSha256": "2ae4d9f056371e092d77c37dd95e66eec56703919cc8caa06d2c052bcc1c66ae",
+    "mode": "PortugueseSpeechFrontend.planV2 with maxTokens=512, default mainland profile; no synthetic playback punctuation",
+    "committedHardCaseFixtures": 99,
+    "comparisonNote": "The full supplied corpus contains both ordinary sentences and targeted difficult cases. Counts are text comparisons, not recordings or independent acoustic measurements."
+  },
+  "junit": {
+    "tests": 18,
+    "failures": 0,
+    "legacyFrontendTests": 11,
+    "enhancedFrontendTests": 7,
+    "casesCovered": [
+      "Exact independent publisher token and lexical-stress expectations",
+      "Legacy 0.2.0 output unchanged before and after loading the v2 frontend",
+      "Modern, historical and Brazilian orthography mappings preserve source words",
+      "Context-dependent molho, sede, colher and leste readings",
+      "Original UTF-8 spans for emoji, decomposed accents, currency and time expansions",
+      "Bounded natural phrase splits and synthetic punctuation without caption ownership",
+      "Explicit experimental Sao Miguel rule coverage without a native acoustic-accent claim",
+      "No-speech, malformed Unicode, unsupported phones and oversized input rejection"
+    ]
+  },
+  "runtimeData": [
+    {
+      "path": "app/src/main/resources/voice/portuguese-v2/abertas.txt",
+      "upstreamPath": "pronuncia-pt-0.4/pronuncia_pt/abertas.txt",
+      "bytes": 4803,
+      "sha256": "2c838f303a36af7a49972fc02553bcb9a385186d03b036af5960dbaf46dd37d6"
+    },
+    {
+      "path": "app/src/main/resources/voice/portuguese-v2/ao90-acentos.tsv",
+      "upstreamPath": "pronuncia-pt-0.4/pronuncia_pt/ao90-acentos.tsv",
+      "bytes": 6566,
+      "sha256": "ac7fe0989e6a516d2b619a0712f6aafa697ee3e6dcd4add7e2b46312e606090a"
+    },
+    {
+      "path": "app/src/main/resources/voice/portuguese-v2/ao90.tsv",
+      "upstreamPath": "pronuncia-pt-0.4/pronuncia_pt/ao90.tsv",
+      "bytes": 248607,
+      "sha256": "8324ca2457bfa3d519299a403d0eec65697de079cbc15850b508ab9d8ab905cb"
+    },
+    {
+      "path": "app/src/main/resources/voice/portuguese-v2/br-pt.tsv",
+      "upstreamPath": "pronuncia-pt-0.4/pronuncia_pt/br-pt.tsv",
+      "bytes": 1655,
+      "sha256": "840afd60fc8c3b91edf624db9d13699be011840ca6cf8519288d299b7c9e3cef"
+    },
+    {
+      "path": "app/src/main/resources/voice/portuguese-v2/pronunciadas.txt",
+      "upstreamPath": "pronuncia-pt-0.4/pronuncia_pt/pronunciadas.txt",
+      "bytes": 25286,
+      "sha256": "cd47136d89837ebd02739c9e5852f2090d8eeb95a99e0932488fa824acf01ddc"
+    },
+    {
+      "path": "app/src/main/resources/voice/portuguese-v2/trema.tsv",
+      "upstreamPath": "pronuncia-pt-0.4/pronuncia_pt/trema.tsv",
+      "bytes": 11984,
+      "sha256": "c2ece9e53011841fd658f2924c39b46f5d55381984a57233fa0349c91419eacf"
+    }
+  ],
+  "sources": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechFrontend.kt",
+      "sha256": "4ea57e68e9f50e2e821b36b25b056c57e1978c8f74e7d1043dd6a9fe0ba50f88"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechPhonology.kt",
+      "sha256": "14dea6ba6e943f052e0880c2cfc8683be94915a23a167b033a5990eed2f6c69c"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechLexicon.kt",
+      "sha256": "e8d25bd2ba142eb3d57fe7a6900fb068743bf8fa3124162ec52646b867357dd5"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechText.kt",
+      "sha256": "249872b2f028102f29598e4ea8af7304baa50b3f052ef3d0a14dc7cc269980a8"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechPhonologyV2.kt",
+      "sha256": "2446071101d71a0fb248907a5b99ad195f1d2258bb31962dce80fe25b14a1105"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechV2Lexicon.kt",
+      "sha256": "720a84bf9604b2ec8949102f57f32d69d5324c3871211f9be93a5639eeec7cdd"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechV2Context.kt",
+      "sha256": "44b22a984cab5e7fd408cc74f965c9d78c961adc77372f125e90efacd8a06906"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortugueseProfile.kt",
+      "sha256": "bc1b68dbe23d304552cd4b4aedee92b31cf6150ecb40f98b3e7a44491a5551dc"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechFrontendV2Test.kt",
+      "sha256": "b0948d0824cfceb231e7e0459b14bce37d5a9a25ce05eecb832609570328617b"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechFrontendTest.kt",
+      "sha256": "9d4bffd091e1b862ec07310ac162a486d1d8dae68edebcc0c311f151eecb5577"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechGoldenVectors.kt",
+      "sha256": "89a5e665ad77c92b5fce6b20e0fee522a8948420ef5babd6302577edfa1bd425"
+    },
+    {
+      "path": "scripts/validation/PortugueseFrontendParity.kt",
+      "sha256": "6648399369895c561f8601ecdae4c4fbde6c6f62b97a29be95befc41d56225ec"
+    },
+    {
+      "path": "app/src/test/resources/voice/portuguese-v2-publisher-vectors.tsv",
+      "sha256": "097ab27726571232653c70ae62de442f117b1f03e529e4f28c17feb89c04dec3"
+    }
+  ],
+  "compiler": {
+    "kotlin": "2.4.20",
+    "jdk": "OpenJDK 21.0.13.1",
+    "jvmTarget": "17",
+    "junit": "4.13.2",
+    "businessLogicStubs": false
+  },
+  "evidenceLogSha256": {
+    "compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "junit.log": "f55debe367af2197ede1ce4508f84eef0d612281701a4064b6bf594634bbf068",
+    "publisher-full-parity.log": "0f131ada94d81d17c161129816a8c7168eee6ebf00333dad60cc77b5f5802298",
+    "parity-harness-compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "parity-harness-ktlint.log": "a1220f5515a07d0fdc7fb9592186449e5c520a08d97b6b3d595db90bac062fd2"
+  },
+  "reproduce": {
+    "adapterLauncher": "scripts/validation/validate_portuguese_app_adapter.py",
+    "unitTests": "The adapter launcher compiles these exact production classes and both frontend test classes, copies the pinned main resources and retained test corpus, then runs JUnit.",
+    "fullCorpusHarness": "scripts/validation/PortugueseFrontendParity.kt",
+    "fixtureEncoding": "One UTF-8 TSV row per pinned JSON vector, preserving order: Base64(UTF-8 texto), comma-separated ids, comma-separated acento. For ids=null write literal null in each numeric field. End every row with LF.",
+    "fullCorpusCommand": "java -Xmx512m -cp <compiled-adapter-classes-and-dependencies> dev.chungjungsoo.gptmobile.data.voice.PortugueseFrontendParity <base64-tsv-corpus> --enhanced",
+    "sourceVerification": "Verify the upstream corpus and implementation SHA-256 values above before regenerating the fixture. Main resources must be on the JVM classpath."
+  },
+  "limits": [
+    "Host token parity is not a complete Android APK build, lifecycle test or physical playback-timing measurement.",
+    "The new voices remain mainland Lisbon voices; the existing Sao Miguel rules are experimental pronunciation coverage, not a trained Azorean speaker.",
+    "Publisher browser question-rise and voice-reinforcement controls are outside frontend token parity."
+  ]
+}

@@ -17,13 +17,27 @@ import net.zetetic.database.sqlcipher.SQLiteDatabase
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 /** Installed databases use a device key. Portable backup snapshots use their own format. */
-internal class EncryptedChatDatabase(context: Context) : SupportSQLiteOpenHelper.Factory {
-    private val vault = AndroidSecretVault(context.applicationContext, "gptmobile_chat_database_v1", "chat-database-keys")
+internal class EncryptedChatDatabase(
+    context: Context,
+    private val vault: SecretVault = AndroidSecretVault(context.applicationContext, "gptmobile_chat_database_v1", "chat-database-keys")
+) : SupportSQLiteOpenHelper.Factory {
 
     override fun create(configuration: SupportSQLiteOpenHelper.Configuration): SupportSQLiteOpenHelper =
         object : SupportSQLiteOpenHelper {
             override val databaseName = requireNotNull(configuration.name)
             private var wal = false
+            private val opening = CoalescedDatabaseOpen<SupportSQLiteDatabase>(
+                usable = { database, writable -> database.isOpen && (!writable || !database.isReadOnly) },
+                observed = { timing ->
+                    dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.operationCaptureEpoch()?.let { epoch ->
+                        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.recordCaptured(
+                            epoch,
+                            "Database",
+                            "DATABASE_OPEN_TIMING · writable=${timing.writable} · queueNanos=${timing.queueNanos} · openNanos=${timing.openNanos} · physicalOpen=${timing.physicalOpen} · successful=${timing.successful} · clock=PROCESS_MONOTONIC · mainThread=${android.os.Looper.myLooper() == android.os.Looper.getMainLooper()}"
+                        )
+                    }
+                }
+            )
             private val helper = lazy {
                 val file = configuration.context.getDatabasePath(databaseName)
                 val key = CombinedOperationTrace.measure("database_key_preparation", CombinedOperationOwner(screen = "Database")) {
@@ -33,19 +47,17 @@ internal class EncryptedChatDatabase(context: Context) : SupportSQLiteOpenHelper
             }
 
             // Room configures WAL during DI. Defer native loading, Keystore and migration until Room opens on IO.
-            @Synchronized
-            override fun setWriteAheadLoggingEnabled(enabled: Boolean) {
+            override fun setWriteAheadLoggingEnabled(enabled: Boolean) = opening.configure {
                 wal = enabled
                 if (helper.isInitialized()) helper.value.setWriteAheadLoggingEnabled(enabled)
             }
 
             override val writableDatabase: SupportSQLiteDatabase
-                @Synchronized get() = helper.value.writableDatabase
+                get() = opening.get(writable = true) { helper.value.writableDatabase }
             override val readableDatabase: SupportSQLiteDatabase
-                @Synchronized get() = helper.value.readableDatabase
+                get() = opening.get(writable = false) { helper.value.readableDatabase }
 
-            @Synchronized
-            override fun close() {
+            override fun close() = opening.close {
                 if (helper.isInitialized()) helper.value.close()
             }
         }

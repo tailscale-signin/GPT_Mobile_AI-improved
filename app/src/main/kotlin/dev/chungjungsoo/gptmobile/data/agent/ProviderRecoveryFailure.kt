@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.research.ResearchRecoveryEvidence
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -15,7 +16,7 @@ internal class ProviderRecoveryFailure(val code: String, val original: JsonObjec
     val nextAction: String get() = if (code == "PROVIDER_WAIT_OUTCOME_UNKNOWN") "RECONCILE_TOOL_RECEIPTS" else "REVIEW_SAVED_RECOVERY"
 
     fun event(): ProviderEvent.Failed = ProviderEvent.Failed(
-        "Saved work could not resume because its recovery evidence needs review. Completed tool receipts remain retained.",
+        if (code == "RESEARCH_RECOVERY_ACTION_CHANGED") ResearchRecoveryEvidence.message(correlation) else "Saved work could not resume because its recovery evidence needs review. Completed tool receipts remain retained.",
         errorCode = code,
         taskOutcome = "BLOCKED",
         failureDetails = buildJsonObject {
@@ -38,6 +39,7 @@ internal class ProviderRecoveryFailure(val code: String, val original: JsonObjec
             put("next_action", nextAction)
             original?.let { put("original_interruption", it) }
             correlation.filterKeys { it in CORRELATION_KEYS }.forEach { (key, value) -> put(key, value) }
+            if (code == "RESEARCH_RECOVERY_ACTION_CHANGED") ResearchRecoveryEvidence.retained(correlation).forEach { (key, value) -> put(key, value) }
         }
     )
 
@@ -58,7 +60,7 @@ internal class ProviderRecoveryFailure(val code: String, val original: JsonObjec
         val CODES = setOf("PROVIDER_WAIT_CHECKPOINT_CHANGED", "PROVIDER_WAIT_EVIDENCE_UNAVAILABLE", "PROVIDER_WAIT_OUTCOME_UNKNOWN", "PROVIDER_WAIT_TASK_CHANGED", "PROVIDER_WAIT_CHECKPOINT_INVALID", "PROVIDER_WAIT_INPUT_CHANGED", "PROVIDER_WAIT_PREFIX_CHANGED", "PROVIDER_WAIT_REVIEW_REQUIRED", "RESEARCH_RECOVERY_ACTION_CHANGED")
         private val CORRELATION_KEYS = setOf("checkpoint_binding", "checkpoint_digest", "resume_claim_id", "ownership_fence", "run_id", "observed_checkpoint_digest", "observed_checkpoint_state", "checkpoint_mismatch_reason", "expected_tool_journal_digest", "observed_tool_journal_digest", "expected_tool_evidence_digest", "observed_tool_evidence_digest", "tool_checkpoint_binding_sha256", "queued_tool_count", "unsettled_tool_count", "settled_tool_count", "checkpoint_validation_stage")
         val CHECKPOINT_MISMATCH_REASONS = setOf("MISSING_CHECKPOINT", "STATE_CHANGED", "RESUME_DISALLOWED", "DIGEST_CHANGED", "TASK_BINDING_CHANGED", "TOOL_BINDING_CHANGED", "EVIDENCE_DIGEST_INVALID", "TOOL_OUTCOME_UNKNOWN", "TOOL_RESULTS_PENDING", "TOOL_JOURNAL_CHANGED", "TOOL_RECEIPTS_CHANGED", "TOOL_REPLAY_PROJECTION_UNPROVEN", "TOOL_RESULT_SEMANTICS_UNPROVEN", "TOOL_RESULT_SEMANTICS_CHANGED", "TOOL_JOURNAL_CHANGED_DURING_RESTORE", "RECOVERY_OWNER_UNAVAILABLE", "CHECKPOINT_COMPARE_AND_SET_REJECTED")
-        val CHECKPOINT_STATES = setOf("WAITING_PROVIDER_LIMIT", "WAITING_FOR_CONNECTION", "TOOL_RESULTS_READY", "TOOL_HANDOFF", "BLOCKED_RECOVERY", "COMPLETED", "PARTIAL", "FAILED", "GENERATING", "WRITING", "NO_OUTPUT_REPAIR", "OUTPUT_LIMIT", "INTERRUPTED", "BLOCKED_NO_PROGRESS", "UNKNOWN")
+        val CHECKPOINT_STATES = setOf("WAITING_FOR_MEMORY", "WAITING_PROVIDER_LIMIT", "WAITING_FOR_CONNECTION", "WAITING_TOOL_TRANSPORT", "TOOL_RESULTS_READY", "TOOL_HANDOFF", "BLOCKED_RECOVERY", "COMPLETED", "PARTIAL", "FAILED", "GENERATING", "WRITING", "NO_OUTPUT_REPAIR", "OUTPUT_LIMIT", "INTERRUPTED", "BLOCKED_NO_PROGRESS", "UNKNOWN")
 
         fun checkpointCorrelation(expected: dev.chungjungsoo.gptmobile.data.network.GitHubProviderCheckpoint, observed: JsonObject?, reason: String? = null): JsonObject = buildJsonObject {
             correlation(expected, null, null, null).forEach { (key, value) -> put(key, value) }
@@ -98,6 +100,7 @@ internal class ProviderRecoveryFailure(val code: String, val original: JsonObjec
             return buildJsonObject {
                 details.filterKeys { it in CORRELATION_KEYS || it in setOf("recovery_code", "failure_origin", "next_action", "attempt_dispatch_state", "dispatch_evidence_scope") }
                     .filterValues { it is JsonPrimitive && it.content.length <= 160 }.forEach { (key, value) -> put(key, value) }
+                if (code == "RESEARCH_RECOVERY_ACTION_CHANGED") ResearchRecoveryEvidence.retained(details).forEach { (key, value) -> put(key, value) }
                 interruptions?.forEach { (key, value) -> put(key, value) }
             }
         }

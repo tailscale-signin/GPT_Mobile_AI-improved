@@ -13,18 +13,101 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubSelfTestGraphTest {
+    @Test fun returningToTheSameHeadCannotReviveAnOldIndexCursor() {
+        val oldBatch = graph("index", """"has_more":true,"index_cursor":"old-batch"""")
+        val other = json(status().toString().replace(sha, "b".repeat(40)))
+        val history = listOf(status(), oldBatch, other, status())
+        assertTrue(GitHubSelfTestGraph.available(listOf(tool), history).isEmpty())
+        assertEquals(json("""{"action":"index"}"""), GitHubSelfTestGraph.available(listOf(tool), history + missing()).single().arguments)
+    }
+
+    @Test fun partialPhoneGraphOffersExactBoundedSourceWithoutClaimingCompilerOrTests() {
+        val source = AgentToolDefinition("github_read__selected", "Read", json("""{"type":"object","properties":{"action":{"enum":["ranges"]},"owner":{"type":"string"},"repo":{"type":"string"},"commit_sha":{"type":"string"},"ranges":{"type":"array"}},"additionalProperties":false}"""))
+        val partial = graph("status", """"has_more":true,"bounded_qualification_supported":true,"index_required_for_targeted_read":false,"qualification_candidate_paths":["src/Parser.kt","test/ParserTest.kt"]""").fromSource("phone")
+        val receipts = listOf(status(), partial)
+        val calls = GitHubSelfTestGraph.available(listOf(tool, source), receipts)
+        val read = calls.single { it.name == source.name }
+        assertEquals(JsonPrimitive(sha), read.arguments["commit_sha"])
+        assertEquals(JsonPrimitive("owner"), read.arguments["owner"])
+        assertEquals(2, (read.arguments["ranges"] as JsonArray).size)
+        val summary = GitHubSelfTestGraph.qualification(receipts)
+        assertEquals(JsonPrimitive(false), summary["graph_complete"])
+        assertEquals(JsonPrimitive(false), summary["compiler_execution_inferred_from_graph"])
+        assertEquals(JsonPrimitive(false), summary["test_execution_inferred_from_graph"])
+        assertTrue(GitHubSelfTestGraph.available(listOf(source.copy(name = "github_read__foreign")), receipts).isEmpty())
+        val attempted = json("""{"binding":"task","repository":"owner/repo","trusted":true,"success":true,"tool":"${source.name}","arguments":${read.arguments},"result":{}}""")
+        assertTrue(GitHubSelfTestGraph.available(listOf(source), receipts + attempted).isEmpty())
+    }
+
     private val sha = "a".repeat(40)
     private val tool = AgentToolDefinition("repository_graph__selected", "Graph", json("""{"type":"object","required":["action"],"additionalProperties":false,"properties":{"action":{"enum":["status","index","architecture","query","node","callers","callees","path","impact","contracts","diff","diagnose","notes","requirements","wiki","metrics","prs","note","federated","provider"]},"map_source":{"type":"string","enum":["phone","gateway"]},"query":{"type":"string"},"symbol":{"type":"string"},"options":{"type":"object"}}}"""))
     private fun json(value: String) = Json.parseToJsonElement(value) as JsonObject
-    private fun status() = json("""{"binding":"task","repository":"owner/repo","trusted":true,"success":true,"tool":"github_context__selected","arguments":{"action":"status"},"result":{"branch":"main","commit_sha":"$sha"}}""")
+    private fun status() = json("""{"binding":"task","repository":"owner/repo","workspace_branch":"main","trusted":true,"success":true,"dispatched":true,"evidence_origin":"LIVE","tool":"github_context__selected","arguments":{"action":"status"},"result":{"branch":"main","commit_sha":"$sha"}}""")
     private fun graph(action: String, root: String, options: String = "", head: String = sha, scope: String = "owner/repo") = json(
         """{"binding":"task","repository":"$scope","trusted":true,"success":true,"tool":"${tool.name}","arguments":{"action":"$action"$options},"result":{$root,"graph":{"repository":"$scope","branch":"main","commit_sha":"$head"}}}"""
     )
+
+    @Test fun reachabilityRequiresTheSelectedPathAndRevisionBoundEvidence() {
+        val options = ""","map_source":"gateway","options":{"paths":["src/app.py"]}"""
+        fun result(path: String, blob: String, status: String = "ANALYZED") =
+            graph("unreachable", """"status":"$status","path":"$path","blob_sha":"$blob","commit_sha":"$sha","has_more":false,"stale":false""", options)
+
+        assertFalse(GitHubSelfTestGraph.incomplete("unreachable", result("src/app.py", sha)))
+        assertTrue(GitHubSelfTestGraph.incomplete("unreachable", result("src/other.py", sha)))
+        assertTrue(GitHubSelfTestGraph.incomplete("unreachable", result("src/app.py", "missing")))
+        assertTrue(GitHubSelfTestGraph.incomplete("unreachable", result("src/app.py", sha, "PARTIAL")))
+    }
+
+    @Test fun reachabilityContinuationRequiresTheRetainedPathBlobAndCursorChain() {
+        fun page(input: String?, next: String?, blob: String = sha): JsonObject {
+            val cursor = input?.let { ""","result_cursor":"$it"""" }.orEmpty()
+            val options = ""","map_source":"gateway","options":{"paths":["src/app.py"]$cursor}"""
+            val continuation = next?.let { ""","next_cursor":"$it"""" }.orEmpty()
+            return graph("unreachable", """"status":"ANALYZED","path":"src/app.py","blob_sha":"$blob","commit_sha":"$sha","has_more":${next != null},"stale":false$continuation""", options)
+        }
+        val first = page(null, "cursor_A")
+        val second = page("cursor_A", "cursor_B")
+        val terminal = page("cursor_B", null)
+        val selectedTool = tool.copy(inputSchema = json("""{"type":"object","required":["action"],"properties":{"action":{"enum":["unreachable"]},"options":{"type":"object"},"map_source":{"type":"string"}}}"""))
+        val prepared = graph("index", """"has_more":false""", ""","map_source":"gateway"""")
+        fun planned(vararg pages: JsonObject) = GitHubSelfTestGraph.available(listOf(selectedTool), listOf(status(), prepared) + pages)
+        val next = planned(first).single().arguments.getValue("options").jsonObject
+        assertEquals(JsonPrimitive("cursor_A"), next["result_cursor"])
+        assertEquals(Json.parseToJsonElement("""["src/app.py"]"""), next["paths"])
+        assertEquals(JsonPrimitive("cursor_B"), planned(first, second).single().arguments.getValue("options").jsonObject["result_cursor"])
+        assertTrue(planned(second).isEmpty())
+        assertTrue(planned(first, second, terminal).isEmpty())
+        assertFalse(GitHubSelfTestGraph.incomplete("unreachable", terminal, listOf(first, second)))
+        assertTrue(GitHubSelfTestGraph.incomplete("unreachable", terminal, listOf(second)))
+        assertTrue(GitHubSelfTestGraph.incomplete("unreachable", terminal, listOf(first, page("cursor_A", "cursor_B", "b".repeat(40)))))
+        assertTrue(GitHubSelfTestGraph.incomplete("unreachable", page("cursor_B", null, "b".repeat(40)), listOf(first, second)))
+    }
+
     private fun missing() = graph("status", """"status":"NOT_INDEXED","next_action":"index"""")
     private fun indexed() = graph("index", """"has_more":false""")
     private fun calls(vararg receipts: JsonObject) = GitHubSelfTestGraph.available(listOf(tool), listOf(status()) + receipts)
     private fun JsonObject.fromSource(source: String) = JsonObject(this + ("arguments" to JsonObject(getValue("arguments").jsonObject + ("map_source" to JsonPrimitive(source)))))
     private fun pendingGateway() = json("""{"tool":"${tool.name}","binding":"task","repository":"owner/repo","branch":"main","trusted":true,"call_id":"index-call","arguments":{"action":"index"},"execution":{"schema":"gptmobile.repository-graph.v1","call_id":"index-call","action":"index","phase":"UNKNOWN_OUTCOME","index_outcome_unknown":true,"graph_index_attempt_hash":"${"a".repeat(64)}"}}""")
+
+    @Test fun sourceSharingRejectionBlocksOnlyItsExactRevisionAndDoesNotInventAnIndexAttempt() {
+        val denied = JsonObject(
+            missing().fromSource("gateway") + mapOf(
+                "success" to JsonPrimitive(false),
+                "dispatched" to JsonPrimitive(false),
+                "error_code" to JsonPrimitive(GatewayGraphSharing.BLOCKER_CODE),
+                "execution" to json("""{"phase":"PRECHECK_REJECTED","target_revision":"$sha","map_source":"gateway"}""")
+            )
+        )
+        val receipts = listOf(status(), denied)
+        assertTrue(GitHubSelfTestGraph.sourceSharingBlocked(receipts))
+        assertTrue(calls(denied).isEmpty())
+        assertEquals(listOf(GatewayGraphSharing.GUIDANCE), GitHubSelfTestGraph.requiredInputs("query", receipts))
+        val unrelated = JsonObject(denied + ("execution" to json("""{"phase":"PRECHECK_REJECTED","target_revision":"${"b".repeat(40)}","map_source":"gateway"}""")))
+        assertFalse(GitHubSelfTestGraph.sourceSharingBlocked(listOf(status(), unrelated)))
+        assertFalse(GitHubSelfTestGraph.sourceSharingBlocked(listOf(status(), denied.fromSource("phone"))))
+        assertFalse(GitHubSelfTestGraph.sourceSharingBlocked(receipts + missing().fromSource("gateway")))
+        assertFalse(GitHubSelfTestGraph.sourceSharingBlocked(receipts + indexed().fromSource("phone")))
+    }
 
     @Test fun pendingIndexUsesTheOriginalConnectionAndAttemptOncePerContinue() {
         val hash = "a".repeat(64)
@@ -161,6 +244,166 @@ class GitHubSelfTestGraphTest {
         assertTrue(calls(observed, failedSample).isEmpty())
         val mismatched = graph("index", """"has_more":false,"qualification_scope":"BOUNDED_SOURCE_SAMPLE","qualification_complete":true,"qualification_paths":["src/Other.kt"]""", """, "options":$options""")
         assertTrue(GitHubSelfTestGraph.incomplete("index", mismatched))
+    }
+
+    private fun JsonObject.completedOn(source: String): JsonObject {
+        val action = getValue("arguments").jsonObject.getValue("action")
+        val execution = json("""{"schema":"gptmobile.repository-graph.v1","call_id":"native","action":$action,"phase":"COMPLETED","map_source":"$source","source_head_sha":"$sha","repository_scope":"owner/repo"}""")
+        return JsonObject(this + mapOf("call_id" to JsonPrimitive("native"), "execution" to execution))
+    }
+
+    @Test fun phoneSampleOffersOnePinnedContextBundleAndNeverChoosesAnUnindexedDirectory() {
+        val graphTool = tool.copy(inputSchema = json(tool.inputSchema.toString().replace("\"query\",", "\"task_context_bundle\",\"query\",")))
+        val options = """{"qualification_scope":"BOUNDED_SOURCE_SAMPLE","paths":["src/Foo.kt"]}"""
+        val sample = graph("index", """"has_more":false,"qualification_scope":"BOUNDED_SOURCE_SAMPLE","qualification_complete":true,"qualification_paths":["src/Foo.kt"]""", """, "options":$options""").completedOn("phone")
+        val architecture = graph("architecture", """"nodes":[{"id":"src","kind":"directory","path":"src","indexed":false},{"id":"out","kind":"function","path":"src/Other.kt","indexed":true},{"id":"foo","kind":"function","path":"src/Foo.kt","indexed":true}]""").completedOn("phone")
+        val history = listOf(status(), sample, architecture)
+        val ready = GitHubSelfTestReads.available(listOf(graphTool), history).associateBy { it.arguments["action"] }
+        val bundle = requireNotNull(ready[JsonPrimitive("task_context_bundle")])
+        assertEquals(json("""{"action":"task_context_bundle","map_source":"phone","query":"src/Foo.kt","options":{"commit_sha":"$sha","response_detail":"compact","budget_bytes":8192}}"""), bundle.arguments)
+        assertEquals(JsonPrimitive("src/Foo.kt"), ready[JsonPrimitive("query")]?.arguments?.get("query"))
+        assertEquals(JsonPrimitive("foo"), ready[JsonPrimitive("impact")]?.arguments?.get("symbol"))
+        val completed = json("""{"binding":"task","repository":"owner/repo","trusted":true,"success":true,"tool":"${tool.name}","arguments":${bundle.arguments},"result":{"repository":"owner/repo","commit_sha":"$sha","branch":"main"}}""")
+        assertTrue(GitHubSelfTestGraph.available(listOf(graphTool), history + completed).none { it.arguments["action"] == JsonPrimitive("task_context_bundle") })
+        assertTrue(GitHubSelfTestGraph.available(listOf(tool), history).none { it.arguments["action"] == JsonPrimitive("task_context_bundle") })
+        assertTrue(GitHubSelfTestGraph.available(listOf(graphTool), listOf(status(), sample.completedOn("gateway"))).none { it.arguments["action"] == JsonPrimitive("task_context_bundle") })
+    }
+
+    @Test fun phoneReadFollowsOnlyOneIssuedPageWithAdvancingNodeAndEdgeOffsets() {
+        val sample = """"qualification_scope":"BOUNDED_SOURCE_SAMPLE","qualification_complete":true,"qualification_paths":["src/Foo.kt"]"""
+        val options = """{"qualification_scope":"BOUNDED_SOURCE_SAMPLE","paths":["src/Foo.kt"]}"""
+        val index = graph("index", """"has_more":false,$sample""", """, "options":$options""").completedOn("phone")
+        for (action in listOf("metrics", "architecture", "query", "callers", "callees", "impact")) {
+            val query = action == "query"
+            val selector = when (action) {
+                "query" -> ""","query":"src/Foo.kt""""
+                "callers", "callees", "impact" -> ""","symbol":"foo""""
+                else -> ""
+            }
+            val args = json("""{"action":"$action"$selector,"options":$options}""")
+            val pinned = JsonObject(json(options) + (args - "options") + mapOf("ref" to JsonPrimitive("main"), "commit_sha" to JsonPrimitive(sha)))
+            val prefix = if (query) "phone-query-v1" else "phone-v1"
+            val suffix = if (query) "1:1" else "1"
+            val cursor = "$prefix:${"c".repeat(24)}:${PhoneRepositoryGraph.queryIdentity(pinned)}:$suffix"
+            val first = json(
+                """{"binding":"task","repository":"owner/repo","trusted":true,"success":true,"tool":"${tool.name}","arguments":$args,"result":{"has_more":true,"next_cursor":"$cursor","nodes":[{"id":"foo","path":"src/Foo.kt"}],"edges":[{}],"total_matches":3,"total_links":3,"result_offset":0,"edge_result_offset":0,$sample,"graph":{"source":"phone","repository":"owner/repo","commit_sha":"$sha","branch":"main",$sample}}}"""
+            ).completedOn("phone")
+            fun pages(vararg records: JsonObject) = GitHubSelfTestGraph.available(listOf(tool), listOf(status(), index) + records, bounded = true)
+                .filter { (it.arguments["options"] as? JsonObject)?.containsKey("result_cursor") == true }
+            val page = pages(first).single()
+            assertEquals(JsonPrimitive(cursor), page.arguments.getValue("options").jsonObject["result_cursor"])
+            assertEquals(JsonPrimitive("phone"), page.arguments["map_source"])
+            assertTrue(pages(first, JsonObject(first + ("arguments" to page.arguments))).isEmpty())
+            assertTrue(pages(first, JsonObject(first + ("success" to JsonPrimitive(false)))).isEmpty())
+            assertTrue(pages(json(first.toString().replace(cursor, cursor.substringBeforeLast(":") + ":0"))).isEmpty())
+            assertTrue(pages(json(first.toString().replace(PhoneRepositoryGraph.queryIdentity(pinned), "f".repeat(24)))).isEmpty())
+        }
+    }
+
+    /** The recorded map had 8,141 rows. No second page could ever finish such a list, so three checks stayed partial. */
+    @Test fun oneFollowingMapPageProvesTheOperationWithoutTheWholeList() {
+        val sample = """"qualification_scope":"BOUNDED_SOURCE_SAMPLE","qualification_complete":true,"qualification_paths":["src/Foo.kt"]"""
+        val options = """{"qualification_scope":"BOUNDED_SOURCE_SAMPLE","paths":["src/Foo.kt"]}"""
+        val context = json("""{"binding":"task","repository":"owner/repo","branch":"main","commit_sha":"$sha"}""")
+        val arguments = json("""{"action":"metrics","options":$options}""")
+        val pinned = JsonObject(json(options) + (arguments - "options") + mapOf("ref" to JsonPrimitive("main"), "commit_sha" to JsonPrimitive(sha)))
+        val cursor = "phone-v1:${"c".repeat(24)}:${PhoneRepositoryGraph.queryIdentity(pinned)}:2"
+        fun page(arguments: JsonObject, offset: Int, rows: Int, more: Boolean = true) = json(
+            """{"binding":"task","repository":"owner/repo","trusted":true,"success":true,"tool":"${tool.name}","arguments":$arguments,"result":{"status":"INDEXED","has_more":$more,"next_cursor":"$cursor",
+            "nodes":[${(1..rows).joinToString { "{}" }}],"total_matches":8141,"result_offset":$offset,$sample,"graph":{"source":"phone","repository":"owner/repo","commit_sha":"$sha","branch":"main","processing_complete":true,"graph_truncated":false,$sample}}}"""
+        ).completedOn("phone")
+        val first = page(arguments, 0, 2)
+        val following = JsonObject(arguments + mapOf("map_source" to JsonPrimitive("phone"), "options" to JsonObject(json(options) + ("result_cursor" to JsonPrimitive(cursor)))))
+        fun proven(vararg history: JsonObject) = GitHubSelfTestGraph.completedSampleOperation("metrics", history.last(), context, history.toList())
+        assertFalse(proven(first))
+        assertTrue(proven(first, page(following, 2, 2)))
+        // A gap, a repeated page, an empty page and a page without its first one prove nothing.
+        assertFalse(proven(first, page(following, 3, 2)))
+        assertFalse(proven(first, page(following, 0, 2)))
+        assertFalse(proven(first, page(following, 2, 0)))
+        assertFalse(proven(page(following, 2, 2)))
+    }
+
+    /** The recorded test asked who calls a build setting. Nobody calls a setting, and three checks passed on empty answers. */
+    @Test fun relationshipProbesUseASymbolThatAnObservedCallLinks() {
+        val fields = """"status":"INDEXED","has_more":false,"qualification_scope":"BOUNDED_SOURCE_SAMPLE","qualification_complete":true,"qualification_paths":["src/Foo.kt"]"""
+        val options = """, "map_source":"phone","options":{"qualification_scope":"BOUNDED_SOURCE_SAMPLE","paths":["src/Foo.kt"]}"""
+        val index = graph("index", fields, options).completedOn("phone")
+        val setting = """{"id":"setting","kind":"variable","path":"src/Foo.kt","indexed":true}"""
+        fun query(edges: String) = graph("query", """$fields,"nodes":[$setting],"edges":[$edges]""", options).completedOn("phone")
+        fun symbols(edges: String) = GitHubSelfTestReads.available(listOf(tool), listOf(status(), index, query(edges)))
+            .filter { it.arguments.containsKey("symbol") }.associate { it.arguments.getValue("action") to it.arguments["symbol"] }
+        val declared = """{"source":"src/Foo.kt","target":"setting","relation":"declares"}"""
+        val call = """{"source":"src/Foo.kt","target":"/symbol/run","relation":"call_candidate","source_sha":"$sha"}"""
+        val linked = symbols("$declared,$call")
+        assertEquals(JsonPrimitive("setting"), linked[JsonPrimitive("node")])
+        assertEquals(JsonPrimitive("/symbol/run"), linked[JsonPrimitive("callers")])
+        assertEquals(JsonPrimitive("src/Foo.kt"), linked[JsonPrimitive("callees")])
+        assertEquals(JsonPrimitive("/symbol/run"), linked[JsonPrimitive("impact")])
+        // A declaration, a self reference and a call of another revision link nothing.
+        val foreign = call.replace(sha, "b".repeat(40))
+        val recursive = call.replace("\"/symbol/run\"", "\"src/Foo.kt\"")
+        for (edges in listOf("", declared, foreign, recursive)) {
+            assertEquals(edges, setOf(JsonPrimitive("setting")), symbols(edges).values.toSet())
+        }
+    }
+
+    @Test fun anEmptyRelationshipAnswerIsNoProofWhenACallWasKnown() {
+        val sample = """"qualification_scope":"BOUNDED_SOURCE_SAMPLE","qualification_complete":true,"qualification_paths":["src/Foo.kt"]"""
+        val context = json("""{"binding":"task","repository":"owner/repo","branch":"main","commit_sha":"$sha"}""")
+        fun read(action: String, edges: String) = json(
+            """{"binding":"task","repository":"owner/repo","branch":"main","trusted":true,"success":true,"tool":"${tool.name}",
+            "arguments":{"action":"$action","map_source":"phone","options":{"qualification_scope":"BOUNDED_SOURCE_SAMPLE","paths":["src/Foo.kt"]}},
+            "result":{"status":"INDEXED","has_more":false,"nodes":[{"id":"run"}],"edges":[$edges],$sample,
+            "graph":{"source":"phone","repository":"owner/repo","branch":"main","commit_sha":"$sha","processing_complete":true,"graph_truncated":false,$sample}}}"""
+        ).completedOn("phone")
+        fun proven(action: String, vararg history: JsonObject) = GitHubSelfTestGraph.completedSampleOperation(action, history.last(), context, history.toList())
+        val call = """{"source":"src/Foo.kt","target":"run","relation":"call_candidate","source_sha":"$sha"}"""
+        for (action in listOf("callers", "callees", "impact")) {
+            assertFalse(action, proven(action, read("query", call), read(action, "")))
+            assertTrue(action, proven(action, read("query", call), read(action, call)))
+            // A sample without any call has nothing better to ask, and a call seen later changes no earlier answer.
+            assertTrue(action, proven(action, read("query", ""), read(action, "")))
+            val early = read(action, "")
+            assertTrue(action, GitHubSelfTestGraph.completedSampleOperation(action, early, context, listOf(early, read("query", call))))
+        }
+        assertTrue(proven("node", read("query", call), read("node", "")))
+    }
+
+    @Test fun automaticMapChoicePinsNativeSourceAndRejectsConflictingOrUnboundReceipts() {
+        val gateway = indexed().completedOn("gateway")
+        val reads = calls(gateway)
+        assertTrue(reads.any { it.arguments["action"] == JsonPrimitive("prs") })
+        assertTrue(reads.all { it.arguments["map_source"] == JsonPrimitive("gateway") })
+        assertTrue(calls(gateway.fromSource("phone")).isEmpty())
+        assertTrue(calls(JsonObject(gateway + ("call_id" to JsonPrimitive("different")))).isEmpty())
+        val execution = gateway.getValue("execution").jsonObject
+        assertTrue(calls(JsonObject(gateway + ("execution" to JsonObject(execution + ("source_head_sha" to JsonPrimitive("b".repeat(40))))))).isEmpty())
+    }
+
+    @Test fun repositoryAuditKeepsGatewayGapsVisibleAndDoesNotExpandToOrganizationDiscovery() {
+        val contextTool = AgentToolDefinition("github_context__selected", "Context", json("""{"properties":{"action":{"enum":["status","repositories","organization_repositories"]}}}"""))
+        val receipts = linkedMapOf("selected" to status(), "graph" to indexed().completedOn("phone"))
+        fun rows(request: String) = GitHubTestChecklist.rows(receipts, listOf(tool, contextTool), request).filterIsInstance<JsonObject>().associateBy { it["id"] }
+        val request = "Test all GitHub tools\n" + GitHubIntegrationTestMode.READ_ONLY.marker
+        val observed = rows(request)
+        for (action in listOf("diff", "diagnose", "contracts", "prs", "notes", "requirements", "wiki", "federated")) {
+            val row = observed.getValue(JsonPrimitive("repository_graph:$action"))
+            // Visible with its reason, never passed, and no failure of a phone that has no Gateway.
+            assertEquals(JsonPrimitive(false), row["required"])
+            assertEquals(JsonPrimitive(GitHubInapplicableChecks.GATEWAY_NOT_CONNECTED), row["exclusion_reason"])
+            assertEquals(JsonPrimitive("GATEWAY_REQUIRED"), row["repository_graph_observation"])
+            assertFalse(row["status"] in setOf(JsonPrimitive("PASSED"), JsonPrimitive("RECOVERED")))
+            assertNull(row["next_call"])
+        }
+        val summary = GitHubInapplicableChecks.summary(observed.values.toList()).single { "Gateway" in it }
+        assertTrue(summary, summary.startsWith("**Not run (") && "diff" in summary && "was not run" in summary)
+        val key = JsonPrimitive("github_context:organization_repositories")
+        assertEquals(JsonPrimitive(false), observed.getValue(key)["required"])
+        assertEquals(JsonPrimitive("OUT_OF_SCOPE"), observed.getValue(key)["status"])
+        val explicit = rows("$request\nInclude organization repositories").getValue(key)
+        assertEquals(JsonPrimitive(true), explicit["required"])
+        assertNull(explicit["next_call"])
     }
 
     @Test fun missingGraphPreparesIndexAndEveryConfirmedBatchUsesItsExactCursor() {
@@ -386,8 +629,21 @@ class GitHubSelfTestGraphTest {
         assertEquals(JsonPrimitive("CONTINUATION_REQUIRED"), row["blocker_code"])
         assertEquals(JsonPrimitive("PARTIAL"), row["inventory_status"])
         assertEquals(json("""{"action":"index","options":{"index_cursor":"next"}}"""), (row["next_call"] as? JsonObject)?.get("arguments"))
-        assertNull(GitHubTestChecklist.nextCall("test all tools", listOf(tool), receipts, remainingToolCalls = 2))
-        assertEquals(JsonPrimitive("index"), GitHubTestChecklist.nextCall("test all tools", listOf(tool), receipts, remainingToolCalls = 3)?.arguments?.get("action"))
+        assertNull(GitHubTestChecklist.nextCall("test all tools", listOf(tool), receipts, remainingToolCalls = 0))
+        val continuation = json("""{"action":"index","options":{"index_cursor":"next"}}""")
+        assertEquals(continuation, GitHubTestChecklist.nextCall("test all tools", listOf(tool), receipts, remainingToolCalls = 2)?.arguments)
+        val staged = json("""{"binding":"task","repository":"owner/repo","trusted":true,"success":true,"tool":"github_write","arguments":{},"result":{"status":"STAGED","stage_id":"graph-proof","committed":false}}""")
+        val observed = receipts + ("staged" to staged)
+        val contract = json("""{"tool_call_limit":32,"acceptance_criteria":["Run validation tests"]}""")
+        val budget = GitHubChecklistBudget.checkpoint(observed, current = 3, acceptedContract = contract)
+        assertEquals(JsonPrimitive(GitHubChecklistBudget.VERIFICATION_RESERVE), budget["verification_reserve"])
+        val reserve = (budget.getValue("verification_reserve") as JsonPrimitive).content.toInt()
+        assertNull(GitHubTestChecklist.nextCall("test all tools", listOf(tool), observed, remainingToolCalls = reserve, verificationReserve = reserve))
+        assertEquals(continuation, GitHubTestChecklist.nextCall("test all tools", listOf(tool), observed, remainingToolCalls = reserve + 1, verificationReserve = reserve)?.arguments)
+        val withoutSelected = receipts - "selected"
+        assertNull(GitHubTestChecklist.nextCall("test all tools", listOf(tool), withoutSelected, remainingToolCalls = 3))
+        val cachedSelected = JsonObject(status() + ("evidence_origin" to JsonPrimitive("CACHED")))
+        assertNull(GitHubTestChecklist.nextCall("test all tools", listOf(tool), withoutSelected + ("selected" to cachedSelected), remainingToolCalls = 3))
         assertTrue(GitHubSelfTestGraph.incomplete("query", graph("query", """"status":"NOT_INDEXED"""")))
         assertFalse(GitHubSelfTestGraph.incomplete("status", missing()))
         val before = GitHubTestChecklist.rows(mapOf("selected" to status(), "graph" to missing()), listOf(tool), "test all tools").filterIsInstance<JsonObject>().single { it["id"] == JsonPrimitive("repository_graph:query") }

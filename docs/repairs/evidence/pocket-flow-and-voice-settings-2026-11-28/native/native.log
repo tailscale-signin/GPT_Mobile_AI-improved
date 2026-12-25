@@ -1,0 +1,15 @@
+de_de de_de-10308608197319017935.wav ALIGNED gap=0.019932158 agreement=0.9354839 minimumWord=0.50333816
+de_de de_de-10342213717361642954.wav ALIGNED gap=0.05246602 agreement=0.942029 minimumWord=0.5779227
+en_us en_us-1042003289011443756.wav ALIGNED gap=0.015730811 agreement=0.9705882 minimumWord=0.9589006
+en_us en_us-10899527843662463911.wav ALIGNED gap=0.018710399 agreement=0.95 minimumWord=0.51107085
+es_419 es_419-10149016836336603986.wav ALIGNED gap=3.3938587E-9 agreement=1.0 minimumWord=0.98409
+es_419 es_419-10501369679438238184.wav ALIGNED gap=0.01723736 agreement=0.98214287 minimumWord=0.9840385
+fr_fr fr_fr-11431212784065590790.wav ALIGNED gap=0.05986381 agreement=0.93877554 minimumWord=0.24376646
+fr_fr fr_fr-11575460016199460203.wav ALIGNED gap=0.08285386 agreement=0.8333333 minimumWord=0.33545318
+it_it it_it-10210638754804006465.wav ALIGNED gap=3.333238E-4 agreement=0.9852941 minimumWord=0.98676246
+it_it it_it-11697287891158582963.wav ALIGNED gap=0.03976301 agreement=0.8909091 minimumWord=0.38828066
+nl_nl nl_nl-11736473426808771971.wav ALIGNED gap=0.03261537 agreement=0.94871795 minimumWord=0.5706269
+nl_nl nl_nl-11925551217630119275.wav ALIGNED gap=0.12629037 agreement=0.9230769 minimumWord=0.13098212
+pt_br pt_br-10556936069191551163.wav ALIGNED gap=0.04160857 agreement=0.8730159 minimumWord=0.5465381
+pt_br pt_br-10719125899539802314.wav ALIGNED gap=0.032006316 agreement=0.9807692 minimumWord=0.32185864
+PASS: 14 provided references, warm reuse, mismatch, silence, source-domain timing, cancellation recovery and closed-handle checks.

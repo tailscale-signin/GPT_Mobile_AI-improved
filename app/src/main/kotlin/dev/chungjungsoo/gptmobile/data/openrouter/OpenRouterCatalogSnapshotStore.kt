@@ -19,13 +19,18 @@ internal class OpenRouterCatalogSnapshotStore(private val file: File) {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun read(nowMillis: Long): Snapshot? = runCatching {
+    fun read(nowMillis: Long): Snapshot? = read(nowMillis, OpenRouterCatalogLimits.MAX_AGE_MILLIS)
+
+    /** Only for context windows, which change far less often than the rest of the catalog. */
+    fun readContexts(nowMillis: Long): Snapshot? = read(nowMillis, OpenRouterCatalogLimits.CONTEXT_MAX_AGE_MILLIS)
+
+    private fun read(nowMillis: Long, maximumAgeMillis: Long): Snapshot? = runCatching {
         if (!file.isFile || file.length() !in 1..MAX_BYTES) return null
         json.decodeFromString<Snapshot>(file.readText()).takeIf {
             it.schema == 1 &&
                 it.source == PUBLIC_SOURCE &&
                 it.observedAtMillis > 0 &&
-                nowMillis - it.observedAtMillis in 0..OpenRouterCatalogLimits.MAX_AGE_MILLIS &&
+                nowMillis - it.observedAtMillis in 0..maximumAgeMillis &&
                 it.models.isNotEmpty() &&
                 it.models.size <= 10_000 &&
                 it.models.all { model -> model.id.length in 1..256 }

@@ -2,11 +2,13 @@ package dev.chungjungsoo.gptmobile.data.workspace
 
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionType
+import dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson
 import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
 import java.net.URI
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -41,7 +43,12 @@ object PluginConfiguration {
         require(text.length <= 128000) { "Configuration is too large." }
         val version = json.parseToJsonElement(text).jsonObject["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 0
         require(version in 0..1) { "Install a client supporting configuration version $version." }
-        val config = json.decodeFromString<PortablePluginConfiguration>(text).copy(schemaVersion = 1)
+        val original = json.parseToJsonElement(text).jsonObject
+        val migratedPlugins = (original["plugins"] as? JsonObject)?.let { plugins ->
+            Json.parseToJsonElement(FeatureSettingsJson.normalize(JsonObject(mapOf("pluginExecution" to plugins)).toString())).jsonObject.getValue("pluginExecution")
+        }
+        val migrated = if (migratedPlugins == null) original else JsonObject(original + ("plugins" to migratedPlugins))
+        val config = json.decodeFromString<PortablePluginConfiguration>(migrated.toString()).copy(schemaVersion = 1)
         require(config.plugins.size <= 100 && config.connections.size <= 100)
         config.plugins.forEach { (id, value) ->
             require(id.matches(Regex("[a-zA-Z0-9_.:-]{1,120}")))

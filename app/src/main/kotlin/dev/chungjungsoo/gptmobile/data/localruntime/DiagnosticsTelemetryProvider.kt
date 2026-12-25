@@ -2,9 +2,6 @@ package dev.chungjungsoo.gptmobile.data.localruntime
 
 import android.app.ActivityManager
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.os.BatteryManager
 import android.os.Build
 import dev.chungjungsoo.gptmobile.BuildConfig
 
@@ -21,7 +18,7 @@ object DiagnosticsTelemetryProvider {
         val availableRamMb: Long,
         val thermalStatus: String,
         val batteryPct: Int,
-        val isCharging: Boolean,
+        val isCharging: Boolean?,
         val qnnReady: Boolean,
         val dispatchDir: String,
         val skelExists: Boolean,
@@ -38,14 +35,11 @@ object DiagnosticsTelemetryProvider {
         val hwState = DeviceHardwareGovernor.inspectHardwareState(context)
         val qnnProbe = QnnEnvironment.getProbeStatus(context)
 
-        val batteryIntent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-        val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
-        val batteryPct = if (level >= 0 && scale > 0) (level * 100) / scale else -1
-        val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-        val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        val batteryPct = hwState.batteryPct ?: -1
+        val isCharging = hwState.isCharging
 
         val thermalStatus = when (hwState.thermalState) {
+            DeviceThermalState.UNKNOWN -> "Unavailable"
             DeviceThermalState.NORMAL -> "Nominal"
             DeviceThermalState.LIGHT -> "Light"
             DeviceThermalState.MODERATE -> "Moderate"
@@ -108,7 +102,13 @@ object DiagnosticsTelemetryProvider {
         appendLine("Native heap allocated: ${snapshot.nativeHeapMb} MB (separate from Java heap; not additive to PSS)")
         appendLine("Network: ${snapshot.network}")
         appendLine("Thermal State: ${snapshot.thermalStatus}")
-        appendLine("Battery: ${if (snapshot.batteryPct >= 0) "${snapshot.batteryPct}%" else "N/A"}${if (snapshot.isCharging) " (Charging)" else ""}")
+        appendLine(
+            "Battery: ${if (snapshot.batteryPct >= 0) "${snapshot.batteryPct}%" else "N/A"}${when (snapshot.isCharging) {
+                true -> " (Charging)"
+                false -> " (Unplugged)"
+                null -> " (Charging state unknown)"
+            }}"
+        )
         appendLine("QNN device/library prerequisites: ${if (snapshot.qnnReady) "Available (execution unverified)" else "Unavailable"}")
         appendLine("QNN process ABI: ${snapshot.qnnProcessAbi.ifBlank { "Unknown" }}")
         appendLine("Local runtime versions: LiteRT-LM ${BuildConfig.LITERT_LM_VERSION} / QAIRT ${BuildConfig.QAIRT_VERSION}")

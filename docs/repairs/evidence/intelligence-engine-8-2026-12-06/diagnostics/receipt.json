@@ -1,0 +1,264 @@
+{
+  "scope": "Complete fragment/redaction/archive/heap/observer/grouping/backoff production and test files. Exact current AppLogEntry, diagnosticFields and Gateway observation declarations are extracted from Android owners; Android entity, clock/process, vault, SQLite interfaces, authority and recorder sink are host ports. DiagnosticDatabaseFields is compile-checked only; Room/SQLCipher, physical devices and integrated Gradle are not qualified.",
+  "compile_exit": 0,
+  "test_exit": 0,
+  "sources": [
+    {
+      "sha256": "47785e2fbed1d78b4544d99f605a7d505d017c8301e59e98e5f7ac9179477c61",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticJsonFragments.kt"
+    },
+    {
+      "sha256": "eb7fd892241010675a29fd8534d94e408db3f9c0a2701de1385a0c0b3f5cc600",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseFields.kt"
+    },
+    {
+      "sha256": "0e0bd2149ca7decebe35a0a022ce291c15fc1107fc0978e4eba6ce1cc8dacc0a",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticStoredValue.kt"
+    },
+    {
+      "sha256": "754765b458f82ce11fb449928b46218a0da67dedf06d92f23cf60fa9692fbd67",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunks.kt"
+    },
+    {
+      "sha256": "b3190cb751bda2340369c0c2f2eab8278e796954ad7049efd9f121a25ee8cd8c",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticContentPolicy.kt"
+    },
+    {
+      "sha256": "51a72b3bfb6cb28ea9edd5c98bd70d82b9d849ee38e6584520d999ecec40a4d6",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticPrivacy.kt"
+    },
+    {
+      "sha256": "92f50c0a45df9d6a4322c46bf1d5b10bdf139e348b9d0710e7d3bd029ec4b96a",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticJson.kt"
+    },
+    {
+      "sha256": "f40d4589d00cdfe0232f4efee7593ef882732c99577f967bf52d011058ea52f0",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticSemanticFields.kt"
+    },
+    {
+      "sha256": "59852c8c9b97285213cb67bac06f37d46b180fd7e55c27f141e6cec4d4530c70",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ChatDebugRedactor.kt"
+    },
+    {
+      "sha256": "680064d418ea4f8f50acc4078e3b1dbcf712be7babf1f3e1158b44b0ea0391d8",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/JavaHeapWorkGate.kt"
+    },
+    {
+      "sha256": "2a7882c019e13a6316f47ebd686a25c534e760800f99d9100cc413097f47d6f5",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportMemory.kt"
+    },
+    {
+      "sha256": "e65d2b296618c246e253652bb67951e734f437faedc503ae3c05f63d7bc1caf1",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IntelligencePreparationMemory.kt"
+    },
+    {
+      "sha256": "575e9f3bf2c42e589be764a1ef86b4734d03a05d5c06f05704d23c399a87ca33",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IntelligenceMemoryPressure.kt"
+    },
+    {
+      "sha256": "958a54ccd61bc7108f84b2f248eb55ec4a9b7cba321d9d945cc7d3c51f28ed46",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/BackgroundPreparationSignal.kt"
+    },
+    {
+      "sha256": "223f77af93933b5dfb2dfa34b05ae5cc2b3fd347ac5a20d136a635baa861a2a4",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GroupedAppLog.kt"
+    },
+    {
+      "sha256": "da1c3541a4e3ec8de960a440da6863893c15fa465e2cfa0a3308b70b8be09b22",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIncidentTracker.kt"
+    },
+    {
+      "sha256": "dfb9376be6e2f87ad7ccb874a550b2d43330b6d2704f5792db0348df21e0465f",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCrashCorrelation.kt"
+    },
+    {
+      "sha256": "6d54f901f61182a1a9f902a6476dcbc7a1451159731e1d6265ed057b124c9fe1",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticClassification.kt"
+    },
+    {
+      "sha256": "ca69b9a085a4482cb7fa54b08c041673aee8440d13f67107bb3e163bc4609703",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/FrameJankPolicy.kt"
+    },
+    {
+      "sha256": "1adfdc94efbca588c6e6cf81adec0cc016b0bdab5ec865f3637f59f3be3a381f",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExecutionEvidence.kt"
+    },
+    {
+      "sha256": "e0b817b4ea6570bb8b3b9edd2516d731f49c1e71bcef82b0fcbdeed7cf188abe",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StructuredDiagnosticEvent.kt"
+    },
+    {
+      "sha256": "14e108a0666a83e5c92c861876bce05da657ca522bd20b4c86b187bf482d6b22",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/BoundedDiagnosticLogStore.kt"
+    },
+    {
+      "sha256": "24126af579dfd46744eec9147db1559a4e6903cd874574aa4d935dc5d901b7ae",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticLogSnapshot.kt"
+    },
+    {
+      "sha256": "60234990e9559af7b6a8bd71a73bf3e2f8d82c85ff6b83ab9e09b80168be1e18",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportDeduplicator.kt"
+    },
+    {
+      "sha256": "4e4235656b6621e8f33dab4939dab38a12e29c624c26003d18acf03064282931",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/chat/ArchivedTextCodec.kt"
+    },
+    {
+      "sha256": "8ca68b139def70e468d43c2fe4b7707b22f8c461c624035432525e8ccedc760c",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/EndpointSecrets.kt"
+    },
+    {
+      "sha256": "a5be41a7eb770c925a6e097f500bb2d44522c232e716b829b6c5e4e44723b510",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ReadinessObserver.kt"
+    },
+    {
+      "sha256": "74fdda532c7199d5ca07ba00de715014d59f8f78d4f6e66fde080e280c6770d9",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncBackoff.kt"
+    },
+    {
+      "sha256": "e3eb7c3c36df5a0171a9271e129a2794127c320ce3c4b90701cc235f45fd0145",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncProgress.kt"
+    },
+    {
+      "sha256": "e5b678548d71cbc383564b174c9d377c3a283a6750ebaa8994151c4778c92f2d",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncBackoffTest.kt"
+    },
+    {
+      "sha256": "f047082d11bf5feeee7d1afc6518f06f85c3b8d8cacb8ff61ad12a0505b22333",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GroupedAppLogsTest.kt"
+    },
+    {
+      "sha256": "2b8ee5d85ab6d6db6ecb0f44441d0c841702db36e8422d3ac1954db9c9e61257",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportDeduplicatorTest.kt"
+    },
+    {
+      "sha256": "538b6611c882e3c92cb46dd985e042107803e0faaa5067f63450a30598dd3a89",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticJsonFragmentsTest.kt"
+    },
+    {
+      "sha256": "21273e3afedf309902aa3be4100ce8d6ef262e5aeadace8e9b24b5e881f5669f",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ReadinessObserverTest.kt"
+    },
+    {
+      "sha256": "e79fe13978b1a1aa1fff343aa46b3480eeab73afdc4faabde643f5bb822b68ad",
+      "path": "StoragePorts.kt"
+    },
+    {
+      "sha256": "8b46f9218f5472855b8b2d87c3968db82a36eb11c0dfea338ec16c7ce9a62b7c",
+      "path": "LoggingPort.kt"
+    },
+    {
+      "sha256": "6aeb967e56ba2c71bb8e8649c3b94a9c32375b7cdca815fda639165b7c25c825",
+      "path": "AuthorityPorts.kt"
+    },
+    {
+      "sha256": "1ffe67339599027ac67299691cdff63ab7dce6dd4660515b02cc0686e70ca411",
+      "path": "SecretVault.kt"
+    },
+    {
+      "sha256": "4f27b56ab1cb2bb548d8fb424d3954302f8f485307e98ba293ec7ad9c3d70bb5",
+      "path": "SqlitePorts.kt"
+    },
+    {
+      "sha256": "34c21f614f028240984c9c2c6c8e6be1236a5c1a73b4597624d0e9f8af9ca089",
+      "path": "Cursor.kt"
+    },
+    {
+      "sha256": "792c7a14a4f793f721309e577873297333c21e4a9eef2d0e7b74ca30438fd480",
+      "path": "AndroidProcessPorts.kt"
+    },
+    {
+      "sha256": "2b8509c0b50727f0d99a7a49562612c68fdf7eef29af7b9e23a7d4a31660146b",
+      "path": "Application.kt"
+    },
+    {
+      "sha256": "d044e70a0aa4b5e602647acd1082d9afb11fe69e6a5fa75c329164a1343aa42c",
+      "path": "DiagnosticFieldsSlice.kt"
+    },
+    {
+      "sha256": "28459b89361ff2714c3caaf0773fed9d896048b860ce2ab6b67b9918b50814db",
+      "path": "GatewayObservationSlices.kt"
+    }
+  ],
+  "test_classes": [
+    "dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncBackoffTest",
+    "dev.chungjungsoo.gptmobile.data.diagnostics.GroupedAppLogsTest",
+    "dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportDeduplicatorTest",
+    "dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticJsonFragmentsTest",
+    "dev.chungjungsoo.gptmobile.data.readiness.ReadinessObserverTest"
+  ],
+  "commands": [
+    [
+      "java",
+      "-Xmx768m",
+      "-cp",
+      "/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/junit-4.13.2.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/hamcrest-core-1.3.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-reflect-1.6.10.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/annotations-13.0.jar:/workspace/scratch/a9904276a0fc/verification-tools/gson-2.14.0.jar:/workspace/scratch/a9904276a0fc/verification-tools/kotlinx-coroutines-test-jvm-1.11.0.jar",
+      "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+      "-no-stdlib",
+      "-no-reflect",
+      "-jvm-target",
+      "21",
+      "-classpath",
+      "/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/junit-4.13.2.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/hamcrest-core-1.3.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-reflect-1.6.10.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/annotations-13.0.jar:/workspace/scratch/a9904276a0fc/verification-tools/gson-2.14.0.jar:/workspace/scratch/a9904276a0fc/verification-tools/kotlinx-coroutines-test-jvm-1.11.0.jar",
+      "-d",
+      "/workspace/scratch/a9904276a0fc/recovery-ports-final/classes",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticJsonFragments.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseFields.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticStoredValue.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunks.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticContentPolicy.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticPrivacy.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticJson.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticSemanticFields.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ChatDebugRedactor.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/JavaHeapWorkGate.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportMemory.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IntelligencePreparationMemory.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IntelligenceMemoryPressure.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/BackgroundPreparationSignal.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GroupedAppLog.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIncidentTracker.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCrashCorrelation.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticClassification.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/FrameJankPolicy.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExecutionEvidence.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StructuredDiagnosticEvent.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/BoundedDiagnosticLogStore.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticLogSnapshot.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportDeduplicator.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/chat/ArchivedTextCodec.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/EndpointSecrets.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ReadinessObserver.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncBackoff.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncProgress.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncBackoffTest.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GroupedAppLogsTest.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportDeduplicatorTest.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticJsonFragmentsTest.kt",
+      "/workspace/scratch/a9904276a0fc/repo/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ReadinessObserverTest.kt",
+      "/workspace/scratch/a9904276a0fc/recovery-ports-final/StoragePorts.kt",
+      "/workspace/scratch/a9904276a0fc/recovery-ports-final/LoggingPort.kt",
+      "/workspace/scratch/a9904276a0fc/recovery-ports-final/AuthorityPorts.kt",
+      "/workspace/scratch/a9904276a0fc/recovery-ports-final/SecretVault.kt",
+      "/workspace/scratch/a9904276a0fc/recovery-ports-final/SqlitePorts.kt",
+      "/workspace/scratch/a9904276a0fc/recovery-ports-final/Cursor.kt",
+      "/workspace/scratch/a9904276a0fc/recovery-ports-final/AndroidProcessPorts.kt",
+      "/workspace/scratch/a9904276a0fc/recovery-ports-final/Application.kt",
+      "/workspace/scratch/a9904276a0fc/recovery-ports-final/DiagnosticFieldsSlice.kt",
+      "/workspace/scratch/a9904276a0fc/recovery-ports-final/GatewayObservationSlices.kt"
+    ],
+    [
+      "java",
+      "-Xmx256m",
+      "-cp",
+      "/workspace/scratch/a9904276a0fc/recovery-ports-final/classes:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/junit-4.13.2.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/hamcrest-core-1.3.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-reflect-1.6.10.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/9c85f625932e/intake/hostdeps/annotations-13.0.jar:/workspace/scratch/a9904276a0fc/verification-tools/gson-2.14.0.jar:/workspace/scratch/a9904276a0fc/verification-tools/kotlinx-coroutines-test-jvm-1.11.0.jar",
+      "org.junit.runner.JUnitCore",
+      "dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncBackoffTest",
+      "dev.chungjungsoo.gptmobile.data.diagnostics.GroupedAppLogsTest",
+      "dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportDeduplicatorTest",
+      "dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticJsonFragmentsTest",
+      "dev.chungjungsoo.gptmobile.data.readiness.ReadinessObserverTest"
+    ]
+  ],
+  "tests_passed": 28
+}

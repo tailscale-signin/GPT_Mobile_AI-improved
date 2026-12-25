@@ -1,0 +1,69 @@
+{
+  "scope": "Only redundant terminal blank lines removed to satisfy repository whitespace rules. Test text, diagnostics and outcomes are unchanged. Original receipt log hashes remain historical and reproducible by appending the recorded number of newline bytes to the stored log.",
+  "files": [
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/android-output-resume/before-late-revoke-fix-junit.log",
+      "original_sha256": "68b58a58120ea0d38739f0e3303e8fac264440d8cbacebe9ede4fddbab15c285",
+      "stored_sha256": "c3bccffc578168f0f40b2152cc1048b293d6160aa93311d80f115464d582753a",
+      "removed_terminal_newlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/android-output-resume/junit.log",
+      "original_sha256": "43fce85ca8ebe349281a0b2b660c3a33c10cce60755e7d7264a5c7532b21247f",
+      "stored_sha256": "05faa6b48eae6d916fe798e19ccfba05483bc02cc7ad6176f04af7fd9dc83813",
+      "removed_terminal_newlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/connected-memory-consent/test.log",
+      "original_sha256": "1edb811f9df27d826eece15b3672bd35e8a2f3058ed637bceb5d474fd257d6a9",
+      "stored_sha256": "837a4c53a37ab6313d00ec49f09df3c24488ced87e9d7c81dc63d1bd269c337e",
+      "removed_terminal_newlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/criterion-incremental-current/test.log",
+      "original_sha256": "cab8bfd50978bfdf78fa4439796d3b37789ed3d1727fef4750b005c318e5b724",
+      "stored_sha256": "44598c42fc11bd1199c98d0789a470347169273b0332d51d03d9b5d415d709bb",
+      "removed_terminal_newlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/orphan-recovery/test.log",
+      "original_sha256": "a88c6c2c88b5c83e5b319546018e3de20fd76837dd0f70eafaa3088c616eb829",
+      "stored_sha256": "abb7848f059064aa2f710f4a5f1f644b2b7d5513734c22f47b418d87f8c2d2c5",
+      "removed_terminal_newlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/public-diagnosis-current/junit.log",
+      "original_sha256": "0883c748130081140802672e6966b77ac11a32b29bab177e37b66d56bd36cd85",
+      "stored_sha256": "942a8603fa428214d8bb776b1cc25c7f250eaf0f8b4011053eef8d249a3f151d",
+      "removed_terminal_newlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/task-progress/junit.log",
+      "original_sha256": "4da7d151aed7eb4d42c46fd46bac1259292b2a85661dbbe753d15dbfb2f07fbf",
+      "stored_sha256": "fd1a4c41758a198e6ba31e82d3dd632793897925e86183e7f204e6a161db3e80",
+      "removed_terminal_newlines": 1
+    }
+  ],
+  "structured_checksum_metadata": {
+    "scope": "The integrity report and duplicate stdout retain every case and every observed input hash. Path-to-digest metadata is stored as explicit path/SHA256 rows. Convert rows to an insertion-ordered object to reconstruct the original JSON report (indent=2) and stdout (sort_keys=True), each with one terminal newline.",
+    "field": "sourceInputsSha256",
+    "files": [
+      {
+        "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/final-scanner/integrity.json",
+        "original_sha256": "a9d53a811d001dbf339a37f5cc1169ec0c727fd36b92d8072eb7f129aa26002e",
+        "stored_sha256": "559157bc54c8b99fe78cb04fadf37232530214dddc88536d248076780f1d4b3f",
+        "original_json_options": {
+          "indent": 2
+        }
+      },
+      {
+        "path": "docs/repairs/evidence/intelligence-completion-2026-12-06/final-scanner/integrity.stdout.log",
+        "original_sha256": "060fcbe38b4b06e72a79332a43aebe6ef28b0ef9b763cdd1e0a9be53772111d7",
+        "stored_sha256": "559157bc54c8b99fe78cb04fadf37232530214dddc88536d248076780f1d4b3f",
+        "original_json_options": {
+          "sort_keys": true
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,358 @@
+{
+  "production_compile_exit": 0,
+  "test_compile_exit": 0,
+  "junit_exit": 0,
+  "tests_passed": 45,
+  "all_sources_match": true,
+  "checks": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceConversationContent.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLiveCaptions.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaption.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionLine.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionDrawnLine.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionMotion.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionLayoutCache.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRecognitionTimingsDialog.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceReplyAvailability.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRepairAction.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMicrophoneButton.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceActivityAppearance.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceWave.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSettingsScreen.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceReplyLanguageSettings.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSetup.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSettings.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePortugueseSettings.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRecognitionSettings.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSpeechVolumeSettings.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTuningSettings.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTuningPreferences.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPlan.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPreset.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePronunciationEditor.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePerformancePanel.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTransferProgress.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/LocalVoiceSetupCard.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PocketForcedAlignmentModelCard.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/KokoroPlaybackCard.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTranslationRecognitionSetup.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/StreamingVoiceModelCard.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PocketCompiledModelCard.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/LocalVoiceModelStore.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionModelStore.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentMemoryPolicy.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceResponsePolicy.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortugueseProfile.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceLanguageIdentity.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTranslationPair.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePronunciationLocales.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePronunciationOverrides.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePronunciationTransfer.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechVolume.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInstallPlan.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionModel.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionModelCatalog.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentModelStore.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SpeechLanguages.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeSpeechVoices.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/FrameEffectsGuard.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMicrophoneAppearanceTest.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceActivityMotionTest.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceConversationCaptionPreferenceTest.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PocketForcedAlignmentModelCardTest.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSetupTest.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSpeechVolumeSettingsTest.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSettingsNavigationTest.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSettingsPreviewTest.kt",
+      "kind": "full source",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+      "kind": "extraction parent",
+      "start": "@Composable\ninternal fun VoiceChoice(",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+      "kind": "extraction parent",
+      "start": "@Composable\ninternal fun VoiceEntryScreen(",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceEntryViewModel.kt",
+      "kind": "extraction parent",
+      "start": "data class VoiceEntryState(",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionConfiguration.kt",
+      "kind": "extraction parent",
+      "start": "internal data class VoiceRecognitionConfiguration(",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePreferencesViewModel.kt",
+      "kind": "extraction parent",
+      "start": "internal const val STANDARD_SPEECH_RATE",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTranscriptScreen.kt",
+      "kind": "extraction parent",
+      "start": "@Composable\ninternal fun VoiceTranscriptCaptions(",
+      "matches": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSession.kt",
+      "kind": "extraction parent",
+      "start": "enum class VoicePhase",
+      "matches": true
+    }
+  ],
+  "screenshots": {
+    "main-voice-listening-caption-toggle.png": "554d0bac2fa0a16dbfcfcc8236d7982a08b0820091b9db52446ae50106f4fcac",
+    "settings-dark-languages-large-text.png": "76d42ec7496a6f8e7c6c351649cb915e0f287843459872a8146d1945b8c41271",
+    "settings-dark-languages.png": "baa1947f01dbcfbebc92d17a3c3fcf6ae0da44299325a53ab334328b3bff5beb",
+    "settings-dark-setup.png": "f9412a23866abcad3089ceaa150bb3f6416378e5f95d6a23279ebeef5e35014b",
+    "settings-dark-voice.png": "bda24e718686fc81bd7f85190d39337415b556d8a66fcb7d20629e51a8a5534b",
+    "settings-light-languages.png": "8d2442eaee07edf0097a96efec6c7abffe6feb70fd9b2cc39af60a0d277314f6",
+    "settings-light-setup.png": "9d85fa12cf263dbdd6b9961e1645116192bf644debdf5f93decdc69cf364368c",
+    "settings-light-voice.png": "ed4f2c3f6d22bcdd02ade4233b67ce12588641c37af5f75acdcca0d46e6e807f",
+    "welcome-dark.png": "f94f196b66e20e76138ea327f4d5528e0ec093b406b45e386f28d7971d009f8e",
+    "welcome-light.png": "a126512edc480d6a730f0a361b4145c003e039e077ce154dfcabf67c64bb49ce"
+  }
+}

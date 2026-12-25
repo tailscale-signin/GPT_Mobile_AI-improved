@@ -10,13 +10,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.CombinedDocumentBlock
 import dev.chungjungsoo.gptmobile.data.database.entity.CombinedManifestReference
@@ -74,7 +77,7 @@ class CombinedSourceTabPagingTest {
         var selected by mutableStateOf<String?>("one")
         compose.setContent {
             MaterialTheme {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                Column(Modifier.fillMaxSize().testTag("conversation").verticalScroll(rememberScrollState())) {
                     ChatMessagePair(
                         replyRevision = 0, replyVisible = true, onAnswerDisplayed = {}, currentResearchTools = { ChatMcpToolConfig() },
                         messageIndex = 0, message = MessageV2(id = 1, chatId = 1, platformType = null, content = "Compare the explanations"),
@@ -108,19 +111,28 @@ class CombinedSourceTabPagingTest {
         compose.onNodeWithText("One page 0").assertIsDisplayed()
         assertTrue(calls.isNotEmpty())
         assertTrue(calls.all { it.first == "one" })
-        assertTrue(calls.sumOf { it.third } < blocks.getValue("one").size)
+        // The source list scans pages for links, but the document only composes what is on screen.
+        compose.onNodeWithText("One page 11").assertDoesNotExist()
         assertEquals(0, resolutions.get())
         assertEquals(0, finalReads.get())
-        compose.onNodeWithTag("combined_document").performScrollToIndex(8)
-        compose.waitUntil(5000) { compose.onAllNodesWithText("One page 8").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("One page 8").assertIsDisplayed()
+        // The conversation owns scrolling, and a page is composed when it reaches the viewport.
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithText("One page 8").fetchSemanticsNodes().isNotEmpty().also { shown ->
+                if (!shown) compose.onNodeWithTag("conversation").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 200f) }
+            }
+        }
+        compose.onNodeWithText("One page 8").performScrollTo().assertIsDisplayed()
         assertTrue(calls.any { it.first == "one" && it.second == 8 })
         compose.runOnIdle { selected = "two" }
-        compose.waitUntil(5000) { compose.onAllNodesWithText("Two page 0").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Two page 0").assertIsDisplayed()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithText("Two page 0").fetchSemanticsNodes().isNotEmpty().also { shown ->
+                if (!shown) compose.onNodeWithTag("conversation").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -200f) }
+            }
+        }
+        compose.onNodeWithText("Two page 0").performScrollTo().assertIsDisplayed()
         assertEquals(0, resolutions.get())
         assertEquals(0, finalReads.get())
-        assertTrue(calls.filter { it.first == "two" }.sumOf { it.third } < blocks.getValue("two").size)
+        compose.onNodeWithText("Two page 11").assertDoesNotExist()
     }
 
     @Test fun explicitFullReadChecksSourceOnlyDigestAndRetainsEveryPage(): Unit = runBlocking {

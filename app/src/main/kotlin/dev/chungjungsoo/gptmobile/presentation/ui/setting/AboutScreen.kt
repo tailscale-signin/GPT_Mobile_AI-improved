@@ -39,7 +39,8 @@ import kotlinx.coroutines.launch
 fun AboutScreen(
     onNavigationClick: () -> Unit,
     onNavigationToLicense: () -> Unit,
-    onReportIssue: () -> Unit
+    onReportIssue: () -> Unit,
+    onReplayIntroduction: () -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -47,9 +48,6 @@ fun AboutScreen(
     val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
     val clipboardManager = LocalClipboard.current
     val uriHandler = LocalUriHandler.current
-    val githubLink = stringResource(R.string.github_link)
-    val fdroidLink = stringResource(R.string.f_droid_link)
-    val googlePlayLink = stringResource(R.string.play_store_link)
     val feedbackLink = stringResource(R.string.feedback_link)
     val scope = rememberCoroutineScope()
 
@@ -69,6 +67,13 @@ fun AboutScreen(
                 .verticalScroll(scrollState)
         ) {
             SettingItem(
+                title = "App introduction",
+                description = "Replay the welcome tour or restore a backup.",
+                onItemClick = onReplayIntroduction,
+                showTrailingIcon = true,
+                showLeadingIcon = false
+            )
+            SettingItem(
                 modifier = Modifier.height(64.dp),
                 title = stringResource(R.string.version),
                 description = "v$version",
@@ -84,8 +89,8 @@ fun AboutScreen(
             )
             SettingItem(
                 modifier = Modifier.height(64.dp),
-                title = stringResource(R.string.license),
-                description = stringResource(R.string.license_description),
+                title = "Software license",
+                description = "GNU GPL v3 · Third-party notices",
                 onItemClick = onNavigationToLicense,
                 showTrailingIcon = true,
                 showLeadingIcon = true,
@@ -93,45 +98,6 @@ fun AboutScreen(
                     Icon(
                         ImageVector.vectorResource(id = R.drawable.ic_license),
                         contentDescription = stringResource(R.string.license_icon)
-                    )
-                }
-            )
-            SettingItem(
-                modifier = Modifier.height(64.dp),
-                title = stringResource(R.string.github),
-                onItemClick = { uriHandler.openUri(githubLink) },
-                showTrailingIcon = false,
-                showLeadingIcon = true,
-                leadingIcon = {
-                    Icon(
-                        ImageVector.vectorResource(id = R.drawable.ic_github),
-                        contentDescription = stringResource(R.string.github_icon)
-                    )
-                }
-            )
-            SettingItem(
-                modifier = Modifier.height(64.dp),
-                title = stringResource(R.string.f_droid),
-                onItemClick = { uriHandler.openUri(fdroidLink) },
-                showTrailingIcon = false,
-                showLeadingIcon = true,
-                leadingIcon = {
-                    Icon(
-                        ImageVector.vectorResource(id = R.drawable.ic_f_droid),
-                        contentDescription = stringResource(R.string.f_droid_icon)
-                    )
-                }
-            )
-            SettingItem(
-                modifier = Modifier.height(64.dp),
-                title = stringResource(R.string.play_store),
-                onItemClick = { uriHandler.openUri(googlePlayLink) },
-                showTrailingIcon = false,
-                showLeadingIcon = true,
-                leadingIcon = {
-                    Icon(
-                        ImageVector.vectorResource(id = R.drawable.ic_play_store),
-                        contentDescription = stringResource(R.string.play_store_icon)
                     )
                 }
             )
@@ -180,7 +146,7 @@ fun AboutTopAppBar(
         title = {
             Text(
                 modifier = Modifier.padding(4.dp),
-                text = stringResource(R.string.about),
+                text = "Help & About",
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

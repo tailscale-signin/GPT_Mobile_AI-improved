@@ -19,6 +19,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class McpToolMapperTest {
+    @Test fun compatibleMcpSearchesCarrySourceCapabilityBeforeTheyAreBudgeted() {
+        fun definition(name: String, description: String, queryType: String = "string", extraRequired: Boolean = false) = mcpToolDefinition(
+            "search-profile",
+            Tool(
+                name = name,
+                description = description,
+                inputSchema = ToolSchema(
+                    properties = buildJsonObject {
+                        put("query", buildJsonObject { put("type", queryType) })
+                        if (extraRequired) put("workspace", buildJsonObject { put("type", "string") })
+                    },
+                    required = if (extraRequired) listOf("query", "workspace") else listOf("query")
+                )
+            )
+        )
+        val capability = dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability.WEB_SEARCH
+        assertTrue(capability in definition("brave_web_search", "Search the web").capabilities)
+        assertTrue(capability in definition("selected_web_search", "Search the web").capabilities)
+        assertFalse(capability in definition("search", "Search private workspace").capabilities)
+        assertFalse(capability in definition("brave_web_search", "Search the web", queryType = "integer").capabilities)
+        assertFalse(capability in definition("brave_web_search", "Search the web", extraRequired = true).capabilities)
+    }
+
     @Test fun `Firecrawl anonymous access refusal requires an explicit failed reply`() {
         val text = listOf(TextContent("Error: Anonymous access is not allowed. Configure a Firecrawl API key."))
         assertTrue(firecrawlAnonymousAccessRejected(CallToolResult(content = text, isError = true)))

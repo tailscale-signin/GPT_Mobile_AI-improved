@@ -1,0 +1,21 @@
+{
+  "schema": "issue-publication-recovery-canonical.v1",
+  "source_parent": "37c21142bb2b89f84678eb7cbe75fd949676cb87",
+  "candidate_tree": "598777427686916cebebbbb6f0ccd5ab22efb401",
+  "ending_candidate_tree": "598777427686916cebebbbb6f0ccd5ab22efb401",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt": "fd2f718eb0d16f322ce0b7ffc38b58d451459d3c5fc8531d3d1ab0f110825b1a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPublicationGate.kt": "40c04f7e9d8ee442a54283a302ff366a338032da4a01271decff76f535760cba",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPublicationGateTest.kt": "17bf5767be897343f162580ad2fe2f12695936184a02570117a240bd8652b6a8",
+    "scripts/validate-local.sh": "8118eab799f795667d7c91d9e2b4de3e4bc03ef7e3b9d76bbddc8b385889ed8c"
+  },
+  "command": "bash scripts/validate-local.sh fast",
+  "start_utc": "2026-12-13T02:21:09.274771+00:00",
+  "end_utc": "2026-12-13T02:24:22.132219+00:00",
+  "duration_seconds": 192.858,
+  "exit_code": 0,
+  "changed_bound_inputs": [],
+  "unstaged_diff_after": "",
+  "log_sha256": "7f44b25237a572452c2a921d50f1715ea470ca43279246291ee5a50fc3d7c381",
+  "scope": "Canonical host checks on the isolated staged repair candidate. Final execution-receipt metadata is recorded after this run; hosted Android and release qualification remain separate."
+}

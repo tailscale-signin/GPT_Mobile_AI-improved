@@ -36,7 +36,7 @@ class ContextBudgetServiceTest {
         assertEquals(listOf(turns[0], turns[1], turns[3]), MemoryTokenWindow.forQuestion(turns, 3, question) { 1 })
     }
 
-    @Test fun `defaults preserve context and use fifty tool calls`() {
+    @Test fun `defaults preserve context and platform tool calls are unlimited`() {
         val turns = (0..9).map { ConversationTurn(MessageV2(content = "history ".repeat(3000), platformType = null), null, it == 9) }
         val plan = ContextBudgetService.plan(turns, "system", emptyList(), TokenBudgetSettings())
         assertEquals(turns, plan.turns)
@@ -44,7 +44,7 @@ class ContextBudgetServiceTest {
         assertEquals(Int.MAX_VALUE, TokenBudgetSettings().contextTokens)
         assertEquals(Int.MAX_VALUE, TokenBudgetSettings().totalRunTokens)
         assertEquals(50, dev.chungjungsoo.gptmobile.data.agent.AgentRunLimits().maxToolCalls)
-        assertEquals(50, PlatformV2(name = "New model").maxToolCalls)
+        assertEquals(Int.MAX_VALUE, PlatformV2(name = "New model").maxToolCalls)
     }
 
     @Test fun `explicit output limits above the old cap are retained`() {
@@ -174,5 +174,17 @@ class ContextBudgetServiceTest {
         assertEquals(EndpointLocality.EXTERNAL, endpointLocality("https://192.168.1.2.external.example"))
         assertEquals(EndpointLocality.EXTERNAL, endpointLocality("http://127.evil.example"))
         assertEquals(EndpointLocality.PRIVATE_NETWORK, endpointLocality("http://[fd00::1]:8000"))
+    }
+
+    @Test fun adaptiveOutputCanUseRemainingContextWhileStrictOutputStillFails() {
+        val system = "x".repeat(16000)
+        val context = ContextBudgetService.estimate(system) + 256 + 540
+        val settings = TokenBudgetSettings(contextTokens = context, outputTokens = 768)
+        assertTrue(context >= 4096)
+        assertThrows(RequestCapacityException::class.java) {
+            ContextBudgetService.plan(emptyList(), system, emptyList(), settings)
+        }
+        val plan = ContextBudgetService.plan(emptyList(), system, emptyList(), settings, allowOutputReduction = true)
+        assertEquals(540, plan.outputTokens)
     }
 }

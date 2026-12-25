@@ -91,8 +91,57 @@ def query_records(graph, request):
     return records, {'total_matches': len(ranked), 'search_strategy': strategy}
 
 
+def hierarchy_page(graph, namespace, request, envelope):
+    summary = graph.hierarchy()
+    records = summary['records']
+    paths = set(request.get('paths', []))
+    terms = search_terms(request.get('query', ''))
+    if paths or terms:
+        def matches(row):
+            candidates = [row.get('path', ''), row.get('name', '')]
+            return any(path and any(value == path or value.startswith(path.rstrip('/') + '/') for value in candidates)
+                       for path in paths) or bool(terms) and all(term in ' '.join(candidates).lower() for term in terms)
+        selected = {row['id'] for row in records if matches(row)}
+        by_id = {row['id']: row for row in records}
+        # Include referenced containers, but never expand their unrelated files.
+        pending = list(selected)
+        while pending:
+            row = by_id[pending.pop()]
+            for key in ('parent_id', 'module_id', 'package_id', 'directory_id'):
+                parent = row.get(key)
+                if parent in by_id and parent not in selected:
+                    selected.add(parent)
+                    pending.append(parent)
+        records = [row for row in records if row['id'] in selected or row['kind'] == 'dependency'
+                   and row['source_id'] in selected and row['target_id'] in selected]
+    binding = identity(namespace, snapshot_fingerprint(graph.snapshot), 'hierarchy-v1',
+                       request.get('query', ''), sorted(paths))
+    offset = cursor_offset(request.get('result_cursor'), binding, len(records))
+    result = dict(envelope, status='FOUND' if records else 'EMPTY', records=[], total_records=len(records),
+                  repository_totals=summary['totals'], ownership=summary['ownership'],
+                  boundary_method=summary['boundary_method'], runtime_verified=False, grants_authority=False,
+                  returned_records=0, page_offset=offset, has_more=False, next_cursor=None, result_cursor=None,
+                  truncated=False)
+    maximum = request.get('budget_bytes', 16000)
+    for row in records[offset:offset + request.get('limit', 30)]:
+        next_offset = offset + len(result['records']) + 1
+        continuation = cursor(binding, next_offset) if next_offset < len(records) else None
+        candidate = dict(result, records=result['records'] + [row], returned_records=len(result['records']) + 1,
+                         has_more=bool(continuation), next_cursor=continuation, result_cursor=continuation)
+        required = len(encoded(candidate).encode())
+        if required > maximum:
+            if not result['records']:
+                result.update(status='RESULT_ITEM_EXCEEDS_BUDGET', minimum_budget_bytes=required,
+                              error={'code': 'GRAPH_RESULT_BUDGET_TOO_SMALL', 'retryable': maximum < 64000})
+            break
+        result = candidate
+    return result
+
+
 def graph_page(graph, namespace, request, envelope):
     action = request['action']
+    if action == 'hierarchy':
+        return hierarchy_page(graph, namespace, request, envelope)
     records, totals = architecture_records(graph, request) if action == 'architecture' else query_records(graph, request)
     binding = identity(namespace, snapshot_fingerprint(graph.snapshot), 'query-v2' if action == 'query' else action, request.get('query', ''),
                        sorted(request.get('paths', [])), request.get('depth', 1))

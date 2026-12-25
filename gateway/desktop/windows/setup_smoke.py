@@ -123,16 +123,13 @@ def check_wizard(installer, root, output):
             subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'], capture_output=True, timeout=10)
 
 
-def check_installed_launch(root, runtime, wait_state):
+def check_installed_launch(root, runtime, wait_state, *, stop_runtime):
     """Open the installed desktop as a user would, then reopen it with the other executable."""
-    from desktop.manager import request
-
+    from desktop.window_lifecycle import close_windows
     user = ctypes.WinDLL('user32', use_last_error=True)
     user.FindWindowW.argtypes = (wintypes.LPCWSTR, wintypes.LPCWSTR)
     user.FindWindowW.restype = wintypes.HWND
     user.IsWindowVisible.argtypes = (wintypes.HWND,)
-    user.PostMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
-
     def dashboard():
         handle = user.FindWindowW(None, 'GPT Mobile · Gateway')
         return handle if handle and user.IsWindowVisible(handle) else None
@@ -158,8 +155,11 @@ def check_installed_launch(root, runtime, wait_state):
         if dashboard() != first_window:
             raise AssertionError('Reopening Gateway replaced the active dashboard')
     finally:
-        handle = dashboard()
-        if handle:
-            user.PostMessageW(handle, 0x0010, 0, 0)  # WM_CLOSE
-            await_window(lambda: not dashboard(), 'The dashboard did not close')
-        request(root, 'stop')
+        # WM_CLOSE may intentionally minimize the dashboard to the tray. Use the
+        # same explicit close protocol as installation, including UI lock release.
+        try:
+            close_windows(root, timeout=40)
+        finally:
+            acknowledgement = stop_runtime(root)
+        if not acknowledgement.get('id') or acknowledgement.get('accepted') is not True:
+            raise AssertionError('Installed launch did not return an accepted stop receipt')

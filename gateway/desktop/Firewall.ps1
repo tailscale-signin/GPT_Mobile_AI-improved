@@ -14,8 +14,22 @@ if ($Remove) {
     }
     exit 0
 }
+# Overlay addresses may be assigned a Public Windows profile. Keep both
+# endpoints constrained to the overlay range and the selected local interface.
+function Get-GatewayRuleScope([System.Net.IPAddress]$Address) {
+    $bytes = $Address.GetAddressBytes()
+    if ($bytes.Length -eq 4 -and $bytes[0] -eq 100 -and $bytes[1] -ge 64 -and $bytes[1] -le 127) {
+        return @{ Profile = 'Any'; Remote = '100.64.0.0/10' }
+    }
+    if ($bytes.Length -eq 16 -and $bytes[0] -eq 0xfd -and $bytes[1] -eq 0x7a -and
+        $bytes[2] -eq 0x11 -and $bytes[3] -eq 0x5c -and $bytes[4] -eq 0xa1 -and $bytes[5] -eq 0xe0) {
+        return @{ Profile = 'Any'; Remote = 'fd7a:115c:a1e0::/48' }
+    }
+    return @{ Profile = 'Private'; Remote = 'LocalSubnet' }
+}
 $address = [System.Net.IPAddress]::Parse($BindAddress)
 if ([System.Net.IPAddress]::IsLoopback($address)) { throw 'A loopback listener needs no firewall rule.' }
+$scope = Get-GatewayRuleScope $address
 $localAddress = $BindAddress
 if ($BindAddress -eq '0.0.0.0' -or $BindAddress -eq '::') { $localAddress = 'Any' }
 $separateControl = $PSBoundParameters.ContainsKey('ControlAddress')
@@ -34,19 +48,20 @@ try {
     $ports = @($Port)
     if ($PSBoundParameters.ContainsKey('ControlPort') -and -not $separateControl) { $ports += $ControlPort }
     $attemptedRules += $RuleName
-    New-NetFirewallRule -Name $RuleName -DisplayName 'GPT Mobile Gateway (private LAN)' `
-        -Direction Inbound -Action Allow -Enabled True -Profile Private `
+    New-NetFirewallRule -Name $RuleName -DisplayName 'GPT Mobile Gateway (scoped network)' `
+        -Direction Inbound -Action Allow -Enabled True -Profile $scope.Profile `
         -Protocol TCP -LocalPort $ports -LocalAddress $localAddress `
-        -RemoteAddress LocalSubnet -EdgeTraversalPolicy Block | Out-Null
+        -RemoteAddress $scope.Remote -EdgeTraversalPolicy Block | Out-Null
 
     if ($separateControl) {
         $phoneRule = $RuleName + '-phone'
         Get-NetFirewallRule -Name $phoneRule -ErrorAction SilentlyContinue | Remove-NetFirewallRule
         $attemptedRules += $phoneRule
-        New-NetFirewallRule -Name $phoneRule -DisplayName 'GPT Mobile Gateway phone controls (private LAN)' `
-            -Direction Inbound -Action Allow -Enabled True -Profile Private `
+        $phoneScope = Get-GatewayRuleScope $control
+        New-NetFirewallRule -Name $phoneRule -DisplayName 'GPT Mobile Gateway phone controls (scoped network)' `
+            -Direction Inbound -Action Allow -Enabled True -Profile $phoneScope.Profile `
             -Protocol TCP -LocalPort $ControlPort -LocalAddress $ControlAddress `
-            -RemoteAddress LocalSubnet -EdgeTraversalPolicy Block | Out-Null
+            -RemoteAddress $phoneScope.Remote -EdgeTraversalPolicy Block | Out-Null
     }
 } catch {
     $failure = $_

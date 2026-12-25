@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.chungjungsoo.gptmobile.data.agent.AgentRunLimits
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator
@@ -45,6 +46,39 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class ToolPrecheckIssueReportTest {
+    @Test fun durableDecisionWaitDoesNotQueueAutomaticFailureButActualDecisionFailureStillDoes() = runBlocking {
+        LocalDiagnosticsPolicy.setEnabled(true)
+        val event = ToolEvent("choice-event", "choice-run", 0, "choice-call", null, null, "github_decide", "github_decide", "{}", null, null, ToolEventStatus.RUNNING, startedAt = 1)
+        val dao = mockk<AgentPersistenceDao>()
+        coEvery { dao.getToolEventById(event.eventId) } returns event
+        coEvery { dao.finishToolEvent(any(), any(), any(), any(), any(), any(), any(), any()) } returns 1
+        val recorder = ToolEventRecorder(dao, mockk())
+        recorder.finishTool(
+            event.eventId,
+            AgentToolResult(
+                event.callId,
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put("status", "GITHUB_CHOICE_PENDING")
+                        put("choice_prompt_id", "a".repeat(64))
+                    }
+                ),
+                isError = true,
+                dispatched = false,
+                sharedResult = true,
+                errorCode = "GITHUB_CHOICE_PENDING"
+            ),
+            2
+        )
+        assertTrue(IssueReportIncidents.pending.value.isEmpty())
+
+        recorder.finishTool(event.eventId, ToolResultEnvelope.error(event.callId, "TOOL_FAILURE", "The decision could not be saved", dispatched = false), 3)
+        val incident = IssueReportIncidents.pending.value.single()
+        assertEquals("TOOL_FAILURE", incident.errorCode)
+        assertEquals("TOOL_RESULT", incident.context?.source)
+        assertEquals(false, incident.context?.dispatched)
+    }
+
     @Test fun aLocallyRejectedGitHubRequestKeepsItsCanonicalPolicyCodeThroughRecording() = runBlocking {
         LocalDiagnosticsPolicy.setEnabled(true)
         val accounting = dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting(record = {})
@@ -87,7 +121,7 @@ class ToolPrecheckIssueReportTest {
         reject("two", attempt = 2)
         reject("two", attempt = 2)
         val grouped = IssueReportIncidents.pending.value.single()
-        assertEquals(original.reportId, grouped.reportId)
+        assertTrue(original.reportId != grouped.reportId) // A retained approval identity never changes evidence.
         val fields = checkNotNull(grouped.context?.diagnostics).values
         assertEquals(JsonPrimitive(2), fields["precheck_rejection_count"])
         assertEquals(JsonPrimitive(2), fields["argument_repair_attempt"])
@@ -95,6 +129,8 @@ class ToolPrecheckIssueReportTest {
         assertEquals(calls, fields["precheck_call_hashes"])
         assertFalse("precheck_rejection_count" in checkNotNull(original.context?.diagnostics).values)
         assertFalse(grouped.toString().contains("private-a"))
+        IssueReportIncidents.dismissExact(original)
+        assertEquals(grouped, IssueReportIncidents.pending.value.single())
         reject("other-target", path = "private-b")
         reject("other-grant", grant = "grant-b")
         assertEquals(3, IssueReportIncidents.pending.value.size)
@@ -316,6 +352,60 @@ class ToolPrecheckIssueReportTest {
         assertEquals(true, retained.context?.requiresReconciliation)
         assertNull(retained.context?.reasonCode)
         assertNull(retained.context?.retryable)
+    }
+
+    @Test fun exhaustedSourcePreflightIsABudgetRestrictionAndNotAnAppError() = runBlocking {
+        LocalDiagnosticsPolicy.setEnabled(true)
+        // Source projections have their own allowance. Spending ordinary output
+        // cannot exhaust them. Use the actual closed source budget for this report.
+        val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 24, maxToolOutputBytes = 0))
+        var executions = 0
+        var authorizations = 0
+        val search = budget.bind(
+            object : AgentTool {
+                override val definition = AgentToolDefinition(
+                    "web_search",
+                    "",
+                    buildJsonObject {},
+                    capabilities = setOf(AgentToolCapability.WEB_SEARCH)
+                )
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    executions++
+                    error("The source must not run without evidence capacity.")
+                }
+            },
+            authorize = { _, _ ->
+                authorizations++
+                true
+            }
+        )
+        val arguments = buildJsonObject { put("query", "private query") }
+        val result = search.execute("source-preflight", arguments)
+        assertEquals("RESULT_BYTE_PREFLIGHT", result.errorCode)
+        assertFalse(result.dispatched)
+        assertTrue(result.outputBudgetExhausted)
+        assertEquals(0, executions)
+        assertEquals(0, authorizations)
+        assertEquals(0, budget.usedCalls())
+        assertEquals(0, budget.remainingOutputBytes())
+        assertEquals(0, result.toolResultBudgetUsedBytes)
+        assertEquals(0, result.toolResultBudgetLimitBytes)
+        val envelope = ToolResultEnvelope.document("web_search", result)
+        assertEquals(JsonPrimitive("BUDGET"), (envelope["error"] as JsonObject)["category"])
+        val report = record("web_search", result, arguments)
+        val context = requireNotNull(report.context)
+        val values = requireNotNull(context.diagnostics).values
+        assertEquals("TOOL_BUDGET_EXHAUSTED", report.errorCode)
+        assertEquals("tool_precheck", context.stage)
+        assertEquals("BUDGET_EXHAUSTED", context.reasonCode)
+        assertEquals(false, context.dispatched)
+        assertEquals(false, context.retryable)
+        assertEquals(false, context.requiresReconciliation)
+        assertEquals(JsonPrimitive("RESULT_BYTES"), values["tool_budget_kind"])
+        assertEquals(JsonPrimitive("BEFORE_DISPATCH"), values["tool_budget_phase"])
+        assertEquals(JsonPrimitive(0), values["tool_result_bytes_used"])
+        assertEquals(JsonPrimitive(0), values["tool_result_bytes_limit"])
+        assertFalse(report.approvedPayload().contains("private query"))
     }
 
     @Test fun searchGuardBudgetSnapshotReachesApprovedPayloadWithoutQueryData() = runBlocking {

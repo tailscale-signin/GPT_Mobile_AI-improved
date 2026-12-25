@@ -1,0 +1,16 @@
+[0.002s][warning][perf,memops] Cannot use file /tmp/hsperfdata_agent/5 because it is locked by another process (errno = 11)
+/workspace/scratch/a6029a9df6b5/implementation-verification/research-workflow/sources/AmazonProducts.kt:140:13: warning: 'when' is exhaustive so 'else' is redundant here.
+            else -> payload
+            ^^^^
+/workspace/scratch/a6029a9df6b5/implementation-verification/research-workflow/sources/AmazonProducts.kt:296:13: warning: 'when' is exhaustive so 'else' is redundant here.
+            else -> emptyList()
+            ^^^^
+/workspace/scratch/a6029a9df6b5/implementation-verification/research-workflow/sources/ResearchEvidence.kt:351:126: warning: redundant creation of Json format. Creating instances for each use can be slow.
+                modelEvents = (value["modelEvents"] as? JsonArray).orEmpty().takeLast(200).mapNotNull { row -> runCatching { kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromJsonElement(ResearchModelEvent.serializer(), row) }.getOrNull() },
+                                                                                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/scratch/a6029a9df6b5/implementation-verification/research-workflow/sources/ResearchPlanContract.kt:70:41: warning: cast is redundant.
+            val unnecessary = (decision as? JsonPrimitive)?.booleanOrNull == true
+                                        ^^^^^^^^^^^^^^^^^
+/workspace/scratch/a6029a9df6b5/implementation-verification/research-workflow/sources/ResearchStructuredOutput.kt:63:83: warning: cast is redundant.
+            packetComplete = schemaComplete && (completion == null || (completion as JsonPrimitive).booleanOrNull == true),
+                                                                                  ^^^^^^^^^^^^^^^^

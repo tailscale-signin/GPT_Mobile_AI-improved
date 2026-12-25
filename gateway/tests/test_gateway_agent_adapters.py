@@ -215,6 +215,110 @@ class CloudProtocolTests(unittest.TestCase):
         self.assertEqual([sys.executable, 'agent-http-worker'], launch.call_args.args[0])
         self.assertNotIn('test-secret', json.dumps(launch.call_args.args))
 
+    def test_crashed_read_worker_restarts_once_and_records_recovery_without_credential_arguments(self):
+        real_popen, children, argv = subprocess.Popen, [], []
+        programs = ['import sys; sys.stdin.buffer.read(); sys.exit(17)',
+                    'import sys; sys.stdin.buffer.read(); print(\'{"result":{"id":"r-1","agentId":"a-1","status":"RUNNING"}}\')']
+        def launch(command, **kwargs):
+            argv.append(command)
+            child = real_popen([sys.executable, '-I', '-c', programs[len(children)]], **kwargs)
+            children.append(child)
+            return child
+        guard = Mock()
+        agent = CloudAgent('cursor', self.config, environment={'AGENT_TEST_TOKEN': 'test-secret'}, read_guard=guard)
+        with patch('v14.agent_cloud.subprocess.Popen', side_effect=launch):
+            result = agent.status({'session_id': 'a-1', 'remote_run_id': 'r-1'})
+        self.assertEqual('RUNNING', result['state'])
+        self.assertEqual({'schema_version': 1, 'attempts': 2, 'recovered': True,
+                          'scope': 'HTTP_WORKER', 'replayed_mutation': False}, result['transport_worker'])
+        self.assertEqual(2, guard.call_count)
+        self.assertEqual([17, 0], [child.returncode for child in children])
+        self.assertNotIn('test-secret', json.dumps(argv))
+
+    def test_crashed_write_worker_keeps_unknown_outcome_without_automatic_restart(self):
+        real_popen, children = subprocess.Popen, []
+        def launch(command, **kwargs):
+            child = real_popen([sys.executable, '-I', '-c', 'import sys; sys.stdin.buffer.read(); sys.exit(19)'], **kwargs)
+            children.append(child)
+            return child
+        agent = CloudAgent('cursor', self.config, environment={'AGENT_TEST_TOKEN': 'test-secret'})
+        dispatch = Mock()
+        with patch('v14.agent_cloud.subprocess.Popen', side_effect=launch), self.assertRaises(AgentError) as error:
+            agent.start(self.input, {}, dispatch)
+        self.assertEqual('AGENT_OUTCOME_UNKNOWN', error.exception.code)
+        self.assertTrue(error.exception.dispatched)
+        dispatch.assert_called_once()
+        self.assertEqual(1, len(children))
+        self.assertEqual(19, children[0].returncode)
+
+    def test_http_failure_does_not_restart_worker_and_read_restart_shares_original_deadline(self):
+        child = Mock()
+        child.communicate.return_value = (b'{"error_code":"AGENT_HTTP_403"}', b'')
+        child.poll.return_value = child.returncode = 0
+        agent = CloudAgent('cursor', self.config, environment={'AGENT_TEST_TOKEN': 'test-secret'}, read_guard=Mock())
+        with patch('v14.agent_cloud.subprocess.Popen', return_value=child) as launch, self.assertRaises(AgentError) as error:
+            agent.api('GET', '/v1/models')
+        self.assertEqual('AGENT_HTTP_403', error.exception.code)
+        launch.assert_called_once()
+        clock, deadlines = [0.0], []
+        def expired(command, environment, encoded, deadline):
+            deadlines.append(deadline)
+            clock[0] = 46
+            raise HttpFailure('AGENT_HTTP_WORKER_EXITED')
+        with patch('v14.agent_cloud.time.monotonic', side_effect=lambda: clock[0]), \
+                patch.object(agent, 'worker_exchange', side_effect=expired), self.assertRaises(AgentError) as error:
+            agent.api('GET', '/v1/models')
+        self.assertEqual('AGENT_RESPONSE_DEADLINE', error.exception.code)
+        self.assertEqual([45], deadlines)
+
+    def test_failed_worker_recovery_does_not_stop_independent_healthy_read(self):
+        real_popen = subprocess.Popen
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        marker = Path(temporary.name) / 'release-recovered-reader'
+        children, failures, observations = [], [], {}
+        recovering, recovered = threading.Event(), threading.Event()
+        counts = {'faulted-reader': 0, 'healthy-reader': 0}
+        def launch(command, **kwargs):
+            name = threading.current_thread().name
+            counts[name] += 1
+            if name == 'faulted-reader' and counts[name] == 1:
+                program = 'import sys; sys.stdin.buffer.read(); sys.exit(17)'
+            else:
+                delay = ('import time\nfrom pathlib import Path\nwhile not Path(' + repr(str(marker))
+                         + ').exists(): time.sleep(.01)\n') if name == 'faulted-reader' else ''
+                program = 'import sys\nsys.stdin.buffer.read()\n' + delay + 'print(\'{"result":{"healthy":true}}\')'
+            child = real_popen([sys.executable, '-I', '-c', program], **kwargs)
+            children.append(child)
+            if name == 'faulted-reader' and counts[name] == 2:
+                recovering.set()
+            return child
+        def read(name):
+            try:
+                agent = CloudAgent('cursor', self.config, environment={'AGENT_TEST_TOKEN': 'test-secret'}, read_guard=Mock())
+                observations[name] = agent.api('GET', '/v1/models')
+            except Exception as error:
+                failures.append(error)
+            finally:
+                if name == 'faulted-reader':
+                    recovered.set()
+        faulted = threading.Thread(target=read, args=('faulted-reader',), name='faulted-reader')
+        healthy = threading.Thread(target=read, args=('healthy-reader',), name='healthy-reader')
+        with patch('v14.agent_cloud.subprocess.Popen', side_effect=launch):
+            try:
+                faulted.start()
+                self.assertTrue(recovering.wait(2))
+                healthy.start()
+                healthy.join(2)
+                self.assertEqual({'healthy': True}, observations.get('healthy-reader'))
+                self.assertFalse(recovered.is_set())
+            finally:
+                marker.touch()
+                faulted.join(2)
+        self.assertFalse(failures)
+        self.assertEqual({'faulted-reader': 2, 'healthy-reader': 1}, counts)
+        self.assertTrue(all(child.poll() is not None for child in children))
+
 
 class SdkBoundaryTests(unittest.TestCase):
     @unittest.skipUnless(os.name == 'posix' and shutil.which('node'), 'Cline isolated Linux runtime uses Node')
@@ -440,6 +544,91 @@ class DurableAgentTests(unittest.TestCase):
     def local(self):
         self.config['agents']['codex'] = dict(self.config['agents']['jules'], model_id='model-x', image='agent@sha256:' + 'd' * 64)
         self.qualify('codex')
+
+    def test_read_worker_restart_rechecks_original_execution_lease(self):
+        self.agents.transport_factory = None
+        self.job['deadline'] = time.time() + 60
+        adapter = self.agents.transport('jules', self.config['agents']['jules'], self.job)
+        calls = []
+        def failed(*args):
+            calls.append('worker')
+            self.store.tx(lambda db: db.execute('UPDATE engineering_owner_epochs SET epoch=2 WHERE job_id=?', ('job',)))
+            raise HttpFailure('AGENT_HTTP_WORKER_EXITED')
+        with patch.object(adapter, 'worker_exchange', side_effect=failed), self.assertRaises(AgentError) as error:
+            adapter.api('GET', '/v1alpha/sources')
+        self.assertEqual('AGENT_EXECUTION_OWNER_CHANGED', error.exception.code)
+        self.assertEqual(['worker'], calls)
+
+    def test_read_worker_guard_fences_rotated_credentials_before_physical_dispatch(self):
+        self.agents.transport_factory = None
+        self.job['deadline'] = time.time() + 60
+        adapter = self.agents.transport('jules', self.config['agents']['jules'], self.job)
+        with patch.dict(os.environ, {'AGENT_TEST_TOKEN': 'different-private-credential'}), \
+                patch.object(adapter, 'worker_exchange') as execute, self.assertRaises(AgentError) as error:
+            adapter.api('GET', '/v1alpha/sources')
+        self.assertEqual('AGENT_CONFIGURATION_CHANGED', error.exception.code)
+        execute.assert_not_called()
+
+    def test_read_worker_guard_honors_current_retained_privacy_policy(self):
+        self.agents.transport_factory = None
+        self.job['deadline'] = time.time() + 60
+        adapter = self.agents.transport('jules', self.config['agents']['jules'], self.job)
+        retained = copy.deepcopy(self.job)
+        retained['execution_binding']['required_capability_policy'] = ['LOCAL_ONLY']
+        self.store.tx(lambda db: db.execute('UPDATE engineering_jobs SET data=? WHERE id=?', (json.dumps(retained), 'job')))
+        with patch.object(adapter, 'worker_exchange') as execute, self.assertRaises(AgentError) as error:
+            adapter.api('GET', '/v1alpha/sources')
+        self.assertEqual('AGENT_PRIVACY_BLOCKED', error.exception.code)
+        execute.assert_not_called()
+
+    def test_transport_recovery_receipt_is_retained_without_external_fields(self):
+        self.qualify()
+        started = self.start()
+        run = self.agents.get(self.job, started['run_id'])
+        receipt = {'schema_version': 1, 'scope': 'HTTP_WORKER', 'attempts': 2,
+                   'recovered': True, 'replayed_mutation': False}
+        self.agents.observed(self.job, run, {'state': 'RUNNING', 'transport_worker': dict(receipt, extra='untrusted')})
+        self.assertEqual(receipt, self.agents.public(self.agents.get(self.job, run['run_id']))['transport_worker'])
+        self.agents.observed(self.job, run, {'state': 'RUNNING'})
+        self.assertIsNone(self.agents.public(self.agents.get(self.job, run['run_id']))['transport_worker'])
+
+    def test_copilot_adapter_keeps_actual_supervisor_progress_and_maps_remote_lifecycle(self):
+        self.config['agents']['github_copilot'] = dict(enabled=True, model_id='configured-model',
+                                                      principals=['owner'], repositories=['owner/repo'])
+        retained = {}
+        def submit(principal, request):
+            self.assertEqual('owner', principal)
+            self.assertEqual('configured-model', request['model'])
+            self.assertTrue(request['copilot_enabled'])
+            self.assertTrue(request['conversation_copilot_enabled'])
+            retained.update(schema='github.copilot-tasks.v1', id='cp_' + 'a' * 32, gateway_job_id='cp_' + 'a' * 32,
+                            request_id=request['request_id'], principal_id=principal, repository=request['repository'],
+                            execution_owner='GITHUB_CLOUD', orchestration_owner='GATEWAY', task_id=None,
+                            upstream_task_id=None, state='ACCEPTED', remote_state=None, ci_verified=False, merge_authorized=False,
+                            progress=dict(phase='ACCEPTED', message='Gateway saved the request; GitHub has not confirmed a task.',
+                                          remote_task_confirmed=False))
+            return copy.deepcopy(retained)
+        self.service.copilot = SimpleNamespace(capabilities=lambda principal: {'configured': True, 'actor_id': 7},
+                                               submit=Mock(side_effect=submit), status=lambda principal, identifier: copy.deepcopy(retained))
+        self.qualify('github_copilot')
+        run = self.start('github_copilot')
+        self.assertEqual('QUEUED', run['state'])
+        self.assertEqual('ACCEPTED', run['copilot_task']['progress']['phase'])
+        self.assertFalse(run['copilot_task']['progress']['remote_task_confirmed'])
+        self.assertNotIn('objective', json.dumps(run))
+        for remote, expected in [('IN_PROGRESS', 'RUNNING'), ('WAITING_FOR_USER', 'WAITING_FOR_INPUT'), ('COMPLETED', 'COMPLETED')]:
+            retained.update(state=remote, remote_state=remote.lower(), task_id='remote-task', upstream_task_id='remote-task',
+                            task_name='Repair the fixture', pull_request_numbers=[42],
+                            progress=dict(phase=remote, message='Observed ' + remote, remote_task_confirmed=True))
+            current = self.action('status', run_id=run['run_id'])
+            self.assertEqual(expected, current['state'])
+            self.assertEqual(remote, current['copilot_task']['progress']['phase'])
+            self.assertEqual([42], current['copilot_task']['pull_request_numbers'])
+            self.assertFalse(current['copilot_task']['ci_verified'])
+            self.assertFalse(current['copilot_task']['merge_authorized'])
+        self.assertEqual(1, self.service.copilot.submit.call_count)
+        self.service.copilot.status = Mock(side_effect=AssertionError('Public projection cannot poll Copilot'))
+        self.assertEqual('COMPLETED', self.agents.list(self.job)[0]['copilot_task']['progress']['phase'])
 
     def test_read_projections_do_not_contact_provider_or_expose_configuration(self):
         self.qualify()

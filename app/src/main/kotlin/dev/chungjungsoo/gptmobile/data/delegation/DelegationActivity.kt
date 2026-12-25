@@ -31,7 +31,11 @@ data class DelegationEvent(
     val invocationId: String? = null,
     val attemptId: String? = null,
     val rootWorkId: String? = null,
-    val stageState: DelegationStageState? = null
+    val stageState: DelegationStageState? = null,
+    val contributionScore: Int? = null,
+    val observedFindings: Int? = null,
+    val matchedQuotes: Int? = null,
+    val completedObjectives: Int? = null
 )
 
 @Serializable

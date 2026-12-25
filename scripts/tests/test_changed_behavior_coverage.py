@@ -8,7 +8,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from changed_behavior_coverage import CONTRACTS, measured_lines, summarize, workflow_summary
+from changed_behavior_coverage import CONTRACTS, indentation_only_lines, measured_lines, summarize, workflow_summary
 
 
 class ChangedBehaviorEvidenceTest(unittest.TestCase):
@@ -88,3 +88,10 @@ class ChangedBehaviorCommandTest(unittest.TestCase):
                 evidence = json.loads(output.read_text())
                 self.assertEqual(git('rev-parse', 'HEAD'), evidence['tested_commit'])
                 self.assertEqual(bool(expected_code), bool(evidence['missing_required_evidence']))
+
+
+class IndentationEvidenceTest(unittest.TestCase):
+    def test_only_aligned_indentation_outside_raw_strings_is_ignored(self):
+        before = 'fun run() {\n    call()\n    val s = """\n    text\n    """\n    other(1)\n}'
+        after = 'fun run() {\n        call()\n        val s = """\n        text\n        """\n        other(2)\n}'
+        self.assertEqual({2}, indentation_only_lines(before, after))

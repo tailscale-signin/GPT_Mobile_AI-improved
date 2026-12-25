@@ -23,13 +23,18 @@ data class ProviderLimitDecision(
     val consecutiveRejections: Int = 0,
     val checkpointContinuationAllowed: Boolean = false,
     val gitHubCheckpoint: GitHubProviderCheckpoint? = null,
-    val limitSource: String? = null
+    val limitSource: String? = null,
+    val gitHubTransportCheckpoint: GitHubTransportCheckpoint? = null,
+    val gatewayCapabilityCheckpoint: dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityWaitCheckpoint? = null
 ) {
-    val mayWait: Boolean get() = knownNotAccepted || checkpointContinuationAllowed && gitHubCheckpoint != null
+    val mayWait: Boolean get() = knownNotAccepted || checkpointContinuationAllowed && (gitHubCheckpoint != null || gitHubTransportCheckpoint != null)
 
     init {
         require(retryAt > 0 && scope.isNotBlank() && provider.isNotBlank())
         require(continuationPrefixDigest == null || continuationPrefixDigest.matches(Regex("[a-f0-9]{64}")))
+        require(gitHubCheckpoint == null || gitHubTransportCheckpoint == null)
+        require(gatewayCapabilityCheckpoint == null || knownNotAccepted && !checkpointContinuationAllowed && gitHubCheckpoint == null && gitHubTransportCheckpoint == null && continuationPrefixDigest == null && retrySource == "GATEWAY_CAPABILITY_WAIT" && scope == gatewayCapabilityCheckpoint.scope)
+        require(gitHubTransportCheckpoint == null || !knownNotAccepted && checkpointContinuationAllowed && retrySource == "GITHUB_TOOL_TRANSPORT" && scope == gitHubTransportCheckpoint.key)
     }
 }
 
@@ -100,6 +105,9 @@ internal fun providerConnectivityWait(
     receivedPayload: Boolean,
     now: Long = System.currentTimeMillis()
 ): ProviderLimitDecision? {
+    // Gateway admission owns its stronger capability and isolation requirements.
+    // A DNS cause must never downgrade that failure into an ordinary provider wait.
+    if (failure is dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityDiscoveryException) return null
     if (requestDispatched || receivedPayload || config.profileUid.isNullOrBlank() || model.isBlank()) return null
     if (config.lockedModel != null && config.lockedModel != model || config.continuationPrefixDigest != null) return null
     val endpoint = runCatching { java.net.URI(config.apiUrl) }.getOrNull() ?: return null

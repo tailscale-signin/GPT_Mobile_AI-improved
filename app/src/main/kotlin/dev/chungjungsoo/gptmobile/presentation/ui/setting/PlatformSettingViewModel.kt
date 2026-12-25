@@ -8,6 +8,8 @@ import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.agent.tool.AgentToolResolver
 import dev.chungjungsoo.gptmobile.data.agent.tool.namespaceMcpToolName
 import dev.chungjungsoo.gptmobile.data.catalog.CatalogEntry
+import dev.chungjungsoo.gptmobile.data.context.LlamaReasoningOptions
+import dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy
 import dev.chungjungsoo.gptmobile.data.database.dao.ToolConnectionDao
 import dev.chungjungsoo.gptmobile.data.database.entity.BuiltInAgentTool
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
@@ -37,6 +39,7 @@ import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import dev.chungjungsoo.gptmobile.di.DeviceRamGb
 import dev.chungjungsoo.gptmobile.di.DeviceSocModel
 import dev.chungjungsoo.gptmobile.presentation.ui.setup.DownloadedLocalModelOption
+import dev.chungjungsoo.gptmobile.util.runSuspendCatching
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -74,6 +77,7 @@ class PlatformSettingViewModel @Inject constructor(
 
     val platformUid: String = checkNotNull(savedStateHandle["platformUid"])
 
+    val ultraProfiles = settingRepository.observePlatformV2s().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val featureSettings = settingRepository.observeFeatureSettings().stateIn(viewModelScope, SharingStarted.Eagerly, dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings())
     val pluginInstallations: StateFlow<Map<String, dev.chungjungsoo.gptmobile.data.marketplace.NativePluginInstallation>> = nativeMarketplaceRegistry?.state ?: MutableStateFlow(emptyMap())
     val effectiveSearchInventory = MutableStateFlow<List<dev.chungjungsoo.gptmobile.data.agent.tool.EffectiveSearchEngine>>(emptyList())
@@ -87,6 +91,10 @@ class PlatformSettingViewModel @Inject constructor(
                 effectiveSearchInventory.value = listOf(dev.chungjungsoo.gptmobile.data.agent.tool.EffectiveSearchEngine("unavailable", "Search inventory", false, "Could not resolve settings; refresh to retry"))
             }
         }
+    }
+
+    fun setUltraIntelligenceEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingRepository.mutateFeatureSettings { it.copy(ultraIntelligenceEnabled = enabled) } }
     }
 
     private val behaviorMutex = kotlinx.coroutines.sync.Mutex()
@@ -280,7 +288,7 @@ class PlatformSettingViewModel @Inject constructor(
 
     fun loadToolBindings() {
         viewModelScope.launch {
-            runCatching {
+            runSuspendCatching {
                 nativeMarketplaceRegistry?.load()
                 val connections = toolConnectionRepository.listConnections()
                 val bindings = toolConnectionRepository.listBindingsByProfile(platformUid)
@@ -346,8 +354,40 @@ class PlatformSettingViewModel @Inject constructor(
 
     fun toggleReasoning() {
         val platform = platformState.value ?: return
-        val updated = platform.copy(reasoning = !platform.reasoning)
-        updatePlatform(updated)
+        val preference = dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.capture(platform.reasoning, featureSettings.value.profileReasoningPreferences[platform.uid])
+        setProfileReasoningMode(if (preference.mode == dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF) dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO else dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF)
+    }
+
+    fun setProfileReasoningMode(mode: dev.chungjungsoo.gptmobile.data.context.ReasoningMode) {
+        val profile = platformState.value ?: return
+        viewModelScope.launch {
+            val permitted = mode != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
+            if (profile.reasoning != permitted) settingRepository.updatePlatformV2(profile.copy(reasoning = permitted))
+            settingRepository.mutateFeatureSettings { current ->
+                val preference = current.profileReasoningPreferences[profile.uid] ?: dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference()
+                current.copy(
+                    profileReasoningPreferences = current.profileReasoningPreferences +
+                        (profile.uid to preference.copy(mode = mode, origin = dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin.USER)),
+                    llamaReasoningModes = if (profile.compatibleType == ClientType.LLAMA) current.llamaReasoningModes + (profile.uid to mode) else current.llamaReasoningModes
+                )
+            }
+        }
+    }
+
+    fun setLlamaReasoningOptions(options: LlamaReasoningOptions?) {
+        val profile = platformState.value?.takeIf { it.compatibleType == ClientType.LLAMA && it.enabled } ?: return
+        if (options?.isValid() == false) return
+        viewModelScope.launch {
+            settingRepository.mutateFeatureSettings { current ->
+                // Read inside the mutation so an intervening mode change cannot be undone.
+                val previous = ProfileReasoningPolicy.capture(
+                    profile.reasoning,
+                    current.profileReasoningPreferences[profile.uid],
+                    current.llamaReasoningModes[profile.uid]
+                )
+                current.copy(profileReasoningPreferences = current.profileReasoningPreferences + (profile.uid to previous.copy(llama = options)))
+            }
+        }
     }
 
     fun cycleEngineeringMode() {
@@ -391,23 +431,14 @@ class PlatformSettingViewModel @Inject constructor(
     }
 
     fun switchLlamaReasoningToAuto() {
-        val profile = platformState.value?.takeIf { it.compatibleType == ClientType.LLAMA } ?: return
-        viewModelScope.launch {
-            settingRepository.mutateFeatureSettings { current ->
-                current.copy(llamaReasoningModes = current.llamaReasoningModes + (profile.uid to dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO))
-            }
-        }
+        if (platformState.value?.compatibleType == ClientType.LLAMA) setProfileReasoningMode(dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO)
     }
 
     fun cycleLlamaReasoning() {
         val platform = platformState.value ?: return
-        viewModelScope.launch {
-            settingRepository.mutateFeatureSettings { current ->
-                val modes = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.entries
-                val previous = dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy.preference(platform.reasoning, current.llamaReasoningModes[platform.uid])
-                current.copy(llamaReasoningModes = current.llamaReasoningModes + (platform.uid to modes[(previous.ordinal + 1) % modes.size]))
-            }
-        }
+        val modes = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.entries
+        val previous = dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.capture(platform.reasoning, featureSettings.value.profileReasoningPreferences[platform.uid], featureSettings.value.llamaReasoningModes[platform.uid]).mode
+        setProfileReasoningMode(modes[(previous.ordinal + 1) % modes.size])
     }
 
     fun toggleDisableAllTools() {
@@ -857,7 +888,7 @@ class PlatformSettingViewModel @Inject constructor(
 
     fun selectSearchBackends(connectionUids: Set<String>, selectedTools: Set<ToolBindingSelection> = _toolBindingState.value.selectedMcpTools) {
         viewModelScope.launch {
-            runCatching {
+            runSuspendCatching {
                 toolConnectionRepository.replaceWebSearchBindings(platformUid, connectionUids)
                 toolConnectionRepository.replaceMcpToolBindings(platformUid, selectedTools.toList())
                 _toolBindingState.update {
@@ -869,7 +900,7 @@ class PlatformSettingViewModel @Inject constructor(
 
     fun toggleReadUrl(enabled: Boolean) {
         viewModelScope.launch {
-            runCatching {
+            runSuspendCatching {
                 toolConnectionRepository.setReadUrlBinding(platformUid, enabled)
                 _toolBindingState.update { it.copy(readUrlEnabled = enabled, errorMessage = null) }
             }.onFailure(::showToolError)
@@ -878,7 +909,7 @@ class PlatformSettingViewModel @Inject constructor(
 
     fun toggleDeviceLocation(enabled: Boolean) {
         viewModelScope.launch {
-            runCatching {
+            runSuspendCatching {
                 toolConnectionRepository.setBuiltInToolBinding(
                     platformUid,
                     BuiltInAgentTool.DEVICE_LOCATION,
@@ -908,7 +939,7 @@ class PlatformSettingViewModel @Inject constructor(
                 val options = coroutineScope {
                     connections.map { connection ->
                         async {
-                            runCatching {
+                            runSuspendCatching {
                                 val tools = agentToolResolver.discoverMcpTools(connection, forceRefresh = true)
                                 tools.map { tool ->
                                     McpToolOption(
@@ -988,7 +1019,7 @@ class PlatformSettingViewModel @Inject constructor(
     fun saveMcpToolSelections(onSaved: () -> Unit = {}) {
         val selections = _toolBindingState.value.pendingMcpTools
         viewModelScope.launch {
-            runCatching {
+            runSuspendCatching {
                 toolConnectionRepository.replaceMcpToolBindings(platformUid, selections.toList())
                 behaviorMutex.lock()
                 try {

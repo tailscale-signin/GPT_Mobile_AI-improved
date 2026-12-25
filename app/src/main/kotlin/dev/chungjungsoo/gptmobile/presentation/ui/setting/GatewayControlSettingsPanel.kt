@@ -1,5 +1,9 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,17 +40,20 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -58,6 +65,8 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlPhase
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlState
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPairingLink
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as DropdownMenu
+import dev.chungjungsoo.gptmobile.util.PERMISSION_ACCESS_LOCAL_NETWORK
+import dev.chungjungsoo.gptmobile.util.requiresLocalNetworkAccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -66,11 +75,34 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 
-/** The same owner controls open from GitHub chat and from Settings > Gateway. */
+/** Gateway setup and owner controls stay in Settings; engineering runs automatically when ready. */
 @Composable
 internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileUid: String? = null, initialPairingLink: String? = null, model: GatewayControlViewModel = hiltViewModel()) {
     val profiles by model.profiles.collectAsStateWithLifecycle()
     val states by model.states.collectAsStateWithLifecycle()
+    val automatic by model.automatic.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var pendingConnect by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var permissionDenied by remember { mutableStateOf(false) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        val operation = pendingConnect
+        pendingConnect = null
+        permissionDenied = !allowed
+        if (allowed) operation?.invoke()
+    }
+    fun manualConnect(address: String, operation: () -> Unit) {
+        if (Build.VERSION.SDK_INT >= 37 &&
+            requiresLocalNetworkAccess(address) &&
+            ContextCompat.checkSelfPermission(context, PERMISSION_ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingConnect = operation
+            permission.launch(PERMISSION_ACCESS_LOCAL_NETWORK)
+        } else {
+            permissionDenied = false
+            operation()
+        }
+    }
+    val exclusiveConnections by model.exclusiveConnections.collectAsStateWithLifecycle()
     val busy by model.busy.collectAsStateWithLifecycle()
     val error by model.error.collectAsStateWithLifecycle()
     var selected by rememberSaveable(initialProfileUid, initialPairingLink) { mutableStateOf(initialProfileUid) }
@@ -108,6 +140,12 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                 }
                 HorizontalDivider()
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (initialPairingLink == null) {
+                        GatewayAutomaticModeRow(automatic, busy, model::setAutomatic)
+                    }
+                    if (permissionDenied) {
+                        Text("Local network access is off. Choose Find my PC or allow local access for manual addresses.", style = MaterialTheme.typography.bodySmall)
+                    }
                     if (profiles.isNotEmpty() && linkedAddress == null) {
                         Box {
                             OutlinedButton(onClick = { menu = true }, enabled = !busy) { Text(profile?.name?.take(120) ?: "Choose Gateway connection") }
@@ -125,23 +163,45 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                     var addConnection by remember { mutableStateOf(false) }
                     if (linkedAddress != null && profile == null) {
                         Text(linkedAddress)
-                        OutlinedButton(onClick = { model.connectAddress(linkedAddress, initialPairingLink) { selected = it } }, enabled = !busy) { Text("Connect to this PC") }
+                        OutlinedButton(onClick = {
+                            manualConnect(linkedAddress) { model.connectAddress(linkedAddress, initialPairingLink) { selected = it } }
+                        }, enabled = !busy) { Text("Connect to this PC") }
                     } else if (initialPairingLink == null) {
                         if (profiles.isNotEmpty()) {
                             TextButton(onClick = { addConnection = !addConnection }, enabled = !busy) {
-                                Text(if (addConnection) "Close address entry" else "Connect by address")
+                                Text(if (addConnection) "Close connection options" else "Find another PC")
                             }
                         }
                         if (profiles.isEmpty() || addConnection) {
+                            if (automatic != null) {
+                                NearbyGatewayPicker(automatic == true, busy) { pc ->
+                                    model.connectNearby(pc) {
+                                        selected = it
+                                        addConnection = false
+                                    }
+                                }
+                            }
+                        }
+                        var manual by remember { mutableStateOf(false) }
+                        if (profiles.isEmpty() || addConnection) {
+                            TextButton(onClick = { manual = !manual }, enabled = !busy) {
+                                Text(if (manual) "Hide address" else "Advanced · Connect by address")
+                            }
+                        }
+                        if (manual && (profiles.isEmpty() || addConnection)) {
                             // A LAN address may include a one-use credential. Keep it out of saved instance state.
                             var address by remember { mutableStateOf("") }
                             Text("Enter your PC’s IP. The default Gateway port is 8090.")
                             OutlinedTextField(address, { address = it.take(4096) }, label = { Text("PC IP or Gateway URL") }, placeholder = { Text("192.168.1.20") }, leadingIcon = { Icon(Icons.Rounded.Computer, null) }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = if ('#' in address) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None)
                             OutlinedButton(onClick = {
-                                model.connectAddress(address) {
-                                    selected = it
-                                    address = ""
-                                    addConnection = false
+                                val entered = address
+                                manualConnect(entered) {
+                                    model.connectAddress(entered) {
+                                        selected = it
+                                        address = ""
+                                        manual = false
+                                        addConnection = false
+                                    }
                                 }
                             }, modifier = Modifier.fillMaxWidth(), enabled = address.isNotBlank() && !busy) {
                                 Icon(Icons.Rounded.Link, null)
@@ -150,6 +210,7 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                         }
                     }
                     profile?.let {
+                        GatewayExclusiveModeRow(it, exclusiveConnections, busy, model::setExclusive)
                         val choices by model.modelChoices.collectAsStateWithLifecycle()
                         if (it.model.isBlank()) {
                             val options = choices[it.uid to it.apiUrl].orEmpty()
@@ -164,20 +225,23 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                             val modelStatus by model.modelStatus.collectAsStateWithLifecycle()
                             modelStatus[it.uid]?.let { status -> Text(status, style = MaterialTheme.typography.bodySmall) }
                         }
+                        Text("Gateway conversations use server-owned execution. Messages wait on this device until the Gateway accepts them.", style = MaterialTheme.typography.bodySmall)
                         val direct by model.direct.collectAsStateWithLifecycle()
                         val overviews by model.networkOverview.collectAsStateWithLifecycle()
                         val overview = overviews[it.uid to it.apiUrl]?.takeIf { _ -> initialPairingLink == null && states[it.uid]?.phase == GatewayControlPhase.UNPAIRED }
                         val admission = direct[it.uid to it.apiUrl]?.takeIf { _ -> states[it.uid]?.phase == GatewayControlPhase.UNPAIRED && initialPairingLink == null }
                         if (overview != null) {
                             GatewayNetworkOverview(overview)
-                            Text("Settings are view-only on this connection. For editing and Engineering, use the PC’s Tailscale IP or the same saved GitHub personal access token on both devices.", style = MaterialTheme.typography.bodyMedium)
+                            Text("View only. Ask the PC owner for access or connect using the PC’s Tailscale address.", style = MaterialTheme.typography.bodyMedium)
+                            OutlinedButton(onClick = { model.connectAddress(it.apiUrl) { selected = it } }, enabled = !busy) { Text("Request access on PC") }
                             TextButton(onClick = { model.refresh(it, forceNetwork = true) }, enabled = !busy) { Text("Refresh settings") }
                         } else if (admission != null) {
-                            Text("Connected", style = MaterialTheme.typography.titleMedium)
-                            Text(if (admission.enabled) "Accept new engineering jobs" else "New engineering jobs paused")
-                            if (admission.principalId.startsWith("tailnet:")) {
-                                Switch(admission.enabled, onCheckedChange = { _ -> model.toggleDirect(it) }, enabled = !busy)
+                            Text("Gateway engineering", style = MaterialTheme.typography.titleMedium)
+                            Text(if (admission.enabled) "Ready for engineering jobs" else "Gateway setup needed")
+                            if (!admission.enabled) {
+                                Text("Update Gateway or complete setup on the PC, then refresh readiness. You can reconnect by address above.", style = MaterialTheme.typography.bodySmall)
                             }
+                            TextButton(onClick = { model.refresh(it, forceNetwork = true) }, enabled = !busy) { Text("Refresh readiness") }
                         } else {
                             GatewayControlSettingsContent(it, states[it.uid] ?: GatewayControlState(targetName = it.name), busy, model, initialPairingLink)
                         }
@@ -229,9 +293,10 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
     var showPairing by remember(profile.uid, initialPairingLink) { mutableStateOf(initialPairingLink != null && !state.writable) }
     var engineeringConfirmation by remember(profile.uid) { mutableStateOf(false) }
     var revokeConfirmation by remember(profile.uid) { mutableStateOf(false) }
-    var draft by remember(profile.uid) { mutableStateOf<Map<String, JsonElement>>(emptyMap()) }
-    var draftRevision by remember(profile.uid) { mutableStateOf<Long?>(null) }
     val snapshot = state.snapshot
+    val target = Triple(profile.uid, snapshot?.installationId, snapshot?.principalId)
+    var draft by remember(target, profile.apiUrl) { mutableStateOf<Map<String, JsonElement>>(emptyMap()) }
+    var draftRevision by remember(target, profile.apiUrl) { mutableStateOf<Long?>(null) }
     LaunchedEffect(snapshot?.revision, state.phase) {
         if (state.phase == GatewayControlPhase.LIVE && draft.isNotEmpty() && draft.all { (field, value) -> snapshot?.desired?.get(field) == value }) {
             draft = emptyMap()
@@ -267,16 +332,21 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
     state.deviceFingerprint?.let { fingerprint ->
         OutlinedCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
-                Text("This phone's key fingerprint", style = MaterialTheme.typography.titleSmall)
-                Text(fingerprint.chunked(8).joinToString(" "), style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("gateway_phone_key_fingerprint"))
-                Text("Approve on the PC only when its phone key fingerprint matches this one.", style = MaterialTheme.typography.bodySmall)
+                val match = fingerprint.length == 14
+                Text(if (match) "Match these numbers on your PC" else "This phone’s key fingerprint", style = MaterialTheme.typography.titleSmall)
+                Text(if (match) fingerprint else fingerprint.chunked(8).joinToString(" "), style = if (match) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("gateway_phone_key_fingerprint"))
+                Text("Open Devices in Windows Gateway. Choose Allow only if both screens match. No typing required.", style = MaterialTheme.typography.bodySmall)
             }
         }
     }
     if (!showPairing && state.phase in setOf(GatewayControlPhase.UNPAIRED, GatewayControlPhase.REVOKED)) {
-        Text("Enter the PC’s Tailscale IP, or its private Wi-Fi IP if both devices already use the same GitHub personal access token.", style = MaterialTheme.typography.bodyMedium)
+        Text("Connect using the same account or approve this phone once on your PC.", style = MaterialTheme.typography.bodyMedium)
+        OutlinedButton(onClick = { model.connectAddress(profile.apiUrl) {} }, enabled = !busy) { Text("Connect to this PC") }
+        TextButton(onClick = { showPairing = true }, enabled = !busy) { Text("Advanced · Use invitation") }
     }
-    if (showPairing || state.phase == GatewayControlPhase.PAIRING) {
+    if (state.phase == GatewayControlPhase.PAIRING) {
+        TextButton(onClick = { model.finishPairing(profile) }, enabled = !busy) { Text("Check confirmation") }
+    } else if (showPairing) {
         Text("Paste the invitation from the PC’s device access settings.", style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(
             pairLink,
@@ -297,7 +367,6 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
                 showPairing = false
                 model.pair(profile, submitted)
             }, enabled = preview != null && !busy) { Text("Connect") }
-            if (state.phase == GatewayControlPhase.PAIRING) TextButton(onClick = { model.finishPairing(profile) }, enabled = !busy) { Text("Check confirmation") }
         }
     }
     if (state.phase == GatewayControlPhase.STALE && !showPairing) {
@@ -305,14 +374,42 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
     }
     if (snapshot != null && state.phase !in setOf(GatewayControlPhase.UNPAIRED, GatewayControlPhase.PAIRING)) {
         Text("${if (snapshot.role == "owner") "Connected owner" else "Viewer"} · Revision ${snapshot.revision} · ${snapshot.installationId.takeLast(12)}", style = MaterialTheme.typography.bodySmall)
+        if (state.readRouteRegistrationAllowed) {
+            var readAddress by remember(profile.uid) { mutableStateOf("") }
+            OutlinedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Other addresses for saved-task reads", style = MaterialTheme.typography.titleMedium)
+                    Text("Verify another HTTPS address for this paired PC. You can then choose it from a saved task. The task keeps its original account and execution owner.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(readAddress, { if (it.length <= 2048) readAddress = it }, label = { Text("Alternate HTTPS address") }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("gateway_read_route_address"))
+                    OutlinedButton(onClick = { model.qualifyReadRoute(profile, readAddress) }, enabled = !busy && readAddress.isNotBlank()) { Text("Verify address") }
+                    state.qualifiedReadRoutes.forEach { route ->
+                        Text(route.endpoint, style = MaterialTheme.typography.bodySmall)
+                        Text("Verified until ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(route.expiresAtMillis))}", style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { model.removeReadRoute(profile, route.id) }, enabled = !busy) { Text("Remove address") }
+                    }
+                }
+            }
+        }
         snapshot.updates?.let { update ->
             OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Gateway updates", style = MaterialTheme.typography.titleMedium)
                     Text("Installed ${update.installed} · ${update.state.replace('-', ' ')}")
-                    update.available?.let { Text("Available $it", style = MaterialTheme.typography.bodySmall) }
+                    if (update.state == "retrying") {
+                        val target = update.available?.let { "version $it" } ?: "the selected version"
+                        Text(
+                            if (live) {
+                                "The transfer was interrupted. Gateway will retry $target automatically and wait for active jobs to finish before installing."
+                            } else {
+                                "Gateway scheduled a retry for $target. Reconnect to check its progress."
+                            },
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    } else {
+                        update.available?.let { Text("Available $it", style = MaterialTheme.typography.bodySmall) }
+                    }
                     if ("update_mode" in snapshot.writableFields) {
-                        val ready = live && update.state !in setOf("checking", "downloading", "waiting-for-idle", "validating")
+                        val ready = live && update.state !in setOf("checking", "downloading", "waiting-for-idle", "validating", "retrying")
                         OutlinedButton(onClick = { model.updateGateway(profile) }, enabled = ready) { Text("Check for updates") }
                         if (update.available != null && update.state == "available") {
                             OutlinedButton(onClick = { model.updateGateway(profile, update.available) }, enabled = ready) { Text("Install ${update.available} when idle") }
@@ -325,34 +422,44 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
         val effectiveEngineering = snapshot.effective["engineering_enabled"] == JsonPrimitive(true)
         OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Accept new engineering jobs", style = MaterialTheme.typography.titleMedium)
-                        Text("On by default for connected repositories. Owners can pause new jobs here.", style = MaterialTheme.typography.bodySmall)
-                    }
-                    Switch(desiredEngineering, onCheckedChange = { on ->
-                        if (on && !state.engineeringBindingConfirmed) {
-                            engineeringConfirmation = true
-                        } else {
-                            model.apply(profile, snapshot.revision, JsonObject(mapOf("engineering_enabled" to JsonPrimitive(on))))
-                        }
-                    }, enabled = live && "engineering_enabled" in snapshot.writableFields, modifier = Modifier.testTag("gateway_owner_engineering"))
-                }
-                Text("Requested: ${if (desiredEngineering) "On" else "Off"} · Effective: ${if (effectiveEngineering) "On" else "Off"}", style = MaterialTheme.typography.bodySmall)
-                if (desiredEngineering && !state.engineeringBindingConfirmed && live) {
-                    TextButton(onClick = { engineeringConfirmation = true }) { Text("Apply Engineering to this phone") }
+                Text("Gateway engineering", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    when {
+                        state.phase == GatewayControlPhase.REVOKED || state.revocationPending || snapshot.role != "owner" -> "Owner access required"
+                        state.phase != GatewayControlPhase.LIVE -> "Readiness awaiting confirmation"
+                        !state.engineeringBindingConfirmed -> "Confirm this phone’s owner access"
+                        effectiveEngineering -> "Ready for engineering jobs"
+                        else -> "Gateway setup needed"
+                    },
+                    modifier = Modifier.testTag("gateway_engineering_readiness")
+                )
+                Text(
+                    when {
+                        state.phase != GatewayControlPhase.LIVE || state.revocationPending -> "Refresh this connection to check the PC’s current readiness and access."
+                        snapshot.role != "owner" -> "Connect this phone to the PC’s owner account in Gateway settings."
+                        !desiredEngineering -> "Update Gateway on the PC, then refresh readiness. Engineering is available automatically after setup."
+                        !state.engineeringBindingConfirmed -> "Review the selected PC before this phone submits new jobs."
+                        !effectiveEngineering -> "Complete the PC prerequisites below, then refresh confirmed state."
+                        else -> "Engineering runs automatically for connected repositories. You can stop individual jobs from their task controls."
+                    },
+                    style = MaterialTheme.typography.bodySmall
+                )
+                if (!state.engineeringBindingConfirmed && state.writable && "engineering_enabled" in snapshot.writableFields) {
+                    TextButton(onClick = { engineeringConfirmation = true }, enabled = !busy) { Text("Confirm this phone") }
                 }
             }
         }
         var advanced by rememberSaveable(profile.uid) { mutableStateOf(false) }
         val groups = listOf(
-            Triple("Models and capacity", Icons.Rounded.Storage, listOf(GatewayControlField.BACKEND, GatewayControlField.MODEL, GatewayControlField.WORKERS, GatewayControlField.ACTIVE_CHATS)),
+            Triple("Models and capacity", Icons.Rounded.Storage, listOf(GatewayControlField.BACKEND, GatewayControlField.MODEL, GatewayControlField.WORKERS, GatewayControlField.ACTIVE_CHATS, GatewayControlField.LLAMA_STARTUP)),
             Triple("Execution and diagnostics", Icons.Rounded.Tune, listOf(GatewayControlField.BATCH, GatewayControlField.VALIDATION_WORKERS, GatewayControlField.VALIDATION_PROFILE, GatewayControlField.MAPS, GatewayControlField.DIAGNOSTICS)),
             Triple("Startup and updates", Icons.Rounded.Refresh, listOf(GatewayControlField.STARTUP, GatewayControlField.UPDATE_MODE, GatewayControlField.UPDATE_INTERVAL))
         )
         for ((title, icon, fields) in groups) {
             var expanded by rememberSaveable(profile.uid, title) { mutableStateOf(false) }
-            val available = fields.filter { it.wire in snapshot.desired }
+            val available = fields.filter {
+                it.wire in snapshot.desired && (it != GatewayControlField.LLAMA_STARTUP || snapshot.offersLlamaStartup())
+            }
             if (available.isEmpty()) continue
             OutlinedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -364,6 +471,22 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
                     if (expanded) {
                         available.forEach { field ->
                             val value = draft[field.wire] ?: snapshot.desired.getValue(field.wire)
+                            if (field == GatewayControlField.LLAMA_STARTUP) {
+                                val confirmed = snapshot.desired[field.wire] as? JsonObject ?: return@forEach
+                                val proposed = value as? JsonObject ?: return@forEach
+                                // A newer revision or different PC must invalidate the open, unreviewed editor.
+                                key(target, profile.apiUrl, snapshot.revision) {
+                                    GatewayLlamaLaunchEditor(
+                                        confirmed = confirmed,
+                                        requested = proposed,
+                                        enabled = live && (draftRevision == null || draftRevision == snapshot.revision)
+                                    ) { next ->
+                                        draft = if (next == confirmed) draft - field.wire else draft + (field.wire to next)
+                                        draftRevision = if (draft.isEmpty()) null else draftRevision ?: snapshot.revision
+                                    }
+                                }
+                                return@forEach
+                            }
                             val choices = when (field) {
                                 GatewayControlField.VALIDATION_PROFILE -> snapshot.validationProfiles
                                 GatewayControlField.BACKEND -> snapshot.approvedBackends.associateWith { it }
@@ -457,7 +580,8 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
                 Text("Original change awaiting confirmation", style = MaterialTheme.typography.titleSmall)
                 Text("PC: ${state.targetEndpoint ?: profile.name} · installation ${pending.installationId.takeLast(12)}", style = MaterialTheme.typography.bodySmall)
                 pending.changes.forEach { (field, value) ->
-                    Text("${GatewayControlField.fromWire(field)?.label ?: field}: ${(value as? JsonPrimitive)?.content.orEmpty()}", style = MaterialTheme.typography.bodySmall)
+                    val summary = if (field == GatewayControlField.LLAMA_STARTUP.wire) launchSettingsSummary(value) else (value as? JsonPrimitive)?.content.orEmpty()
+                    Text("${GatewayControlField.fromWire(field)?.label ?: field} · $summary", style = MaterialTheme.typography.bodySmall)
                 }
                 Text("Checks whether this change already reached the PC before retrying it. Refresh alone never resends it.", style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick = { model.retryPending(profile, state) }, enabled = !busy && state.phase == GatewayControlPhase.RECONCILING && snapshot != null && state.targetEndpoint != null) { Text("Retry original change") }
@@ -468,13 +592,13 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
     if (engineeringConfirmation && snapshot != null) {
         AlertDialog(
             onDismissRequest = { engineeringConfirmation = false },
-            title = { Text("Apply Engineering to ${profile.name.take(80)}?") },
+            title = { Text("Confirm owner for ${profile.name.take(80)}?") },
             text = { Text("This links new engineering work to your paired owner on ${state.targetEndpoint ?: profile.name} (installation ${snapshot.installationId.takeLast(12)}). Your inference model stays selected. Repository permissions, host prerequisites and job approvals still apply. Other unpaired devices receive no grant.") },
             confirmButton = {
                 TextButton(onClick = {
                     engineeringConfirmation = false
                     model.apply(profile, snapshot.revision, JsonObject(mapOf("engineering_enabled" to JsonPrimitive(true))), confirmEngineering = true)
-                }, enabled = live) { Text("Apply Engineering") }
+                }, enabled = live) { Text("Confirm owner") }
             },
             dismissButton = { TextButton(onClick = { engineeringConfirmation = false }) { Text("Cancel") } }
         )
@@ -629,5 +753,64 @@ private fun GatewayHostConnectionEditor(profile: PlatformV2, live: Boolean, busy
                 TextButton(onClick = { revision++ }, enabled = !busy) { Text("Reload connection settings") }
             }
         }
+    }
+}
+
+/** The execution policy is local to this phone and bound to the profile endpoint. */
+@Composable
+private fun GatewayAutomaticModeRow(enabled: Boolean?, busy: Boolean, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Use my Gateway automatically", style = MaterialTheme.typography.titleMedium)
+            Text(
+                if (enabled == false) {
+                    "Choose your Gateway manually. Existing jobs keep their original PC."
+                } else {
+                    "Reconnect to a verified PC and use its available tools for supported requests."
+                },
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        Switch(
+            checked = enabled != false,
+            onCheckedChange = change,
+            enabled = !busy && enabled != null,
+            modifier = Modifier.testTag("gateway_automatic")
+        )
+    }
+}
+
+@Composable
+private fun GatewayExclusiveModeRow(
+    profile: PlatformV2,
+    connections: Set<String>,
+    busy: Boolean,
+    onChange: (PlatformV2, Boolean) -> Unit
+) {
+    val key = dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(profile.uid, profile.apiUrl)
+    val configured = dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.configured(profile)
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(profile.name.take(120), style = MaterialTheme.typography.titleSmall)
+            Text(
+                if (configured) {
+                    if (key in connections) {
+                        "Gateway-only tools and execution. New messages queue while offline."
+                    } else {
+                        "Automatic settings apply. Turn on to require this Gateway."
+                    }
+                } else {
+                    "Choose a Gateway model for this profile first."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(
+            checked = key in connections,
+            onCheckedChange = { onChange(profile, it) },
+            enabled = !busy && (configured || key in connections),
+            modifier = Modifier.testTag("gateway_exclusive_${profile.uid}")
+        )
     }
 }

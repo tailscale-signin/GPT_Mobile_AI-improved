@@ -1,0 +1,237 @@
+test_gateway_acceptance_dependencies.py: Ran 3 tests in 0.001s; OK
+test_gateway_acceptance_discovery.py: Ran 4 tests in 0.585s; OK
+test_gateway_account_connection.py: Ran 6 tests in 0.224s; OK
+test_gateway_adaptive_sampling.py: Ran 5 tests in 0.006s; OK
+test_gateway_admission_diagnostics.py: Ran 6 tests in 0.353s; OK
+test_gateway_affected_tests.py: Ran 8 tests in 0.042s; OK
+test_gateway_agent_adapters.py: Ran 76 tests in 2.640s; OK
+test_gateway_architecture_corpus.py: Ran 14 tests in 0.919s; OK
+test_gateway_architecture_quality.py: Ran 11 tests in 0.347s; OK
+test_gateway_artifact_resume.py: Ran 11 tests in 3.068s; OK
+test_gateway_autonomous_recovery.py: Ran 22 tests in 1.777s; OK
+test_gateway_autonomous_tools.py: Ran 13 tests in 0.463s; OK
+test_gateway_backend_diagnostics.py: Ran 14 tests in 0.020s; OK
+test_gateway_batch_deferral.py: Ran 3 tests in 0.003s; OK
+test_gateway_benchmark_api_v2.py: Ran 15 tests in 0.434s; OK
+test_gateway_benchmark_campaigns.py: Ran 20 tests in 0.539s; OK
+test_gateway_benchmark_cleanup.py: Ran 20 tests in 0.965s; OK
+test_gateway_benchmark_evidence_validation.py: Ran 3 tests in 0.266s; OK
+test_gateway_benchmark_independent_grader.py: Ran 16 tests in 11.117s; OK
+test_gateway_benchmark_patch_recovery.py: Ran 8 tests in 0.003s; OK
+test_gateway_benchmark_qualification.py: Ran 5 tests in 1.623s; OK
+test_gateway_benchmark_setup.py: Ran 6 tests in 0.005s; OK
+test_gateway_benchmark_v17.py: Ran 48 tests in 10.131s; OK
+test_gateway_campaign_gateway.py: Ran 30 tests in 0.047s; OK
+test_gateway_campaign_powershell.py: Ran 8 tests in 0.000s; OK (skipped=8)
+test_gateway_capabilities.py: Ran 4 tests in 2.004s; OK
+test_gateway_checkpoint_capacity.py: Ran 5 tests in 0.377s; OK
+test_gateway_ci_attempt.py: Ran 13 tests in 0.754s; OK
+test_gateway_command_outcomes.py: Ran 10 tests in 0.873s; OK
+test_gateway_completion_recovery.py: Ran 26 tests in 0.672s; OK
+test_gateway_connection_diagnostics.py: Ran 10 tests in 0.014s; OK (skipped=1)
+test_gateway_connection_soak.py: Ran 4 tests in 2.415s; OK
+test_gateway_context_completion.py: Ran 1 test in 0.004s; OK
+test_gateway_context_experiment.py: Ran 27 tests in 1.054s; OK
+test_gateway_context_semantic.py: Ran 13 tests in 0.695s; OK
+test_gateway_continuity_authority_http.py: Ran 1 test in 6.351s; OK
+test_gateway_control_host_requests.py: Ran 3 tests in 0.066s; OK
+test_gateway_control_policies.py: Ran 5 tests in 0.126s; OK
+test_gateway_control_settings.py: Ran 35 tests in 0.583s; OK
+test_gateway_control_tls.py: Ran 6 tests in 2.064s; OK
+test_gateway_conversation_metadata.py: Ran 7 tests in 7.479s; OK
+test_gateway_conversations.py: Ran 42 tests in 18.087s; OK
+test_gateway_copilot_tasks.py: Ran 25 tests in 1.137s; OK
+test_gateway_dashboard.py: Ran 22 tests in 0.820s; OK
+test_gateway_debug_evidence.py: Ran 16 tests in 0.312s; OK
+test_gateway_desktop.py: Ran 60 tests in 2.265s; OK (skipped=2)
+test_gateway_desktop_agent_worker.py: Ran 2 tests in 0.003s; OK
+test_gateway_desktop_benchmark.py: Ran 5 tests in 0.099s; OK
+test_gateway_desktop_comparison.py: Ran 21 tests in 0.294s; OK
+test_gateway_desktop_control_identity.py: Ran 2 tests in 0.012s; OK
+test_gateway_desktop_control_integration.py: Ran 11 tests in 0.413s; OK (skipped=2)
+test_gateway_desktop_conversations.py: Ran 45 tests in 0.157s; OK
+test_gateway_desktop_dashboard.py: Ran 3 tests in 0.002s; OK
+test_gateway_desktop_feature_repairs.py: Ran 9 tests in 0.427s; OK
+test_gateway_desktop_native_bridge.py: Ran 25 tests in 0.057s; OK
+test_gateway_desktop_native_ui.py: Ran 8 tests in 0.101s; OK (skipped=6)
+test_gateway_desktop_phone.py: Ran 3 tests in 1.220s; OK
+test_gateway_desktop_qualification.py: Ran 3 tests in 0.006s; OK
+test_gateway_desktop_updates.py: Ran 13 tests in 0.034s; OK
+test_gateway_desktop_v17_upgrade.py: Ran 5 tests in 0.015s; OK
+test_gateway_desktop_validation_focus.py: Ran 7 tests in 0.001s; OK
+test_gateway_desktop_validation_policy.py: Ran 31 tests in 1.103s; OK
+test_gateway_desktop_workspaces.py: Ran 5 tests in 0.063s; OK
+test_gateway_diagnostic_delivery.py: Ran 5 tests in 0.011s; OK
+test_gateway_engineering_always_on.py: Ran 6 tests in 0.079s; OK
+test_gateway_engineering_completion.py: Ran 22 tests in 0.520s; OK
+test_gateway_engineering_intent.py: Ran 20 tests in 0.281s; OK
+test_gateway_engineering_onboarding.py: Ran 12 tests in 0.033s; OK
+test_gateway_engineering_ownership.py: Ran 14 tests in 1.227s; OK
+test_gateway_engineering_pause.py: Ran 32 tests in 1.311s; OK
+test_gateway_engineering_qualification_measurements.py: Ran 9 tests in 0.004s; OK
+test_gateway_engineering_rejection.py: Ran 4 tests in 0.000s; OK
+test_gateway_engineering_rest_evidence.py: Ran 11 tests in 0.016s; OK
+test_gateway_engineering_retention.py: Ran 32 tests in 19.022s; OK
+test_gateway_engineering_source_authority.py: Ran 33 tests in 6.430s; OK
+test_gateway_engineering_specialists.py: Ran 6 tests in 0.344s; OK
+test_gateway_evidence_atomicity.py: Ran 7 tests in 0.125s; OK
+test_gateway_external_reference_cli.py: Ran 6 tests in 0.472s; OK
+test_gateway_full_integration_batch.py: Ran 6 tests in 0.004s; OK
+test_gateway_general_routing.py: Ran 6 tests in 0.663s; OK
+test_gateway_generated_secret_scan.py: Ran 11 tests in 0.021s; OK
+test_gateway_generation_outcomes.py: Ran 4 tests in 4.371s; OK
+test_gateway_github_api_governor.py: Ran 18 tests in 0.241s; OK
+test_gateway_github_credential_suspension.py: Ran 28 tests in 0.542s; OK
+test_gateway_github_credential_suspension_desktop.py: Ran 12 tests in 0.189s; OK
+test_gateway_github_intelligence.py: Ran 19 tests in 2.701s; OK
+test_gateway_github_intelligence_targets.py: Ran 4 tests in 0.193s; OK
+test_gateway_github_surface.py: Ran 26 tests in 0.889s; OK
+test_gateway_graph_context.py: Ran 5 tests in 0.005s; OK
+test_gateway_graph_effectiveness.py: Ran 23 tests in 7.631s; OK
+test_gateway_graph_fragments.py: Ran 9 tests in 0.254s; OK
+test_gateway_graph_hierarchy.py: Ran 12 tests in 0.177s; OK
+test_gateway_graph_index_jobs.py: Ran 50 tests in 1.266s; OK
+test_gateway_graph_recovery.py: Ran 24 tests in 0.791s; OK
+test_gateway_graph_summaries.py: Ran 8 tests in 0.068s; OK
+test_gateway_incremental_backup.py: Ran 18 tests in 15.588s; OK
+test_gateway_incremental_delivery.py: Ran 11 tests in 8.911s; OK
+test_gateway_inference_resources.py: Ran 13 tests in 2.043s; OK
+test_gateway_intelligence_defaults.py: Ran 8 tests in 0.209s; OK
+test_gateway_intelligence_evidence.py: Ran 9 tests in 0.533s; OK
+test_gateway_intelligence_target_review.py: Ran 4 tests in 0.276s; OK
+test_gateway_journal_compatibility.py: Ran 8 tests in 0.066s; OK
+test_gateway_journal_scalability.py: Ran 10 tests in 3.154s; OK
+test_gateway_jvm_impact.py: Ran 22 tests in 0.065s; OK
+test_gateway_large_pr_retrieval.py: Ran 1 test in 0.207s; OK
+test_gateway_live_benchmark.py: Ran 16 tests in 18.654s; OK
+test_gateway_memory_capability_adapters.py: Ran 3 tests in 1.734s; OK
+test_gateway_memory_dispatch_fences.py: Ran 6 tests in 2.943s; OK
+test_gateway_message_contract.py: Ran 27 tests in 0.025s; OK
+test_gateway_model_preparation.py: Ran 21 tests in 0.015s; OK
+test_gateway_model_preparation_http.py: Ran 42 tests in 13.347s; OK
+test_gateway_multisearch.py: Ran 6 tests in 0.061s; OK
+test_gateway_native_campaigns.py: Ran 31 tests in 1.731s; OK
+test_gateway_native_product_trials.py: Ran 8 tests in 0.757s; OK
+test_gateway_network.py: Ran 15 tests in 6.238s; OK (skipped=1)
+test_gateway_operator_work.py: Ran 14 tests in 0.417s; OK
+test_gateway_package_runtime.py: Ran 1 test in 1.813s; OK
+test_gateway_pause_process_observation.py: Ran 6 tests in 0.557s; OK
+test_gateway_phone_benchmark.py: Ran 11 tests in 16.469s; OK
+test_gateway_post_merge_recovery.py: Ran 10 tests in 0.592s; OK
+test_gateway_post_merge_recovery_durability.py: Ran 9 tests in 0.601s; OK
+test_gateway_prefix_cache.py: Ran 12 tests in 7.463s; OK
+test_gateway_preview_study.py: Ran 4 tests in 0.001s; OK
+test_gateway_profile_checks.py: Ran 7 tests in 0.025s; OK
+test_gateway_progress_wire.py: Ran 2 tests in 0.001s; OK
+test_gateway_public_tree.py: Ran 10 tests in 0.692s; OK
+test_gateway_pull_change_review.py: Ran 3 tests in 0.021s; OK
+test_gateway_pull_file_inventory.py: Ran 9 tests in 0.175s; OK
+test_gateway_python_control_flow.py: Ran 2 tests in 0.002s; OK
+test_gateway_queue_controls.py: Ran 25 tests in 2.551s; OK
+test_gateway_reasoning_capabilities.py: Ran 11 tests in 5.747s; OK
+test_gateway_recovery_benchmark_evidence.py: Ran 2 tests in 0.001s; OK
+test_gateway_recovery_intent_lineage.py: Ran 19 tests in 1.624s; OK
+test_gateway_recovery_payload.py: Ran 3 tests in 0.449s; OK
+test_gateway_release_checks.py: Ran 7 tests in 0.102s; OK
+test_gateway_reliability_faults.py: Ran 27 tests in 0.295s; OK
+test_gateway_repository_assets.py: Ran 12 tests in 0.109s; OK
+test_gateway_repository_index_sync.py: Ran 54 tests in 2.342s; OK
+test_gateway_repository_lifecycle.py: Ran 43 tests in 16.794s; OK
+test_gateway_repository_lifecycle_http.py: Ran 3 tests in 1.111s; OK
+test_gateway_repository_providers.py: Ran 4 tests in 0.006s; OK
+test_gateway_repository_tasks.py: Ran 41 tests in 4.611s; OK (skipped=1)
+test_gateway_repository_validation_migration.py: Ran 4 tests in 0.651s; OK
+test_gateway_repository_validation_setup.py: Ran 45 tests in 1.557s; OK
+test_gateway_repository_validation_ui.py: Ran 22 tests in 0.034s; OK (skipped=19)
+test_gateway_saved_work_admission.py: Ran 5 tests in 0.550s; OK
+test_gateway_scalability_admission.py: Ran 13 tests in 0.326s; OK
+test_gateway_schedule_recovery.py: Ran 14 tests in 0.092s; OK
+test_gateway_scheduled_engineering.py: Ran 33 tests in 3.595s; OK
+test_gateway_scheduler_recovery.py: Ran 3 tests in 0.002s; OK
+test_gateway_security.py: Ran 5 tests in 0.176s; OK
+test_gateway_selected_execution.py: Ran 33 tests in 15.413s; OK
+test_gateway_selected_model_benchmark.py: Ran 6 tests in 0.001s; OK
+test_gateway_session_contract.py: Ran 4 tests in 0.192s; OK
+test_gateway_shutdown_ownership.py: Ran 5 tests in 2.169s; OK
+test_gateway_signed_mcp_manifest.py: Ran 3 tests in 1.092s; OK
+test_gateway_singleflight.py: Ran 4 tests in 0.001s; OK
+test_gateway_source_materialization.py: Ran 9 tests in 0.193s; OK
+test_gateway_source_qa_quality.py: Ran 6 tests in 0.002s; OK
+test_gateway_stream_observation.py: Ran 3 tests in 0.010s; OK
+test_gateway_streaming_history.py: Ran 23 tests in 7.886s; OK
+test_gateway_structured_edits.py: Ran 9 tests in 0.049s; OK
+test_gateway_task_context.py: Ran 30 tests in 3.909s; OK
+test_gateway_task_readiness.py: Ran 10 tests in 0.013s; OK
+test_gateway_typed_acceptance.py: Ran 22 tests in 0.339s; OK
+test_gateway_v12.py: Ran 17 tests in 0.008s; OK
+test_gateway_v13.py: Ran 30 tests in 0.829s; OK
+test_gateway_v14.py: Ran 26 tests in 6.548s; OK
+test_gateway_v14_actions.py: Ran 13 tests in 0.320s; OK
+test_gateway_v14_batch.py: Ran 14 tests in 0.060s; OK
+test_gateway_v14_browser.py: Ran 5 tests in 5.421s; OK
+test_gateway_v14_catalog_readiness.py: Ran 5 tests in 0.001s; OK
+test_gateway_v14_code_graph.py: Ran 56 tests in 1.729s; OK
+test_gateway_v14_component_readiness.py: Ran 5 tests in 0.003s; OK
+test_gateway_v14_continuity.py: Ran 39 tests in 9.968s; OK
+test_gateway_v14_contracts.py: Ran 6 tests in 0.004s; OK
+test_gateway_v14_deadlines.py: Ran 4 tests in 0.382s; OK
+test_gateway_v14_debug.py: Ran 11 tests in 1.506s; OK
+test_gateway_v14_diagnostic_events.py: Ran 37 tests in 5.831s; OK
+test_gateway_v14_engineering.py: Ran 64 tests in 47.129s; OK
+test_gateway_v14_engineering_backend.py: Ran 69 tests in 0.248s; OK
+test_gateway_v14_engineering_http.py: Ran 36 tests in 3.179s; OK
+test_gateway_v14_engineering_memory.py: Ran 32 tests in 8.657s; OK
+test_gateway_v14_engineering_worker.py: Ran 2 tests in 6.967s; OK
+test_gateway_v14_events.py: Ran 2 tests in 0.001s; OK
+test_gateway_v14_evidence.py: Ran 9 tests in 0.796s; OK
+test_gateway_v14_github.py: Ran 12 tests in 0.282s; OK
+test_gateway_v14_http.py: Ran 1 test in 2.711s; OK
+test_gateway_v14_jobs.py: Ran 36 tests in 43.585s; OK
+test_gateway_v14_readiness.py: Ran 9 tests in 0.069s; OK
+test_gateway_v14_stability.py: Ran 31 tests in 5.442s; OK
+test_gateway_v14_state_lock.py: Ran 1 test in 0.298s; OK
+test_gateway_v14_upgrade.py: Ran 13 tests in 0.220s; OK
+test_gateway_v14_usage.py: Ran 6 tests in 0.391s; OK
+test_gateway_v14_validation.py: Ran 18 tests in 1.632s; OK
+test_gateway_v16_preflight.py: Ran 11 tests in 0.384s; OK
+test_gateway_validation_pause_resources.py: Ran 10 tests in 0.794s; OK
+test_gateway_voice.py: Ran 41 tests in 4.354s; OK
+test_gateway_worker_contracts.py: Ran 14 tests in 0.018s; OK
+test_gateway_workspace_board.py: Ran 8 tests in 0.017s; OK
+test_gateway_workspace_checks.py: Ran 16 tests in 1.334s; OK
+test_gateway_workspace_client.py: Ran 9 tests in 0.015s; OK
+test_gateway_workspace_commands.py: Ran 18 tests in 0.519s; OK
+test_gateway_workspace_discovery.py: Ran 4 tests in 0.533s; OK
+test_gateway_workspace_evidence.py: Ran 13 tests in 1.029s; OK
+test_gateway_workspace_guidance.py: Ran 10 tests in 0.024s; OK
+test_gateway_workspace_http.py: Ran 3 tests in 0.510s; OK
+test_gateway_workspace_integration_privacy.py: Ran 26 tests in 0.237s; OK
+test_gateway_workspace_intelligence.py: Ran 61 tests in 0.172s; OK
+test_gateway_workspace_lifecycle.py: Ran 3 tests in 0.325s; OK
+test_gateway_workspace_lsp.py: Ran 20 tests in 1.399s; OK
+test_gateway_workspace_lsp_hierarchy.py: Ran 9 tests in 0.518s; OK
+test_gateway_workspace_outputs.py: Ran 1 test in 0.018s; OK
+test_gateway_workspace_profiles.py: Ran 15 tests in 0.766s; OK
+test_gateway_workspace_progress_view.py: Ran 10 tests in 0.402s; OK
+test_gateway_workspace_qualification.py: Ran 3 tests in 0.001s; OK
+test_gateway_workspace_resources.py: Ran 10 tests in 0.193s; OK
+test_gateway_workspace_terminal.py: Ran 4 tests in 1.349s; OK
+test_gateway_workspace_timeline.py: Ran 3 tests in 0.006s; OK
+test_private_inference.py: Ran 8 tests in 0.206s; OK
+test_github_intelligence_receipt_qualification.py: Ran 9 tests in 0.005s; OK
+test_gateway_diagnostic_stress.py: test_50000_events_restart_and_digest_expiry_never_resurrect_evicted_replay (test_gateway_diagnostic_stress.DiagnosticJournalStressTests.test_50000_events_restart_and_digest_expiry_never_resurrect_evicted_replay) ... Durable diagnostic stress: committed_events=10048 commits=157 elapsed_seconds=0.629; Durable diagnostic stress: committed_events=20032 commits=313 elapsed_seconds=1.360; Durable diagnostic stress: committed_events=30016 commits=469 elapsed_seconds=2.218; Durable diagnostic stress: committed_events=40000 commits=625 elapsed_seconds=2.963; Durable diagnostic stress: committed_events=50000 commits=782 elapsed_seconds=3.730; Ran 1 test in 3.988s; OK
+✔ the three logged mutation endpoints receive the token and original JSON (19.270534ms)
+✔ concurrent writes share one session lookup (8.989262ms)
+✔ external requests and reads are untouched and never acquire a token (1.29073ms)
+✔ a stale session is refreshed only on explicit pre-dispatch admission failure (3.505995ms)
+✔ ordinary upstream rejection and network failures never replay mutations (3.364902ms)
+✔ Request input preserves body and cancellation signal (4.786579ms)
+✔ session failure blocks writes instead of bypassing CSRF (1.805509ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 172.816099

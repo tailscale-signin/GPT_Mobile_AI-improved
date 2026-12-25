@@ -10,6 +10,8 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -32,6 +34,57 @@ class BenchmarkExecutionCoordinatorTest {
     private fun emptyStore() = mockk<BenchmarkStore>(relaxed = true) {
         every { batches } returns MutableStateFlow(emptyList())
         coEvery { batch(any()) } returns null
+    }
+
+    @Test fun stalledRecoveryReleasesTheLaunchWithoutStartingWorkAndAFreshRunCanRetry() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("benchmark_execution_v1", Context.MODE_PRIVATE).edit().clear().commit()
+        val store = emptyStore()
+        val recoveryEntered = CompletableDeferred<Unit>()
+        val releaseRecovery = CompletableDeferred<Unit>()
+        val recoveryFinished = CompletableDeferred<Unit>()
+        coEvery { store.markInterruptedRuns() } coAnswers {
+            recoveryEntered.complete(Unit)
+            releaseRecovery.await()
+        }
+        coEvery { store.recoverBatches() } coAnswers {
+            recoveryFinished.complete(Unit)
+            Unit
+        }
+        val coordinator = BenchmarkExecutionCoordinator(context, store)
+        var preparations = 0
+        var executions = 0
+        try {
+            withTimeout(5000) { recoveryEntered.await() }
+            val first = requireNotNull(coordinator.launch("stalled-recovery", prepare = { preparations++ }) { executions++ })
+            assertTrue(coordinator.serviceReady("stalled-recovery"))
+            withTimeout(15_000) {
+                first.join()
+                coordinator.sessionId.first { it == null }
+            }
+            assertTrue(first.isCancelled)
+            assertFalse(coordinator.isRunning)
+            assertEquals(0, preparations)
+            assertEquals(0, executions)
+            assertFalse(recoveryFinished.isCompleted)
+            assertTrue(coordinator.errorMutable.value.orEmpty().contains("recover saved results within 10 seconds"))
+            assertEquals("FAILED", context.getSharedPreferences("benchmark_execution_v1", Context.MODE_PRIVATE).getString("status", null))
+
+            releaseRecovery.complete(Unit)
+            withTimeout(5000) { recoveryFinished.await() }
+            val retry = requireNotNull(coordinator.launch("recovered-retry", prepare = { preparations++ }) { executions++ })
+            assertTrue(coordinator.serviceReady("recovered-retry"))
+            withTimeout(5000) {
+                retry.join()
+                coordinator.sessionId.first { it == null }
+            }
+            assertFalse(retry.isCancelled)
+            assertEquals(1, preparations)
+            assertEquals(1, executions)
+            assertNull(coordinator.errorMutable.value)
+        } finally {
+            releaseRecovery.complete(Unit)
+        }
     }
 
     @Test fun storageFailurePausesDurablyWithoutEscapingToTheProcessCrashHandler() = runBlocking {
@@ -156,6 +209,232 @@ class BenchmarkExecutionCoordinatorTest {
         assertNull(coordinator.sessionId.value)
         assertFalse(coordinator.isRunning)
         assertFalse(context.getSharedPreferences("benchmark_execution_v1", Context.MODE_PRIVATE).getBoolean("running", false))
+    }
+
+    @Test fun pendingSkipKeepsItsExecutionReservedUntilItsFailureIsHandled() = runBlocking<Unit> {
+        val context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("benchmark_execution_v1", Context.MODE_PRIVATE).edit().clear().commit()
+        val runner = mockk<BenchmarkBatchRunner>(relaxed = true)
+        val skipEntered = CompletableDeferred<Unit>()
+        val releaseSkip = CompletableDeferred<Unit>()
+        coEvery { runner.requestStop("shared", BenchmarkStopOrigin.USER_SKIP) } coAnswers {
+            skipEntered.complete(Unit)
+            releaseSkip.await()
+            throw java.io.IOException("Original skip checkpoint failed")
+        }
+        val coordinator = BenchmarkExecutionCoordinator(context, emptyStore(), runner)
+        val releaseFirst = CompletableDeferred<Unit>()
+        val first = requireNotNull(coordinator.launch("shared") { releaseFirst.await() })
+        try {
+            assertTrue(coordinator.serviceReady("shared"))
+            coordinator.skipProfile("shared")
+            withTimeout(5000) { skipEntered.await() }
+            releaseFirst.complete(Unit)
+            withTimeout(5000) { first.join() }
+            assertNull(
+                withTimeoutOrNull(500) {
+                    coordinator.sessionId.first { it == null }
+                    true
+                }
+            )
+            assertTrue(coordinator.isRunning)
+            assertEquals("shared", coordinator.sessionId.value)
+            assertNull(coordinator.launch("shared") { error("Pending control still owns this batch") })
+            assertNull(coordinator.launch("another") { error("Pending control still owns execution") })
+            releaseSkip.complete(Unit)
+            withTimeout(5000) { coordinator.sessionId.first { it == null } }
+            val second = requireNotNull(coordinator.launch("shared") { awaitCancellation() })
+            assertTrue(coordinator.serviceReady("shared"))
+            assertNull(coordinator.errorMutable.value)
+            assertTrue(second.isActive)
+            coordinator.cancel(id = "shared")
+            withTimeout(5000) {
+                second.join()
+                coordinator.sessionId.first { it == null }
+            }
+        } finally {
+            releaseFirst.complete(Unit)
+            releaseSkip.complete(Unit)
+            coordinator.cancel(id = "shared")
+        }
+    }
+
+    @Test fun admittedStopSurvivesWorkerCancellationAndPreventsSameBatchReuse() = runBlocking {
+        assertAdmittedStopSurvivesIndependentWorkerCompletion(cancelWorker = true)
+    }
+
+    @Test fun admittedStopSurvivesWorkerFailureAndPreventsSameBatchReuse() = runBlocking {
+        assertAdmittedStopSurvivesIndependentWorkerCompletion(cancelWorker = false)
+    }
+
+    private suspend fun assertAdmittedStopSurvivesIndependentWorkerCompletion(cancelWorker: Boolean) {
+        val context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("benchmark_execution_v1", Context.MODE_PRIVATE).edit().clear().commit()
+        val saved = MutableStateFlow(listOf(BenchmarkBatch("shared", BenchmarkMode.APP_AUDIT, 1, emptyList(), state = BenchmarkBatchState.RUNNING)))
+        val readEntered = CompletableDeferred<Unit>()
+        val releaseRead = CompletableDeferred<Unit>()
+        val written = CompletableDeferred<Unit>()
+        val store = emptyStore()
+        every { store.batches } returns saved
+        coEvery { store.batch("shared") } coAnswers {
+            readEntered.complete(Unit)
+            releaseRead.await()
+            saved.value.single()
+        }
+        coEvery { store.checkpoint(any(), any(), any(), any()) } coAnswers {
+            saved.value = listOf(firstArg())
+            written.complete(Unit)
+            Unit
+        }
+        val coordinator = BenchmarkExecutionCoordinator(context, store)
+        val workerEntered = CompletableDeferred<Unit>()
+        val failWorker = CompletableDeferred<Unit>()
+        val first = requireNotNull(
+            coordinator.launch("shared") {
+                workerEntered.complete(Unit)
+                failWorker.await()
+                throw java.io.IOException("Worker failed independently")
+            }
+        )
+        try {
+            assertTrue(coordinator.serviceReady("shared"))
+            withTimeout(5000) { workerEntered.await() }
+            coordinator.cancel(id = "shared")
+            withTimeout(5000) { readEntered.await() }
+            if (cancelWorker) first.cancel() else failWorker.complete(Unit)
+            withTimeout(5000) { first.join() }
+            assertNull(
+                withTimeoutOrNull(500) {
+                    coordinator.sessionId.first { it == null }
+                    true
+                }
+            )
+            assertTrue(coordinator.isRunning)
+            assertNull(coordinator.launch("shared") { error("Original Stop receipt must settle before resume") })
+            releaseRead.complete(Unit)
+            withTimeout(5000) {
+                written.await()
+                coordinator.sessionId.first { it == null }
+            }
+            assertEquals(BenchmarkBatchState.STOPPED, saved.value.single().state)
+            assertEquals(BenchmarkStopOrigin.USER_STOP, saved.value.single().stopOrigin)
+            val resumed = CompletableDeferred<Unit>()
+            val second = requireNotNull(
+                coordinator.launch("shared") {
+                    saved.value = listOf(saved.value.single().copy(state = BenchmarkBatchState.RUNNING, stopOrigin = null, endedAt = null))
+                    resumed.complete(Unit)
+                    awaitCancellation()
+                }
+            )
+            assertTrue(coordinator.serviceReady("shared"))
+            withTimeout(5000) { resumed.await() }
+            assertTrue(second.isActive)
+            assertEquals(BenchmarkBatchState.RUNNING, saved.value.single().state)
+            assertNull(saved.value.single().stopOrigin)
+            assertNull(coordinator.errorMutable.value)
+            coordinator.cancel(id = "shared")
+            withTimeout(5000) {
+                second.join()
+                coordinator.sessionId.first { it == null }
+            }
+        } finally {
+            releaseRead.complete(Unit)
+            first.cancel()
+            coordinator.cancel(id = "shared")
+        }
+    }
+
+    @Test fun aSkipSaveDeadlinePausesItsOwnerInsteadOfReportingSuccess() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("benchmark_execution_v1", Context.MODE_PRIVATE).edit().clear().commit()
+        val runner = mockk<BenchmarkBatchRunner>(relaxed = true)
+        val skipEntered = CompletableDeferred<Unit>()
+        val skipRetired = CompletableDeferred<Unit>()
+        coEvery { runner.requestStop("deadline", BenchmarkStopOrigin.USER_SKIP) } coAnswers {
+            skipEntered.complete(Unit)
+            try {
+                awaitCancellation()
+            } finally {
+                skipRetired.complete(Unit)
+            }
+        }
+        val coordinator = BenchmarkExecutionCoordinator(context, emptyStore(), runner)
+        val job = requireNotNull(coordinator.launch("deadline") { awaitCancellation() })
+        assertTrue(coordinator.serviceReady("deadline"))
+        coordinator.skipProfile("deadline")
+        withTimeout(7000) {
+            skipEntered.await()
+            skipRetired.await()
+            job.join()
+            coordinator.sessionId.first { it == null }
+        }
+        assertTrue(job.isCancelled)
+        assertTrue(coordinator.errorMutable.value.orEmpty().contains("Could not save Skip"))
+        assertFalse(coordinator.isRunning)
+    }
+
+    @Test fun retiringExecutionCannotReopenControlsThroughSynchronousServiceCallbacks() = runBlocking {
+        lateinit var coordinator: BenchmarkExecutionCoordinator
+        val context = object : ContextWrapper(RuntimeEnvironment.getApplication()) {
+            override fun getApplicationContext(): Context = this
+            override fun stopService(service: Intent): Boolean {
+                assertTrue(coordinator.isRunning)
+                coordinator.skipProfile("retiring")
+                coordinator.cancel(id = "retiring")
+                coordinator.serviceUnavailable("Already retired service", "retiring")
+                assertNull(coordinator.stopReason)
+                assertNull(coordinator.errorMutable.value)
+                return true
+            }
+        }
+        context.getSharedPreferences("benchmark_execution_v1", Context.MODE_PRIVATE).edit().clear().commit()
+        coordinator = BenchmarkExecutionCoordinator(context, emptyStore())
+        val job = requireNotNull(coordinator.launch("retiring") {})
+        assertTrue(coordinator.serviceReady("retiring"))
+        withTimeout(5000) {
+            job.join()
+            coordinator.sessionId.first { it == null }
+        }
+        assertNull(coordinator.errorMutable.value)
+        assertNull(coordinator.stopReason)
+    }
+
+    @Test fun serviceFailureDuringRetirementCannotChangeTheCompletedDisposition() = runBlocking {
+        val cleanupEntered = CompletableDeferred<Unit>()
+        val releaseCleanup = java.util.concurrent.CountDownLatch(1)
+        val context = object : ContextWrapper(RuntimeEnvironment.getApplication()) {
+            override fun getApplicationContext(): Context = this
+            override fun stopService(service: Intent): Boolean {
+                cleanupEntered.complete(Unit)
+                check(releaseCleanup.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                return true
+            }
+        }
+        context.getSharedPreferences("benchmark_execution_v1", Context.MODE_PRIVATE).edit().clear().commit()
+        val coordinator = BenchmarkExecutionCoordinator(context, emptyStore())
+        val job = requireNotNull(coordinator.launch("retiring") {})
+        try {
+            assertTrue(coordinator.serviceReady("retiring"))
+            withTimeout(5000) { cleanupEntered.await() }
+            val reportEntered = CompletableDeferred<Unit>()
+            val report = async(Dispatchers.Default) {
+                reportEntered.complete(Unit)
+                coordinator.serviceUnavailable("Retired foreground notification failed", "retiring")
+            }
+            withTimeout(5000) { reportEntered.await() }
+            assertNull(withTimeoutOrNull(500) { report.await() })
+            releaseCleanup.countDown()
+            withTimeout(5000) {
+                job.join()
+                coordinator.sessionId.first { it == null }
+                report.await()
+            }
+            assertNull(coordinator.errorMutable.value)
+            assertNull(coordinator.stopReason)
+            assertEquals("FINISHED", context.getSharedPreferences("benchmark_execution_v1", Context.MODE_PRIVATE).getString("status", null))
+        } finally {
+            releaseCleanup.countDown()
+        }
     }
 
     @Test fun immediateCancellationClearsTheSessionAndAllowsASecondRun() = runBlocking {

@@ -1,0 +1,12 @@
+plugins { id 'base' }
+repositories { mavenCentral() }
+configurations { partitioner }
+dependencies { partitioner 'org.smali:dexlib2:2.5.2' }
+tasks.register('writePartitionerClasspath') {
+    def destination = layout.buildDirectory.file('partitioner-classpath.txt')
+    outputs.file(destination)
+    doLast {
+        destination.get().asFile.parentFile.mkdirs()
+        destination.get().asFile.text = configurations.partitioner.asPath
+    }
+}

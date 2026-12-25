@@ -1,0 +1,53 @@
+{
+  "scope": "Only the two requested unittest modules, after exact missing-object recovery. No full-history scan or broader test suite was run.",
+  "target_head": "f512191c5beeda9d4436d50694a724c29080709b",
+  "restored_blobs": 68,
+  "closure_blobs": 210,
+  "restored_bytes": 49559896,
+  "refs_and_index_unchanged_during_recovery": true,
+  "fixture_input_hashes_unchanged_after_tests": true,
+  "checks": [
+    {
+      "command": [
+        "python",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "scripts/tests",
+        "-p",
+        "test_gitleaks_method_label.py",
+        "-v"
+      ],
+      "exit_code": 0,
+      "tests": 13,
+      "seconds": 3.27,
+      "result": "PASS",
+      "log": "gitleaks-method-label.log",
+      "log_sha256": "14526da3894ef6e266036dcdb5b7ef675554384468960bf95f96e86ec31f29b5"
+    },
+    {
+      "command": [
+        "python",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "scripts/tests",
+        "-p",
+        "test_recovery_public_declarations.py",
+        "-v"
+      ],
+      "exit_code": 0,
+      "tests": 17,
+      "seconds": 3.187,
+      "result": "PASS",
+      "log": "recovery-public-declarations.log",
+      "log_sha256": "dcee17198a88245e341d7b05b755a9423577aef394bc3c038f7f17c57999cc8b"
+    }
+  ],
+  "tests_passed": 30,
+  "failures": 0,
+  "errors": 0,
+  "provenance": "recovery-provenance.json"
+}

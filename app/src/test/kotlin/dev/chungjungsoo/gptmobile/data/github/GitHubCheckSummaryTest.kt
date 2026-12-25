@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -10,12 +12,33 @@ class GitHubCheckSummaryTest {
 
     private fun attempt(id: Long, conclusion: String?, state: String = "completed", app: Long = 15368) = """{"id":$id,"name":"Android validation","app":{"id":$app},"status":"$state","conclusion":${conclusion?.let { "\"$it\"" } ?: "null"}}"""
 
-    @Test fun rerunSupersedesAnOlderCancellationOnlyForTheSameCheckAndApp() {
+    @Test fun revisionBoundSummaryRejectsMissingOrMismatchedFeedIdentities() {
+        val sha = "a".repeat(40)
+        val other = "b".repeat(40)
+        fun summary(checkSha: String, statusSha: String) = gitHubCheckSummary(
+            Json.parseToJsonElement("""{"total_count":1,"check_runs":[{"head_sha":"$checkSha","status":"completed","conclusion":"success"}]}""").jsonObject,
+            Json.parseToJsonElement("""{"sha":"$statusSha","total_count":1,"state":"success","statuses":[{"context":"build","state":"success"}]}""").jsonObject,
+            expectedHead = sha
+        )
+        assertEquals("PASSED", summary(sha, sha))
+        assertEquals("UNKNOWN", summary(other, sha))
+        assertEquals("UNKNOWN", summary(sha, other))
+        assertEquals("UNKNOWN", summary("", sha))
+        assertEquals("UNKNOWN", summary(sha, ""))
+    }
+
+    @Test fun malformedFeedFieldsRemainUnknown() {
+        assertEquals("UNKNOWN", check("""{"total_count":1,"check_runs":[{"id":{},"status":"completed","conclusion":"success"}]}"""))
+        assertEquals("UNKNOWN", check("""{"total_count":0,"check_runs":[]}""", """{"total_count":{},"state":"success"}"""))
+        assertEquals("UNKNOWN", check("""{"total_count":1,"check_runs":[{"status":{},"conclusion":"success"}]}"""))
+    }
+
+    @Test fun ordinarySummaryCannotInferRerunsFromDisplayNamePublisherAndIncreasingId() {
         val cancelled = attempt(122485881782, "cancelled")
         val running = attempt(122494824012, null, "in_progress")
         val passed = attempt(122494824012, "success")
-        assertEquals("RUNNING", check("""{"total_count":2,"check_runs":[$running,$cancelled]}"""))
-        assertEquals("PASSED", check("""{"total_count":2,"check_runs":[$passed,$cancelled]}"""))
+        assertEquals("FAILED", check("""{"total_count":2,"check_runs":[$running,$cancelled]}"""))
+        assertEquals("FAILED", check("""{"total_count":2,"check_runs":[$passed,$cancelled]}"""))
         assertEquals("FAILED", check("""{"total_count":2,"check_runs":[${attempt(122494824012, "failure")},${attempt(122485881782, "success") }]}"""))
         assertEquals("FAILED", check("""{"total_count":2,"check_runs":[$passed,${attempt(122485881782, "failure", app = 99)}]}"""))
     }
@@ -45,9 +68,44 @@ class GitHubCheckSummaryTest {
     }
 
     @Test fun legacyStatusesAndUnavailablePermissionsAreDistinct() {
-        assertEquals("PASSED", check("""{"total_count":0,"check_runs":[]}""", """{"total_count":1,"state":"success"}"""))
+        assertEquals("UNKNOWN", check("""{"total_count":0,"check_runs":[]}""", """{"total_count":1,"state":"success"}"""))
+        assertEquals("PASSED", check("""{"total_count":0,"check_runs":[]}""", """{"total_count":1,"state":"success","statuses":[{"context":"build","state":"success"}]}"""))
         assertEquals("RUNNING", check("""{"total_count":0,"check_runs":[]}""", """{"total_count":1,"state":"pending"}"""))
         assertEquals("UNKNOWN", check("""{"total_count":0,"check_runs":[]}""", "{}"))
+    }
+
+    @Test fun incompleteOrConflictingLegacyPagesCannotProduceGreen() {
+        val runs = """{"total_count":0,"check_runs":[]}"""
+        for (rows in listOf(
+            """[{"context":"build","state":"success"}]""",
+            """[{"context":"build","state":"success"},{"context":"build","state":"success"}]""",
+            """[{"context":"build","state":"success"},{"context":{},"state":"success"}]"""
+        )) {
+            assertEquals("UNKNOWN", check(runs, """{"total_count":2,"state":"success","statuses":$rows}"""))
+        }
+        assertEquals("FAILED", check(runs, """{"total_count":1,"state":"success","statuses":[{"context":"build","state":"failure"}]}"""))
+        assertEquals("RUNNING", check(runs, """{"total_count":1,"state":"success","statuses":[{"context":"build","state":"pending"}]}"""))
+    }
+
+    @Test fun independentFeedsPreserveTheOtherObservationOnFailure() = runBlocking {
+        val observed = Json.parseToJsonElement("""{"total_count":0,"statuses":[],"state":"success"}""").jsonObject
+        val (checks, statuses) = collectGitHubCommitFeeds(
+            checks = { throw java.net.UnknownHostException("private hostname") },
+            statuses = { observed }
+        )
+        assertEquals("DNS", checks["failure_kind"]?.toString()?.trim('"'))
+        assertEquals(observed, statuses)
+        assertEquals("UNKNOWN", gitHubCheckSummary(checks, statuses))
+        val (successfulChecks, failedStatuses) = collectGitHubCommitFeeds(
+            checks = { Json.parseToJsonElement("""{"total_count":0,"check_runs":[]}""").jsonObject },
+            statuses = { throw java.net.SocketTimeoutException("private URL") }
+        )
+        assertEquals("TIMEOUT", failedStatuses["failure_kind"]?.toString()?.trim('"'))
+        assertEquals("UNKNOWN", gitHubCheckSummary(successfulChecks, failedStatuses))
+        val cancelled = runCatching {
+            collectGitHubCommitFeeds(checks = { throw CancellationException("stop") }, statuses = { observed })
+        }.exceptionOrNull()
+        assertEquals(true, cancelled is CancellationException)
     }
 
     @Test fun aggregateUsesEachNamedStatusBeforeReleasingTheSavedDiagnosis() {
@@ -104,9 +162,9 @@ class GitHubCheckSummaryTest {
             assertEquals("RUNNING", aggregate(passed, pending))
             assertEquals("FAILED", aggregate(failed, passed))
             assertEquals("FAILED", aggregate(passed, failed))
-            // Ordinary summaries retain their existing rerun behavior.
-            assertEquals("PASSED", check("""{"total_count":2,"check_runs":[$pending,$passed]}"""))
-            assertEquals("PASSED", check("""{"total_count":2,"check_runs":[$failed,$passed]}"""))
+            // Ordinary summaries cannot hide independent jobs behind a shared display name.
+            assertEquals("RUNNING", check("""{"total_count":2,"check_runs":[$pending,$passed]}"""))
+            assertEquals("FAILED", check("""{"total_count":2,"check_runs":[$failed,$passed]}"""))
         }
     }
 
@@ -131,5 +189,30 @@ class GitHubCheckSummaryTest {
         assertEquals("UNKNOWN", aggregate(passed, passed))
         assertEquals("UNKNOWN", aggregate(attempt(0, "success"), passed))
         assertEquals("UNKNOWN", aggregate("""{"status":"completed","conclusion":"success"}"""))
+    }
+
+    @Test fun independentWorkflowAndMatrixJobsRemainVisibleInOrdinarySummaries() {
+        for (firstSuite in listOf(100, 200)) {
+            val failed = withSuite(attempt(10, "failure"), """{"id":$firstSuite}""")
+            val pending = withSuite(attempt(10, null, "in_progress"), """{"id":$firstSuite}""")
+            val passed = withSuite(attempt(20, "success"), """{"id":200}""")
+            for (rows in listOf("$failed,$passed", "$passed,$failed")) {
+                assertEquals("FAILED", check("""{"total_count":2,"check_runs":[$rows]}"""))
+            }
+            for (rows in listOf("$pending,$passed", "$passed,$pending")) {
+                assertEquals("RUNNING", check("""{"total_count":2,"check_runs":[$rows]}"""))
+            }
+        }
+    }
+
+    @Test fun endpointSelectedLatestSuccessfulAttemptDoesNotInheritHistory() {
+        // The endpoint or an identity-qualified selector owns supersession. Historical
+        // rows are retained separately instead of silently discarded by display name.
+        assertEquals("PASSED", check("""{"total_count":1,"check_runs":[${attempt(20, "success")}]}"""))
+    }
+
+    @Test fun malformedCheckInventoryCannotProduceReadiness() {
+        assertEquals("UNKNOWN", check("""{"total_count":1,"check_runs":["unexpected"]}"""))
+        assertEquals("UNKNOWN", check("""{"total_count":1,"check_runs":[${attempt(-1, "success")}]}"""))
     }
 }

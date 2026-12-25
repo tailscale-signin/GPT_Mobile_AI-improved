@@ -266,6 +266,94 @@ def partition_owned_tool_calls(calls, routes):
     return local, client
 
 
+LLAMA_EFFORTS = frozenset({"none", "off", "minimal", "low", "medium", "high", "xhigh", "max"})
+LLAMA_BUDGET_KEYS = ("reasoning_budget_tokens", "thinking_budget_tokens")
+LLAMA_TEMPLATE_CONTROLS = ("enable_thinking", "thinking", "preserve_reasoning")
+
+
+def has_llama_reasoning(payload):
+    """Distinguish a client selection, including zero and false, from a Gateway default."""
+    template = payload.get("chat_template_kwargs") or {}
+    return (any(key in payload for key in ("reasoning_effort", "reasoning_budget_message", *LLAMA_BUDGET_KEYS))
+            or any(key in template for key in LLAMA_TEMPLATE_CONTROLS))
+
+
+def validate_llama_reasoning(payload):
+    if any(key in payload for key in ("gpu_layers", "kv_unified_per_slot", "fit_target", "parallel")):
+        raise GatewayContractError("Configure GPU layers, KV allocation, fit target and slots when starting llama-server.")
+    template = payload.get("chat_template_kwargs", {})
+    if not isinstance(template, dict):
+        raise GatewayContractError("chat_template_kwargs must be an object.")
+    for key in LLAMA_TEMPLATE_CONTROLS:
+        if key in template and type(template[key]) is not bool:
+            raise GatewayContractError(f"chat_template_kwargs.{key} must be a boolean.")
+    if "thinking" in template and "enable_thinking" in template and template["thinking"] != template["enable_thinking"]:
+        raise GatewayContractError("Conflicting thinking toggles.")
+    if "reasoning_effort" in payload:
+        effort = payload["reasoning_effort"]
+        if not isinstance(effort, str) or effort not in LLAMA_EFFORTS:
+            raise GatewayContractError("Unsupported reasoning_effort.")
+    for key in LLAMA_BUDGET_KEYS:
+        if key in payload and (type(payload[key]) is not int or not -1 <= payload[key] <= 16777216):
+            raise GatewayContractError(f"{key} must be an integer from -1 to 16777216.")
+    if all(key in payload for key in LLAMA_BUDGET_KEYS) and payload["reasoning_budget_tokens"] != payload["thinking_budget_tokens"]:
+        raise GatewayContractError("Conflicting reasoning token budgets.")
+    if "reasoning_budget_message" in payload:
+        message = payload["reasoning_budget_message"]
+        if (not isinstance(message, str) or not message.strip() or len(message) > 512
+                or re.search(r"[\x00-\x1f\x7f-\x9f\ud800-\udfff]", message)):
+            raise GatewayContractError("reasoning_budget_message must be a single printable line of 1 to 512 characters.")
+
+
+def limit_llama_reasoning(payload):
+    """Apply to a private request copy after every output-cap change, including repairs."""
+    template = payload.get("chat_template_kwargs") or {}
+    disabled = payload.get("reasoning_effort") in ("none", "off")
+    if disabled:
+        if "thinking" in template:
+            template["thinking"] = False
+        if "thinking" not in template or "enable_thinking" in template:
+            template["enable_thinking"] = False
+        payload["chat_template_kwargs"] = template
+    elif any(template.get(key) is False for key in ("enable_thinking", "thinking")):
+        disabled = True
+        payload.pop("reasoning_effort", None)
+    if disabled:
+        payload.pop("reasoning_budget_message", None)
+    if "reasoning_budget_tokens" in payload:
+        payload.pop("thinking_budget_tokens", None)
+    caps = (payload.get(k) for k in ("max_tokens", "max_completion_tokens", "n_predict"))
+    cap = min((n for n in caps if type(n) is int and n > 0), default=None)
+    for key in LLAMA_BUDGET_KEYS:
+        budget = payload.get(key)
+        if disabled and budget != 0:
+            payload.pop(key, None)
+        elif type(budget) is int and budget > 0 and cap is not None:
+            # -1 inherits the server budget, 0 closes thinking immediately.
+            payload[key] = min(budget, cap - min(1024, max(1, cap // 4)))
+
+
+def serialized_reasoning_controls(payload):
+    """Only allow-listed values may enter provenance and durable invocation receipts."""
+    result = {}
+    for container, keys in (("reasoning", ("enabled",)), ("chat_template_kwargs", LLAMA_TEMPLATE_CONTROLS)):
+        values = payload.get(container)
+        if isinstance(values, dict):
+            for key in keys:
+                if type(values.get(key)) is bool:
+                    result[f"{container}.{key}"] = values[key]
+    effort = payload.get("reasoning_effort")
+    if isinstance(effort, str) and effort in LLAMA_EFFORTS:
+        result["reasoning_effort"] = effort
+    for key in LLAMA_BUDGET_KEYS:
+        value = payload.get(key)
+        if type(value) is int and -1 <= value <= 16777216:
+            result[key] = value
+    if isinstance(payload.get("reasoning_budget_message"), str):
+        result["reasoning_budget_message_present"] = True
+    return result
+
+
 def validate_chat_request(payload):
     if not isinstance(payload, dict):
         raise GatewayContractError("The request body must be a JSON object.")
@@ -273,6 +361,7 @@ def validate_chat_request(payload):
         raise GatewayContractError("A non-empty model is required.")
     if payload.get("n", 1) != 1:
         raise GatewayContractError("This gateway supports one completion per request (n=1).")
+    validate_llama_reasoning(payload)
     messages = payload.get("messages")
     if not isinstance(messages, list) or not messages:
         raise GatewayContractError("A non-empty messages array is required.")
@@ -304,12 +393,12 @@ def validate_chat_request(payload):
     return payload
 
 
-def compact_history(messages, emergency=False):
-    """Keep the original goal and recent turns; never split a tool exchange.
+def compact_history(messages, emergency=False, *, preserve_reasoning=False):
+    """Preserve every user instruction and the latest complete exchanges.
 
     Latest user/follow-up messages and their evidence remain verbatim. Hidden
-    assistant reasoning from older turns is unnecessary for replay. No user text
-    is shortened and caller-owned messages are never modified.
+    assistant reasoning is dropped from older retained turns unless the caller
+    selects preservation. No user text is shortened or caller message modified.
     """
     source = copy.deepcopy(messages)
     segments, current = [], []
@@ -323,19 +412,23 @@ def compact_history(messages, emergency=False):
     keep = 4 if emergency else 8
     retained = segments if len(segments) <= keep else [segments[0]] + segments[-(keep - 1):]
     omitted = len(segments) - len(retained)
-    # Preserve every instruction even if its user turn was omitted. Normalize
-    # the instruction prefix only after selecting whole tool exchanges.
-    selected_ids = {id(message) for segment in retained for message in segment}
-    latest_ids = {id(message) for message in (segments[-1] if segments else [])}
+    kept = {id(segment) for segment in retained}
     result = []
-    for message in source:
-        if id(message) not in selected_ids and message.get("role") not in {"system", "developer"}:
+    for segment in segments:
+        if id(segment) not in kept:
+            result.extend(message for message in segment if message.get("role") in {"system", "developer", "user"})
+            if any(message.get("role") in {"assistant", "tool"} for message in segment):
+                # Keep strict alternating-role templates valid without reproducing
+                # an old tool call, result or assistant assertion.
+                result.append({"role": "assistant", "content": "[Earlier response omitted during context compaction.]"})
             continue
-        if id(message) not in latest_ids and message.get("role") == "assistant":
-            message.pop("reasoning_content", None)
-            message.pop("reasoning", None)
-        result.append(message)
-    note = f"Context note: {omitted} older turns were omitted. The original goal and recent turns are preserved. Do not infer omitted evidence." if omitted else None
+        for message in segment:
+            if not preserve_reasoning and segment is not segments[-1] and message.get("role") == "assistant":
+                message.pop("reasoning_content", None)
+                message.pop("reasoning", None)
+            result.append(message)
+    note = (f"Responses from {omitted} older turns were omitted. User instructions and recent exchanges are retained. "
+            "Do not infer omitted evidence.") if omitted else None
     return normalize_backend_messages(result, instruction=note)
 
 
@@ -353,11 +446,12 @@ def fit_context(payload, n_ctx, counter, default_output=12288, emergency=False):
     before, mode = counter(candidate)
     tokens = before
     budget = n_ctx - safety - reserve
+    preserve = (candidate.get("chat_template_kwargs") or {}).get("preserve_reasoning") is True
     if emergency or tokens > budget:
-        candidate["messages"] = compact_history(original.get("messages", []), emergency=emergency)
+        candidate["messages"] = compact_history(original.get("messages", []), emergency=emergency, preserve_reasoning=preserve)
         tokens, mode = counter(candidate)
     if tokens > budget and not emergency:
-        candidate["messages"] = compact_history(original.get("messages", []), emergency=True)
+        candidate["messages"] = compact_history(original.get("messages", []), emergency=True, preserve_reasoning=preserve)
         tokens, mode = counter(candidate)
     if tokens > budget:
         raise GatewayContractError(

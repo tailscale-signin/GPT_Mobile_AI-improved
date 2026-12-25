@@ -45,6 +45,19 @@ class GitHubSelfTestPullReadsTest {
         assertFalse(available(listOf(listed, headers, failed, attempted(retry, true))).any { it.arguments["action"] == JsonPrimitive("context") })
     }
 
+    @Test fun changedPinnedHeadRestartsTheOldFileAndCheckOffsets() {
+        val headers = receipt("headers", """{"number":2367,"head":{"sha":"$freshHead"}}""")
+        val stale = JsonObject(
+            failed() + ("arguments" to json("""{"action":"context","pull_number":2367,"expected_head_sha":"$oldHead","verify_live":true,"page":4,"check_page":3,"per_page":10}"""))
+        )
+        val retry = available(listOf(listed, headers, stale)).single { it.callId.startsWith("pr-head-retry-") }
+        assertEquals(JsonPrimitive(freshHead), retry.arguments["expected_head_sha"])
+        assertEquals(JsonPrimitive(1), retry.arguments["page"])
+        assertEquals(JsonPrimitive(1), retry.arguments["check_page"])
+        assertEquals(JsonPrimitive(10), retry.arguments["per_page"])
+        assertFalse(available(listOf(listed, headers, stale, attempted(retry, false))).any { it.callId.startsWith("pr-head-retry-") })
+    }
+
     @Test fun oldSuccessfulReadDoesNotQualifyTheNewHeadAndCurrentHeadIsNotReadTwice() {
         val oldSuccess = JsonObject(failed() + ("success" to JsonPrimitive(true)))
         val headers = receipt("headers", """{"number":2367,"head":{"sha":"$freshHead"}}""")
@@ -83,6 +96,68 @@ class GitHubSelfTestPullReadsTest {
         assertFalse(available(listOf(listed, failure, unchanged)).any { it.callId.startsWith("pr-head-") })
         val anotherFailure = JsonObject(failure + ("arguments" to JsonObject((failure["arguments"] as JsonObject) + ("action" to JsonPrimitive("threads")))))
         assertEquals(1, available(listOf(listed, failure, anotherFailure)).count { it.callId.startsWith("pr-head-refresh-") })
+    }
+
+    @Test fun aSecondChangeWhilePagingReacquiresHeadersOnceAndRestartsOnlyAtTheLiveHead() {
+        val first = JsonObject(failed() + mapOf("arguments" to json("""{"action":"threads","pull_number":2367,"expected_head_sha":"$oldHead","verify_live":true}"""), "dispatched" to JsonPrimitive(true)))
+        val refresh = available(listOf(listed, first)).single { it.callId.startsWith("pr-head-refresh-") }
+        val header = liveHeader(refresh, freshHead)
+        val retry = available(listOf(listed, first, header)).single { it.callId.startsWith("pr-head-retry-") }
+        val page = json("""{"action":"context","pull_number":2367,"owner":"owner","repo":"repo","page":2,"per_page":10,"include_files":true,"include_checks":false,"include_patches":false,"expected_head_sha":"$freshHead","expected_base_sha":"$workspaceHead","verify_live":true}""")
+        val rejected = JsonObject(failed() + mapOf("dispatched" to JsonPrimitive(true), "arguments" to page))
+        val before = restored(listOf(listed, first, header, attempted(retry, true), rejected))
+        val next = available(before)
+        assertFalse(next.any { it.arguments["expected_head_sha"] == JsonPrimitive(freshHead) })
+        val renew = next.single { it.callId.startsWith("pr-head-refresh-") }
+        assertTrue(renew.callId != refresh.callId)
+        assertEquals(json("""{"action":"headers","owner":"owner","repo":"repo","pull_number":2367,"verify_live":true}"""), renew.arguments)
+        assertNull(GitHubSelfTestPullReads.recoverReview(listOf(tool), before))
+        val newest = "d".repeat(40)
+        val after = restored(before + liveHeader(renew, newest))
+        val restart = available(after).single { it.callId.startsWith("pr-head-retry-") }
+        assertEquals(JsonObject(page + mapOf("page" to JsonPrimitive(1), "expected_head_sha" to JsonPrimitive(newest))), restart.arguments)
+        assertFalse(available(restored(after + attempted(restart, false))).any { it.callId.startsWith("pr-head-") })
+        for (invalid in listOf(
+            JsonObject(liveHeader(renew, newest) + ("evidence_origin" to JsonPrimitive("CACHED"))),
+            liveHeader(renew, freshHead),
+            attempted(renew, false)
+        )) {
+            assertFalse(available(restored(before + invalid)).any { it.callId.startsWith("pr-head-") })
+        }
+
+        // Older sessions may already have spent the initial context retry on
+        // the stale page-one pin, then attempted its queued page two as well.
+        val firstPage = JsonObject(page + ("page" to JsonPrimitive(1)))
+        val issued = JsonObject(
+            receipt("context", """{"number":2367,"head_sha":"$freshHead"}""") + mapOf(
+                "arguments" to firstPage,
+                "dispatched" to JsonPrimitive(true),
+                "source_head_sha" to JsonPrimitive(freshHead),
+                "retained_result_complete" to JsonPrimitive(true),
+                "result_sha256" to JsonPrimitive("e".repeat(64)),
+                "retained_remote_continuations" to JsonArray(listOf(json("""{"call":{"tool":"${tool.name}","arguments":$page}}""")))
+            )
+        )
+        val staleRetry = JsonObject(rejected + mapOf("call_id" to JsonPrimitive("${restart.callId}-134"), "arguments" to firstPage))
+        val partial = before.dropLast(1) + issued + staleRetry
+        for (saved in listOf(partial, partial + rejected)) {
+            assertEquals(renew, available(restored(saved)).single { it.callId.startsWith("pr-head-") })
+            val refreshed = restored(saved + liveHeader(renew, newest))
+            val retryPage = available(refreshed).single { it.callId.startsWith("pr-head-retry-") }
+            assertEquals(restart.arguments, retryPage.arguments)
+            assertTrue(retryPage.callId != restart.callId)
+            assertFalse(available(refreshed + attempted(retryPage, false)).any { it.callId.startsWith("pr-head-") })
+            assertNull(GitHubSelfTestPullReads.recoverReview(listOf(tool), saved))
+        }
+        for (invalid in listOf(
+            JsonObject(issued + ("retained_result_complete" to JsonPrimitive(false))),
+            JsonObject(issued + ("evidence_origin" to JsonPrimitive("CACHED"))),
+            JsonObject(issued + ("source_head_sha" to JsonPrimitive(oldHead))),
+            JsonObject(issued + ("retained_remote_continuations" to JsonArray(emptyList())))
+        )) {
+            val saved = restored(before.dropLast(1) + invalid + staleRetry + rejected)
+            assertFalse(available(saved).any { it.callId.startsWith("pr-head-") })
+        }
     }
 
     @Test fun foreignUntrustedAndInconsistentHeadersCannotChangeTheSelectedPullHead() {
@@ -265,15 +340,27 @@ class GitHubSelfTestPullReadsTest {
 
     @Test fun unheadedRecoveryUsesTheExistingPreparationAcquisitionReserve() {
         val failure = unheadedFailure()
-        val receipts = listOf(workspace, listed, failure).mapIndexed { index, receipt -> index.toString() to receipt }.toMap()
+        val selected = JsonObject(workspace + mapOf("receipt_id" to JsonPrimitive("selected"), "workspace_branch" to JsonPrimitive("main"), "dispatched" to JsonPrimitive(true), "evidence_origin" to JsonPrimitive("LIVE")))
+        val receipts = listOf(selected, listed, failure).mapIndexed { index, receipt -> index.toString() to receipt }.toMap()
         val expected = available(listOf(listed, failure)).single { it.callId.startsWith("pr-head-refresh-") }
-        fun preparation(remaining: Int) = GitHubIntegrationPreparation.snapshot("test all GitHub tools", receipts, listOf(tool), JsonArray(emptyList()), remaining, null)
+        fun preparation(remaining: Int, observed: Map<String, JsonObject> = receipts, contract: JsonObject? = null) =
+            GitHubIntegrationPreparation.snapshot("test all GitHub tools", observed, listOf(tool), JsonArray(emptyList()), remaining, null, acceptedContract = contract)
         val prepared = preparation(64)["ready_reads"] as JsonArray
         assertTrue(prepared.filterIsInstance<JsonObject>().any { it["tool"] == JsonPrimitive(expected.name) && it["arguments"] == expected.arguments })
-        for (remaining in listOf(0, GitHubChecklistBudget.VERIFICATION_RESERVE)) {
-            assertEquals(JsonPrimitive(0), preparation(remaining)["ready_read_count"])
-            assertEquals(JsonArray(emptyList()), preparation(remaining)["ready_reads"])
-        }
+        assertEquals(JsonPrimitive(0), preparation(0)["ready_read_count"])
+        assertEquals(JsonArray(emptyList()), preparation(0)["ready_reads"])
+        val unreserved = preparation(GitHubChecklistBudget.VERIFICATION_RESERVE)
+        assertEquals(JsonPrimitive(0), (unreserved["budget"] as JsonObject)["verification_reserve"])
+        assertTrue((unreserved["ready_reads"] as JsonArray).filterIsInstance<JsonObject>().any { it["arguments"] == expected.arguments })
+        val staged = json("""{"binding":"task","repository":"owner/repo","trusted":true,"success":true,"tool":"github_write","arguments":{},"result":{"status":"STAGED","stage_id":"pull-proof","committed":false}}""")
+        val observed = receipts + ("staged" to staged)
+        val contract = json("""{"tool_call_limit":32,"acceptance_criteria":["Run validation tests"]}""")
+        val protected = preparation(GitHubChecklistBudget.VERIFICATION_RESERVE, observed, contract)
+        assertEquals(JsonPrimitive(GitHubChecklistBudget.VERIFICATION_RESERVE), (protected["budget"] as JsonObject)["verification_reserve"])
+        assertEquals(JsonPrimitive(0), protected["ready_read_count"])
+        assertEquals(JsonArray(emptyList()), protected["ready_reads"])
+        val resumed = preparation(GitHubChecklistBudget.VERIFICATION_RESERVE + 1, observed, contract)
+        assertTrue((resumed["ready_reads"] as JsonArray).filterIsInstance<JsonObject>().any { it["arguments"] == expected.arguments })
     }
 
     private fun unheadedFailure(arguments: JsonObject = json("""{"action":"context","pull_number":2367}""")) = JsonObject(failed() + ("arguments" to arguments))

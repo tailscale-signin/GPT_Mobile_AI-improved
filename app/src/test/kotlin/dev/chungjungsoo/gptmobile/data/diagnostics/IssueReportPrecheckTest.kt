@@ -38,6 +38,27 @@ class IssueReportPrecheckTest {
         }
     }
 
+    @Test fun exactGitHubResponseErrorsUseCompatiblePublicCategories() {
+        for ((local, category) in mapOf(
+            "GITHUB_RESPONSE_TOO_LARGE" to "OUTPUT_LIMIT",
+            "GITHUB_UNEXPECTED_RESPONSE" to "GITHUB_OPERATION_FAILED",
+            "GITHUB_API_CONTRACT_VIOLATION" to "GITHUB_OPERATION_FAILED",
+            "GITHUB_TREE_UNAVAILABLE" to "GITHUB_OPERATION_FAILED",
+            "GITHUB_PAGINATION_LIMIT" to "GITHUB_PAGINATION_INCOMPLETE"
+        )) {
+            assertEquals(category, IssueReportCodes.toolResult(local))
+            assertTrue(category in IssueReportCodes.allowed)
+            assertNull(IssueReportCodes.toolResult("$local private detail"))
+        }
+    }
+
+    @Test fun readerTimeoutProjectsToSupportedNetworkTimeoutCategory() {
+        assertEquals("NETWORK_TIMEOUT", IssueReportCodes.toolResult("TIMEOUT"))
+        assertTrue("NETWORK_TIMEOUT" in IssueReportCodes.allowed)
+        assertNull(IssueReportCodes.toolResult("TIMEOUT: private details"))
+        assertNull(IssueReportCodes.toolResult("timeout"))
+    }
+
     @Test fun unknownToolCodesAreNotClassifiedFromTheirNamesOrMessages() {
         for (code in listOf(null, "PRIVATE_REPOSITORY_FAILED", "GITHUB_REPOSITORY_TARGET_MISMATCH: private", "github_repository_target_mismatch")) {
             assertNull(IssueReportCodes.nativeGitHubPrecheck(code, precheck))

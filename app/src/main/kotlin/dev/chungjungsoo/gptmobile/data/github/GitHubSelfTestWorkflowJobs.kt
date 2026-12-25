@@ -10,7 +10,12 @@ import kotlinx.serialization.json.longOrNull
 /** A successful jobs query can still leave job/log dependencies unresolved. */
 internal object GitHubSelfTestWorkflowJobs {
     private const val MAX_DEPENDENCY_PAGES = 8
-    data class Selection(val job: JsonObject?, val nextRun: JsonObject?, val runs: List<JsonObject> = emptyList())
+    data class Selection(
+        val job: JsonObject?,
+        val nextRun: JsonObject?,
+        val runs: List<JsonObject> = emptyList(),
+        val metadataJob: JsonObject? = job
+    )
 
     fun needsJobDependency(tools: List<AgentToolDefinition>, observations: List<JsonObject>): Boolean = tools.any { tool ->
         if (!tool.modelVisible || tool.name.githubOperationFamily() != "github_ci") return@any false
@@ -24,23 +29,22 @@ internal object GitHubSelfTestWorkflowJobs {
         }
     }
 
+    fun target(selected: GitHubSelfTestPrerequisites.Selected): JsonPrimitive? {
+        val pull = GitHubSelfTestPullReads.select(selected.receipts)
+        if (GitHubSelfTestPullReads.rejectedHead(pull, selected.receipts)) return null
+        return GitHubSelfTestPullReads.activeHead(pull, selected.receipts) ?: selected.head
+    }
+
     fun dependencyObservation(tools: List<AgentToolDefinition>, receipts: List<JsonObject>): String? {
         val selected = GitHubSelfTestPrerequisites.selected(receipts)
         val observations = selected?.receipts.orEmpty()
         if (!needsJobDependency(tools, observations)) return null
         if (selected == null) return "UNOBSERVED"
-        if (observations.any {
-                it.text("tool").githubOperationFamily() == "github_ci" &&
-                    (it["arguments"] as? JsonObject)?.text("action") in setOf("jobs", "runs") &&
-                    it["success"] != JsonPrimitive(true)
-            }
-        ) {
-            return "READ_FAILED"
-        }
-        val selection = select(observations, selected.head)
+        val selection = select(observations, target(selected))
         return when {
             selection.job != null -> "OBSERVED_EXECUTED_JOB"
             selection.nextRun != null -> "RUN_READ_PENDING"
+            latestFailures(observations).any { (it["arguments"] as? JsonObject)?.text("action") in setOf("jobs", "runs") } -> "READ_FAILED"
             else -> "MISSING_EXECUTED_JOB"
         }
     }
@@ -51,30 +55,32 @@ internal object GitHubSelfTestWorkflowJobs {
                 it["verification_eligible"] != JsonPrimitive(false) &&
                 it["repository_role"] != JsonPrimitive("READ_SOURCE")
         }
-        val source = trusted.lastOrNull {
-            it["success"] == JsonPrimitive(true) &&
-                it.text("tool").githubOperationFamily() == "github_context" &&
-                (it["arguments"] as? JsonObject)?.text("action") == "status" &&
-                GitHubInventoryObservation.planningRoot(it)?.get("commit_sha") == commitSha
-        }
-        if (source == null && (commitSha != null || trusted.any { it["binding"] != null || it["repository"] != null })) {
+        val selected = GitHubSelfTestPrerequisites.selected(trusted)
+        if (selected?.let(::target) != commitSha || selected == null && trusted.any { it["binding"] != null || it["repository"] != null }) {
             return Selection(null, null)
         }
-        // A matching SHA does not confer another task/repository's authority.
-        val observations = trusted.filter {
-            source == null || it["binding"] == source["binding"] && it["repository"] == source["repository"]
-        }
-        val runs = GitHubObservedWorkflowRuns.current(observations, commitSha).sortedBy {
-            when {
-                it.text("status") == "completed" && executed(it) -> 0
-                it.text("status") != "completed" -> 1
-                else -> 2
+        // An old A -> B -> A epoch must not supply a job or suppress a new attempt.
+        val observations = selected?.receipts ?: trusted
+        val runs = GitHubObservedWorkflowRuns.current(observations, commitSha).filterNot {
+            val skippedOldRun = selected != null && commitSha != selected.head && it.text("conclusion") == "skipped"
+            skippedOldRun && dev.chungjungsoo.gptmobile.data.agent.GitHubCiReadProgress.utility(it)
+        }.sortedWith(
+            compareBy<JsonObject> { dev.chungjungsoo.gptmobile.data.agent.GitHubCiReadProgress.utility(it) }.thenBy {
+                when {
+                    it.text("status") == "completed" && executed(it) -> 0
+                    it.text("status") != "completed" -> 1
+                    else -> 2
+                }
             }
-        }
+        )
         val byRun = runs.associateBy { it["id"] }
         val jobReads = observations.filter {
+            val args = it["arguments"] as? JsonObject
+            val observedAttempt = byRun[args?.get("run_id")]?.get("run_attempt")
             it.text("tool").githubOperationFamily() == "github_ci" &&
-                (it["arguments"] as? JsonObject)?.text("action") == "jobs"
+                args?.text("action") == "jobs" &&
+                (commitSha == null || args["expected_head_sha"] == null || args["expected_head_sha"] == commitSha) &&
+                (observedAttempt == null || args["run_attempt"] == null || args["run_attempt"] == observedAttempt)
         }
         val logAttempts = observations.filter {
             it.text("tool").githubOperationFamily() == "github_ci" &&
@@ -86,13 +92,15 @@ internal object GitHubSelfTestWorkflowJobs {
             (root["jobs"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { job ->
                 val runId = job["run_id"]
                 val run = byRun[runId]
-                val attempt = job["run_attempt"] ?: root["run_attempt"] ?: args["run_attempt"]
+                val attempts = listOfNotNull(job["run_attempt"], root["run_attempt"], args["run_attempt"]).distinct()
                 val runAttempt = run?.get("run_attempt")
                 (job["id"] as? JsonPrimitive)?.longOrNull?.let { it > 0 } == true &&
                     (args["run_id"] == null || args["run_id"] == runId) &&
+                    (root["run_id"] == null || root["run_id"] == runId) &&
+                    (root["head_sha"] == null || root["head_sha"] == commitSha) &&
                     (commitSha == null || run != null && (job["head_sha"] == null || job["head_sha"] == commitSha)) &&
-                    (commitSha == null || args["expected_head_sha"] == null || args["expected_head_sha"] == commitSha) &&
-                    (runAttempt == null || attempt == runAttempt)
+                    attempts.size <= 1 &&
+                    (runAttempt == null || attempts.singleOrNull() == runAttempt)
             }
         }.associateBy { it["run_id"] to it["id"] }.values
         val available = jobs.filter { candidate ->
@@ -102,7 +110,7 @@ internal object GitHubSelfTestWorkflowJobs {
                 logAttempts.none { (it["arguments"] as? JsonObject)?.get("job_id") == candidate["id"] }
         }
         val job = available.firstOrNull { it["steps"] is JsonArray } ?: available.firstOrNull()
-        val next = if (job != null || jobReads.any { it["success"] != JsonPrimitive(true) }) {
+        val next = if (job != null || latestFailures(jobReads).any { !GitHubTransportRecovery.retryable(it) }) {
             null
         } else {
             // The caller retains the accepted call budget and cleanup reserve.
@@ -119,7 +127,18 @@ internal object GitHubSelfTestWorkflowJobs {
                     }
             }
         }
-        return Selection(job, next, runs)
+        // A skipped job has readable metadata but cannot qualify logs or execution.
+        // Require an exact run, revision and attempt for that fallback. Never guess
+        // an ID from the skipped run itself or replay a job whose status is unknown.
+        val metadataJob = job ?: jobs.firstOrNull { candidate ->
+            commitSha != null &&
+                candidate["head_sha"] == commitSha &&
+                candidate.text("status") == "completed" &&
+                candidate.text("conclusion") == "skipped" &&
+                (candidate["run_attempt"] as? JsonPrimitive)?.longOrNull?.let { it > 0 } == true &&
+                byRun[candidate["run_id"]]?.get("run_attempt") == candidate["run_attempt"]
+        }
+        return Selection(job, next, runs, metadataJob)
     }
 
     /** Follow a real selected-revision continuation to satisfy a missing job/log dependency. */
@@ -129,7 +148,7 @@ internal object GitHubSelfTestWorkflowJobs {
         if (name.githubOperationFamily() != "github_ci" || args.text("action") != "runs" || "view_cursor" in args || ((args["page"] as? JsonPrimitive)?.longOrNull ?: 0L) < 2L) return false
         val selected = GitHubSelfTestPrerequisites.selected(receipts) ?: return false
         val source = selected.source
-        val sha = selected.head
+        val sha = target(selected) ?: return false
         val observations = selected.receipts
         val sourceArgs = issuer["arguments"] as? JsonObject ?: return false
         if (issuer !in observations || issuer["success"] != JsonPrimitive(true) || issuer.text("tool") != name || sourceArgs.text("action") != "runs" || sourceArgs["commit_sha"] != sha) return false
@@ -145,10 +164,10 @@ internal object GitHubSelfTestWorkflowJobs {
                 }
         }
         if (!missing ||
-            observations.any {
+            latestFailures(observations).any {
                 it.text("tool") == name &&
-                    it["success"] != JsonPrimitive(true) &&
-                    (it["arguments"] as? JsonObject)?.text("action") in setOf("runs", "jobs", "job", "logs")
+                    (it["arguments"] as? JsonObject)?.text("action") in setOf("runs", "jobs", "job", "logs") &&
+                    !GitHubTransportRecovery.retryable(it)
             }
         ) {
             return false
@@ -162,9 +181,38 @@ internal object GitHubSelfTestWorkflowJobs {
                 prior["commit_sha"] == sha &&
                 ((prior["page"] as? JsonPrimitive)?.longOrNull ?: 1L) > 1
         }
-        return pages < MAX_DEPENDENCY_PAGES
+        val history = observations.filter { receipt ->
+            val prior = receipt["arguments"] as? JsonObject
+            receipt.text("tool") == name && prior?.text("action") == "runs" && prior["commit_sha"] == sha && receipt["success"] == JsonPrimitive(true)
+        }
+        val unproductive = history.takeLast(2).let { recent ->
+            recent.size == 2 &&
+                recent.all { receipt ->
+                    val rows = (GitHubInventoryObservation.planningRoot(receipt)?.get("workflow_runs") as? JsonArray)
+                        .orEmpty().filterIsInstance<JsonObject>()
+                    rows.isNotEmpty() && rows.all { it.text("status") == "completed" && it.text("conclusion") == "skipped" }
+                }
+        }
+        // Two exact-SHA pages of skipped runs establish that this sample has no
+        // observed execution. Retain page three for an explicitly broader task;
+        // do not spend eight more discovery/read pairs on the same low-value lane.
+        return pages < MAX_DEPENDENCY_PAGES && !unproductive
     }
 
     private fun executed(row: JsonObject): Boolean = row.text("conclusion") in setOf("success", "failure", "timed_out", "action_required")
+
+    /** A retired failure cannot hide later exact observations or unrelated owned prerequisites. */
+    private fun latestFailures(receipts: List<JsonObject>): List<JsonObject> = receipts.filterIndexed { index, receipt ->
+        val args = receipt["arguments"] as? JsonObject ?: return@filterIndexed false
+        receipt.text("tool").githubOperationFamily() == "github_ci" &&
+            receipt["success"] != JsonPrimitive(true) &&
+            receipts.drop(index + 1).none { later ->
+                later["binding"] == receipt["binding"] &&
+                    later["repository"] == receipt["repository"] &&
+                    later["branch"] == receipt["branch"] &&
+                    (GitHubActionIdentity.matches(receipt.text("tool"), args, later) || later["tool"] == receipt["tool"] && later["arguments"] == args)
+            }
+    }
+
     private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
 }

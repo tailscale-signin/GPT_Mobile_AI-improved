@@ -15,6 +15,40 @@ internal fun providerExceptionDetails(
     nowMillis: Long = System.currentTimeMillis(),
     monotonicMillis: Long = System.nanoTime() / 1_000_000
 ): ErrorDetail? {
+    val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
+    var candidate: Throwable? = error
+    repeat(8) { depth ->
+        val current = candidate ?: return null
+        if (!seen.add(current) || current is java.util.concurrent.CancellationException || current is VirtualMachineError || current is ThreadDeath) return null
+        if (current is Exception) {
+            providerExceptionDetailsDirect(current, partialOutput, nowMillis, monotonicMillis)?.let { detail ->
+                if (depth == 0) return detail
+                return detail.copy(
+                    failureDetails = JsonObject(
+                        detail.failureDetails.orEmpty() + buildJsonObject {
+                            put("exception_cause_depth", depth)
+                            put("exception_wrapped", true)
+                            put("exception_lineage", "TYPED_CAUSE_PRESERVED")
+                        }
+                    )
+                )
+            }
+        }
+        candidate = current.cause
+    }
+    return null
+}
+
+private fun providerExceptionDetailsDirect(error: Exception, partialOutput: Boolean, nowMillis: Long, monotonicMillis: Long): ErrorDetail? {
+    if (error is dev.chungjungsoo.gptmobile.data.network.gateway.GatewayTurnRejected) {
+        return ErrorDetail(
+            message = error.reason.guidance,
+            type = "local_admission",
+            code = error.reason.code,
+            retryable = false,
+            failureDetails = error.details()
+        )
+    }
     if (error is RequestByteLimitException) {
         return ErrorDetail(
             message = requireNotNull(error.message),
@@ -133,6 +167,32 @@ internal fun providerExceptionDetails(
                 put("attempt_dispatch_state", "NOT_DISPATCHED")
                 put("request_replay_allowed", false)
                 put("provider_local_budget_block", true)
+            }
+        )
+    }
+    if (error is dev.chungjungsoo.gptmobile.data.context.ConversationContextIncompleteException) {
+        return ErrorDetail(
+            message = requireNotNull(error.message),
+            type = "local_admission",
+            code = error.code,
+            retryable = false,
+            failureDetails = buildJsonObject {
+                put("code", error.code)
+                put("failed_stage", "planning")
+                put("attempt_dispatch_state", "NOT_DISPATCHED")
+                put("retryable", false)
+                put("request_replay_allowed", false)
+                put("recovery_action", "RESTORE_REQUESTED_CONVERSATION")
+                put("partial_output_preserved", partialOutput)
+                put("context_subject", error.manifest.subject)
+                put("context_manifest_scope", if (error.sourcePreparationNotice == null) "PREPARED_REQUEST" else "SOURCE_PREPARATION")
+                put("context_request_digest", error.manifest.requestDigest)
+                put("context_missing_source", error.manifest.missingReferencedConversation)
+                put("context_required_missing_count", error.manifest.missingRequiredTurnDigests.size)
+                put("context_turn_count", error.manifest.rows.size)
+                put("context_missing_turn_digests", kotlinx.serialization.json.JsonArray(error.manifest.missingRequiredTurnDigests.take(128).map(::JsonPrimitive)))
+                put("context_missing_list_complete", error.manifest.missingRequiredTurnDigests.size <= 128)
+                put("failure_origin", "APPLICATION")
             }
         )
     }

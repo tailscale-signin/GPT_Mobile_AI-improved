@@ -28,7 +28,7 @@ class NetworkAccountingTest(unittest.TestCase):
         self.grant = WorkGrant("a", "grant", "root", "work", "policy", 0, 100, 10000, 2000)
         self.job = self.store.start(request("start", {"seeds": ["https://example.org/"], "idempotencyKey": "one"}), self.grant)
         self.responses = {"/robots.txt": (200, b"User-agent: *\nAllow: /", ())}
-        self.sent, self.pins = [], []
+        self.sent, self.pins, self.headers = [], [], []
         outer = self
 
         class Connection:
@@ -39,6 +39,7 @@ class NetworkAccountingTest(unittest.TestCase):
 
             def request(self, method, path, headers):
                 outer.sent.append(path)
+                outer.headers.append(headers)
                 self.path = path
 
             def getresponse(self):
@@ -64,6 +65,10 @@ class NetworkAccountingTest(unittest.TestCase):
         self.assertEqual(["/robots.txt", "/", "/robots.txt", "/article"], self.sent)
         self.assertEqual(4, receipt["physicalRequests"])
         self.assertEqual(4, len(response.attempts))
+        self.assertEqual(["https://example.org/", "https://example.org/article"], response.acquisition_policy["checkedUrls"])
+        self.assertEqual("https://example.org/article", response.acquisition_policy["resolvedUrl"])
+        self.assertEqual(["example.org"], response.acquisition_policy["allowedHosts"])
+        self.assertTrue(all(headers["User-Agent"] == response.acquisition_policy["userAgent"] for headers in self.headers))
         self.assertEqual(sum(len(self.responses[path][1]) for path in self.sent), receipt["downloadedBytes"])
         self.assertTrue(all(pin == ("example.org", "93.184.216.34", True) for pin in self.pins))
 

@@ -15,6 +15,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -32,13 +33,14 @@ class GitHubPublicAuthCoordinator internal constructor(
         Account(value.getValue("id").jsonPrimitive.content, value.getValue("login").jsonPrimitive.content, value["avatar_url"]?.jsonPrimitive?.content)
     },
     private val deviceRefresh: suspend (String, String) -> GitHubOAuthCredential = { clientId, refreshToken -> GitHubDeviceAuthClient(http).refresh(clientId, refreshToken) },
-    private val activateWithRevokedGrants: suspend (String, suspend () -> Unit) -> Unit = { _, _ -> error("Tool permission revocation is unavailable; the replacement GitHub credential was not activated.") }
+    private val activateWithRevokedGrants: suspend (String, suspend () -> Unit) -> Unit = { _, _ -> error("Tool permission revocation is unavailable; the replacement GitHub credential was not activated.") },
+    private val temporaryReads: GitHubTemporaryReadClient = GitHubTemporaryReadClient(configuration.brokerOrigin)
 ) {
     @Inject constructor(connections: ToolConnectionRepository, vault: SecretVault, trust: dev.chungjungsoo.gptmobile.data.permissions.ToolTrustStore, consent: dev.chungjungsoo.gptmobile.data.permissions.FreeModelToolConsentStore) : this(
         connections,
         vault,
         GitHubPublicAuthConfiguration.project(),
-        activateWithRevokedGrants = { uid, activate -> dev.chungjungsoo.gptmobile.data.permissions.ToolGrantPersistence.prepareConnectionRevocation(trust, consent, uid).activate(activate) }
+        activateWithRevokedGrants = { uid, activate -> dev.chungjungsoo.gptmobile.data.permissions.ToolGrantPersistence.prepareCredentialActivation(trust, consent, uid).activate(activate) }
     )
 
     @Serializable
@@ -204,6 +206,31 @@ class GitHubPublicAuthCoordinator internal constructor(
 
     internal suspend fun session(connectionUid: String): Session? = read(sessionReference(connectionUid), Session.serializer())
 
+    /** Bind a temporary read to the same verified account across OAuth rotation and network I/O. */
+    internal suspend fun temporaryRead(connection: ToolConnection, expectedIdentity: String, arguments: Map<String, String>): JsonObject {
+        val uid = connection.connectionUid
+        val denied = "Reconnect this GitHub connection with the project GitHub App to use temporary reads."
+        check(canAuthorize(connection) && connection.oauthClientId == configuration.clientId && connection.secretRef != null) { denied }
+        suspend fun verifyBinding(): Session {
+            val live = checkNotNull(connections.getConnection(uid)) { denied }
+            check(live.matchesAuthorizationSnapshot(connection)) { denied }
+            val verified = checkNotNull(session(uid)) { denied }
+            check(verified.clientId == configuration.clientId && verified.refreshState == "READY") { denied }
+            check(durableIdentity(uid) == expectedIdentity && connectedAccount(uid)?.id == verified.account.id) { denied }
+            return verified
+        }
+        val accountId = verifyBinding().account.id
+        val token = accessToken(connection)
+        suspend fun verifyCredential() {
+            val active = verifyBinding()
+            check(active.account.id == accountId && !active.verifyAfterRestore && active.fingerprint == fingerprint(token)) { denied }
+        }
+        verifyCredential()
+        val result = temporaryReads.read(token, accountId, arguments)
+        verifyCredential()
+        return result
+    }
+
     /** A refresh interrupted after dispatch is never replayed automatically. */
     suspend fun accessToken(connection: ToolConnection): String = credentialMutex(connection.connectionUid).withLock {
         val liveConnection = requireNotNull(connections.getConnection(connection.connectionUid)) { "GitHub connection removed" }
@@ -294,6 +321,24 @@ class GitHubPublicAuthCoordinator internal constructor(
         // Browser, resumed and device-code sign-in share this complete activation fence.
         // The same-account automatic refresh above preserves existing grants.
         if (newAuthorization) activateWithRevokedGrants(connection.connectionUid, activate) else activate()
+    }
+
+    /** No refresh or network fallback: local indexing waits for a normal live admission. */
+    internal suspend fun cachedPreparationToken(connection: ToolConnection): String? = credentialMutex(connection.connectionUid).withLock {
+        val current = connections.getConnection(connection.connectionUid) ?: return@withLock null
+        if (!current.matchesAuthorizationSnapshot(connection)) return@withLock null
+        val reference = current.secretRef ?: return@withLock ""
+        val verified = session(current.connectionUid) ?: return@withLock null
+        if (verified.verifyAfterRestore || verified.refreshState != "READY" || verified.expiresAt?.let { clock() + 60_000 >= it } == true) return@withLock null
+        if (current.authType == "OAUTH" && current.oauthClientId != verified.clientId) return@withLock null
+        val bytes = vault.read(reference) ?: return@withLock null
+        val retained = try {
+            bytes.decodeToString().trim()
+        } finally {
+            bytes.fill(0)
+        }
+        if (verified.fingerprint != fingerprint(retained) || GitHubSessionCaches.authenticationForCredential(retained, GitHubApiOrigins.fromEndpoint(current.endpointUrl).hostIdentity).get()) return@withLock null
+        retained
     }
 
     internal suspend fun durableIdentity(connectionUid: String): String {

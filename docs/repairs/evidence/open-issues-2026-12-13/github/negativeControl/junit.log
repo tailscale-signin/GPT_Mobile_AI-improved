@@ -1,0 +1,14 @@
+JUnit version 4.13.2
+......E...........
+Time: 0.283
+There was 1 failure:
+1) deferredCapacityAndConnectivityNeverInventAResponseBody(dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlFailureReceiptTest)
+java.lang.AssertionError: expected:<false> but was:<true>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlFailureReceiptTest.deferredCapacityAndConnectivityNeverInventAResponseBody(ReadUrlFailureReceiptTest.kt:16)
+
+FAILURES!!!
+Tests run: 17,  Failures: 1

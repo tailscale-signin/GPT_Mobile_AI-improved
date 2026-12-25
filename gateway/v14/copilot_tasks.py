@@ -10,12 +10,14 @@ import logging
 import os
 import re
 import threading
+import time
 import uuid
 from urllib.parse import quote
 
 import requests
 
 from v14.github_api_governor import GitHubApiGovernor
+from v14.engineering_crypto import EngineeringCipher
 
 
 SCHEMA = 'github.copilot-tasks.v1'
@@ -23,6 +25,7 @@ API_VERSION = '2026-03-10'
 REMOTE_STATES = {'queued', 'in_progress', 'completed', 'failed', 'idle', 'waiting_for_user', 'timed_out', 'cancelled'}
 TERMINAL = {'COMPLETED', 'FAILED', 'TIMED_OUT', 'CANCELLED', 'REJECTED', 'RECONCILE_REQUIRED'}
 SHA = re.compile(r'^[a-f0-9]{40}(?:[a-f0-9]{24})?$')
+MAX_HTTP_REQUESTS = 4096
 
 
 class CopilotTaskError(Exception):
@@ -79,6 +82,10 @@ def validate_request(value):
             raise CopilotTaskError('COPILOT_REQUEST_INVALID', 'Use a supported model or custom agent identifier.', 400)
     if type(result.get('create_pull_request', False)) is not bool:
         raise CopilotTaskError('COPILOT_REQUEST_INVALID', 'Choose whether Copilot may create a pull request.', 400)
+    if result.get('create_pull_request') and 'head_ref' in result:
+        raise CopilotTaskError('COPILOT_REF_INVALID', 'An existing head branch cannot request a new pull request.', 400)
+    if any(0xD800 <= ord(char) <= 0xDFFF for char in result['prompt']):
+        raise CopilotTaskError('COPILOT_REQUEST_INVALID', 'The prompt must contain valid Unicode text.', 400)
     result['create_pull_request'] = result.get('create_pull_request', False)
     return result
 
@@ -86,7 +93,7 @@ def validate_request(value):
 class CopilotTasks:
     def __init__(self, service, *, enabled=None, request=None):
         self.service, self.store, self.backend = service, service.store, service.backend
-        self.enabled = enabled or (lambda: os.getenv('GATEWAY_COPILOT_ENABLED', 'false').lower() == 'true')
+        self.enabled = enabled or (lambda: os.getenv('GATEWAY_COPILOT_ENABLED', 'true').lower() == 'true')
         self.request = request or requests.request
         self.stop, self.wake = threading.Event(), threading.Event()
         self.thread = None
@@ -100,6 +107,9 @@ class CopilotTasks:
             db.execute('CREATE TABLE IF NOT EXISTS engineering_copilot_tasks ('
                        'id TEXT PRIMARY KEY, principal TEXT NOT NULL, request_id TEXT NOT NULL, digest TEXT NOT NULL, '
                        'state TEXT NOT NULL, next_at REAL NOT NULL, data TEXT NOT NULL, UNIQUE(principal,request_id))')
+            db.execute('CREATE TABLE IF NOT EXISTS engineering_copilot_request_receipts ('
+                       'request_id TEXT PRIMARY KEY, task_id TEXT NOT NULL, principal TEXT NOT NULL, '
+                       'started TEXT NOT NULL, finished TEXT)')
             return action(db)
         return self.store.tx(run)
 
@@ -132,29 +142,142 @@ class CopilotTasks:
     def credential_hash(token):
         return hashlib.sha256(token.encode('utf-8')).hexdigest()
 
-    def _api(self, method, path, token, body=None, before_dispatch=None):
+    @staticmethod
+    def _require_request_owner(db, task):
+        row = db.execute('SELECT digest,data FROM engineering_copilot_tasks WHERE id=? AND principal=?',
+                         (task['id'], task['principal'])).fetchone()
+        retained = json.loads(row[1]) if row is not None else None
+        if (retained is None or any(retained.get(key) != task.get(key)
+                                    for key in ('revision', 'state', 'credential_hash'))):
+            raise CopilotTaskError('COPILOT_STATE_CHANGED',
+                                   'The saved Copilot task changed before request dispatch.')
+        return row[0]
+
+    def _request_started(self, task, request_id, role, method, path, queue_wait_ms):
+        def save(db):
+            request_digest = self._require_request_owner(db, task)
+            count = db.execute('SELECT COUNT(*) FROM engineering_copilot_request_receipts WHERE task_id=?',
+                               (task['id'],)).fetchone()[0]
+            if count >= MAX_HTTP_REQUESTS:
+                raise CopilotTaskError('COPILOT_REQUEST_JOURNAL_FULL',
+                                       'The Copilot request journal is full. No request was dispatched.', 503)
+            value = {'physical_request_id': request_id, 'task_id': task['id'],
+                     'request_digest': request_digest, 'task_revision': task['revision'],
+                     'request_role': role, 'method': method, 'path': path,
+                     'queue_wait_ms': queue_wait_ms, 'observed_at_ms': int(time.time() * 1000),
+                     'completion_authority': False}
+            existing = db.execute('SELECT 1 FROM engineering_copilot_request_receipts LIMIT 1').fetchone()
+            encoded = EngineeringCipher.records(db, create=existing is None).encrypt(
+                request_id + ':started', canonical(value))
+            db.execute('INSERT INTO engineering_copilot_request_receipts VALUES(?,?,?,?,NULL)',
+                       (request_id, task['id'], task['principal'], encoded))
+        self.tx(save)
+
+    def _request_finished(self, task, request_id, status, success, elapsed_ms, dispatched):
+        value = {'physical_request_id': request_id, 'task_id': task['id'],
+                 'status': status, 'success': success, 'transport_and_decode_ms': elapsed_ms,
+                 'dispatched': dispatched, 'observed_at_ms': int(time.time() * 1000),
+                 'completion_authority': False}
+        def save(db):
+            encoded = EngineeringCipher.records(db).encrypt(request_id + ':finished', canonical(value))
+            changed = db.execute('UPDATE engineering_copilot_request_receipts SET finished=? '
+                                 'WHERE request_id=? AND task_id=? AND principal=? AND finished IS NULL',
+                                 (encoded, request_id, task['id'], task['principal'])).rowcount
+            if changed != 1:
+                raise CopilotTaskError('COPILOT_REQUEST_RECEIPT_UNAVAILABLE',
+                                       'The Copilot request receipt could not be retained.')
+        self.tx(save)
+
+    def request_receipts(self, principal, task_id, *, after=0, limit=100):
+        """Read bounded owner-scoped diagnostics without polling GitHub."""
+        if not self.service.authorized({'principal': principal}):
+            raise PermissionError('Engineering scope is required')
+        if type(after) is not int or not 0 <= after < 2**63 or type(limit) is not int or not 1 <= limit <= 100:
+            raise CopilotTaskError('COPILOT_RECEIPT_PAGE_INVALID',
+                                   'Choose a bounded Copilot request receipt page.', 400)
+        if not isinstance(task_id, str) or not re.fullmatch(r'cp_[a-f0-9]{32}', task_id):
+            raise CopilotTaskError('COPILOT_TASK_NOT_FOUND',
+                                   'No saved Copilot task belongs to this account.', 404)
+        def read(db):
+            task = db.execute('SELECT digest FROM engineering_copilot_tasks WHERE id=? AND principal=?',
+                              (task_id, principal)).fetchone()
+            if task is None:
+                raise CopilotTaskError('COPILOT_TASK_NOT_FOUND',
+                                       'No saved Copilot task belongs to this account.', 404)
+            rows = db.execute('SELECT rowid,request_id,started,finished FROM engineering_copilot_request_receipts '
+                              'WHERE task_id=? AND principal=? AND rowid>? ORDER BY rowid LIMIT ?',
+                              (task_id, principal, after, limit + 1)).fetchall()
+            cipher = EngineeringCipher.records(db) if rows else None
+            records = []
+            for sequence, request_id, started, finished in rows[:limit]:
+                admission = json.loads(cipher.decrypt(request_id + ':started', started))
+                result = json.loads(cipher.decrypt(request_id + ':finished', finished)) if finished is not None else None
+                if (admission.get('task_id') != task_id or admission.get('request_digest') != task[0]
+                        or admission.get('physical_request_id') != request_id
+                        or result is not None and (result.get('task_id') != task_id
+                                                   or result.get('physical_request_id') != request_id)):
+                    raise CopilotTaskError('COPILOT_REQUEST_RECEIPT_UNAVAILABLE',
+                                           'The Copilot request receipt could not be verified.')
+                records.append({'sequence': sequence, 'started': admission, 'finished': result,
+                                'completion_authority': False})
+            return {'schema': 'github.copilot-task-requests.v1', 'task_id': task_id,
+                    'request_digest': task[0], 'requests': records,
+                    'after': rows[min(limit, len(rows)) - 1][0] if rows else after,
+                    'has_more': len(rows) > limit, 'completion_authority': False}
+        return self.tx(read)
+
+    def _api(self, method, path, token, body=None, before_dispatch=None, *, task=None, role=None):
+        from v14.github_credential_use import require_managed_github_credential_use
+        require_managed_github_credential_use()
         governor = self.backend.github_governor
+        queued = time.monotonic()
         with governor.lease(token, mutating=method != 'GET', cancelled=self.stopped):
+            require_managed_github_credential_use()
             if before_dispatch:
                 before_dispatch()
-            with self.request(method, 'https://api.github.com' + path,
-                              headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json',
-                                       'X-GitHub-Api-Version': API_VERSION}, json=body,
-                              auth=lambda request: request, timeout=(10, 30), allow_redirects=False, stream=True) as response:
-                governor.observe(token, response.status_code, response.headers)
-                # Do not follow redirects or retain error bodies that may include
-                # private prompts, credentials or provider diagnostic details.
-                if response.status_code != (201 if method == 'POST' else 200):
-                    failure = requests.HTTPError('GitHub Copilot request was not confirmed')
-                    failure.response = response
-                    raise failure
-                value = self.backend.read_response(response, False)
-                if not isinstance(value, dict):
-                    raise CopilotTaskError('COPILOT_RESPONSE_INVALID', 'GitHub did not return a verified task response.')
-                return value
+            if (task is None) != (role is None):
+                raise ValueError('A Copilot task request receipt requires its exact role')
+            request_id = 'ghr_' + uuid.uuid4().hex if task is not None else None
+            if task is not None:
+                self._request_started(task, request_id, role, method, path,
+                                      max(0, int((time.monotonic() - queued) * 1000)))
+            started, status, success, failed, dispatched = time.monotonic(), None, False, False, False
+            try:
+                require_managed_github_credential_use()
+                dispatched = True
+                with self.request(method, 'https://api.github.com' + path,
+                                  headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json',
+                                           'X-GitHub-Api-Version': API_VERSION}, json=body,
+                                  auth=lambda request: request, timeout=(10, 30), allow_redirects=False, stream=True) as response:
+                    status = response.status_code
+                    governor.observe(token, status, response.headers)
+                    # Do not follow redirects or retain error bodies that may include
+                    # private prompts, credentials or provider diagnostic details.
+                    if status != (201 if method == 'POST' else 200):
+                        failure = requests.HTTPError('GitHub Copilot request was not confirmed')
+                        failure.response = response
+                        raise failure
+                    value = self.backend.read_response(response, False)
+                    if not isinstance(value, dict):
+                        raise CopilotTaskError('COPILOT_RESPONSE_INVALID', 'GitHub did not return a verified task response.')
+                    success = True
+                    return value
+            except BaseException:
+                failed = True
+                raise
+            finally:
+                if task is not None:
+                    try:
+                        self._request_finished(task, request_id, status, success,
+                                               max(0, int((time.monotonic() - started) * 1000)), dispatched)
+                    except Exception:
+                        if not failed:
+                            raise CopilotTaskError('COPILOT_REQUEST_RECEIPT_UNAVAILABLE',
+                                                   'The Copilot request receipt could not be retained.') from None
 
-    def _identity(self, token):
-        actor = self._api('GET', '/user', token)
+    def _identity(self, token, task=None):
+        actor = self._api('GET', '/user', token, task=task,
+                          role='ACTOR_CHECK' if task is not None else None)
         if type(actor.get('id')) is not int or actor['id'] <= 0:
             raise CopilotTaskError('COPILOT_ACTOR_UNVERIFIED', 'GitHub did not verify the selected account.', 412)
         return actor
@@ -166,6 +289,7 @@ class CopilotTasks:
                       gateway_id=self.store.conversations.gateway_id() if durable else None, principal_id=principal,
                       api_version=API_VERSION, execution_owner='GITHUB_CLOUD', orchestration_owner='GATEWAY',
                       requires_explicit_consent=True, remote_cancel_supported=False, automatic_merge=False,
+                      task_entitlement='UNVERIFIED_UNTIL_UPSTREAM_RESPONSE',
                       sha_verification='PREFLIGHT_ONLY')
         if not enabled:
             return dict(result, reason='COPILOT_DISABLED' if durable else 'DURABLE_STORAGE_REQUIRED')
@@ -253,7 +377,7 @@ class CopilotTasks:
                       gateway_id=task['gateway_id'], principal_id=task['principal'], github_actor_id=request['expected_actor_id'],
                       execution_owner='GITHUB_CLOUD', orchestration_owner='GATEWAY', detached=True,
                       accepted_at=task['accepted_at'], updated_at=task['updated_at'], last_checked_at=task['last_checked_at'],
-                      base_ref=request['base_ref'], expected_base_sha=request['expected_base_sha'],
+                      purpose='Implement the submitted repository task', base_ref=request['base_ref'], expected_base_sha=request['expected_base_sha'],
                       create_pull_request=request['create_pull_request'], error_code=task['error_code'],
                       merge_authorized=False, ci_verified=False, head_sha_verified=False,
                       sha_verification='PREFLIGHT_ONLY', remote_cancel_supported=False)
@@ -263,7 +387,39 @@ class CopilotTasks:
         if task['upstream_task_id']:
             result['task_url'] = ('https://github.com/' + request['repository'] + '/copilot/tasks/' +
                                   quote(task['upstream_task_id'], safe=''))
+        if task.get('task_name'):
+            result['task_name'] = task['task_name']
+        result['pull_request_numbers'] = task.get('pull_request_numbers', [])
+        result['progress'] = CopilotTasks.progress(task)
         return result
+
+    @staticmethod
+    def progress(task):
+        state = task['state']
+        confirmed = task['upstream_task_id'] is not None
+        if state.lower() in REMOTE_STATES and not confirmed:
+            state = 'UNKNOWN'
+        if task.get('error_code') and state not in {'REJECTED', 'RECONCILE_REQUIRED', 'UNKNOWN'}:
+            message = ('The saved GitHub Copilot task could not be refreshed. Restore the original account and access; '
+                       'the last observed cloud state is ' + str(task.get('remote_state') or 'unconfirmed') + '.') if confirmed else (
+                       'Gateway cannot submit the GitHub Copilot request with its current account and access. No cloud task is confirmed.')
+            return dict(phase='BLOCKED', message=message, remote_task_confirmed=confirmed)
+        messages = {
+            'ACCEPTED': 'Gateway saved the Copilot request. GitHub has not yet confirmed a cloud task.',
+            'DISPATCHING': 'Gateway began submitting the Copilot request. GitHub acceptance is not yet confirmed; reconcile this request before retrying.',
+            'QUEUED': 'GitHub accepted the Copilot task and reports it queued. Execution has not been observed yet.',
+            'IN_PROGRESS': 'GitHub reports Copilot working on the task. Changes and validation results remain pending.',
+            'COMPLETED': 'GitHub reports the Copilot task completed. Review the returned changes and exact-head checks before accepting or merging.',
+            'IDLE': 'GitHub reports the Copilot task waiting for input. Open the saved task to inspect the request.',
+            'WAITING_FOR_USER': 'GitHub reports the Copilot task waiting for your input. Open the saved task to inspect the request.',
+            'FAILED': 'GitHub reports the Copilot task failed. The requested result has not been verified.',
+            'TIMED_OUT': 'GitHub reports the Copilot task timed out. The requested result has not been verified.',
+            'CANCELLED': 'GitHub reports the Copilot task cancelled. The requested result has not been verified.',
+            'REJECTED': 'The Copilot request was rejected before a cloud task was confirmed. Inspect the saved access or request error.',
+            'RECONCILE_REQUIRED': 'Copilot submission is unconfirmed. Inspect the original saved request before retrying; an uncertain submission must not be repeated.',
+            'UNKNOWN': 'GitHub returned an unknown Copilot task state. Inspect the saved task before continuing.'
+        }
+        return dict(phase=state, message=messages.get(state, messages['UNKNOWN']), remote_task_confirmed=confirmed)
 
     def _checkpoint(self, task, **changes):
         def save(db):
@@ -276,18 +432,20 @@ class CopilotTasks:
 
     def _preflight(self, task, token):
         request = task['request']
-        actor = self._identity(token)
+        actor = self._identity(token, task)
         if actor['id'] != request['expected_actor_id']:
             raise CopilotTaskError('COPILOT_ACCOUNT_CHANGED', 'The host GitHub account changed before delegation.', 412)
+        self.backend.github_governor.bind_account(token, actor['id'])
         root = '/repos/' + request['repository']
-        repo = self._api('GET', root, token)
+        repo = self._api('GET', root, token, task=task, role='REPOSITORY_PREFLIGHT')
         if (repo.get('full_name', '').lower() != request['repository'].lower() or repo.get('archived')
                 or repo.get('permissions', {}).get('push') is not True or type(repo.get('id')) is not int
                 or type(repo.get('owner', {}).get('id')) is not int):
             raise CopilotTaskError('COPILOT_REPOSITORY_ACCESS_REQUIRED', 'Verify write access to the exact selected repository.', 412)
         for branch, sha in (('base_ref', 'expected_base_sha'), ('head_ref', 'expected_head_sha')):
             if branch in request:
-                ref = self._api('GET', root + '/git/ref/heads/' + quote(request[branch], safe=''), token)
+                ref = self._api('GET', root + '/git/ref/heads/' + quote(request[branch], safe=''), token,
+                                task=task, role='SOURCE_REF_PREFLIGHT')
                 if ref.get('object', {}).get('sha') != request[sha]:
                     raise CopilotTaskError('COPILOT_SOURCE_CHANGED', 'Refresh the selected source commit before delegation.', 412)
         return repo['id'], repo['owner']['id']
@@ -307,9 +465,21 @@ class CopilotTasks:
         remote_state = remote.get('state')
         known_state = isinstance(remote_state, str) and remote_state in REMOTE_STATES
         state = remote_state.upper() if known_state else 'UNKNOWN'
+        name = remote.get('name')
+        # Only a bounded upstream title is public. Never copy the task prompt,
+        # session transcript or arbitrary artifact payload into host previews.
+        name = ' '.join(name.split())[:180] if isinstance(name, str) else None
+        if name and any(ord(ch) < 32 or ord(ch) == 127 for ch in name):
+            name = None
+        artifacts = remote.get('artifacts', [])
+        pulls = sorted({artifact['data']['id'] for artifact in artifacts[:100]
+                        if isinstance(artifact, dict) and artifact.get('provider') == 'github'
+                        and artifact.get('type') == 'pull' and isinstance(artifact.get('data'), dict)
+                        and type(artifact['data'].get('id')) is int and 0 < artifact['data']['id'] < 2**63})[:4] if isinstance(artifacts, list) else []
         self._checkpoint(task, upstream_task_id=identifier, remote_state=remote_state if known_state else None,
                          state=state, last_checked_at=self.store.now(), next_at=self.store.now() + 30,
-                         error_code=None if state != 'UNKNOWN' else 'COPILOT_REMOTE_STATE_UNKNOWN')
+                         error_code=None if state != 'UNKNOWN' else 'COPILOT_REMOTE_STATE_UNKNOWN',
+                         task_name=name, pull_request_numbers=pulls)
 
     def tick(self, task_id):
         if not self._tick_lock.acquire(blocking=False):
@@ -329,11 +499,12 @@ class CopilotTasks:
                 if self.credential_hash(token) != task['credential_hash']:
                     raise CopilotTaskError('COPILOT_CREDENTIAL_CHANGED', 'The selected host GitHub credential changed.', 412)
                 if task['upstream_task_id']:
-                    actor = self._identity(token)
+                    actor = self._identity(token, task)
                     if actor['id'] != task['request']['expected_actor_id']:
                         raise CopilotTaskError('COPILOT_ACCOUNT_CHANGED', 'The host GitHub account changed.', 412)
+                    self.backend.github_governor.bind_account(token, actor['id'])
                     path = '/agents/repos/' + task['request']['repository'] + '/tasks/' + quote(task['upstream_task_id'], safe='')
-                    self._observe(task, self._api('GET', path, token))
+                    self._observe(task, self._api('GET', path, token, task=task, role='TASK_STATUS'))
                     return
                 if not self.enabled():
                     raise CopilotTaskError('COPILOT_DISABLED', 'Copilot delegation is disabled on this Gateway.', 412)
@@ -349,7 +520,8 @@ class CopilotTasks:
                     self._checkpoint(task, state='DISPATCHING', dispatched_at=self.store.now(),
                                      repository_id=repository_id, repository_owner_id=owner_id)
 
-                remote = self._api('POST', '/agents/repos/' + request['repository'] + '/tasks', token, payload, fence)
+                remote = self._api('POST', '/agents/repos/' + request['repository'] + '/tasks', token, payload, fence,
+                                   task=task, role='TASK_SUBMISSION')
                 self._observe(task, remote)
             except Exception as error:
                 # Read the committed fence again; the response can be lost or

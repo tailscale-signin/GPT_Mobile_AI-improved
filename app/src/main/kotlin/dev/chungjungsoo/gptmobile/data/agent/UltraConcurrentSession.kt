@@ -1,0 +1,119 @@
+package dev.chungjungsoo.gptmobile.data.agent
+
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** Advisors prepare a bounded brief before the primary owns streaming and tool execution. */
+internal class UltraConcurrentSession(
+    private val primary: AgentProviderSession,
+    private val task: String,
+    private val openAdvisor: suspend (UltraAdvisoryTeam.Role, Int) -> AgentProviderSession,
+    private val continueWith: suspend (String) -> AgentProviderSession,
+    private val report: (UltraAdvisoryTeam.Role, String, Int?, Int?, Long) -> Unit = { _, _, _, _, _ -> },
+    private val onBriefReady: (String) -> Unit = {},
+    private val onBriefUsed: (Int) -> Unit = {},
+    private val onContributors: (Map<UltraAdvisoryTeam.Role, String>) -> Unit = {},
+    /** Runs once after the advisors and before the writer, in the caller's own coroutine. */
+    private val followUp: suspend (Collection<String>) -> Unit = {},
+    private val roles: List<UltraAdvisoryTeam.Role> = UltraAdvisoryTeam.rolesFor(task)
+) : AgentProviderSession by primary {
+    private val mutex = Mutex()
+    private var selected: AgentProviderSession? = null
+
+    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+        mutex.withLock {
+            val session = selected ?: if (primary.isSourceTranslation || primary.handlesToolsInternally || primary.allowsControlJsonText) {
+                primary
+            } else {
+                val notes = ConcurrentHashMap<UltraAdvisoryTeam.Role, String>()
+                val identities = ConcurrentHashMap<UltraAdvisoryTeam.Role, String>()
+                coroutineScope {
+                    val advisors = roles.map { role ->
+                        async {
+                            val start = System.nanoTime()
+                            UltraAdvisoryTeam.collect(
+                                listOf(role),
+                                UltraAdvisoryTeam.deadlineMillis(task.length.toLong(), task.length <= 160),
+                                { observedRole, outcome, input, output ->
+                                    report(observedRole, outcome, input, output, (System.nanoTime() - start) / 1_000_000)
+                                }
+                            ) {
+                                val advisor = openAdvisor(role, UltraAdvisoryTeam.OUTPUT_TOKENS)
+                                object : AgentProviderSession by advisor {
+                                    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) =
+                                        advisor.streamRound(tools, exchanges).onEach { event ->
+                                            if (event is ProviderEvent.Usage) {
+                                                event.invocationId?.takeIf { it.isNotBlank() }?.let { id ->
+                                                    identities.merge(role, id) { old, next -> if (old == next) old else "" }
+                                                }
+                                            }
+                                        }
+                                }
+                            }
+                                .firstOrNull()?.let { notes[it.first] = it.second }
+                            Unit
+                        }
+                    }
+                    try {
+                        // Preserve completed siblings when another advisor exceeds the shared wait.
+                        withTimeoutOrNull(if (task.length <= 160) 6_000L else 8_000L) {
+                            // The first usable brief starts a short grace period. A slow
+                            // sibling is then canceled and reported, never waited out.
+                            val pending = advisors.toMutableList()
+                            while (pending.isNotEmpty() && notes.isEmpty()) {
+                                val finished = select<Deferred<Unit>> {
+                                    pending.forEach { advisor -> advisor.onAwait { advisor } }
+                                }
+                                pending.remove(finished)
+                            }
+                            if (pending.isNotEmpty()) {
+                                withTimeoutOrNull(siblingGraceMillis(task.length)) { pending.awaitAll() }
+                            }
+                        }
+                    } finally {
+                        advisors.forEach { it.cancel() }
+                    }
+                }
+                val brief = UltraAdvisoryTeam.synthesis(UltraAdvisoryTeam.Role.entries.mapNotNull { role -> notes[role]?.let { role to it } })
+                onBriefReady(brief)
+                if (notes.isNotEmpty()) followUp(notes.values.toList())
+                if (brief.isBlank()) {
+                    primary
+                } else {
+                    continueWith(brief).also {
+                        onBriefUsed(brief.length)
+                        onContributors(identities.filter { (role, id) -> id.isNotBlank() && role in notes.keys })
+                    }
+                }
+            }.also { selected = it }
+            var terminal: ProviderEvent? = null
+            session.streamRound(tools, exchanges).catch { failure ->
+                if (failure is CancellationException) throw failure
+                emit(ProviderEvent.Failed("The primary response stream was interrupted. Available text is retained.", errorCode = "STREAM_INTERRUPTED"))
+            }.collect { event ->
+                if (event == ProviderEvent.Completed || event is ProviderEvent.Failed) {
+                    if (terminal !is ProviderEvent.Failed) terminal = event
+                } else {
+                    emit(event)
+                }
+            }
+            emit(terminal ?: ProviderEvent.Failed("The primary response stream ended without a terminal receipt. Available text is retained.", errorCode = "STREAM_INTERRUPTED"))
+        }
+    }
+
+    companion object {
+        fun siblingGraceMillis(taskCharacters: Int): Long = if (taskCharacters <= 160) 1_500L else 3_000L
+    }
+}

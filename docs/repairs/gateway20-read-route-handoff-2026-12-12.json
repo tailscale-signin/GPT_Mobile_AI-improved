@@ -1,0 +1,213 @@
+{
+  "schema": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "base_commit": "6b1e8fe4e508737cbabc948f635469b74ad22d3b",
+  "source_binding": "EXACT_WORKING_TREE_SHA256",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringClient.kt": "0ee1e81e9208f0f2cc3bc67d7d8e67f1028c08c0bc76fdbd066a11c9f2a8ddff",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringModels.kt": "81d093fe7b01860be976bb4421568adabbd36c845e3e74b5b970d8401f4d0628",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringReadHandoff.kt": "8a8da68b9a2b5fd40fad82541a96e678d08d14a9de44545ed22dfaa00cd4191f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRepository.kt": "5097bdb117d865c11fdca032f23fe92737cd9481ddb629ad7f97afb5fdc90fba",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringStore.kt": "ade4d462797cd9d5b939a25c321519101f8c9b894b33334ccc71a58b75efba06",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRequestConfig.kt": "9752124e3a06691eb81bd8845d091d77c50227c5b70e40e5cac369a9aaf4d371",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlModels.kt": "55f1b82094dbd4ff36e27c167a3cda0a1d530d55a6aeaabfe354a01852685c34",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlRepository.kt": "03e7ef16d81aa1ff28a7dc0831bd0354ea51b2b712c90796db31805c9f752063",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlTransport.kt": "8147ffbd3a4282b8ddfd9d92ea14317294748636bdc6c286da677ce409e65e0f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayReadRouteHandoff.kt": "65986206bfd5e758b94cadb714a24d9c47557cdabeffa5f41ccfd41f94db9e15",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayReadRouteRegistry.kt": "bd401171c2005cf83865a7a965492897d25ed3a0cb2115aecf541e1e447bcf66",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringPanel.kt": "b46f3da6b87c9f34d930a952ba5ff66e8f2258ab5e22e8b6dc9bb5a0f69c1589",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModel.kt": "0ada533242960b957652ee7adfe1631d80ca37a7ea11d74c845deed694109615",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayControlSettingsPanel.kt": "ff91c2717df9fa556f9e4b5f3d4d65b62923044256a59bf82eadbe2d4ffc4279",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayControlViewModel.kt": "a71f710143ec8dbf3a7600100a6f0b79a9757c4a53b4d24e02e447664e706e9c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringStoreTest.kt": "01a2e6215b317e5258778ad6f960ec061dc15cde2756ee1e0df4525afab9f41e",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlConnectionTransportTest.kt": "93986c58fd5f1d49594405df1ac0daddc5e4d043ffcd35d14fb1ac0830714d52",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayReadRouteHandoffTest.kt": "aededbcc22d4959e8f8a078c0bd9b9b0f6637068bbbad3e72ff7e49ec456e129",
+    "scripts/validation/fixtures/gateway_connections/ProviderBoundary.kt": "83d5fc68141fc9edba243e3a2d1732197ba0f5e652480f3606d03b3731e839f7",
+    "scripts/validation/fixtures/gateway_workspace_observation/EngineeringStoreBoundary.kt.in": "026b94d34a10d9f587646da22f2aad095dca92f8e7e2f7ed58a1f74f217d95e4",
+    "scripts/validation/fixtures/gateway_workspace_observation/GatewayReadRouteRepositoryHostTest.kt": "2eeb41ad555a2cb426050ad9104705343ebad95e478d7a70215db52ceef55c1d",
+    "scripts/validation/fixtures/gateway_workspace_observation/RepositoryBoundary.kt.in": "01a8e1d79dbf00b0aee21e46425ea2d33eaca4a38cae1515a823030b41bfb38c",
+    "scripts/validation/fixtures/gateway_workspace_observation/RoomBoundary.kt": "0b7cf79cef4f36cb070af4b769296499efa7d5426491617bc03d4a4240bbb40f",
+    "scripts/validation/gateway_connections_host.py": "60b30b65e35ba158e0b94508becae21594578cf19be43dcf474e8ce8068327fb",
+    "scripts/validation/gateway_workspace_observation_host.py": "aaa9a4ea984cada50368d2a14886686b5640d52cc1d6aac4d775219d215d5f35"
+  },
+  "change": "Qualified same-installation read aliases and durable saved-task read handoff in existing Android owners",
+  "tests": {
+    "executed_distinct_cases": 125,
+    "new_executed_cases": 28,
+    "compatibility_cases": 97,
+    "failures": 0,
+    "skips": 0,
+    "suites": [
+      {
+        "id": "connections",
+        "receipt": "docs/repairs/evidence/gateway20-read-route-handoff-2026-12-12/connections/receipt.json",
+        "executed": 42,
+        "status": "PASSED",
+        "inputs_unchanged": true
+      },
+      {
+        "id": "workspace",
+        "receipt": "docs/repairs/evidence/gateway20-read-route-handoff-2026-12-12/workspace/receipt.json",
+        "executed": 83,
+        "status": "PASSED",
+        "inputs_unchanged": true
+      }
+    ],
+    "new_cases": {
+      "real_signed_tls_routes": 12,
+      "portable_receipt_history": 6,
+      "actual_repository_and_store_declaration_paths": 10
+    },
+    "additional_android_room_case_added_not_executed": "GatewayEngineeringStoreTest.readHandoffAndCursorShareTheOriginalRoomTransactionAndSurviveStoreRecreation",
+    "lint": {
+      "version": "1.3.1",
+      "command": [
+        "java",
+        "-Xmx256m",
+        "-jar",
+        "/workspace/scratch/511ebbc5a602/dependencies/ktlint.jar",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringClient.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringModels.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringReadHandoff.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringStore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRequestConfig.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlModels.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlTransport.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayReadRouteHandoff.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayReadRouteRegistry.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringPanel.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModel.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayControlSettingsPanel.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayControlViewModel.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringStoreTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlConnectionTransportTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayReadRouteHandoffTest.kt",
+        "scripts/validation/fixtures/gateway_connections/ProviderBoundary.kt",
+        "scripts/validation/fixtures/gateway_workspace_observation/GatewayReadRouteRepositoryHostTest.kt",
+        "scripts/validation/fixtures/gateway_workspace_observation/RoomBoundary.kt"
+      ],
+      "exit_code": 0,
+      "log": "docs/repairs/evidence/gateway20-read-route-handoff-2026-12-12/ktlint.log"
+    }
+  },
+  "owner_path": [
+    "GatewayControlSettingsPanel \u2192 GatewayControlViewModel \u2192 GatewayControlRepository.qualifyReadRoute/removeReadRoute \u2192 original private vault",
+    "GatewayEngineeringPanel \u2192 GatewayEngineeringViewModel \u2192 GatewayEngineeringRepository.handoffReadOnly \u2192 original GatewayEngineeringStore Room binding JSON",
+    "GatewayEngineeringClient \u2192 existing GatewayReadRouteRegistry implemented by GatewayControlRepository \u2192 signed GatewayControlTransport \u2192 bounded GatewayConnectionOwner",
+    "GatewayEngineeringRepository.pollBound/verifyReceipt \u2192 GatewayEngineeringReadHandoff.withObservedReadRoute \u2192 GatewayEngineeringStore.save transaction"
+  ],
+  "authority_and_recovery": [
+    "An alternate HTTPS origin is explicitly supplied and authenticated with the original TLS pin, device key and token; settings readback must repeat installation, principal and role.",
+    "Eight aliases per profile and 24-hour qualification expiry; requalification gets a new qualification identity. Private grant rotation, re-pairing, revoke, removal and expiry invalidate stale selections.",
+    "GET paths are restricted to the exact retained job and necessary identity/capability/conversation reads. Mutations remain on the primary address under their existing retained task/account checks.",
+    "Selected configurations also validate the original scope and authority before non-GET dispatch, so a stale handoff cannot borrow a replacement grant for a primary write.",
+    "PREPARED receipt is saved before the first task GET. OBSERVED requires verified job/execution identity and monotonic cursor in the same save transaction. Failed reads or commits retain PREPARED and the prior cursor.",
+    "The binding retains request and execution-binding hashes, original profile/endpoint/installation/principal, job, source scope, prior route and cursor; history cannot be dropped, rewritten or exceed32 receipts.",
+    "Dispatch and response-acceptance fences prevent removed/re-paired/revoked authority from publishing a response. Missing paired state throws instead of selecting an unpaired transport.",
+    "Explicit return to the original address is itself freshly authenticated and recorded. There is no automatic arbitrary-route fallback or task recreation."
+  ],
+  "requirements": [
+    {
+      "id": "F09",
+      "criterion": "Retain qualified alternate Gateway routes by identity.",
+      "status_recommendation": "IMPLEMENTATION_IDENTIFIED",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlModels.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayReadRouteHandoff.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayControlSettingsPanel.kt"
+      ],
+      "implementation_change": "Existing private connection owner persists bounded signed same-installation alias qualifications and their authority/expiry/revocation lifecycle; real settings callers register/remove them.",
+      "remaining_gap": "No implementation gap found for this supported paired same-installation alias contract. Physical LAN/Tailscale and installed Gateway qualification remain unexecuted. Connected-account-only profiles need device pairing first; certificate changes require re-pairing.",
+      "tests": [
+        "connections"
+      ]
+    },
+    {
+      "id": "H06",
+      "criterion": "Migrate authorized read-only work across execution routes.",
+      "status_recommendation": "IMPLEMENTATION_IDENTIFIED",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringClient.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringPanel.kt"
+      ],
+      "implementation_change": "An explicit saved-task choice migrates bounded task/job/workspace GETs to a currently qualified same-installation alias, with fresh authentication, durable preparation, verified readback, and explicit return to primary.",
+      "remaining_gap": "Supported handoff is read transport for an already accepted paired Gateway job. It does not migrate native Android execution, cross installations, or grant mutations; output-download/admission/inference owners retain their existing original route. Legacy jobs without accepted execution admission are blocked. Physical device/network qualification remains separate.",
+      "tests": [
+        "connections",
+        "workspace"
+      ]
+    },
+    {
+      "id": "H07",
+      "criterion": "Preserve execution identity across a route handoff.",
+      "status_recommendation": "IMPLEMENTATION_IDENTIFIED",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringReadHandoff.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringStore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayReadRouteHandoff.kt"
+      ],
+      "implementation_change": "Append-only durable receipt retains full original task/execution binding digests and principal/source/cursor scope; task and response identity are verified before OBSERVED; interrupted reads resume the original receipt.",
+      "remaining_gap": "Implementation is the supported same-installation read handoff; a cross-executor mutation lease protocol is not claimed. Actual Android process termination/Room generation remains unqualified by these hosts.",
+      "tests": [
+        "connections",
+        "workspace"
+      ]
+    },
+    {
+      "id": "F01",
+      "criterion": "Coordinate Gateway transport through a central connection owner.",
+      "status_recommendation": "PARTIAL",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayConnectionOwner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlTransport.kt"
+      ],
+      "implementation_change": "New alias and return routes reuse the original bounded central signed connection owner, including cache isolation, release, retirement and revocation fences.",
+      "remaining_gap": "Ordinary Gateway read/inference clients still keep separate shared pools; this commit does not consolidate every Gateway transport under one lifecycle authority.",
+      "tests": [
+        "connections"
+      ]
+    },
+    {
+      "id": "H02",
+      "criterion": "Fence Android and Gateway mutations against the same target.",
+      "status_recommendation": "PARTIAL",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlRepository.kt"
+      ],
+      "implementation_change": "Read routing cannot redirect or upgrade mutations, and stale selection authority cannot borrow a replacement grant.",
+      "remaining_gap": "A durable cross-executor target mutation arbiter remains absent. This read-only handoff does not supply it.",
+      "tests": [
+        "connections"
+      ]
+    },
+    {
+      "id": "H05",
+      "criterion": "Transfer ownership durably and retire the previous lease.",
+      "status_recommendation": "PARTIAL",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayReadRouteHandoff.kt"
+      ],
+      "implementation_change": "Read selections retain immutable history and retire removed alias transport clients; execution ownership does not move.",
+      "remaining_gap": "Android/Gateway mutation-lease transfer, previous-owner acknowledgement and unknown-write outcome reconciliation remain outside this read-handoff protocol.",
+      "tests": [
+        "connections",
+        "workspace"
+      ]
+    }
+  ],
+  "not_qualified": [
+    "Full Android compilation and Hilt/Compose construction",
+    "Room generated adapters and the added Robolectric database case",
+    "Android Keystore/encrypted storage and actual process death/reboot",
+    "Physical LAN/Tailscale interface changes or installed Gateway runtime",
+    "Cross-executor write ownership, merge approval or release qualification"
+  ],
+  "integration_gate": "Parent regenerates global architecture/reference/package views and runs canonical validation on the merged source. No global ledger or generated view is edited by this commit."
+}

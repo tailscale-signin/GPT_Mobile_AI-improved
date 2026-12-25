@@ -53,14 +53,19 @@ class GitHubCommitDetailTest {
         assertTrue(excerpts.sumOf { it.toByteArray().size } <= 32 * 1024)
         assertTrue(excerpts.all { it.toByteArray().size <= 2000 && patch.startsWith(it) })
         assertTrue(files.all { it["patch_truncated"] == JsonPrimitive(true) })
+        assertTrue(files.all { it["patch_state"] == JsonPrimitive("TRUNCATED") && "patch_unavailable_reason" !in it })
         assertEquals(JsonPrimitive(true), page["continuation"]!!.jsonObject["include_patches"])
     }
 
     @Test fun missingAndCompletePatchesHaveDistinctCoverageSignals() {
         val missing = GitHubCommitDetail.present(result(1), 1, 30, true)
         assertEquals(JsonPrimitive(true), missing["files"]!!.jsonArray.single().jsonObject["patch_unavailable"])
+        assertEquals(JsonPrimitive("UNAVAILABLE"), missing["files"]!!.jsonArray.single().jsonObject["patch_state"])
+        assertEquals(JsonPrimitive(false), missing["files"]!!.jsonArray.single().jsonObject["patch_truncated"])
         val complete = GitHubCommitDetail.present(result(1, "small"), 1, 30, true)
         assertEquals(JsonPrimitive(false), complete["files"]!!.jsonArray.single().jsonObject["patch_truncated"])
+        assertEquals(JsonPrimitive("COMPLETE"), complete["files"]!!.jsonArray.single().jsonObject["patch_state"])
+        assertFalse("patch_unavailable_reason" in complete["files"]!!.jsonArray.single().jsonObject)
         assertEquals(JsonPrimitive(false), complete["has_more"])
         assertFalse("continuation" in complete)
         val empty = GitHubCommitDetail.present(JsonObject(mapOf("sha" to JsonPrimitive(sha))), 2, 30, false)

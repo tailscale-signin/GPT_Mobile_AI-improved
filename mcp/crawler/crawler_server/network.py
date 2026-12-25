@@ -11,11 +11,10 @@ import zlib
 from email.utils import parsedate_to_datetime
 from dataclasses import dataclass, field
 from urllib.parse import urljoin, urlsplit, urlunsplit
-from urllib.robotparser import RobotFileParser
 
 from .contracts import CrawlerError, require, url_identity
 
-USER_AGENT = "GPTMobileCrawler/1.0"
+from .robots import MAX_ROBOTS_BYTES, POLICY_CONTRACT, USER_AGENT, robots_allows
 
 
 def retry_after_deadline(value, now):
@@ -42,6 +41,7 @@ class CapturedResponse:
     attempts: tuple[str, ...]
     truncated: bool = False
     fetched_at: float = field(default_factory=time.time)
+    acquisition_policy: dict | None = None
 
 
 def public_addresses(host, port):
@@ -68,9 +68,11 @@ class PinnedConnection(http.client.HTTPConnection):
 
 
 class NetworkBoundary:
-    def __init__(self, store, max_http=6, per_domain=2, interval=1.0, decoded_limit=32 * 1024 * 1024,
+    def __init__(self, store, max_http=8, per_domain=2, interval=1.0, decoded_limit=32 * 1024 * 1024,
                  resolver=public_addresses, connection=PinnedConnection, clock=time.monotonic):
         self.store, self.resolver, self.connection, self.clock = store, resolver, connection, clock
+        require(type(max_http) is int and 1 <= max_http <= 8 and type(per_domain) is int and 1 <= per_domain <= 2,
+                'Crawler acquisition and domain limits cannot exceed eight and two.')
         self.slots = threading.BoundedSemaphore(max_http)
         self.per_domain, self.interval, self.decoded_limit = per_domain, interval, decoded_limit
         self.lock = threading.RLock()
@@ -88,10 +90,11 @@ class NetworkBoundary:
             except OSError:
                 pass
 
-    def _wait(self, semaphore, cancelled):
+    def _wait(self, semaphore, cancelled, deadline=None):
         while not semaphore.acquire(timeout=0.1):
             if cancelled.is_set():
                 raise CrawlerError("CANCELLED", "Read cancelled.")
+            require(deadline is None or self.store.clock() < deadline, 'Acquisition wait exceeded its parent deadline.', 'BUDGET_EXHAUSTED')
 
     def _scope(self, url, hosts):
         normalized = url_identity(url)
@@ -99,38 +102,38 @@ class NetworkBoundary:
         return normalized
 
     def fetch(self, job, grant, generation, url, hosts, cancelled, *, check_robots=True):
-        with self.lock:
-            job_lock = self.job_locks.setdefault(grant.grant_id, threading.RLock())
-        # Serial per-grant reads make the shared byte allowance enforceable without
-        # reserving a fresh byte budget for each engine or redirect.
-        with job_lock:
-            normalized = self._scope(url, hosts)
-            attempts = []
-            current = normalized
-            for _ in range(6):
-                if check_robots:
-                    origin = urlsplit(current)
-                    robots_url = urlunsplit((origin.scheme, origin.netloc, "/robots.txt", "", ""))
-                    robots = self.fetch(job, grant, generation, robots_url, hosts, cancelled, check_robots=False)
-                    attempts.extend(robots.attempts)
-                    if robots.status in (401, 403):
-                        raise CrawlerError("ROBOTS_DISALLOWED", "The source denies crawler access.")
-                    require(robots.status < 500 and not robots.truncated, "Robots policy is unavailable; retry within an approved grant.", "ROBOTS_UNAVAILABLE")
-                    parser = RobotFileParser()
-                    parser.parse(robots.body.decode("utf-8", errors="replace").splitlines() if robots.status < 400 else [])
-                    require(parser.can_fetch(USER_AGENT, current), "Robots policy disallows this URL.", "ROBOTS_DISALLOWED")
-                response = self._read(job, grant, generation, current, hosts, cancelled)
-                attempts.extend(response.attempts)
-                if response.status in (301, 302, 303, 307, 308):
-                    target = self._scope(urljoin(current, response.headers.get("location", "")), hosts)
-                    require(target != current, "Redirect loop.", "REDIRECT_LIMIT")
-                    current = target
-                    continue
-                return CapturedResponse(normalized, current, response.status, response.headers, response.body, tuple(attempts), response.truncated, response.fetched_at)
-            raise CrawlerError("REDIRECT_LIMIT", "The source exceeded the declared five-redirect limit.")
+        # Every read reserves shared byte capacity atomically before receiving
+        # bytes. Pages from one signed grant can therefore overlap safely.
+        normalized = self._scope(url, hosts)
+        attempts, checked = [], []
+        current = normalized
+        for _ in range(6):
+            if check_robots:
+                origin = urlsplit(current)
+                robots_url = urlunsplit((origin.scheme, origin.netloc, "/robots.txt", "", ""))
+                robots = self.fetch(job, grant, generation, robots_url, hosts, cancelled, check_robots=False)
+                attempts.extend(robots.attempts)
+                if robots.status in (401, 403):
+                    raise CrawlerError("ROBOTS_DISALLOWED", "The source denies crawler access.")
+                require(robots.status < 500 and not robots.truncated, "Robots policy is unavailable; retry within an approved grant.", "ROBOTS_UNAVAILABLE")
+                require(robots_allows(robots.body if robots.status < 400 else b"", current, not robots.truncated), "Robots policy disallows this URL.", "ROBOTS_DISALLOWED")
+                checked.append(current)
+            response = self._read(job, grant, generation, current, hosts, cancelled,
+                                  body_limit=None if check_robots else MAX_ROBOTS_BYTES + 1)
+            attempts.extend(response.attempts)
+            if response.status in (301, 302, 303, 307, 308):
+                target = self._scope(urljoin(current, response.headers.get("location", "")), hosts)
+                require(target != current, "Redirect loop.", "REDIRECT_LIMIT")
+                current = target
+                continue
+            receipt = dict(POLICY_CONTRACT, requestedUrl=normalized, resolvedUrl=current,
+                           allowedHosts=sorted(hosts), checkedUrls=checked) if check_robots else None
+            return CapturedResponse(normalized, current, response.status, response.headers, response.body, tuple(attempts), response.truncated, response.fetched_at, receipt)
+        raise CrawlerError("REDIRECT_LIMIT", "The source exceeded the declared five-redirect limit.")
 
-    def _read(self, job, grant, generation, url, hosts, cancelled):
+    def _read(self, job, grant, generation, url, hosts, cancelled, body_limit=None):
         self._scope(url, hosts)
+        decoded_limit = min(self.decoded_limit, body_limit) if body_limit is not None else self.decoded_limit
         require(not cancelled.is_set(), "Read cancelled.", "CANCELLED")
         split = urlsplit(url)
         host = split.hostname
@@ -141,11 +144,11 @@ class NetworkBoundary:
         require(addresses and all(ipaddress.ip_address(value).is_global for value in addresses), "Private destination refused.", "SOURCE_FORBIDDEN")
         with self.lock:
             domain = self.domain_slots.setdefault(host, threading.BoundedSemaphore(self.per_domain))
-        self._wait(self.slots, cancelled)
+        self._wait(self.slots, cancelled, grant.expires_at)
         domain_acquired = False
         conn, attempt = None, None
         try:
-            self._wait(domain, cancelled)
+            self._wait(domain, cancelled, grant.expires_at)
             domain_acquired = True
             # Pace actual dispatch after acquiring both permits: queued workers cannot
             # bunch together when a busy domain or global slot becomes available.
@@ -166,7 +169,7 @@ class NetworkBoundary:
                 self.connections.setdefault(job, set()).add(conn)
             attempt = self.store.reserve_request(job, grant, generation, url)
             path = urlunsplit(("", "", split.path or "/", split.query, ""))
-            conn.request("GET", path, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "gzip, deflate", "Accept": "text/html,application/pdf,text/plain;q=0.9,*/*;q=0.1"})
+            conn.request("GET", path, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "gzip, deflate", "Accept": "text/html,application/pdf,application/json,application/rss+xml,application/atom+xml,application/xml,text/csv,text/plain;q=0.9,*/*;q=0.1"})
             reply = conn.getresponse()
             headers = {key.lower(): value for key, value in reply.getheaders()}
             encoding = headers.get("content-encoding", "identity").lower()
@@ -176,17 +179,17 @@ class NetworkBoundary:
             truncated = False
             while True:
                 require(not cancelled.is_set(), "Read cancelled.", "CANCELLED")
-                remaining = self.store.remaining_bytes(job, grant, generation)
-                if remaining == 0 or len(body) >= self.decoded_limit:
+                remaining = self.store.reserve_response_bytes(attempt, grant, generation, min(16_384, decoded_limit - len(body)))
+                if remaining == 0 or len(body) >= decoded_limit:
                     truncated = True
                     break
-                chunk = reply.read1(min(16_384, remaining, self.decoded_limit - len(body)))
+                chunk = reply.read1(min(16_384, remaining, decoded_limit - len(body)))
+                self.store.release_response_bytes(attempt, len(chunk))
                 if not chunk:
                     break
                 # Record transferred body bytes before decoding; malformed compression
                 # must not erase already performed physical work.
-                self.store.record_bytes(attempt, len(chunk), 0)
-                content = decoder.decompress(chunk, self.decoded_limit - len(body)) if decoder else chunk
+                content = decoder.decompress(chunk, decoded_limit - len(body)) if decoder else chunk
                 self.store.record_bytes(attempt, 0, len(content))
                 body.extend(content)
             if decoder and not truncated:

@@ -17,6 +17,25 @@ SPEC.loader.exec_module(REPORTING)
 
 
 class SecretHistoryReportingTest(unittest.TestCase):
+    def test_malformed_provenance_returns_only_a_sanitized_gate_failure(self):
+        path = SCRIPT.with_name("test_gitleaks_model_pin.py")
+        spec = importlib.util.spec_from_file_location("public_declaration_controls", path)
+        controls = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(controls)
+        output = io.StringIO()
+        failure = SyntaxError("private fixture syntax", ("private fixture path", 1, 1, "private fixture source"))
+        with mock.patch("sys.argv", [str(path), "--scanner", "/pinned/scanner"]), \
+                mock.patch.object(controls, "quiet", return_value=controls.VERSION), \
+                mock.patch.object(controls, "model_digest", return_value="0" * 64), \
+                mock.patch.object(controls, "calibration_order_line", side_effect=failure), \
+                contextlib.redirect_stdout(output):
+            result = controls.main()
+        self.assertEqual(1, result)
+        report = json.loads(output.getvalue())
+        self.assertFalse(report["passed"])
+        self.assertEqual("scanner_fixture_validation_failed", report["error"])
+        self.assertNotIn("private", output.getvalue())
+
     def finding(self):
         return {
             "RuleID": "generic-api-key", "Commit": "a" * 40,

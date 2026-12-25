@@ -1,0 +1,142 @@
+{
+  "schema": "github.engineering-task.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "working_head_at_intake": "c13d16f5cb91705e84b3abe6164f3a1515ac2042",
+  "isolated_working_branch": "fix/benchmark-forensics-20261213",
+  "pull_request": 2651,
+  "intent": "Audit the supplied five-level benchmark export, trace all failures, repair demonstrated intelligence and measurement defects, preserve concurrent changes and verify targeted regressions. No new model-quality or device-performance claim without a fresh run.",
+  "status": "IMPLEMENTED_LOCAL_CHECKS_PASSED",
+  "source_app_commit": "d971e5c7d9330bb41700c875a39417d3cb4baa1c",
+  "source_export_policy": "Private user export stays outside the repository; only synthetic regression fixtures and aggregate findings may be committed.",
+  "validation": [
+    {
+      "name": "workflow",
+      "status": "PASSED",
+      "tests_run": 64,
+      "source_files_verified_unchanged": 31
+    },
+    {
+      "name": "output_and_failure_contracts",
+      "status": "PASSED",
+      "tests_run": 38,
+      "source_files_verified_unchanged": 45
+    },
+    {
+      "name": "effort_enrollment_and_grouping",
+      "status": "PASSED",
+      "tests_run": 13,
+      "source_files_verified_unchanged": 19
+    },
+    {
+      "name": "suite_and_history",
+      "status": "PASSED",
+      "tests_run": 3,
+      "source_files_verified_unchanged": 35
+    },
+    {
+      "command": "bash scripts/validate-local.sh fast",
+      "status": "PASSED",
+      "exit_code": 0,
+      "script_tests_run": 1579,
+      "script_tests_skipped": 10
+    },
+    {
+      "status": "PASSED",
+      "tool": "ktlint 1.3.1",
+      "changed_kotlin_files": 20
+    }
+  ],
+  "remaining_qualification": [
+    "Full Android compilation and complete application unit tests, including the complete score snapshot test",
+    "Saved-preference preview, lifecycle and persistence on the device",
+    "Live provider acceptance, answer quality, latency, billing and repeated paired effort trials",
+    "Real repository execution, compilation and release qualification"
+  ],
+  "concurrent_parent_preserved": "6d6e4e3f711e1b146e634d7ff4ee9b246b81b7b9",
+  "validation_source_revision": "1d1cccc2a9b0edb8cfec1aa0c1de40dfaa1238de",
+  "validation_evidence": "docs/repairs/evidence/benchmark-effort-forensics-2026-12-13-validation.json",
+  "followup_intent": "Implement all latest audit features on the latest existing PR branch: structured subtask verification with separately recorded assistance, explicit comparison factors and repeat evaluation, result presentation, bounded progress and measurement, preserving original grades and concurrent commits.",
+  "followup_requested_by_user": "Implement all of these latest features and changes on the latest PR Branch.",
+  "followup_base_head": "099fdf284dfbe8dfe48c7a9997b782aef957195a",
+  "initial_validation_scope": "Historical initial seven-repair snapshot; followup_validation supersedes its current implementation coverage.",
+  "followup_concurrent_parent_preserved": "78f7046f10d9f315688fad5f6e8eab85b81bdb86",
+  "followup_source_revision": "63a20fe188d894683a2770a0e2d147dad0463bd1",
+  "followup_report": "docs/repairs/benchmark-intelligence-implementation-2026-12-13.md",
+  "followup_validation_evidence": "docs/repairs/evidence/benchmark-intelligence-implementation-2026-12-13-validation.json",
+  "followup_validation": [
+    {
+      "name": "runtime",
+      "tests_run": 123,
+      "status": "PASSED",
+      "source_owners_verified_unchanged": 40
+    },
+    {
+      "name": "output_contracts",
+      "tests_run": 55,
+      "status": "PASSED",
+      "source_owners_verified_unchanged": 54
+    },
+    {
+      "name": "effort_and_provider_charges",
+      "tests_run": 42,
+      "status": "PASSED",
+      "source_owners_verified_unchanged": 27
+    },
+    {
+      "name": "observability",
+      "tests_run": 32,
+      "status": "PASSED",
+      "source_owners_verified_unchanged": 48
+    },
+    {
+      "name": "history_compatibility",
+      "tests_run": 3,
+      "status": "PASSED",
+      "source_owners_verified_unchanged": 35
+    },
+    {
+      "name": "physical_request_observations",
+      "tests_run": 6,
+      "status": "PASSED",
+      "source_owners_verified_unchanged": 13
+    }
+  ],
+  "followup_offline_replay": {
+    "batch_count": 30,
+    "question_count": 240,
+    "field_coverage": {
+      "CHECKED": 50,
+      "UNSUPPORTED": 190
+    },
+    "original_correct": 211,
+    "separate_projection_correct": 240,
+    "corrected_original_errors": {
+      "Math": 13,
+      "Reading": 9,
+      "Planning": 5,
+      "Logic": 2
+    },
+    "new_wrong_fields": {},
+    "provider_requests": 0
+  },
+  "followup_canonical_fast": {
+    "command": "bash scripts/validate-local.sh fast",
+    "status": "PASSED",
+    "exit_code": 0,
+    "script_tests_run": 1590,
+    "script_tests_skipped": 10,
+    "log_sha256": "41098d50bd4b592d63fa664b1abb4bb5a7d18e74a2b1949574dffb2f97c81689",
+    "integrated_revision": "63a20fe188d894683a2770a0e2d147dad0463bd1",
+    "concurrent_parent": "78f7046f10d9f315688fad5f6e8eab85b81bdb86"
+  },
+  "followup_remaining_qualification": [
+    "Full Android compilation and application unit suite, including actual adapter/Store/score integration",
+    "Compose, lifecycle, protected persistence and matching installed APK/source on device",
+    "Fresh live-provider paired experiments, acknowledged controls and actual reported charges",
+    "Real repository execution and separate merge/release qualification when requested",
+    "Provider invoice or account-settlement reconciliation is not observed by response-charge receipts"
+  ]
+}

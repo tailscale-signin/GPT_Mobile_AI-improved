@@ -7,6 +7,10 @@ data class EffectiveResearchPlan(val settings: DeepResearchSettings) {
     val sourceGoal get() = if (active) settings.customSourceTarget ?: DeepResearchSettings.targetForEffort(settings.effort) else 0
     val limits get() = settings.userLimits
     val fingerprint get() = researchHash(settings.copy(maxPages = sourceGoal, sourceSafetyCap = null, migrationNotice = "", requestCeiling = 2400, activeRunSeconds = 3600, downloadLimitMiB = 512, corpusLimitMiB = 128).collectionPolicyKey())
+
+    /** The accepted slider can narrow optional scheduling, never the source identity or required goal. */
+    internal fun allocation(effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort?) =
+        dev.chungjungsoo.gptmobile.data.agent.ResearchEffortAllocation.forEffort(effort, settings.concurrency)
 }
 
 fun effectiveResearchPlan(defaults: DeepResearchSettings): EffectiveResearchPlan = EffectiveResearchPlan(defaults.migrated())

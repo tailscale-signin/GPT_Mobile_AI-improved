@@ -37,21 +37,26 @@ internal object GitHubActionIdentity {
         return JsonObject(arguments + mapOf("owner" to JsonPrimitive(repository.owner), "repo" to JsonPrimitive(repository.repo)))
     }
 
-    fun digest(binding: String, repository: String, tool: String, arguments: JsonObject): String? = runCatching {
-        val (owner, repo) = normalizeGitHubRepository(null, repository)
-        require(!binding.isBlank() && owner != null && repo != null)
-        val bounded = bind(canonicalArguments(tool, arguments), GitHubRepositoryContext(owner.lowercase(), repo.lowercase(), ""))
+    fun digest(binding: String, repository: String, tool: String, arguments: JsonObject): String? = scoped(binding, repository, tool, arguments)?.let { (name, bounded) ->
         GitHubEvidenceBook.digest(
             buildJsonObject {
                 put("schema", "github.action-identity.v1")
                 put("authorization_scope", binding)
                 // The suffix identifies the selected connection's tool surface. Do not strip it.
                 put("tool", tool)
-                put("repository", "${owner.lowercase()}/${repo.lowercase()}")
+                put("repository", name)
                 // Keep every meaningful field, including exact leases, content, cursors and live-read intent.
                 put("arguments", ordered(bounded))
             }.toString()
         )
+    }
+
+    /** The normalized repository name and arguments, or null when they cannot name one action in this scope. */
+    private fun scoped(binding: String, repository: String, tool: String, arguments: JsonObject): Pair<String, JsonObject>? = runCatching {
+        val (owner, repo) = normalizeGitHubRepository(null, repository)
+        require(!binding.isBlank() && owner != null && repo != null)
+        val context = GitHubRepositoryContext(owner.lowercase(), repo.lowercase(), "")
+        "${context.owner}/${context.repo}" to bind(canonicalArguments(tool, arguments), context)
     }.getOrNull()
 
     fun digest(receipt: JsonObject): String? {
@@ -63,8 +68,25 @@ internal object GitHubActionIdentity {
     fun matches(tool: String, arguments: JsonObject, receipt: JsonObject): Boolean {
         val observedTool = receipt.text("tool")
         if (tool != observedTool && ("__" in tool || tool != observedTool.substringBefore("__"))) return false
-        val actual = digest(receipt) ?: return false
-        return actual == digest(receipt.text("binding"), receipt.text("repository"), observedTool, arguments)
+        val observed = receipt["arguments"] as? JsonObject ?: return false
+        // Planning asks this for every recipe and receipt in every round. Both sides share the scope and
+        // tool, so equal digests mean equal arguments. Compare those instead of hashing each side.
+        if (canonicalArguments(observedTool, observed)["action"] != canonicalArguments(observedTool, arguments)["action"]) return false
+        val actual = scoped(receipt.text("binding"), receipt.text("repository"), observedTool, observed) ?: return false
+        return actual == scoped(receipt.text("binding"), receipt.text("repository"), observedTool, arguments)
+    }
+
+    /** Stable comparison for read scheduling. Preserve selectors, cursors and connection identity. */
+    fun readKey(tool: String, arguments: JsonObject): String {
+        val normalized = canonicalArguments(tool, arguments).mapValues { (key, value) ->
+            val name = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
+            if (key in setOf("owner", "repo") && name != null && name.matches(Regex("[A-Za-z0-9_.-]+"))) {
+                JsonPrimitive(name.lowercase(java.util.Locale.ROOT))
+            } else {
+                value
+            }
+        }
+        return tool + ordered(JsonObject(normalized)).toString()
     }
 
     private fun string(arguments: JsonObject, key: String): String? {

@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "publisher": "joserui/tiny-voca-pt-pt",
+  "publisherRevision": "faba20309ed835125782d9fd72f70de0c0da9a63",
+  "release": "2.1.1 (2.1 ONNX weights, 0.4.6 frontend)",
+  "voices": {
+    "portuguese-f07": {
+      "nativeSpeaker": 0,
+      "description": "Designed female husky Lisbon Portuguese voice"
+    },
+    "portuguese-m02": {
+      "nativeSpeaker": 1,
+      "description": "Designed male deep Lisbon Portuguese voice"
+    }
+  },
+  "downloadBytes": 41293058,
+  "assets": [
+    {
+      "path": "onnx/tiny-voca-pt-pt-2.1.onnx",
+      "bytes": 41277639,
+      "sha256": "5e535a01cd7690cd7525e408257f6e304b9f0506705ba201f92c4331f584209a",
+      "url": "https://huggingface.co/joserui/tiny-voca-pt-pt/resolve/faba20309ed835125782d9fd72f70de0c0da9a63/onnx/tiny-voca-pt-pt-2.1.onnx"
+    },
+    {
+      "path": "onnx/tiny-voca-pt-pt-2.1.json",
+      "bytes": 1945,
+      "sha256": "1582809ad7c34321a9452a33fcaf743c1b9117e61fc0f82d6934a3a258b6413a",
+      "url": "https://huggingface.co/joserui/tiny-voca-pt-pt/resolve/faba20309ed835125782d9fd72f70de0c0da9a63/onnx/tiny-voca-pt-pt-2.1.json"
+    },
+    {
+      "path": "README.md",
+      "bytes": 13474,
+      "sha256": "8261ef7629cd3006340e2495dbe468027f5d2f06472855f525ee27ec8fd9e865",
+      "url": "https://huggingface.co/joserui/tiny-voca-pt-pt/resolve/faba20309ed835125782d9fd72f70de0c0da9a63/README.md"
+    }
+  ],
+  "frontend": {
+    "commit": "fd2e21827959961551d08c158453f70aca65ab57",
+    "version": "pronuncia-pt 0.4.6",
+    "source": "https://github.com/joseruimemory/tiny-voca-pt-pt/tree/fd2e21827959961551d08c158453f70aca65ab57",
+    "publisherTablesPreserved": true,
+    "originalDisplaySpansPreserved": true,
+    "codeLicense": "Apache-2.0",
+    "naturaTableLicense": "MPL-1.1"
+  },
+  "runtime": {
+    "provider": "ONNX Runtime 1.31.0 CPU",
+    "sampleRate": 24000,
+    "hop": 256,
+    "maxInputTokens": 128,
+    "maxAcousticFrames": 3000,
+    "graphInputs": 9,
+    "graphOutputs": 7,
+    "embeddedSpeakerWaveHeads": true,
+    "oscillatorNoise": "Publisher mulberry32/Box-Muller Gaussian generation",
+    "pitchControls": "Neutral; external browser question-rise and ending reinforcement not applied",
+    "tempoOwner": "VoiceTempoProcessor / Sonic",
+    "signalConditioning": "Edge ramps and bounded peak; legacy 6 kHz vocoder suppression is not applied to the new graph"
+  },
+  "compatibility": {
+    "savedLegacyVoiceIdsPreserved": true,
+    "legacyGraphAndFrontendPreserved": true,
+    "independentOptionalDownload": true,
+    "readinessBoundToSelectedVoice": true,
+    "referenceVoiceCloning": false,
+    "nativeAzoreanAccentClaim": false
+  },
+  "qualification": {
+    "nativeSourceExecution": "Both graph generations exercised through actual Java/JNI/ORT; receipts in December 11 repair evidence",
+    "fullAndroidBuild": false,
+    "physicalAndroidTimingMeasured": false,
+    "nativeListenerPreferenceMeasured": false,
+    "publisherBrowserProsodyParity": false
+  }
+}

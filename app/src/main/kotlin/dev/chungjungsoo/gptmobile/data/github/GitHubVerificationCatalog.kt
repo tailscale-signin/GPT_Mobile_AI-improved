@@ -4,8 +4,10 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
 
 /** Select relevant evidence, with explicit omission counts. The full encrypted receipts remain authoritative. */
 internal object GitHubVerificationCatalog {
@@ -13,6 +15,265 @@ internal object GitHubVerificationCatalog {
     private val useful = setOf("full_name", "name", "title", "path", "status", "state", "conclusion", "sha", "base_sha", "head_sha", "commit_sha", "draft", "merged", "number", "count", "total_count", "files_total", "has_more", "complete", "html_url", "default_branch", "head_branch", "user_answer", "cancelled")
     private val required = setOf("base_sha", "head_sha", "commit_sha", "files_total", "total_files", "has_more", "complete", "page", "per_page", "terminal_page", "user_answer", "cancelled")
     private val internal = setOf("node_id", "external_id", "avatar_url", "gravatar_id", "url", "schema", "operation")
+
+    enum class Kind { CI_RUN, CI_JOBS, CI_LOG, SOURCE, INVENTORY, OBSERVATION }
+
+    data class Reservation(val entries: List<JsonObject>, val coverage: JsonArray)
+
+    private val revision = Regex("[a-fA-F0-9]{40}")
+
+    // A small result can retain the operation envelope, while a paged
+    // presentation keeps its full, unwrapped source in the evidence book.
+    private fun reviewObservation(row: JsonObject): JsonElement? {
+        val args = row["arguments"] as? JsonObject ?: return null
+        val raw = row["result"] as? JsonObject ?: return null
+        if ((row["tool"] as? JsonPrimitive)?.contentOrNull?.githubOperationFamily() != "github_pr" ||
+            args["verify_live"] != JsonPrimitive(true) ||
+            "view_cursor" in args ||
+            "source_observation_receipt_id" in row ||
+            row["trusted"] != JsonPrimitive(true) ||
+            row["success"] != JsonPrimitive(true) ||
+            row["verification_eligible"] != JsonPrimitive(true) ||
+            row["immutable"] != JsonPrimitive(false) ||
+            row["shared_result"] == JsonPrimitive(true) ||
+            row["dispatched"] == JsonPrimitive(false) ||
+            ("evidence_origin" in row && row["evidence_origin"] != JsonPrimitive("LIVE")) ||
+            raw["observationTruncated"] == JsonPrimitive(true) ||
+            raw["replay_compacted"] == JsonPrimitive(true) ||
+            raw["page_capacity_exceeded"] == JsonPrimitive(true)
+        ) {
+            return null
+        }
+        val result = if (raw["schema"] == JsonPrimitive("github.operation.v1")) {
+            if ((raw["operation"] as? JsonPrimitive)?.contentOrNull?.githubOperationFamily() != "github_pr" ||
+                raw["local_page_complete"] != JsonPrimitive(true) ||
+                "remote_continuations" in raw &&
+                raw["remote_continuations"] != JsonArray(emptyList())
+            ) {
+                return null
+            }
+            raw["data"] as? JsonObject ?: return null
+        } else {
+            raw
+        }
+        if (result["pagination_inconsistent"] == JsonPrimitive(true) || result["observationTruncated"] == JsonPrimitive(true)) return null
+        return when (args["action"]) {
+            JsonPrimitive("list") -> {
+                if (result["complete"] != JsonPrimitive(true) || result["has_more"] != JsonPrimitive(false)) return null
+                if ("items" in result && "pull_requests" in result) return null
+                val rows = (result["pull_requests"] ?: result["items"]) as? JsonArray ?: return null
+                if ("total_count" in result && result["total_count"] != JsonPrimitive(rows.size)) return null
+                rows.takeIf { it.isNotEmpty() && it.all { item -> item is JsonObject } }
+            }
+            JsonPrimitive("context") -> {
+                // Only the metadata-only PR read may be retired. A matching
+                // head does not supersede independent file or check evidence.
+                val pull = result["pull_request"] as? JsonObject ?: return null
+                val number = (args["pull_number"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull ?: return null
+                if (number <= 0 ||
+                    pull["number"] != JsonPrimitive(number) ||
+                    args["include_files"] != JsonPrimitive(false) ||
+                    args["include_checks"] != JsonPrimitive(false) ||
+                    result["files_included"] != JsonPrimitive(false) ||
+                    result["checks_included"] != JsonPrimitive(false) ||
+                    result["has_more"] == JsonPrimitive(true) ||
+                    result["complete"] == JsonPrimitive(false)
+                ) {
+                    return null
+                }
+                for (side in listOf("head", "base")) {
+                    val sha = (pull[side] as? JsonObject)?.get("sha") as? JsonPrimitive ?: return null
+                    if (!sha.isString || !revision.matches(sha.content) || sha != result["${side}_sha"]) return null
+                }
+                result
+            }
+            else -> null
+        }
+    }
+
+    /** Prefer the explicit live refresh during extraction only. Never rewrite a claim or the ledger. */
+    fun currentReviewReceipts(receipts: Map<String, JsonObject>, now: Long): Map<String, JsonObject> {
+        val superseded = mutableSetOf<String>()
+        val scope = listOf("binding", "repository", "epoch", "tool", "arguments", "repository_role")
+        val optionalScope = listOf("branch", "workspace_branch", GitHubPolicyReadRecovery.AUTHORITY, GitHubIntegrationRunContext.AUTHORIZATION_IDENTITY)
+        val refresh = JsonPrimitive("MUTABLE_OBSERVATION_REFRESH")
+        for ((freshId, fresh) in receipts) {
+            if (freshId in superseded || fresh["repeat_reason"] != refresh) continue
+            val timestamp = (fresh["observed_at_ms"] as? JsonPrimitive)?.longOrNull ?: continue
+            if (timestamp <= 0 || timestamp > now || now - timestamp > GitHubEvidencePolicy.MAX_AGE_MS) continue
+            val latest = reviewObservation(fresh) ?: continue
+            // The book records only the immediate predecessor. A long review can
+            // outlive several refreshes. Follow each identical link once, stopping
+            // at any change in order, data, authority or observation chronology.
+            val pending = ArrayDeque<JsonObject>()
+            pending.add(fresh)
+            while (pending.isNotEmpty()) {
+                val current = pending.removeFirst()
+                val currentTime = (current["observed_at_ms"] as? JsonPrimitive)?.longOrNull ?: continue
+                for (previous in (current["previous_attempt_ids"] as? JsonArray).orEmpty()) {
+                    val id = (previous as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: continue
+                    if (id in superseded) continue
+                    val old = receipts[id] ?: continue
+                    val observed = (old["observed_at_ms"] as? JsonPrimitive)?.longOrNull ?: continue
+                    if (observed <= 0 || observed >= currentTime || scope.any { fresh[it] == null || fresh[it] != old[it] }) continue
+                    if (optionalScope.any { fresh[it] != old[it] } || latest != reviewObservation(old)) continue
+                    superseded += id
+                    if (old["repeat_reason"] == refresh) pending.add(old)
+                }
+            }
+        }
+        return if (superseded.isEmpty()) receipts else receipts.filterKeys { it !in superseded }
+    }
+
+    /** Only invalidate batches that actually cite a replaced receipt. */
+    fun citesSuperseded(batch: JsonObject, superseded: Set<String>): Boolean {
+        if (superseded.isEmpty()) return false
+        fun replaced(row: JsonObject) = (row["receipt_id"] as? JsonPrimitive)?.contentOrNull in superseded
+        val staleClaim = (batch["claims"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().any { claim ->
+            replaced(claim) || (claim["sources"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().any(::replaced)
+        }
+        // Validated acceptance groups can cite receipts independently of claims.
+        if (staleClaim) return true
+        return (batch["acceptance"] as? JsonObject).orEmpty().values.filterIsInstance<JsonObject>().any { groups ->
+            groups.values.filterIsInstance<JsonArray>().any { ids ->
+                ids.any { (it as? JsonPrimitive)?.contentOrNull in superseded }
+            }
+        }
+    }
+
+    fun claimSelection(requirements: List<String>): String {
+        val general = "Address the listed requirement IDs only. Prioritize the smallest set of evidenced claims needed to answer them."
+        if (requirements.none { it.startsWith("Recommendations are clearly labeled", true) }) return general
+        return "$general Map the recommendation criterion to a separate kind=recommendation claim with actionable text and exact sources. " +
+            "File paths alone cannot satisfy it. Prefer the latest matching observation for current PR facts. " +
+            "Keep unrelated not_measured items out of supported findings. Leave unsupported criteria open."
+    }
+
+    fun kind(row: JsonObject): Kind {
+        (row["evidence_kind"] as? JsonPrimitive)?.contentOrNull?.let { stored -> Kind.entries.firstOrNull { it.name == stored }?.let { return it } }
+        val tool = (row["tool"] as? JsonPrimitive)?.contentOrNull.orEmpty().githubOperationFamily()
+        val action = ((row["arguments"] as? JsonObject)?.get("action") as? JsonPrimitive)?.contentOrNull
+        return when {
+            tool == "github_ci" && action in setOf("logs", "failure") -> Kind.CI_LOG
+            tool == "github_ci" && action in setOf("jobs", "job") -> Kind.CI_JOBS
+            tool == "github_ci" && action in setOf("run", "runs") -> Kind.CI_RUN
+            tool == "github_read" -> Kind.SOURCE
+            tool == "github_pr" && action in setOf("context", "files", "diff") -> Kind.SOURCE
+            tool == "github_context" && action == "changes" -> Kind.SOURCE
+            tool == "github_ci" && action == "definitions" -> Kind.SOURCE
+            action in setOf("checks", "status", "workflows", "tree", "branches") -> Kind.INVENTORY
+            else -> Kind.OBSERVATION
+        }
+    }
+
+    /** A retained view inherits its native source's type, never a label guessed from quoted text. */
+    fun receiptKind(receipt: JsonObject, receipts: Map<String, JsonObject>): Kind {
+        var current = receipt
+        val visited = hashSetOf<String>()
+        repeat(32) {
+            val args = current["arguments"] as? JsonObject ?: return Kind.OBSERVATION
+            if ("view_cursor" !in args) return kind(JsonObject(current - "evidence_kind"))
+            val id = (current["source_observation_receipt_id"] as? JsonPrimitive)?.contentOrNull ?: return Kind.OBSERVATION
+            if (!visited.add(id)) return Kind.OBSERVATION
+            val source = receipts[id] ?: return Kind.OBSERVATION
+            val execution = current["execution"] as? JsonObject ?: return Kind.OBSERVATION
+            val sourceHash = execution["saved_view_source_sha256"] ?: return Kind.OBSERVATION
+            if (source["trusted"] != JsonPrimitive(true) ||
+                source["success"] != JsonPrimitive(true) ||
+                source["verification_eligible"] == JsonPrimitive(false) ||
+                source["binding"] != current["binding"] ||
+                source["repository"] != current["repository"] ||
+                source["tool"] != current["tool"] ||
+                sourceHash != source["source_result_sha256"] &&
+                sourceHash != (source["execution"] as? JsonObject)?.get("saved_view_source_sha256")
+            ) {
+                return Kind.OBSERVATION
+            }
+            current = source
+        }
+        return Kind.OBSERVATION
+    }
+
+    /** No unbounded execution envelope is sent to the verifier. The original remains in the book. */
+    fun identity(row: JsonObject): JsonObject = JsonObject(
+        row.filterKeys { it in setOf("id", "receipt_id", "tool", "arguments", "trusted", "immutable", "observed_at_ms", "source_head_sha", "repository", "branch", "error_code", "success") } +
+            ("evidence_kind" to JsonPrimitive(kind(row).name))
+    )
+
+    private fun score(path: String, value: JsonElement, terms: Set<String>): Int {
+        val key = path.substringAfterLast('/')
+        val text = "$path $value".lowercase()
+        val diagnostic = (value as? JsonObject)?.get("diagnostic") == JsonPrimitive(true)
+        val failure = key == "conclusion" && (value as? JsonPrimitive)?.contentOrNull in setOf("failure", "timed_out", "cancelled", "action_required", "startup_failure")
+        return (
+            if (diagnostic) {
+                192
+            } else if (failure) {
+                128
+            } else if (required(path)) {
+                64
+            } else if (key in useful) {
+                16
+            } else {
+                0
+            }
+            ) -
+            (if (key in internal) 24 else 0) + terms.count { it in text }.coerceAtMost(16)
+    }
+
+    /** Essential slots are selected before optional lexical matches, with an honest slot for every criterion. */
+    fun reserve(catalog: JsonArray, requirements: List<String>, review: JsonObject? = null): Reservation {
+        val selected = mandatory(catalog, review).associateByTo(linkedMapOf()) { it["receipt_id"] }
+        val rows = catalog.filterIsInstance<JsonObject>()
+        val coverage = requirements.map { requirement ->
+            val focus = requirement.lowercase()
+            val kinds = buildSet {
+                if (Regex("workflow|attempt|revision|\\bci\\b").containsMatchIn(focus)) add(Kind.CI_RUN)
+                if (Regex("job|step|\\bci\\b|failure").containsMatchIn(focus)) add(Kind.CI_JOBS)
+                if (Regex("log|hypothes|diagnos|failure|infrastructure").containsMatchIn(focus)) add(Kind.CI_LOG)
+                if (Regex("source|code|repair|recommend|correctness|fix").containsMatchIn(focus)) add(Kind.SOURCE)
+            }.ifEmpty { setOf(Kind.OBSERVATION) }
+            val slots = kinds.map { wanted ->
+                val candidates = rows.filter { row ->
+                    (wanted == Kind.OBSERVATION || kind(row) == wanted) && row["trusted"] != JsonPrimitive(false) && row["success"] != JsonPrimitive(false)
+                }
+                val row = select(JsonArray(candidates), requirement).firstOrNull()
+                if (row != null) {
+                    val id = row["receipt_id"]
+                    val facts = (row["facts"] as? JsonObject).orEmpty()
+                    // Preserve a failing conclusion together with that same row's identity/name.
+                    val essential = facts.entries.take(12).associate { it.toPair() }.toMutableMap()
+                    if (wanted == Kind.CI_LOG) {
+                        val originalFacts = rows.firstOrNull { it["receipt_id"] == id }?.get("facts") as? JsonObject
+                        originalFacts.orEmpty().filterKeys { path ->
+                            path.substringAfterLast('/') in setOf("source_sha256", "head_sha", "run_id", "run_attempt", "job_id", "sanitizer_policy", "redaction_complete") &&
+                                path.split('/').drop(1).dropLast(1).all { it == "data" }
+                        }.forEach { (key, value) -> essential[key] = value }
+                    }
+                    facts.entries.filter { it.key.substringAfterLast('/') == "conclusion" }.take(3).forEach { conclusion ->
+                        val prefix = conclusion.key.substringBeforeLast('/') + "/"
+                        facts.filterKeys { it.startsWith(prefix) && it.substringAfterLast('/') in setOf("id", "name", "number", "status") }.forEach { (key, value) -> essential[key] = value }
+                    }
+                    val compact = JsonObject(row + mapOf("facts" to JsonObject(essential), "omitted_fact_count" to JsonPrimitive(((row["omitted_fact_count"] as? JsonPrimitive)?.content?.toIntOrNull().orZero() + facts.size - essential.size).coerceAtLeast(0))))
+                    selected[id] = selected[id]?.let { old ->
+                        JsonObject(compact + ("facts" to JsonObject((old["facts"] as? JsonObject).orEmpty() + essential)))
+                    } ?: compact
+                }
+                buildJsonObject {
+                    put("evidence_kind", wanted.name)
+                    put("availability", if (row == null) "UNAVAILABLE_IN_RETAINED_EVIDENCE" else "SELECTED_OBSERVATION_NOT_VERIFIED")
+                    row?.get("receipt_id")?.let { put("receipt_id", it) }
+                }
+            }
+            buildJsonObject {
+                put("requirement_id", GitHubRequestCompletion.id(requirement))
+                put("evidence_slots", JsonArray(slots))
+            }
+        }
+        return Reservation(selected.values.toList(), JsonArray(coverage))
+    }
+
+    private fun Int?.orZero() = this ?: 0
 
     private fun required(path: String) = path.substringAfterLast('/') in required &&
         path.split('/').drop(1).dropLast(1).all { it in setOf("data", "metadata", "pagination_progress") }
@@ -33,7 +294,7 @@ internal object GitHubVerificationCatalog {
             val facts = (row["facts"] as? JsonObject).orEmpty()
             val selected = facts.filterKeys(::required)
             JsonObject(
-                (row - "execution") + mapOf(
+                identity(row) + mapOf(
                     "facts" to JsonObject(selected),
                     "excerpts" to JsonObject(emptyMap()),
                     "omitted_fact_count" to JsonPrimitive(facts.size - selected.size),
@@ -45,26 +306,13 @@ internal object GitHubVerificationCatalog {
 
     fun select(catalog: JsonArray, focus: String): List<JsonObject> {
         val terms = words.findAll(focus.lowercase()).map { it.value }.toSet()
-        fun score(path: String, value: JsonElement): Int {
-            val key = path.substringAfterLast('/')
-            val text = "$path $value".lowercase()
-            return (
-                if (required(path)) {
-                    64
-                } else if (key in useful) {
-                    8
-                } else {
-                    0
-                }
-                ) - (if (key in internal) 12 else 0) + terms.count { it in text }.coerceAtMost(16)
-        }
         val ranked = catalog.mapNotNull { it as? JsonObject }.map { receipt ->
             val facts = receipt["facts"] as? JsonObject ?: JsonObject(emptyMap())
             val excerpts = receipt["excerpts"] as? JsonObject ?: JsonObject(emptyMap())
-            val selectedFacts = facts.entries.sortedByDescending { score(it.key, it.value) }.take(32).associate { it.toPair() }
-            val selectedExcerpts = excerpts.entries.sortedByDescending { score(it.key, it.value) }.take(if (GitHubTaskCoverage.matches(focus)) 0 else 2).associate { it.toPair() }
+            val selectedFacts = facts.entries.sortedByDescending { score(it.key, it.value, terms) }.take(32).associate { it.toPair() }
+            val selectedExcerpts = excerpts.entries.sortedByDescending { score(it.key, it.value, terms) }.take(if (GitHubTaskCoverage.matches(focus)) 0 else 2).associate { it.toPair() }
             JsonObject(
-                receipt + mapOf(
+                identity(receipt) + mapOf(
                     "facts" to JsonObject(selectedFacts),
                     "excerpts" to JsonObject(selectedExcerpts),
                     "omitted_fact_count" to JsonPrimitive(facts.size - selectedFacts.size),
@@ -73,7 +321,7 @@ internal object GitHubVerificationCatalog {
             )
         }.sortedWith(
             compareByDescending<JsonObject> { receipt ->
-                (receipt["facts"] as? JsonObject).orEmpty().entries.maxOfOrNull { score(it.key, it.value) } ?: 0
+                (receipt["facts"] as? JsonObject).orEmpty().entries.maxOfOrNull { score(it.key, it.value, terms) } ?: 0
             }.thenByDescending { (it["observed_at_ms"] as? JsonPrimitive)?.longOrNull ?: 0L }
         )
         // Cover each operation before spending the context on repeated reads of one file.

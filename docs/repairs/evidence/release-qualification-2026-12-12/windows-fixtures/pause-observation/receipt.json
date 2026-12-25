@@ -1,0 +1,31 @@
+{
+  "candidate": "5e75b3f74368722941472de0f176931098d7a0b9",
+  "failed_job": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49056420212/job/150897672790",
+  "control": {
+    "original": {
+      "tests": 1,
+      "failures": 0,
+      "errors": 1,
+      "skipped": 0,
+      "process_launch_attempts": 1
+    },
+    "fixed": {
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 1,
+      "process_launch_attempts": 0
+    }
+  },
+  "declared_windows_inventory": {
+    "tests": 7,
+    "passed": 6,
+    "skipped": 1
+  },
+  "source_sha256": {
+    "gateway/tests/test_gateway_pause_process_observation.py": "5b4da156df7ad30f5675ad40e8dd1b380a5b2c2686c4b7ae624907bf8f07704d",
+    "gateway/v14/workspace_process.py": "5e1147cec883bfe72446c84dca225e527d0bb1dae1c61280e9be0b9939400cec",
+    "gateway/v14/workspace_terminal.py": "060bb4a6e2d4824a5961438d3f9086eb7df3917839d625c337f639a7c41dc74c"
+  },
+  "scope": "The Windows platform declaration is controlled at test-load time, with a forbidden process-spawn boundary. The original fixture crosses it; repaired fixture conditionally skips only the real Linux-container process case. Six portable controls run on this Linux host. No native Windows process, Docker or physical-device qualification claim."
+}

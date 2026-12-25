@@ -1,0 +1,47 @@
+{
+  "scope": "Complete AuthorizedToolNames production owner and test class on the host JVM; no Android or full catalog execution.",
+  "source_revision": "40db0b4b60bea845f141a2c0d95beb91e34bba66",
+  "source_state": "Exact working-tree hashes identify the tested owners; source_revision is the starting commit.",
+  "whole_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AuthorizedToolNames.kt": "8317e35b10f08dec8d674d3623802c369312c29b3c4500b427331077d0bf97ab",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AuthorizedToolNamesTest.kt": "03b55aa559a610b859b071115401d4885e9f638563ee82cbe186dddf0253ab51"
+  },
+  "test_cases": {
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AuthorizedToolNamesTest.kt": [
+      "explicitNamesRemainDistinctDespiteCaseOverlaps",
+      "canonicalAliasesRequireOneCurrentCandidate",
+      "explicitConnectionAliasNeverMovesToAnotherScope",
+      "inventoryChangesImmediatelyRemoveFormerChoices",
+      "similarNamesAndActionsDoNotEstablishEquivalence"
+    ]
+  },
+  "runner_sha256": "0d6f57e62e38754b0015930f82a84afc6a878cc76902e8cc41f6c74ada92eb1d",
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
+  },
+  "passed": 5,
+  "skipped": 0,
+  "negative_control": {
+    "change": "Permit an explicitly named connection alias to fall through to another connection",
+    "expected_failed_cases": [
+      "explicitConnectionAliasNeverMovesToAnotherScope",
+      "similarNamesAndActionsDoNotEstablishEquivalence"
+    ],
+    "failures": 2
+  },
+  "integration_sources_not_compiled": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt": "7e3e75b68b358e0cd3132938e779c5d87b650d37e1c7e93c8e4056fb70997dac",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalogTest.kt": "0dad0b0ecb9cb77974154428de2349f9c97fe52567eadb85586c8be5665bf56f"
+  },
+  "limitations": [
+    "Full ProgressiveToolCatalog integration and Android compilation remain separately required.",
+    "Names alone do not prove capability, account, transport or authorization equivalence."
+  ]
+}

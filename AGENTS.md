@@ -281,12 +281,50 @@ its script rejects missing, skipped, failed and cancelled jobs. GitHub rules and
 head/base revisions must also be satisfied before a merge. See `docs/ci-cd/modernization.md`
 for the implementation ledger and settings that require repository administration.
 
+## Pull request review guidelines
+
+These instructions apply to human and automated reviewers, including Codex. Review the actual PR diff against its current base, follow affected call sites and tests, and prioritize actionable regressions introduced by the change. Preserve established behavior unless the requested change explicitly supersedes it.
+
+- **P0/P1 first:** flag exploitable security/privacy defects, data loss, unsafe device state, crashes or unusable core flows, and release-gate bypasses; also report concrete lower-priority regressions when review scope permits. Avoid speculative or style-only findings.
+- Cite the affected changed file and line, triggering conditions, user-visible impact, severity, and a targeted fix or regression test. Distinguish observed evidence from inference; don't claim tests passed unless executed or independently verified. Report unreviewed scope and missing evidence, not false assurances.
+- **Concurrent workers:** inspect the active PR's latest head/base and recent commits; check for lost implementations, reverted fixes, stale generated files, duplicate/conflicting owners and accidentally removed tests. Use isolated worktrees/branches for edits, fetch before integration, preserve other workers' changes, and never force-push or reset a shared branch. If head/base moves, refresh the diff and invalidate stale readiness evidence. Coordinate integration with one designated merge/release owner.
+- **Android stability/performance:** check lifecycle and process death, cancellation, thread safety, main-thread I/O, ANRs, memory/native-resource leaks, unbounded queues/retries, startup, UI jank, battery/thermal regressions, permissions, OS/device variations, accessibility and storage migrations. Require representative regression tests and label device-only or performance claims unverified until measured.
+- **Privacy/security:** inspect credential storage and redaction, logs/diagnostic exports, network trust, authorization and least privilege, intent/IPC boundaries, dependency/artifact integrity, injection and untrusted inputs. Do not expose secrets in review comments. Never weaken permission, authentication, signing or security gates to get a green build.
+- **CI/release truth:** verify the exact current head and base, live branch/ruleset requirements, applicable check inventory (including pagination), and real conclusions; missing, pending, skipped, cancelled, stale or unknown required checks are not green. Do not weaken tests, hide failures, bypass required gates, or claim success from a partial run. A mergeable PR is not a verified release. Only an authorized coordinator may merge the expected head and publish after independent resulting-main checks and signed artifact/version/provenance verification. Do not infer publication from a workflow start or tag alone. Keep reviews read-only unless separately asked to implement fixes.
+
+### GPT Mobile AI: high-risk review areas
+
+- **Existing features and intelligence completion:** cover Instant, Fast, Medium, High, Extra High, PRO and Ultra as applicable; preserve chat history, streaming, usable partial answers, tool permissions and user intent. Flag false completion, empty answers marked successful, lost criteria/evidence, premature finalization, context/output starvation, stale tool inventories, endless discovery, unnecessary repeated calls and budget exhaustion without recovery. Validate cancellation, bounded retries, restart/resume, unknown-write reconciliation, model/provider fallback, agent isolation and final evidence against the actual task. Keep debug-only internal errors out of normal UX while retaining accurate typed diagnostics and friendly actionable messages.
+- **GitHub integration:** check exact PR/repository/ref targeting, pagination, required-check policy, head movement, non-fast-forward recovery, idempotent remote mutations, and independent merge/release receipts. Do not treat transport success as domain success.
+- **Windows Gateway:** check authenticated routing, readiness/reconnect, silent background loading, queue persistence, ownership, cancellation, duplicate execution, version negotiation, offline recovery and truthful remote execution evidence. Verify both phone and Windows sides where affected.
+- **Modular plugins:** preserve remote-first base operation with missing/disabled plugins. Check installation, update/uninstall, version/ABI compatibility, signatures/hashes, storage and interrupted downloads, runtime admission, dependency isolation and graceful fallback across Local AI, Image Studio, Voice, Offline Memory, Document Studio and Maps. Distinguish packaging from device-qualified usability; do not bypass Android/Play distribution constraints.
+- **Release scope:** retain the canonical Required verification aggregate, local memory admission guards, exact-source tests, generated metadata, Android/Windows compatibility and existing release-scope disclosures. Require applicable Android emulator/device, Gateway, security and modular qualification; host fixtures alone do not prove live-model, physical-device or release performance.
+
+
+## Implementation and acceptance protocol
+
+These requirements apply to coding agents as well as reviewers.
+
+1. Before editing, record the task scope, current remote head/base, affected feature owners, existing tests and acceptance criteria. Read applicable nested instructions. Use a separate worktree or branch for overlapping work; coordinate ownership before editing shared files.
+2. Preserve unrelated implementations and user data. Trace changed behavior from UI/configuration through persistence, dispatch, backend and result handling. Add a regression test that fails before the fix where practical; never delete or weaken assertions to hide a failure.
+3. Maintain a task ledger mapping each requirement to changed paths, tests, observed results and outstanding limitations. Distinguish implemented, tested, integrated, merged, published and installed. A commit or successful build alone is not completion.
+4. Fetch before integration and push; reconcile concurrent changes without force or destructive reset. Keep long-running qualification candidates frozen until their checks settle; batch incoming changes between runs. Requalify any changed candidate and coordinate with the designated release owner.
+5. Use bounded recovery for transient failures, preserve completed work and report precise blockers for unavailable capabilities. Respect cancellation and authorization; never blindly replay an uncertain mutation.
+6. Record exact revision, test commands, exit results, skips and relevant artifact identities. Compare performance against equivalent baseline workloads; report unmeasured device behavior explicitly. Never fabricate evidence.
+7. Before merge, inspect all applicable required checks and live rules against the current head/base. Before publication, verify resulting-main checks, version progression, artifact hashes, signing continuity and actual release assets. Do not bypass existing gates.
+8. Prefer existing CI and regression harnesses. If a safeguard lacks executable coverage, add a targeted check with a negative control when modifying that subsystem; document remaining gaps. Instructions alone are not an automated enforcement mechanism.
+
+### Intelligence and Gateway acceptance
+- Exercise ordinary chat and Gateway chat, not just benchmarks; verify model preflight terminates, queued jobs dispatch, streaming reconnects, and each accepted job reaches an explicit terminal or actionable blocked state.
+- Test Instant-to-PRO differentiation, usable final-answer token reservation, retained evidence, bounded tool recovery, and no false completion. Preserve Research, Combined, Voice, Privacy and GitHub modes and existing plugin contracts.
+- Keep credentials out of provider payloads and diagnostics unless explicitly authorized and necessary; enforce privacy policy across Android, Gateway and plugins. Test missing/disabled plugins and mixed compatible versions.
+
 ## Generated build facts
 
 <!-- BEGIN GENERATED BUILD FACTS -->
 Generated by `python3 scripts/sync_agent_metadata.py`. Edit build/schema sources first.
 
-- **App version**: 0.9.66.18 (versionCode 152)
+- **App version**: 0.9.66.19 (versionCode 153)
 - **Min SDK**: 31
 - **Compile SDK**: 37
 - **Target SDK**: 37

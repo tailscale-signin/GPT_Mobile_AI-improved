@@ -38,9 +38,14 @@ class IssueReportWorker(context: Context, parameters: WorkerParameters) : Corout
             }
             val id = checkNotNull(reportId)
             val router = routing(applicationContext)
-            val result = IssueReportDelivery.attempt(outbox, id, { _, _ -> router.send(outbox, id) }) {
-                setProgress(workDataOf(REPORT_ID to id, PHASE to "SENDING"))
+            val deliver: suspend () -> IssueReportDelivery.Result = {
+                IssueReportDelivery.attempt(outbox, id, { _, _ -> router.send(outbox, id) }) {
+                    setProgress(workDataOf(REPORT_ID to id, PHASE to "SENDING"))
+                }
             }
+            // Serialize local direct-route selection, dispatch and receipt persistence.
+            // The reporting service has its own cross-client transactional group ledger.
+            val result = if (outbox.load(id)?.route?.kind == IssueReportRoute.Kind.GITHUB) directDeliveryLock.withLock { deliver() } else deliver()
             val saved = outbox.load(id)
             val data = workDataOf(REPORT_ID to id, ISSUE_NUMBER to (saved?.issueNumber ?: 0), FAILURE_CODE to saved?.failureCode)
             when (result) {
@@ -68,13 +73,14 @@ class IssueReportWorker(context: Context, parameters: WorkerParameters) : Corout
         private const val PHASE = "phase"
         private const val LEGACY_PAYLOAD = "approved-report"
         private val queueLock = Mutex()
+        private val directDeliveryLock = Mutex()
         internal val configured: Boolean get() = IssueReportSubmission.configured(BuildConfig.ISSUE_REPORT_ORIGIN) || BuildConfig.ISSUE_REPORT_GITHUB_ENABLED
         internal fun routing(context: Context): IssueReportRouting = IssueReportRouting.forContext(context)
 
-        internal suspend fun enqueue(context: Context, report: IssueReport, route: IssueReportRoute? = null): IssueReportOutbox.Entry = withContext(Dispatchers.IO) {
+        internal suspend fun enqueue(context: Context, report: IssueReport, route: IssueReportRoute? = null, batchSnapshot: IssueReportBatchSnapshot? = null): IssueReportOutbox.Entry = withContext(Dispatchers.IO) {
             val payload = report.approvedPayload()
             IssueReportIncidents.retainCorrelation(report)
-            val approved = IssueReportOutbox.forContext(context).approve(report, payload)
+            val approved = IssueReportOutbox.forContext(context).approve(report, payload, route, batchSnapshot)
             enqueueApproved(context, approved.reportId, manualRetry = false, route = route)
         }
 

@@ -48,4 +48,61 @@ class ConversationExitWorkTest {
         last.join()
         assertEquals(listOf(8, 1, 2), writes)
     }
+
+    @Test fun `draft allocated by its exit worker cannot reopen before the final checkpoint`() = runBlocking {
+        val allocated = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val worker = ConversationExitWork(this)
+        var saved = "initial draft"
+        val exit = worker.enqueue(0) {
+            worker.bindAllocatedDraft(0, 9)
+            allocated.complete(Unit)
+            release.await()
+            saved = "final draft"
+        }
+        allocated.await()
+        val reopen = async(start = CoroutineStart.UNDISPATCHED) {
+            worker.awaitPending(9)
+            saved
+        }
+        try {
+            assertFalse(exit.isCompleted)
+            assertFalse(reopen.isCompleted)
+        } finally {
+            release.complete(Unit)
+        }
+        assertEquals("final draft", reopen.await())
+        exit.join()
+        worker.awaitPending(0)
+        worker.awaitPending(9)
+    }
+
+    @Test fun `allocated draft barrier preserves existing work and orders later checkpoints`() = runBlocking {
+        val releaseExisting = CompletableDeferred<Unit>()
+        val releaseDraft = CompletableDeferred<Unit>()
+        val worker = ConversationExitWork(this)
+        val writes = mutableListOf<String>()
+        worker.enqueue(9) {
+            releaseExisting.await()
+            writes += "existing"
+        }
+        val draft = worker.enqueue(0) {
+            releaseDraft.await()
+            writes += "allocated"
+        }
+        worker.bindAllocatedDraft(0, 9)
+        val next = worker.enqueue(9) { writes += "next" }
+        val reopen = async(start = CoroutineStart.UNDISPATCHED) { worker.awaitPending(9) }
+        releaseDraft.complete(Unit)
+        draft.join()
+        try {
+            assertEquals(listOf("allocated"), writes)
+            assertFalse(next.isCompleted)
+            assertFalse(reopen.isCompleted)
+        } finally {
+            releaseExisting.complete(Unit)
+        }
+        reopen.await()
+        assertEquals(listOf("allocated", "existing", "next"), writes)
+    }
 }

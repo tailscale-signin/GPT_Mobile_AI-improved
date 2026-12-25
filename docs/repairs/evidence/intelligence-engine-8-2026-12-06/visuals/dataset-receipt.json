@@ -1,0 +1,12 @@
+{
+  "scope": "Actual AnswerDataset/AnswerDatasetProjection and complete three JVM test classes, with the production serialization compiler plugin. No production code ports. This does not compile Android/Compose or qualify device visuals.",
+  "sources": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDataset.kt": "7e44b08f920873f0728a333853095312f3ba0ed6fbc87d799271d8aa0264d2c6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDatasetProjection.kt": "d9fedebf17ca27e0c86bbf0f6ca43386446e9ba3f49cb5817462b3e45ddb3bfd",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDatasetTest.kt": "c234adae575adce0087a98c9bbcba7e9b9f6a68c38645ff6f9d7b5419edbc051",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerVisualDataTest.kt": "0c28a16290113b50eb7622b55eb19badcc0bfd2711c561ba8dc4806a0dfdbf0d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDatasetProjectionTest.kt": "738ddb5248c9f0fa422924c684b986c8dfb8713d299572f39faad27937b5c922"
+  },
+  "compile_exit": 0,
+  "test_exit": 0
+}

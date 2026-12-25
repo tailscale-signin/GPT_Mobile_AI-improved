@@ -1,0 +1,24 @@
+{
+  "scope": "Linux production native-workspace deletion with controlled Windows read-only-file unlink semantics. Real Git pack file permissions retained; not native Windows execution.",
+  "pack_files": [
+    {
+      "path": "checkout/.git/objects/pack/pack-69e21337b07c65ce97a7058220ee8d312ffe4099.idx",
+      "mode": "0o444"
+    },
+    {
+      "path": "checkout/.git/objects/pack/pack-69e21337b07c65ce97a7058220ee8d312ffe4099.rev",
+      "mode": "0o444"
+    },
+    {
+      "path": "checkout/.git/objects/pack/pack-69e21337b07c65ce97a7058220ee8d312ffe4099.pack",
+      "mode": "0o444"
+    }
+  ],
+  "rejected_unlink": [
+    "pack-69e21337b07c65ce97a7058220ee8d312ffe4099.idx"
+  ],
+  "error_code": "retained_work_native_cleanup_incomplete",
+  "root_still_exists": true,
+  "job_still_exists": true,
+  "cleanup_state": "FAILED"
+}

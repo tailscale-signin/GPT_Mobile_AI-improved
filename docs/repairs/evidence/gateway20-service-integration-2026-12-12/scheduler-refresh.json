@@ -1,0 +1,97 @@
+{
+  "schema": "github.native-transport-routes.host.v1",
+  "compiled_files": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestScheduler.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCircuit.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRetry.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkFailureKind.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCircuitTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestSchedulerStressTest.kt"
+  ],
+  "extracted_methods": [
+    "GitHubTool.writeGitHubApi",
+    "GitHubTool.getGitHubApi"
+  ],
+  "extracted_admissions": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBuildCatalog.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubEngineeringApi.kt"
+  ],
+  "android_tests_not_executed": [
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRetryTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBuildCatalogTest.kt"
+  ],
+  "source_revision": "c734d55936f1f879953a39e7b241c3acfb8ca4ee",
+  "scope": "Complete production scheduler, circuit, retry loop and network classification plus exact native GitHubTool transport method extraction and BuildCatalog/EngineeringApi scheduler admission expressions. Synthetic HTTP, authentication/cache/accounting boundaries; no Android, live network, durable retry-ledger, catalog parsing or engineering quota execution.",
+  "source_hashes": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestScheduler.kt": "b8d69b5948fad18066aa35cc62d40f4b8781df53733557156b6ed2692fedb43a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCircuit.kt": "3866d0734b97c62945718f845a857bbb033c2bcd3b602af5702dbd1709ad7fce",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRetry.kt": "924f222f59cd3efae56184505d8da3659fb641feef4a735f44e1d3b0ab2775ba",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkFailureKind.kt": "f1898bfee77548f2a36074132fcd1e9a3e9222e7f22fd34fa33950780d5dcd5c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCircuitTest.kt": "479e993c7cf5c236a08b55d39ab3cbd0ddbbc1705daf3c74e1fd6f6cb68d956a",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestSchedulerStressTest.kt": "59a57a0fbcc6f1c28a95fdbda828390478b1c9951b6293ff0717feebc158d42b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt": "ccba7e28a58292081c103b0a34d2b61845ac1a34aa09629966c4812ea029a891",
+    "scripts/validation/github_transport_routes_host.py": "da7b29171dcfe2b100a4b49cd992944fc7949275176e751c0d83e38526516780",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBuildCatalog.kt": "90f7570f7a3abdc2d493276a030a88bf1da2a4a5d6afdff9c658a6d789dddd4e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubEngineeringApi.kt": "7962767a7bb02b2cb8e65f48e31b0f17e7d775e452f5e4da564ab5a53de86492",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRetryTest.kt": "9e0c3969180763eaddd7dec125b689687f3a2b52e450fc871e77fd429d7f21e1",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBuildCatalogTest.kt": "3a0ccbfcc342384dc64ebafb4cd7964c6d4cebcc378b9677e7a413f19b051ced"
+  },
+  "fixture_hashes": {
+    "GitHubAdditionalTransportRoutesTest.kt": "307cb5a459e4d7e978b90803701950e51f322e84cdf36baf20ea100fe7b2c7be",
+    "AdditionalRoutes.kt": "687dea11ee49cfa51ab61aad4cd0ee63a761f6f694bbb5e4ca4e5a7dbccc8e97",
+    "GitHubTransportRoutesTest.kt": "bb550526022fbbc5f971bd41e68a7855f556e92a07974b4eddb814d181a55be5",
+    "GitHubBoundary.kt": "3c32436b961bcad70e70c7f91bbffdb74450e6e4f1d7082f89f0d0f64726053d",
+    "NetworkBoundary.kt": "7279e61433c0a36289aef4d0a34fb2b532da489fe1b45ee9e76a6adb34a41dc8",
+    "TransportMethods.kt": "968914e53b3ad53479f7f501367e4306785abd6e160a0d23096bdf74261f14ab"
+  },
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+    "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52",
+    "kotlinx-coroutines-test-jvm-1.11.0.jar": "d4f7ee71da708af4719dceb6d3200c8f9dc5146ea1a812cb628ed53c64196f96"
+  },
+  "test_cases": [
+    "cooldownWithNegativeClockOriginCannotSilentlyAdmitWritesAtZeroDeadline",
+    "cooldownAtZeroOriginAndNearMaximumClockReadingRemainsBounded",
+    "writesCannotOwnAHalfOpenProbeAndLateCallbacksCannotHealItsReplacement",
+    "policyDenialDoesNotTripHealOrExtendARealTransportCircuit",
+    "transientFailuresOpenTheCircuitAndOneProbeRecoversIt",
+    "staleConcurrentSuccessCannotReopenAnAlreadyTrippedCircuit",
+    "authenticationTlsAndCancellationDoNotCountAsTransientFailures",
+    "cancelledProbeReleasesItsSlotAndFailedProbeRestartsCooldown",
+    "observedHttpRejectionBreaksTheTransientFailureStreakButLocalAdmissionDoesNot",
+    "recoveryProbeNeedsAnObservedResponseAndTlsOrLocalValidationCannotCloseIt",
+    "deterministicReadHttpFailureIsAnObservedResponseThatCanRecoverTheCircuit",
+    "nativeLogReadRetainsItsActionsCooldownAndCoreWritesStayIndependent",
+    "backgroundReadRetriesWithoutAccountingCountAsOneLogicalFailure",
+    "explicitEndpointKeepsUnkeyedGraphQlAndForcedActionsSeparateFromCore",
+    "physicalRetriesCountAsOneLogicalCircuitFailure",
+    "searchCircuitDoesNotPoisonCoreRepositoryReads",
+    "thousandIdenticalReadsHaveBoundedSubscribersAndOnePhysicalExecution",
+    "mutationWithReadKeyNeverReceivesTheReadResult",
+    "mutationsDoNotCoalesceWithEachOtherOrBecomeReadOwners",
+    "sameReadKeyCannotJoinDifferentTransportScopes",
+    "cancelledSubscriberReturnsItsSlotWithoutCancellingOwner",
+    "admittedBackgroundWorkCannotBeStarvedByVisibleRequests",
+    "backgroundIndexingLeavesEveryReservedInteractiveSlotAvailable",
+    "backgroundGetsAnAdmissionAfterBoundedBypassesWhileForegroundStaysActive",
+    "cancelledReservedCapacityWaitDoesNotDispatchOrLeakAQueueSlot",
+    "cancellationAfterGrantReleasesThePermitForTheNextRequest",
+    "catalogMutableRunsAndImmutableArtifactFailuresPreserveCoreReads",
+    "engineeringGraphQlHealthKeepsCoreRequestsIndependentAndCannotAdmitWritesWhileOpen",
+    "nativeLiveAndSharedCiFailuresKeepCoreReadsAvailable",
+    "nativeWritesRespectActionsCircuitWithoutBlockingCoreWrites",
+    "searchHealthComesFromEndpointNotQueryText"
+  ],
+  "junit_output": "JUnit version 4.13.2\n...............................\nTime: 0.927\n\nOK (31 tests)\n\n",
+  "exit_code": 0,
+  "baseline_control": false
+}

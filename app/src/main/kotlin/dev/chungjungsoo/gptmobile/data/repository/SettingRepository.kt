@@ -62,21 +62,14 @@ interface SettingRepository {
         mutateFeatureSettings { ConversationCombinedLifecycle.prepareDeletion(it, chatId) }
     }
     suspend fun deleteConversationCombinedSettings(chatId: Int) {
-        mutateFeatureSettings {
-            ConversationCombinedLifecycle.delete(it, chatId).copy(
-                conversationGitHub = it.conversationGitHub - chatId,
-                githubDecisionPreferences = it.githubDecisionPreferences - chatId,
-                conversationGateway = it.conversationGateway - chatId
-            )
+        mutateFeatureSettings { current ->
+            val deleted = ConversationCombinedLifecycle.delete(current, chatId)
+            if (chatId in deleted.conversationIdentities) deleted else deleted.retainChatPreferences { it != chatId }
         }
     }
     suspend fun recoverConversationCombinedDeletions(existingChatIds: Set<Int>) {
         mutateFeatureSettings {
-            ConversationCombinedLifecycle.recoverDeletions(it, existingChatIds).copy(
-                conversationGitHub = it.conversationGitHub.filterKeys(existingChatIds::contains),
-                githubDecisionPreferences = it.githubDecisionPreferences.filterKeys(existingChatIds::contains),
-                conversationGateway = it.conversationGateway.filterKeys(existingChatIds::contains)
-            )
+            ConversationCombinedLifecycle.recoverDeletions(it, existingChatIds).retainChatPreferences(existingChatIds::contains)
         }
     }
     suspend fun ensureFreeModels() {}
@@ -120,3 +113,18 @@ interface SettingRepository {
 }
 
 data class SecretMigrationError(val source: String, val message: String)
+
+/** Remove only preferences with a deleted local owner. Unbound remote work remains independently owned. */
+internal fun AppFeatureSettings.retainChatPreferences(keep: (Int) -> Boolean): AppFeatureSettings = copy(
+    conversationGitHub = conversationGitHub.filterKeys(keep),
+    githubDecisionPreferences = githubDecisionPreferences.filterKeys(keep),
+    githubCopilotConversations = githubCopilotConversations.filterKeys(keep),
+    conversationGateway = conversationGateway.filterKeys(keep),
+    gatewayExclusiveChats = gatewayExclusiveChats.filterKeys(keep),
+    gatewayEngineeringJobs = gatewayEngineeringJobs.filter { it.localChatId?.let(keep) != false },
+    conversationResearch = conversationResearch.filterKeys(keep),
+    researchChatIds = researchChatIds.filterTo(mutableSetOf(), keep),
+    conversationReasoning = conversationReasoning.filterKeys(keep),
+    conversationDelegation = conversationDelegation.filterKeys(keep),
+    multiChatWorkspaces = multiChatWorkspaces.filterKeys(keep).mapValues { (_, children) -> children.filter(keep) }
+)

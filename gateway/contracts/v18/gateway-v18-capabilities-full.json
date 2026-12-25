@@ -42,6 +42,12 @@
     "benchmarks": [
       "gateway.benchmark.v1"
     ],
+    "exclusiveTools": [
+      "gptmobile.gateway.exclusive-tools.v3"
+    ],
+    "exclusiveText": [
+      "gptmobile.gateway.exclusive-text.v2"
+    ],
     "conversationMetadata": [
       "gptmobile.gateway.conversation-metadata.v1"
     ],
@@ -67,7 +73,7 @@
   "controlSettings": {
     "enabled": false,
     "endpoint": null,
-    "pairing_required": true,
+    "pairing_required": false,
     "protocol": "controlSettings.v1"
   },
   "desktop": {
@@ -114,6 +120,7 @@
   "features": {
     "adaptive_llama_reasoning_effort": true,
     "all_github_toolsets_available": true,
+    "automatic_gateway_v1": true,
     "batchDependencies": true,
     "batchDurableReceipts": true,
     "boundedAdmission": true,
@@ -157,6 +164,7 @@
     "githubImmutableReadCache": true,
     "githubPerformanceMetrics": true,
     "hard_synthesis_v2": true,
+    "integrated_crawler_v1": true,
     "intelligentToolBatch": true,
     "job_catalog_v1": true,
     "job_result_polling": true,
@@ -188,6 +196,7 @@
     "pipelined_read_ahead": true,
     "prefetch_progress_events": true,
     "progressive_tool_expansion": true,
+    "queued_model_lifecycle_v1": true,
     "raw_completion_synthesis_fallback": true,
     "release_action_profile": true,
     "remote_continuation_phase_lock": true,
@@ -196,6 +205,7 @@
     "repo_structure_audit_profile": true,
     "repositoryCodeGraph": true,
     "resumable_job_event_sse": true,
+    "retrieval_local_only": true,
     "root_job_continuity": true,
     "safe_read_transient_retry": false,
     "saved_messages_v1": true,
@@ -219,9 +229,9 @@
     "workflow_tool_profiles": true
   },
   "gatewayId": "gw_00000000000000000000000000000000",
-  "gatewayVersion": "18.1.5",
+  "gatewayVersion": "18.1.6",
   "gateway_id": "gw_00000000000000000000000000000000",
-  "gateway_version": "18.1.5",
+  "gateway_version": "18.1.6",
   "headers": {
     "command_id": "X-Gateway-Command-ID",
     "conversation_id": "X-Gateway-Conversation-ID",
@@ -286,5 +296,5 @@
     "hide_server_text_field": "gateway_progress.ui.show_server_text",
     "title_field": "gateway_progress.ui.title"
   },
-  "version": "18.1.5"
+  "version": "18.1.6"
 }

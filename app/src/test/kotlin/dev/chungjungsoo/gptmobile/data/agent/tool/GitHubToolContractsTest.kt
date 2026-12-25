@@ -46,6 +46,7 @@ class GitHubToolContractsTest {
             "github_ci" to """{"action":"artifacts"}""",
             "github_ci" to """{"action":"jobs"}""",
             "github_ci" to """{"action":"logs","job_id":0}""",
+            "github_ci" to """{"action":"rerun_failed_jobs","run_id":7}""",
             "github_ci" to """{"action":"dispatch","workflow_id":"build.yml"}""",
             "github_commit" to """{"action":"commit","stage_id":"S1"}""",
             "github_stage_patch" to """{"target_file":"README.md"}"""
@@ -63,8 +64,8 @@ class GitHubToolContractsTest {
             Triple("github_ci", """{"action":"status","run_id":7}""", "get_workflow_run"),
             Triple("github_ci", """{"action":"status","job_id":8}""", "get_workflow_job"),
             Triple("github_ci", """{"action":"status","branch":"work"}""", "get_commit_status_summary"),
-            Triple("github_ci", """{"action":"rerun_failed_jobs","run_id":7}""", "rerun_failed_jobs"),
-            Triple("github_ci", """{"action":"rerun_all","run_id":7}""", "rerun_workflow"),
+            Triple("github_ci", """{"action":"rerun_failed_jobs","run_id":7,"run_attempt":1,"expected_head_sha":"$sha"}""", "rerun_failed_jobs"),
+            Triple("github_ci", """{"action":"rerun_all","run_id":7,"run_attempt":1,"expected_head_sha":"$sha"}""", "rerun_workflow"),
             Triple("github_commit", """{"action":"commit_staged_patch","stage_id":"S1","branch":"work","message":"Fix","expected_head_sha":"$sha"}""", "commit_staged_patch")
         )
         for ((operation, raw, native) in cases) {
@@ -92,7 +93,7 @@ class GitHubToolContractsTest {
     @Test fun acceptedCiMutationContinuationOnlyReadsTheRun() = runTest {
         val backend = Backend().apply { value = args("""{"status":"accepted","continuation":{"action":"get_workflow_run","run_id":7}}""") }
         val tool = GitHubOperationTool("github_ci", backend, "receipt")
-        val first = tool.execute("retry", args("""{"action":"rerun_failed_jobs","run_id":7}"""))
+        val first = tool.execute("retry", args("""{"action":"rerun_failed_jobs","run_id":7,"run_attempt":1,"expected_head_sha":"$sha"}"""))
         val next = data(first)["continuation_call"]!!.jsonObject["arguments"]!!.jsonObject
         assertEquals("run", next["action"]!!.jsonPrimitive.content)
         assertTrue(GitHubAuthorizationBoundary.isReplayableRead("github_ci", next))
@@ -129,11 +130,11 @@ class GitHubToolContractsTest {
             MockEngine { request ->
                 assertEquals(HttpMethod.Get, request.method)
                 assertEquals("/repos/o/r/actions/runs/7", request.url.encodedPath)
-                respond("""{"id":7,"status":"in_progress"}""")
+                respond("""{"id":7,"head_sha":"$sha","run_attempt":1,"status":"in_progress"}""")
             }
         )
         try {
-            val result = GitHubTool("token", http).execute("retry", call("rerun_failed_jobs", """, "run_id":7"""))
+            val result = GitHubTool("token", http).execute("retry", call("rerun_failed_jobs", """, "run_id":7, "run_attempt":1, "expected_head_sha":"$sha""""))
             assertEquals("CI_RUN_ACTIVE", result.errorCode)
             assertFalse(result.dispatched)
         } finally {
@@ -141,15 +142,106 @@ class GitHubToolContractsTest {
         }
     }
 
+    @Test fun failedJobRerunRejectsStaleAttemptsAndNonFailureConclusionsWithoutPosting() = runTest {
+        for ((observedAttempt, conclusion, expectedCode) in listOf(
+            Triple(2, "failure", "GITHUB_CI_RESOURCE_MISMATCH"),
+            Triple(1, "neutral", null),
+            Triple(1, "skipped", null)
+        )) {
+            var posts = 0
+            val http = HttpClient(
+                MockEngine { request ->
+                    if (request.method == HttpMethod.Post) {
+                        posts++
+                        error("An ineligible or stale failed-job rerun must not post")
+                    }
+                    respond("""{"id":7,"head_sha":"$sha","run_attempt":$observedAttempt,"status":"completed","conclusion":"$conclusion"}""")
+                }
+            )
+            try {
+                val result = GitHubTool("token", http).execute(
+                    "eligible-$conclusion-$observedAttempt",
+                    call("rerun_failed_jobs", """, "run_id":7, "run_attempt":1, "expected_head_sha":"$sha"""")
+                )
+                if (expectedCode != null) {
+                    assertTrue(result.isError)
+                    assertEquals(expectedCode, result.errorCode)
+                } else {
+                    assertFalse(result.isError)
+                    assertFalse(result.dispatched)
+                    assertEquals("no_failed_jobs", data(result)["status"]!!.jsonPrimitive.content)
+                }
+                assertEquals(0, posts)
+            } finally {
+                http.close()
+            }
+        }
+    }
+
+    @Test fun selectedFailedJobPostsOnlyToTheObservedJobAndReusesItsReceipt() = runTest {
+        val requests = mutableListOf<String>()
+        val http = HttpClient(
+            MockEngine { request ->
+                requests += "${request.method.value} ${request.url.encodedPath}"
+                when (requests.last()) {
+                    "GET /repos/o/r/actions/jobs/41" -> respond("""{"id":41,"run_id":7,"run_attempt":1,"head_sha":"$sha","status":"completed","conclusion":"failure"}""")
+                    "GET /repos/o/r/actions/runs/7" -> respond("""{"id":7,"run_attempt":1,"head_sha":"$sha","status":"completed","conclusion":"failure"}""")
+                    "POST /repos/o/r/actions/jobs/41/rerun" -> respond("", HttpStatusCode.Created)
+                    else -> error("Unexpected request ${requests.last()}")
+                }
+            }
+        )
+        try {
+            val tool = GitHubTool("token", http)
+            val input = call("rerun_failed_jobs", """, "run_id":7, "job_id":41, "run_attempt":1, "expected_head_sha":"$sha"""")
+            val first = tool.execute("rerun-job", input)
+            assertFalse(first.isError)
+            assertEquals("41", data(first)["job_id"]!!.jsonPrimitive.content)
+            assertEquals("SELECTED_JOB_AND_DEPENDENTS", data(first)["rerun_scope"]!!.jsonPrimitive.content)
+            assertTrue(tool.execute("repeat", input).sharedResult)
+            assertEquals(listOf("POST /repos/o/r/actions/jobs/41/rerun"), requests.filter { it.startsWith("POST") })
+        } finally {
+            http.close()
+        }
+    }
+
+    @Test fun selectedJobCannotWidenToAWholeRunOnUncertainOrStaleEvidence() = runTest {
+        for ((job, attempt) in listOf(
+            """{"id":41,"run_id":8,"run_attempt":1,"head_sha":"$sha","status":"completed","conclusion":"failure"}""" to 1,
+            """{"id":41,"run_id":7,"run_attempt":1,"head_sha":"$sha","status":"completed","conclusion":"success"}""" to 1,
+            """{"id":41,"run_id":7,"head_sha":"$sha","status":"completed","conclusion":"failure"}""" to 1,
+            """{"id":41,"run_id":7,"run_attempt":1,"head_sha":"$sha","status":"completed","conclusion":"failure"}""" to 2
+        )) {
+            val http = HttpClient(
+                MockEngine { request ->
+                    assertEquals(HttpMethod.Get, request.method)
+                    if (request.url.encodedPath.endsWith("/jobs/41")) {
+                        respond(job)
+                    } else {
+                        respond("""{"id":7,"run_attempt":$attempt,"head_sha":"$sha","status":"completed","conclusion":"failure"}""")
+                    }
+                }
+            )
+            try {
+                val input = call("rerun_failed_jobs", """, "run_id":7, "job_id":41, "run_attempt":1, "expected_head_sha":"$sha"""")
+                val result = GitHubTool("token", http).execute("job-ineligible", input)
+                assertTrue(result.isError)
+                assertFalse(result.dispatched)
+            } finally {
+                http.close()
+            }
+        }
+    }
+
     @Test fun cancelOnCompletedRunIsAnObservedNoOp() = runTest {
         val http = HttpClient(
             MockEngine { request ->
                 assertEquals(HttpMethod.Get, request.method)
-                respond("""{"id":7,"status":"completed","conclusion":"success"}""")
+                respond("""{"id":7,"head_sha":"$sha","run_attempt":1,"status":"completed","conclusion":"success"}""")
             }
         )
         try {
-            val result = GitHubTool("token", http).execute("cancel", call("cancel_workflow", """, "run_id":7"""))
+            val result = GitHubTool("token", http).execute("cancel", call("cancel_workflow", """, "run_id":7, "run_attempt":1, "expected_head_sha":"$sha""""))
             assertFalse(result.isError)
             assertFalse(result.dispatched)
             assertEquals("already_completed", data(result)["status"]!!.jsonPrimitive.content)
@@ -334,7 +426,9 @@ class GitHubToolContractsTest {
             val body = data(result)["data"]!!.jsonObject
             assertEquals(JsonPrimitive(true), body["log_complete"])
             val text = body["excerpts"]!!.jsonArray.single().jsonObject["text"]!!.jsonPrimitive.content
-            assertTrue(text.contains("[REDACTED]"))
+            // The mask keeps the original length, so later source coordinates stay exact.
+            assertEquals("error: " + "*".repeat("private-token".length), text)
+            assertEquals(JsonPrimitive("CREDENTIAL"), body["redacted_ranges"]!!.jsonArray.single().jsonObject["reason"])
             assertFalse(text.contains("private-token"))
         } finally {
             http.close()
@@ -380,7 +474,7 @@ class GitHubToolContractsTest {
                     "/repos/o/r/actions/runs/7" -> respond("""{"id":7,"head_sha":"$sha"}""")
                     "/repos/o/r/actions/runs/7/jobs" -> respond("""{"total_count":1,"jobs":[{"id":8,"run_id":7,"head_sha":"$sha","status":"completed","conclusion":"failure"}]}""")
                     "/repos/o/r/actions/jobs/8" -> respond("""{"id":8,"run_id":7,"head_sha":"$sha","status":"completed"}""")
-                    "/repos/o/r/actions/jobs/8/logs" -> respond((1..90).joinToString("\n") { "error line $it" })
+                    "/repos/o/r/actions/jobs/8/logs" -> respond((1..30).joinToString("\n") { if (it == 15) "error line $it" else "output line $it" })
                     else -> error("Unexpected request")
                 }
             }
@@ -394,7 +488,7 @@ class GitHubToolContractsTest {
             val expanded = tool.execute("expand", next)
             assertFalse(expanded.isError)
             val lines = data(expanded)["data"]!!.jsonObject["excerpts"]!!.jsonArray
-            assertEquals(90, lines.size)
+            assertEquals(30, lines.size)
         } finally {
             http.close()
         }
@@ -434,27 +528,31 @@ class GitHubToolContractsTest {
     @Test fun ciReceiptIsReusedAndANewObservedRunAttemptHasItsOwnIdentity() = runTest {
         var posts = 0
         var attempt = 1
+        val requests = mutableListOf<String>()
         val http = HttpClient(
             MockEngine { request ->
+                requests += "${request.method.value} ${request.url.encodedPath}"
                 if (request.method == HttpMethod.Post) {
                     posts++
                     respond("", HttpStatusCode.Created)
                 } else {
-                    respond("""{"id":7,"run_attempt":$attempt,"status":"completed","conclusion":"failure"}""")
+                    respond("""{"id":7,"head_sha":"$sha","run_attempt":$attempt,"status":"completed","conclusion":"failure"}""")
                 }
             }
         )
         try {
             val tool = GitHubTool("token", http)
-            val input = call("rerun_failed_jobs", """, "run_id":7""")
+            val input = call("rerun_failed_jobs", """, "run_id":7, "run_attempt":1, "expected_head_sha":"$sha"""")
             assertFalse(tool.execute("first", input).isError)
             val replay = tool.execute("replay", input)
             assertFalse(replay.isError)
             assertTrue(replay.sharedResult)
             assertFalse(replay.dispatched)
             assertEquals(1, posts)
+            assertTrue(requests.contains("POST /repos/o/r/actions/runs/7/rerun-failed-jobs"))
             attempt = 2
-            assertFalse(tool.execute("requested-new-attempt", input).isError)
+            val nextInput = call("rerun_failed_jobs", """, "run_id":7, "run_attempt":2, "expected_head_sha":"$sha"""")
+            assertFalse(tool.execute("requested-new-attempt", nextInput).isError)
             assertEquals(2, posts)
         } finally {
             http.close()

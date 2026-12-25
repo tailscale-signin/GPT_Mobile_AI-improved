@@ -49,7 +49,8 @@ class AgentRepeatAdmissionHistoryTest {
                 }
                 emit(ProviderEvent.Completed)
             }
-            val checkpoint = ToolBatchCheckpoint(null, "fresh-$origin")
+            // Operation identities are scoped to the checkpoint binding, so both runs share one.
+            val checkpoint = ToolBatchCheckpoint(null, "fresh")
             assertTrue(checkpoint.recoverySnapshot().completedExchanges.isEmpty())
             val events = AgentRunner(limits, checkpoint = checkpoint, diagnosticRunId = origin).run(provider, listOf(read, write)).toList()
             assertCompleted(events)

@@ -1,0 +1,37 @@
+JUnit version 4.13.2
+...........................................................................E.E.E.E.............................................
+Time: 1.844
+There were 4 failures:
+1) fallbackCaptionResetRequiresCurrentOutputApprovalAndPermittedSystemSpeech(dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionSourceFallbackTest)
+java.lang.AssertionError: expected:<1> but was:<0>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionSourceFallbackTest.fallbackCaptionResetRequiresCurrentOutputApprovalAndPermittedSystemSpeech(VoiceCaptionSourceFallbackTest.kt:89)
+2) cancellationDuringCaptionResetCannotStartFallbackPlayback(dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionSourceFallbackTest)
+java.lang.AssertionError: expected:<1> but was:<0>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionSourceFallbackTest.cancellationDuringCaptionResetCannotStartFallbackPlayback(VoiceCaptionSourceFallbackTest.kt:120)
+3) authorizedFallbackCanReplaceMappedSegmentsWithoutAcceptingRetiredRouteCues(dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionSourceFallbackTest)
+java.lang.AssertionError: expected null, but was:<8..12>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotNull(Assert.java:756)
+	at org.junit.Assert.assertNull(Assert.java:738)
+	at org.junit.Assert.assertNull(Assert.java:748)
+	at dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionSourceFallbackTest.assertFallbackMapping(VoiceCaptionSourceFallbackTest.kt:37)
+	at dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionSourceFallbackTest.authorizedFallbackCanReplaceMappedSegmentsWithoutAcceptingRetiredRouteCues(VoiceCaptionSourceFallbackTest.kt:14)
+4) authorizedFallbackCanBindItsConcatenatedSourceBeforeTheFirstLocalCue(dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionSourceFallbackTest)
+java.lang.AssertionError: expected:<VoiceState(phase=SPEAKING, transcript=, reply=One two three. Four five six., level=0.0, muted=false, speaker=true, notice=null, retryAtMillis=0, hasAudioLevel=false, awaitingReply=true, hasDraft=false, recoveryAction=null, spokenRange=0..2, submittedDraftRequestId=null, playbackCaption=null, readingDetails=false, replyComplete=true, captionPresentationId=189, translationPrompt=null, recognitionTranscript=null, recognitionLanguage=null)> but was:<VoiceState(phase=SPEAKING, transcript=, reply=One two three. Four five six., level=0.0, muted=false, speaker=true, notice=null, retryAtMillis=0, hasAudioLevel=false, awaitingReply=true, hasDraft=false, recoveryAction=null, spokenRange=8..12, submittedDraftRequestId=null, playbackCaption=null, readingDetails=false, replyComplete=true, captionPresentationId=189, translationPrompt=null, recognitionTranscript=null, recognitionLanguage=null)>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionSourceFallbackTest.assertFallbackMapping(VoiceCaptionSourceFallbackTest.kt:48)
+	at dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionSourceFallbackTest.authorizedFallbackCanBindItsConcatenatedSourceBeforeTheFirstLocalCue(VoiceCaptionSourceFallbackTest.kt:10)
+
+FAILURES!!!
+Tests run: 123,  Failures: 4

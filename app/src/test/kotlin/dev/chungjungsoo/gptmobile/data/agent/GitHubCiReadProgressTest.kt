@@ -14,6 +14,49 @@ import org.junit.Test
 
 class GitHubCiReadProgressTest {
     private val head = "a".repeat(40)
+
+    @Test fun notificationHistoryDoesNotRenewValidationProgressButExecutedJobsDo() {
+        fun page(index: Int, name: String = "CI status notification", sha: String = head): AgentToolExchange {
+            val call = ProviderEvent.ToolCall(
+                "page-$index",
+                "github_ci",
+                buildJsonObject {
+                    put("action", "runs")
+                    put("owner", "owner")
+                    put("repo", "repo")
+                    put("commit_sha", head)
+                    put("page", index)
+                }
+            )
+            val data = buildJsonObject {
+                put(
+                    "workflow_runs",
+                    JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("id", index)
+                                put("name", name)
+                                put("head_sha", sha)
+                                put("run_attempt", 1)
+                                put("status", "completed")
+                                put("conclusion", "success")
+                            }
+                        )
+                    )
+                )
+            }
+            return AgentToolExchange(listOf(call), listOf(AgentToolResult(call.callId, ToolResultContent.Json(data), false)))
+        }
+        val progress = GitHubInvestigationProgress("Test the GitHub integration and verify executed CI jobs")
+        repeat(3) { assertNull(progress.observe(page(it + 1))) }
+        assertNotNull(progress.observe(page(4, "Community scoreboard")))
+        assertNotNull(progress.observe(page(5, "Required verification", "b".repeat(40))))
+        assertNull(progress.observe(page(6, "Required verification")))
+        repeat(3) { assertNull(progress.observe(page(it + 7, "CI observability"))) }
+        assertNull(progress.observe(logs("executed-job", 1, 3)))
+        val inventory = GitHubCiReadProgress("List workflow history")
+        assertEquals(true, page(30).let { inventory.observe(it.calls.single(), it.results.single()) })
+    }
     private fun logs(id: String, start: Int, end: Int, attempt: Int = 1, connection: String = "selected"): AgentToolExchange {
         val call = ProviderEvent.ToolCall(
             id,
@@ -96,6 +139,38 @@ class GitHubCiReadProgressTest {
             result.copy(content = ToolResultContent.Json(JsonObject(((result.content as ToolResultContent.Json).value as JsonObject) + ("truncated" to JsonPrimitive(true)))))
         }
         assertNull(GitHubCiReadProgress.reused(call, listOf(source.copy(results = listOf(truncated)))))
+    }
+
+    @Test fun logProgressAndReuseRejectMismatchedSelectorsOrUndispatchedEvidence() {
+        val source = logs("source", 1, 3)
+        val call = source.calls.single()
+        val result = source.results.single()
+        val data = (result.content as ToolResultContent.Json).value as JsonObject
+        val candidate = logs("candidate", 1, 3).calls.single()
+        val progress = GitHubCiReadProgress()
+        fun changed(key: String, value: JsonPrimitive) = result.copy(
+            content = ToolResultContent.Json(JsonObject(data + (key to value)))
+        )
+        val rejected = listOf(
+            changed("head_sha", JsonPrimitive("b".repeat(40))),
+            changed("run_id", JsonPrimitive(18)),
+            changed("job_id", JsonPrimitive(30)),
+            changed("run_attempt", JsonPrimitive(2)),
+            result.copy(dispatched = false),
+            result.copy(errorCode = "UNKNOWN_REMOTE_OUTCOME")
+        )
+        for (receipt in rejected) {
+            assertEquals(false, progress.observe(call, receipt))
+            assertNull(GitHubCiReadProgress.reused(candidate, listOf(source.copy(results = listOf(receipt)))))
+        }
+        assertEquals(false, progress.observe(call, result.copy(callId = "different")))
+        val conflicting = call.copy(arguments = JsonObject(call.arguments + ("head_sha" to JsonPrimitive("b".repeat(40)))))
+        assertEquals(false, progress.observe(conflicting, result))
+        assertNull(GitHubCiReadProgress.reused(conflicting, listOf(source)))
+        assertNull(GitHubCiReadProgress.reused(candidate, listOf(source.copy(calls = listOf(conflicting)))))
+        assertEquals(true, progress.observe(call, result))
+        assertEquals(false, progress.observe(call, result))
+        assertNotNull(GitHubCiReadProgress.reused(candidate, listOf(source)))
     }
 
     @Test fun selectedWorkspaceCiReadGetsItsInitialObservationBeforeTheRepeatLimit() {

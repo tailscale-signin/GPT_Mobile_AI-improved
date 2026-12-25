@@ -17,6 +17,19 @@ class SendAttemptTraceTest {
         assertTrue(events.last().endsWith("DURABLY_ACCEPTED"))
     }
 
+    @Test fun preflightStagesShareOneAttemptAndStopWhenItFinishes() {
+        val events = mutableListOf<String>()
+        val trace = SendAttemptTrace("request-3", events::add)
+        trace.stage(SendAttemptTrace.Stage.ROUTING)
+        trace.stage(SendAttemptTrace.Stage.MODEL_CHECK)
+        trace.finish("REASONING_CAPABILITY_TIMEOUT")
+        trace.stage(SendAttemptTrace.Stage.READY_TO_SUBMIT)
+        val stages = events.filter { it.startsWith("SEND_PREFLIGHT") }
+        assertEquals(listOf("ROUTING", "MODEL_CHECK"), stages.map { it.substringAfter("stage=").substringBefore(" ·") })
+        assertTrue(stages.all { "requestId=request-3" in it && it.substringAfter("elapsedMs=").toLong() >= 0 })
+        assertEquals(1, events.count { it.startsWith("SEND_SUBMISSION_OUTCOME") })
+    }
+
     @Test fun rejectionIsExplicitAndIdempotent() {
         val events = mutableListOf<String>()
         val trace = SendAttemptTrace("request-2", events::add)

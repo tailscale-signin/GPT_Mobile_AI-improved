@@ -49,12 +49,16 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import okhttp3.OkHttpClient
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -103,6 +107,7 @@ class PrivacyComparisonProviderBindingTest {
     @Test
     fun privateLegUsesActualMaskProofAndRestorationWithoutLoadingSavedTerms() = runBlocking {
         val fixture = Fixture()
+        useVerifiedTransport(fixture)
         val dispatch = RequestDispatchContext(emptySet())
         val prepared = fixture.open(true)
         val events = withContext(dispatch) { prepared.session.streamRound(emptyList(), emptyList()).toList() }
@@ -122,10 +127,26 @@ class PrivacyComparisonProviderBindingTest {
         assertNotNull(metrics.firstUpstreamAnswerMillis)
         assertNotNull(metrics.firstRestoredAnswerMillis)
         assertEquals("KNOWN_VALUES_ABSENT", metrics.wireOutcome)
-        assertEquals("MASKED_TEXT", metrics.routeKind)
-        assertNull(metrics.comparisonLimitation)
+        assertEquals("STRICT_PRIVATE_TEXT", metrics.routeKind)
+        assertEquals("STRICT_ROUTE_SETTINGS_UNVERIFIED", metrics.comparisonLimitation)
+        assertEquals(0, fixture.ordinaryOpens)
         assertEquals(fixture.state, prepared.policy)
         coVerify(exactly = 0) { fixture.store.privateTerms() }
+    }
+
+    @Test
+    fun unavailablePrivateComparisonNeverFallsBackToOrdinaryTransport() = runBlocking {
+        val fixture = Fixture()
+        fixture.state = fixture.state.copy(requireVerifiedRetention = false)
+        val prepared = fixture.open(true)
+        val events = prepared.session.streamRound(emptyList(), emptyList()).toList()
+        val failure = events.filterIsInstance<ProviderEvent.Failed>().single()
+        assertEquals("PRIVACY_PROVIDER_INELIGIBLE", failure.errorCode)
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("dispatched"))
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))
+        assertTrue(events.none { it is ProviderEvent.TextDelta || it == ProviderEvent.Completed })
+        assertEquals(0, fixture.opened)
+        coVerify(exactly = 1) { fixture.verifier.verify(any()) }
     }
 
     @Test
@@ -268,6 +289,7 @@ class PrivacyComparisonProviderBindingTest {
         every { database.invocationDao() } returns dao
         val ledger = InvocationLedger(database)
         val fixture = Fixture(ledger = ledger)
+        useVerifiedTransport(fixture)
         fixture.response = { _, _ ->
             emit(ProviderEvent.TextDelta("READY"))
             emit(ProviderEvent.Completed)
@@ -311,6 +333,7 @@ class PrivacyComparisonProviderBindingTest {
     @Test
     fun aPreparedComparisonLegCannotBeCollectedAgain() = runBlocking {
         val fixture = Fixture()
+        useVerifiedTransport(fixture)
         val prepared = fixture.open(true)
         prepared.session.streamRound(emptyList(), emptyList()).toList()
         var rejected = false
@@ -488,6 +511,7 @@ class PrivacyComparisonProviderBindingTest {
     @Test
     fun cancellingAnIncompletePrivateMarkerStopsTheProviderAndRestoresCallerScope() = runBlocking {
         val fixture = Fixture()
+        useVerifiedTransport(fixture)
         val waiting = CompletableDeferred<Unit>()
         var stopped = false
         fixture.response = { turns, _ ->
@@ -656,6 +680,52 @@ class PrivacyComparisonProviderBindingTest {
         assertEquals(code, failure)
     }
 
+    private var usingVerifiedTransport = false
+
+    @After
+    fun restoreStream() {
+        if (usingVerifiedTransport) unmockkObject(PrivateProviderStream)
+    }
+
+    // Preserve the real private serializer, proof, stream restoration and lifecycle.
+    // The fake replaces the HTTP transport, never the ordinary provider factory.
+    private fun useVerifiedTransport(fixture: Fixture) {
+        val preparation = mockk<ModelRequestPreparation>()
+        every { fixture.verifier.preparation } returns preparation
+        every { fixture.verifier.http } returns OkHttpClient()
+        coEvery { fixture.verifier.verify(any()) } returns PrivacyProviderVerifier.Result(
+            PrivacyProfileEligibility.Decision(true, "Fictional verified route"),
+            VerifiedPrivateRoute("https://example.invalid/v1/chat/completions", ClientType.OPENAI)
+        )
+        coEvery { preparation.prepareQueued(any(), any(), any(), any()) } coAnswers {
+            val serialized = firstArg<String>()
+            val context = currentCoroutineContext()
+            val guard = requireNotNull(context[RequestAuthorizationGuard])
+            guard.validate()
+            val proof = requireNotNull(context[PrivateDispatchContext])
+            val receipt = proof.validate(serialized, guard.revision)
+            context[RequestDispatchContext]?.privacyValidated(receipt, proof)
+            val messages = Json.parseToJsonElement(serialized).jsonObject.getValue("messages") as JsonArray
+            val sent = messages.last().jsonObject.getValue("content").jsonPrimitive.content
+            fixture.sentTurns = listOf(ConversationTurn(MessageV2(content = sent, platformType = null), null, true))
+            serialized
+        }
+        mockkObject(PrivateProviderStream)
+        usingVerifiedTransport = true
+        every { PrivateProviderStream.read(any(), any(), any()) } answers {
+            flow {
+                fixture.opened++
+                flow<ProviderEvent> { fixture.response(this, fixture.sentTurns, fixture.profile) }.collect { event ->
+                    when (event) {
+                        is ProviderEvent.TextDelta -> emit(PrivateProviderFrame.Answer(event.text))
+                        ProviderEvent.Completed -> emit(PrivateProviderFrame.Completed)
+                        else -> error("Unexpected fixture response")
+                    }
+                }
+            }
+        }
+    }
+
     private class Fixture(
         type: ClientType = ClientType.OPENAI,
         apiUrl: String = "https://example.invalid/v1",
@@ -674,6 +744,7 @@ class PrivacyComparisonProviderBindingTest {
         var currentProfile = true
         var profileRead: suspend () -> Unit = {}
         var opened = 0
+        var ordinaryOpens = 0
         var sentProfile: PlatformV2? = null
         var sentTurns = emptyList<ConversationTurn>()
         var constraints: RequestConstraints? = null
@@ -693,13 +764,14 @@ class PrivacyComparisonProviderBindingTest {
             every { store.effectiveSnapshot(any()) } answers { state.copy(enabled = firstArg()) }
             every { store.verifier } returns verifier
             coEvery { store.privateTerms() } returns listOf(SAVED_TERM)
-            coEvery { verifier.verify(any()) } returns PrivacyProviderVerifier.Result(PrivacyProfileEligibility.Decision(false, "Fictional masked fallback"), null)
+            coEvery { verifier.verify(any()) } returns PrivacyProviderVerifier.Result(PrivacyProfileEligibility.Decision(false, "Fictional unverified route"), null)
         }
 
         suspend fun open(protection: Boolean): PrivacyComparisonSession = binding.open(profile, "travel", protection, "fixture-leg", 60_000)
 
         suspend fun provider(turns: List<ConversationTurn>, target: PlatformV2, constraints: RequestConstraints): AgentProviderSession {
             opened++
+            ordinaryOpens++
             sentTurns = turns
             sentProfile = target
             this.constraints = constraints

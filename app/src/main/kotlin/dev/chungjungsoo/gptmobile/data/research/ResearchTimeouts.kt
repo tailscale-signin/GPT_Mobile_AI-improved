@@ -32,3 +32,94 @@ internal object ResearchTimeouts {
         "deep_research_status"
     )
 }
+
+/** Bounded host observations guide page deadlines without changing provider timeouts. */
+internal class PageReadHealth(private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
+    private data class Observation(val duration: Long = 0, val successes: Int = 0, val timeouts: Int = 0, val blockedUntil: Long = 0)
+    private val hosts = linkedMapOf<String, Observation>()
+    private val probes = mutableMapOf<String, Lease>()
+
+    class Lease internal constructor(internal val host: String, internal val probe: Boolean)
+
+    @Synchronized fun available(host: String): Boolean {
+        val key = host.lowercase()
+        val blockedUntil = hosts[key]?.blockedUntil ?: 0
+        return key !in probes && (blockedUntil == 0L || blockedUntil <= now())
+    }
+
+    /** After a cooldown, only one reader may test the host until that attempt finishes. */
+    @Synchronized fun acquire(host: String): Lease? {
+        val key = host.lowercase()
+        val blockedUntil = hosts[key]?.blockedUntil ?: 0
+        if (key in probes || blockedUntil != 0L && blockedUntil > now()) return null
+        return Lease(key, blockedUntil != 0L).also { if (it.probe) probes[key] = it }
+    }
+
+    @Synchronized fun release(lease: Lease) {
+        if (probes[lease.host] === lease) probes.remove(lease.host)
+    }
+
+    @Synchronized fun success(lease: Lease, elapsed: Long) {
+        if (lease.probe && probes[lease.host] === lease || !lease.probe && (hosts[lease.host]?.blockedUntil ?: 0) == 0L) {
+            success(lease.host, elapsed)
+        }
+    }
+
+    @Synchronized fun timeout(lease: Lease) {
+        if (lease.probe && probes[lease.host] === lease || !lease.probe && (hosts[lease.host]?.blockedUntil ?: 0) == 0L) {
+            timeout(lease.host)
+        }
+    }
+
+    @Synchronized fun deadline(host: String, ceiling: Long): Long {
+        val limit = ceiling.coerceAtLeast(1)
+        val observation = hosts[host.lowercase()] ?: return limit
+        // A timeout invalidates the fast-page estimate. Give the next eligible
+        // read (including a half-open probe) the original bounded window.
+        if (observation.successes < 2 || observation.timeouts > 0) return limit
+        return (observation.duration * 3 + 1000).coerceIn(minOf(3000, limit), limit)
+    }
+
+    @Synchronized fun success(host: String, elapsed: Long) {
+        val key = host.lowercase()
+        val old = hosts[key] ?: Observation()
+        val duration = elapsed.coerceIn(1, 25_000)
+        val fresh = old.successes == 0 || old.timeouts > 0
+        save(key, Observation(if (fresh) duration else (old.duration * 3 + duration) / 4, if (fresh) 1 else (old.successes + 1).coerceAtMost(100)))
+    }
+
+    @Synchronized fun timeout(host: String) {
+        val key = host.lowercase()
+        val old = hosts[key] ?: Observation()
+        val time = now()
+        // Concurrent failures from the same open circuit must not extend it.
+        if (old.blockedUntil != 0L && old.blockedUntil > time) return
+        val count = (old.timeouts + 1).coerceAtMost(4)
+        val cooldown = when (count) {
+            1 -> 0L
+            2 -> 20_000L
+            3 -> 40_000L
+            else -> 80_000L
+        }
+        save(key, old.copy(timeouts = count, blockedUntil = if (cooldown > 0) time + cooldown else 0))
+    }
+
+    private fun save(key: String, value: Observation) {
+        hosts.remove(key)
+        if (hosts.size >= 128) hosts.remove(hosts.keys.first())
+        hosts[key] = value
+    }
+
+    companion object {
+        val shared = PageReadHealth()
+
+        fun ceiling(effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort?): Long = when (effort) {
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT -> 3_000
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> 6_000
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> 10_000
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> 15_000
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> 20_000
+            null -> 25_000
+        }
+    }
+}

@@ -185,6 +185,49 @@ class GraphConsumptionTests(unittest.TestCase):
     tearDown = fixtures.GraphServiceTests.tearDown
     api = fixtures.GraphServiceTests.api
     call = fixtures.GraphServiceTests.call
+    def test_warm_index_reuses_verified_summary_and_preserves_sync_and_retry_semantics(self):
+        first = self.call('index')
+        with patch.object(self.service.store, 'load', side_effect=AssertionError('Warm index loaded all fragments')), \
+                patch.object(self.service.store, 'save', side_effect=AssertionError('Warm index rewrote snapshot')):
+            self.assertEqual(first, self.call('index'))
+        receipt = '12345678-1111-1111-1111-0123456789ab'
+        self.call('index', sync_index_request_id=receipt)
+        with patch.object(self.service.store, 'save', side_effect=AssertionError('Repeated sync wrote again')):
+            self.call('index', sync_index_request_id=receipt)
+        self.assertEqual(receipt, self.call('status', confirm_sync_index_request_id=receipt)['confirmed_sync_request_id'])
+        with patch.object(self.service.store, 'save', wraps=self.service.store.save) as saved:
+            self.call('index', retry_failed=True)
+            self.assertEqual(1, saved.call_count)
+        with self.assertRaises(ValueError):
+            self.call('index', index_cursor='stale-cursor')
+        self.storage.tx(lambda db: db.execute('DELETE FROM code_graph_fragments'))
+        with self.assertRaises(ValueError):
+            self.call('index')
+
+    def test_two_thousand_sources_resume_after_restart_and_require_no_warm_rereads(self):
+        self.files = {f'package_{i % 32}/module_{i}.py': f'def routine_{i}(): return {i}\n' for i in range(2048)}
+        reads = []
+        def source(repository, revision, path, expected):
+            self.assertEqual(('owner/repo', self.head), (repository, revision))
+            reads.append(path)
+            return self.files[path].encode()
+        self.backend.authorize = lambda root, repository, branch, revision: self.head
+        self.backend.source = source
+        self.backend.prepare_sources = lambda repository, revision: True
+        self.service = GraphService(self.storage, self.backend, public=True)
+        first = self.call('index')
+        self.assertEqual(1024, first['processed_files'])
+        self.assertTrue(first['has_more'])
+        self.service = GraphService(self.storage, self.backend, public=True)
+        second = self.call('index', index_cursor=first['index_cursor'])
+        self.assertFalse(second['has_more'])
+        self.assertEqual(2048, second['processed_files'])
+        self.assertEqual(2048, len(reads))
+        self.assertEqual(set(self.files), set(reads))
+        self.assertTrue(self.call('status')['graph']['coverage_complete'])
+        self.call('index')
+        self.assertEqual(2048, len(reads))
+
     def test_status_and_metrics_do_not_rebuild_resolved_graph(self):
         self.call('index')
         with patch('v14.code_graph.service.Graph', side_effect=AssertionError('Status must remain cheap')), \

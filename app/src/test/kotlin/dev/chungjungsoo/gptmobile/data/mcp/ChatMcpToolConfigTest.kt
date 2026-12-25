@@ -81,6 +81,18 @@ class ChatMcpToolConfigTest {
     }
 
     @Test
+    fun `restored conflicting allow and deny entries agree for single and alias checks`() {
+        val config = ChatMcpToolConfig(
+            allowAllByDefault = false,
+            enabledToolIds = setOf("search"),
+            disabledToolIds = setOf("search")
+        )
+        assertFalse(config.isToolEnabled("search"))
+        assertFalse(config.isToolEnabled(listOf("search")))
+        assertTrue(config.withToolEnabled("search").isToolEnabled("search"))
+    }
+
+    @Test
     fun `one allowed alias enables a remote tool while any explicit deny wins`() {
         val ids = listOf("server:search", "docs_search", "search", "server")
         val selected = ChatMcpToolConfig(allowAllByDefault = false, enabledToolIds = setOf("server"))

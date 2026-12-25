@@ -67,34 +67,47 @@ internal class GitHubEngineeringCiHttpGateway(tokenProvider: suspend () -> Strin
         val encoded = GitHubEngineeringApi.segment(branch)
         val required = mutableSetOf<EngineeringRequiredCheck>()
         try {
-            val protection = JSONObject(api.request("$root/branches/$encoded/protection/required_status_checks"))
-            val checks = protection.optJSONArray("checks")
-            if (checks != null) {
-                for (i in 0 until checks.length()) {
-                    val check = checks.getJSONObject(i)
-                    required += EngineeringRequiredCheck(check.getString("context"), check.optLong("app_id").takeIf { it > 0 })
+            val protection = JSONObject(api.request("$root/branches/$encoded/protection"))
+            if (!protection.isNull("required_status_checks")) {
+                val policy = protection.getJSONObject("required_status_checks")
+                check(policy.has("checks") || policy.has("contexts")) { "Required checks are unavailable" }
+                val checks = if (policy.has("checks")) policy.getJSONArray("checks") else JSONArray()
+                for (i in 0 until checks.length()) required += requiredCheck(checks.getJSONObject(i), "app_id")
+                val contexts = if (policy.has("contexts")) policy.getJSONArray("contexts") else JSONArray()
+                for (i in 0 until contexts.length()) {
+                    val name = contexts.getString(i)
+                    require(name.isNotBlank())
+                    if (required.none { it.name == name }) required += EngineeringRequiredCheck(name)
                 }
             }
-            val contexts = protection.optJSONArray("contexts") ?: JSONArray()
-            for (i in 0 until contexts.length()) {
-                val name = contexts.getString(i)
-                if (required.none { it.name == name }) required += EngineeringRequiredCheck(name)
-            }
         } catch (error: EngineeringApiException) {
-            if (error.status != 404) throw error
-            // 404 may also mask missing permissions. The rules API must succeed,
-            // and an empty aggregate remains pending rather than waived.
+            if (error.category != "EXPLICIT_BRANCH_NOT_PROTECTED") throw error
         }
-        val rules = JSONArray(api.request("$root/rules/branches/$encoded"))
-        for (i in 0 until rules.length()) {
-            val rule = rules.getJSONObject(i)
-            if (rule.optString("type") != "required_status_checks") continue
-            val checks = rule.getJSONObject("parameters").getJSONArray("required_status_checks")
-            for (j in 0 until checks.length()) {
-                val check = checks.getJSONObject(j)
-                required += EngineeringRequiredCheck(check.getString("context"), check.optLong("integration_id").takeIf { it > 0 })
+        for (page in 1..50) {
+            val rules = JSONArray(api.request("$root/rules/branches/$encoded?per_page=100&page=$page"))
+            check(rules.length() <= 100) { "Invalid branch rule page" }
+            for (i in 0 until rules.length()) {
+                val rule = rules.getJSONObject(i)
+                if (rule.getString("type") != "required_status_checks") continue
+                val checks = rule.getJSONObject("parameters").getJSONArray("required_status_checks")
+                for (j in 0 until checks.length()) required += requiredCheck(checks.getJSONObject(j), "integration_id")
             }
+            if (rules.length() < 100) return required
         }
-        return required
+        error("Branch rule pagination limit exceeded")
+    }
+
+    private fun requiredCheck(row: JSONObject, producer: String): EngineeringRequiredCheck {
+        val name = row.getString("context")
+        require(name.isNotBlank())
+        val app = when (val value = row.opt(producer)) {
+            null, JSONObject.NULL -> null
+            is Int, is Long -> (value as Number).toLong().let {
+                require(it > 0 || it == -1L && producer == "app_id")
+                it.takeIf { id -> id > 0 }
+            }
+            else -> error("Invalid required check producer")
+        }
+        return EngineeringRequiredCheck(name, app)
     }
 }

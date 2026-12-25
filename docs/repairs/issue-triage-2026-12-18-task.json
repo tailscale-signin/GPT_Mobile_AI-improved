@@ -1,0 +1,189 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "workingBranch": "feature/windows-native-benchmark-kit",
+  "implementationParent": "157d176b246155c7a95ab7a84400012ea7d468ef",
+  "intent": "Review open diagnostic reports, repair authorized local search fallback, preserve bounded recovery and record remaining live qualification limits.",
+  "status": "HOST_VALIDATED_ANDROID_PENDING",
+  "issues": [
+    {
+      "issue": 3927,
+      "area": "Search challenge and unavailable engines",
+      "baselineEvidence": [
+        "30ac18d1",
+        "1aa91a1a",
+        "45299c8"
+      ],
+      "action": "Added local-first fallback for failed or empty authorized local results, with a regression test. Existing search recovery retains evidence and bounded routing.",
+      "qualification": "SOURCE_REVIEWED_LIVE_REPRODUCTION_PENDING"
+    },
+    {
+      "issue": 3928,
+      "area": "Search challenge and unavailable engines",
+      "baselineEvidence": [
+        "30ac18d1",
+        "1aa91a1a",
+        "45299c8"
+      ],
+      "action": "Added local-first fallback for failed or empty authorized local results, with a regression test. Existing search recovery retains evidence and bounded routing.",
+      "qualification": "SOURCE_REVIEWED_LIVE_REPRODUCTION_PENDING"
+    },
+    {
+      "issue": 3929,
+      "area": "Search challenge and unavailable engines",
+      "baselineEvidence": [
+        "30ac18d1",
+        "1aa91a1a",
+        "45299c8"
+      ],
+      "action": "Added local-first fallback for failed or empty authorized local results, with a regression test. Existing search recovery retains evidence and bounded routing.",
+      "qualification": "SOURCE_REVIEWED_LIVE_REPRODUCTION_PENDING"
+    },
+    {
+      "issue": 3930,
+      "area": "Search challenge and unavailable engines",
+      "baselineEvidence": [
+        "30ac18d1",
+        "1aa91a1a",
+        "45299c8"
+      ],
+      "action": "Added local-first fallback for failed or empty authorized local results, with a regression test. Existing search recovery retains evidence and bounded routing.",
+      "qualification": "SOURCE_REVIEWED_LIVE_REPRODUCTION_PENDING"
+    },
+    {
+      "issue": 3931,
+      "area": "Search challenge and unavailable engines",
+      "baselineEvidence": [
+        "30ac18d1",
+        "1aa91a1a",
+        "45299c8"
+      ],
+      "action": "Added local-first fallback for failed or empty authorized local results, with a regression test. Existing search recovery retains evidence and bounded routing.",
+      "qualification": "SOURCE_REVIEWED_LIVE_REPRODUCTION_PENDING"
+    },
+    {
+      "issue": 3932,
+      "area": "Search challenge and unavailable engines",
+      "baselineEvidence": [
+        "30ac18d1",
+        "1aa91a1a",
+        "45299c8"
+      ],
+      "action": "Added local-first fallback for failed or empty authorized local results, with a regression test. Existing search recovery retains evidence and bounded routing.",
+      "qualification": "SOURCE_REVIEWED_LIVE_REPRODUCTION_PENDING"
+    },
+    {
+      "issue": 3933,
+      "area": "URL retrieval and upstream access failures",
+      "baselineEvidence": [
+        "30ac18d1",
+        "1aa91a1a"
+      ],
+      "action": "Reviewed DNS, timeout, access denial and payment reports. Retain bounded alternative evidence acquisition; restricted sources still require authorized access. Added local-to-web fallback for eligible search recovery.",
+      "qualification": "SOURCE_REVIEWED_LIVE_REPRODUCTION_PENDING"
+    },
+    {
+      "issue": 3934,
+      "area": "Context capacity",
+      "baselineEvidence": [
+        "45299c8",
+        "547db6fe"
+      ],
+      "action": "Reviewed request capacity and retained review allocation changes in the latest branch. Device reproduction remains unverified.",
+      "qualification": "SOURCE_REVIEWED_LIVE_REPRODUCTION_PENDING"
+    },
+    {
+      "issue": 3935,
+      "area": "Answer coverage and claim replay",
+      "baselineEvidence": [
+        "547db6fe",
+        "9d54f730"
+      ],
+      "action": "Reviewed retained review allocations and corrected research passage provenance. Missing claim mapping remains an explicit verification gap; no unsupported claims were marked verified.",
+      "qualification": "SOURCE_REVIEWED_LIVE_REPRODUCTION_PENDING"
+    },
+    {
+      "issue": 3936,
+      "area": "Integration capability prerequisites",
+      "baselineEvidence": [
+        "157d176b"
+      ],
+      "action": "Reviewed the existing bounded conformance preparation and fixture prerequisites. Missing workflow, repository, approval and operation identities require live authorized evidence; the reports do not establish execution.",
+      "qualification": "SOURCE_REVIEWED_LIVE_REPRODUCTION_PENDING"
+    },
+    {
+      "issue": 3937,
+      "area": "Accepted time window expired",
+      "baselineEvidence": [
+        "157d176b"
+      ],
+      "action": "Reviewed the retained deadline and recovery policy. The accepted 20-minute window expired; continuing requires a newly authorized window.",
+      "qualification": "SOURCE_REVIEWED_LIVE_REPRODUCTION_PENDING"
+    },
+    {
+      "issue": 3938,
+      "area": "Integration capability prerequisites",
+      "baselineEvidence": [
+        "157d176b"
+      ],
+      "action": "Reviewed the existing bounded conformance preparation and fixture prerequisites. Missing workflow, repository, approval and operation identities require live authorized evidence; the reports do not establish execution.",
+      "qualification": "SOURCE_REVIEWED_LIVE_REPRODUCTION_PENDING"
+    },
+    {
+      "issue": 3939,
+      "area": "Status observation budget",
+      "baselineEvidence": [
+        "157d176b"
+      ],
+      "action": "Reviewed status planning and its bounded inventory/review scheduling. Branch policy observations remain unverified when the accepted call budget is exhausted.",
+      "qualification": "SOURCE_REVIEWED_LIVE_REPRODUCTION_PENDING"
+    },
+    {
+      "issue": 3940,
+      "area": "Answer coverage and claim replay",
+      "baselineEvidence": [
+        "547db6fe",
+        "9d54f730"
+      ],
+      "action": "Reviewed retained review allocations and corrected research passage provenance. Missing claim mapping remains an explicit verification gap; no unsupported claims were marked verified.",
+      "qualification": "SOURCE_REVIEWED_LIVE_REPRODUCTION_PENDING"
+    },
+    {
+      "issue": 3941,
+      "area": "URL retrieval and upstream access failures",
+      "baselineEvidence": [
+        "30ac18d1",
+        "1aa91a1a"
+      ],
+      "action": "Reviewed DNS, timeout, access denial and payment reports. Retain bounded alternative evidence acquisition; restricted sources still require authorized access. Added local-to-web fallback for eligible search recovery.",
+      "qualification": "SOURCE_REVIEWED_LIVE_REPRODUCTION_PENDING"
+    },
+    {
+      "issue": 3942,
+      "area": "URL retrieval and upstream access failures",
+      "baselineEvidence": [
+        "30ac18d1",
+        "1aa91a1a"
+      ],
+      "action": "Reviewed DNS, timeout, access denial and payment reports. Retain bounded alternative evidence acquisition; restricted sources still require authorized access. Added local-to-web fallback for eligible search recovery.",
+      "qualification": "SOURCE_REVIEWED_LIVE_REPRODUCTION_PENDING"
+    },
+    {
+      "issue": 3943,
+      "area": "Integration capability prerequisites",
+      "baselineEvidence": [
+        "157d176b"
+      ],
+      "action": "Reviewed the existing bounded conformance preparation and fixture prerequisites. Missing workflow, repository, approval and operation identities require live authorized evidence; the reports do not establish execution.",
+      "qualification": "SOURCE_REVIEWED_LIVE_REPRODUCTION_PENDING"
+    }
+  ],
+  "validation": {
+    "fast": "1715 tests, 10 skipped, passed",
+    "android": "NOT_RUN_GRADLE_DISTRIBUTION_UNAVAILABLE",
+    "live": "NOT_RUN"
+  }
+}

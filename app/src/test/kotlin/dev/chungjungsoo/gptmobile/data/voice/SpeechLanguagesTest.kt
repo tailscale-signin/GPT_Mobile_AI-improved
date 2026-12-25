@@ -36,7 +36,9 @@ class SpeechLanguagesTest {
         assertEquals("ja-JP", SpeechLanguages.recognitionDefault(Locale.JAPAN))
         assertEquals("ff_siwis", VoiceSynthesisPreferences.restore(null, null, null, "fr-CA").voiceId)
         assertEquals("en-CA", SpeechLanguages.recognitionDefault(Locale.CANADA))
-        assertEquals(VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE, SpeechLanguages.recognitionBackend("ja-JP"))
+        assertEquals(VoiceRecognitionBackend.LOCAL_MOONSHINE, SpeechLanguages.recognitionBackend("ja-JP"))
+        assertEquals(VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE, SpeechLanguages.recognitionBackend("ja-JP", model = VoiceRecognitionModel.MOONSHINE_TINY))
+        assertEquals(VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE, SpeechLanguages.recognitionBackend("zz-ZZ"))
         assertEquals(VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE, SpeechLanguages.recognitionBackend("en-CA", VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE))
         assertEquals(VoiceRecognitionBackend.LOCAL_MOONSHINE, SpeechLanguages.recognitionBackend("en-US"))
         val english = VoiceSynthesisPreferences.restore(null, null, "bf_emma")
@@ -53,8 +55,16 @@ class SpeechLanguagesTest {
             }
         }
         assertEquals("fr", VoiceSynthesisPreferences().selectLanguage("fr-CA").profile.tag)
-        assertEquals(null, streamSynthesisOptions("freya").locale)
+        assertEquals("en-US", streamSynthesisOptions("freya").locale)
+        assertEquals("fr-FR", streamSynthesisOptions("estelle").locale)
+        assertEquals("pt-BR", streamSynthesisOptions("rafael").locale)
         assertTrue(VoiceResponsePolicy.forLanguage("fr").instruction().contains("Use French"))
+    }
+
+    @Test fun explicitPortugalPortugueseNeverFallsBackToBrazilianVoiceCatalog() {
+        assertEquals(null, SpeechLanguages.forLocale("pt-PT"))
+        assertEquals(null, SpeechLanguages.forLocale("pt-AO"))
+        assertEquals("pt-BR", SpeechLanguages.forLocale("pt")?.tag)
     }
 
     @Test fun unavailableVoicesCanOnlyFallBackWithinTheRequestedLanguage() {

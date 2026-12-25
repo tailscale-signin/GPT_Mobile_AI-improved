@@ -83,6 +83,40 @@ class BenchmarkTaskEfficiencyTest {
         assertEquals(1, result.costExclusions["reconnect_usage_incomplete"])
     }
 
+    @Test fun matchedEffortCostIncludesEveryMeasuredPrivateInvocation() {
+        val primary = BenchmarkInvocationUsage(benchmarkHash("answer"), benchmarkHash("primary"), null, 10, 20, null, "provider_reported", "provider_reported", "final_reported", "final_reported")
+        val privateUsage = BenchmarkInvocationUsage(benchmarkHash("review"), benchmarkHash("private"), "intelligence-review", 20, 5, null, "provider_reported", "provider_reported", "final_reported", "final_reported")
+        val measured = sample("matched").copy(
+            invocationUsageTracked = true,
+            physicalRequestIds = listOf("primary", "private"),
+            reconnectAttempts = 1,
+            rounds = listOf(BenchmarkRoundMetrics(0, 10, 20, false, "stop", true, invocationUsage = listOf(primary, privateUsage)))
+        )
+        val result = benchmarkTaskEfficiency(run(measured))
+        assertEquals(80L, result.apiCostEstimateMicros)
+        assertEquals(80L, result.allInApiCostEstimateMicros)
+        assertEquals(30L, result.allInInputTokens)
+        assertEquals(25L, result.allInOutputTokens)
+        assertEquals(10, measured.inputTokens)
+        assertEquals(20, measured.outputTokens)
+        assertTrue(result.costExclusions.isEmpty())
+    }
+
+    @Test fun missingPrivateUsageMakesAllInCostUnknownInsteadOfPricingOnlyThePrimary() {
+        val primary = BenchmarkInvocationUsage(benchmarkHash("answer"), benchmarkHash("primary"), null, 10, 20, null, "provider_reported", "provider_reported", "final_reported", "final_reported")
+        val measured = sample("matched").copy(
+            invocationUsageTracked = true,
+            physicalRequestIds = listOf("primary", "unmeasured-private"),
+            rounds = listOf(BenchmarkRoundMetrics(0, 10, 20, false, "stop", true, invocationUsage = listOf(primary)))
+        )
+        val result = benchmarkTaskEfficiency(run(measured))
+        assertNull(result.apiCostEstimateMicros)
+        assertNull(result.allInApiCostEstimateMicros)
+        assertNull(result.allInInputTokens)
+        assertEquals(1, result.costExclusions["multi_invocation_usage_incomplete"])
+        assertEquals(1, result.allInCostExclusions["multi_invocation_usage_incomplete"])
+    }
+
     @Test fun endToEndTimingIncludesAdmissionAndCleanupWhenRecorded() {
         val result = benchmarkTaskEfficiency(run(sample("pass").copy(endToEndDurationMs = 250)))
         assertEquals(250L, result.elapsedMs)
@@ -257,6 +291,90 @@ class BenchmarkTaskEfficiencyTest {
         assertEquals(40L, result.allInInputTokens)
         assertEquals(80L, result.allInOutputTokens)
         assertEquals(200L, result.allInApiCostEstimateMicros)
+    }
+
+    @Test fun scoredEffortDeduplicatesOnlyExactIdentifiedReceiptsAndRejectsConflicts() {
+        val observed = sample("pass").copy(attemptId = "attempt", physicalRequestIds = listOf("request"))
+        val replay = benchmarkTaskEfficiency(run(observed, observed))
+        assertEquals(1, replay.recordedTasks)
+        assertEquals(1, replay.successfulTasks)
+        assertEquals(100L, replay.elapsedMs)
+        assertEquals(50L, replay.apiCostEstimateMicros)
+        assertEquals("benchmark-task-efficiency-v2", replay.policyVersion)
+        val legacy = sample("legacy")
+        assertEquals(2, benchmarkTaskEfficiency(run(legacy, legacy)).recordedTasks)
+        assertEquals(100L, benchmarkTaskEfficiency(run(legacy, legacy)).apiCostEstimateMicros)
+
+        val conflicts = listOf(
+            observed.copy(durationMs = 200),
+            observed.copy(attemptId = "another-attempt"),
+            observed.copy(outcome = BenchmarkOutcome.FAILED)
+        )
+        for (conflict in conflicts) {
+            val original = run(observed, conflict)
+            val result = benchmarkTaskEfficiency(original)
+            assertTrue(result.provisional)
+            assertNull(result.elapsedMs)
+            assertNull(result.elapsedMsPerSuccessfulTask)
+            assertNull(result.retryMs)
+            assertNull(result.apiCostEstimateMicros)
+            assertNull(result.apiCostEstimateMicrosPerSuccessfulTask)
+            assertEquals(1, result.costExclusions["conflicting_effort_identity"])
+            assertEquals(listOf(observed.outcome, conflict.outcome), original.samples.map { it.outcome })
+        }
+    }
+
+    @Test fun distinctAttemptsCannotHideSharedLogicalRequest() {
+        val first = sample("first").copy(attemptId = "first-attempt", logicalRequestId = "logical", physicalRequestIds = listOf("first-request"))
+        val second = sample("second").copy(attemptId = "second-attempt", logicalRequestId = "logical", physicalRequestIds = listOf("second-request"))
+        val independent = second.copy(logicalRequestId = "other-logical")
+        assertEquals(200L, benchmarkTaskEfficiency(run(first, independent)).elapsedMs)
+        assertEquals(20L, benchmarkMeasuredTokenTotal(listOf(first, independent), input = true))
+        for (conflict in listOf(second, second.copy(attemptId = null))) {
+            val result = benchmarkTaskEfficiency(run(first, conflict))
+            assertTrue(result.provisional)
+            assertNull(result.elapsedMs)
+            assertNull(result.apiCostEstimateMicros)
+            assertNull(result.allInInputTokens)
+            assertNull(result.allInOutputTokens)
+            assertEquals(1, result.costExclusions["conflicting_effort_identity"])
+        }
+        assertEquals(10L, benchmarkMeasuredTokenTotal(listOf(first, first), input = true))
+        val warmup = second.copy(warmup = true)
+        val allIn = benchmarkTaskEfficiency(run(first, warmup))
+        assertEquals(100L, allIn.elapsedMs)
+        assertNull(allIn.allInApiCostEstimateMicros)
+        assertNull(allIn.allInInputTokens)
+        assertTrue(allIn.provisional)
+    }
+
+    @Test fun ambiguousReceiptsCannotQualifyAllInTimePerSuccess() {
+        val pass = sample("pass").copy(attemptId = "pass", physicalRequestIds = listOf("request"))
+        val original = run(pass).copy(endedAt = now + 400)
+        val valid = benchmarkTaskEfficiency(original)
+        assertEquals(400L, valid.allInElapsedMs)
+        assertEquals(400.0, valid.allInElapsedMsPerSuccessfulTask!!, 0.0)
+        assertFalse(valid.provisional)
+
+        val identical = benchmarkTaskEfficiency(original.copy(samples = listOf(pass, pass)))
+        assertEquals(400.0, identical.allInElapsedMsPerSuccessfulTask!!, 0.0)
+        assertFalse(identical.provisional)
+
+        val conflict = pass.copy(outcome = BenchmarkOutcome.FAILED)
+        val ambiguousScored = benchmarkTaskEfficiency(original.copy(samples = listOf(pass, conflict)))
+        assertEquals(400L, ambiguousScored.allInElapsedMs)
+        assertNull(ambiguousScored.allInElapsedMsPerSuccessfulTask)
+        assertTrue(ambiguousScored.provisional)
+
+        val warmup = pass.copy(testId = "warmup", attemptId = "warmup", warmup = true)
+        val ambiguousAllIn = benchmarkTaskEfficiency(original.copy(samples = listOf(pass, warmup)))
+        assertEquals(100L, ambiguousAllIn.elapsedMs)
+        assertEquals(50L, ambiguousAllIn.apiCostEstimateMicros)
+        assertEquals(400L, ambiguousAllIn.allInElapsedMs)
+        assertNull(ambiguousAllIn.allInElapsedMsPerSuccessfulTask)
+        assertNull(ambiguousAllIn.allInApiCostEstimateMicros)
+        assertEquals(1, ambiguousAllIn.allInCostExclusions["conflicting_effort_identity"])
+        assertTrue(ambiguousAllIn.provisional)
     }
 
     @Test fun unknownReadinessUsageMakesAllInCostUnknownWithoutErasingTaskEvidence() {

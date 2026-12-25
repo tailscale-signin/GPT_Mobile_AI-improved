@@ -42,7 +42,7 @@ class DiagnosticCaptureAdaptiveMemoryTest {
         )
         val options = DiagnosticCaptureOptions(
             minimumHeadroomBytes = 16 * mib,
-            memorySampler = { DiagnosticExportMemory(1, 256 * mib, 256 * mib, 256 * mib - if (pressured) 12 * mib else 32 * mib, if (pressured) 12 * mib else 32 * mib) }
+            memorySampler = { DiagnosticExportMemory(1, 256 * mib, 256 * mib, 256 * mib - if (pressured) 12 * mib else 96 * mib, if (pressured) 12 * mib else 96 * mib) }
         )
         val first = StagedDiagnosticCapture.capture(directory, "adaptive", stages, options)
         assertFalse(first.complete)

@@ -7,11 +7,19 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.chungjungsoo.gptmobile.data.agent.AgentRunCoordinator
+import dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy
+import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringRecoveryObserver
+import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringRepository
+import dev.chungjungsoo.gptmobile.data.github.forgetVerifiedGateway
+import dev.chungjungsoo.gptmobile.data.github.rememberVerifiedGateway
+import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
+import dev.chungjungsoo.gptmobile.data.readiness.ApplicationVisibility
 import dev.chungjungsoo.gptmobile.data.repository.ChatRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -20,8 +28,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -32,12 +42,15 @@ import kotlinx.coroutines.launch
  * replays the user's prompt or starts a second agent runtime.
  */
 @Singleton
-class GatewayNetworkRecoveryMonitor @Inject constructor(
+class GatewayNetworkRecoveryMonitor @Inject internal constructor(
     @param:ApplicationContext private val context: Context,
     private val agentRunCoordinator: AgentRunCoordinator,
     private val chatRepository: ChatRepository,
     private val settings: SettingRepository,
-    private val researchArchive: dev.chungjungsoo.gptmobile.data.research.feature.ResearchArchiveRepository
+    private val researchArchive: dev.chungjungsoo.gptmobile.data.research.feature.ResearchArchiveRepository,
+    private val repositoryIndexes: dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncService,
+    private val engineering: GatewayEngineeringRepository,
+    private val controls: Provider<GatewayControlRepository>
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val started = AtomicBoolean(false)
@@ -56,6 +69,17 @@ class GatewayNetworkRecoveryMonitor @Inject constructor(
             reconcile = { agentRunCoordinator.recoverInterruptedGatewayRuns() },
             onFailure = { error ->
                 dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Gateway", "RECOVERY_POLL_FAILED · reason=${error.javaClass.simpleName} · action=saved_jobs_retained", "W")
+            }
+        )
+    }
+    private val engineeringRecovery by lazy {
+        GatewayEngineeringRecoveryObserver(
+            scope,
+            awaitReady = { dev.chungjungsoo.gptmobile.data.readiness.StartupRecoveryGate.awaitReady() },
+            restorePeriodic = engineering::restoreObserver,
+            observe = engineering::observePassive,
+            onFailure = { error ->
+                dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("GatewayObserver", "RECOVERY_DEFERRED · reason=${error.javaClass.simpleName} · action=saved_jobs_retained", "W")
             }
         )
     }
@@ -79,6 +103,7 @@ class GatewayNetworkRecoveryMonitor @Inject constructor(
                 if (validatedNetwork == network) {
                     resumeResearchOutbox()
                     recoveryPolling.wake()
+                    engineeringRecovery.wake()
                 }
                 routeRevisionState.value = routeRevision.incrementAndGet()
             }
@@ -91,12 +116,15 @@ class GatewayNetworkRecoveryMonitor @Inject constructor(
                 dev.chungjungsoo.gptmobile.data.readiness.ReadinessHints.networkChanged()
                 if (dev.chungjungsoo.gptmobile.BuildConfig.MCP_ROUTE_RECOVERY) dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkChanged()
                 resumeResearchOutbox()
-                recoveryPolling.routeChanged(true)
+                recoveryRouteChanged(true)
                 routeRevisionState.value = routeRevision.incrementAndGet()
             } else if (!validated && validatedNetwork == network) {
                 validatedNetwork = null
-                recoveryPolling.routeChanged(false)
+                recoveryRouteChanged(false)
                 routeRevisionState.value = routeRevision.incrementAndGet()
+            } else if (validated) {
+                // Metering can change without replacing the current Network.
+                engineeringRecovery.wake()
             }
         }
 
@@ -106,7 +134,7 @@ class GatewayNetworkRecoveryMonitor @Inject constructor(
             if (dev.chungjungsoo.gptmobile.BuildConfig.MCP_ROUTE_RECOVERY) dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkChanged()
             if (validatedNetwork == network) {
                 validatedNetwork = null
-                recoveryPolling.routeChanged(false)
+                recoveryRouteChanged(false)
             }
             routeRevisionState.value = routeRevision.incrementAndGet()
         }
@@ -115,21 +143,113 @@ class GatewayNetworkRecoveryMonitor @Inject constructor(
     fun start() {
         if (!started.compareAndSet(false, true)) return
 
-        val active = connectivityManager.activeNetwork
-        val capabilities = active?.let(connectivityManager::getNetworkCapabilities)
-        validatedNetwork = active?.takeIf {
-            capabilities?.hasGatewayRoute() == true
+        try {
+            val active = connectivityManager.activeNetwork
+            val capabilities = active?.let(connectivityManager::getNetworkCapabilities)
+            validatedNetwork = active?.takeIf { capabilities?.hasGatewayRoute() == true }
+            connectivityManager.registerDefaultNetworkCallback(callback)
+        } catch (failure: Exception) {
+            started.set(false)
+            throw failure
         }
 
-        connectivityManager.registerDefaultNetworkCallback(callback)
-
-        recoveryPolling.routeChanged(validatedNetwork != null)
+        recoveryRouteChanged(validatedNetwork != null)
         routeRevisionState.value = routeRevision.incrementAndGet()
         scope.launch {
             // A run becoming interrupted on an unchanged network must also wake
             // recovery. Ignore token/progress updates while its live owner exists.
             agentRunCoordinator.activeRuns.map { it.keys.toSet() }.distinctUntilChanged().collect { recoveryPolling.wake() }
         }
+        scope.launch {
+            engineering.observationRequests.collect { engineeringRecovery.wake() }
+        }
+        scope.launch {
+            val automatic = settings.observeFeatureSettings().map { it.gatewayAutomatic }.distinctUntilChanged()
+            kotlinx.coroutines.flow.combine(routeChanges, ApplicationVisibility.visibility, automatic) { _, visible, enabled ->
+                visible && enabled && validatedNetwork != null
+            }.collectLatest { allowed ->
+                if (allowed) {
+                    kotlinx.coroutines.delay(500)
+                    try {
+                        refreshSavedOwners()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // A locked vault or unavailable profile store can wait for the next foreground event.
+                    }
+                }
+            }
+        }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(routeAvailable, routeChanges) { available, revision -> available to revision }
+                .collectLatest { (available, _) ->
+                    if (available) {
+                        while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+                            val nextCheckMillis = try {
+                                repositoryIndexes.synchronizeKnownRepositories()
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("RepositoryIndex", "SYNC_SLICE_DEFERRED · reason=${failure.javaClass.simpleName}", "W")
+                                dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncPolicy.NORMAL_INTERVAL_MILLIS
+                            }
+                            kotlinx.coroutines.delay(nextCheckMillis)
+                        }
+                    }
+                }
+        }
+    }
+
+    /** A foreground launch or Wi-Fi change may recheck a saved owner, never initiate pairing. */
+    private suspend fun refreshSavedOwners() {
+        if (PrivacyModeStore.active() || PrivacyModeStore.auditPolicySnapshot()?.enabled != false) return
+        for (profile in settings.fetchPlatformV2s().filter(GatewayChatProfilePolicy::supportsConnection)) {
+            if (ApplicationVisibility.isBackgrounded ||
+                validatedNetwork == null ||
+                !settings.getFeatureSettings().gatewayAutomatic ||
+                PrivacyModeStore.active() ||
+                PrivacyModeStore.auditPolicySnapshot()?.enabled != false
+            ) {
+                return
+            }
+            val state = try {
+                kotlinx.coroutines.withTimeoutOrNull(5_000) { controls.get().refreshExistingOwner(profile) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            } ?: continue
+            if (state.phase == GatewayControlPhase.REVOKED) {
+                settings.forgetVerifiedGateway(profile)
+                continue
+            }
+            val snapshot = state.snapshot ?: continue
+            if (state.writable && state.engineeringBindingConfirmed && canRememberGatewayOwner(profile.apiUrl, snapshot.principalId)) {
+                settings.rememberVerifiedGateway(profile, snapshot.installationId, snapshot.principalId)
+            }
+        }
+    }
+
+    /** Android may resume on the same Network without delivering a fresh callback. */
+    fun onForeground() {
+        try {
+            start()
+            val active = connectivityManager.activeNetwork
+            val capabilities = active?.let(connectivityManager::getNetworkCapabilities)
+            validatedNetwork = active?.takeIf { capabilities?.hasGatewayRoute() == true }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            validatedNetwork = null
+            dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("GatewayObserver", "FOREGROUND_ROUTE_UNAVAILABLE · reason=${failure.javaClass.simpleName} · action=saved_jobs_retained", "W")
+        }
+        recoveryRouteChanged(validatedNetwork != null)
+        routeRevisionState.value = routeRevision.incrementAndGet()
+    }
+
+    private fun recoveryRouteChanged(available: Boolean) {
+        recoveryPolling.routeChanged(available)
+        engineeringRecovery.routeChanged(available)
     }
 
     private fun NetworkCapabilities.hasGatewayRoute() = hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ||

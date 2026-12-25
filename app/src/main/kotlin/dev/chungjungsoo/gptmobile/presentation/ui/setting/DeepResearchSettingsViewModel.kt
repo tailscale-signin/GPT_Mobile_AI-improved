@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-data class DeepResearchSettingsUiState(val draft: DeepResearchSettings? = null, val featureDraft: dev.chungjungsoo.gptmobile.data.research.feature.ResearchFeatureSettings = dev.chungjungsoo.gptmobile.data.research.feature.ResearchFeatureSettings(), val dirty: Boolean = false, val saving: Boolean = false, val error: String? = null, val storage: dev.chungjungsoo.gptmobile.data.research.ResearchSessionStore.StorageStats? = null)
+data class DeepResearchSettingsUiState(val draft: DeepResearchSettings? = null, val featureDraft: dev.chungjungsoo.gptmobile.data.research.feature.ResearchFeatureSettings = dev.chungjungsoo.gptmobile.data.research.feature.ResearchFeatureSettings(), val dirty: Boolean = false, val saving: Boolean = false, val error: String? = null, val storage: dev.chungjungsoo.gptmobile.data.research.ResearchSessionStore.StorageStats? = null, val intelligenceInputValid: Boolean = true)
 
 @HiltViewModel
 class DeepResearchSettingsViewModel @Inject constructor(private val repository: SettingRepository, private val savedState: SavedStateHandle, private val sessions: dev.chungjungsoo.gptmobile.data.research.ResearchSessionStore, private val archive: dev.chungjungsoo.gptmobile.data.research.feature.ResearchArchiveRepository, private val academic: dev.chungjungsoo.gptmobile.data.research.academic.AcademicNativeClient) : ViewModel() {
@@ -246,6 +246,10 @@ class DeepResearchSettingsViewModel @Inject constructor(private val repository: 
         mutable.update { it.copy(featureDraft = value, dirty = it.draft != original || value != originalFeature, error = null) }
     }
 
+    fun intelligenceValidity(valid: Boolean) {
+        mutable.update { it.copy(intelligenceInputValid = valid) }
+    }
+
     fun open() {
         viewModelScope.launch {
             try {
@@ -302,19 +306,13 @@ class DeepResearchSettingsViewModel @Inject constructor(private val repository: 
     fun save(onSuccess: () -> Unit) {
         val snapshot = mutable.value
         val value = snapshot.draft ?: return
-        if (snapshot.saving) return
+        if (snapshot.saving || !snapshot.intelligenceInputValid) return
         mutable.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
             try {
                 val feature = snapshot.featureDraft.validated()
-                if (feature.autoExamination != dev.chungjungsoo.gptmobile.data.research.feature.AutoExamination.OFF || feature.ordinaryChatAutoExamination) {
-                    val selection = dev.chungjungsoo.gptmobile.data.research.feature.ResearchProfileResolver.selection(feature.crawlerProfileUid.orEmpty(), repository.fetchPlatformV2s())
-                    val issue = dev.chungjungsoo.gptmobile.data.research.feature.examinerSelectionIssue(selection)
-                    if (issue != null) {
-                        mutable.update { it.copy(error = issue + " Automatic examination requires an enabled Examiner.") }
-                        return@launch
-                    }
-                }
+                // An unavailable role is a stable execution prerequisite, not permission to
+                // discard unrelated edits or repeatedly prompt. The worker retains its blocker.
                 repository.mutateFeatureSettings { current -> current.copy(delegation = current.delegation.copy(deepResearch = value.migrated()), researchFeature = feature) }
                 archive.dao.trimUnexamined(feature.unexaminedStudyLimit, System.currentTimeMillis())
                 discard()

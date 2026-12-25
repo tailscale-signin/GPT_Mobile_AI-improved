@@ -1,0 +1,46 @@
+{
+  "scope": "Whole current GitHubResultViews, source pages, saved fragments, saved query, UTF8 and JSON bytes owners; exact result DTO, canonicalization and digest declarations. No Android, remote API, schema or semantic summary execution. Semantic summary returns null as an explicit unrelated port; unused remote paths throw. Tests qualify local saved cursor owner/scope/expiry/restart and page capacity only.",
+  "source_hashes": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt": "56c03d48ae38609aa910ba074bb94bb8ea871b513eafe70a81ebaef31ad175d6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SavedJsonTextWindow.kt": "7b0fd6905dc25aa5ec9370b1f27b5e3b9b03e908063e6ce9d4362bd68c7dc4ac",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SavedQueryMatchWindow.kt": "23b6ec120898b049520695bb527147c038982858dc660f947a7ef82e81d276ac",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSourcePages.kt": "a8c62332e69186cff9e42fab4bfedfe228b1899f0e6804eaa83d03ca6f176e71",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedFragments.kt": "3b47916c2d70536fedfe1f0363cf6e651ebaf652e2ea4c23f44c2424d37a843c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedEvidenceQuery.kt": "10e71274d301fbf3a6d3260415edccfef9ad550335e3dcc231fe0e27f4179024",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageRange.kt": "10781ca694a24da370d64d1414440053d70102c273a6609f1da794b0574cf51b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayJsonBytes.kt": "5f5a53457eaed51d796471d4e1193244b7c504a3c337c09c8cedb166d7d5b77f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "f32069a984e259314294c38f2ee592a71febe974264e4d3f7a1d8ba32c42084c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryStateStore.kt": "dad81d2cb922550ee52a2956cdec7e0d982ee78c30c408126a85b8c3d09b6640",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionJournal.kt": "a0171382123658333f548029dde0b24395ce42f5b9be992939cd7f49094e7bc1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportRecovery.kt": "6eb22be081e43da009b9443b2a4318c9e53dd1d2d8a0865e89b0cceddccd8fd0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOrganizationDiscovery.kt": "594f509c35e43213365f3828ee234d59d17ba73d83833f0607c8943ad8df9285",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedViewDiagnosticsTest.kt": "698aa18811e2ae8595ae5f093d8d86a317ddaabbab859e1f1c189c2538b7d6f1",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViewsContinuationTest.kt": "92db6bdce2f4cbfd602be2537d65427a393f70545319d97e7e2c3f24a2d128ea"
+  },
+  "fixture_hashes": {
+    "Opaque.kt": "17f2cc5f9d4b01869ca396f03e60a123d576e25b9ccc61e067f5737c03ba47fc",
+    "OpaquePermissions.kt": "4f6d9e25b1b5c4d520c41130a8016e77ec20d4dbfbe66725f5ce684b4372932e",
+    "UnusedTool.kt": "67078333e1f54c8ddea374c0b02a34ea14a2293073d5181e204abd4c66809457",
+    "UnrelatedSummary.kt": "d4d7a9e39c25a11c50b37375d57f6c41c445590edbc844ef13c9dec03848997d"
+  },
+  "compile_exit": 0,
+  "test_exit": 0,
+  "junit": "JUnit version 4.13.2\n.....\nTime: 0.581\n\nOK (5 tests)\n\n",
+  "dependencies": {
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "kotlinx-coroutines-test-jvm-1.11.0.jar": "d4f7ee71da708af4719dceb6d3200c8f9dc5146ea1a812cb628ed53c64196f96"
+  },
+  "runner_sha256": "a194d42fe49e1b9a32532c0918b04b6aeca38e1522195ca16b266611b14d939c",
+  "source_mismatches": []
+}

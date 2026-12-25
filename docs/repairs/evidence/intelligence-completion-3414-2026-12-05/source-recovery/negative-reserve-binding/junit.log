@@ -1,0 +1,13 @@
+JUnit version 4.13.2
+.............................E
+Time: 0.315
+There was 1 failure:
+1) selectedPullHeadKeepsItsReserveAcrossTheOlderWorkspaceAndBaseSourceObservations(dev.chungjungsoo.gptmobile.data.github.GitHubProofObligationsTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubProofObligationsTest.selectedPullHeadKeepsItsReserveAcrossTheOlderWorkspaceAndBaseSourceObservations(GitHubProofObligationsTest.kt:70)
+
+FAILURES!!!
+Tests run: 29,  Failures: 1

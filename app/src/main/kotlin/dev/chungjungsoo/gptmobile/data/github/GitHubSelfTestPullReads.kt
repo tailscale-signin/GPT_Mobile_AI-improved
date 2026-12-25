@@ -31,24 +31,29 @@ internal object GitHubSelfTestPullReads {
                 number(row["number"])?.let { Triple(index, receipt, JsonObject(row + ("number" to it))) }
             }
         }
-        val initial = (listed.filter { it.third.text("state") == "open" } + listed).firstOrNull()
+        val initial = listed.filter { it.third.text("state") == "open" }
+            .maxByOrNull { it.third.text("number").toInt() }
+            ?: listed.firstOrNull()
             ?: eligible.firstNotNullOfOrNull { (index, receipt) -> detail(receipt)?.let { Triple(index, receipt, it) } }
             ?: return null
         // Preserve the selected PR and connection. Only a newer observation of that
         // same resource can replace its head; an old list is not a revision lease.
         val latest = eligible.firstNotNullOfOrNull { (index, receipt) ->
-            if (index < initial.first || !sameScope(receipt, initial.second) || receipt.text("tool") != initial.second.text("tool")) return@firstNotNullOfOrNull null
+            if (index < initial.first || !sameScope(receipt, initial.second) || !receipt.text("tool").githubReadFacadeMatches(initial.second.text("tool"))) return@firstNotNullOfOrNull null
             val row = if ((receipt["arguments"] as? JsonObject)?.text("action") == "list") {
                 listed.firstOrNull { it.first == index && it.third["number"] == initial.third["number"] }?.third
             } else {
                 detail(receipt)?.takeIf { it["number"] == initial.third["number"] }
             }
-            row?.takeIf { head(it) != null }?.let { Selection(it, receipt) }
+            row?.takeIf { head(it) != null }?.let {
+                val state = it["state"] ?: initial.third["state"]
+                Selection(if (state == null) it else JsonObject(it + ("state" to state)), receipt)
+            }
         }
         return latest ?: Selection(initial.third, initial.second)
     }
 
-    /** At most one fresh-header read per PR and one corrected read per failed action. */
+    /** Ordinary review never changes a supplied revision pin. */
     fun recoverReview(tools: List<AgentToolDefinition>, receipts: List<JsonObject>): ProviderEvent.ToolCall? {
         val failed = receipts.lastOrNull { row ->
             row["trusted"] == JsonPrimitive(true) &&
@@ -61,7 +66,7 @@ internal object GitHubSelfTestPullReads {
         } ?: return null
         val number = number((failed["arguments"] as? JsonObject)?.get("pull_number")) ?: return null
         val bound = receipts.filter { row ->
-            sameScope(failed, row) && row.text("tool") == failed.text("tool") && (row["arguments"] as? JsonObject)?.get("pull_number") == number
+            sameScope(failed, row) && row.text("tool").githubReadFacadeMatches(failed.text("tool")) && (row["arguments"] as? JsonObject)?.get("pull_number") == number
         }
         val selected = select(bound) ?: Selection(JsonObject(mapOf("number" to number)), failed)
         return recover(tools, bound, selected, refreshSelfTestPin = false).firstOrNull()
@@ -72,13 +77,14 @@ internal object GitHubSelfTestPullReads {
         val source = selected.receipt
         if (source.text("binding").isBlank() || source.text("repository").isBlank()) return emptyList()
         val number = selected.row["number"] ?: return emptyList()
-        val tool = tools.singleOrNull { it.modelVisible && it.name == source.text("tool") } ?: return emptyList()
+        val connectionTools = tools.filter { it.modelVisible && it.name.githubReadFacadeMatches(source.text("tool")) }
+        if (connectionTools.isEmpty()) return emptyList()
         val observations = receipts.filter { receipt ->
             receipt["trusted"] == JsonPrimitive(true) &&
                 receipt["verification_eligible"] != JsonPrimitive(false) &&
                 receipt["repository_role"] != JsonPrimitive("READ_SOURCE") &&
                 sameScope(receipt, source) &&
-                receipt.text("tool") == tool.name
+                receipt.text("tool").githubReadFacadeMatches(source.text("tool"))
         }
         return reads.mapNotNull { action ->
             val attempts = observations.filter {
@@ -86,32 +92,160 @@ internal object GitHubSelfTestPullReads {
                 args?.text("action") == action && args["pull_number"] == number && !it.text("call_id").startsWith("pr-head-refresh-")
             }
             val failed = attempts.lastOrNull() ?: return@mapNotNull null
+            // Retry the original invocation identity under its current schema.
+            // A same-connection header can update its lease, but cannot grant a
+            // different connection or silently substitute a mutation contract.
+            val tool = connectionTools.singleOrNull { it.name == failed.text("tool") } ?: return@mapNotNull null
             if (failed["success"] != JsonPrimitive(false) ||
                 failed.text("error_code") != "GITHUB_PR_HEAD_CHANGED" ||
-                failed.text("call_id").startsWith("pr-head-retry-") ||
+                GitHubEvidenceOrigin.unsettled(failed, null) ||
                 GitHubActionIdentity.digest(failed) == null
             ) {
                 return@mapNotNull null
             }
             val previous = failed["arguments"] as? JsonObject ?: return@mapNotNull null
             val expected = (previous["expected_head_sha"] as? JsonPrimitive)?.takeIf { it.isString && revision.matches(it.content) }
-            if (expected != null && !refreshSelfTestPin) return@mapNotNull null
+            if (expected != null &&
+                (
+                    !refreshSelfTestPin ||
+                        !GitHubSelfTestReads.valid(tool, previous) ||
+                        !GitHubAuthorizationBoundary.isReplayableRead(tool.name, previous) ||
+                        setOf("view_cursor", "after", "cursor", "next_cursor").any { it in previous }
+                    )
+            ) {
+                return@mapNotNull null
+            }
             val key = GitHubEvidenceBook.digest("${source.text("binding")}|${source.text("repository")}|${tool.name}|$number|$action").take(24)
-            if (observations.any { it.text("call_id") == "pr-head-retry-$key" || it.text("call_id").startsWith("pr-head-retry-$key-") }) return@mapNotNull null
+            val originalRetry = "pr-head-retry-$key"
+            val priorRetries = attempts.filter { it.text("call_id").startsWith("pr-head-retry-") }
+            // Older checkpoints can already contain a rejected page-one correction
+            // followed by another rejection of the same pin on its queued page two.
+            // One exact, previously issued file traversal can renew that lost sample.
+            val issued = expected != null && refreshSelfTestPin && issuedFileSample(previous, failed, observations)
+            val retryId = if (priorRetries.isEmpty()) {
+                originalRetry
+            } else {
+                val prior = priorRetries.singleOrNull() ?: return@mapNotNull null
+                if (!issued ||
+                    !prior.text("call_id").startsWith(originalRetry) ||
+                    prior.text("call_id").startsWith("$originalRetry-page") ||
+                    prior["success"] != JsonPrimitive(false) ||
+                    prior.text("error_code") != "GITHUB_PR_HEAD_CHANGED" ||
+                    GitHubEvidenceOrigin.of(prior) != "LIVE" ||
+                    GitHubEvidenceOrigin.unsettled(prior, null) ||
+                    prior["arguments"] != JsonObject(previous + ("page" to JsonPrimitive(1)))
+                ) {
+                    return@mapNotNull null
+                }
+                "$originalRetry-page"
+            }
             val current = head(selected.row)
+            // A page rejection may be many minutes newer than the initial header.
+            // Only a subsequent live observation can supply the replacement pin.
+            val currentEnough = !issued &&
+                !isFileContinuation(previous) ||
+                observations.indexOfLast { it === source } > observations.indexOfLast { it === failed } &&
+                GitHubEvidenceOrigin.of(source) == "LIVE"
             val call = if (expected == null) {
                 recoverUnheadedContext(tool, observations, selected, failed, previous, "pr-head-retry-$key") ?: return@mapNotNull null
-            } else if (current != null && !current.content.equals(expected.content, true)) {
-                ProviderEvent.ToolCall("pr-head-retry-$key", tool.name, JsonObject(previous + ("expected_head_sha" to current)))
+            } else if (currentEnough && current != null && !current.content.equals(expected.content, true)) {
+                val restarted = previous.toMutableMap()
+                for (field in listOf("page", "check_page")) {
+                    if (field in previous) restarted[field] = JsonPrimitive(1)
+                }
+                ProviderEvent.ToolCall(retryId, tool.name, JsonObject(restarted + ("expected_head_sha" to current)))
             } else {
                 val id = "pr-head-refresh-" + GitHubEvidenceBook.digest("${source.text("binding")}|${source.text("repository")}|${tool.name}|$number").take(24)
-                if (observations.any { it.text("call_id") == id || it.text("call_id").startsWith("$id-") }) return@mapNotNull null
-                val arguments = previous.filterKeys { it in setOf("owner", "repo", "pull_number") } +
-                    mapOf("action" to JsonPrimitive("headers"), "verify_live" to JsonPrimitive(true))
-                ProviderEvent.ToolCall(id, tool.name, JsonObject(arguments))
+                val arguments = JsonObject(
+                    previous.filterKeys { it in setOf("owner", "repo", "pull_number") } +
+                        mapOf("action" to JsonPrimitive("headers"), "verify_live" to JsonPrimitive(true))
+                )
+                val prior = observations.filter {
+                    it.text("call_id").startsWith("pr-head-refresh-") &&
+                        (it["arguments"] as? JsonObject)?.get("pull_number") == number
+                }
+                if (prior.isEmpty()) {
+                    ProviderEvent.ToolCall(id, tool.name, arguments)
+                } else {
+                    // A long suite may see a second change while paginating. Renew once
+                    // only if the earlier live refresh supplied the now-rejected pin.
+                    val refresh = prior.singleOrNull() ?: return@mapNotNull null
+                    val priorHead = detail(refresh)?.let(::head) ?: return@mapNotNull null
+                    if (!issued &&
+                        !isFileContinuation(previous) ||
+                        refresh["success"] != JsonPrimitive(true) ||
+                        GitHubEvidenceOrigin.of(refresh) != "LIVE" ||
+                        GitHubEvidenceOrigin.of(failed) != "LIVE" ||
+                        observations.indexOfLast { it === refresh } >= observations.indexOfLast { it === failed } ||
+                        !GitHubActionIdentity.matches(refresh.text("tool"), arguments, refresh) ||
+                        priorHead != expected &&
+                        !(issued && priorHead == current)
+                    ) {
+                        return@mapNotNull null
+                    }
+                    ProviderEvent.ToolCall("$id-page", tool.name, arguments)
+                }
             }
             call.takeIf { GitHubAuthorizationBoundary.isReplayableRead(it.name, it.arguments) && GitHubSelfTestReads.valid(tool, it.arguments) }
         }.distinctBy { it.callId }
+    }
+
+    private fun isFileContinuation(args: JsonObject): Boolean = args.text("action") == "context" &&
+        args["include_files"] == JsonPrimitive(true) &&
+        args["include_checks"] == JsonPrimitive(false) &&
+        args.text("page").toIntOrNull() in 2..1000 &&
+        revision.matches(args.text("expected_base_sha"))
+
+    private fun issuedFileSample(previous: JsonObject, failed: JsonObject, observations: List<JsonObject>): Boolean {
+        if (previous["page"] !in setOf(JsonPrimitive(1), JsonPrimitive(2)) ||
+            previous["verify_live"] != JsonPrimitive(true) ||
+            GitHubEvidenceOrigin.of(failed) != "LIVE"
+        ) {
+            return false
+        }
+        val page = JsonObject(previous + ("page" to JsonPrimitive(2)))
+        if (!isFileContinuation(page)) return false
+        return observations.asSequence().takeWhile { it !== failed }.any { issuer ->
+            issuer["tool"] == failed["tool"] &&
+                issuer["execution_context"] == failed["execution_context"] &&
+                issuer["success"] == JsonPrimitive(true) &&
+                GitHubEvidenceOrigin.of(issuer) == "LIVE" &&
+                issuer["retained_result_complete"] == JsonPrimitive(true) &&
+                issuer["result_sha256"] is JsonPrimitive &&
+                issuer["source_head_sha"] == page["expected_head_sha"] &&
+                (issuer["retained_remote_continuations"] as? JsonArray).orEmpty().any { entry ->
+                    val call = (entry as? JsonObject)?.get("call") as? JsonObject
+                    call != null && call["tool"] == failed["tool"] && call["arguments"] == page
+                }
+        }
+    }
+
+    /** Hold sibling reads using a rejected pin until the same pull has a newer observation. */
+    fun rejectedHead(selected: Selection?, receipts: List<JsonObject>): Boolean {
+        val current = selected?.row?.let(::head) ?: return false
+        val source = selected.receipt
+        for (row in receipts.asReversed()) {
+            if (row === source) break
+            if (row["success"] != JsonPrimitive(false) ||
+                row.text("error_code") != "GITHUB_PR_HEAD_CHANGED" ||
+                row["trusted"] != JsonPrimitive(true) ||
+                row["verification_eligible"] == JsonPrimitive(false) ||
+                row["repository_role"] == JsonPrimitive("READ_SOURCE") ||
+                !sameScope(row, source) ||
+                !row.text("tool").githubReadFacadeMatches(source.text("tool"))
+            ) {
+                continue
+            }
+            val args = row["arguments"] as? JsonObject ?: continue
+            if (args.text("action") in reads &&
+                args["pull_number"] == selected.row["number"] &&
+                args["expected_head_sha"] == current &&
+                GitHubEvidenceOrigin.of(row) == "LIVE"
+            ) {
+                return true
+            }
+        }
+        return false
     }
 
     /** Acquire a missing lease through this recovery's live header read. */
@@ -179,8 +313,18 @@ internal object GitHubSelfTestPullReads {
         val requested = number(args["pull_number"])
         if (returned != null && requested != null && returned != requested) return null
         val id = returned ?: requested ?: return null
-        return JsonObject((pull ?: root).filterKeys { it in setOf("head", "head_sha", "state") } + ("number" to id))
+        return JsonObject((pull ?: root).filterKeys { it in setOf("head", "head_sha", "base", "base_sha", "state") } + ("number" to id))
     }
+
+    /** Never use a rejected revision to plan dependent CI reads. */
+    fun activeHead(selection: Selection?, observations: List<JsonObject>): JsonPrimitive? {
+        if (selection == null || rejectedHead(selection, observations)) return null
+        return head(selection.row.takeIf { it.text("state") == "open" } ?: return null)
+    }
+
+    fun comparisonBase(row: JsonObject, revision: JsonPrimitive): JsonPrimitive? =
+        GitHubInventoryQuery.commitSha((row["base"] as? JsonObject)?.get("sha") ?: row["base_sha"])
+            ?.takeIf { it.content.length == 40 && !it.content.equals(revision.content, true) }
 
     private fun number(value: JsonElement?): JsonPrimitive? = (value as? JsonPrimitive)?.contentOrNull
         ?.takeIf { it.matches(Regex("[1-9][0-9]{0,9}")) }?.toIntOrNull()?.let(::JsonPrimitive)

@@ -1,0 +1,203 @@
+{
+  "schema_version": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "starting_head": "2f578618b0b45cadcbc431c914d4cc3b77154ce5",
+  "intent": "Implement every accepted Crawler Intelligence feature: dedicated profile and independent processing strategy, shared acquisition/inference pools, Gateway processing, evidence/cache/budget/checkpoints, settings/progress and matched validation; push draft, qualify current PR, merge, qualify main and publish.",
+  "state": "ready_for_integrated_local_and_hosted_qualification",
+  "authorization": "User authorized implementation, draft push, merge only after all checks pass, and publication only after main passes; preserve concurrent commits.",
+  "requirements": [
+    "Dedicated eligible saved Gateway profile by default and explicitly configured fallback only",
+    "Persistent global and per-profile settings with permission-preserving migration",
+    "Fast, Adaptive and Deep crawler modes independent of primary chat effort",
+    "Shared eight acquisition workers and two inference slots with domain throttling and interactive priority",
+    "Adaptive deterministic and semantic stages with early coverage stopping",
+    "Shared model instances, durable Gateway queue, cancellation and live progress",
+    "Multi-level content-addressed, source- and authority-bound caches",
+    "Durable shared research-request USD 0.50 budget reservations and conservative reconciliation",
+    "Exact source passages, hashes, citations, provenance and honest verification/conflict status",
+    "Persistent pause, resume, cancellation and completed-work deduplication",
+    "Settings, job statistics, sources and diagnostics UI across all chat modes",
+    "Matched cost, latency, accuracy and evidence-coverage benchmark and behavioral regressions",
+    "Current PR and main checks followed by verified published artifacts"
+  ],
+  "validation": [
+    {
+      "suite": "managed Kotlin/JVM production-owner harness",
+      "tests_passed": 66,
+      "source_binding": "docs/repairs/evidence/crawler-ai-workforce-2026-12-13/managed-host.json",
+      "qualification": "scoped; declared Android/HTTP/Room ports"
+    },
+    {
+      "suite": "settings/migration/backup/presentation harness",
+      "tests_passed": 33,
+      "source_binding": "docs/repairs/evidence/crawler-ai-workforce-2026-12-13/settings-host.json",
+      "qualification": "scoped; not full Compose/Hilt"
+    },
+    {
+      "suite": "matched benchmark",
+      "operations": 64,
+      "source_binding": "docs/repairs/evidence/crawler-ai-workforce-2026-12-13/matched-benchmark.json",
+      "qualification": "synthetic provider; no live model/provider performance claim"
+    },
+    {
+      "suite": "Gateway and companion backend",
+      "gateway_passed": 142,
+      "companion_run": 56,
+      "companion_passed": 55,
+      "companion_skipped": 1,
+      "skip_reason": "Pinned HTML extractor not installed",
+      "source_binding": "docs/repairs/evidence/crawler-ai-workforce-2026-12-13/backend-host.json",
+      "qualification": "synthetic model adapters, captured/loopback fixtures; not live models, providers or device"
+    },
+    {
+      "suite": "benchmark qualifier after incoming readiness-v3 reconciliation",
+      "tests_passed": 110,
+      "qualification": "historical pre-Retrieval host pass; the merged canonical run includes the newer readiness-v4 regression"
+    },
+    {
+      "suite": "canonical host gate before incoming retrieval integration",
+      "command": "bash scripts/validate-local.sh fast",
+      "exit_code": 0,
+      "tests_run": 1629,
+      "skipped": 10,
+      "failures": 0,
+      "errors": 0,
+      "source_revision": "81daf42f1",
+      "log_sha256": "17c9af1f52858ab8aa03dfe8cc72432d0caa9ae1641bcad1371697fc1dea2e10",
+      "qualification": "Host checks only; independent Android and release workflows still required."
+    },
+    {
+      "suite": "combined page acquisition Kotlin/JVM harness",
+      "tests_passed": 51,
+      "skipped": 0,
+      "source_binding": "docs/repairs/retrieval-acquisition-host-2026-12-13.json",
+      "qualification": "whole production coordination owners; explicit host boundaries"
+    },
+    {
+      "suite": "combined Retrieval Intelligence Kotlin/JVM harness",
+      "tests_passed": 125,
+      "skipped": 0,
+      "source_binding": "docs/repairs/websearch-intelligence-host-2026-12-13.json",
+      "qualification": "47 whole owners and 23 exact declaration slices, including merged repository helper bodies; not complete Android/Hilt"
+    },
+    {
+      "suite": "canonical host gate after all concurrent integrations",
+      "command": "bash scripts/validate-local.sh fast",
+      "exit_code": 0,
+      "tests_run": 1630,
+      "skipped": 10,
+      "failures": 0,
+      "errors": 0,
+      "source_revision": "d64a61c092e1b62a5f735eacaa8fc0f9a427b847",
+      "log_sha256": "8ee4110122d0d45792374f1b8b33d6529dbf3c69e5c0a7987321c2a2dbb2f40b",
+      "qualification": "Host checks only; full Android and independent exact-main release workflows remain required."
+    },
+    {
+      "suite": "Gateway capabilities and delegate CI followup",
+      "tests_passed": 92,
+      "skipped": 0,
+      "source_binding": "docs/repairs/evidence/crawler-ai-workforce-2026-12-13/gateway-ci-followup.json",
+      "qualification": "Exact working source hashes, full capabilities parity and unchanged package validation; hosted current-head release gates remain required."
+    },
+    {
+      "suite": "canonical host gate after scanner and Gateway CI repair",
+      "command": "bash scripts/validate-local.sh fast",
+      "exit_code": 0,
+      "tests_run": 1636,
+      "skipped": 10,
+      "failures": 0,
+      "errors": 0,
+      "source_revision": "16831e5741f67153cead44e2e4c982d631c93704",
+      "log_sha256": "62e699e8f9629730957a8c8269c2ddd5fc4c219822093760c50a406f7278831d",
+      "qualification": "Committed combined host checks; current PR and independent exact-main gates still required."
+    },
+    {
+      "suite": "committed complete-history credential gate",
+      "command": "bash scripts/scan_secret_history.sh --verify-integrity",
+      "source_revision": "16831e5741f67153cead44e2e4c982d631c93704",
+      "exit_code": 0,
+      "integrity_cases": 3,
+      "scanner_controls": 3995,
+      "findings": 0,
+      "source_binding": "docs/repairs/secret-history-release-153-2026-12-13.json",
+      "qualification": "All retained local refs on the exact combined commit; hosted complete-ref scan remains required."
+    },
+    {
+      "suite": "Crawler policy vocabulary and negotiated old-server compatibility",
+      "authentication_tests_passed": 282,
+      "configuration_checker_tests_passed": 24,
+      "bounded_kotlin_tests_passed": 20,
+      "negative_control_failures": 4,
+      "source_binding": "docs/repairs/evidence/crawler-ci-repair-2026-12-14/crawler-policy-repair.json",
+      "qualification": "Exact source hashes; full Android submission classes remain hosted."
+    }
+  ],
+  "publication": {
+    "state": "not_started",
+    "merged": false,
+    "published": false
+  },
+  "concurrent_commits_reviewed": [
+    "1c9aa45d99fe57a73595381d29aac0b2137a12cf",
+    "dc82702d0f546792072145ed99ff9000be1cf6f5",
+    "e13e47164670caf489cb4510cd6e02cdcb4e2cf5",
+    "a45bc9ea86a80e52f52c20dc24dd2a8ab8c11961",
+    "33ddf9773b07b9dad0258ffdf751183dfc33bf96",
+    "fc7a1aba0c9e3811dfe2a06ce3b63b9438d01977",
+    "42e65d1889f8e47812da8185cb1eaa0e434af2fc",
+    "8a6d24635279ee351d508ddf843b5e91ab61cd78",
+    "ea775a895928b52b205a607883e1162477fed5af",
+    "5b5d1e2a13fabcf72b47c5a48da4921365f2f886",
+    "012500013180b4b544ed0da81951f03408c14290",
+    "e0afdfab80a41865b0409fb5dcf061921ddc7ba3"
+  ],
+  "integration_decisions": [
+    "Direct managed crawler calls retain the dedicated semantic owner when enabled; generic crawler Retrieval applies only when dedicated processing is disabled.",
+    "Web Search Retrieval obtains raw captures through trusted acquisition-only context, retains its own planning/extraction/review, and cannot invoke the dedicated semantic pipeline on the same acquisition.",
+    "Persisted processing-owner namespaces prevent completed raw jobs from being reused as dedicated analysis; later resumes retain original research identity and current permissions.",
+    "Dedicated Gateway crawler and client Retrieval budgets retain their separate configured scopes; no universal combined monetary ceiling is claimed."
+  ],
+  "delivery": {
+    "method": "authenticated GitHub Git-data connector; expected-head non-forced branch update",
+    "validated_local_commit": "5a748a1b5ff22bf7ced97bf4d74a9ae86499e0c9",
+    "validated_tree": "8432f300864eeba40fa3d48cd24015b91808a19b",
+    "uploaded_integration_commit": "3191d74adcd789e0304151c3f6aa5a12b41b4ab3",
+    "uploaded_tree_matches_local": true,
+    "preserved_remote_parent": "42e65d1889f8e47812da8185cb1eaa0e434af2fc",
+    "gateway_source_binding": "The uploaded integration commit contains the identical Gateway files qualified locally; the manifest is bound to that remote commit before branch publication."
+  },
+  "hosted_observations": {
+    "source_commit": "172af9a4c19420e3ac03cab9c9797375916a3996",
+    "full_android_application_compilation": "passed; full Build Android APK workflow completed successfully for the recorded source commit",
+    "secret_history": "precommit full-history scan passed 3 integrity cases and 3995 controls with zero findings; exact committed repair scan still required",
+    "speech_tokenizer": "one push job failed on pinned asset HTTP429; equivalent PR job passed; full workflow must finish before GitHub permits rerun",
+    "merge_and_publication": "pending required current-head and main qualification"
+  },
+  "secret_history_repair_evidence": "docs/repairs/secret-history-release-153-2026-12-13.json",
+  "ci_repair_delivery": {
+    "method": "authenticated GitHub Git-data connector; expected-head non-forced branch update",
+    "validated_local_commit": "16831e5741f67153cead44e2e4c982d631c93704",
+    "validated_tree": "c9706aebc13d822ec5d103ac536707a3eec0dfe8",
+    "uploaded_integration_commit": "4866b59d1bb2f2334f603d6fb075697eca99a70a",
+    "uploaded_tree_matches_local": true,
+    "preserved_remote_parent": "ea775a895928b52b205a607883e1162477fed5af",
+    "gateway_source_binding": "Only manifest sourceCommit is rebound to the uploaded identical package source; test receipt preserves its original tested manifest hash."
+  },
+  "android_ci_repair": {
+    "observed_failed_head": "42e65d1889f8e47812da8185cb1eaa0e434af2fc",
+    "observed_failures": 39,
+    "status": "implemented_pending_full_hosted_tests",
+    "evidence": "docs/repairs/evidence/crawler-ci-repair-2026-12-14/index.json",
+    "additional_defects": [
+      "Cross-account MCP crawler capture reuse after resolver recreation",
+      "Pending or failed structured crawl metadata accepted as successful raw page text",
+      "Two new crawler policy fields missing from the closed reporting vocabulary and old-server negotiation"
+    ],
+    "merged": false,
+    "published": false
+  }
+}

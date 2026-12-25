@@ -79,6 +79,35 @@ class RequestPlanningAdmissionEvidenceTest {
         for (key in listOf("dispatched", "dispatch_state", "remote_acceptance")) assertFalse(key, key in fields)
     }
 
+    @Test fun protectedHistoryOverflowRetainsCompleteAttributionAndOwningCapacity() {
+        val turns = listOf(
+            ConversationTurn(MessageV2(id = 1, content = "private historical evidence ".repeat(100), platformType = null), null, false),
+            ConversationTurn(MessageV2(id = 2, content = "Analyze this conversation.", platformType = null), null, true)
+        )
+        val system = "s".repeat(18000)
+        val failure = assertThrows(RequestCapacityException::class.java) {
+            withGitHubSchemaAdmissionEvidence("private-profile", "private-model", 1024, known, 5632) {
+                ContextBudgetService.plan(turns, system, emptyList(), TokenBudgetSettings(contextTokens = 5632, outputTokens = 512), planningProvenance = CapacityProvenance.VERIFIED_ROUTE, reserveEstimatedSafety = true)
+            }
+        }
+        val expected = ContextBudgetService.breakdown(turns, system, emptyList())
+        assertEquals(expected.total.toLong(), failure.promptTokens)
+        assertEquals(expected, failure.planningInput?.costs)
+        assertEquals(researchHash("private-profile"), failure.planningObservation?.profileHash)
+        val fields = requireNotNull(providerExceptionDetails(failure, partialOutput = false)?.failureDetails)
+        assertEquals(JsonPrimitive(expected.history), fields["admission_history_tokens"])
+        assertEquals(JsonPrimitive(expected.currentMessage), fields["admission_current_request_tokens"])
+        assertEquals(JsonPrimitive(expected.system), fields["admission_system_tokens"])
+        assertEquals(JsonPrimitive(5632), fields["admission_route_context_tokens"])
+        assertEquals(JsonPrimitive(false), fields["dispatched"])
+        assertEquals(JsonPrimitive(false), fields["request_replay_allowed"])
+        val report = requireNotNull(IssueReportContext.fromFields("CHAT_FAILURE", fields, 1_800_000_000_000L).diagnostics)
+        assertEquals(fields["admission_history_tokens"], report.values["admission_history_tokens"])
+        assertEquals(fields["profile_hash"], report.values["profile_hash"])
+        assertFalse(report.toString().contains("private historical evidence"))
+        assertFalse(report.toString().contains("private-profile"))
+    }
+
     @Test fun mismatchedBoundaryCannotBorrowCapacityAndOuterWrappersCannotReplaceTheOwningIdentity() {
         val original = RequestCapacityException(
             "CONTEXT_CAPACITY_EXCEEDED",

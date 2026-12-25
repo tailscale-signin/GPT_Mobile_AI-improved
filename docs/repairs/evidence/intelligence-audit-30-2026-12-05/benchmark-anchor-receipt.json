@@ -1,0 +1,95 @@
+{
+  "scope": "Three production comparison/score owners, seven new behavior regressions and historical/metrics regression classes",
+  "base": "bc936ea11ffae42b984166fd6b0566c931e2bc4b",
+  "tests": 28,
+  "failures": 0,
+  "original_anchor_control": {
+    "tests": 28,
+    "failures": 1,
+    "mutation": "Only anchor grouping and lookup restored to the strict subject cohort; workload keys and tests remain",
+    "source_sha256": "955fa1488b5aff01716868dd7ef52613670e64a9e812ac8a30652eb566331744",
+    "compiled_sha256": "ab4869e2cf2b7b68b8de63bf3022f091c9681c42ff8937f2497032b302d720ad"
+  },
+  "source_manifest": "source-manifest-final.json",
+  "source_mismatches": [],
+  "compiled_dependency_source": "final/source-manifest.json",
+  "execution": {
+    "formatted_compile": {
+      "exit_code": 0,
+      "command": [
+        "java",
+        "-Xmx640m",
+        "-cp",
+        "/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/annotations-13.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/hamcrest-core-1.3.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/junit-4.13.2.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-stdlib-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-serialization-json-jvm-1.11.0.jar",
+        "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+        "-no-stdlib",
+        "-no-reflect",
+        "-jvm-target",
+        "17",
+        "-classpath",
+        "/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/final/classes:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/annotations-13.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/hamcrest-core-1.3.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/junit-4.13.2.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-stdlib-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-serialization-json-jvm-1.11.0.jar",
+        "-Xfriend-paths=/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/final/classes",
+        "-d",
+        "/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/formatted-test-classes",
+        "/workspace/scratch/aee3c02edf62/repo/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonAnchorTest.kt"
+      ],
+      "source_sha256": "68cacdee81e8073d29ea6cff753b82ca6b9aba204496a4e1ea18b6049a4b7a38"
+    },
+    "final_tests": {
+      "exit_code": 0,
+      "command": [
+        "java",
+        "-Xmx384m",
+        "-ea",
+        "-cp",
+        "/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/formatted-test-classes:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/final/classes:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/annotations-13.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/hamcrest-core-1.3.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/junit-4.13.2.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-stdlib-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-serialization-json-jvm-1.11.0.jar",
+        "org.junit.runner.JUnitCore",
+        "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkComparisonAnchorTest",
+        "dev.chungjungsoo.gptmobile.data.benchmark.DynamicScoreEngineTest",
+        "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMetricsReplayTest"
+      ],
+      "result": "JUnit version 4.13.2\n............................\nTime: 1.388\n\nOK (28 tests)\n\n"
+    },
+    "control_compile": {
+      "exit_code": 0,
+      "command": [
+        "java",
+        "-Xmx640m",
+        "-cp",
+        "/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/annotations-13.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/hamcrest-core-1.3.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/junit-4.13.2.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-stdlib-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-serialization-json-jvm-1.11.0.jar",
+        "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+        "-no-stdlib",
+        "-no-reflect",
+        "-jvm-target",
+        "17",
+        "-classpath",
+        "/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/final/classes:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/annotations-13.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/hamcrest-core-1.3.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/junit-4.13.2.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-stdlib-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-serialization-json-jvm-1.11.0.jar",
+        "-Xfriend-paths=/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/final/classes",
+        "-d",
+        "/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/original-anchor-control/classes",
+        "/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/original-anchor-control/DynamicScoreEngine.kt"
+      ],
+      "source_sha256": "ab4869e2cf2b7b68b8de63bf3022f091c9681c42ff8937f2497032b302d720ad"
+    },
+    "control_tests": {
+      "exit_code": 1,
+      "command": [
+        "java",
+        "-Xmx384m",
+        "-ea",
+        "-cp",
+        "/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/original-anchor-control/classes:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/formatted-test-classes:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/final/classes:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/annotations-13.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/hamcrest-core-1.3.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/junit-4.13.2.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-build-tools-api-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-daemon-embeddable-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlin-stdlib-2.4.20.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/aee3c02edf62/runtime-validation/benchmark-anchors/verified-tools/kotlinx-serialization-json-jvm-1.11.0.jar",
+        "org.junit.runner.JUnitCore",
+        "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkComparisonAnchorTest",
+        "dev.chungjungsoo.gptmobile.data.benchmark.DynamicScoreEngineTest",
+        "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMetricsReplayTest"
+      ],
+      "result": "JUnit version 4.13.2\n......E......................\nTime: 1.664\nThere was 1 failure:\n1) suite16LeadersCompareDistinctModelsAndRoutesWithoutPoolingTheirRuns(dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkComparisonAnchorTest)\njava.lang.AssertionError: expected:<10.0> but was:<100.0>\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat org.junit.Assert.failNotEquals(Assert.java:835)\n\tat org.junit.Assert.assertEquals(Assert.java:555)\n\tat org.junit.Assert.assertEquals(Assert.java:685)\n\tat dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkComparisonAnchorTest.suite16LeadersCompareDistinctModelsAndRoutesWithoutPoolingTheirRuns(BenchmarkComparisonAnchorTest.kt:79)\n\nFAILURES!!!\nTests run: 28,  Failures: 1\n\n"
+    }
+  },
+  "limits": [
+    "Pure production scoring and comparison with deterministic stored-measurement fixtures",
+    "Exact declaration slices and non-exercised Android/network/native boundary ports from existing fixture harness",
+    "No physical throughput, latency or quality measurement; no full Android qualification"
+  ]
+}

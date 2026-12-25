@@ -38,12 +38,12 @@ fun DelegationRecoveryDialog(
     ChatInteractionSurface(
         inline = inline,
         onDismissRequest = onCancelDelegation,
-        title = { Text("Delegation failed") },
+        title = { Text("ULTRA agent unavailable") },
         text = {
             Column {
                 Text(
                     "${request.failedProfileName} could not continue. " +
-                        "Choose another delegate, or cancel delegation and let the primary AI finish this response."
+                        "Choose another agent or let the main profile finish this response."
                 )
                 if (request.reason.isNotBlank()) {
                     Text(
@@ -65,13 +65,13 @@ fun DelegationRecoveryDialog(
                                 buildString {
                                     append(option.profileName)
                                     if (option.model.isNotBlank()) append(" · ${option.model}")
-                                    append(" · Delegation score ")
+                                    append(" · Agent score ")
                                     append(option.delegationScore?.toString() ?: "Not benchmarked")
                                 }
-                            } ?: "No alternate delegation models",
+                            } ?: "No alternate agents",
                             modifier = Modifier.weight(1f)
                         )
-                        Icon(Icons.Rounded.ArrowDropDown, contentDescription = "Choose delegation model")
+                        Icon(Icons.Rounded.ArrowDropDown, contentDescription = "Choose agent model")
                     }
                     DropdownMenu(
                         expanded = expanded,
@@ -86,7 +86,7 @@ fun DelegationRecoveryDialog(
                                             buildString {
                                                 append(option.provider.lowercase().replaceFirstChar { it.uppercase() } + " · ")
                                                 if (option.model.isNotBlank()) append(option.model + " · ")
-                                                append("Delegation score ")
+                                                append("Agent score ")
                                                 append(option.delegationScore?.toString() ?: "Not benchmarked")
                                             }
                                         )
@@ -107,12 +107,12 @@ fun DelegationRecoveryDialog(
                 enabled = selected != null,
                 onClick = { selected?.let { onSwitch(it.profileUid) } }
             ) {
-                Text("Switch delegation")
+                Text("Switch agent")
             }
         },
         dismissButton = {
             TextButton(onClick = onCancelDelegation) {
-                Text("Cancel delegation")
+                Text("Use main profile")
             }
         }
     )

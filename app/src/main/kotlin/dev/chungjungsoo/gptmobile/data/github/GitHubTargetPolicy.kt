@@ -54,7 +54,7 @@ internal class GitHubTargetPolicy(private val request: String?) {
     private fun explicitlySupplied(target: String): Boolean = target.lowercase(Locale.ROOT) in readSources(request.orEmpty())
 
     companion object {
-        private val REPOSITORY_DISCOVERY = setOf("search_repositories", "list_repositories", "list_installation_repositories")
+        private val REPOSITORY_DISCOVERY = setOf("search_repositories", "list_repositories", "list_organization_repositories", "list_installation_repositories")
         private val ACCOUNT_ACTIONS = REPOSITORY_DISCOVERY + setOf("plan_change", "rate_limit_status", "efficiency", "get_account", "list_installations", "search_issues", "search_code")
         internal fun isAccountAction(action: String): Boolean = action in ACCOUNT_ACTIONS
         internal fun isReadAction(action: String): Boolean = action in GitHubWorkspaceClient.readActions ||

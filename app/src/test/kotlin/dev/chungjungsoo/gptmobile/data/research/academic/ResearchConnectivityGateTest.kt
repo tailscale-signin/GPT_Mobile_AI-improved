@@ -7,6 +7,52 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ResearchConnectivityGateTest {
+    @Test fun singleFailedHostCoolsWithoutBlockingHealthyOrNewPublishers() {
+        var time = 1_000L
+        val gate = ResearchConnectivityGate { time }
+        gate.success("healthy.example")
+        gate.failed("broken.example", UnknownHostException())
+        assertFalse(gate.available("broken.example"))
+        assertEquals(null, gate.acquire("broken.example"))
+        assertTrue(gate.available("healthy.example"))
+        assertTrue(gate.available("new.example"))
+        time += 5_000
+        gate.failed("broken.example", UnknownHostException())
+        assertEquals(10_000L, gate.recoveryDelayMillis("broken.example"))
+        time += 10_000
+        assertTrue(gate.available("broken.example"))
+    }
+
+    @Test fun successfulProbeReopensNewHostsWithoutRetryingFailedHosts() {
+        var time = 0L
+        val gate = ResearchConnectivityGate { time }
+        gate.failed("a.example", UnknownHostException())
+        gate.failed("b.example", UnknownHostException())
+        time = 15_000
+        val probe = requireNotNull(gate.acquire("c.example"))
+        gate.success("c.example")
+        gate.release(probe)
+        assertTrue(gate.available("new.example"))
+        assertFalse(gate.available("a.example"))
+        assertEquals(null, gate.acquire("b.example"))
+        assertEquals(15_000L, gate.recoveryDelayMillis("a.example"))
+        time += 15_000
+        assertTrue(gate.available("a.example"))
+    }
+
+    @Test fun unrelatedInflightFailureDoesNotExtendProbeBackoff() {
+        var time = 0L
+        val gate = ResearchConnectivityGate { time }
+        gate.failed("a", UnknownHostException())
+        gate.failed("b", UnknownHostException())
+        time = 15_000
+        val probe = requireNotNull(gate.acquire("probe"))
+        gate.failed("old", UnknownHostException())
+        gate.release(probe)
+        assertTrue(gate.available("new"))
+        assertEquals(0L, gate.recoveryDelayMillis("new"))
+    }
+
     @Test fun abandonedDiscoveryProbeReportsBoundedDelayAndCannotReleaseItsReplacement() {
         var time = 0L
         val gate = ResearchConnectivityGate { time }
@@ -33,6 +79,18 @@ class ResearchConnectivityGateTest {
         }
         assertFalse(gate.available("third.example"))
         assertEquals(null, gate.acquire("third.example"))
+    }
+
+    @Test fun inFlightFailuresDoNotExtendAnOpenRecoveryWindow() {
+        var time = 0L
+        val gate = ResearchConnectivityGate { time }
+        gate.failed("a", UnknownHostException())
+        gate.failed("b", UnknownHostException())
+        time = 10_000
+        repeat(10) { gate.failed("other-$it", UnknownHostException()) }
+        assertEquals(5_000L, gate.recoveryDelayMillis())
+        time = 15_000
+        assertTrue(gate.available())
     }
 
     @Test fun distinctDnsFailuresOpenOneRecoveryWindow() {

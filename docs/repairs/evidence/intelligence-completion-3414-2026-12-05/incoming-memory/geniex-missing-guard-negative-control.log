@@ -1,0 +1,42 @@
+test_isolated_unit_workflows_refuse_unverified_memory_before_dispatch_and_preserve_compiler_failure (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_isolated_unit_workflows_refuse_unverified_memory_before_dispatch_and_preserve_compiler_failure) ...
+  test_isolated_unit_workflows_refuse_unverified_memory_before_dispatch_and_preserve_compiler_failure (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_isolated_unit_workflows_refuse_unverified_memory_before_dispatch_and_preserve_compiler_failure) (workflow='geniex-preview.yml', outcome='sufficient', compiler_exit=0) ... FAIL
+  test_isolated_unit_workflows_refuse_unverified_memory_before_dispatch_and_preserve_compiler_failure (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_isolated_unit_workflows_refuse_unverified_memory_before_dispatch_and_preserve_compiler_failure) (workflow='geniex-preview.yml', outcome='insufficient', compiler_exit=0) ... FAIL
+  test_isolated_unit_workflows_refuse_unverified_memory_before_dispatch_and_preserve_compiler_failure (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_isolated_unit_workflows_refuse_unverified_memory_before_dispatch_and_preserve_compiler_failure) (workflow='geniex-preview.yml', outcome='unknown', compiler_exit=0) ... FAIL
+  test_isolated_unit_workflows_refuse_unverified_memory_before_dispatch_and_preserve_compiler_failure (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_isolated_unit_workflows_refuse_unverified_memory_before_dispatch_and_preserve_compiler_failure) (workflow='geniex-preview.yml', outcome='sufficient', compiler_exit=7) ... FAIL
+
+======================================================================
+FAIL: test_isolated_unit_workflows_refuse_unverified_memory_before_dispatch_and_preserve_compiler_failure (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_isolated_unit_workflows_refuse_unverified_memory_before_dispatch_and_preserve_compiler_failure) (workflow='geniex-preview.yml', outcome='sufficient', compiler_exit=0)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/gptmobile-audit-3414/incoming-memory-validation/baseline/scripts/tests/test_android_unit_compile_memory.py", line 181, in test_isolated_unit_workflows_refuse_unverified_memory_before_dispatch_and_preserve_compiler_failure
+    self.assertTrue((workspace / memory_log).is_file(), 'The compiler step must retain its own admission receipt')
+AssertionError: False is not true : The compiler step must retain its own admission receipt
+
+======================================================================
+FAIL: test_isolated_unit_workflows_refuse_unverified_memory_before_dispatch_and_preserve_compiler_failure (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_isolated_unit_workflows_refuse_unverified_memory_before_dispatch_and_preserve_compiler_failure) (workflow='geniex-preview.yml', outcome='insufficient', compiler_exit=0)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/gptmobile-audit-3414/incoming-memory-validation/baseline/scripts/tests/test_android_unit_compile_memory.py", line 180, in test_isolated_unit_workflows_refuse_unverified_memory_before_dispatch_and_preserve_compiler_failure
+    self.assertEqual(compiler_exit if outcome == 'sufficient' else 1, result.returncode, result.stdout + result.stderr)
+AssertionError: 1 != 0 :
+
+======================================================================
+FAIL: test_isolated_unit_workflows_refuse_unverified_memory_before_dispatch_and_preserve_compiler_failure (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_isolated_unit_workflows_refuse_unverified_memory_before_dispatch_and_preserve_compiler_failure) (workflow='geniex-preview.yml', outcome='unknown', compiler_exit=0)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/gptmobile-audit-3414/incoming-memory-validation/baseline/scripts/tests/test_android_unit_compile_memory.py", line 180, in test_isolated_unit_workflows_refuse_unverified_memory_before_dispatch_and_preserve_compiler_failure
+    self.assertEqual(compiler_exit if outcome == 'sufficient' else 1, result.returncode, result.stdout + result.stderr)
+AssertionError: 1 != 0 :
+
+======================================================================
+FAIL: test_isolated_unit_workflows_refuse_unverified_memory_before_dispatch_and_preserve_compiler_failure (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_isolated_unit_workflows_refuse_unverified_memory_before_dispatch_and_preserve_compiler_failure) (workflow='geniex-preview.yml', outcome='sufficient', compiler_exit=7)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/gptmobile-audit-3414/incoming-memory-validation/baseline/scripts/tests/test_android_unit_compile_memory.py", line 181, in test_isolated_unit_workflows_refuse_unverified_memory_before_dispatch_and_preserve_compiler_failure
+    self.assertTrue((workspace / memory_log).is_file(), 'The compiler step must retain its own admission receipt')
+AssertionError: False is not true : The compiler step must retain its own admission receipt
+
+----------------------------------------------------------------------
+Ran 1 test in 2.293s
+
+FAILED (failures=4)

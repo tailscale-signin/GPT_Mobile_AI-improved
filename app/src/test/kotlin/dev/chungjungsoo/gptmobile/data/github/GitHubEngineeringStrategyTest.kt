@@ -36,7 +36,7 @@ class GitHubEngineeringStrategyTest {
     }
 
     @Test fun recoveryAdviceUsesOnlyActionableAcceptedCriteria() {
-        val report = Json.parseToJsonElement("""{"requirements":[{"criterion":"denied","readiness":{"authorization":"NOT_AUTHORIZED"}},{"criterion":"inspect tests","state":"PARTIAL"}]}""") as kotlinx.serialization.json.JsonObject
+        val report = Json.parseToJsonElement("""{"requirements":[{"id":"denied","criterion":"denied","readiness":{"authorization":"NOT_AUTHORIZED"}},{"id":"inspect","criterion":"inspect tests","state":"PARTIAL"}]}""") as kotlinx.serialization.json.JsonObject
         assertEquals("inspect tests", GitHubRecoveryConsult.unresolvedCriterion(report, "denied; inspect tests"))
         assertNull(GitHubRecoveryConsult.unresolvedCriterion(report, "a different accepted task"))
     }

@@ -25,10 +25,12 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -47,7 +49,8 @@ class WorkspaceViewModel @Inject constructor(
     private val mcp: McpClientManager,
     private val connections: ToolConnectionRepository,
     private val scheduler: RecipeScheduler,
-    private val semanticMemory: dev.chungjungsoo.gptmobile.data.memory.LocalSemanticMemory
+    private val semanticMemory: dev.chungjungsoo.gptmobile.data.memory.LocalSemanticMemory,
+    private val researchSessions: dev.chungjungsoo.gptmobile.data.research.ResearchSessionStore
 ) : ViewModel() {
     val inspectedRun = MutableStateFlow("")
 
@@ -69,6 +72,129 @@ class WorkspaceViewModel @Inject constructor(
     }
     val chatId = MutableStateFlow<Int?>(null)
 
+    private data class ArtifactRequest(
+        val chatId: Int? = null,
+        val cursor: dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPageCursor = dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPageCursor(),
+        val history: List<dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPageCursor> = emptyList(),
+        val pageNumber: Int = 1,
+        val generation: Long = 0
+    )
+    private val artifactRequest = MutableStateFlow(ArtifactRequest())
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val artifactPage = combine(chatId, artifactRequest) { id, request ->
+        if (id == request.chatId) request else ArtifactRequest(chatId = id, generation = request.generation)
+    }.flatMapLatest { request ->
+        val id = request.chatId
+        if (id == null) {
+            flowOf(dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPageState())
+        } else {
+            workspace.dao.observeArtifactAccess(id).flatMapLatest { allowed ->
+                if (!allowed) {
+                    flowOf(dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPageState(chatId = id, generation = request.generation))
+                } else {
+                    kotlinx.coroutines.flow.flow {
+                        emit(dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPageState(chatId = id, generation = request.generation, pageNumber = request.pageNumber, loading = true))
+                        try {
+                            val room = workspace.database.chatRoomDao().getChatRoomsByIds(listOf(id)).singleOrNull()
+                            require(room != null && !room.isTemporary && !room.privacyModeLocked) { "Artifact access changed" }
+                            val cursor = request.cursor
+                            val paging = dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPaging
+                            val records = if (cursor.recordsFinished) emptyList() else workspace.dao.artifactRecordPage(id, cursor.records?.updatedAt, cursor.records?.id, paging.RECORD_PAGE + 1)
+                            val messages = if (cursor.messagesFinished) emptyList() else workspace.dao.artifactMessagePage(id, cursor.messages?.createdAt, cursor.messages?.messageId, paging.MESSAGE_PAGE + 1)
+                            val research = if (cursor.researchFinished) dev.chungjungsoo.gptmobile.data.research.ResearchArtifactPage() else researchSessions.artifactPage(id, cursor.research, paging.RESEARCH_PAGE)
+                            val taskIds = research.entries.mapNotNull { it.taskMessageId }.distinct()
+                            val knownTasks = if (taskIds.isEmpty()) emptySet() else workspace.dao.artifactTaskIds(id, taskIds).toSet()
+                            val catalog = dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspace.project(
+                                id,
+                                records.take(paging.RECORD_PAGE),
+                                messages.take(paging.MESSAGE_PAGE),
+                                research.entries.map { dev.chungjungsoo.gptmobile.data.workspace.researchArtifactReference(it) },
+                                knownTasks
+                            )
+                            val stillOwned = workspace.database.chatRoomDao().getChatRoomsByIds(listOf(id)).singleOrNull()
+                            if (chatId.value != id || artifactRequest.value.generation != request.generation) return@flow
+                            if (stillOwned == null || stillOwned.isTemporary || stillOwned.privacyModeLocked) {
+                                emit(dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPageState(chatId = id, generation = request.generation))
+                                return@flow
+                            }
+                            emit(
+                                dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPageState(
+                                    id,
+                                    catalog,
+                                    request.generation,
+                                    request.pageNumber,
+                                    request.history.isNotEmpty(),
+                                    paging.next(cursor, records, messages, research.next)
+                                )
+                            )
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            emit(dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPageState(chatId = id, generation = request.generation, pageNumber = request.pageNumber, hasPrevious = request.history.isNotEmpty(), error = "Saved references could not be loaded. Refresh to try again."))
+                        }
+                    }
+                }
+            }.flowOn(kotlinx.coroutines.Dispatchers.IO)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPageState())
+
+    fun loadArtifacts() {
+        artifactRequest.update { ArtifactRequest(chatId = chatId.value, generation = it.generation + 1) }
+    }
+
+    fun nextArtifactPage() {
+        val page = artifactPage.value
+        val next = page.next ?: return
+        artifactRequest.update { request ->
+            if (page.loading || page.chatId != chatId.value || request.chatId != page.chatId || request.generation != page.generation) {
+                request
+            } else {
+                request.copy(
+                    cursor = next,
+                    history = (request.history + request.cursor).takeLast(dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactPaging.HISTORY_LIMIT),
+                    pageNumber = request.pageNumber + 1,
+                    generation = request.generation + 1
+                )
+            }
+        }
+    }
+
+    fun previousArtifactPage() {
+        artifactRequest.update { request ->
+            val previous = request.history.lastOrNull()
+            if (previous == null || request.chatId != chatId.value) request else request.copy(cursor = previous, history = request.history.dropLast(1), pageNumber = (request.pageNumber - 1).coerceAtLeast(1), generation = request.generation + 1)
+        }
+    }
+
+    /** Re-resolve the original owner before navigating; listing cannot grant execution or export. */
+    fun openArtifact(reference: dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactReference, onChat: (Int) -> Unit) = action {
+        val id = requireNotNull(chatId.value)
+        require(id == reference.chatId) { "Choose the original conversation before opening this artifact." }
+        val room = workspace.database.chatRoomDao().getChatRoomsByIds(listOf(id)).singleOrNull()
+        require(room != null && !room.isTemporary && !room.privacyModeLocked) { "The original artifact owner is unavailable." }
+        val current = when (reference.owner) {
+            dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactOwner.WORKSPACE_RECORD -> workspace.dao.artifactRecord(id, reference.locator)?.let {
+                dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspace.record(id, it)
+            }
+            dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactOwner.MESSAGE -> reference.locator.toIntOrNull()?.let { workspace.dao.artifactMessage(id, it) }?.let {
+                dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspace.message(id, it).firstOrNull { row -> row.id == reference.id }
+            }
+            dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactOwner.RESEARCH -> {
+                val task = reference.taskMessageId?.let { workspace.dao.artifactMessage(id, it) }
+                val known = if (task?.messageId == reference.taskMessageId && task?.taskMessageId == reference.taskMessageId) setOfNotNull(reference.taskMessageId) else emptySet()
+                reference.runId?.let { researchSessions.artifactMetadata(id, it) }
+                    ?.let { dev.chungjungsoo.gptmobile.data.workspace.researchArtifactReference(it) }
+                    ?.takeIf { it.locator == reference.locator }
+                    ?.let { dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspace.research(id, it, known) }
+            }
+        }
+        require(dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspace.unchanged(reference, current, chatId.value ?: -1)) { "This artifact revision changed. Refresh its original task before opening it." }
+        val stillOwned = workspace.database.chatRoomDao().getChatRoomsByIds(listOf(id)).singleOrNull()
+        require(stillOwned != null && !stillOwned.isTemporary && !stillOwned.privacyModeLocked && chatId.value == id) { "The original artifact owner changed." }
+        onChat(id)
+    }
+
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val events = chatId.flatMapLatest { id -> if (id == null) flowOf(emptyList()) else workspace.database.agentPersistenceDao().observeToolEventsForChat(id) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     init {
@@ -89,6 +215,11 @@ class WorkspaceViewModel @Inject constructor(
                 notice.value = error.message ?: "This action could not finish."
             }
         }
+    }
+    internal suspend fun readDiagnosticContinuation(chat: Int, reference: kotlinx.serialization.json.JsonObject, offset: Int): kotlinx.serialization.json.JsonObject? {
+        // Match staged diagnostic export and refresh credential policy for every page.
+        val credentials = settings.fetchPlatformV2s().mapNotNull { it.token }
+        return workspace.diagnosticContinuation(chat, reference, credentials, offset)
     }
     fun remote(entry: WorkspaceRecord, cancel: Boolean = false, answer: Boolean = false) = action {
         val handle = workspace.json.decodeFromString<RemoteTaskHandle>(entry.payload)

@@ -26,7 +26,11 @@ internal object LocalEndpointConnectionPolicy {
     }
 
     /** Only read-only metadata/template probes belong here. Mutations and inference never do. */
-    suspend fun <T> probe(endpoint: String, onStaleConnection: suspend () -> Unit = {}, action: suspend () -> T): T {
+    suspend fun <T> probe(endpoint: String, onStaleConnection: suspend () -> Unit = {}, action: suspend () -> T): T =
+        probeResolved({ endpoint }, onStaleConnection, action)
+
+    /** Paired control transport may select a separate authenticated endpoint inside the attempt. */
+    suspend fun <T> probeResolved(endpoint: () -> String, onStaleConnection: suspend () -> Unit = {}, action: suspend () -> T): T {
         val readId = currentCoroutineContext()[LocalMetadataReadAttempt]?.readId
             ?: java.util.UUID.randomUUID().toString().replace("-", "")
         try {
@@ -59,7 +63,7 @@ internal object LocalEndpointConnectionPolicy {
             }
             if (!closed && !connect) throw failure
             if (closed) {
-                peerClosed(endpoint)
+                peerClosed(endpoint())
                 // Closing an idle TLS socket can perform blocking I/O. A caller
                 // resuming on Main must never do that cleanup on its own thread.
                 withContext(Dispatchers.IO) { onStaleConnection() }

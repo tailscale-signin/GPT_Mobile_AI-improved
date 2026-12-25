@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.diagnostics.AmpleDiagnosticMemory
 import dev.chungjungsoo.gptmobile.data.network.ProviderHttpFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.flowOf
@@ -10,9 +11,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class OutputContinuationFailureTest {
+    @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
+
     @Test fun rejectedRestoredContinuationRetainsHttpCauseAndSavedTextWithoutRetry() = runTest {
         var attempts = 0
         val saved = mutableListOf<String>()

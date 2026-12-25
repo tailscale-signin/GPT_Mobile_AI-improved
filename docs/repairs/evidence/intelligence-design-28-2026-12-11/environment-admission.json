@@ -1,0 +1,11 @@
+{
+  "scope": "Local environment admission observation only; no Android compile, device execution or provider request performed",
+  "source_revision": "0fb461a060a9f7f77ca1ad1f67a638ab7f3d4e41",
+  "adb_available": false,
+  "javac_available": false,
+  "android_sdk_configured": false,
+  "normal_gateway_github_token_configured": false,
+  "memory_admission_log": "docs/repairs/evidence/intelligence-design-28-2026-12-11/android-build-admission.log",
+  "memory_admission_log_sha256": "8ab08c3e24e51995376a8e1265f97f43a36e20ec7c07d6edb6b6215968037fcc",
+  "memory_guard_sha256": "303f7a984507cfc09ce6ea3cb61750f5b99a09d49830d0c2378c85bde7aa31a7"
+}

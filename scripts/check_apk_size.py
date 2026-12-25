@@ -20,7 +20,10 @@ def inspect(path, build_type="release"):
         abis = sorted({entry.filename.split("/")[1] for entry in entries if entry.filename.startswith("lib/") and entry.filename.count("/") >= 2})
         edition = abis[0] if len(abis) == 1 and abis[0] in budgets else "universal"
         size = path.stat().st_size
+        headroom = budgets[edition] - size
         return {"file": path.name, "abis": abis, "build_type": build_type, "budget_class": edition, "bytes": size, "budget_bytes": budgets[edition],
+                "headroom_bytes": headroom, "headroom_percent": round(100 * headroom / budgets[edition], 3),
+                "headroom_below_ten_mib": headroom < 10 * 1024 * 1024,
                 "passed": size <= budgets[edition], "largest_entries": [{"path": entry.filename, "compressed_bytes": entry.compress_size, "expanded_bytes": entry.file_size} for entry in sorted(entries, key=lambda entry: entry.compress_size, reverse=True)[:20]]}
 
 

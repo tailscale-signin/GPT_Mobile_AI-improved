@@ -3,22 +3,26 @@ package dev.chungjungsoo.gptmobile.presentation.ui.setting
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -28,31 +32,34 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.dto.CustomThemePalette
+import dev.chungjungsoo.gptmobile.data.dto.NexusPalettes
 import dev.chungjungsoo.gptmobile.data.dto.SavedThemeProfile
 import dev.chungjungsoo.gptmobile.data.dto.ThemePresets
 import dev.chungjungsoo.gptmobile.data.model.DynamicTheme
@@ -63,10 +70,12 @@ import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as Drop
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.common.glassWindowBackdrop
 import dev.chungjungsoo.gptmobile.presentation.theme.paletteContrastChecks
-import dev.chungjungsoo.gptmobile.presentation.theme.resolveThemeColorScheme
+import dev.chungjungsoo.gptmobile.presentation.theme.rememberThemeColorScheme
 import dev.chungjungsoo.gptmobile.presentation.theme.suggestPaletteAccent
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.appearance.AppearanceDraft
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.appearance.AppearanceEditorViewModel
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.appearance.parseThemeHex
+import dev.chungjungsoo.gptmobile.util.getThemeModeTitle
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -74,7 +83,7 @@ fun ThemeSettingsScreen(onDismiss: () -> Unit, asDialog: Boolean = true, initial
     val editor: AppearanceEditorViewModel = hiltViewModel()
     val state by editor.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable(initialTab) { mutableStateOf(initialTab.takeIf { it in 0..3 } ?: 0) }
-    var filter by rememberSaveable { mutableStateOf("All") }
+    var filter by rememberSaveable { mutableStateOf(0) }
     var savedSearch by rememberSaveable { mutableStateOf("") }
     var picker by rememberSaveable { mutableStateOf<Int?>(null) }
     var save by rememberSaveable { mutableStateOf(false) }
@@ -86,25 +95,22 @@ fun ThemeSettingsScreen(onDismiss: () -> Unit, asDialog: Boolean = true, initial
     var readability by rememberSaveable { mutableStateOf(false) }
     var suggestionUndo by rememberSaveable { mutableStateOf<String?>(null) }
     val draft = state.draft
-    val context = LocalContext.current
+    val systemDark = isSystemInDarkTheme()
     val dark = when (draft.mode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.SYSTEM -> systemDark
         ThemeMode.DARK -> true
         ThemeMode.LIGHT -> false
     }
-    val scheme = resolveThemeColorScheme(
-        draft.dynamic,
-        dark,
-        draft.primary,
-        draft.palette,
-        if (draft.dynamic == DynamicTheme.ON) {
-            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        } else {
-            null
-        }
-    )
-    val palette = draft.palette ?: CustomThemePalette(scheme.primary.toArgb().toLong(), scheme.secondary.toArgb().toLong(), scheme.background.toArgb().toLong(), scheme.surfaceContainerLow.toArgb().toLong())
-    val checks = paletteContrastChecks(scheme)
+    val scheme = rememberThemeColorScheme(draft.dynamic, dark, draft.primary, draft.palette)
+    val draftProfile = draft.selectedProfile(state.applied.savedProfiles, systemDark)
+    val appliedProfile = AppearanceDraft.from(state.applied).selectedProfile(state.applied.savedProfiles, systemDark)
+    val wallpaper = stringResource(R.string.v0950_wallpaper_colours_85997)
+    val custom = stringResource(R.string.nexus_themes_custom)
+    val previewName = if (draft.dynamic == DynamicTheme.ON) wallpaper else draftProfile?.name ?: custom
+    val active = if (state.applied.dynamicTheme == DynamicTheme.ON) wallpaper else appliedProfile?.name ?: custom
+    fun Color.argb() = toArgb().toLong() and 0xFFFFFFFFL
+    val palette = draft.palette ?: CustomThemePalette(scheme.primary.argb(), scheme.secondary.argb(), scheme.background.argb(), scheme.surface.argb())
+    val checks = remember(scheme) { paletteContrastChecks(scheme) }
     val selected = state.applied.savedProfiles.find { it.id == selectedId }
     val backup: SettingViewModelV2 = hiltViewModel()
     fun exit() {
@@ -112,6 +118,7 @@ fun ThemeSettingsScreen(onDismiss: () -> Unit, asDialog: Boolean = true, initial
     }
     fun changePalette(value: CustomThemePalette) = editor.edit { it.copy(palette = value, primary = value.primary, dynamic = DynamicTheme.OFF) }
     fun select(profile: SavedThemeProfile) {
+        if (profile.id == draftProfile?.id && draft.mode == profile.mode) return
         // A different preset must not silently replace edited colours.
         if (state.dirty && draft.palette != null && (ThemePresets.profiles + state.applied.savedProfiles).none { it.palette == draft.palette && it.mode == draft.mode }) {
             selectedId = profile.id.ifBlank { "builtin:${profile.name}" }
@@ -141,7 +148,7 @@ fun ThemeSettingsScreen(onDismiss: () -> Unit, asDialog: Boolean = true, initial
             bottomBar = {
                 if (state.dirty) {
                     Surface(tonalElevation = 3.dp) {
-                        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                             TextButton(onClick = editor::discard, enabled = !state.busy) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_discard_eb1a7)) }
                             Button(onClick = { if (checks.any { !it.passes }) confirm = "contrast" else editor.apply() }, enabled = !state.busy && !state.conflict) { Text(if (state.busy) androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_090bd276d9) else androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_2265b1a2ad)) }
                         }
@@ -150,62 +157,79 @@ fun ThemeSettingsScreen(onDismiss: () -> Unit, asDialog: Boolean = true, initial
             }
         ) { insets ->
             Column(Modifier.fillMaxSize().padding(insets)) {
-                val active = if (state.applied.dynamicTheme == DynamicTheme.ON) {
-                    "Wallpaper colours"
-                } else {
-                    (state.applied.savedProfiles + ThemePresets.profiles).find { it.id == state.applied.activeProfileId }?.name ?: if (state.applied.customPalette == null && state.applied.customPrimaryArgb == null) "Cyan" else "Custom"
-                }
                 Text(
                     if (!state.loaded) {
                         androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_24351c73d1)
                     } else if (state.dirty) {
-                        androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_6180617e84, (active).toString())
+                        stringResource(R.string.nexus_themes_previewing, previewName, active)
                     } else {
-                        androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_e120420698, (active).toString(), (state.applied.themeMode.name.lowercase()).toString())
+                        stringResource(R.string.v0950_text_e120420698, active, getThemeModeTitle(state.applied.themeMode))
                     },
                     Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.bodyMedium
                 )
-                ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
-                    listOf("Gallery", "Customize", "Display", "My Themes").forEachIndexed { index, label ->
-                        Tab(selected = tab == index, onClick = { tab = index }, text = { Text(label) })
+                PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
+                    listOf(R.string.nexus_themes_gallery, R.string.nexus_themes_customize, R.string.nexus_themes_display, R.string.nexus_themes_saved).forEachIndexed { index, label ->
+                        Tab(selected = tab == index, onClick = { tab = index }, text = { Text(stringResource(label)) })
                     }
                 }
                 if (state.loaded) {
-                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
+                    BoxWithConstraints(Modifier.weight(1f)) {
                         val wide = maxWidth >= 840.dp
+                        val galleryWidth = if (wide) (maxWidth - 16.dp) * 0.58f else maxWidth
+                        val columns = if (galleryWidth < 320.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)) 1 else 2
                         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             if (wide) Column(Modifier.weight(0.42f).verticalScroll(rememberScrollState()).padding(16.dp)) { AppearancePreview(scheme) }
-                            LazyColumn(Modifier.weight(if (wide) 0.58f else 1f), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
-                                item {
-                                    state.applied.recoveryWarning?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                                    if (state.conflict) {
-                                        SettingsPanel(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_867ad70f96)) {
-                                            Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_appearance_changed_elsewhere_your_draft_is_pr_80f6f))
-                                            Row {
-                                                TextButton(onClick = editor::discard) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_reload_bdc09)) }
-                                                TextButton(onClick = editor::keepEditing) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_keep_editing_e76fd)) }
+                            val listState = key(tab, filter) { rememberLazyListState() }
+                            LazyColumn(
+                                modifier = Modifier.weight(if (wide) 0.58f else 1f),
+                                state = listState,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                contentPadding = PaddingValues(16.dp)
+                            ) {
+                                if (state.applied.recoveryWarning != null || state.conflict || state.message != null) {
+                                    item {
+                                        state.applied.recoveryWarning?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                                        if (state.conflict) {
+                                            SettingsPanel(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_867ad70f96)) {
+                                                Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_appearance_changed_elsewhere_your_draft_is_pr_80f6f))
+                                                Row {
+                                                    TextButton(onClick = editor::discard) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_reload_bdc09)) }
+                                                    TextButton(onClick = editor::keepEditing) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_keep_editing_e76fd)) }
+                                                }
+                                            }
+                                        }
+                                        state.message?.let { message ->
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(message, Modifier.weight(1f))
+                                                if (state.canUndo) TextButton(onClick = editor::undo) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_undo_a8283)) }
                                             }
                                         }
                                     }
-                                    state.message?.let { message ->
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(message, Modifier.weight(1f))
-                                            if (state.canUndo) TextButton(onClick = editor::undo) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_undo_a8283)) }
-                                        }
-                                    }
                                 }
-                                item {
-                                    if (!wide && tab == 1) AppearancePreview(scheme)
-                                }
+                                if (!wide && tab in 0..1) item { AppearancePreview(scheme) }
                                 when (tab) {
                                     0 -> {
-                                        item { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("All", "Dark", "Light").forEach { label -> FilterChip(selected = filter == label, onClick = { filter = label }, label = { Text(label) }) } } }
-                                        item { Text("Find your atmosphere", style = MaterialTheme.typography.headlineSmall) }
-                                        items(ThemePresets.profiles.filter { filter == "All" || it.mode.name.equals(filter, true) }.chunked(2), key = { it.first().id }) { pair ->
+                                        item {
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                listOf(R.string.nexus_themes_collection, R.string.theme_dark, R.string.theme_light, R.string.nexus_themes_classic)
+                                                    .forEachIndexed { index, label ->
+                                                        FilterChip(selected = filter == index, onClick = { filter = index }, label = { Text(stringResource(label)) })
+                                                    }
+                                            }
+                                        }
+                                        val profiles = when (filter) {
+                                            1 -> NexusPalettes.dark
+                                            2 -> NexusPalettes.light
+                                            3 -> ThemePresets.classicProfiles
+                                            else -> NexusPalettes.profiles
+                                        }
+                                        items(profiles.chunked(columns), key = { it.first().id }) { row ->
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                                pair.forEach { profile -> ThemeProfileRow(profile, draft.activeProfileId == profile.id, Modifier.weight(1f), onClick = { select(profile) }) }
-                                                if (pair.size == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                                                row.forEach { profile ->
+                                                    ThemeProfileRow(profile, draftProfile?.id == profile.id, Modifier.weight(1f)) { select(profile) }
+                                                }
+                                                if (row.size < columns) Spacer(Modifier.weight(1f))
                                             }
                                         }
                                     }
@@ -271,14 +295,30 @@ fun ThemeSettingsScreen(onDismiss: () -> Unit, asDialog: Boolean = true, initial
                                         }
                                         item { AccessibilitySettingsPanel() }
                                         item { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_appearance_mode_3a6b5), style = MaterialTheme.typography.titleMedium) }
-                                        item { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { ThemeMode.entries.forEach { mode -> FilterChip(selected = draft.mode == mode, onClick = { editor.edit { it.copy(mode = mode) } }, label = { Text(mode.name.lowercase().replaceFirstChar { it.uppercase() }) }) } } }
+                                        item {
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                ThemeMode.entries.forEach { mode ->
+                                                    FilterChip(selected = draft.mode == mode, onClick = { editor.edit { it.withDisplayMode(mode) } }, label = { Text(getThemeModeTitle(mode)) })
+                                                }
+                                            }
+                                        }
                                         item {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_wallpaper_colours_85997), Modifier.weight(1f))
                                                 Switch(checked = draft.dynamic == DynamicTheme.ON, onCheckedChange = { enabled -> editor.edit { it.copy(dynamic = if (enabled) DynamicTheme.ON else DynamicTheme.OFF) } })
                                             }
                                             if (draft.dynamic == DynamicTheme.ON) Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_wallpaper_colours_replace_the_custom_palette__b625f))
-                                            if (draft.palette != null) Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_custom_colours_stay_fixed_across_display_mode_5a2a4), style = MaterialTheme.typography.bodyMedium)
+                                            if (draft.dynamic == DynamicTheme.OFF) {
+                                                val fixed = draft.palette != null && draftProfile !in ThemePresets.profiles
+                                                Text(
+                                                    if (fixed) {
+                                                        stringResource(R.string.v0950_custom_colours_stay_fixed_across_display_mode_5a2a4)
+                                                    } else {
+                                                        stringResource(R.string.nexus_themes_mode_default, NexusPalettes.dark.first().name, NexusPalettes.light.first().name)
+                                                    },
+                                                    style = MaterialTheme.typography.bodyMedium
+                                                )
+                                            }
                                         }
                                     }
                                     3 -> {
@@ -329,7 +369,7 @@ fun ThemeSettingsScreen(onDismiss: () -> Unit, asDialog: Boolean = true, initial
                     profileAction = ""
                 }
             },
-            title = { Text(if (save) androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_3bc197b2e5) else androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_db7baa203a, (profileAction).toString())) },
+            title = { Text(if (save) androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_3bc197b2e5) else androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_db7baa203a, profileAction)) },
             text = {
                 Column {
                     OutlinedTextField(name, { name = it }, label = { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_name_up_to_40_characters_89572)) })
@@ -387,7 +427,7 @@ fun ThemeSettingsScreen(onDismiss: () -> Unit, asDialog: Boolean = true, initial
         }, text = {
             Text(
                 when (confirm) {
-                    "defaults" -> androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_8b4e0958bb)
+                    "defaults" -> stringResource(R.string.nexus_themes_reset, ThemePresets.defaultProfile.name)
                     "delete" -> androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_bed083004e)
                     "overwrite" -> androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_29a41ea4bb)
                     "contrast" -> androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_dd9a1d362c)
@@ -435,40 +475,6 @@ fun ThemeSettingsScreen(onDismiss: () -> Unit, asDialog: Boolean = true, initial
 }
 
 @Composable
-private fun ThemeProfileRow(profile: SavedThemeProfile, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val palette = profile.palette
-    val dark = profile.mode != ThemeMode.LIGHT
-    val ink = if (dark) Color(0xFFF2F3F6) else Color(0xFF20242B)
-    Card(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
-    ) {
-        Surface(color = Color(palette.background)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Surface(color = Color(palette.primary), shape = androidx.compose.foundation.shape.CircleShape, modifier = Modifier.size(12.dp)) {}
-                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                    if (selected) Icon(Icons.Rounded.Check, "Selected theme", tint = Color(palette.primary), modifier = Modifier.size(18.dp))
-                }
-                Surface(color = Color(palette.surface), shape = MaterialTheme.shapes.medium) {
-                    Text("A new idea", color = ink, modifier = Modifier.fillMaxWidth().padding(10.dp), style = MaterialTheme.typography.labelMedium)
-                }
-                Text("Make it yours.", color = Color(palette.primary), style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    listOf(palette.primary, palette.secondary, palette.surface).forEach { colour -> Surface(color = Color(colour), shape = androidx.compose.foundation.shape.CircleShape, modifier = Modifier.size(16.dp)) {} }
-                }
-            }
-        }
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(profile.name, style = MaterialTheme.typography.titleSmall)
-            Text(if (dark) "Dark · Calm contrast" else "Light · Clear & airy", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
 private fun ThemeColourPicker(role: String, original: Long, onDismiss: () -> Unit, onUse: (Long) -> Unit) {
     var hex by rememberSaveable(role) { mutableStateOf("#%06X".format(original and 0xFFFFFF)) }
     var discard by rememberSaveable { mutableStateOf(false) }
@@ -484,18 +490,4 @@ private fun ThemeColourPicker(role: String, original: Long, onDismiss: () -> Uni
         }
     }, confirmButton = { TextButton(enabled = value != null, onClick = { value?.let(onUse) }) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_use_colour_ac738)) } }, dismissButton = { TextButton(onClick = ::dismiss) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_cancel_19766)) } })
     if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_discard_colour_changes_3d86a)) }, confirmButton = { TextButton(onClick = onDismiss) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_discard_eb1a7)) } }, dismissButton = { TextButton(onClick = { discard = false }) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_keep_editing_e76fd)) } })
-}
-
-@Composable
-private fun AppearancePreview(scheme: androidx.compose.material3.ColorScheme) {
-    MaterialTheme(colorScheme = scheme) {
-        Surface(color = scheme.background, shape = MaterialTheme.shapes.large) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_preview_324b1), style = MaterialTheme.typography.labelLarge)
-                Surface(color = scheme.surfaceContainerLow, shape = MaterialTheme.shapes.medium) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_help_me_explore_an_idea_a6c6e), Modifier.padding(12.dp)) }
-                Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_a_clear_answer_with_a_useful_source_6a0f2), color = scheme.onBackground)
-                Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_source_example_send_6eca0), color = scheme.primary)
-            }
-        }
-    }
 }

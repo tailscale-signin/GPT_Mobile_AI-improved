@@ -1,0 +1,26 @@
+JUnit version 4.13.2
+..................E..E.E.E..E.....
+Time: 0.462
+There were 5 failures:
+1) pendingSearchRetiresOnlyItsOwnCompletedRevisionAndNeverRepeatsAnAttempt(dev.chungjungsoo.gptmobile.data.github.GitHubFocusedSourceReadTest)
+java.lang.IllegalArgumentException: Required value was null.
+	at dev.chungjungsoo.gptmobile.data.github.GitHubFocusedSourceReadTest.pendingSearchRetiresOnlyItsOwnCompletedRevisionAndNeverRepeatsAnAttempt(GitHubFocusedSourceReadTest.kt:112)
+2) aCapturedHeaderCannotRetireADifferentRankedSourceWindow(dev.chungjungsoo.gptmobile.data.github.GitHubFocusedSourceReadTest)
+java.lang.IllegalArgumentException: Required value was null.
+	at dev.chungjungsoo.gptmobile.data.github.GitHubFocusedSourceReadTest.aCapturedHeaderCannotRetireADifferentRankedSourceWindow(GitHubFocusedSourceReadTest.kt:163)
+3) rankedSourceWindowsPrecedeMoreTraversalAndAttemptedWindowsDoNotStarveTheNextPath(dev.chungjungsoo.gptmobile.data.github.GitHubFocusedSourceReadTest)
+java.lang.IllegalArgumentException: Required value was null.
+	at dev.chungjungsoo.gptmobile.data.github.GitHubFocusedSourceReadTest.rankedSourceWindowsPrecedeMoreTraversalAndAttemptedWindowsDoNotStarveTheNextPath(GitHubFocusedSourceReadTest.kt:98)
+4) currentAuthorityBindingRevisionAndDurableBudgetRemainMandatory(dev.chungjungsoo.gptmobile.data.github.GitHubFocusedSourceReadTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertNotNull(Assert.java:713)
+	at org.junit.Assert.assertNotNull(Assert.java:723)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubFocusedSourceReadTest.currentAuthorityBindingRevisionAndDurableBudgetRemainMandatory(GitHubFocusedSourceReadTest.kt:123)
+5) inventoryCompletionConsumesTheExactPendingZeroHitFrontierWithoutClaimingAbsence(dev.chungjungsoo.gptmobile.data.github.GitHubFocusedSourceReadTest)
+java.lang.IllegalArgumentException: Required value was null.
+	at dev.chungjungsoo.gptmobile.data.github.GitHubFocusedSourceReadTest.inventoryCompletionConsumesTheExactPendingZeroHitFrontierWithoutClaimingAbsence(GitHubFocusedSourceReadTest.kt:85)
+
+FAILURES!!!
+Tests run: 29,  Failures: 5

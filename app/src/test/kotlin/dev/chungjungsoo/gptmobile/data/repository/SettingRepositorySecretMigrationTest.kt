@@ -91,6 +91,45 @@ class SettingRepositorySecretMigrationTest {
     }
 
     @Test
+    fun `missing connection and missing vault record have distinct readiness reasons`() = runBlocking {
+        val vault = FakeSecretVault()
+        val connections = FakeProviderConnectionDao()
+        val repository = SettingRepositoryImpl(FakeSettingDataSource(), FakePlatformV2Dao(), connections, FakeChatPlatformModelV2Dao(), vault)
+        val missing = runCatching { repository.getProviderCredentials("absent") }.exceptionOrNull() as ProviderReadinessException
+        assertEquals(ProviderReadinessFailure.PROVIDER_CONNECTION_MISSING, missing.reason)
+        val connection = repository.addProviderConnection(
+            dev.chungjungsoo.gptmobile.data.database.entity.ProviderConnection(name = "Router", compatibleType = ClientType.OPENROUTER),
+            "synthetic-key"
+        )
+        vault.delete(requireNotNull(connection.secretRef))
+        val lost = runCatching { repository.getProviderCredentials(connection.uid) }.exceptionOrNull() as ProviderReadinessException
+        assertEquals(ProviderReadinessFailure.CREDENTIAL_REFERENCE_MISSING, lost.reason)
+    }
+
+    @Test
+    fun `failed credential replacement keeps the original binding and secret`() = runBlocking {
+        val vault = FakeSecretVault()
+        val connections = FakeProviderConnectionDao()
+        val failingDao = object : dev.chungjungsoo.gptmobile.data.database.dao.ProviderConnectionDao by connections {
+            var fail = false
+            override suspend fun upsert(connection: dev.chungjungsoo.gptmobile.data.database.entity.ProviderConnection) {
+                if (fail) error("Database unavailable")
+                connections.upsert(connection)
+            }
+        }
+        val repository = SettingRepositoryImpl(FakeSettingDataSource(), FakePlatformV2Dao(), failingDao, FakeChatPlatformModelV2Dao(), vault)
+        val connection = repository.addProviderConnection(
+            dev.chungjungsoo.gptmobile.data.database.entity.ProviderConnection(name = "Router", compatibleType = ClientType.OPENROUTER),
+            "original-key"
+        )
+        failingDao.fail = true
+        assertTrue(runCatching { repository.updateProviderConnection(connection, "replacement-key") }.isFailure)
+        assertEquals(connection, connections.getConnection(connection.uid))
+        assertEquals("original-key", repository.getProviderCredentials(connection.uid))
+        assertEquals(setOf(connection.secretRef), vault.values.keys)
+    }
+
+    @Test
     fun `migrateSecrets moves legacy tokens to secret vault and clears legacy storage`() = runBlocking {
         val platformDao = FakePlatformV2Dao(
             mutableListOf(

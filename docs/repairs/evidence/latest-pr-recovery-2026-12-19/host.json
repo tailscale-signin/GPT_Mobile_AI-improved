@@ -1,0 +1,50 @@
+{
+  "scope": "Scoped host JVM tests. Digest declaration and Android/DI/vault types are ports. File storage uses the directory constructor without Android encryption. Full app, network and device integration remain unqualified.",
+  "results": [
+    {
+      "test": "GitHubClaimWindowsTest",
+      "boundary": "digest",
+      "output": "JUnit version 4.13.2\n.....\nTime: 0.195\n\nOK (5 tests)",
+      "sources": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimWindows.kt": "f53b171825806138b5f9b4824fadf8c470e63a0361dafbb00546486fdf04f112",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimBatches.kt": "c917f13d406e32c138af91e6c9290a640d83f4f2588bc9d0beef1d388ef1dc91",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCandidateBlocks.kt": "4daa4c457ef738bccfa87e7b42232f40c6c539daf288e051a45911b9efc2c5b9",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimWindowsTest.kt": "4406138635c5914ea95d699ab836d429012b5eaf81ac8b38634bed09ba347226"
+      }
+    },
+    {
+      "test": "GitHubCheckSummaryTest",
+      "boundary": "none",
+      "output": "JUnit version 4.13.2\n.................\nTime: 0.147\n\nOK (17 tests)",
+      "sources": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCheckSummary.kt": "72cdb989ad78111fc57659a2b31a02510ebacf4611bf7a73a451723f37ae0d21",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCheckSummaryTest.kt": "f7e7dfd0b22ae467fc1fcfdc423143bc727ffda6628a162608b1abce6c9fa802"
+      }
+    },
+    {
+      "test": "GitHubClaimStorageTest",
+      "boundary": "android",
+      "output": "JUnit version 4.13.2\n..\nTime: 0.184\n\nOK (2 tests)",
+      "sources": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryStateStore.kt": "88776bfa1e7b494f655918cfe6cef20f528adbdcfa8aa1814f3f131a252eafcb",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayJsonBytes.kt": "5f5a53457eaed51d796471d4e1193244b7c504a3c337c09c8cedb166d7d5b77f",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimStorageTest.kt": "cbdb5861f2d850a5f9457e04124b2fcd909fb571937b21e9be36bf625175de9c"
+      }
+    },
+    {
+      "test": "GitHubDiagnosisLedgerTest",
+      "boundary": "digest",
+      "output": "JUnit version 4.13.2\n.......\nTime: 0.199\n\nOK (7 tests)",
+      "sources": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d"
+      }
+    }
+  ],
+  "dependency_manifest": "docs/repairs/evidence/execution-intelligence-2026-12-14/public-diagnosis-integrated/receipt.json",
+  "evidence_book_sha256": "fd4fd914cd0a6d5e45a2306abbf754e598db4e6c97119e3442ed690db5ed9e2a",
+  "digest_declaration": "fun digest(value: String) = ReplayUtf8.observe(value).sha256"
+}

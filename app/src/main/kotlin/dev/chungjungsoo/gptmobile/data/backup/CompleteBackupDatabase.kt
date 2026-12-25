@@ -4,6 +4,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import dev.chungjungsoo.gptmobile.data.database.RunPolicySnapshotDatabase
+import dev.chungjungsoo.gptmobile.data.privacy.TemporaryConversationSql
 import java.io.File
 
 /** Copies logical rows under the caller's Room transaction, including data still in the WAL. */
@@ -15,17 +16,19 @@ internal object CompleteBackupDatabase {
             copy.execSQL("DROP TABLE IF EXISTS android_metadata")
             copy.beginTransaction()
             try {
-                source.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'gpt_internal_%' AND name NOT LIKE 'messages_search_%' AND name NOT LIKE 'knowledge_chunks_fts%' AND name NOT LIKE 'memory_graph_fts%'").use { cursor ->
+                // Conversation search is a rebuildable cache. Its FTS shadow tables must
+                // never be recreated/copied as ordinary application tables.
+                source.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'gpt_internal_%' AND name NOT LIKE 'messages_search_%' AND name NOT LIKE 'knowledge_chunks_fts%' AND name NOT LIKE 'memory_graph_fts%' AND name NOT GLOB 'conversation_search_*'").use { cursor ->
                     while (cursor.moveToNext()) copy.execSQL(cursor.getString(0))
                 }
                 tables(source, includeMetadata = true).filterNot { it in AMAZON_OPERATIONAL }.forEach { table ->
                     source.query("SELECT * FROM ${quote(table)}").use { rows -> copyRows(table, rows) { sql, values -> copy.execSQL(sql, values) } }
                 }
-                source.query("SELECT sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL").use { cursor ->
+                source.query("SELECT sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL AND tbl_name NOT GLOB 'conversation_search_*'").use { cursor ->
                     while (cursor.moveToNext()) copy.execSQL(cursor.getString(0))
                 }
                 copy.execSQL("DELETE FROM sqlite_sequence")
-                source.query("SELECT name, seq FROM sqlite_sequence").use { rows ->
+                source.query("SELECT name, seq FROM sqlite_sequence WHERE name NOT GLOB 'conversation_search_*'").use { rows ->
                     copyRows("sqlite_sequence", rows) { sql, values -> copy.execSQL(sql, values) }
                 }
                 if (copy.rawQuery("SELECT name FROM sqlite_master WHERE name='messages_search'", null).use { it.moveToFirst() }) copy.execSQL("INSERT INTO messages_search(messages_search) VALUES('rebuild')")
@@ -35,23 +38,18 @@ internal object CompleteBackupDatabase {
                 copy.endTransaction()
             }
             // Work on the copy only. FK cascades remove messages, queues, evidence and project links.
+            // The database file itself is exported. Clear deleted payloads from its pages as well as its logical rows.
+            copy.rawQuery("PRAGMA secure_delete = ON", null).use { check(it.moveToFirst() && it.getInt(0) == 1) }
             copy.setForeignKeyConstraintsEnabled(true)
             copy.beginTransaction()
             try {
                 if (copy.rawQuery("PRAGMA table_info(chats_v2)", null).use { rows -> generateSequence { if (rows.moveToNext()) rows.getString(1) else null }.any { it == "is_temporary" } }) {
                     copy.execSQL("DELETE FROM tool_approvals WHERE runId IN (SELECT run_id FROM agent_runs WHERE chat_id IN (SELECT chat_id FROM chats_v2 WHERE is_temporary = 1))")
-                    copy.execSQL("DELETE FROM model_invocations WHERE parentRunId IN (SELECT run_id FROM agent_runs WHERE chat_id IN (SELECT chat_id FROM chats_v2 WHERE is_temporary = 1))")
+                    copy.execSQL(TemporaryConversationSql.BACKUP_INVOCATIONS)
+                    copy.execSQL(TemporaryConversationSql.BACKUP_RUN_WORKSPACE)
                     if (copy.rawQuery("SELECT name FROM sqlite_master WHERE name='gateway_conversations'", null).use { it.moveToFirst() }) {
-                        val temporary = "SELECT chat_id FROM chats_v2 WHERE is_temporary = 1"
-                        val conversations = "SELECT `key` FROM gateway_conversations WHERE localChatId IN ($temporary)"
-                        copy.execSQL("DELETE FROM gateway_messages WHERE conversationKey IN ($conversations)")
-                        if (copy.rawQuery("SELECT name FROM sqlite_master WHERE name='gateway_message_parts'", null).use { it.moveToFirst() }) copy.execSQL("DELETE FROM gateway_message_parts WHERE conversationKey IN ($conversations)")
-                        copy.execSQL("DELETE FROM gateway_jobs WHERE conversationKey IN ($conversations)")
-                        copy.execSQL("DELETE FROM gateway_conversations WHERE localChatId IN ($temporary)")
-                        copy.execSQL("DELETE FROM gateway_engineering_events WHERE requestId IN (SELECT requestId FROM gateway_engineering_bindings WHERE chatId IN ($temporary))")
-                        copy.execSQL("DELETE FROM gateway_engineering_bindings WHERE chatId IN ($temporary)")
-                        copy.execSQL("DELETE FROM gateway_submissions WHERE chatId IN ($temporary)")
-                        copy.execSQL("DELETE FROM gateway_migrations WHERE `key` IN (SELECT 'conversation-client-key:' || chat_id FROM chats_v2 WHERE is_temporary = 1)")
+                        val includeParts = copy.rawQuery("SELECT name FROM sqlite_master WHERE name='gateway_message_parts'", null).use { it.moveToFirst() }
+                        TemporaryConversationSql.gateway(backup = true, includeParts = includeParts).forEach { copy.execSQL(it) }
                     }
                     copy.execSQL("DELETE FROM chats_v2 WHERE is_temporary = 1")
                     copy.execSQL("UPDATE chats_v2 SET last_share_token = NULL")
@@ -102,15 +100,15 @@ internal object CompleteBackupDatabase {
             copyCompatibleRows(source, destination, table)
         }
         preserveConversationPrivacy(destination, protectedChatIds)
-        destination.execSQL("DELETE FROM sqlite_sequence")
-        source.query("SELECT name, seq FROM sqlite_sequence").use { rows ->
+        destination.execSQL("DELETE FROM sqlite_sequence WHERE name NOT GLOB 'conversation_search_*'")
+        source.query("SELECT name, seq FROM sqlite_sequence WHERE name NOT GLOB 'conversation_search_*'").use { rows ->
             copyRows("sqlite_sequence", rows) { sql, values -> destination.execSQL(sql, values) }
         }
         RunPolicySnapshotDatabase.normalizeInlineRecords(destination)
         if ("amazon_check_events" in tables(destination)) destination.execSQL("DELETE FROM amazon_check_events")
         pauseRestoredAmazon(destination)
         // History is portable; active jobs must never be replayed by service recovery.
-        if ("agent_runs" in tables(destination)) destination.execSQL("UPDATE agent_runs SET status = 'INTERRUPTED', terminal_error = 'BACKUP_RESTORED' WHERE status IN ('QUEUED', 'RUNNING', 'WAITING_PROVIDER_LIMIT', 'WAITING_REMOTE_JOB')")
+        if ("agent_runs" in tables(destination)) destination.execSQL("UPDATE agent_runs SET status = 'INTERRUPTED', terminal_error = 'BACKUP_RESTORED' WHERE status IN ('QUEUED', 'RUNNING', 'WAITING_PROVIDER_LIMIT','WAITING_MEMORY', 'WAITING_REMOTE_JOB')")
         if ("tool_events" in tables(destination)) destination.execSQL("UPDATE tool_events SET status = 'CANCELED', error = 'BACKUP_RESTORED' WHERE status IN ('PENDING', 'RUNNING')")
         quarantineRestoredGatewayQueue(destination)
     }
@@ -129,10 +127,10 @@ internal object CompleteBackupDatabase {
             .filterNot { it in selectedTables }
             .forEach { database.execSQL("DELETE FROM ${quote(it)}") }
         if (selectedTables.isEmpty()) {
-            database.execSQL("DELETE FROM sqlite_sequence")
+            database.execSQL("DELETE FROM sqlite_sequence WHERE name NOT GLOB 'conversation_search_*'")
         } else {
             database.execSQL(
-                "DELETE FROM sqlite_sequence WHERE name NOT IN (" +
+                "DELETE FROM sqlite_sequence WHERE name NOT GLOB 'conversation_search_*' AND name NOT IN (" +
                     selectedTables.joinToString(",") { "'${it.replace("'", "''")}'" } +
                     ")"
             )
@@ -177,13 +175,13 @@ internal object CompleteBackupDatabase {
 
         if (selection.normalized().includes(CompleteBackupSection.CONVERSATIONS) && !selection.normalized().includes(CompleteBackupSection.AGENT_HISTORY)) {
             dev.chungjungsoo.gptmobile.data.database.CombinedDocumentDatabase.retainPublishedOnly(destination)
-            destination.execSQL("UPDATE agent_runs SET status='INTERRUPTED', terminal_error='BACKUP_RESTORED' WHERE status IN ('QUEUED', 'RUNNING', 'WAITING_PROVIDER_LIMIT', 'WAITING_REMOTE_JOB')")
+            destination.execSQL("UPDATE agent_runs SET status='INTERRUPTED', terminal_error='BACKUP_RESTORED' WHERE status IN ('QUEUED', 'RUNNING', 'WAITING_PROVIDER_LIMIT','WAITING_MEMORY', 'WAITING_REMOTE_JOB')")
         }
         if (CompleteBackupSection.AGENT_HISTORY in selection.normalized().sections) {
             RunPolicySnapshotDatabase.normalizeInlineRecords(destination)
             destination.execSQL(
                 "UPDATE agent_runs SET status = 'INTERRUPTED', terminal_error = 'BACKUP_RESTORED' " +
-                    "WHERE status IN ('QUEUED', 'RUNNING', 'WAITING_PROVIDER_LIMIT', 'WAITING_REMOTE_JOB')"
+                    "WHERE status IN ('QUEUED', 'RUNNING', 'WAITING_PROVIDER_LIMIT','WAITING_MEMORY', 'WAITING_REMOTE_JOB')"
             )
             destination.execSQL(
                 "UPDATE tool_events SET status = 'CANCELED', error = 'BACKUP_RESTORED' " +
@@ -289,8 +287,11 @@ internal object CompleteBackupDatabase {
         }
     }
 
+    // Search tables are installed by a live-database callback independently of the
+    // Room schema version. Older archives legitimately omit them; canonical owner
+    // inserts/deletes keep the destination's installed index pending and coherent.
     private fun tables(db: SupportSQLiteDatabase, includeMetadata: Boolean = false): List<String> = db.query(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'gpt_internal_%' AND name NOT LIKE 'messages_search%' AND name NOT LIKE 'knowledge_chunks_fts%' AND name NOT LIKE 'memory_graph_fts%' ORDER BY name"
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'gpt_internal_%' AND name NOT LIKE 'messages_search%' AND name NOT LIKE 'knowledge_chunks_fts%' AND name NOT LIKE 'memory_graph_fts%' AND name NOT GLOB 'conversation_search_*' ORDER BY name"
     ).use { cursor ->
         buildList {
             while (cursor.moveToNext()) {

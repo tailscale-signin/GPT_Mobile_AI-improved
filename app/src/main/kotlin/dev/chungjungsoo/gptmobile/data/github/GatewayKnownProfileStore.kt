@@ -39,6 +39,27 @@ class GatewayKnownProfileStore @Inject constructor(
         read(profile.uid)?.let { it.configurationRevision == revision && it.conversationSyncSupported } == true
     } ?: false
 
+    internal suspend fun verifiedScope(profile: PlatformV2): GatewayVerifiedScope? = scopes.verified(profile)
+
+    internal suspend fun rememberedInstance(profile: PlatformV2): String? {
+        val revision = scopes.configurationRevision(profile) ?: return null
+        return read(profile.uid)?.takeIf { it.configurationRevision == revision && it.conversationSyncSupported }?.instanceId
+    }
+
+    /** Copies of a known route retain its Gateway classification while offline. */
+    internal suspend fun matchingRoute(profile: PlatformV2, profiles: List<PlatformV2>): PlatformV2? {
+        if (!GatewayChatProfilePolicy.configured(profile)) return null
+        if (remembered(profile)) return profile
+        return profiles.filter {
+            it.uid != profile.uid &&
+                it.compatibleType == profile.compatibleType &&
+                it.apiUrl.trimEnd('/') == profile.apiUrl.trimEnd('/') &&
+                it.token == profile.token &&
+                (it.secretRef == profile.secretRef || !profile.token.isNullOrBlank()) &&
+                it.enabled
+        }.firstOrNull { remembered(it) }
+    }
+
     /** Call only after matching capabilities and readiness established this direct endpoint. */
     internal suspend fun remember(profile: PlatformV2, instanceId: String, expectedConfigurationRevision: String? = null, conversationSyncSupported: Boolean = false): Boolean = safely {
         if (!validInstance(instanceId)) return@safely false

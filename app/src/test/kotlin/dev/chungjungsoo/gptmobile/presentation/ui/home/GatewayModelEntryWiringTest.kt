@@ -101,6 +101,8 @@ class GatewayModelEntryWiringTest {
 
     @Test fun homePickerPreparesRestoredSelectionAndClearsItWhenDismissed() = withFixture { fixture ->
         val model = fixture.home()
+        // The Home screen observes these settings, which hold the last profiles used.
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.featureSettings.collect() }
         runCurrent()
         assertTrue(fixture.calls.isEmpty())
         model.openSelectModelDialog()

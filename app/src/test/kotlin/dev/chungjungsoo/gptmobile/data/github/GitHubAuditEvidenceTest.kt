@@ -88,7 +88,7 @@ class GitHubAuditEvidenceTest {
             if (pulls) task else "$task\nBaseline: $base",
             definition,
             arguments,
-            linkedMapOf("status" to status(), "page-1" to first),
+            linkedMapOf("status" to JsonObject(status() + ("tool" to JsonPrimitive("github_context__selected"))), "page-1" to first),
             if (pulls) "PR_BASE_LOOKUP" else "COMPARISON_PAGES_PENDING",
             completed
         )
@@ -166,8 +166,11 @@ class GitHubAuditEvidenceTest {
         assertEquals(JsonPrimitive(0), data["observed_statuses"])
         assertEquals(counts, data["captured_check_counts"])
         assertEquals(JsonPrimitive(true), data["check_inventory_complete"])
-        assertFalse("check_details" in data)
-        assertFalse("status_details" in data)
+        // Every captured row keeps its identity and outcome, without repeated producer metadata.
+        val rows = (data.getValue("check_details").jsonObject.getValue("check_runs") as JsonArray).map { it.jsonObject }
+        assertEquals((1..18).map(::JsonPrimitive), rows.map { it["id"] })
+        assertEquals(setOf("id", "name", "status", "conclusion", "html_url", "app"), rows.flatMap { it.keys }.toSet())
+        assertEquals(json("""{"total_count":0,"statuses":[]}"""), data["status_details"])
         val projection = data.getValue("projection").jsonObject
         assertEquals(JsonPrimitive("CAPTURED_STATUS_COUNTS"), projection["kind"])
         val retained = (result.retainedContent as ToolResultContent.Json).value.jsonObject
@@ -276,7 +279,7 @@ class GitHubAuditEvidenceTest {
             when {
                 path.endsWith("/protection") -> error("Access denied")
                 path.contains("/rules/branches/") -> JsonArray(emptyList())
-                else -> json("""{"name":"main","protected":false}""")
+                else -> json("""{"name":"main","protected":false,"commit":{"sha":"${"a".repeat(40)}"}}""")
             }
         }.execute("branch_context", "/repos/owner/repo", json("""{"branch":"main"}"""), 1)
         val policy = observed["policy"] as JsonObject
@@ -290,7 +293,7 @@ class GitHubAuditEvidenceTest {
             when {
                 path.endsWith("/protection") -> throw GitHubRequestRejected(404, "Not found")
                 path.contains("/rules/branches/") -> JsonArray(listOf(json("""{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"Required verification"}]}}""")))
-                else -> json("""{"name":"main","protected":false}""")
+                else -> json("""{"name":"main","protected":false,"commit":{"sha":"${"a".repeat(40)}"}}""")
             }
         }.execute("branch_context", "/repos/owner/repo", json("""{"branch":"main"}"""), 1)
         val policy = observed["policy"] as JsonObject
@@ -309,9 +312,9 @@ class GitHubAuditEvidenceTest {
         )) {
             val observed = GitHubInspection { path ->
                 when {
-                    path.endsWith("/protection") -> json("{}")
+                    path.endsWith("/protection") -> json("""{"required_status_checks":null}""")
                     path.contains("/rules/branches/") -> rules
-                    else -> json("""{"name":"main"}""")
+                    else -> json("""{"name":"main","commit":{"sha":"${"a".repeat(40)}"}}""")
                 }
             }.execute("branch_context", "/repos/owner/repo", json("""{"branch":"main"}"""), 1)
             assertEquals(JsonPrimitive(expected), (observed["policy"] as JsonObject)["required_checks_state"])
@@ -356,14 +359,15 @@ class GitHubAuditEvidenceTest {
             assertTrue(events.none { it is ProviderEvent.ToolCall || it is ProviderEvent.Completed })
             val failure = events.filterIsInstance<ProviderEvent.Failed>().single()
             assertEquals("REVIEW_INPUT_REQUIRED", failure.errorCode)
-            assertEquals("BLOCKED", failure.taskOutcome)
+            assertEquals("PARTIAL", failure.taskOutcome)
             assertEquals(JsonPrimitive("NOT_DISPATCHED"), failure.failureDetails?.get("dispatch_state"))
             assertEquals(JsonPrimitive("NO"), failure.failureDetails?.get("remote_acceptance"))
             assertEquals(JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))
+            assertEquals(JsonPrimitive("SELECT_REVIEW_BASELINE"), failure.failureDetails?.get("recovery_action"))
             assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().single().text.contains("Baseline: <commit, tag or branch>"))
             assertEquals(JsonPrimitive(true), published?.get("user_input_required"))
             assertEquals(JsonPrimitive("SELECT_REVIEW_BASELINE"), published?.get("next_action"))
-            assertEquals(JsonPrimitive("PROVIDE_MISSING_REVIEW_INPUT"), published?.get("recovery_action"))
+            assertEquals(JsonPrimitive("SELECT_REVIEW_BASELINE"), published?.get("recovery_action"))
         }
         assertEquals(2, book.snapshot().first.size)
     }
@@ -420,7 +424,8 @@ class GitHubAuditEvidenceTest {
         assertEquals(JsonPrimitive(false), done.checkpoint["source_review_verified"])
     }
 
-    @Test fun pendingPrPagesKeepIssuedFullOrInspectToolAndConsumeExactReceipt() {
+    /** The runner may send a page through the other facade. A phone run read one page four times because it did not count. */
+    @Test fun pendingPrPagesKeepTheIssuedToolAndAcceptEitherFacadeOfTheSameConnection() {
         for (operation in listOf("github_pr", "github_pr_inspect")) {
             val page = pendingReviewPage(operation)
             val sibling = if (operation == "github_pr") "github_pr_inspect" else "github_pr"
@@ -440,16 +445,24 @@ class GitHubAuditEvidenceTest {
             assertEquals(page.tool.name, next.name)
             assertEquals(page.arguments, next.arguments)
 
-            page.receipts["sibling-page"] = receipt("sibling-page", alternative.name, page.arguments, page.completedResult)
-            assertEquals(1, GitHubTestChecklist.pendingPages(page.receipts).size)
-            val stillPending = requireNotNull(GitHubReviewComparison.plan(page.request, available, page.receipts))
-            assertEquals(page.tool.name, requireNotNull(stillPending.nextCall).name)
+            // Another connection, other arguments or a failed read leave the page pending.
+            for (foreign in listOf(
+                receipt("foreign-page", "${sibling}__other", page.arguments, page.completedResult),
+                receipt("foreign-page", alternative.name, JsonObject(page.arguments + ("page" to JsonPrimitive(3))), page.completedResult),
+                JsonObject(receipt("foreign-page", alternative.name, page.arguments, page.completedResult) + ("success" to JsonPrimitive(false)))
+            )) {
+                page.receipts["foreign-page"] = foreign
+                assertEquals(1, GitHubTestChecklist.pendingPages(page.receipts).size)
+            }
+            page.receipts.remove("foreign-page")
 
-            page.receipts["exact-page"] = receipt("exact-page", page.tool.name, page.arguments, page.completedResult)
-            assertTrue(GitHubTestChecklist.pendingPages(page.receipts).isEmpty())
-            val consumed = requireNotNull(GitHubReviewComparison.plan(page.request, available, page.receipts))
-            assertEquals(JsonPrimitive("BASE_SHA_REQUIRED"), consumed.checkpoint["state"])
-            assertEquals(json("""{"action":"commit","ref":"main"}"""), requireNotNull(consumed.nextCall).arguments)
+            for (name in listOf(alternative.name, page.tool.name)) {
+                val receipts = page.receipts + ("read-page" to receipt("read-page", name, page.arguments, page.completedResult))
+                assertTrue(GitHubTestChecklist.pendingPages(receipts).isEmpty())
+                val consumed = requireNotNull(GitHubReviewComparison.plan(page.request, available, receipts))
+                assertEquals(JsonPrimitive("BASE_SHA_REQUIRED"), consumed.checkpoint["state"])
+                assertEquals(json("""{"action":"commit","ref":"main"}"""), requireNotNull(consumed.nextCall).arguments)
+            }
             assertEquals(firstReceipt, page.receipts.getValue("page-1"))
         }
     }

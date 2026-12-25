@@ -1,0 +1,44 @@
+{
+  "schema": "github-pagination-opt-out.v1",
+  "base_commit": "cc491a3b43ff1ff4d8bcec2cbd75b1d2bacf546f",
+  "base_tree": "afdd026a8cb6ba12c084c7735940cd7da16eeddc",
+  "finding": "The comprehensive integration fallback classified an explicitly negated pending-pagination request as exhaustive. The existing negatedPaginationRequestDoesNotExpandSampling repository method failed unchanged.",
+  "change": "Before any implied or explicit full-inventory expansion, honor a directly negated pending-read command using the existing pendingReads and negatedRequest grammars. Unrelated negative clauses cannot cancel an affirmative pagination command.",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistScope.kt": "7c0fc9c5396e9c232494b58febfb7e15877cb6109976f04c3c225b55f5a5ce71",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistScopeTest.kt": "0c6afe4bfd62ff6460c9568da9ad9807a43d34f59b564834a7fca512b8191189"
+  },
+  "baseline": {
+    "tests": 5,
+    "failures": 2,
+    "scope": "Whole existing ScopeTest plus two new methods, and the exact unchanged negatedPaginationRequestDoesNotExpandSampling method from ChecklistPaginationTest."
+  },
+  "fixed": {
+    "tests": 5,
+    "failures": 0,
+    "repository_regressions_added": 2,
+    "controls": [
+      "Unqualified comprehensive tasks remain exhaustive.",
+      "Explicit smoke and retained v2 requests keep their sampled scope; positive pending-page resumption still expands it.",
+      "Explicit pending-pagination limits outrank full catalog, explicit inventory and v3 preset markers.",
+      "Negation of unrelated mutation/setup clauses does not leak across action or sentence boundaries.",
+      "Read-only mutation scope remains independent."
+    ]
+  },
+  "scope_limit": "This preserves bounded pagination scope rather than inventing a new blanket prohibition on sample calls. Existing tool authorization, deadline, call budget, cleanup and required local-fragment policies are unchanged.",
+  "validation_scope": "Whole production GitHubChecklistScope with the exact production integration-intent declaration, whole repository ScopeTest and one unchanged exact repository negation method. Disclosed source slices and unused harness ports are recorded. This is not a full Android, full Checklist orchestration, provider-network or physical-device qualification.",
+  "other_checks": {
+    "ktlint": "PASS, both changed Kotlin files using pinned1.3.1",
+    "diff_check": "PASS"
+  },
+  "integration_gates": [
+    "Regenerate source identities and run canonical validation on the combined candidate.",
+    "Run current-head full Android and full-history credential gates."
+  ],
+  "evidence": {
+    "baseline-host-receipt.json": "2521342fd4c5e54ce188e886fe113420b5967c2a24b16cf4a9d7fdd09a875856",
+    "baseline-junit.log": "fa558f23e5d5d149398854471979d58a36d9269c8db2fb0aa449787586e246fb",
+    "fixed-host-receipt.json": "48f0e102adbaa2ec553dcc4e89767546d10a6ea76012fe6809c1f7780f3e9065",
+    "fixed-junit.log": "97a7ea465ffc4de744343096687e1050c6e8957eaad052717547d25dc93b3314"
+  }
+}

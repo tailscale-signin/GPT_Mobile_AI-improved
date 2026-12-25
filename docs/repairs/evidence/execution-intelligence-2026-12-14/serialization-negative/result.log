@@ -1,0 +1,7 @@
+original[0]=kotlinx.serialization.SerializationException: Serializer for subclass 'TreeMap' is not found in the polymorphic scope of 'SortedMap'.
+fixed[0]={}
+original[1]=kotlinx.serialization.SerializationException: Serializer for subclass 'TreeMap' is not found in the polymorphic scope of 'SortedMap'.
+fixed[1]={"web_search":true}
+original[2]=kotlinx.serialization.SerializationException: Serializer for subclass 'TreeMap' is not found in the polymorphic scope of 'SortedMap'.
+fixed[2]={"crawler":false,"read_url":true,"web_search":true}
+RESULT: 3/3 original expressions reproduced; 9/9 repaired variants passed.

@@ -11,6 +11,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.LocalModel
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
+import dev.chungjungsoo.gptmobile.util.runSuspendCatching
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -81,7 +82,7 @@ class UserBackupManager(
         destinationUri: Uri,
         options: BackupExportOptions = BackupExportOptions()
     ): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
+        runSuspendCatching {
             val backupData = buildBackupData(options)
             context.contentResolver.openOutputStream(destinationUri)?.use { rawOutput ->
                 AppBackupCrypto.encryptUserBackup(backupData, rawOutput, options.passphrase)
@@ -97,7 +98,7 @@ class UserBackupManager(
         clearExisting: Boolean = false,
         passphrase: String? = null
     ): Result<BackupImportResult> = withContext(Dispatchers.IO) {
-        runCatching {
+        runSuspendCatching {
             val backupData = context.contentResolver.openInputStream(sourceUri)?.use { rawInput ->
                 AppBackupCrypto.decryptUserBackup(rawInput, passphrase)
             } ?: throw IllegalStateException("Could not open input stream for URI: $sourceUri")

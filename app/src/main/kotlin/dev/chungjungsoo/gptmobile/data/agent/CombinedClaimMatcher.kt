@@ -34,6 +34,8 @@ internal object CombinedClaimMatcher {
     private const val MEASUREMENT_UNITS = "mg|kg|g|ml|l|ppm|hours?|minutes?|days?|weeks?|months?|years?|kilometers?|kilometres?|degrees?"
     private val measurementUnit = Regex("^\\s*($MEASUREMENT_UNITS)\\b")
     private val numeric = Regex("(?<![\\p{L}\\d])[+−-]?(?:\\d{1,3}(?:[,\\u00a0 ]\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)(?:\\s*%)?(?:(?![\\p{L}\\d])|(?=(?:$MEASUREMENT_UNITS)\\b))")
+    private val preservedOxidants = Regex("(?i)\\b(?:leave|leaves|leaving) beneficial (?:ros|oxidants) intact\\b|\\bwithout disrupting beneficial (?:ros|oxidants)\\b")
+    private val namedNumber = Regex("\\b(?:[a-z]{2,}-[0-9]+|(?:il|nrf)[ ]?[0-9]+|[a-z]+[0-9]+)\\b")
     private val contraction = Regex("\\b([\\p{L}]+)n't\\b")
     private val bound = Regex("\\b(at least|at most|more than|less than|no more than|no less than)\\b")
     private val stop = setOf(
@@ -130,6 +132,18 @@ internal object CombinedClaimMatcher {
         return actorBecameTarget.isEmpty() || targetBecameActor.isEmpty()
     }
 
+    /** The same action with its two sides exchanged, e.g. "A acquired B" and "B acquired A". */
+    fun rolesReversed(source: Fingerprint, answer: Fingerprint): Boolean {
+        val original = source.relationSyntax?.relation ?: return false
+        val revised = answer.relationSyntax?.relation ?: return false
+        if (original.predicate != revised.predicate) return false
+        val actor = original.actors.flatten().toSet()
+        val target = original.targets.flatten().toSet()
+        val revisedActor = revised.actors.flatten().toSet()
+        val revisedTarget = revised.targets.flatten().toSet()
+        return (actor.intersect(revisedTarget) - revisedActor).isNotEmpty() && (target.intersect(revisedActor) - revisedTarget).isNotEmpty()
+    }
+
     private fun canonical(token: String): String {
         val plain = token.lowercase(Locale.ROOT).replace('’', '\'')
         aliases[plain]?.let { return it }
@@ -143,9 +157,25 @@ internal object CombinedClaimMatcher {
         return aliases[stem] ?: stem
     }
 
+    private const val RECENT_FINGERPRINTS = 1_536
+    private const val RECENT_TEXT_CHARACTERS = 2_000
+    private val recent = LinkedHashMap<String, Fingerprint>(64, 0.75f, true)
+
+    /** The final checks read the same sentences several times, so recent results are kept in memory. */
     fun fingerprint(text: String): Fingerprint {
-        val normalized = Normalizer.normalize(text, Normalizer.Form.NFKC).lowercase(Locale.ROOT).replace('’', '\'')
-            .replace(Regex("(?i)\\b(?:leave|leaves|leaving) beneficial (?:ros|oxidants) intact\\b|\\bwithout disrupting beneficial (?:ros|oxidants)\\b"), "preserve beneficial ros")
+        if (text.length > RECENT_TEXT_CHARACTERS) return analyze(text)
+        synchronized(recent) { recent[text]?.let { return it } }
+        return analyze(text).also { result ->
+            synchronized(recent) {
+                recent[text] = result
+                while (recent.size > RECENT_FINGERPRINTS) recent.remove(recent.keys.first())
+            }
+        }
+    }
+
+    private fun analyze(text: String): Fingerprint {
+        val normalized = Normalizer.normalize(CombinedClaimSemantics.withoutMonthMay(text), Normalizer.Form.NFKC).lowercase(Locale.ROOT).replace('’', '\'')
+            .replace(preservedOxidants, "preserve beneficial ros")
             .replace(contraction) { match ->
                 val auxiliary = when (val stem = match.groupValues[1]) {
                     "ca" -> "can"
@@ -157,7 +187,7 @@ internal object CombinedClaimMatcher {
             }
         val words = word.findAll(normalized).map { canonical(it.value) }.toList()
         val qualifiers = CombinedClaimSemantics.qualifiers(text)
-        val numericText = Regex("\\b(?:[a-z]{2,}-[0-9]+|(?:il|nrf)[ ]?[0-9]+|[a-z]+[0-9]+)\\b").replace(normalized, " ")
+        val numericText = namedNumber.replace(normalized, " ")
         val numericMatches = numeric.findAll(numericText).toList()
         val quantities = numericMatches.map { match ->
             match.value.replace(",", "").replace(" ", "").replace(160.toChar().toString(), "").replace('−', '-')
@@ -268,6 +298,8 @@ internal object CombinedClaimMatcher {
      */
     fun possibleConflict(first: Fingerprint, second: Fingerprint, clauseFingerprints: MutableMap<String, Fingerprint> = mutableMapOf()): Boolean {
         if (first.eventClauses.isNotEmpty() || second.eventClauses.isNotEmpty()) {
+            val differences = CombinedClaimSemantics.applicabilityConflicts(first.qualifiers, second.qualifiers)
+            if (differences.any { it in setOf("INTERVENTION_ROUTE_MISMATCH", "POPULATION_MISMATCH", "AGE_GROUP_MISMATCH") }) return false
             val firstParts = first.eventClauses.map { clauseFingerprints.getOrPut(it) { fingerprint(it) } }.ifEmpty { listOf(first) }
             val secondParts = second.eventClauses.map { clauseFingerprints.getOrPut(it) { fingerprint(it) } }.ifEmpty { listOf(second) }
             return firstParts.any { a -> secondParts.any { b -> possibleConflict(a, b, clauseFingerprints) } }

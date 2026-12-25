@@ -1,0 +1,218 @@
+{
+  "verified_at_utc": "2026-11-28T21:33:49.975251+00:00",
+  "repository_head": "539b27955b1a18281c84ec28209131f463ab70bc",
+  "tests_passed": 46,
+  "production_compile_exit": 0,
+  "test_compile_exit": 0,
+  "junit_exit": 0,
+  "full_source_bindings": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceActivityAppearance.kt",
+      "sha256": "4ba2c8117a9c7012105a609057b6d2cb439bbf0809001f9620b48105b0bd692a",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMicrophoneButton.kt",
+      "sha256": "e3439c90945a9e983e1e644e73d49f104ee54309f060c1a56acc08f5b8686f82",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRecognitionSelection.kt",
+      "sha256": "36a4f1ce61cdebb9235c9ea7e64c6b418245b22dfd21c8f4caf80379fdb4c60e",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRecognitionSettings.kt",
+      "sha256": "e1010e957cf3e2587924be387515c39854f22945571c9744a9554fcc4a761635",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceWave.kt",
+      "sha256": "7c5eab93d7b1c633e5440e96368a8ca49de492ed311342596200167c4c7c5c49",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTranslationRecognitionSetup.kt",
+      "sha256": "560802ea48848a27e0313e96ec2cb7cc54dfb57f8d4e95b4593fafc3f28a44d9",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTransferProgress.kt",
+      "sha256": "c6eff3c66e7cded35e01fe207a30a7f709956137ef4f1d40902a747d27ea4b17",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/LocalVoiceSetupCard.kt",
+      "sha256": "3e05c8306179e4a959c1fedde2a336b7aa40740adf36e032676f4440e91cb13e",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/KokoroPlaybackCard.kt",
+      "sha256": "5a2846ca8e2a242757a60e26d30a251045128444c06b95298a02baa9820aa76f",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSetup.kt",
+      "sha256": "d16c28a4ad2d3d1bd2e676ba51487ea638e1a456d111cd78e34fa7e4efd64256",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPlan.kt",
+      "sha256": "403644f86b6bc0a78e2fbd0d9b715a63b8797663e4a388e081a0fd46c841a45f",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPreset.kt",
+      "sha256": "69eb13db7154ee279e2d1045573f4ccbd0a25a76d02a62076142373eb3f8272f",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSettings.kt",
+      "sha256": "42d44268816144e98beaec8b6519243430cdf633da9be484498f375738665feb",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PocketForcedAlignmentModelCard.kt",
+      "sha256": "cc48c440a8dd88a4e7d36cd188ea9178d81a5cf4fd640fb4ff5114316bf7dc59",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/FrameEffectsGuard.kt",
+      "sha256": "c189f17bbfbe37383777a897ca47749465e133aeb02c9bacb681be4bd7f6954d",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionModel.kt",
+      "sha256": "87387743f77a663e3885e7a301d3ef49ec63ec61923f35a387178b762170c2a6",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionModelCatalog.kt",
+      "sha256": "f9528fb751f21f88b1d3550fcdc9c36ad422f40e6a02f41d8d2a8144d629fbce",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInstallPlan.kt",
+      "sha256": "0d98818c7e3261c52be8786ae453a15ca6d7c2ec77816a71811253c4512b5b85",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentModelStore.kt",
+      "sha256": "6ea026c97a922514467f183d9b15eec79a15e008a44dafe2bbcb660899e68447",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMicrophoneAppearanceTest.kt",
+      "sha256": "c977ca0d1cb2b3f78b3feb66b163e63241be6de2806fe18207e3cfa3814bde94",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceActivityMotionTest.kt",
+      "sha256": "272617ae6a7600e816c94cf82943c2ef8243c7502848acf86ca8023cc939e5eb",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRecognitionProcessorChoiceTest.kt",
+      "sha256": "1235a4b35124c22a4809167dc0cd5f45e3da117412f092da7bff298fd952c5ee",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceWaveActivityTest.kt",
+      "sha256": "fd3ae06dcb3608281a7609d8037b3857401ce67576b087e1290ad6e32d5cb8ff",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRecognitionSelectionTest.kt",
+      "sha256": "7155835e577ec33d32ed3c6fa1a403ec2d518e7f238f39eaa4ddea6c3313e8c6",
+      "matches_current": true
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSetupTest.kt",
+      "sha256": "8c2574d15456ad21d29216c55cfea1ac7452dd633383e08ab71897c81b27e239",
+      "matches_current": true
+    }
+  ],
+  "extracted_source_bindings": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSession.kt",
+      "parent_sha256": "2f3e5b4ed5dd43cd9afc720eefc2b90fd50cd9dddcb25340bd6a0fc78a162f93",
+      "matches_current": true,
+      "selected_declaration_sha256": "43ffcc5ebc1a701b172ac43081ad5b1da68f20ddc4b5710240734d6a8552e587"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+      "parent_sha256": "3b9464d316931cf448f168d3d72dcdef1f08b344340366f618e1468db41bb410",
+      "matches_current": true,
+      "selected_declaration_sha256": "8c5a1730e62884c1288ea7eed54af46552407c1463b4cf3fb20f2c76fe0fe859"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionConfiguration.kt",
+      "parent_sha256": "fccb02f550ff68f2e3d9ac86ff41f669506b1095431fdc4f5a60a802f0a978d6",
+      "matches_current": true,
+      "selected_declaration_sha256": "e537f42ae2bd94b58f1928f08ce46551fa5bc3ec19c46dc06904697caefd2baf"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+      "parent_sha256": "3b9464d316931cf448f168d3d72dcdef1f08b344340366f618e1468db41bb410",
+      "matches_current": true,
+      "selected_declaration_sha256": "3a151c2af0842570ff7f5d6feff41f3f2f0a2db1bf8d136b2c6af8f64113ed75"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+      "parent_sha256": "3b9464d316931cf448f168d3d72dcdef1f08b344340366f618e1468db41bb410",
+      "matches_current": true,
+      "selected_declaration_sha256": "16756d820857bb59606c64c50f608c6021b521b159d6cb563cc4045c3f956560"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+      "parent_sha256": "3b9464d316931cf448f168d3d72dcdef1f08b344340366f618e1468db41bb410",
+      "matches_current": true,
+      "selected_declaration_sha256": "03b81933a4072bdb8f7b6103ab15a1f18423a988c6fc65697e9bce6fed4cd728"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePreferencesViewModel.kt",
+      "parent_sha256": "aafc5e55caafc95d3cbbaf7a5fd0582c5cbc9c7c8ce439edd076038edf1aec3d",
+      "matches_current": true,
+      "selected_declaration_sha256": "e7903d3165d491f2588ac77d7e9de1646b9f23af8a53c6e6e29daa3001b2f961"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTranslationRecognitionSetupTest.kt",
+      "parent_sha256": "f528af105c89b45763b27c796ba4f13b3f42e5bc110dd5255352aa51f6473bef",
+      "matches_current": true,
+      "selected_declaration_sha256": "57d5e86659bc8d831cecb7de5b3a94cf57552df1111bc4c6b18a2112e16c9272"
+    }
+  ],
+  "all_tested_inputs_match_current": true,
+  "receipt_sha256": {
+    "manifest.json": "a24fe84deec18054b3a05faf5477c4ed512e5fced330e1093980519418ccceec",
+    "junit.log": "6c0fc35e11c322db073ae3d6d8d7263b6a865770ac3fdb71be160d87b868af2e",
+    "production-compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "test-compile.log": "f5a10c49967d6a718e842f1d724436bf14f3657c22fae4cc9ee7d2693785d87a"
+  },
+  "integration_review_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt": "3b9464d316931cf448f168d3d72dcdef1f08b344340366f618e1468db41bb410",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceConversationContent.kt": "659e39e39c60c45d6ea3dbdb3de1c155ef76b80a0bdeeddc24f1124a1018c734",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSettings.kt": "42d44268816144e98beaec8b6519243430cdf633da9be484498f375738665feb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceNavigation.kt": "c0ac6e83920d0e85100e3404525cc0fd351dda1a87abda797f2f04ad7936ec9f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTranscriptScreen.kt": "35936b173a8bca224db19c45ffa72770d6514bb2451bbd5654078f11514df4ba"
+  },
+  "integration_review": [
+    "VoiceSettingsUiState and VoiceSettingsActions each have one construction; the actual state/actions/screen declaration slice compiled, and the construction passes Automatic flag and plan readiness.",
+    "All three VoiceChatScreen recognition configurations pass the Automatic flag. Translation uses the exact displayed resolved plan configuration or the existing explicit Nemotron selection.",
+    "VoiceNavigation selection and retry use the displayed/accepted VoiceSetupPlan and its exact install identity; unresolved capability disables selection and exposes no guessed download size.",
+    "Late setupPlans availability only enables a choice. There is no settings completion effect and no CPU seed while unresolved. Explicit Automatic reselect can apply an available plan even when the flag was already Automatic.",
+    "Both production translation cards receive the target configuration through VoiceConversationUiState/VoiceReplyLanguageDialog. Processor-specific title, bytes and observed model store refer to the same target.",
+    "All three recognition download cancellation callbacks invalidate the pending selection token before invoking installer cancellation. Settings done, exit, transcript departure and preview invalidate the same token. New recognition/model/compute changes invalidate session ownership.",
+    "Cue loading is absent from manual listen, automaticListeningReady, permission-resume and microphone enablement gates. The existing played-cue suppression is retained.",
+    "The waveform uses VoicePluginAudio.playbackHasMeter to distinguish an unmetered route from a null or zero sample on a metered route. Live tuning still reaches tuningConfiguration.apply in audio configuration."
+  ],
+  "limits": [
+    "No full VoiceChatSessionScreen or navigation host compilation, Android APK/device run, native model execution or physical microphone/audio qualification.",
+    "VoiceTranslationRecognitionSetupTest runs eight exact methods; the three full conversation-screen methods are explicitly excluded in the manifest.",
+    "VoiceMicrophoneButtonInstrumentedTest was updated and formatted but was not executed on a device.",
+    "Support jar and two fixture ports remain declared in the harness manifest; actual setup plan, installation identity, model catalog, forced alignment model store and full translation dialog sources compile."
+  ],
+  "ktlint_exit": 0,
+  "ktlint_scope": "13 owned production UI files, 7 owned host test files, and the updated microphone instrumented test",
+  "git_diff_check_exit": 0
+}

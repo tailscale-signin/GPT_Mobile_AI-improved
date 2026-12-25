@@ -25,10 +25,8 @@ import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.mockk.every
 import io.mockk.mockk
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -41,11 +39,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Only the HTTP transport is simulated; discovery, qualification, load and orchestration are real. */
-@OptIn(ExperimentalCoroutinesApi::class)
 class GatewayModelPreparationIntegrationTest {
-    @Test fun exactSelectionLoadsOnceThenFreshCapacityAndTemplateProofQualifyTheOriginalReasoningMode() = runTest {
+    // GatewayReadSupervisor owns its physical reads on Dispatchers.IO. Advancing a virtual
+    // timeout while that work is queued can expire the check before the first HTTP exchange.
+    @Test fun exactSelectionLoadsOnceThenFreshCapacityAndTemplateProofQualifyTheOriginalReasoningMode() = runBlocking {
         for (mode in listOf(ReasoningMode.OFF, ReasoningMode.ON)) {
-            Fixture(UnconfinedTestDispatcher(testScheduler), mode, supportsPreparation = true).use { fixture ->
+            Fixture(mode, supportsPreparation = true).use { fixture ->
                 val states = mutableListOf<GatewayModelPreparationState>()
                 val result = requireNotNull(
                     fixture.repository.prepareSelected(fixture.profile, mode) { state ->
@@ -81,8 +80,8 @@ class GatewayModelPreparationIntegrationTest {
         }
     }
 
-    @Test fun anOlderGatewayWithoutPreparationSupportKeepsTheExactModelBlockedUsingOnlyMetadataGets() = runTest {
-        Fixture(UnconfinedTestDispatcher(testScheduler), ReasoningMode.OFF, supportsPreparation = false).use { fixture ->
+    @Test fun anOlderGatewayWithoutPreparationSupportKeepsTheExactModelBlockedUsingOnlyMetadataGets() = runBlocking {
+        Fixture(ReasoningMode.OFF, supportsPreparation = false).use { fixture ->
             val result = requireNotNull(fixture.repository.prepareSelected(fixture.profile, ReasoningMode.OFF))
             assertEquals(GatewayModelPreparationPhase.BLOCKED, result.phase)
             assertEquals(listOf("UNLOADED"), fixture.modelReads)
@@ -100,8 +99,8 @@ class GatewayModelPreparationIntegrationTest {
         }
     }
 
-    @Test fun denyingSharedEngineeringKeepsModelPreparationSeparateAndNewJobsOnThePairedOwner() = runTest {
-        Fixture(UnconfinedTestDispatcher(testScheduler), ReasoningMode.OFF, supportsPreparation = true).use { fixture ->
+    @Test fun denyingSharedEngineeringKeepsModelPreparationSeparateAndNewJobsOnThePairedOwner() = runBlocking {
+        Fixture(ReasoningMode.OFF, supportsPreparation = true).use { fixture ->
             val profile = fixture.profile
             val owner = "paired:" + "d".repeat(32)
             val grant = GatewayControlBinding(profile.uid, profile.apiUrl, "https://studio-pc.example:29444", "a".repeat(64), "pc", owner, "d".repeat(32), "owner", "owner-device-token", "device-key", engineeringBindingConfirmed = true)
@@ -146,7 +145,7 @@ class GatewayModelPreparationIntegrationTest {
         }
     }
 
-    private class Fixture(engineDispatcher: CoroutineDispatcher, mode: ReasoningMode, private val supportsPreparation: Boolean) : AutoCloseable {
+    private class Fixture(mode: ReasoningMode, private val supportsPreparation: Boolean) : AutoCloseable {
         private val identity = "${mode.name.lowercase()}-${if (supportsPreparation) "current" else "old"}"
         val profile = PlatformV2(
             uid = "preparation-integration-$identity",
@@ -171,8 +170,7 @@ class GatewayModelPreparationIntegrationTest {
         val http = HttpClient(
             MockEngine(
                 MockEngineConfig().apply {
-                    // Keep the production repository's two-second polling delay on virtual time.
-                    dispatcher = engineDispatcher
+                    dispatcher = Dispatchers.Default
                     addHandler { request ->
                         assertEquals("model-preparation-$identity.example", request.url.host)
                         assertEquals("Bearer ${profile.token}", request.headers[HttpHeaders.Authorization])

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="active_effort_actions">%1$s · Changes apply only to this active run</string>
+    <string name="active_effort_finishing">%1$s · Finishing after the current step settles</string>
+    <string name="active_effort_review_queued">%1$s · One further review requested within existing limits</string>
+    <string name="active_effort_reviewing">%1$s · Reviewing the retained answer and evidence</string>
+    <string name="active_effort_finish">Finish now</string>
+    <string name="active_effort_deeper">Think deeper</string>
+</resources>

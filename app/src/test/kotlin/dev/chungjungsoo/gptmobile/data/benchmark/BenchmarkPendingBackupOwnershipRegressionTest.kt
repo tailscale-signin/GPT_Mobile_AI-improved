@@ -29,14 +29,20 @@ class BenchmarkPendingBackupOwnershipRegressionTest {
         val (run, batch) = pendingFixture()
         val sample = run.samples.single()
         val store = BenchmarkStore(context)
+        val original = Room.databaseBuilder(context, BenchmarkDatabase::class.java, "benchmark_v2.db").build()
         try {
             store.checkpoint(batch, run)
+            val before = ownerPayloads(original, run.id, batch.id)
+            val canonicalRun = Json.decodeFromString<BenchmarkRun>(original.dao().runs().single().payload)
+            assertEquals(run, canonicalRun.copy(bookkeeping = run.bookkeeping))
             assertTrue(store.history.value.single().samples.single().engineeringCleanupPending())
             // Import succeeds without relying on a late refusal after wider backup writes.
             store.importBackupJson("{\"schemaVersion\":3,\"runs\":[]}")
-            assertEquals(run, store.history.value.single())
+            assertEquals(before, ownerPayloads(original, run.id, batch.id))
+            assertEquals(canonicalRun, store.history.value.single())
         } finally {
             store.close()
+            original.close()
         }
 
         val reopened = BenchmarkStore(context)

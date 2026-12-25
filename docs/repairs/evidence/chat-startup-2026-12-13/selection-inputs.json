@@ -1,0 +1,9 @@
+{
+  "scope": "Exact production startup selection policy, NewChatType, and extracted ConversationMode; unrelated plugin-settings boundary is a stub; not Android lifecycle qualification.",
+  "exit_code": 0,
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/StartupChatSelection.kt": "b34f85212357f5d0c111f883be02f134ba09829983c30586b000d1438f61ee65",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/NewChatType.kt": "c9f35a65afba0bbb2ab30286d4d78fbe762ba6d3a5f5cda07318184204145f74",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/StartupChatSelectionTest.kt": "68f53e65355a3ee63249d3c46455f356997074d8e6138a5b185579e070098d06"
+  }
+}

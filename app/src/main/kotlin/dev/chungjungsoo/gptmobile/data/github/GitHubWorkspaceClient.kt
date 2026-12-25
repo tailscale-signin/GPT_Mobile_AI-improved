@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.network.isLocalPrivacyPolicyRejection
+import dev.chungjungsoo.gptmobile.util.runSuspendCatching
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -30,6 +31,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -83,8 +85,23 @@ class GitHubWorkspaceClient(
     private var authenticationRejected = authenticationRejected ?: if (sharedCredentialAdmission) GitHubSessionCaches.authenticationForCredential(token, apiOrigins.hostIdentity) else java.util.concurrent.atomic.AtomicBoolean()
     private var refAvailability = refAvailability ?: if (sharedCredentialAdmission) GitHubSessionCaches.refsForCredential(token, apiOrigins.hostIdentity) else GitHubRefAvailability()
     private val pullFileInventory = GitHubPullFileInventory()
+
+    // With disk caching disabled, retain only bounded review progress for this client.
+    private val reviewCheckpoints = linkedMapOf<String, JsonObject>()
+    private val restPagination = GitHubRestPagination()
     private val credentialLock = Any()
     private fun requestCredential() = synchronized(credentialLock) { GitHubRequestCredential(token, authenticationRejected, refAvailability) }
+
+    private fun organizationDiscoveryBinding(credential: GitHubRequestCredential): String =
+        GitHubRepositoryStateStore.digest("organization-discovery-v1|${apiOrigins.rest}|$connectionUid|$durableIdentity|${credential.token}")
+
+    internal suspend fun validateSavedOrganizationDiscovery(sourceIdentity: JsonObject) {
+        if (!GitHubOrganizationDiscovery.isSavedSource(sourceIdentity)) return
+        refreshCredential()
+        val credential = requestCredential()
+        check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected for this saved organization inventory." }
+        GitHubOrganizationDiscovery.requireSavedBinding(sourceIdentity, organizationDiscoveryBinding(credential))
+    }
 
     companion object {
         const val API_VERSION = "2026-03-10"
@@ -103,9 +120,9 @@ class GitHubWorkspaceClient(
             }
         }
         private val json = Json { ignoreUnknownKeys = true }
-        val readActions = GitHubCollaboration.reads + GitHubInspection.actions + GitHubCopilotTasks.reads + (GitHubRepositoryLifecycle.actions - GitHubRepositoryLifecycle.writes) + setOf(
+        val readActions = GitHubCollaboration.reads + GitHubIssueManagement.reads + GitHubInspection.actions + GitHubCopilotTasks.reads + (GitHubRepositoryLifecycle.actions - GitHubRepositoryLifecycle.writes) + setOf(
             "list_commits", "list_open_pull_requests", "get_commit_detail", "get_commit_status_summary",
-            "get_account", "list_repositories", "list_installations", "list_installation_repositories", "get_repository", "list_branches", "browse_files",
+            "get_account", "list_repositories", "list_organization_repositories", "list_installations", "list_installation_repositories", "get_repository", "list_branches", "browse_files",
             "read_code", "get_branch_head", "get_pull_request_files", "get_commit_checks", "compare_refs",
             "repo_status", "repo_map", "repo_docs", "find_symbol", "find_references", "find_tests", "related_files",
             "changed_since", "pr_context", "pr_headers", "issue_headers", "rate_limit_status", "plan_change", "write_capabilities",
@@ -113,7 +130,7 @@ class GitHubWorkspaceClient(
             "list_releases", "get_release", "get_release_by_tag", "list_tags", "release_status", "get_pull_request_comments", "pull_request_reviews",
             "resolve_context", "task_context", "index_status", "build_index", "workflow_catalog", "search_repository", "read_ranges", "ci_failure_digest", "efficiency", "recovery_context"
         )
-        val writeActions = GitHubCollaboration.writes + GitHubRepositoryLifecycle.writes + GitHubCopilotTasks.writes + setOf(
+        val writeActions = GitHubCollaboration.writes + GitHubIssueManagement.writes + GitHubRepositoryLifecycle.writes + GitHubCopilotTasks.writes + setOf(
             "commit_files", "stage_patch", "commit_staged_patch",
             "create_tag", "create_issue", "update_issue", "delete_branch", "delete_fixture_branch",
             "create_release",
@@ -135,6 +152,7 @@ class GitHubWorkspaceClient(
     }
 
     private val repositoryState = if (persistentState) stateStore ?: if (client === sharedClient) GitHubSessionCaches.stateForCredential(token, apiOrigins.hostIdentity) else GitHubRepositoryStateStore() else GitHubRepositoryStateStore()
+    private val immutableDiffCache by lazy { GitHubImmutableDiffCache(repositoryState, connectionUid) }
     private val repositorySession by lazy {
         GitHubRepositorySession(
             durableIdentity,
@@ -145,11 +163,15 @@ class GitHubWorkspaceClient(
             { request(it) },
             { root, args -> commitFiles(root, args) },
             { root, args -> reconcileCommit(root, args) },
-            initialRepositoryContext = initialRepositoryContext
+            initialRepositoryContext = initialRepositoryContext,
+            treeCheckpoints = { root -> inventoryCheckpoints(root, "tree-pair") }
         )
     }
     private val executionScope = listOf(durableIdentity, connectionUid, conversationId, taskId).joinToString(":")
     private val ownedFixtures by lazy { GitHubOwnedFixtures(repositoryState, executionScope) }
+    private val issueInventory by lazy {
+        GitHubIssueInventory(repositoryState, "${apiOrigins.hostIdentity}:$executionScope:issue-observations")
+    }
     private val releaseReceiptScope = listOf(durableIdentity, connectionUid, conversationId).joinToString(":")
     private val executionJournal by lazy {
         GitHubExecutionJournal(repositoryState, executionScope, legacyScopes = legacyCredentialIdentities.map { listOf(it, connectionUid, conversationId, taskId).joinToString(":") })
@@ -214,11 +236,41 @@ class GitHubWorkspaceClient(
         return GitHubCiLogReader(client, credential.token, scheduler, responseCache, requestPriority, credential.authenticationRejected, apiOrigins)
             .read("/repos/$repository/actions/artifacts/$artifactId/zip", immutable = true, archiveEntry = "result.json", archiveDigest = digest).text
     }
-    internal fun transportRetryAfterMillis(): Long = scheduler.transportRetryAfterMillis()
-    internal suspend fun prepareFixtureCreation(arguments: JsonObject) =
-        ownedFixtures.prepareCreation("/repos/${segment(arguments.getValue("owner").jsonPrimitive.content)}/${segment(arguments.getValue("repo").jsonPrimitive.content)}", arguments)
+    internal fun transportRetryAfterMillis(scopeHint: String? = null): Long = scheduler.transportRetryAfterMillis(scopeHint)
+    internal suspend fun prepareFixtureCreation(arguments: JsonObject) {
+        val owner = arguments.getValue("owner").jsonPrimitive.content
+        val repo = arguments.getValue("repo").jsonPrimitive.content
+        val root = "/repos/${segment(owner)}/${segment(repo)}"
+        val branch = (arguments["branch"] as? JsonPrimitive)?.content.orEmpty()
+        val selfTest = arguments["fixture_plan"] == JsonPrimitive(GitHubOwnedFixtures.PLAN) || branch.matches(Regex("codex-self-test/[a-f0-9]{20}"))
+        if (selfTest) {
+            // The task's initial status may be stale by mutation admission.
+            // Refresh this exact repository with the current credential before
+            // recording ownership or allowing the first fixture mutation.
+            val repository = requestUntracked(root, HttpMethod.Get, null, authenticated = true, forceLiveRead = true).jsonObject
+            check(GitHubFixtureRepositoryPolicy.metadataAllowed(repository, "$owner/$repo")) {
+                "ISOLATED_FIXTURE_REPOSITORY_REQUIRED: select a dedicated private test repository carrying the ${GitHubFixtureRepositoryPolicy.TOPIC} topic before creating self-test fixtures."
+            }
+            check(GitHubRepositoryActorAccess.observe(repository) != GitHubRepositoryActorAccess.DENIED) {
+                "PERMISSION_DENIED: The current repository actor lacks write access. Review repository and credential permissions before creating fixtures."
+            }
+        }
+        ownedFixtures.prepareCreation(root, arguments)
+    }
     internal suspend fun retainFixtureCreation(arguments: JsonObject, receipt: JsonObject): JsonObject =
         ownedFixtures.register("/repos/${segment(arguments.getValue("owner").jsonPrimitive.content)}/${segment(arguments.getValue("repo").jsonPrimitive.content)}", arguments, receipt)
+    private fun fixtureRoot(arguments: JsonObject) = "/repos/${segment(arguments.getValue("owner").jsonPrimitive.content)}/${segment(arguments.getValue("repo").jsonPrimitive.content)}"
+    internal suspend fun fixtureWorkflowPlan(arguments: JsonObject, cancelling: Boolean): JsonObject? =
+        if (GitHubCiFixture.isOwnedRef((arguments["ref"] as? JsonPrimitive)?.content.orEmpty())) ownedFixtures.workflowPlan(fixtureRoot(arguments), arguments, cancelling) else null
+    internal suspend fun prepareFixtureWorkflow(arguments: JsonObject) {
+        if (GitHubCiFixture.isOwnedRef((arguments["ref"] as? JsonPrimitive)?.content.orEmpty())) ownedFixtures.prepareWorkflow(fixtureRoot(arguments), arguments)
+    }
+    internal suspend fun retainFixtureWorkflow(arguments: JsonObject, receipt: JsonObject) {
+        if (GitHubCiFixture.isOwnedRef((arguments["ref"] as? JsonPrimitive)?.content.orEmpty())) ownedFixtures.acceptWorkflow(fixtureRoot(arguments), arguments, receipt)
+    }
+    internal suspend fun releaseUnsentFixtureWorkflow(arguments: JsonObject, failure: Throwable) {
+        if (GitHubCiFixture.isOwnedRef((arguments["ref"] as? JsonPrimitive)?.content.orEmpty())) ownedFixtures.releaseUnsentWorkflow(fixtureRoot(arguments), arguments, failure)
+    }
     internal suspend fun trackExecution(action: String, arguments: JsonObject, reconcile: (suspend () -> JsonElement?)? = null, block: suspend () -> JsonElement): JsonObject {
         if (action != "publish_release") return executionJournal.run(action, arguments, reconcile = reconcile, block = block).jsonObject
         val retained = hasRetainedRequestClaim(action, arguments)
@@ -242,7 +294,9 @@ class GitHubWorkspaceClient(
             if (refreshed != token) {
                 token = refreshed
                 responseCache.clear()
+                restPagination.clear()
                 pullFileInventory.clear()
+                reviewCheckpoints.clear()
                 refAvailability = if (sharedCredentialAdmission) GitHubSessionCaches.refsForCredential(refreshed, apiOrigins.hostIdentity) else GitHubRefAvailability()
                 authenticationRejected = if (sharedCredentialAdmission) GitHubSessionCaches.authenticationForCredential(refreshed, apiOrigins.hostIdentity) else java.util.concurrent.atomic.AtomicBoolean()
             }
@@ -275,50 +329,7 @@ class GitHubWorkspaceClient(
         fun required(name: String): String = field(name).also { require(it.isNotBlank()) { "$name is required." } }
 
         if (action == "plan_change") return GitHubOperationPlanner.plan(field("query"))
-        if (action in GitHubRepositoryLifecycle.actions) {
-            // Repository creation has no existing-repository admission dependency.
-            // Retain exact payload fences across recovery turns in this conversation.
-            val scope = "$durableIdentity:$connectionUid:$conversationId:repository-lifecycle"
-            val journal = GitHubExecutionJournal(repositoryState, scope)
-            fun planKey(key: String) = "execution:" + GitHubRepositoryStateStore.digest("repository-plan:$key")
-            return GitHubRepositoryLifecycle(
-                read = { path ->
-                    // A retained create/fork receipt can precede repository visibility.
-                    // Explicit lifecycle verification rechecks only that exact target.
-                    if (Regex("/repos/[^/]+/[^/]+").matches(path)) refAvailability.revalidateRepository(path)
-                    requestUntracked(path, HttpMethod.Get, null, true, forceLiveRead = true).jsonObject
-                },
-                gateway = repositoryGateway?.let { transfer ->
-                    { payload ->
-                        if (payload["action"] == JsonPrimitive("repository_lifecycle_capabilities") || payload["action"] == JsonPrimitive("repository_lifecycle_status")) {
-                            transfer(payload)
-                        } else {
-                            val actor = requestUntracked("/user", HttpMethod.Get, null, true, forceLiveRead = true).jsonObject["id"]
-                            require((actor as? JsonPrimitive)?.content?.toLongOrNull()?.let { it > 0 } == true) { "Verify the selected GitHub account before starting a gateway repository transfer." }
-                            transfer(JsonObject(payload + ("expected_actor_id" to requireNotNull(actor))))
-                        }
-                    }
-                },
-                write = { method, path, body ->
-                    val identity = buildJsonObject {
-                        put("path", path)
-                        put("body", body)
-                    }
-                    val result = journal.run("http.$method", identity, singleHttpRequest = true) {
-                        requestUntracked(path, HttpMethod.parse(method), body, true)
-                    }.jsonObject
-                    if ((result["execution"] as? JsonObject)?.get("status") != JsonPrimitive("COMPLETED")) throw GitHubExecutionBlocked(result)
-                    result
-                },
-                loadPlan = { repositoryState.read(scope, planKey(it)) },
-                savePlan = { key, value ->
-                    repositoryState.update(scope, planKey(key)) { previous ->
-                        check(previous == null || previous == value) { "Import plan changed during recovery." }
-                        previous ?: value
-                    }
-                }
-            ).execute(action, args)
-        }
+        if (action in GitHubRepositoryLifecycle.actions) return executeRepositoryLifecycle(action, args)
         if (action == "rate_limit_status") return rateLimitStatus()
         if (action == "efficiency") {
             return buildJsonObject {
@@ -330,10 +341,26 @@ class GitHubWorkspaceClient(
 
         val page = field("page").ifBlank { "1" }.toInt()
         require(page in 1..1000) { "Page must be between 1 and 1000." }
-        val perPage = args["per_page"]?.jsonPrimitive?.intOrNull ?: 30
+        val perPage = args["per_page"]?.jsonPrimitive?.intOrNull ?: if (action == "get_commit_status_summary") 100 else 30
         require(perPage in 1..100) { "per_page must be between 1 and 100." }
         val pagination = "per_page=$perPage&page=$page"
         if (action == "get_account") return request("/user", authenticated = true)
+        if (action == GitHubOrganizationDiscovery.ACTION) {
+            require(initialRepositoryContext == null) { "Organization discovery requires an account context outside the selected repository job." }
+            val credential = requestCredential()
+            return GitHubOrganizationDiscovery.inspect(
+                args,
+                accountBinding = organizationDiscoveryBinding(credential),
+                read = { requestUntracked(it, HttpMethod.Get, null, authenticated = true, forceLiveRead = true) },
+                pagination = restPagination::fields,
+                requireCurrent = {
+                    refreshCredential()
+                    require(!credential.authenticationRejected.get() && requestCredential() == credential) {
+                        "The selected GitHub connection changed during organization discovery. Restart with the current account."
+                    }
+                }
+            )
+        }
         if (action == "list_installations") {
             val result = request("/user/installations?$pagination", authenticated = true).jsonObject
             return pageResult(result["installations"] ?: JsonArray(emptyList()), page, perPage, "id", "account", "app_slug", "permissions", "repository_selection", "suspended_at")
@@ -395,62 +422,7 @@ class GitHubWorkspaceClient(
             return GitHubHeaderQuery.normalize(response, pullRequest, args)
         }
         val ref = field("commit_sha").ifBlank { field("ref").ifBlank { field("branch") } }
-        if (action == "recovery_context" && args["engineering_task_id"] != null) {
-            val id = field("engineering_task_id")
-            require(id.matches(Regex("[A-Za-z0-9_-]{1,128}"))) { "Use the exact engineering_task_id from the saved approval receipt." }
-            val status = requireNotNull(engineeringStatus?.invoke(root, id)) { "APPROVAL_STATE_UNAVAILABLE: The saved native approval could not be loaded. Keep its patch and fixture; no mutation was repeated." }
-            ownedFixtures.recoverApproval(
-                root,
-                status,
-                read = { requestUntracked(it, HttpMethod.Get, null, false, forceLiveRead = true) },
-                expectedAbsence = { requestUntracked(it, HttpMethod.Get, null, false, forceLiveRead = true, expectedOwnedRefAbsence = true) == JsonNull },
-                reconcile = { reconcileCommit(root, it, forceLiveRead = true) }
-            )?.let { return it }
-            val intent = requireNotNull(status["publication_intent"] as? JsonObject)
-            val waiting = status["state"] == JsonPrimitive("AWAITING_APPROVAL")
-            val cancelled = status["cancelled_before_publication"] == JsonPrimitive(true)
-            val approvedUnsent = status["state"] == JsonPrimitive("COMMITTING") && status["publication_may_have_started"] == JsonPrimitive(false)
-            if (waiting || cancelled || approvedUnsent) {
-                return buildJsonObject {
-                    put("engineering_task_id", id)
-                    put("branch", intent.getValue("branch"))
-                    put("expected_head_sha", intent.getValue("expected_head_sha"))
-                    put("committed", false)
-                    put("remote_mutation_performed", false)
-                    put("status", status["state"] ?: JsonNull)
-                    put("native_state", status["state"] ?: JsonNull)
-                    put(
-                        "approval_state",
-                        when {
-                            waiting -> "WAITING_FOR_APPROVAL"
-                            approvedUnsent -> "APPROVED_AWAITING_DISPATCH"
-                            else -> "CANCELLED_BEFORE_PUBLICATION"
-                        }
-                    )
-                    put("user_input_required", waiting || approvedUnsent)
-                    put("card_id", "github-approval-$id")
-                }
-            }
-            val recordedCommit = status["published_commit_sha"]
-            val proofArguments = if (recordedCommit != null) JsonObject(intent + ("published_commit_sha" to recordedCommit)) else intent
-            val proof = reconcileCommit(root, proofArguments, forceLiveRead = true) ?: return buildJsonObject {
-                put("engineering_task_id", id)
-                put("branch", intent.getValue("branch"))
-                put("expected_head_sha", intent.getValue("expected_head_sha"))
-                put("native_state", status["state"] ?: JsonNull)
-                put("approval_state", "PUBLICATION_AWAITING_REMOTE_VERIFICATION")
-                put("remote_state_verified", false)
-                put("card_id", "github-approval-$id")
-            }
-            return JsonObject(
-                proof + buildJsonObject {
-                    put("engineering_task_id", id)
-                    put("approval_state", "PUBLISHED")
-                    put("native_state", status["state"] ?: JsonNull)
-                    put("remote_state_verified", true)
-                }
-            )
-        }
+        if (action == "recovery_context" && args["engineering_task_id"] != null) return recoverEngineeringTask(root, field("engineering_task_id"))
         if (action == "recovery_context" && args["fixture_plan"] != null) {
             return ownedFixtures.reconcile(
                 root,
@@ -461,17 +433,45 @@ class GitHubWorkspaceClient(
                 reconcile = { reconcileCommit(root, it, forceLiveRead = true) }
             )
         }
+        if (action == "pr_context" && args["review_inventory"] == JsonPrimitive(true)) {
+            require(args.keys.none { it in setOf("page", "per_page", "check_page", "include_health", "include_files", "include_checks", "include_patches") })
+            val number = (args["pull_number"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+            require(number != null && number > 0)
+            args["inventory_after_page"]?.let {
+                require(it is JsonPrimitive && !it.isString && it.intOrNull in 1..59) { "Invalid PR inventory continuation." }
+            }
+            return reviewInventory(root, number, required("expected_base_sha"), required("expected_head_sha"))
+        }
         if (action in setOf("resolve_context", "task_context", "index_status", "build_index", "workflow_catalog", "search_repository", "read_ranges", "stage_patch", "commit_staged_patch", "changed_since", "recovery_context")) {
             return repositorySession.execute(action, owner, repo, args)
         }
         if (action in GitHubInspection.actions) {
             val inspectionQuery: (suspend (String, JsonObject) -> JsonObject)? = if (action in setOf("list_issues", "branch_context") && requestCredential().token.isNotBlank()) ::graphQlInspection else null
-            return GitHubInspection { request(it) }.execute(action, root, args, page, inspectionQuery)
+            val result = GitHubInspection(pageMetadata = restPagination::fields) { path ->
+                if (action == "branch_context") requestUntracked(path, HttpMethod.Get, null, false, forceLiveRead = true) else request(path)
+            }.execute(action, root, args, page, inspectionQuery)
+            val inventory = try {
+                when (action) {
+                    "list_issues" -> issueInventory.observe("$owner/$repo", args, result)
+                    "issue_context" -> (result["issue"] as? JsonObject)?.let { issueInventory.detail("$owner/$repo", it) }
+                    else -> null
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                buildJsonObject {
+                    put("outcome", "RETENTION_UNAVAILABLE")
+                    put("inventory_complete", false)
+                    put("authority", "OBSERVATIONS_ONLY")
+                    put("fresh_read_required_before_mutation", true)
+                }
+            }
+            return if (inventory == null) result else JsonObject(result + ("retained_issue_inventory" to inventory))
         }
         val refQuery = ref.takeIf { it.isNotBlank() }?.let { "?ref=${segment(it)}" }.orEmpty()
 
         return when (action) {
-            "list_open_pull_requests" -> pageResult(request("$root/pulls?state=open&sort=updated&direction=desc&$pagination"), page, perPage, "number", "title", "state", "draft", "head", "base", "html_url", "updated_at")
+            "list_open_pull_requests" -> pageResult(request("$root/pulls?state=open&sort=updated&direction=desc&$pagination"), page, perPage, "number", "title", "state", "draft", "head", "base", "html_url", "created_at", "updated_at")
             "list_commits" -> {
                 val pinned = request("$root/commits/${segment(ref.ifBlank { "HEAD" })}").jsonObject["sha"]!!.jsonPrimitive.content
                 val items = request("$root/commits?sha=${segment(pinned)}&$pagination")
@@ -544,21 +544,53 @@ class GitHubWorkspaceClient(
                 GitHubCommitDetail.present(result, page, perPage, args["include_patches"]?.jsonPrimitive?.booleanOrNull == true)
             }
             "get_commit_status_summary" -> {
-                val target = request("$root/commits/${segment(ref.ifBlank { required("ref") })}").jsonObject["sha"]!!.jsonPrimitive.content
-                val checks = request("$root/commits/$target/check-runs?per_page=100&page=$page").jsonObject
-                val status = request("$root/commits/$target/status?per_page=100&page=$page").jsonObject
+                val target = requestUntracked("$root/commits/${segment(ref.ifBlank { required("ref") })}", HttpMethod.Get, null, false, forceLiveRead = true).jsonObject["sha"]!!.jsonPrimitive.content
+                if (!target.matches(Regex("[a-fA-F0-9]{40}")) ||
+                    ref.matches(Regex("[a-fA-F0-9]{40}")) &&
+                    !target.equals(ref, ignoreCase = true)
+                ) {
+                    GitHubApiContract.invalidField("commit.sha:matching_full_commit")
+                }
+                // The two independent feeds share the caller's validated page size.
+                // Retain that size with the immutable revision in every continuation.
+                val (checks, status) = collectGitHubCommitFeeds(
+                    checks = { request("$root/commits/$target/check-runs?per_page=$perPage&page=$page").jsonObject },
+                    statuses = { request("$root/commits/$target/status?per_page=$perPage&page=$page").jsonObject }
+                )
+                val hasMore = (checks["total_count"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L) > page.toLong() * perPage ||
+                    (status["total_count"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L) > page.toLong() * perPage
                 buildJsonObject {
-                    put("state", gitHubCheckSummary(checks, status))
+                    put("state", gitHubCheckSummary(checks, status, expectedHead = target))
                     put("checks", checks["total_count"] ?: JsonNull)
                     put("statuses", status["total_count"] ?: JsonNull)
                     put("observed_checks", (checks["check_runs"] as? JsonArray)?.size ?: 0)
                     put("observed_statuses", (status["statuses"] as? JsonArray)?.size ?: 0)
+                    put(
+                        "check_feed_state",
+                        if (checks["total_count"] == JsonPrimitive(0)) {
+                            "EMPTY"
+                        } else if (checks["total_count"] == null) {
+                            "UNKNOWN"
+                        } else {
+                            "OBSERVED"
+                        }
+                    )
+                    put(
+                        "legacy_status_feed_state",
+                        if (status["total_count"] == JsonPrimitive(0)) {
+                            "EMPTY"
+                        } else if (status["total_count"] == null) {
+                            "UNKNOWN"
+                        } else {
+                            "OBSERVED"
+                        }
+                    )
                     put("commit_sha", target)
                     put("check_details", checks)
-                    put("has_more", (checks["total_count"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0) > page * 100 || (status["total_count"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0) > page * 100)
+                    put("has_more", hasMore)
                     put("page", page)
-                    put("per_page", 100)
-                    if ((checks["total_count"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0) > page * 100 || (status["total_count"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0) > page * 100) {
+                    put("per_page", perPage)
+                    if (hasMore) {
                         put(
                             "continuation",
                             buildJsonObject {
@@ -566,10 +598,12 @@ class GitHubWorkspaceClient(
                                 put("ref", target)
                                 put("commit_sha", target)
                                 put("page", page + 1)
+                                put("per_page", perPage)
                             }
                         )
                     }
                     put("status_details", status)
+                    put("feeds_available", checks["feed_state"] == null && status["feed_state"] == null)
                     put("coverage", JsonNull)
                     put("codeql_score", JsonNull)
                     put("metrics_note", "Coverage and quality scores require an actual report artifact; check success does not supply either metric.")
@@ -608,20 +642,8 @@ class GitHubWorkspaceClient(
             "pull_request_reviews" -> pullRequestReviews(root, required("pull_number").toInt().also { require(it > 0) }, page)
             "pr_context" -> {
                 val number = required("pull_number").toInt().also { require(it > 0) }
-                try {
+                GitHubPrReadStage.readContext(args, page) { _ ->
                     prContext(root, number, args, page, perPage)
-                } catch (changed: IllegalArgumentException) {
-                    // A live unpinned *read* may race with a commit during file listing.
-                    // Never move a pinned review or a write to another revision.
-                    val pinned = listOf("expected_head", "expected_head_sha", "expected_base_sha").any {
-                        (args[it] as? JsonPrimitive)?.content?.isNotBlank() == true
-                    }
-                    val isConcurrentFileRead = changed.message == "Pull request head changed or its base changed while files were loading; restart the review at its new revision."
-                    if (args["verify_live"] != JsonPrimitive(true) || pinned || !isConcurrentFileRead) {
-                        throw changed
-                    }
-                    val refreshed = prContext(root, number, args, page, perPage)
-                    JsonObject(refreshed + ("pr_context_refresh_reason" to JsonPrimitive("HEAD_CHANGED_DURING_FILES")))
                 }
             }
             "agent_merge_status", "agent_merge_enable", "agent_merge_update", "agent_merge_disable" ->
@@ -674,6 +696,7 @@ class GitHubWorkspaceClient(
                 },
                 graphQl = { query, variables -> graphQl(query, variables) }
             )
+            in GitHubIssueManagement.reads, in GitHubIssueManagement.writes -> issueManagement(root, action, args)
             "create_issue", "update_issue" -> issueMutation(root, action, args)
             "create_release" -> createRelease(root, args)
             "update_release" -> updateRelease(root, args)
@@ -687,6 +710,142 @@ class GitHubWorkspaceClient(
             "commit_files" -> commitFiles(root, args)
             else -> error("Unsupported workspace action: $action")
         }
+    }
+
+    private suspend fun issueManagement(root: String, action: String, args: JsonObject): JsonObject {
+        val credential = requestCredential()
+        val mutating = action in GitHubIssueManagement.writes
+        if (mutating) {
+            require(persistentState && credential.token.isNotBlank() && listOf(durableIdentity, connectionUid, conversationId, taskId).all { it.isNotBlank() }) {
+                "Issue management requires an authenticated, retained account/connection/conversation/task scope."
+            }
+            initialRepositoryContext?.let { selected ->
+                require(root.equals("/repos/${selected.owner}/${selected.repo}", true)) { "This operation is bound to the selected repository." }
+            }
+        }
+        val requireCurrent: suspend () -> Unit = {
+            refreshCredential()
+            require(!credential.authenticationRejected.get() && requestCredential() == credential) {
+                "The selected GitHub connection changed during issue management. Restart discovery with the current account."
+            }
+        }
+        return GitHubIssueManagement.execute(
+            root, action, args, apiOrigins.rest,
+            read = { requestUntracked(it, HttpMethod.Get, null, authenticated = mutating, forceLiveRead = true) },
+            write = { path, method, body, replayOnly ->
+                request(path, method, body, authenticated = true, beforeMutation = {
+                    requireCurrent()
+                    if (replayOnly) throw GitHubRequestRejected(0, "A retained issue management operation cannot dispatch another mutation.")
+                }).jsonObject
+            },
+            retained = { path, method, body ->
+                hasRetainedRequestClaim("http.${method.value}", requestIdentity(path, method, body)) ||
+                    hasRetainedRequestClaim("http.${method.value}", legacyRequestIdentity(path, body))
+            },
+            pagination = restPagination::fields,
+            requireCurrent = requireCurrent
+        )
+    }
+
+    private suspend fun executeRepositoryLifecycle(action: String, args: JsonObject): JsonElement {
+        // Repository creation has no existing-repository admission dependency.
+        // Retain exact payload fences across recovery turns in this conversation.
+        val scope = "$durableIdentity:$connectionUid:$conversationId:repository-lifecycle"
+        val journal = GitHubExecutionJournal(repositoryState, scope)
+        fun planKey(key: String) = "execution:" + GitHubRepositoryStateStore.digest("repository-plan:$key")
+        return GitHubRepositoryLifecycle(
+            read = { path ->
+                // A retained create/fork receipt can precede repository visibility.
+                // Explicit lifecycle verification rechecks only that exact target.
+                if (Regex("/repos/[^/]+/[^/]+").matches(path)) refAvailability.revalidateRepository(path)
+                requestUntracked(path, HttpMethod.Get, null, true, forceLiveRead = true).jsonObject
+            },
+            gateway = repositoryGateway?.let { transfer ->
+                { payload ->
+                    if (payload["action"] == JsonPrimitive("repository_lifecycle_capabilities") || payload["action"] == JsonPrimitive("repository_lifecycle_status")) {
+                        transfer(payload)
+                    } else {
+                        val actor = requestUntracked("/user", HttpMethod.Get, null, true, forceLiveRead = true).jsonObject["id"]
+                        require((actor as? JsonPrimitive)?.content?.toLongOrNull()?.let { it > 0 } == true) { "Verify the selected GitHub account before starting a gateway repository transfer." }
+                        transfer(JsonObject(payload + ("expected_actor_id" to requireNotNull(actor))))
+                    }
+                }
+            },
+            write = { method, path, body ->
+                val identity = buildJsonObject {
+                    put("path", path)
+                    put("body", body)
+                }
+                val result = journal.run("http.$method", identity, singleHttpRequest = true) {
+                    requestUntracked(path, HttpMethod.parse(method), body, true)
+                }.jsonObject
+                if ((result["execution"] as? JsonObject)?.get("status") != JsonPrimitive("COMPLETED")) throw GitHubExecutionBlocked(result)
+                result
+            },
+            loadPlan = { repositoryState.read(scope, planKey(it)) },
+            savePlan = { key, value ->
+                repositoryState.update(scope, planKey(key)) { previous ->
+                    check(previous == null || previous == value) { "Import plan changed during recovery." }
+                    previous ?: value
+                }
+            }
+        ).execute(action, args)
+    }
+
+    private suspend fun recoverEngineeringTask(root: String, id: String): JsonElement {
+        require(id.matches(Regex("[A-Za-z0-9_-]{1,128}"))) { "Use the exact engineering_task_id from the saved approval receipt." }
+        val status = requireNotNull(engineeringStatus?.invoke(root, id)) { "APPROVAL_STATE_UNAVAILABLE: The saved native approval could not be loaded. Keep its patch and fixture; no mutation was repeated." }
+        ownedFixtures.recoverApproval(
+            root,
+            status,
+            read = { requestUntracked(it, HttpMethod.Get, null, false, forceLiveRead = true) },
+            expectedAbsence = { requestUntracked(it, HttpMethod.Get, null, false, forceLiveRead = true, expectedOwnedRefAbsence = true) == JsonNull },
+            reconcile = { reconcileCommit(root, it, forceLiveRead = true) }
+        )?.let { return it }
+        val intent = requireNotNull(status["publication_intent"] as? JsonObject)
+        val waiting = status["state"] == JsonPrimitive("AWAITING_APPROVAL")
+        val cancelled = status["cancelled_before_publication"] == JsonPrimitive(true)
+        val approvedUnsent = status["state"] == JsonPrimitive("COMMITTING") && status["publication_may_have_started"] == JsonPrimitive(false)
+        if (waiting || cancelled || approvedUnsent) {
+            return buildJsonObject {
+                put("engineering_task_id", id)
+                put("branch", intent.getValue("branch"))
+                put("expected_head_sha", intent.getValue("expected_head_sha"))
+                put("committed", false)
+                put("remote_mutation_performed", false)
+                put("status", status["state"] ?: JsonNull)
+                put("native_state", status["state"] ?: JsonNull)
+                put(
+                    "approval_state",
+                    when {
+                        waiting -> "WAITING_FOR_APPROVAL"
+                        approvedUnsent -> "APPROVED_AWAITING_DISPATCH"
+                        else -> "CANCELLED_BEFORE_PUBLICATION"
+                    }
+                )
+                put("user_input_required", waiting || approvedUnsent)
+                put("card_id", "github-approval-$id")
+            }
+        }
+        val recordedCommit = status["published_commit_sha"]
+        val proofArguments = if (recordedCommit != null) JsonObject(intent + ("published_commit_sha" to recordedCommit)) else intent
+        val proof = reconcileCommit(root, proofArguments, forceLiveRead = true) ?: return buildJsonObject {
+            put("engineering_task_id", id)
+            put("branch", intent.getValue("branch"))
+            put("expected_head_sha", intent.getValue("expected_head_sha"))
+            put("native_state", status["state"] ?: JsonNull)
+            put("approval_state", "PUBLICATION_AWAITING_REMOTE_VERIFICATION")
+            put("remote_state_verified", false)
+            put("card_id", "github-approval-$id")
+        }
+        return JsonObject(
+            proof + buildJsonObject {
+                put("engineering_task_id", id)
+                put("approval_state", "PUBLISHED")
+                put("native_state", status["state"] ?: JsonNull)
+                put("remote_state_verified", true)
+            }
+        )
     }
 
     private suspend fun browseFiles(root: String, refQuery: String, rawPath: String, page: Int): JsonObject {
@@ -767,10 +926,10 @@ class GitHubWorkspaceClient(
             put("can_admin", admin?.let { JsonPrimitive(it) } ?: JsonNull)
             put(
                 "write_capability",
-                when {
-                    push == true || maintain == true || admin == true -> JsonPrimitive("allowed")
-                    push == false && maintain != true && admin != true -> JsonPrimitive("denied")
-                    else -> JsonPrimitive("unknown")
+                when (GitHubRepositoryActorAccess.observe(metadata)) {
+                    GitHubRepositoryActorAccess.ALLOWED -> JsonPrimitive("allowed")
+                    GitHubRepositoryActorAccess.DENIED -> JsonPrimitive("denied")
+                    GitHubRepositoryActorAccess.UNKNOWN -> JsonPrimitive("unknown")
                 }
             )
             put("default_branch", metadata["default_branch"] ?: JsonNull)
@@ -780,7 +939,7 @@ class GitHubWorkspaceClient(
     }
 
     private suspend fun repoStatus(owner: String, repo: String, root: String, args: JsonObject): JsonObject {
-        val graphql = if (token.isNotBlank()) runCatching { repoStatusGraphQl(owner, repo) }.getOrNull() else null
+        val graphql = if (token.isNotBlank()) runSuspendCatching { repoStatusGraphQl(owner, repo) }.getOrNull() else null
         val selectedRef = args["ref"]?.jsonPrimitive?.content ?: args["branch"]?.jsonPrimitive?.content ?: "HEAD"
         val selectedCommit = runCatching { request("$root/commits/${segment(selectedRef)}").jsonObject }.getOrNull()
         val selectedSha = selectedCommit?.get("sha")?.jsonPrimitive?.content
@@ -820,7 +979,7 @@ class GitHubWorkspaceClient(
         val issueQuery = segment("repo:$owner/$repo is:issue is:open")
         val issues = runCatching { request("/search/issues?q=$issueQuery&per_page=1").jsonObject }.getOrNull()
         return buildJsonObject {
-            put("repository", selectedRepository(project(metadata, "full_name", "default_branch", "private", "visibility", "pushed_at", "html_url")))
+            put("repository", selectedRepository(project(metadata, "full_name", "default_branch", "private", "visibility", "pushed_at", "html_url", "topics", "permissions")))
             put("branch", selectedRef)
             put("status_availability", availability)
             selectedSha?.let { put("commit_sha", it) }
@@ -839,6 +998,8 @@ class GitHubWorkspaceClient(
                 nameWithOwner
                 url
                 isPrivate
+                viewerPermission
+                repositoryTopics(first: 100) { nodes { topic { name } } }
                 defaultBranchRef {
                   name
                   target {
@@ -887,6 +1048,9 @@ class GitHubWorkspaceClient(
                     put("full_name", repository["nameWithOwner"] ?: JsonPrimitive("$owner/$repo"))
                     put("url", repository["url"] ?: JsonNull)
                     put("private", repository["isPrivate"] ?: JsonNull)
+                    repository["viewerPermission"]?.let { put("viewer_permission", it) }
+                    val topics = (repository["repositoryTopics"] as? JsonObject)?.get("nodes") as? JsonArray
+                    if (topics != null) put("topics", JsonArray(topics.mapNotNull { ((it as? JsonObject)?.get("topic") as? JsonObject)?.get("name") }))
                     put("default_branch", defaultRef?.get("name") ?: JsonNull)
                     put(
                         "head",
@@ -1027,59 +1191,115 @@ class GitHubWorkspaceClient(
 
     private suspend fun prContext(root: String, number: Int, args: JsonObject, page: Int, filePageSize: Int, fullPatches: Boolean = false): JsonObject {
         val credential = requestCredential().token
-        val pr = request("$root/pulls/$number").jsonObject
-        val head = pr["head"]?.jsonObject?.get("sha")?.jsonPrimitive?.content.orEmpty()
-        val base = pr["base"]?.jsonObject?.get("sha")?.jsonPrimitive?.content.orEmpty()
-        require(head.isNotBlank()) { "Pull request head is unavailable; refresh before reviewing files or checks." }
+        val trace = GitHubPrReadStage.Trace()
+        val (pr, head, base) = trace.observe("METADATA") {
+            val raw = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true)
+            trace.decode {
+                val document = raw.jsonObject
+                val head = GitHubPrReadStage.revisionOf(document, "head")
+                val base = GitHubPrReadStage.revisionOf(document, "base")
+                Triple(document, head, base)
+            }
+        }
+        if (!head.matches(Regex("[a-fA-F0-9]{40}"))) GitHubApiContract.invalidField("head.sha:full_commit")
+        if (!base.matches(Regex("[a-fA-F0-9]{40}"))) GitHubApiContract.invalidField("base.sha:full_commit")
         val expected = args["expected_head"]?.jsonPrimitive?.content.orEmpty().ifBlank { args["expected_head_sha"]?.jsonPrimitive?.content.orEmpty() }
-        require(expected.isBlank() || expected == head) { "Pull request head changed; restart the review at its new head." }
+        if (expected.isNotBlank() && expected != head) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.HEAD_CHANGED)
         val expectedBase = args["expected_base_sha"]?.jsonPrimitive?.content.orEmpty()
-        require(expectedBase.isBlank() || expectedBase == base) { "Pull request base changed; restart the review at its new revision." }
+        if (expectedBase.isNotBlank() && expectedBase != base) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.BASE_CHANGED)
         val includeFiles = args["include_files"]?.jsonPrimitive?.booleanOrNull != false
         val includeChecks = args["include_checks"]?.jsonPrimitive?.booleanOrNull != false
-        require(includeFiles || includeChecks) { "Select pull request files, checks, or both." }
         val checkPage = (args["check_page"]?.jsonPrimitive?.content?.toIntOrNull() ?: 1).also { require(it in 1..1000) }
         val total = (pr["changed_files"] as? JsonPrimitive)?.intOrNull?.takeIf { it >= 0 }
         val withinRestLimit = (page - 1) * filePageSize < GitHubPullFileInventory.REST_LIMIT
-        val files = if (includeFiles && withinRestLimit) request("$root/pulls/$number/files?per_page=$filePageSize&page=$page").jsonArray else JsonArray(emptyList())
+        val patches = args["include_patches"]?.jsonPrimitive?.booleanOrNull == true
+        val files = if (includeFiles && withinRestLimit) {
+            trace.observe("FILES", base, head) {
+                val raw = requestUntracked("$root/pulls/$number/files?per_page=$filePageSize&page=$page", HttpMethod.Get, null, false, forceLiveRead = true)
+                trace.decode { GitHubPrReadStage.filePage(raw, patches) }
+            }
+        } else {
+            JsonArray(emptyList())
+        }
         if (includeFiles) {
             // The files endpoint is mutable, so an expected head checked only before
             // the read cannot establish which revision supplied the returned patch.
-            val after = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true).jsonObject
-            require(after["head"]?.jsonObject?.get("sha")?.jsonPrimitive?.content == head && after["base"]?.jsonObject?.get("sha")?.jsonPrimitive?.content.orEmpty() == base && after["changed_files"] == pr["changed_files"]) {
-                "Pull request head changed or its base changed while files were loading; restart the review at its new revision."
+            trace.observe("REVISION_RECHECK", base, head) {
+                val raw = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true)
+                val sameRevision = trace.decode {
+                    val after = raw.jsonObject
+                    GitHubPrReadStage.revisionOf(after, "head") == head &&
+                        GitHubPrReadStage.revisionOf(after, "base") == base &&
+                        after["changed_files"] == pr["changed_files"]
+                }
+                if (!sameRevision) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.FILES_CHANGED)
             }
         }
         val coverage = if (includeFiles) {
-            synchronized(credentialLock) {
-                require(token == credential) { "GitHub account changed while PR files were loading. Restart the review." }
-                pullFileInventory.observe(root, number, base, head, total, filePageSize, page, files, args["verify_live"] == JsonPrimitive(true))
+            trace.observe("FILE_COVERAGE", base, head) {
+                synchronized(credentialLock) {
+                    require(token == credential) { "GitHub account changed while PR files were loading. Restart the review." }
+                    pullFileInventory.observe(root, number, base, head, total, filePageSize, page, files, args["verify_live"] == JsonPrimitive(true))
+                }
             }
         } else {
             null
         }
         val more = coverage?.get("has_more") == JsonPrimitive(true)
-        val checks = if (includeChecks) compactChecks(request("$root/commits/${segment(head)}/check-runs?per_page=30&page=$checkPage").jsonObject, checkPage) else null
-        val patches = args["include_patches"]?.jsonPrimitive?.booleanOrNull == true
-        val health = if (args["include_health"]?.jsonPrimitive?.booleanOrNull == true) {
-            val parts = root.removePrefix("/repos/").split('/')
-            gitHubPullRequestHealth(
-                graphQl(
-                    gitHubPullRequestHealthQuery,
-                    buildJsonObject {
-                        put("owner", parts[0])
-                        put("repo", parts[1])
-                        put("number", number)
-                    }
-                ),
-                head,
-                base
-            )
+        val checks = if (includeChecks) {
+            trace.observe("CHECKS", base, head) {
+                val inventory = GitHubPinnedCheckInventory.collect(head, checkPage) { index ->
+                    requestUntracked(
+                        "$root/commits/${segment(head)}/check-runs?per_page=${GitHubPinnedCheckInventory.PAGE_SIZE}&page=$index",
+                        HttpMethod.Get,
+                        null,
+                        false,
+                        forceLiveRead = true
+                    ).jsonObject
+                }
+                val pageResult = inventory.requestedPage?.let { compactChecks(it, checkPage, GitHubPinnedCheckInventory.PAGE_SIZE) }
+                buildJsonObject {
+                    pageResult?.forEach { (key, value) -> put(key, value) }
+                    put("inventory", inventory.evidence)
+                    // Only a validated traversal can advertise a continuation.
+                    put("has_more", inventory.evidence["complete"] == JsonPrimitive(true) && pageResult?.get("has_more") == JsonPrimitive(true))
+                }
+            }
         } else {
             null
         }
+        val health = if (args["include_health"]?.jsonPrimitive?.booleanOrNull == true) {
+            trace.observe("HEALTH", base, head) {
+                val parts = root.removePrefix("/repos/").split('/')
+                gitHubPullRequestHealth(
+                    graphQl(
+                        gitHubPullRequestHealthQuery,
+                        buildJsonObject {
+                            put("owner", parts[0])
+                            put("repo", parts[1])
+                            put("number", number)
+                        }
+                    ),
+                    head,
+                    base
+                )
+            }
+        } else {
+            null
+        }
+        val qualification = if (args["include_health"] == JsonPrimitive(true)) prQualification(root, number, head, base, health, total) else null
+        if (includeChecks || health != null) {
+            trace.observe("REVISION_RECHECK", base, head) {
+                val after = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true).jsonObject
+                if (GitHubPrReadStage.revisionOf(after, "head") != head || GitHubPrReadStage.revisionOf(after, "base") != base) {
+                    throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.CONTEXT_CHANGED)
+                }
+            }
+        }
         return buildJsonObject {
-            put("pull_request", project(pr, "number", "title", "state", "draft", "merged", "mergeable", "mergeable_state", "html_url", "changed_files", "additions", "deletions", "head", "base"))
+            qualification?.let { put("qualification_snapshot", it) }
+            put("pr_completed_stages", trace.completedStages())
+            put("pull_request", GitHubPullSides.compact(project(pr, "id", "number", "title", "state", "draft", "merged", "updated_at", "mergeable", "mergeable_state", "html_url", "changed_files", "additions", "deletions", "head", "base")))
             (pr["body"] as? JsonPrimitive)?.takeIf { it.isString }?.let { put("body_sha256", GitHubRepositoryStateStore.digest(it.content)) }
             health?.let { put("merge_health", json.encodeToJsonElement(GitHubPullRequestHealth.serializer(), it)) }
             put("expected_head", head)
@@ -1121,9 +1341,8 @@ class GitHubWorkspaceClient(
                             buildJsonObject {
                                 project(item, "filename", "status", "additions", "deletions", "changes", "sha", "previous_filename").forEach { (key, value) -> put(key, value) }
                                 if (patches) {
-                                    val patch = item["patch"]?.jsonPrimitive?.content
-                                    patch?.let { put("patch", if (fullPatches) it else GitHubRepositorySession.utf8Prefix(it, 2000)) }
-                                    put("patch_truncated", patch == null || !fullPatches && patch.encodeToByteArray().size > 2000)
+                                    GitHubPatchEvidence.present(item["patch"], if (fullPatches) Int.MAX_VALUE else 2000)
+                                        .forEach { (key, value) -> put(key, value) }
                                 }
                             }
                         }
@@ -1148,6 +1367,179 @@ class GitHubWorkspaceClient(
                 )
             }
         }
+    }
+
+    private suspend fun prQualification(root: String, number: Int, head: String, base: String, health: GitHubPullRequestHealth?, changedFiles: Int?): JsonObject {
+        suspend fun live(path: String) = requestUntracked(path, HttpMethod.Get, null, false, forceLiveRead = true)
+        fun matchesHead(row: JsonObject): Boolean = (row["head_sha"] as? JsonPrimitive)?.contentOrNull == head
+        suspend fun checkpoint(feed: String, page: Int, cursor: String? = null) {
+            val key = GitHubRepositoryStateStore.digest("$root:$number:$head:$base:$feed")
+            repositoryState.write(
+                executionScope,
+                "pr-qualification:$key",
+                buildJsonObject {
+                    put("head_sha", head)
+                    put("base_sha", base)
+                    put("feed", feed)
+                    put("next_page", page)
+                    cursor?.let { put("cursor", it) }
+                    put("observed_at_ms", System.currentTimeMillis())
+                    put("resume_policy", "REVALIDATE_FROM_FIRST_PAGE")
+                }
+            )
+        }
+        suspend fun feed(field: String?, path: String, validate: (JsonObject) -> Boolean = { true }) =
+            GitHubPrQualification.collect(
+                field,
+                restPagination::fields,
+                { page -> live("$path${if ('?' in path) "&" else "?"}per_page=100&page=$page") },
+                validate,
+                { page -> checkpoint(path, page) }
+            )
+
+        val checks = feed("check_runs", "$root/commits/$head/check-runs?filter=latest", ::matchesHead)
+        // The combined endpoint returns the latest status for each context and identifies its SHA.
+        val statuses = GitHubPrQualification.collect("statuses", restPagination::fields, { page ->
+            live("$root/commits/$head/status?per_page=100&page=$page").also {
+                check((it as? JsonObject)?.get("sha") == JsonPrimitive(head)) { "Status revision unavailable" }
+            }
+        }, checkpoint = { page -> checkpoint("statuses", page) })
+        val workflows = feed("workflow_runs", "$root/actions/runs?head_sha=$head", ::matchesHead)
+        val skippedWorkflows = workflows.rows.filter { it["conclusion"] == JsonPrimitive("skipped") }
+        val diagnosticRuns = mutableListOf<JsonObject>()
+        for (run in skippedWorkflows.asSequence().filterNot { dev.chungjungsoo.gptmobile.data.agent.GitHubCiReadProgress.utility(it) }.take(5)) {
+            val id = (run["id"] as? JsonPrimitive)?.longOrNull ?: continue
+            val jobs = feed("jobs", "$root/actions/runs/$id/jobs?filter=latest", ::matchesHead)
+            val path = (run["path"] as? JsonPrimitive)?.contentOrNull?.substringBefore('@')
+            val config = if (path != null &&
+                path.startsWith(".github/workflows/") &&
+                path.split('/').all { it.isNotBlank() && it != "." && it != ".." } &&
+                path.matches(Regex("[A-Za-z0-9_./-]+\\.ya?ml"))
+            ) {
+                try {
+                    val encoded = (live("$root/contents/$path?ref=$head") as? JsonObject)?.get("content") as? JsonPrimitive
+                    encoded?.contentOrNull?.let { value ->
+                        val source = String(Base64.getMimeDecoder().decode(value), StandardCharsets.UTF_8)
+                        buildJsonObject {
+                            put("state", "observed")
+                            put("revision", head)
+                            put("path", path)
+                            put("has_event_configuration", Regex("(?m)^on\\s*:|^['\"]on['\"]\\s*:").containsMatchIn(source))
+                            put("has_branch_or_path_filters", Regex("(?m)^\\s+(branches|branches-ignore|paths|paths-ignore)\\s*:").containsMatchIn(source))
+                            put("has_conditions", Regex("(?m)^\\s+if\\s*:").containsMatchIn(source))
+                            put("has_matrix", Regex("(?m)^\\s+matrix\\s*:").containsMatchIn(source))
+                            put("has_concurrency", Regex("(?m)^\\s*concurrency\\s*:").containsMatchIn(source))
+                        }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+            } else {
+                null
+            }
+            diagnosticRuns += buildJsonObject {
+                put("run_id", id)
+                put("jobs_state", jobs.state)
+                put(
+                    "job_outcomes",
+                    buildJsonObject {
+                        jobs.rows.groupingBy { (it["conclusion"] as? JsonPrimitive)?.contentOrNull ?: "unknown" }
+                            .eachCount().forEach { (key, count) -> put(key, count) }
+                    }
+                )
+                put("configuration", config ?: JsonNull)
+                put("cause", "unverified")
+            }
+        }
+        val skippedDiagnostics = buildJsonObject {
+            put("observed_skipped_runs", skippedWorkflows.size)
+            put("diagnosed_limit", 5)
+            put("runs", JsonArray(diagnosticRuns))
+        }
+        val reviews = feed(null, "$root/pulls/$number/reviews")
+        val files = GitHubPrQualification.countedFiles(changedFiles) ?: feed(null, "$root/pulls/$number/files")
+        var cursor: String? = null
+        val seenCursors = mutableSetOf<String>()
+        var threadMore = false
+        val threadFeed = GitHubPrQualification.collect(null, { _, _, _ ->
+            buildJsonObject { put("has_more", threadMore) }
+        }, { _ ->
+            val parts = root.removePrefix("/repos/").split('/')
+            val response = graphQl(
+                """query Qualification(${'$'}owner:String!,${'$'}repo:String!,${'$'}number:Int!,${'$'}after:String) {
+                    repository(owner:${'$'}owner,name:${'$'}repo) { pullRequest(number:${'$'}number) {
+                        headRefOid baseRefOid reviewThreads(first:100,after:${'$'}after) {
+                            nodes { id isResolved isOutdated path line } pageInfo { hasNextPage endCursor }
+                        }
+                    } }
+                }""",
+                buildJsonObject {
+                    put("owner", parts[0])
+                    put("repo", parts[1])
+                    put("number", number)
+                    put("after", cursor?.let(::JsonPrimitive) ?: JsonNull)
+                }
+            )
+            check((response["errors"] as? JsonArray).isNullOrEmpty())
+            val repo = (response["data"] as? JsonObject)?.get("repository") as? JsonObject
+            val pr = repo?.get("pullRequest") as? JsonObject ?: error("PR unavailable")
+            check(pr["headRefOid"] == JsonPrimitive(head) && pr["baseRefOid"] == JsonPrimitive(base))
+            val connection = pr["reviewThreads"] as? JsonObject ?: error("Threads unavailable")
+            val info = connection["pageInfo"] as? JsonObject ?: error("Thread pagination unavailable")
+            threadMore = (info["hasNextPage"] as? JsonPrimitive)?.booleanOrNull ?: error("Invalid thread pagination")
+            if (threadMore) {
+                cursor = (info["endCursor"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() && seenCursors.add(it) }
+                    ?: error("Thread cursor stalled")
+            }
+            connection["nodes"] as? JsonArray ?: error("Thread nodes unavailable")
+        }, checkpoint = { page -> checkpoint("review_threads", page, cursor) })
+        val pr = live("$root/pulls/$number").jsonObject
+        if (GitHubPrQualification.revision(pr, "head") != head || GitHubPrQualification.revision(pr, "base") != base) {
+            throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.CONTEXT_CHANGED)
+        }
+        val branch = ((pr["base"] as? JsonObject)?.get("ref") as? JsonPrimitive)?.contentOrNull
+        val policy = if (branch != null) {
+            try {
+                val observation = GitHubInspection(restPagination::fields) { live(it) }.execute(
+                    "branch_context",
+                    root,
+                    buildJsonObject { put("branch", branch) },
+                    1,
+                    ::graphQlInspection
+                )
+                val branchHead = (((observation["branch"] as? JsonObject)?.get("commit") as? JsonObject)?.get("sha"))
+                observation.takeIf { branchHead == JsonPrimitive(base) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+        } else {
+            null
+        }
+        val expectedFiles = (pr["changed_files"] as? JsonPrimitive)?.intOrNull
+        val verifiedFiles = if (files.state in setOf("complete", "empty") && expectedFiles != files.rows.size) {
+            files.copy(state = "partial", reason = "COUNT_MISMATCH")
+        } else {
+            files
+        }
+        val snapshot = GitHubPrQualification.report(
+            head,
+            base,
+            mapOf("checks" to checks, "statuses" to statuses, "workflows" to workflows, "reviews" to reviews, "files" to verifiedFiles),
+            policy,
+            threadFeed,
+            health
+        )
+        return JsonObject(
+            snapshot + buildJsonObject {
+                put("skipped_workflow_diagnostics", skippedDiagnostics)
+                put("requested_reviewers", pr["requested_reviewers"] ?: JsonNull)
+                put("requested_teams", pr["requested_teams"] ?: JsonNull)
+            }
+        )
     }
 
     private suspend fun pullRequestComments(root: String, number: Int, page: Int): JsonObject {
@@ -1234,6 +1626,53 @@ class GitHubWorkspaceClient(
                         add(project(run.jsonObject, "id", "name", "status", "conclusion", "started_at", "completed_at", "head_sha", "check_suite", "app", "output", "details_url", "html_url"))
                     }
                 }
+            )
+        }
+    }
+
+    /** Both native inventory paths use the same generation fence and bounded
+     * in-memory fallback. Their checkpoint records have independent keys. */
+    private suspend fun inventoryCheckpoints(root: String, kind: String): GitHubPinnedTreeComparison.Checkpoints {
+        val credential = requestCredential()
+        val authority = "${apiOrigins.rest}:$durableIdentity:${GitHubRepositoryStateStore.digest(credential.token)}"
+        val generation = if (blobCache) immutableDiffCache.captureAuthority(authority, root) else null
+        val scope = GitHubRepositoryStateStore.digest("$executionScope|$authority|$generation")
+        return GitHubPinnedTreeComparison.Checkpoints(
+            scope = scope,
+            load = { key ->
+                if (generation == null) synchronized(credentialLock) { reviewCheckpoints["$scope:$kind:$key"] } else repositoryState.read(scope, "source-diff:$kind:$key")
+            },
+            save = { key, value ->
+                if (generation != null) {
+                    repositoryState.write(scope, "source-diff:$kind:$key", value)
+                } else if ("body" in value) {
+                    synchronized(credentialLock) {
+                        require(requestCredential() == credential)
+                        reviewCheckpoints["$scope:$kind:$key"] = value
+                        if (reviewCheckpoints.size > 4) reviewCheckpoints.remove(reviewCheckpoints.keys.first())
+                    }
+                }
+            },
+            checkAuthority = {
+                require(!credential.authenticationRejected.get() && requestCredential() == credential && (generation == null || immutableDiffCache.currentAuthority(authority, root) == generation)) {
+                    "The selected GitHub connection changed during inventory collection. Recheck repository access."
+                }
+            }
+        )
+    }
+
+    private suspend fun reviewInventory(root: String, number: Int, base: String, head: String): JsonObject {
+        val checkpoints = inventoryCheckpoints(root, "review")
+        val path = "$root/pulls/$number"
+        return GitHubReviewInventory.withCollectionLock("${checkpoints.scope}|$path|$base|$head") {
+            GitHubReviewInventory.collect(
+                root.removePrefix("/repos/"), number, base, head,
+                maxNewPages = 4,
+                metadata = { requestUntracked(path, HttpMethod.Get, null, false, forceLiveRead = true).jsonObject },
+                page = { page, size -> requestUntracked("$path/files?per_page=$size&page=$page", HttpMethod.Get, null, false, forceLiveRead = true).jsonArray },
+                load = checkpoints.load,
+                save = checkpoints.save,
+                checkAuthority = checkpoints.checkAuthority
             )
         }
     }
@@ -1382,7 +1821,8 @@ class GitHubWorkspaceClient(
 
         // A remote profile never supplies authority to mutate an unrelated PR,
         // or to reconfigure an enrollment against an out-of-date PR revision.
-        val expected = (args["expected_head_sha"] as? JsonPrimitive)?.content.orEmpty()
+        val expected = (args["expected_head_sha"] as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content.orEmpty()
+        val repository = root.removePrefix("/repos/")
         require(expected.matches(Regex("[a-fA-F0-9]{40}"))) {
             "Read the current pull request and provide its exact 40-character expected_head_sha."
         }
@@ -1393,24 +1833,18 @@ class GitHubWorkspaceClient(
         // Cleanup remains permitted even if this pull request is no longer
         // eligible for enrollment. GitHub still checks repository authority.
         if (action != "agent_merge_disable") {
-            check(pr["state"] == JsonPrimitive("open")) { "Agent Merge requires an open pull request." }
-            val headRepo = pr["head"]?.jsonObject?.get("repo") as? JsonObject
-            val observedName = (headRepo?.get("full_name") as? JsonPrimitive)?.content
-            check(observedName == null || observedName.equals(root.removePrefix("/repos/"), ignoreCase = true)) {
-                "Agent Merge cannot be enabled on a pull request from a fork."
+            check(agentMergeSourceMatches(pr, repository, expected)) {
+                "Agent Merge needs an open pull request with a verified head in the selected repository."
             }
         }
 
+        var requestedActions: Set<String>? = null
         val mutation = when (action) {
             "agent_merge_enable", "agent_merge_update" -> {
-                val selected = (args["allowed_actions"] as? JsonArray)
-                    ?.mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content }
-                    ?: error("Choose explicit permitted Agent Merge actions.")
-                val wrongSelection = selected.isEmpty() || selected.distinct().size != selected.size
-                val unauthorizedAction = selected.any { it !in setOf("fix_ci", "resolve_merge_conflicts") }
-                require(!wrongSelection && !unauthorizedAction) {
-                    "Agent Merge can only fix_ci and resolve_merge_conflicts; it never enables auto-merge."
+                val selected = requireNotNull(agentMergeActions(args["allowed_actions"] as? JsonArray)) {
+                    "Choose distinct Agent Merge actions from fix_ci and resolve_merge_conflicts."
                 }
+                requestedActions = selected.toSet()
                 request(
                     endpoint,
                     HttpMethod.Put,
@@ -1420,13 +1854,31 @@ class GitHubWorkspaceClient(
             "agent_merge_disable" -> request(endpoint, HttpMethod.Delete)
             else -> error("Unsupported Copilot Agent Merge action.")
         }
-        return JsonObject(
-            mutation.jsonObject + mapOf(
-                "agent_merge_action" to JsonPrimitive(action),
-                "pull_number" to JsonPrimitive(number),
-                "agent_merge_controls_auto_merge" to JsonPrimitive(false)
-            )
+        val metadata = mapOf(
+            "agent_merge_action" to JsonPrimitive(action),
+            "pull_number" to JsonPrimitive(number),
+            "agent_merge_controls_auto_merge" to JsonPrimitive(false)
         )
+        val selected = requestedActions ?: return JsonObject(mutation.jsonObject + metadata)
+        val enrollment = try {
+            val configuration = requestUntracked(endpoint, HttpMethod.Get, null, true, forceLiveRead = true).jsonObject
+            val current = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, true, forceLiveRead = true).jsonObject
+            verifyAgentMergeEnrollment(current, configuration, expected, selected, repository)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        if (enrollment != null) {
+            return JsonObject(mutation.jsonObject + metadata + ("enrollment_verification" to enrollment))
+        }
+        return buildJsonObject {
+            metadata.forEach { (key, value) -> put(key, value) }
+            put("status", "RECONCILE_REQUIRED")
+            put("dispatched", mutation.jsonObject["execution"]?.jsonObject?.get("replayed_receipt") != JsonPrimitive(true))
+            put("retained_mutation", mutation)
+            put("message", "Enrollment was requested. Read Agent Merge status and the current PR before any further write.")
+        }
     }
 
     private suspend fun pullRequestLifecycle(root: String, action: String, args: JsonObject): JsonElement {
@@ -1436,6 +1888,10 @@ class GitHubWorkspaceClient(
         require(Regex("[a-fA-F0-9]{40}").matches(expected)) { "Read the current PR head and supply expected_head_sha." }
         val pr = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true).jsonObject
         check(pr["head"]?.jsonObject?.get("sha")?.jsonPrimitive?.content == expected) { "Pull request head changed. Refresh before continuing." }
+        args["expected_updated_at"]?.let { expectedUpdate ->
+            require(action == "update_pull_request" && (expectedUpdate as? JsonPrimitive)?.content?.isNotBlank() == true) { "expected_updated_at requires an explicit PR update and observed timestamp." }
+            check(pr["updated_at"] == expectedUpdate) { "Pull request metadata changed. Refresh before continuing." }
+        }
         args["expected_base_sha"]?.let { check(pr["base"]?.jsonObject?.get("sha") == it) { "Pull request base changed. Refresh before continuing." } }
         if (action != "update_pull_request") check(pr["state"]?.jsonPrimitive?.content == "open") { "Pull request is no longer open." }
         val body = args["body"]?.jsonPrimitive?.content.orEmpty()
@@ -1598,14 +2054,24 @@ class GitHubWorkspaceClient(
                 ) { "Pull request eligibility changed. Refresh before merging." }
                 val method = args["merge_method"]?.jsonPrimitive?.content ?: "squash"
                 require(method in setOf("squash", "merge", "rebase"))
-                request(
+                val baseRef = latest["base"]?.jsonObject?.get("ref")?.jsonPrimitive?.content.orEmpty()
+                check(baseRef.isNotBlank() && pr["base"]?.jsonObject?.get("ref") == JsonPrimitive(baseRef)) {
+                    "The target branch changed. Refresh before merging."
+                }
+                val response = request(
                     "$root/pulls/$number/merge",
                     HttpMethod.Put,
                     buildJsonObject {
                         put("sha", expected)
                         put("merge_method", method)
                     }
-                )
+                ).jsonObject
+                responseCache.invalidateMutable(root)
+                // Once the mutation has returned, only reads may be retried.
+                val receipt = GitHubMergeReadback.confirm(response, number, expected, baseRef) {
+                    requestUntracked("$root/$it", HttpMethod.Get, null, false, forceLiveRead = true).jsonObject
+                }
+                JsonObject(response + receipt)
             }
         }
         responseCache.invalidateMutable(root)
@@ -1613,6 +2079,7 @@ class GitHubWorkspaceClient(
     }
 
     private suspend fun commitFiles(root: String, args: JsonObject): JsonObject {
+        GitHubTaskIntentScope.requireCommit(args)
         val branch = args["branch"]?.jsonPrimitive?.content.orEmpty()
         require(branch.isNotBlank()) { "An explicit working branch is required." }
         val expected = args["expected_head_sha"]?.jsonPrimitive?.content.orEmpty()
@@ -1762,35 +2229,60 @@ class GitHubWorkspaceClient(
         val branch = args["branch"]?.jsonPrimitive?.content.orEmpty()
         val expected = args["expected_head_sha"]?.jsonPrimitive?.content.orEmpty()
         require(branch.isNotBlank() && expected.matches(Regex("[a-fA-F0-9]{40}"))) { "Branch and its current expected_head_sha are required." }
-        val metadata = request(root).jsonObject
+        suspend fun live(path: String) = requestUntracked(path, HttpMethod.Get, null, false, forceLiveRead = true)
+        val metadata = live(root).jsonObject
         val default = metadata["default_branch"]!!.jsonPrimitive.content
         require(branch != default && branch != repositorySession.context()?.ref) { "Cannot delete the default or selected task branch. Select another branch first." }
-        val details = request("$root/branches/${segment(branch)}").jsonObject
+        val details = live("$root/branches/${segment(branch)}").jsonObject
         require(details["protected"]?.jsonPrimitive?.booleanOrNull == false) { "Branch protection must be known and disabled." }
-        require(request("$root/rules/branches/${segment(branch)}").jsonArray.isEmpty()) { "Branch rules prevent automated deletion." }
+        require(live("$root/rules/branches/${segment(branch)}").jsonArray.isEmpty()) { "Branch rules prevent automated deletion." }
         val owner = root.removePrefix("/repos/").substringBefore('/')
         for (filter in listOf("head=${segment("$owner:$branch")}", "base=${segment(branch)}")) {
-            require(request("$root/pulls?state=open&$filter&per_page=1").jsonArray.isEmpty()) { "An open pull request depends on this branch." }
+            require(live("$root/pulls?state=open&$filter&per_page=1").jsonArray.isEmpty()) { "An open pull request depends on this branch." }
         }
         for (status in listOf("queued", "in_progress", "waiting", "pending", "requested")) {
-            val runs = request("$root/actions/runs?branch=${segment(branch)}&status=$status&per_page=1").jsonObject
+            val runs = live("$root/actions/runs?branch=${segment(branch)}&status=$status&per_page=1").jsonObject
             require(runs["total_count"]?.jsonPrimitive?.content == "0") { "Workflow runs still depend on this branch." }
         }
-        val defaultSha = request("$root/commits/${segment(default)}").jsonObject["sha"]!!.jsonPrimitive.content
-        val comparison = request("$root/compare/$defaultSha...$expected").jsonObject
+        val defaultSha = live("$root/commits/${segment(default)}").jsonObject["sha"]!!.jsonPrimitive.content
+        val comparison = live("$root/compare/$defaultSha...$expected").jsonObject
         require(comparison["status"]?.jsonPrimitive?.content in setOf("behind", "identical")) { "Branch contains commits not merged into the default branch." }
-        val ref = request("$root/git/ref/heads/${segment(branch)}").jsonObject
+        val ref = live("$root/git/ref/heads/${segment(branch)}").jsonObject
         require(ref["object"]?.jsonObject?.get("sha")?.jsonPrimitive?.content == expected) { "Branch moved; refresh before deletion." }
         request("$root/git/refs/heads/${segment(branch)}", HttpMethod.Delete)
         responseCache.invalidateMutable(root)
         // A 204 acknowledges the request. Only a fresh matching-ref listing
         // verifies the fixture is absent; a concurrent recreation remains visible.
-        val remaining = request("$root/git/matching-refs/heads/${segment(branch)}").jsonArray
-        val absent = remaining.none { it.jsonObject["ref"]?.jsonPrimitive?.content == "refs/heads/$branch" }
+        val expectedRef = "refs/heads/$branch"
+        val seen = mutableSetOf<String>()
+        var verifiedPages = 0
+        var verification = "ABSENCE_NOT_VERIFIED"
+        for (page in 1..10) {
+            val remaining = live("$root/git/matching-refs/heads/${segment(branch)}?per_page=100&page=$page")
+            val rows = remaining as? JsonArray ?: break
+            val names = rows.mapNotNull { row ->
+                ((row as? JsonObject)?.get("ref") as? JsonPrimitive)?.takeIf { it.isString }?.content
+            }
+            if (expectedRef in names) {
+                verification = "REF_STILL_PRESENT"
+                break
+            }
+            if (names.size != rows.size || names.size > 100 || names.any { !it.startsWith(expectedRef) || !seen.add(it) }) break
+            val pagination = restPagination.fields(remaining, page, 100)
+            if (pagination?.get("pagination_inconsistent") == JsonPrimitive(true)) break
+            verifiedPages++
+            val more = pagination?.get("has_more") == JsonPrimitive(true)
+            if (!more && (pagination != null || names.size < 100)) {
+                verification = "VERIFIED_ABSENT"
+                break
+            }
+        }
+        val absent = verification == "VERIFIED_ABSENT"
         return buildJsonObject {
             put("deleted", true)
             put("absence_verified", absent)
-            put("verification_status", if (absent) "VERIFIED_ABSENT" else "REF_STILL_PRESENT")
+            put("verification_status", verification)
+            put("verified_ref_pages", verifiedPages)
             put("branch", branch)
             put("observed_head_sha", expected)
             put("default_head_sha", defaultSha)
@@ -1800,25 +2292,43 @@ class GitHubWorkspaceClient(
 
     private suspend fun issueMutation(root: String, action: String, args: JsonObject): JsonObject {
         require(token.isNotBlank()) { "Connect GitHub before changing issues." }
-        val creating = action == "create_issue"
-        val number = if (creating) null else args["issue_number"]?.jsonPrimitive?.content?.toIntOrNull().also { require(it != null && it > 0) }
-        val before = if (number == null) null else requestUntracked("$root/issues/$number", HttpMethod.Get, null, false, forceLiveRead = true).jsonObject
-        if (before != null) {
-            require("pull_request" !in before) { "Use github_pr for pull requests." }
-            require(!args["expected_updated_at"]?.jsonPrimitive?.content.isNullOrBlank() && args["expected_updated_at"]?.jsonPrimitive?.content == before["updated_at"]?.jsonPrimitive?.content) { "Issue changed; refresh and review it before updating." }
+        if (action == "update_issue") {
+            val credential = requestCredential()
+            val requireCurrent: suspend () -> Unit = {
+                refreshCredential()
+                require(!credential.authenticationRejected.get() && requestCredential() == credential) {
+                    "The selected GitHub connection changed during issue mutation. Reconcile with the current account."
+                }
+            }
+            return GitHubIssueMutation.update(
+                root,
+                args,
+                read = { requestUntracked(it, HttpMethod.Get, null, authenticated = true, forceLiveRead = true).jsonObject },
+                write = { path, method, body, replayOnly ->
+                    request(path, method, body, authenticated = true, beforeMutation = {
+                        requireCurrent()
+                        if (replayOnly) throw GitHubRequestRejected(0, "A retained issue operation cannot dispatch another mutation.")
+                    }).jsonObject
+                },
+                retained = { path, method, body ->
+                    hasRetainedRequestClaim("http.${method.value}", requestIdentity(path, method, body)) ||
+                        hasRetainedRequestClaim("http.${method.value}", legacyRequestIdentity(path, body))
+                },
+                requireCurrent = requireCurrent
+            ).also { responseCache.invalidateMutable(root) }
         }
+        require(action == "create_issue")
         val body = JsonObject(args.filterKeys { it in setOf("title", "body", "state") })
         require(body.isNotEmpty()) { "Supply title, body or state." }
-        require(!creating || !body["title"]?.jsonPrimitive?.content.isNullOrBlank()) { "Issue title is required." }
+        require(!body["title"]?.jsonPrimitive?.content.isNullOrBlank()) { "Issue title is required." }
         body["state"]?.let { require(it.jsonPrimitive.content in setOf("open", "closed")) }
-        val result = request(if (creating) "$root/issues" else "$root/issues/$number", if (creating) HttpMethod.Post else HttpMethod.Patch, body).jsonObject
+        val result = request("$root/issues", HttpMethod.Post, body).jsonObject
         responseCache.invalidateMutable(root)
         return buildJsonObject {
             put("issue", result)
             put("upstream_completed", true)
             put("expected_updated_at", result["updated_at"] ?: JsonNull)
             put("history_scope", "This receipt records this operation; GitHub timeline does not expose every previous issue body.")
-            before?.let { put("previous", project(it, "id", "number", "title", "body", "state", "updated_at")) }
             put(
                 "continuation",
                 buildJsonObject {
@@ -2070,7 +2580,7 @@ class GitHubWorkspaceClient(
         val receipt = requestedRunId?.let { dispatchedRuns[it] ?: readDispatchReceipt(it) }
         require(receipt == null || receipt.root.equals(root, ignoreCase = true) && receipt.tagName == tagName) { "This dispatch receipt belongs to a different repository or requested tag." }
         val release = findReleaseByTag(root, tagName)
-        val workflowLookup = runCatching {
+        val workflowLookup = runSuspendCatching {
             if (receipt != null) request("$root/actions/workflows/${segment(receipt.workflowId)}").jsonObject else findReleaseWorkflow(root, args["workflow_id"]?.jsonPrimitive?.content.orEmpty())
         }
         val workflow = workflowLookup.getOrNull()
@@ -2124,7 +2634,7 @@ class GitHubWorkspaceClient(
                     put("run_attempt", current["run_attempt"]!!)
                     put("source_sha", expectedSource)
                 }
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 buildJsonObject {
@@ -2218,8 +2728,10 @@ class GitHubWorkspaceClient(
         put("page", page)
         put("returned", items.size)
         put("per_page", perPage)
+        val link = restPagination.fields(value, page, perPage)
         put("has_more", items.size == perPage)
-        if (items.size == perPage) put("next_page", page + 1)
+        if (link == null && items.size == perPage) put("next_page", page + 1)
+        link?.forEach { (key, field) -> put(key, field) }
     }
 
     private fun compactRelease(value: JsonObject): JsonObject = buildJsonObject {
@@ -2261,9 +2773,11 @@ class GitHubWorkspaceClient(
                 ?.firstOrNull { expectedHead == null || it["head_sha"]?.jsonPrimitive?.content.equals(expectedHead, true) }
             if (run == null) {
                 val checkState = expectedHead?.let { sha ->
-                    val checks = request("$root/commits/$sha/check-runs?per_page=100&page=1").jsonObject
-                    val statuses = request("$root/commits/$sha/status?per_page=100&page=1").jsonObject
-                    gitHubCheckSummary(checks, statuses)
+                    val (checks, statuses) = collectGitHubCommitFeeds(
+                        checks = { request("$root/commits/$sha/check-runs?per_page=100&page=1").jsonObject },
+                        statuses = { request("$root/commits/$sha/status?per_page=100&page=1").jsonObject }
+                    )
+                    gitHubCheckSummary(checks, statuses, expectedHead = sha)
                 }
                 return buildJsonObject {
                     put("status", "no_failed_run")
@@ -2338,13 +2852,34 @@ class GitHubWorkspaceClient(
         require(expectedHead == null || expectedHead.equals(head, true)) { "CI evidence belongs to a different commit." }
         require(resolvedJob["head_sha"]?.jsonPrimitive?.content?.let { it.equals(head, true) } != false) { "CI job belongs to a different commit." }
         val credential = requestCredential()
-        val logReader = GitHubCiLogReader(client, credential.token, scheduler, responseCache, requestPriority, credential.authenticationRejected, apiOrigins)
-        val log = logReader.read("$root/actions/jobs/$resolvedJobId/logs", resolvedJob["status"]?.jsonPrimitive?.content == "completed")
-        val safeLog = dev.chungjungsoo.gptmobile.data.diagnostics.redactLogMessage(log.text).let { if (credential.token.isNotBlank()) it.replace(credential.token, "[REDACTED]") else it }
-        val lines = safeLog.split('\n')
+        val logReader = GitHubCiLogReader(
+            client,
+            credential.token,
+            scheduler,
+            responseCache,
+            requestPriority,
+            credential.authenticationRejected,
+            apiOrigins,
+            authorizeRead = {
+                refreshCredential()
+                val current = requestCredential()
+                check(current.token == credential.token && !current.authenticationRejected.get()) { "CI_LOG_AUTHORITY_CHANGED: Reacquire the log with current repository authorization." }
+            }
+        )
+        val log = logReader.read(
+            "$root/actions/jobs/$resolvedJobId/logs",
+            resolvedJob["status"]?.jsonPrimitive?.content == "completed",
+            sourceBinding = "$root|$runId|$verifiedAttempt|$resolvedJobId|$head"
+        )
+        val safeLog = GitHubCiLogSanitizer.sanitize(log, listOf(credential.token))
+        val lines = safeLog.lines
         val failure = Regex("error|failed|failure|exception|fatal|traceback|exit code", RegexOption.IGNORE_CASE)
-        val allPositions = lines.indices.filter { failure.containsMatchIn(lines[it]) }
-        val positions = (allPositions.take(40) + allPositions.takeLast(20)).distinct().sorted()
+        val headers = GitHubCiLogPage.stepHeaders(lines)
+        val allPositions = lines.indices.filter { it !in headers && (failure.containsMatchIn(lines[it]) || GitHubCiLogPage.lockedDependencyAdvisory.matches(lines[it])) }
+        val failedSteps = GitHubCiLogPage.failedStepRanges(lines, resolvedJob)
+        val failureOutput = failedSteps.firstNotNullOfOrNull { GitHubCiLogPage.failureOutput(lines, it) }
+        val failedStepPositions = allPositions.filter { position -> failedSteps.any { position + 1 in it } }
+        val positions = (failedStepPositions.take(40) + allPositions.take(20) + allPositions.takeLast(20)).distinct().sorted()
         val requestedStart = args["start_line"]?.jsonPrimitive?.content?.toIntOrNull()
         val requestedEnd = args["end_line"]?.jsonPrimitive?.content?.toIntOrNull()
         if (requestedStart != null) require(requestedStart >= 1 && (requestedEnd ?: requestedStart + 99) >= requestedStart && (requestedEnd ?: requestedStart + 99) - requestedStart < 2000)
@@ -2358,21 +2893,19 @@ class GitHubWorkspaceClient(
         val selected = if (requestedStart != null) {
             ((requestedStart - 1)..minOf(lines.lastIndex, (requestedEnd ?: requestedStart + 99) - 1)).toSet()
         } else {
-            positions.flatMap { at -> ((at - 2).coerceAtLeast(0)..(at + 3).coerceAtMost(lines.lastIndex)).toList() }.toSet().ifEmpty { ((lines.size - 40).coerceAtLeast(0)..lines.lastIndex).toSet() }
+            (positions.flatMap { at -> ((at - 2).coerceAtLeast(0)..(at + 3).coerceAtMost(lines.lastIndex)).toList() } + failureOutput?.map { it - 1 }.orEmpty()).toSet().ifEmpty { ((lines.size - 40).coerceAtLeast(0)..lines.lastIndex).toSet() }
         }
         var remaining = 24 * 1024
-        val excerpts = selected.sorted().mapNotNull { index ->
+        val orderedSelection = if (requestedStart != null) selected.sorted() else selected.sortedWith(compareBy<Int> { index -> if (failedSteps.any { index + 1 in it }) 0 else 1 }.thenBy { it })
+        val excerpts = orderedSelection.mapNotNull { index ->
             if (remaining <= 0 || index !in lines.indices) {
                 null
             } else {
                 val text = GitHubRepositorySession.utf8Prefix(lines[index], minOf(remaining, 1200))
                 remaining -= text.encodeToByteArray().size
-                buildJsonObject {
-                    put("line", index + 1)
-                    put("text", text)
-                }
+                safeLog.excerpt(index + 1, 0, text)
             }
-        }
+        }.sortedBy { it["line"]!!.jsonPrimitive.content.toInt() }
         val changedPaths = try {
             if (head.matches(Regex("[a-fA-F0-9]{40}"))) (request("$root/commits/$head?per_page=100").jsonObject["files"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.get("filename")?.jsonPrimitive?.content }.toSet() else emptySet()
         } catch (cancelled: CancellationException) {
@@ -2439,8 +2972,15 @@ class GitHubWorkspaceClient(
             JsonObject(row + ("source_url" to JsonPrimitive(url)))
         }
         return buildJsonObject {
+            val fullViewDelivered = selected.size == lines.size &&
+                excerpts.size == selected.size &&
+                excerpts.all { row ->
+                    row["text"]!!.jsonPrimitive.content.length == lines[row["line"]!!.jsonPrimitive.content.toInt() - 1].length
+                }
+            safeLog.coverage(excerpts, fullViewDelivered).forEach { (key, value) -> put(key, value) }
             sizeGate?.let { put("apk_size_failure", it) }
-            put("diagnosis", JsonArray(located + GitHubCiDiagnosis.group(excerpts, changedPaths, identity)))
+            val printed = failureOutput?.let { output -> excerpts.filter { it["line"]!!.jsonPrimitive.content.toInt() in output } }.orEmpty()
+            put("diagnosis", JsonArray(located + GitHubCiDiagnosis.group(excerpts.filterNot { it["line"]!!.jsonPrimitive.content.toInt() - 1 in headers }, changedPaths, identity, printed)))
             put("annotation_evidence", annotations.first)
             put("junit_evidence", junit.first)
             put("changed_file_scope", "First page of the exact commit's changed files; absence of a match is not proof of no relationship")
@@ -2463,7 +3003,8 @@ class GitHubWorkspaceClient(
             )
             put("total_lines", lines.size)
             put("failure_lines", JsonArray(positions.map { JsonPrimitive(it + 1) }))
-            put("first_failure", allPositions.firstOrNull()?.let { JsonPrimitive(lines[it].take(1200)) } ?: JsonNull)
+            put("first_failure", (failedStepPositions.firstOrNull() ?: allPositions.firstOrNull())?.let { JsonPrimitive(lines[it].take(1200)) } ?: JsonNull)
+            failureOutput?.let { output -> put("failure_output", GitHubCiLogPage.failureOutputLocation(output)) }
             put(
                 "failure_groups",
                 JsonArray(
@@ -2516,8 +3057,10 @@ class GitHubWorkspaceClient(
         put("page", page)
         put("returned", items.size)
         put("per_page", perPage)
+        val link = restPagination.fields(value, page, perPage)
         put("has_more", items.size == perPage)
-        if (items.size == perPage) put("next_page", page + 1)
+        if (link == null && items.size == perPage) put("next_page", page + 1)
+        link?.forEach { (key, field) -> put(key, field) }
     }
 
     private suspend fun graphQlInspection(query: String, variables: JsonObject): JsonObject = graphQl(query, variables)
@@ -2549,69 +3092,73 @@ class GitHubWorkspaceClient(
         val credential = requestCredential()
         require(credential.token.isNotBlank()) { "A GitHub credential is required for GraphQL." }
         if (credential.authenticationRejected.get()) throw GitHubRequestRejected(0, "GitHub authentication was rejected (HTTP 401). Reconnect before retrying; no GraphQL request was dispatched.")
-        return scheduler.execute(priority = requestPriority) {
-            val readOnlyQuery = !query.trimStart().startsWith("mutation")
-            try {
-                check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected (HTTP 401). Reconnect the GitHub account before retrying any operation." }
-                rateLimits.requireAvailable("graphql")
-            } catch (rejected: IllegalStateException) {
-                if (!readOnlyQuery) {
-                    throw GitHubRequestRejected(0, rejected.message ?: "GraphQL admission failed before dispatch").apply {
-                        if (rejected is GitHubCooldownActive) initCause(rejected)
+        val readOnlyQuery = !query.trimStart().startsWith("mutation")
+        // GraphQL uses POST for queries as well as mutations. Replay the exact
+        // read and its opaque cursor only; uncertain mutations keep their journal fence.
+        return GitHubReadRetry.run(readOnly = readOnlyQuery && query.trimStart().startsWith("query")) {
+            scheduler.executeForPath("/graphql", priority = requestPriority, readOnly = readOnlyQuery) {
+                try {
+                    check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected (HTTP 401). Reconnect the GitHub account before retrying any operation." }
+                    rateLimits.requireAvailable("graphql")
+                } catch (rejected: IllegalStateException) {
+                    if (!readOnlyQuery) {
+                        throw GitHubRequestRejected(0, rejected.message ?: "GraphQL admission failed before dispatch").apply {
+                            if (rejected is GitHubCooldownActive) initCause(rejected)
+                        }
                     }
+                    throw rejected
                 }
-                throw rejected
-            }
-            scheduler.recordRequest()
-            if (!readOnlyQuery) GitHubMutationAttempts.dispatched()
-            val observationId = GitHubDispatchAccounting.started(!readOnlyQuery)
-            val response = accountedRequest(apiOrigins.graphQl, observationId, !readOnlyQuery) {
-                method = HttpMethod.Post
-                header(HttpHeaders.Accept, "application/vnd.github+json")
-                header(HttpHeaders.UserAgent, "GPT-Mobile-App")
-                header("X-GitHub-Api-Version", API_VERSION)
-                header(HttpHeaders.Authorization, "Bearer ${credential.token}")
-                contentType(ContentType.Application.Json)
-                setBody(
-                    buildJsonObject {
-                        put("query", query)
-                        put("variables", variables)
-                    }.toString()
-                )
-            }
-            GitHubDispatchAccounting.responded(!readOnlyQuery, response.status.value, observationId, response.headers["X-GitHub-Request-Id"])
-            if (!readOnlyQuery && response.status.value in 400..499 && response.status.value != 408) GitHubMutationAttempts.rejected()
-            rateLimits.record(response.headers, response.status.value)
-            val text = response.bodyAsText()
-            if (response.status.value == 401) {
-                credential.authenticationRejected.set(true)
-                responseCache.clear()
-            }
-            if (!response.status.isSuccess()) {
-                val githubMessage = runCatching {
-                    json.parseToJsonElement(text).jsonObject["message"]?.jsonPrimitive?.content
-                }.getOrNull()
-                if (!readOnlyQuery && response.status.value in 400..499 && response.status.value != 408) {
-                    throw GitHubRequestRejected(response.status.value, "GitHub GraphQL rejected the mutation (HTTP ${response.status.value}). Correct authorization or arguments before another attempt.")
+                scheduler.recordRequest()
+                val observationId = GitHubDispatchAccounting.started(!readOnlyQuery, "/graphql", "/graphql:" + GitHubEvidenceBook.digest(query + variables.toString()))
+                if (!readOnlyQuery) GitHubMutationAttempts.dispatched()
+                val response = accountedRequest(apiOrigins.graphQl, observationId, !readOnlyQuery, credential, "/graphql") {
+                    method = HttpMethod.Post
+                    header(HttpHeaders.Accept, "application/vnd.github+json")
+                    header(HttpHeaders.UserAgent, "GPT-Mobile-App")
+                    header("X-GitHub-Api-Version", API_VERSION)
+                    header(HttpHeaders.Authorization, "Bearer ${credential.token}")
+                    contentType(ContentType.Application.Json)
+                    setBody(
+                        buildJsonObject {
+                            put("query", query)
+                            put("variables", variables)
+                        }.toString()
+                    )
                 }
-                error(
-                    "GitHub GraphQL HTTP ${response.status.value}" +
-                        githubMessage?.let { " · message=$it" }.orEmpty() + ". " +
-                        requestHint(
-                            response.status.value,
-                            response.headers["Retry-After"],
-                            response.headers["X-RateLimit-Reset"],
-                            githubMessage,
-                            response.headers["X-RateLimit-Remaining"]
-                        )
-                )
-            }
-            scheduler.recordBytes(text.encodeToByteArray().size.toLong())
-            json.parseToJsonElement(text).jsonObject.also { payload ->
-                // GraphQL may return HTTP 200 with partial mutation data and errors.
-                // Preserve the publication fence; neither a parse failure nor partial data
-                // authorizes replaying a mutation after its response was observed.
-                if (!readOnlyQuery) check(payload["errors"]?.jsonArray.isNullOrEmpty()) { "GraphQL mutation outcome is not fully confirmed; reconcile remote state before retrying." }
+                GitHubDispatchAccounting.responded(!readOnlyQuery, response.status.value, observationId, response.headers["X-GitHub-Request-Id"], apiObservation = GitHubApiContract.headers(API_VERSION, "GRAPHQL", response.headers::get))
+                if (!readOnlyQuery && response.status.value in 400..499 && response.status.value != 408) GitHubMutationAttempts.rejected()
+                rateLimits.record(response.headers, response.status.value)
+                val text = response.bodyAsText()
+                if (readOnlyQuery && GitHubReadRetry.transientStatus(response.status.value)) {
+                    throw GitHubReadRetry.HttpFailure(response.status.value, response.headers["Retry-After"], "/graphql")
+                }
+                if (!response.status.isSuccess()) {
+                    val githubMessage = runCatching {
+                        json.parseToJsonElement(text).jsonObject["message"]?.jsonPrimitive?.content
+                    }.getOrNull()
+                    if (!readOnlyQuery && response.status.value in 400..499 && response.status.value != 408) {
+                        throw GitHubRequestRejected(response.status.value, "GitHub GraphQL rejected the mutation (HTTP ${response.status.value}). Correct authorization or arguments before another attempt.")
+                    }
+                    error(
+                        "GitHub GraphQL HTTP ${response.status.value}" +
+                            githubMessage?.let { " · message=$it" }.orEmpty() + ". " +
+                            requestHint(
+                                response.status.value,
+                                response.headers["Retry-After"],
+                                response.headers["X-RateLimit-Reset"],
+                                githubMessage,
+                                response.headers["X-RateLimit-Remaining"]
+                            )
+                    )
+                }
+                scheduler.recordBytes(text.encodeToByteArray().size.toLong())
+                val parsed = parseContractResponse("/graphql", response.status.value, text, observationId, "GRAPHQL")
+                parsed.jsonObject.also { payload ->
+                    // GraphQL may return HTTP 200 with partial mutation data and errors.
+                    // Preserve the publication fence; neither a parse failure nor partial data
+                    // authorizes replaying a mutation after its response was observed.
+                    if (!readOnlyQuery) check(payload["errors"]?.jsonArray.isNullOrEmpty()) { "GraphQL mutation outcome is not fully confirmed; reconcile remote state before retrying." }
+                }
             }
         }
     }
@@ -2620,7 +3167,8 @@ class GitHubWorkspaceClient(
         path: String,
         method: HttpMethod = HttpMethod.Get,
         body: JsonObject? = null,
-        authenticated: Boolean = false
+        authenticated: Boolean = false,
+        beforeMutation: (suspend () -> Unit)? = null
     ): JsonElement {
         if (method == HttpMethod.Get) return requestUntracked(path, method, body, authenticated)
         require(token.isNotBlank()) { "A GitHub credential is required." }
@@ -2641,7 +3189,7 @@ class GitHubWorkspaceClient(
                 }
                 retained
             } else {
-                requestUntracked(path, method, body, authenticated)
+                requestUntracked(path, method, body, authenticated, beforeMutation = beforeMutation)
             }
         }.jsonObject
         if (result["execution"]?.jsonObject?.get("status")?.jsonPrimitive?.content != "COMPLETED") {
@@ -2992,6 +3540,26 @@ class GitHubWorkspaceClient(
         if (!marker.isPayloadIdentityScope()) throw legacyHttpScopeBlocked()
     }
 
+    private data class RestResponse(val body: JsonElement, val link: String? = null)
+
+    private suspend fun consumeRestResponse(response: RestResponse, path: String, credential: GitHubRequestCredential): JsonElement {
+        val authentication = credential.token.takeIf(String::isNotBlank)?.let(GitHubRepositoryStateStore::digest)
+        restPagination.observeRepository(response.body, apiOrigins.rest, path, authentication)
+        restPagination.repositoryToVerify(apiOrigins.rest, path, response.link, authentication)?.let { repository ->
+            try {
+                // This runs after admission has been released. Nested scheduler
+                // admission could otherwise deadlock when every read needs metadata.
+                requestUntracked(repository, HttpMethod.Get, null, authenticated = true)
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                // Keep this successfully observed page. Without verified metadata
+                // the alias remains invalid and never becomes an executable cursor.
+            }
+        }
+        restPagination.observe(response.body, apiOrigins.rest, path, response.link, authentication)
+        return response.body
+    }
+
     private suspend fun requestUntracked(
         path: String,
         method: HttpMethod,
@@ -3007,10 +3575,21 @@ class GitHubWorkspaceClient(
         check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected (HTTP 401). Reconnect the GitHub account before retrying any operation." }
         check(!expectedOwnedRefAbsence || method == HttpMethod.Get && forceLiveRead && Regex("/repos/[^/]+/[^/]+/git/ref/heads/[^?]+").matches(path))
         if (method == HttpMethod.Get && !expectedOwnedRefAbsence) credential.refAvailability.requireAvailable(path)
-        val cacheKey = "${apiOrigins.rest}:$durableIdentity:${GitHubRepositoryStateStore.digest(credential.token)}:${method.value}:$path"
+        val cacheAuthority = "${apiOrigins.rest}:$durableIdentity:${GitHubRepositoryStateStore.digest(credential.token)}"
+        val cacheKey = "$cacheAuthority:${method.value}:$path"
         val cacheable = conditionalReads && method == HttpMethod.Get && path != "/rate_limit"
         val forceLive = forceLiveRead || kotlinx.coroutines.currentCoroutineContext()[GitHubDispatchAccounting]?.forceLiveReads == true
-        val cached = if (cacheable && !forceLive) responseCache.get(cacheKey) else null
+        val immutableComparison = GitHubResponseCache.isImmutableComparison(path)
+        val diffGeneration = if (cacheable && blobCache && immutableComparison) immutableDiffCache.capture(cacheAuthority, path) else null
+        val cached = if (cacheable && !forceLive) {
+            if (immutableComparison) {
+                if (diffGeneration != null) immutableDiffCache.read(cacheAuthority, path) else null
+            } else {
+                responseCache.get(cacheKey)
+            }
+        } else {
+            null
+        }
         // Mutable branch heads and permission checks are always revalidated.
         val freshList = path.startsWith("/user/repos") || path.startsWith("/user/installations") || path.matches(Regex("/repos/[^/]+/[^/]+/(?:branches|contents)(?:[?].*)?"))
         val fresh = cached != null && System.currentTimeMillis() - cached.storedAtMillis in 0 until freshnessSeconds.coerceIn(0, 120) * 1000L
@@ -3020,14 +3599,14 @@ class GitHubWorkspaceClient(
         if (cached != null && cached.immutable) {
             GitHubDispatchAccounting.cached(cached.storedAtMillis, immutable = true)
             scheduler.recordCacheHit()
-            return cached.value
+            return consumeRestResponse(RestResponse(cached.value, cached.link), path, credential)
         }
         if (cached != null && freshList && fresh) {
             GitHubDispatchAccounting.cached(cached.storedAtMillis)
-            return cached.value
+            return consumeRestResponse(RestResponse(cached.value, cached.link), path, credential)
         }
-        return GitHubReadRetry.run(readOnly = method == HttpMethod.Get) {
-            scheduler.execute(if (method == HttpMethod.Get && !forceLive) cacheKey else null, priority = requestPriority) {
+        val observed = GitHubReadRetry.run(readOnly = method == HttpMethod.Get) {
+            scheduler.executeForPath(path, key = if (method == HttpMethod.Get && !forceLive) cacheKey else null, priority = requestPriority, readOnly = method == HttpMethod.Get) {
                 try {
                     check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected (HTTP 401). Reconnect the GitHub account before retrying any operation." }
                     // Queued reads may have passed their first check before another
@@ -3050,9 +3629,9 @@ class GitHubWorkspaceClient(
                     }
                 }
                 scheduler.recordRequest()
+                var observationId = GitHubDispatchAccounting.started(method != HttpMethod.Get, path)
                 if (method != HttpMethod.Get) GitHubMutationAttempts.dispatched()
-                val observationId = GitHubDispatchAccounting.started(method != HttpMethod.Get, path)
-                var response = accountedRequest("${apiOrigins.rest}$path", observationId, method != HttpMethod.Get) {
+                var response = accountedRequest("${apiOrigins.rest}$path", observationId, method != HttpMethod.Get, credential, path) {
                     this.method = method
                     header(HttpHeaders.Accept, "application/vnd.github+json")
                     header(HttpHeaders.UserAgent, "GPT-Mobile-App")
@@ -3064,7 +3643,7 @@ class GitHubWorkspaceClient(
                         setBody(body.toString())
                     }
                 }
-                GitHubDispatchAccounting.responded(method != HttpMethod.Get, response.status.value, observationId, response.headers["X-GitHub-Request-Id"], expectedAbsence = expectedOwnedRefAbsence)
+                GitHubDispatchAccounting.responded(method != HttpMethod.Get, response.status.value, observationId, response.headers["X-GitHub-Request-Id"], expectedAbsence = expectedOwnedRefAbsence, apiObservation = GitHubApiContract.headers(API_VERSION, "REST", response.headers::get))
                 var responseObservedAtMillis = System.currentTimeMillis()
                 rateLimits.record(response.headers, response.status.value, responseObservedAtMillis)
                 if (response.status.value == 304 && cached == null && method == HttpMethod.Get) {
@@ -3073,34 +3652,33 @@ class GitHubWorkspaceClient(
                     rateLimits.requireAvailable(if (path.startsWith("/search/")) "search" else "core")
                     scheduler.recordRequest()
                     val recoveryObservationId = GitHubDispatchAccounting.started(false, path)
-                    response = accountedRequest("${apiOrigins.rest}$path", recoveryObservationId, false) {
+                    response = accountedRequest("${apiOrigins.rest}$path", recoveryObservationId, false, credential, path) {
                         header(HttpHeaders.Accept, "application/vnd.github+json")
                         header(HttpHeaders.UserAgent, "GPT-Mobile-App")
                         header("X-GitHub-Api-Version", API_VERSION)
                         if (credential.token.isNotBlank()) header(HttpHeaders.Authorization, "Bearer ${credential.token}")
                     }
-                    GitHubDispatchAccounting.responded(false, response.status.value, recoveryObservationId, response.headers["X-GitHub-Request-Id"])
+                    GitHubDispatchAccounting.responded(false, response.status.value, recoveryObservationId, response.headers["X-GitHub-Request-Id"], apiObservation = GitHubApiContract.headers(API_VERSION, "REST", response.headers::get))
+                    observationId = recoveryObservationId
                     responseObservedAtMillis = System.currentTimeMillis()
                     rateLimits.record(response.headers, response.status.value, responseObservedAtMillis)
                     check(response.status.value != 304) { "GITHUB_CACHE_BODY_MISSING: unconditional revalidation returned no body." }
                 }
                 if (response.status.value == 304 && cached != null) {
                     GitHubDispatchAccounting.freshness(path, GitHubReadFreshness.CONDITIONAL_BODY_UNCHANGED, cached.storedAtMillis)
-                    responseCache.revalidated(cacheKey, cached)
+                    responseCache.revalidated(cacheKey, cached, response.headers["Link"])
                     scheduler.recordCacheHit()
-                    return@execute cached.value
+                    return@executeForPath RestResponse(cached.value, response.headers["Link"] ?: cached.link)
                 }
 
                 val text = response.bodyAsText()
                 scheduler.recordBytes(text.encodeToByteArray().size.toLong())
-                if (expectedOwnedRefAbsence && response.status.value == 404) return@execute JsonNull
+                if (expectedOwnedRefAbsence && response.status.value == 404) return@executeForPath RestResponse(JsonNull)
                 if (GitHubReadRetry.transientStatus(response.status.value)) {
-                    throw GitHubReadRetry.HttpFailure(response.status.value, response.headers["Retry-After"])
+                    throw GitHubReadRetry.HttpFailure(response.status.value, response.headers["Retry-After"], path)
                 }
                 if (!response.status.isSuccess()) {
                     if (method != HttpMethod.Get && response.status.value in 400..499 && response.status.value != 408) GitHubMutationAttempts.rejected()
-                    if (response.status.value in setOf(401, 403)) responseCache.clear()
-                    if (response.status.value == 401) credential.authenticationRejected.set(true)
                     val githubMessage = runCatching {
                         json.parseToJsonElement(text).jsonObject["message"]?.jsonPrimitive?.content
                     }.getOrNull()?.takeIf { it.isNotBlank() }
@@ -3115,10 +3693,11 @@ class GitHubWorkspaceClient(
                         response.headers["X-OAuth-Scopes"]?.takeIf { it.isNotBlank() }?.let { add("oauthScopes=$it") }
                         response.headers["X-Accepted-OAuth-Scopes"]?.takeIf { it.isNotBlank() }?.let { add("acceptedOAuthScopes=$it") }
                         response.headers["X-Accepted-GitHub-Permissions"]?.takeIf { it.isNotBlank() }?.let { add("acceptedGitHubPermissions=$it") }
-                        response.headers["X-GitHub-SSO"]?.takeIf { it.isNotBlank() }?.let { add("sso=$it") }
+                        response.headers["X-GitHub-SSO"]?.substringBefore(';')?.trim()?.takeIf { it in setOf("required", "partial-results") }?.let { add("sso=$it") }
                     }.joinToString(" · ")
                     throw GitHubRequestRejected.observedResponse(
                         "$category · GitHub HTTP ${response.status.value}" +
+                            GitHubReadRetry.safeEndpoint(path)?.let { " · endpoint=$it" }.orEmpty() +
                             (if (details.isBlank()) ". " else " · $details. ") +
                             (
                                 if (response.status.value == 403 && path.contains("/actions/") && response.headers["X-RateLimit-Remaining"] != "0") {
@@ -3152,7 +3731,7 @@ class GitHubWorkspaceClient(
                         response = response
                     )
                 }
-                val parsed = if (text.isBlank()) JsonObject(emptyMap()) else json.parseToJsonElement(text)
+                val parsed = parseContractResponse(path, response.status.value, text, observationId, method = method.value)
                 if (method == HttpMethod.Get) GitHubRepositoryIndex.checkPinnedTreeResponse(path, parsed)
                 if (method == HttpMethod.Get &&
                     cached != null &&
@@ -3164,19 +3743,68 @@ class GitHubWorkspaceClient(
                 }
                 if (method == HttpMethod.Get) credential.refAvailability.succeeded(path)
                 if (method != HttpMethod.Get) responseCache.invalidateMutable(path.substringBefore("/git/").substringBefore("/pulls/").substringBefore("/releases"))
-                if (cacheable) responseCache.putResponse(cacheKey, response.headers[HttpHeaders.ETag], parsed, GitHubResponseCache.isImmutableRequest(path), text.length)
-                parsed
+                if (cacheable && !immutableComparison) responseCache.putResponse(cacheKey, response.headers[HttpHeaders.ETag], parsed, GitHubResponseCache.isImmutableRequest(path), text.length, response.headers["Link"])
+                if (diffGeneration != null) immutableDiffCache.write(cacheAuthority, path, parsed, response.headers[HttpHeaders.ETag], response.headers["Link"], responseObservedAtMillis, diffGeneration)
+                RestResponse(parsed, response.headers["Link"])
             }
         }
+        // Every joining client must hydrate its own pagination observer, including
+        // cache hits and 304 responses whose Link header was omitted by the server.
+        return if (method == HttpMethod.Get) consumeRestResponse(observed, path, credential) else observed.body
     }
 
-    private suspend fun accountedRequest(url: String, observationId: String?, mutation: Boolean, block: HttpRequestBuilder.() -> Unit): GitHubBoundedResponse = try {
-        client.githubRequest(url, block)
+    private suspend fun parseContractResponse(path: String, status: Int, text: String, observationId: String?, transport: String = "REST", method: String = "GET"): JsonElement {
+        val parsed = try {
+            if (text.isBlank() && status == 204) JsonObject(emptyMap()) else json.parseToJsonElement(text)
+        } catch (_: kotlinx.serialization.SerializationException) {
+            val failure = buildJsonObject {
+                put("schema", "github.api-contract.v1")
+                put("status", "FAILED")
+                put("scope", "JSON_DECODING")
+                put("breaking_change_cause", "UNDETERMINED")
+                put("missing_or_invalid_fields", JsonArray(listOf(JsonPrimitive("$:valid_json"))))
+            }
+            GitHubDispatchAccounting.contract(observationId, failure)
+            throw GitHubApiContractFailure(failure)
+        }
+        val assessment = GitHubApiContract.assess(path, status, parsed, transport, method)
+        GitHubDispatchAccounting.contract(observationId, assessment)
+        if (assessment["status"] == JsonPrimitive("FAILED")) throw GitHubApiContractFailure(assessment)
+        return parsed
+    }
+
+    private suspend fun accountedRequest(url: String, observationId: String?, mutation: Boolean, credential: GitHubRequestCredential, path: String, block: HttpRequestBuilder.() -> Unit): GitHubBoundedResponse = try {
+        client.githubRequest(
+            url,
+            onStatus = { status ->
+                if (status.value in setOf(401, 403)) {
+                    if (status.value == 401) credential.authenticationRejected.set(true)
+                    responseCache.clear()
+                    immutableDiffCache.invalidate("${apiOrigins.rest}:$durableIdentity:${GitHubRepositoryStateStore.digest(credential.token)}", path, status.value)
+                }
+            },
+            block = block
+        )
     } catch (failure: Exception) {
         if (failure.isLocalPrivacyPolicyRejection()) {
             GitHubDispatchAccounting.locallyRejected(observationId)
             scheduler.recordLocalRequestRejection()
             if (mutation) GitHubMutationAttempts.rejected()
+        }
+        val answered = (failure as? GitHubResponseTooLarge)?.status
+        if (answered != null && !mutation) {
+            // GitHub answered this read; only its body exceeded the inspection limit. Callers
+            // such as pinned tree discovery recover with smaller reads, so leaving the answered
+            // request pending would reject their complete live result as unobserved. An oversized
+            // write response keeps its unknown outcome until it is reconciled.
+            GitHubDispatchAccounting.responded(
+                false,
+                answered.value,
+                observationId,
+                failure.headers["X-GitHub-Request-Id"],
+                apiObservation = GitHubApiContract.headers(API_VERSION, if (path == "/graphql") "GRAPHQL" else "REST", failure.headers::get)
+            )
+            rateLimits.record(failure.headers, answered.value)
         }
         throw failure
     }

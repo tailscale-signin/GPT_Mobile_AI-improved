@@ -1,0 +1,265 @@
+{
+  "scope": "CPU host production JNI plus strict externally source-bound receipt validation; not physical-device or annotated boundary-accuracy qualification",
+  "status": "COMPLETE",
+  "observed_repository_head_at_summary": "99fb3c364e4a5be3b13f0c990bdca72254882309",
+  "source_sha256": {
+    "local-kokoro-runtime/src/main/java/dev/melo/kokoro/PocketForcedAlignment.java": "ba890e6ad49a62034663ecf68cfd24c0d852be2fbcff8df1db581a944deb2920",
+    "local-kokoro-runtime/src/test/java/dev/melo/kokoro/PocketForcedAlignmentNativeIntegration.java": "704e73b0ff04a8e8eb181838b6f0c8e86a3e8dfa7e781a8f0790549022e97ef5",
+    "local-kokoro-runtime/src/main/cpp/pocket_forced_alignment.cpp": "9b6070295d3b0073b952c3040c9d71ac5e7cc09a44df75bdeaa5e60cd5fe4418",
+    "local-kokoro-runtime/src/main/cpp/pocket_ctc_alignment.h": "7cd046d7e471f8ac227e0fdc3528dd1ed74ac377130902bd45d728b83934577c",
+    "local-kokoro-runtime/src/main/cpp/pocket_ctc_alignment_test.cpp": "d0967be23797a437353ee34faf2439db7eb1b66aad68142d226b1f1b888f1c39",
+    "local-kokoro-runtime/src/main/cpp/pocket_resample_fixture.cpp": "86e0acd73ae7c1ac34ddd20a61dcf791950f4a37775c3c87a57240c521b49adc",
+    "local-kokoro-runtime/src/main/cpp/streaming_asr_dependencies.json": "f5d6fadf161ea9d7917edecea85b5abffd602b10ff67c7b982a2dd4ce4e3505e",
+    "local-kokoro-runtime/src/main/cpp/CMakeLists.txt": "dca22ceff2bf7554a6ccdae9701946cba821e595cb25d15ff479b343da9a40af",
+    "scripts/run_pocket_alignment_native.py": "8bbc8595bd004212776faca0d30f61f7a7da01a6fffba1b3da7ed6aec3e1a8c5",
+    "scripts/prepare_pocket_alignment_inputs.py": "935b70eab1cec8c4c7f654a2c2cf892fbb6c24568cbe55972a45b65029990e0d",
+    "scripts/capture_pocket_alignment_fixtures.py": "fbf303b9d856a75bab8b65f35213661a7e54fca8a97a4101a496dbeac01f5f9e",
+    "scripts/smoke_mediapipe_speech.py": "1c324955842cd3c8ba127e75c1678c6632b11784bfdfe11fd008e5eee76024ac"
+  },
+  "source_mismatches": [],
+  "native_library_sha256": "1a56d7a0df195bec0a82e3f578b774e949bd371236f4142e81a27339a89f00eb",
+  "model_sha256": "41c9f319e8e157514be67a3d06e16a16bbae8d4fef5dc94849e4aec395b3bd82",
+  "vocabulary_sha256": "7d99997ef207ff14c2cfe825f2aa037528ea250113cc3c6392bfe49326884ba6",
+  "ort_library_sha256": "61a8998759a71ac0af7ab504e4f0b4e09766d9051c32d4b1e9b6e619a46313bd",
+  "network_isolation": "unshare --user --map-root-user --net; route table empty; telemetry disabled before model construction",
+  "references": {
+    "publisher": 14,
+    "pocket_generated": 14,
+    "whole_statuses": {
+      "ALIGNED": 28
+    }
+  },
+  "planned_crop_cases": 104,
+  "publisher_crops": {
+    "count": 54,
+    "initial_and_final_aligned": true,
+    "sealed_fallbacks": 0
+  },
+  "pocket_generated_crops": {
+    "count": 50,
+    "initial_statuses": {
+      "ALIGNED": 38,
+      "TEXT_MISMATCH": 12
+    },
+    "last_crop_statuses": {
+      "ALIGNED": 44,
+      "TEXT_MISMATCH": 6
+    },
+    "qualification_scopes": {
+      "CROPPED_KNOWN_SOURCE": 44,
+      "SEALED_COMPLETE_SOURCE_RECONCILIATION": 6
+    }
+  },
+  "all_initial_attempts_retained": {
+    "count": 104,
+    "same_fields_except_elapsed_micros": true,
+    "comparison": "sealed-pre-3f-offline; the concurrent retry policy changes only expanded neighbor endpoints"
+  },
+  "six_original_ci_failures": [
+    {
+      "identity": [
+        "fr_fr-1.wav",
+        1,
+        5,
+        480
+      ],
+      "initial_bounds_and_scores_identical": true,
+      "last_crop_status": "ALIGNED",
+      "qualification_scope": "CROPPED_KNOWN_SOURCE",
+      "sealed_reconciliation_id": null
+    },
+    {
+      "identity": [
+        "fr_fr-2.wav",
+        4,
+        6,
+        -480
+      ],
+      "initial_bounds_and_scores_identical": true,
+      "last_crop_status": "TEXT_MISMATCH",
+      "qualification_scope": "SEALED_COMPLETE_SOURCE_RECONCILIATION",
+      "sealed_reconciliation_id": "sealed:fr_fr-2.wav"
+    },
+    {
+      "identity": [
+        "de_de-1.wav",
+        4,
+        6,
+        -480
+      ],
+      "initial_bounds_and_scores_identical": true,
+      "last_crop_status": "TEXT_MISMATCH",
+      "qualification_scope": "SEALED_COMPLETE_SOURCE_RECONCILIATION",
+      "sealed_reconciliation_id": "sealed:de_de-1.wav"
+    },
+    {
+      "identity": [
+        "es_419-2.wav",
+        4,
+        6,
+        -480
+      ],
+      "initial_bounds_and_scores_identical": true,
+      "last_crop_status": "ALIGNED",
+      "qualification_scope": "CROPPED_KNOWN_SOURCE",
+      "sealed_reconciliation_id": null
+    },
+    {
+      "identity": [
+        "nl_nl-1.wav",
+        4,
+        6,
+        -480
+      ],
+      "initial_bounds_and_scores_identical": true,
+      "last_crop_status": "ALIGNED",
+      "qualification_scope": "CROPPED_KNOWN_SOURCE",
+      "sealed_reconciliation_id": null
+    },
+    {
+      "identity": [
+        "nl_nl-2.wav",
+        4,
+        6,
+        480
+      ],
+      "initial_bounds_and_scores_identical": true,
+      "last_crop_status": "ALIGNED",
+      "qualification_scope": "CROPPED_KNOWN_SOURCE",
+      "sealed_reconciliation_id": null
+    }
+  ],
+  "sealed_reconciliations": [
+    {
+      "id": "sealed:fr_fr-1.wav",
+      "source_wav": "fr_fr-1.wav",
+      "source_words": 7,
+      "source_utf16_characters": 31,
+      "source_tokens": 31,
+      "source_frames": 44160,
+      "input_rate": 24000,
+      "execution_count": 1,
+      "whole_source_status": "ALIGNED",
+      "wrong_mandatory_word_status": "TEXT_MISMATCH",
+      "covered_rejected_crop_cases": 2
+    },
+    {
+      "id": "sealed:fr_fr-2.wav",
+      "source_wav": "fr_fr-2.wav",
+      "source_words": 7,
+      "source_utf16_characters": 42,
+      "source_tokens": 42,
+      "source_frames": 51840,
+      "input_rate": 24000,
+      "execution_count": 1,
+      "whole_source_status": "ALIGNED",
+      "wrong_mandatory_word_status": "TEXT_MISMATCH",
+      "covered_rejected_crop_cases": 2
+    },
+    {
+      "id": "sealed:de_de-1.wav",
+      "source_wav": "de_de-1.wav",
+      "source_words": 7,
+      "source_utf16_characters": 36,
+      "source_tokens": 36,
+      "source_frames": 59520,
+      "input_rate": 24000,
+      "execution_count": 1,
+      "whole_source_status": "ALIGNED",
+      "wrong_mandatory_word_status": "TEXT_MISMATCH",
+      "covered_rejected_crop_cases": 2
+    }
+  ],
+  "retained_native_controls": [
+    "zero_context_preserves_strict_alignment",
+    "known_source_occurrence_ambiguity",
+    "seeded_noise",
+    "unrelated_text",
+    "silence_padding_250ms_each_end",
+    "24k_interpolated_input",
+    "paired_analysis16k_input",
+    "after_active_cancel",
+    "single_word_substitution_de_de_de_de-10308608197319017935.wav",
+    "single_word_substitution_en_us_en_us-1042003289011443756.wav",
+    "single_word_substitution_es_419_es_419-10149016836336603986.wav",
+    "single_word_substitution_fr_fr_fr_fr-11431212784065590790.wav",
+    "single_word_substitution_it_it_it_it-10210638754804006465.wav",
+    "single_word_substitution_nl_nl_nl_nl-11736473426808771971.wav",
+    "single_word_substitution_pt_br_pt_br-10556936069191551163.wav",
+    "single_word_substitution_en_us_en_us-1.wav",
+    "single_word_substitution_fr_fr_fr_fr-1.wav",
+    "single_word_substitution_de_de_de_de-1.wav",
+    "single_word_substitution_es_419_es_419-1.wav",
+    "single_word_substitution_it_it_it_it-1.wav",
+    "single_word_substitution_pt_br_pt_br-1.wav",
+    "single_word_substitution_nl_nl_nl_nl-1.wav"
+  ],
+  "projection_checks": [
+    {
+      "basis": "PAIRED_ANALYSIS_PCM",
+      "modelEmissionsCompared": false,
+      "exactTokenProjection": true,
+      "exactDisplayedWordProjection": true,
+      "missingScalingRejected": true,
+      "analysisDomainClippingRejected": true,
+      "doubleScalingRejected": true,
+      "inputPcmSha256": "8aeb3c7ad0108e10d4a27c62a7407ac487f9e1a1261af0029e82d2925387328b",
+      "analysisPcmSha256": "68ba11fd0138681e464c4dde2d3a2d3275e266db297e908627156c8661c3d656"
+    }
+  ],
+  "python_receipt_validation": {
+    "scope": "Python receipt admission only; no native model execution in this harness",
+    "source_sha256": {
+      "scripts/run_pocket_alignment_native.py": "8bbc8595bd004212776faca0d30f61f7a7da01a6fffba1b3da7ed6aec3e1a8c5",
+      "scripts/tests/test_pocket_alignment_runner.py": "61b3f48c3414c20e62f9fb601aa05c916e4f4cbc75a78997713cbf43ba80ea82",
+      "local-kokoro-runtime/src/test/java/dev/melo/kokoro/PocketForcedAlignmentNativeIntegration.java": "704e73b0ff04a8e8eb181838b6f0c8e86a3e8dfa7e781a8f0790549022e97ef5"
+    },
+    "positive": {
+      "tests": 19,
+      "subcases": 90,
+      "failures": 0,
+      "errors": 0,
+      "failure_methods": [],
+      "candidate_sha256": "8bbc8595bd004212776faca0d30f61f7a7da01a6fffba1b3da7ed6aec3e1a8c5",
+      "log": "/tmp/audit30-e49-native/sealed-validation/positive.log"
+    },
+    "sealed_admission_disconnected": {
+      "tests": 19,
+      "subcases": 90,
+      "failures": 39,
+      "errors": 0,
+      "failure_methods": [
+        "receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_alignment_requires_complete_owned_source_limits_identity_and_all_mandatory_words",
+        "receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_mandatory_word_control_cannot_be_missing_rebound_or_accepted",
+        "receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_policy_rejects_actual_overlong_word_character_utf16_and_pcm_sources",
+        "receipt_tests_negative_sealed_admission_disconnected.NativeReceiptTest.test_sealed_reconciliation_cannot_hide_failed_missing_repeated_or_unreferenced_execution"
+      ],
+      "candidate_sha256": "9ae7fea67d23e745ab6248bb0a0690bc32a74cbad47ac9795222674b8e71c01f",
+      "log": "/tmp/audit30-e49-native/sealed-validation/negative_sealed_admission_disconnected.log"
+    },
+    "external_source_binding_disconnected": {
+      "tests": 19,
+      "subcases": 90,
+      "failures": 1,
+      "errors": 0,
+      "failure_methods": [
+        "receipt_tests_negative_external_source_binding_disconnected.NativeReceiptTest.test_externally_pinned_transcript_and_pcm_domain_reject_self_consistent_observed_forgeries"
+      ],
+      "candidate_sha256": "b98693e441ab1d95c1c4481a597a48471fae26997b42b0a1394cc2c7e33ba6da",
+      "log": "/tmp/audit30-e49-native/sealed-validation/negative_external_source_binding_disconnected.log"
+    }
+  },
+  "limitations": [
+    "Full source reconciliation happens only for a complete owned short phrase within existing limits.",
+    "Failed crop observations remain failures; this does not assert all crops align.",
+    "Whole-source reconciliation does not establish live early-word latency or human-labelled boundary accuracy.",
+    "No full local Android gate was bypassed; combined hosted Android validation remains separate."
+  ],
+  "files": {
+    "sealed-final-offline/acoustic-receipt.json": "ec9b9af4ac0f75ea25826ae68bb9a05ac7774e31bcc388ebfdddeb0c1310cadd",
+    "sealed-final-offline/source-receipt.json": "158d54904019ee99491db71e863178e0bdba393338e23d91abc9a1f88ddc5599",
+    "sealed-final-offline/native.log": "c46872e9358216c7ae6d771aff8531788e4b233dfdb6b90436d5732c672bb76b",
+    "sealed-final-offline/network-isolation.json": "ab1f1c4306ab2f071a962bbcbec7a8a65da6e830f9a94cd9a9767f2e51af7bf8",
+    "sealed-validation/receipt-tests.json": "fb502c46d084e0578a58e60a18e582221eadfc925a3060bedcdf3b32c21f8b0b"
+  }
+}

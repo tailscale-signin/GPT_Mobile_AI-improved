@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -13,9 +14,41 @@ internal object GitHubComparisonCoverage {
 
     fun observe(receipts: Map<String, JsonObject>, root: (JsonObject) -> Boolean): Coverage? {
         val observations = receipts.filterValues { it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) }
-        val roots = observations.filterValues { it["success"] == JsonPrimitive(true) && root(it) }
-        val anchor = roots.values.lastOrNull { page(it) == 1 } ?: roots.values.firstOrNull() ?: return null
+        val roots = observations.filterValues { row ->
+            row["success"] == JsonPrimitive(true) &&
+                root(row) &&
+                (
+                    arguments(row)["review_inventory"] != JsonPrimitive(true) ||
+                        row["shared_result"] != JsonPrimitive(true) &&
+                        row["source_observation_receipt_id"] == null &&
+                        row["dispatched"] == JsonPrimitive(true) &&
+                        GitHubReviewInventory.verifiedTotal(arguments(row), data(row), row.text("repository")) != null
+                    )
+        }
+        // A resumed review may retain only the terminal gap receipt. It can
+        // anchor recovery of the exact immutable inventory, but never certify
+        // completion without independently successful coverage observations.
+        val recoveryAnchor = if (roots.isEmpty()) {
+            observations.values.lastOrNull { row ->
+                root(row) &&
+                    row["success"] == JsonPrimitive(false) &&
+                    row["error_code"] == JsonPrimitive("GITHUB_PAGINATION_INCOMPLETE") &&
+                    row["shared_result"] != JsonPrimitive(true) &&
+                    row["source_observation_receipt_id"] == null &&
+                    retainedGapPage(row) &&
+                    GitHubTestChecklist.issuedPages(row).isNotEmpty()
+            }
+        } else {
+            null
+        }
+        val anchor = roots.values.lastOrNull { page(it) == 1 } ?: roots.values.firstOrNull() ?: recoveryAnchor ?: return null
         val identity = identity(anchor)
+        if (arguments(anchor)["review_inventory"] == JsonPrimitive(true)) {
+            val id = roots.entries.lastOrNull { it.value === anchor }?.key ?: return null
+            val total = GitHubReviewInventory.verifiedTotal(arguments(anchor), data(anchor), anchor.text("repository"))
+            val manifest = data(anchor)["review_inventory"] as? JsonObject
+            return Coverage(mapOf(id to anchor), emptyList(), total != null, identity, manifest?.text("inventory_sha256").orEmpty())
+        }
         val entries = observations.entries.toList()
         val refresh = entries.indexOfLast { (_, row) ->
             root(row) &&
@@ -66,10 +99,12 @@ internal object GitHubComparisonCoverage {
         }.associate { it.toPair() }
         val chain = GitHubTestChecklist.paginationReceipts(generationRows) { root(it) && identity(it) == identity }
         val observedPages = chain.values.filter { row ->
+            val incompleteCoverage = data(row)["reason"] == JsonPrimitive("INCOMPLETE_REMOTE_COVERAGE") &&
+                data(row)["files"] is JsonArray
+            val retainedGap = root(row) && retainedGapPage(row)
             row["success"] == JsonPrimitive(true) ||
                 row["error_code"] == JsonPrimitive("GITHUB_PAGINATION_INCOMPLETE") &&
-                data(row)["reason"] == JsonPrimitive("INCOMPLETE_REMOTE_COVERAGE") &&
-                (data(row)["files"] as? kotlinx.serialization.json.JsonArray) != null
+                (incompleteCoverage || retainedGap)
         }
         val completed = observedPages.filter { it["success"] == JsonPrimitive(true) }
         val numbered = observedPages.filter(root).map(::page).toSet()
@@ -106,8 +141,75 @@ internal object GitHubComparisonCoverage {
         return Coverage(chain, pending, terminal && consistent && pending.isEmpty(), identity, generation)
     }
 
+    /**
+     * A missing-page receipt retains a successfully observed page, but not a
+     * successful traversal. Only an exact, bounded immutable page can count
+     * toward a later independently completed aggregate. Keep the failure
+     * receipt unchanged and never treat a truncated or stale tree as coverage.
+     */
+    internal fun retainedGapPage(row: JsonObject): Boolean {
+        val result = data(row)
+        if (result["reason"] != JsonPrimitive("PAGINATION_CONTINUATION_OMITTED") ||
+            result["complete"] != JsonPrimitive(false) ||
+            result["tree_complete"] != JsonPrimitive(true) ||
+            result["pagination_inconsistent"] == JsonPrimitive(true)
+        ) {
+            return false
+        }
+        val progress = result["pagination_progress"] as? JsonObject ?: return false
+        if (progress["schema"] != JsonPrimitive("github.pagination-progress.v1") ||
+            progress["complete"] != JsonPrimitive(false) ||
+            progress["contiguous_from_first_page"] != JsonPrimitive(false) ||
+            progress["upstream_changed_during_traversal"] != JsonPrimitive(false) ||
+            progress["coverage_limit_reached"] == JsonPrimitive(true)
+        ) {
+            return false
+        }
+        fun integer(value: kotlinx.serialization.json.JsonElement?): Int? =
+            (value as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+        val total = integer(result["files_total"])?.takeIf { it >= 0 } ?: return false
+        val size = GitHubComparisonPage.observedSize(result) ?: return false
+        val number = page(row).takeIf { it in 1..GitHubComparisonPage.MAX_COVERAGE_PAGES } ?: return false
+        val window = GitHubComparisonPage.window(
+            buildJsonObject {
+                put("page", number)
+                put("per_page", size)
+            },
+            total
+        )
+        if (window.totalPages > GitHubComparisonPage.MAX_COVERAGE_PAGES ||
+            number > window.totalPages ||
+            integer(progress["remote_page"]) != number ||
+            integer(result["page"]) != number ||
+            integer(progress["terminal_page"]) != window.totalPages ||
+            integer(progress["reported_total"]) != total ||
+            result["upstream_has_more"] != JsonPrimitive(window.hasMore)
+        ) {
+            return false
+        }
+        val missing = integer(progress["first_unobserved_page"])?.takeIf { it in 1..window.totalPages } ?: return false
+        val observed = (progress["remote_pages_observed"] as? JsonArray)?.map { integer(it) } ?: return false
+        if (observed.any { it == null || it !in 1..window.totalPages } ||
+            observed.toSet().size != observed.size ||
+            number !in observed ||
+            window.totalPages !in observed ||
+            missing in observed
+        ) {
+            return false
+        }
+        val files = result["files"] as? JsonArray ?: return false
+        if (files.size != window.until - window.from ||
+            integer(progress["upstream_rows_returned"]) != files.size
+        ) {
+            return false
+        }
+        val names = files.map { (it as? JsonObject)?.text("filename").orEmpty() }
+        return names.none(String::isBlank) && names.toSet().size == names.size
+    }
+
     private fun identity(row: JsonObject): String {
-        val query = GitHubTestChecklist.comparisonPageArguments(row.text("tool"), arguments(row), row.text("repository"), GitHubComparisonPage.observedSize(data(row)) ?: -1)
+        val observed = data(row)
+        val query = GitHubTestChecklist.comparisonPageArguments(row.text("tool"), arguments(row), row.text("repository"), GitHubComparisonPage.observedSize(observed) ?: -1, observed)
             .filterKeys { it !in setOf("page", "verify_live", "refresh", "response_detail") }
         return GitHubEvidenceBook.digest(
             buildJsonObject {

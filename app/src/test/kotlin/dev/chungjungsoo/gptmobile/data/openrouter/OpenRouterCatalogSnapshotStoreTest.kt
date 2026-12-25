@@ -17,6 +17,17 @@ class OpenRouterCatalogSnapshotStoreTest {
         """{"id":"~deepseek/deepseek-v4-flash-latest","canonical_slug":"~deepseek/deepseek-v4-flash-latest","name":"Display only","description":"Discard public prose","context_length":1048576,"top_provider":{"context_length":1048576,"max_completion_tokens":131072},"supported_parameters":["reasoning","reasoning_effort","max_tokens","tools"],"reasoning":{"mandatory":false,"default_enabled":true,"supported_efforts":["max","high","low","none"],"default_effort":"high"}}"""
     )
 
+    @Test fun budgetCapabilityAndExplicitNullEffortsSurviveThePublicSnapshot() = withStore { store, file ->
+        val now = System.currentTimeMillis()
+        val advertised = model.copy(reasoning = OpenRouterReasoningCapabilities(supportedEfforts = null, supportsMaxTokens = true))
+        store.write(listOf(advertised, advertised.copy(id = "no-selector", reasoning = OpenRouterReasoningCapabilities())), now)
+        assertTrue(file.readText().contains("\"supported_efforts\":null"))
+        val restored = requireNotNull(store.read(now)).models
+        assertEquals(advertised.reasoning, restored[0].reasoning)
+        assertEquals(emptyList<String>(), restored[1].reasoning?.supportedEfforts)
+        assertNull(restored[1].reasoning?.supportsMaxTokens)
+    }
+
     @Test fun restartRestoresTheExactAliasCapabilitiesAndOriginalExpiry() = withStore { store, file ->
         val now = System.currentTimeMillis()
         val observed = now - 1_800_000

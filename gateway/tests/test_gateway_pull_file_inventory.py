@@ -3,10 +3,12 @@ import tempfile
 import threading
 import time
 import unittest
+
+import requests
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from v14.pull_file_inventory import collect, mirror_inventory
+from v14.pull_file_inventory import collect, collect_public_inventory, mirror_inventory, offline_inventory
 
 
 class PullFilesTests(unittest.TestCase):
@@ -26,7 +28,7 @@ class PullFilesTests(unittest.TestCase):
                 start = (int(path.split('page=')[-1]) - 1) * 100
                 return self.rows[start:start + 100]
             self.metadata_reads += 1
-            return {'head': {'sha': self.head if not self.move or self.metadata_reads == 1 else 'e' * 40},
+            return {'head': {'sha': self.head if not self.move or self.metadata_reads == 1 else 'e' * 40, 'ref': 'feature'},
                     'base': {'sha': self.base, 'ref': 'main'}, 'state': 'open', 'changed_files': self.total}
 
         self.backend.api.side_effect = response
@@ -77,6 +79,51 @@ class PullFilesTests(unittest.TestCase):
             self.assertFalse(report['complete'])
             self.assertEqual('LOCAL_DIFF_DISAGREES_WITH_GITHUB', report['reason'])
 
+    def test_transient_file_read_uses_pinned_mirror_without_qualifying_remote_coverage(self):
+        self.inventory(416)
+        initial = self.backend.api.side_effect
+
+        def response(path, job=None):
+            if '/files?' in path and path.endswith('page=2'):
+                raise requests.ConnectionError('temporary transport failure')
+            return initial(path, job=job)
+
+        self.backend.api.side_effect = response
+        exact = {row['filename']: row.get('previous_filename') for row in self.rows}
+        with patch('v14.pull_file_inventory.offline_inventory', return_value=exact) as local:
+            paths, report = self.inspect()
+        local.assert_called_once_with(self.backend, self.job, self.base, self.head)
+        self.assertEqual(416, len(paths))
+        self.assertEqual('APPROVED_GIT_MIRROR_OFFLINE', report['source'])
+        self.assertTrue(report['local_inventory_complete'])
+        self.assertFalse(report['complete'])
+        self.assertFalse(report['remote_revision_revalidated'])
+        self.assertEqual('REVALIDATE_EXACT_PR_WHEN_GITHUB_RETURNS', report['recovery_action'])
+
+    def test_authorization_failure_never_uses_offline_mirror(self):
+        self.inventory(416)
+        initial = self.backend.api.side_effect
+        denied = requests.Response()
+        denied.status_code = 403
+
+        def response(path, job=None):
+            if '/files?' in path:
+                raise requests.HTTPError('denied', response=denied)
+            return initial(path, job=job)
+
+        self.backend.api.side_effect = response
+        with patch('v14.pull_file_inventory.offline_inventory') as local:
+            with self.assertRaises(requests.HTTPError):
+                self.inspect()
+            local.assert_not_called()
+
+    def test_initial_revision_must_be_observed_before_offline_fallback(self):
+        self.backend.api.side_effect = requests.ConnectionError('unavailable')
+        with patch('v14.pull_file_inventory.offline_inventory') as local:
+            with self.assertRaises(requests.ConnectionError):
+                self.inspect()
+            local.assert_not_called()
+
     def test_real_git_mirror_preserves_rename_and_excludes_base_only_changes(self):
         with tempfile.TemporaryDirectory() as directory:
             repo, mirror = Path(directory) / 'working', Path(directory) / 'mirror'
@@ -106,7 +153,31 @@ class PullFilesTests(unittest.TestCase):
             policy = ({}, mirror, '', [], [])
             with patch('v14.pull_file_inventory.load_policy', return_value=policy), patch('v14.engineering_source.load_policy', return_value=policy):
                 actual = mirror_inventory(self.backend, self.job, base, head)
+                self.backend.api.reset_mock()
+                self.backend.token.reset_mock()
+                self.backend.api.side_effect = requests.ConnectionError('offline')
+                self.assertEqual(actual, offline_inventory(self.backend, self.job, base, head))
+                self.backend.api.assert_not_called()
+                self.backend.token.assert_not_called()
+                with self.assertRaisesRegex(ValueError, 'exact pinned commit'):
+                    offline_inventory(self.backend, self.job, 'c' * 40, head)
             self.assertEqual({'new name': 'old name'}, actual)
+
+    def test_public_graph_inventory_crosses_rest_ceiling_with_exact_approved_objects(self):
+        self.inventory(3001)
+        request = {'repository': 'owner/repo', 'branch': 'feature', 'base_branch': 'main',
+                   'commit_sha': self.head, 'base_sha': self.base, 'pull_number': 7}
+        exact = {row['filename']: row.get('previous_filename') for row in self.rows}
+        exact['file/3000'] = None
+        with patch('v14.pull_file_inventory.load_policy', return_value=({}, Path('/approved/repo.git'), '', [], [])), \
+                patch('v14.pull_file_inventory.pinned_mirror_diff_with_cancel', return_value=exact) as mirror:
+            files, report = collect_public_inventory(self.backend, request, '/repos/owner/repo')
+        self.assertEqual(3001, len(files))
+        self.assertEqual('APPROVED_GIT_MIRROR', report['source'])
+        self.assertTrue(report['complete'])
+        self.assertTrue(report['remote_revision_revalidated'])
+        self.assertEqual(1, report['remote_pages_read'])
+        mirror.assert_called_once()
 
 
 if __name__ == '__main__':

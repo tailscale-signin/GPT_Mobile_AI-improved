@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-internal class UnverifiedServiceTransport : IllegalStateException("$CODE: Choose a verified text profile. Your conversation is saved locally.") {
+internal class UnverifiedServiceTransport : IllegalStateException("$CODE: This service cannot process a private chat. Your conversation is saved locally.") {
     companion object {
         const val CODE = "PRIVACY_SERVICE_UNVERIFIED"
     }
@@ -91,7 +91,7 @@ class PrivacyModeStore @Inject constructor(
             requestedPolicy = null
         }
 
-        /** The feature switch is availability, not authority to change any conversation. */
+        /** The new-chat default never changes an existing conversation. */
         fun active(): Boolean = ConversationPrivacyContext.currentOrNull()?.enabled == true
 
         /** Read-only diagnostic observation; unknown is not silently reported as disabled. */
@@ -115,6 +115,7 @@ class PrivacyModeStore @Inject constructor(
         }
 
         fun requireUnprotectedTransport() {
+            ConversationPrivacyContext.currentOrNull()?.requireKnownAuthority()
             if (active()) throw UnverifiedServiceTransport()
         }
     }
@@ -141,10 +142,10 @@ class PrivacyModeStore @Inject constructor(
     /** UI intent takes effect before disk I/O; readers never wait for the persistence monitor. */
     fun snapshot(): PrivacyModeState = requested ?: readConsistent()
 
-    /** Availability changes do not invalidate a private chat's prepared mask or unlock it. */
+    /** The conversation lock controls masking. A legacy provider preference cannot disable chat. */
     fun effectiveSnapshot(privacyLocked: Boolean = active()): PrivacyModeState {
         val settings = snapshot()
-        return settings.copy(enabled = privacyLocked, revision = settings.protectionRevision)
+        return settings.copy(enabled = privacyLocked, revision = settings.protectionRevision, requireVerifiedRetention = false)
     }
 
     private fun readConsistent(): PrivacyModeState {

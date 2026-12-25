@@ -127,9 +127,9 @@ internal fun sortedToolServices(
     val words = query.trim()
     val matching = services.filter { service ->
         (filter == ToolkitFilter.ALL || (filter == ToolkitFilter.ENABLED && enabled(service)) || (filter == ToolkitFilter.PLUGINS && service.hasPlugin) || (filter == ToolkitFilter.MCP && service.hasMcp)) &&
-            (words.isEmpty() || (listOf(service.definition.name, service.definition.description) + service.connections.map { "${it.name} ${it.alias}" } + service.packages.flatMap { it.preset.toolCapabilities }).any { it.contains(words, true) })
+            (words.isEmpty() || (listOf(service.definition.displayName, service.definition.description) + service.connections.map { "${it.name} ${it.alias}" } + service.packages.flatMap { it.preset.toolCapabilities }).any { it.contains(words, true) })
     }
-    val names = compareBy<ToolServiceItem> { it.definition.name.lowercase(Locale.ROOT) }.thenBy { it.id }
+    val names = compareBy<ToolServiceItem> { it.definition.displayName.lowercase(Locale.ROOT) }.thenBy { it.id }
     return when (sort) {
         ToolkitSort.NAME -> matching.sortedWith(names)
         ToolkitSort.ENABLED -> matching.sortedWith(compareByDescending<ToolServiceItem>(enabled).then(names))
@@ -235,7 +235,7 @@ internal fun ToolServiceCard(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ToolServiceIcon(service.definition)
                 Column(Modifier.weight(1f).clickable { expanded = !expanded }, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(service.definition.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(service.definition.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(status, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = toggleEnabled)
@@ -253,7 +253,7 @@ internal fun ToolServiceCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 IconButton(onClick = { expanded = !expanded }, modifier = Modifier.size(48.dp)) {
-                    Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (expanded) "Collapse ${service.definition.name}" else "Expand ${service.definition.name}")
+                    Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (expanded) "Collapse ${service.definition.displayName}" else "Expand ${service.definition.displayName}")
                 }
             }
             AnimatedVisibility(expanded) {

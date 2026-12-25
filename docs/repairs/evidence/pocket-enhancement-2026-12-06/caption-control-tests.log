@@ -1,0 +1,55 @@
+JUnit version 4.13.2
+..E....E..E..E...E.E.E
+Time: 9.355
+There were 7 failures:
+1) acceptedFinalSourceSupersedesQueuedPartialsWithoutRepeatingTheirNativeWork(dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCompletionTest)
+java.lang.AssertionError: expected:<[One., complete]> but was:<[One., Two., Three., complete]>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCompletionTest.assertFinalSourcePriority(PocketCaptionCompletionTest.kt:97)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCompletionTest.assertFinalSourcePriority$default(PocketCaptionCompletionTest.kt:34)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCompletionTest.acceptedFinalSourceSupersedesQueuedPartialsWithoutRepeatingTheirNativeWork(PocketCaptionCompletionTest.kt:19)
+2) emptyFinalResultCannotSupersedeQueuedPartialCaptions(dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCompletionTest)
+java.lang.AssertionError: expected:<[One., complete, Two., Three.]> but was:<[One., Two., Three., complete]>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCompletionTest.assertFinalSourcePriority(PocketCaptionCompletionTest.kt:97)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCompletionTest.assertFinalSourcePriority$default(PocketCaptionCompletionTest.kt:34)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCompletionTest.emptyFinalResultCannotSupersedeQueuedPartialCaptions(PocketCaptionCompletionTest.kt:31)
+3) rejectedFinalSourceKeepsQueuedPartialsAvailableForAcousticFallback(dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCompletionTest)
+java.lang.AssertionError: expected:<[One., complete, Two., Three.]> but was:<[One., Two., Three., complete]>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCompletionTest.assertFinalSourcePriority(PocketCaptionCompletionTest.kt:97)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCompletionTest.assertFinalSourcePriority$default(PocketCaptionCompletionTest.kt:34)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCompletionTest.rejectedFinalSourceKeepsQueuedPartialsAvailableForAcousticFallback(PocketCaptionCompletionTest.kt:23)
+4) failedFinalSourceKeepsQueuedPartialsAfterNativeRetirement(dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCompletionTest)
+java.lang.AssertionError: expected:<[One., complete, Two., Three.]> but was:<[One., Two., Three., complete]>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCompletionTest.assertFinalSourcePriority(PocketCaptionCompletionTest.kt:97)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCompletionTest.assertFinalSourcePriority$default(PocketCaptionCompletionTest.kt:34)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCompletionTest.failedFinalSourceKeepsQueuedPartialsAfterNativeRetirement(PocketCaptionCompletionTest.kt:27)
+5) yieldedFinalKeepsPartialFallbackWhileCancellationErasesItBeforeReplay(dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCoalescingTest)
+java.lang.AssertionError: Caption worker did not finish its bounded fixture
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCoalescingTest.await(PocketCaptionCoalescingTest.kt:229)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCoalescingTest.yieldedFinalKeepsPartialFallbackWhileCancellationErasesItBeforeReplay(PocketCaptionCoalescingTest.kt:189)
+6) completeSourcePriorityAndErasureStayWithinTheirExactPhraseOwner(dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCoalescingTest)
+java.lang.AssertionError: Caption worker did not finish its bounded fixture
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCoalescingTest.await(PocketCaptionCoalescingTest.kt:229)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCoalescingTest.completeSourcePriorityAndErasureStayWithinTheirExactPhraseOwner(PocketCaptionCoalescingTest.kt:124)
+7) newerPhraseEvictsTheOldestPartialWithoutDroppingThePrioritizedFinalSource(dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCoalescingTest)
+java.lang.AssertionError: Caption worker did not finish its bounded fixture
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCoalescingTest.await(PocketCaptionCoalescingTest.kt:229)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionCoalescingTest.newerPhraseEvictsTheOldestPartialWithoutDroppingThePrioritizedFinalSource(PocketCaptionCoalescingTest.kt:60)
+
+FAILURES!!!
+Tests run: 15,  Failures: 7

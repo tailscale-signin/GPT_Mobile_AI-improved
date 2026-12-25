@@ -21,6 +21,25 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class GitHubWorkspaceStoreThreadTest {
+    @Test fun lastExplicitWorkspaceSurvivesRecreationAndHistoricalObservation() = runBlocking {
+        val context = RuntimeEnvironment.getApplication() as Context
+        val store = GitHubWorkspaceStore(context)
+        val first = GitHubRepositoryContext("first", "repository", "main")
+        val latest = GitHubRepositoryContext("second", "repository", "feature/latest")
+        store.set("first-connection", first)
+        store.set("second-connection", latest)
+        val reopened = GitHubWorkspaceStore(context)
+        assertEquals("second-connection", reopened.lastConnectionUid())
+        assertEquals(latest, reopened.get("second-connection"))
+        reopened.updateSession("first-connection") { GitHubSessionSnapshot("first-connection", repository = first) }
+        assertEquals("second-connection", reopened.lastConnectionUid())
+        reopened.set("first-connection", null)
+        assertEquals("second-connection", reopened.lastConnectionUid())
+        reopened.set("second-connection", null)
+        assertNull(reopened.lastConnectionUid())
+        assertNull(GitHubWorkspaceStore(context).get("second-connection"))
+    }
+
     @Test fun coldConstructionDoesNotOpenPreferencesAndOperationsMoveToIo() = runBlocking {
         val caller = Thread.currentThread()
         val opens = AtomicInteger()

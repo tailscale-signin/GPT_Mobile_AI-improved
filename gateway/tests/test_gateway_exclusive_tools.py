@@ -1,0 +1,263 @@
+"""Behavioral checks for Gateway-owned exclusive read execution."""
+import copy
+import json
+import os
+import sys
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import requests
+from gateway_capability_fixture import running_capability_gateway
+from test_gateway_v14_http import Backend
+from test_gateway_exclusive_contract import payload
+from v14.exclusive_contract import admit, verify, before_dispatch, physical_observer
+from v14.exclusive_tools import catalog, run, round_catalog
+from v14.execution_binding import ExecutionBindingError
+
+
+class Runtime:
+    def __init__(self):
+        self.definition = {'type': 'function', 'function': {
+            'name': 'github_get_issue', 'description': 'Read issue',
+            'parameters': {'type': 'object', 'properties': {'number': {'type': 'integer'}},
+                           'required': ['number'], 'additionalProperties': False}}}
+        self.mcp_tool_metadata = {'github_get_issue': {'server': 'github', 'tool': 'get_issue'}}
+        self.calls = []
+        self.rounds = 0
+        self.requested_name = 'github_get_issue'
+        self.config = {'github': {'command': 'fixture'}}
+
+    def get_all_mcp_tools(self):
+        return [copy.deepcopy(self.definition)]
+
+    def load_mcp_config(self):
+        return self.config
+
+    def v12_delegate_model_round(self, request, settings, *args):
+        self.rounds += 1
+        before_dispatch('http://localhost', copy.deepcopy(request))
+        if settings['request_role'] == 'exclusive-review':
+            return 200, {'choices': [{'message': {'role': 'assistant',
+                         'content': '{"verdict":"accept","reason":"Evidence supports the answer."}'}}]}
+        if settings['request_role'] == 'exclusive-specialist':
+            return 200, {'choices': [{'message': {'role': 'assistant', 'content': 'Evidence is sufficient.'}}]}
+        if settings['request_role'] == 'exclusive-synthesis':
+            return 200, {'choices': [{'message': {'role': 'assistant', 'content': 'Issue evidence verified'}}]}
+        if self.rounds == 1:
+            return 200, {'choices': [{'message': {'role': 'assistant', 'tool_calls': [
+                {'id': 'call1', 'type': 'function', 'function': {
+                    'name': self.requested_name, 'arguments': '{"number":1}'}}]}}]}
+        return 200, {'choices': [{'message': {'role': 'assistant', 'content': request['messages'][-1]['content']}}]}
+
+    def _execute_mcp_tool_single(self, name, args, **kwargs):
+        self.calls.append((name, args))
+        return {'title': 'Issue evidence'}
+
+    @staticmethod
+    def tool_result_to_text(result):
+        return json.dumps(result)
+
+
+class ExclusiveToolsTests(unittest.TestCase):
+    def setUp(self):
+        self.runtime = Runtime()
+        self.env = patch.dict(os.environ, {'GATEWAY_EXCLUSIVE_READ_TOOLS': '["github_get_issue"]'})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.data = payload()
+        self.data['gateway']['exclusive_execution']['version'] = 3
+        self.contract = admit(self.data, 'local:single-user', 'gateway', durable=True,
+                              can_chat=True, runtime=self.runtime)
+        self.data.pop('gateway')
+        self.receipts = []
+
+    def execute(self):
+        token = physical_observer.set((self.contract, lambda *args: None))
+        try:
+            return run(self.runtime, self.data, self.contract, lambda kind, value: self.receipts.append((kind, value)),
+                       lambda: True, None, None, None)
+        finally:
+            physical_observer.reset(token)
+
+    def test_read_rounds_and_receipts(self):
+        verify(self.contract, principal='local:single-user', installation='gateway', model='local')
+        token = physical_observer.set((self.contract, lambda *args: None))
+        try:
+            status, result = self.execute()
+        finally:
+            physical_observer.reset(token)
+        self.assertEqual(200, status)
+        self.assertIn('Issue evidence', result['choices'][0]['message']['content'])
+        self.assertEqual([('github_get_issue', {'number': 1})], self.runtime.calls)
+        self.assertEqual(['tool_begin', 'tool_result', 'agent', 'agent', 'verification'], [kind for kind, _ in self.receipts])
+        self.assertNotIn('Issue evidence', json.dumps(self.receipts))
+        self.assertIsNone(round_catalog.get())
+
+    def test_unknown_tool_and_changed_binding_never_dispatch(self):
+        self.runtime.requested_name = 'github_push'
+        with self.assertRaises(ExecutionBindingError):
+            self.execute()
+        self.assertEqual([], self.runtime.calls)
+        self.runtime.config['github']['command'] = 'changed'
+        with self.assertRaises(ExecutionBindingError):
+            self.execute()
+        self.assertEqual([], self.runtime.calls)
+
+    def test_mutations_and_changed_wire_schema_rejected(self):
+        self.runtime.mcp_tool_metadata['github_get_issue']['tool'] = 'push_files'
+        with self.assertRaises(ExecutionBindingError):
+            catalog(self.runtime)
+        self.runtime.mcp_tool_metadata['github_get_issue']['tool'] = 'get_issue'
+        definitions, _ = catalog(self.runtime)
+        token = physical_observer.set((self.contract, lambda *args: None))
+        marker = round_catalog.set(definitions)
+        try:
+            changed = copy.deepcopy(self.runtime.definition)
+            changed['function']['parameters']['required'] = []
+            with self.assertRaises(ExecutionBindingError):
+                before_dispatch('http://localhost', {'model': 'local', 'tools': [changed]})
+        finally:
+            round_catalog.reset(marker)
+            physical_observer.reset(token)
+
+    def test_revoked_authority_prevents_model_dispatch(self):
+        with self.assertRaises(ExecutionBindingError):
+            run(self.runtime, self.data, self.contract, lambda *args: None, lambda: False, None, None, None)
+        self.assertEqual(0, self.runtime.rounds)
+
+    def test_specialist_count_follows_intelligence_level(self):
+        for level, expected in [('instant', 0), ('medium', 0), ('high', 0), ('extra_high', 1), ('pro', 2)]:
+            data = payload()
+            data['gateway']['exclusive_execution'].update(version=3, level=level)
+            contract = admit(data, 'local:single-user', 'gateway', durable=True, can_chat=True, runtime=self.runtime)
+            data.pop('gateway')
+            self.runtime.rounds = 0
+            receipts = []
+            token = physical_observer.set((contract, lambda *args: None))
+            try:
+                status, _ = run(self.runtime, data, contract, lambda kind, value: receipts.append(kind),
+                                lambda: True, None, None, None)
+            finally:
+                physical_observer.reset(token)
+            self.assertEqual(200, status)
+            self.assertEqual(expected, receipts.count('agent'), level)
+            self.assertEqual(int(level in {'high', 'extra_high', 'pro'}), receipts.count('verification'), level)
+
+    def test_review_revises_once_and_rejects_unverified_answer(self):
+        from v14.exclusive_tools import verify_answer
+        draft = {'choices': [{'message': {'role': 'assistant', 'content': 'Draft'}}]}
+        revise = {'choices': [{'message': {'role': 'assistant', 'content': '{"verdict":"revise","reason":"Missing evidence"}'}}]}
+        with patch.object(self.runtime, 'v12_delegate_model_round', side_effect=[(200, revise), (200, draft), (200, revise)]) as model:
+            token = physical_observer.set((self.contract, lambda *args: None))
+            try:
+                with self.assertRaises(ExecutionBindingError):
+                    verify_answer(self.runtime, self.data, self.data['messages'], draft, self.contract,
+                                  lambda *args: None, lambda: True, None, None, None)
+            finally:
+                physical_observer.reset(token)
+        self.assertEqual(3, model.call_count)
+
+    def test_malformed_review_cannot_accept(self):
+        from v14.exclusive_tools import verify_answer
+        draft = {'choices': [{'message': {'role': 'assistant', 'content': 'Draft'}}]}
+        with patch.object(self.runtime, 'v12_delegate_model_round', return_value=(200, draft)):
+            token = physical_observer.set((self.contract, lambda *args: None))
+            try:
+                with self.assertRaises(ExecutionBindingError):
+                    verify_answer(self.runtime, self.data, self.data['messages'], draft, self.contract,
+                                  lambda *args: None, lambda: True, None, None, None)
+            finally:
+                physical_observer.reset(token)
+
+    def test_v3_http_without_configured_tools(self):
+        with patch.dict(os.environ, {'GATEWAY_EXCLUSIVE_READ_TOOLS': '[]'}):
+            with running_capability_gateway() as (base, backend):
+                data = payload()
+                data['model'] = 'fixture'
+                data['gateway']['exclusive_execution']['version'] = 3
+                response = requests.post(base + '/v1/chat/completions', json=data, timeout=15)
+                self.assertEqual(200, response.status_code, response.text)
+                saved = requests.get(base + '/gateway/jobs/' + response.headers['X-Gateway-Job-ID'] + '/result', timeout=5).json()
+                self.assertEqual(3, saved['job']['execution_contract']['version'])
+                self.assertEqual(1, backend.model_requests)
+
+
+class ToolBackend(Backend):
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers.get('Content-Length', '0'))) or b'{}')
+        if self.path == '/tokenize':
+            return self.respond({'tokens': [1, 2, 3]})
+        if self.path != '/v1/chat/completions':
+            return self.respond({})
+        type(self).model_requests += 1
+        has_result = any(m.get('role') == 'tool' for m in body.get('messages', []))
+        is_review = any(str(m.get('content') or '').startswith('Review the draft against') for m in body.get('messages', []))
+        is_specialist = any(str(m.get('content') or '').startswith('Independent review.') for m in body.get('messages', []))
+        is_synthesis = any(str(m.get('content') or '').startswith('Synthesize the answer using') for m in body.get('messages', []))
+        if is_specialist:
+            delta, finish = {'role': 'assistant', 'content': 'Evidence is sufficient.'}, 'stop'
+        elif is_synthesis:
+            delta, finish = {'role': 'assistant', 'content': 'Issue verified'}, 'stop'
+        elif is_review:
+            delta, finish = {'role': 'assistant', 'content': '{"verdict":"accept","reason":"Evidence supports the answer."}'}, 'stop'
+        elif not has_result:
+            names = [t['function']['name'] for t in body.get('tools', [])]
+            if 'git-mcp_get_issue' not in names:
+                return self.respond({'error': 'missing tool'})
+            delta = {'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'call1', 'type': 'function',
+                     'function': {'name': 'git-mcp_get_issue', 'arguments': '{"number":1}'}}]}
+            finish = 'tool_calls'
+        else:
+            delta, finish = {'role': 'assistant', 'content': 'Issue verified'}, 'stop'
+        chunks = [{'model': 'fixture', 'choices': [{'index': 0, 'delta': delta, 'finish_reason': finish}]},
+                  {'choices': [], 'usage': {'prompt_tokens': 3, 'completion_tokens': 3}}]
+        if body.get('stream'):
+            return self.respond(''.join('data: ' + json.dumps(c) + '\n\n' for c in chunks) +
+                                'data: [DONE]\n\n', 'text/event-stream')
+        message = {'role': 'assistant', **delta}
+        if 'tool_calls' in message:
+            for call in message['tool_calls']:
+                call.pop('index', None)
+        return self.respond({'model': 'fixture', 'choices': [{'message': message, 'finish_reason': finish}]})
+
+
+class ExclusiveToolsHttpTests(unittest.TestCase):
+    def test_gateway_executes_stdio_read_without_phone_handoff(self):
+        fixture = str(Path(__file__).with_name('exclusive_mcp_fixture.py'))
+        servers = {'git-mcp': {'command': sys.executable, 'args': ['-u', fixture]}}
+        with running_capability_gateway(backend_type=ToolBackend, mcp_servers=servers,
+                                        exclusive_tools=['git-mcp_get_issue']) as (base, backend):
+            data = payload()
+            data['model'] = 'fixture'
+            data['gateway']['exclusive_execution']['version'] = 3
+            response = requests.post(base + '/v1/chat/completions', json=data, timeout=30)
+            self.assertEqual(200, response.status_code, response.text)
+            saved = requests.get(base + '/gateway/jobs/' + response.headers['X-Gateway-Job-ID'] + '/result', timeout=5).json()
+            self.assertEqual(6, backend.model_requests)
+            self.assertEqual('RESULT_OBSERVED', saved['job']['exclusive_tool_receipts'][0]['state'])
+            self.assertEqual(6, len(saved['job']['model_invocations']))
+            self.assertEqual(2, len(saved['job']['exclusive_agent_receipts']))
+            self.assertEqual('accept', saved['job']['exclusive_verifications'][0]['verdict'])
+
+    def test_disconnected_stream_keeps_gateway_read_running(self):
+        fixture = str(Path(__file__).with_name('exclusive_mcp_fixture.py'))
+        servers = {'git-mcp': {'command': sys.executable, 'args': ['-u', fixture]}}
+        with running_capability_gateway(backend_type=ToolBackend, mcp_servers=servers,
+                                        exclusive_tools=['git-mcp_get_issue']) as (base, backend):
+            data = payload()
+            data.update(model='fixture', stream=True)
+            data['gateway']['exclusive_execution']['version'] = 3
+            response = requests.post(base + '/v1/chat/completions', json=data, stream=True, timeout=30)
+            self.assertEqual(200, response.status_code)
+            job_id = response.headers['X-Gateway-Job-ID']
+            response.close()
+            deadline = time.monotonic() + 20
+            while time.monotonic() < deadline:
+                saved = requests.get(base + '/gateway/jobs/' + job_id + '/result', timeout=5).json()
+                if saved.get('job', {}).get('status') in {'completed', 'failed', 'cancelled'}:
+                    break
+                time.sleep(.1)
+            self.assertEqual('completed', saved['job']['status'], saved)
+            self.assertEqual('RESULT_OBSERVED', saved['job']['exclusive_tool_receipts'][0]['state'])

@@ -5,9 +5,15 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.crawl.CrawlPolicy
+import dev.chungjungsoo.gptmobile.data.crawl.CrawlerOriginCooldown
+import dev.chungjungsoo.gptmobile.data.crawl.CrawlerPolicyDenied
+import dev.chungjungsoo.gptmobile.data.crawl.CrawlerRequestPolicy
+import dev.chungjungsoo.gptmobile.data.crawl.CrawlerRobotsRequest
 import dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
@@ -28,6 +34,10 @@ import java.nio.charset.StandardCharsets
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -51,10 +61,14 @@ class ReadUrlTool(
     private val deniedHosts: MutableSet<String> = ConcurrentHashMap.newKeySet(),
     private val documentContext: android.content.Context? = null,
     private val unavailableUrls: MutableSet<String> = ConcurrentHashMap.newKeySet(),
-    private val preserveLineBreaks: Boolean = false
-) : AgentTool {
+    private val preserveLineBreaks: Boolean = false,
+    private val unavailableStatuses: MutableMap<String, Int> = ConcurrentHashMap(),
+    private val timedOutUntil: MutableMap<String, Long> = ConcurrentHashMap()
+) : AgentTool,
+    dev.chungjungsoo.gptmobile.data.agent.TrustedToolOperation {
+    override val operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY
 
-    fun withOutputLimit(bytes: Int): ReadUrlTool = ReadUrlTool(dns, allowAddress, htmlToText, bytes.coerceIn(0, MAX_OUTPUT_BYTES), deniedHosts, documentContext, unavailableUrls, preserveLineBreaks)
+    fun withOutputLimit(bytes: Int): ReadUrlTool = ReadUrlTool(dns, allowAddress, htmlToText, bytes.coerceIn(0, MAX_OUTPUT_BYTES), deniedHosts, documentContext, unavailableUrls, preserveLineBreaks, unavailableStatuses, timedOutUntil)
 
     override val definition: AgentToolDefinition = AgentToolDefinition(
         name = "read_url",
@@ -132,25 +146,96 @@ class ReadUrlTool(
 
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
         val url = parseUrl(arguments)?.toASCIIString() ?: return error(callId, "Read URL failed: url must be a valid HTTP(S) URL without userinfo or fragment.")
-        // Bound coordination memory; serialize identical URLs across parallel profiles.
-        return requestLocks[(url.hashCode() and Int.MAX_VALUE) % requestLocks.size].withLock {
-            val until = missingUntil[url]
-            if (until != null && until > System.currentTimeMillis()) {
-                sourceUnavailable(callId, "This exact source recently returned 404/405/410. Choose another source.", "NEGATIVE_CACHE")
-            } else {
-                missingUntil.remove(url)
-                executeOnce(callId, arguments)
+        val metadata = kotlinx.coroutines.currentCoroutineContext()[CrawlerRobotsRequest] != null
+        suspend fun cached(): AgentToolResult {
+            val missing = missingUntil[url]
+            if (missing != null && missing.until > System.currentTimeMillis()) {
+                if (missing.status == 402) {
+                    return sourceUnavailable(callId, "This exact source recently required payment. Use an independent public source or the retained evidence.", "NEGATIVE_CACHE", missing.status)
+                }
+                if (missing.status == 429) {
+                    return sourceUnavailable(callId, "This host is rate-limited. Choose another source or retry after the cooldown.", "NEGATIVE_CACHE", missing.status)
+                }
+                return sourceUnavailable(callId, "This exact source recently refused or failed access. Choose another source or retry after the cooldown.", "NEGATIVE_CACHE", missing.status)
             }
+            if (missing != null) missingUntil.remove(url, missing)
+            if (metadata) return executeOnce(callId, arguments)
+            // Coalesce a burst of retries for the same slow page, including those
+            // already waiting on the striped lock. Other URLs remain eligible.
+            val until = timedOutUntil[url]
+            if (until != null && until > System.nanoTime()) {
+                return sourceUnavailable(callId, "This page just timed out. Choose another source or retry after the cooldown.", "TIMEOUT_COOLDOWN")
+            }
+            if (until != null) timedOutUntil.remove(url, until)
+            val result = executeOnce(callId, arguments)
+            if (result.errorCode == "TIMEOUT") {
+                val now = System.nanoTime()
+                if (timedOutUntil.size >= 256) timedOutUntil.entries.removeAll { it.value <= now }
+                if (timedOutUntil.size < 256) timedOutUntil[url] = now + TIMEOUT_COOLDOWN_NANOS
+            }
+            return result
         }
+        // Robots has its own scoped lock and may be called between content redirects.
+        // It must not recursively wait for the content URL's striped lock.
+        return if (metadata) cached() else requestLocks[(url.hashCode() and Int.MAX_VALUE) % requestLocks.size].withLock { cached() }
     }
 
     private suspend fun executeOnce(callId: String, arguments: JsonObject): AgentToolResult {
         val start = parseUrl(arguments) ?: return error(callId, "Read URL failed: url must be a valid HTTP(S) URL without userinfo or fragment.")
-        if (start.toASCIIString() in unavailableUrls) return sourceUnavailable(callId, "This source was already unavailable in this turn. Choose another source.", "TURN_SUPPRESSION")
+        if (start.toASCIIString() in unavailableUrls) return sourceUnavailable(callId, "This source was already unavailable in this turn. Choose another source.", "TURN_SUPPRESSION", unavailableStatuses[start.toASCIIString()])
         if (!dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared.available(start.host)) return error(callId, "DNS_RECOVERY: waiting for network recovery after DNS failures on multiple services.")
+        val policy = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
+        if (policy?.searchAllowed == false) {
+            return AgentToolResult(callId, ToolResultContent.Text("This request requires an offline answer."), true, errorCode = "PERMISSION_DENIED", dispatched = false)
+        }
+        // A previously denied origin must not consume a page allowance. Check
+        // redirects again inside read because they can change the origin.
+        if (readUrlCacheOrigin(start) in deniedHosts) return deniedOrigin(callId)
+        // A previous URL on this origin may have supplied Retry-After. Preserve
+        // the last page for another source and recheck on each redirect below.
+        CrawlerOriginCooldown.deadline(start.toASCIIString())?.let { until ->
+            val limited = error(callId, "Read URL failed: this origin is rate-limited. Choose another source or retry after the cooldown.", code = "RATE_LIMITED")
+            return limited.copy(
+                executionReceipt = JsonObject(
+                    limited.executionReceipt.orEmpty() + buildMap {
+                        put("retryAfterAtMillis", JsonPrimitive(until))
+                        put("request_replay_allowed", JsonPrimitive(false))
+                        put("source_availability_observation", JsonPrimitive("HOST_COOLDOWN"))
+                    }
+                )
+            )
+        }
+        val remaining = kotlinx.coroutines.currentCoroutineContext()[ReadUrlDeadline]?.remainingMillis() ?: Long.MAX_VALUE
+        if (remaining == 0L) {
+            return error(callId, "Read URL failed: no page time remains. Retain the search preview.", code = "READ_DEADLINE")
+        }
+        val health = dev.chungjungsoo.gptmobile.data.research.PageReadHealth.shared
+        val metadata = kotlinx.coroutines.currentCoroutineContext()[CrawlerRobotsRequest] != null
+        // A content read may need a nested robots lookup on the same host.
+        // Its parent already owns the recovery probe.
+        val healthLease = if (metadata) {
+            null
+        } else {
+            health.acquire(start.host)
+                ?: return sourceUnavailable(callId, "This host is cooling down or already has a recovery probe. Choose another source.", "HOST_COOLDOWN", null)
+        }
+        if (!metadata && policy?.reservePage() == false) {
+            healthLease?.let(health::release)
+            return AgentToolResult(callId, ToolResultContent.Text("Selected intelligence page allowance reached."), true, errorCode = "PAGE_EFFORT_EXHAUSTED", dispatched = false)
+        }
+        if (!metadata && !dev.chungjungsoo.gptmobile.data.retrieval.RetrievalPageAdmission.reserve()) {
+            healthLease?.let(health::release)
+            return AgentToolResult(callId, ToolResultContent.Text("Shared retrieval page allowance reached."), true, errorCode = "RETRIEVAL_PAGE_BUDGET_EXHAUSTED", dispatched = false)
+        }
         var responseReceived = false
         val result = try {
-            kotlinx.coroutines.withTimeoutOrNull(25_000) {
+            val ceiling = if (metadata || (arguments["extractDocument"] as? JsonPrimitive)?.booleanOrNull == true) {
+                25_000L
+            } else {
+                dev.chungjungsoo.gptmobile.data.research.PageReadHealth.ceiling(policy?.effort)
+            }
+            val started = System.nanoTime()
+            val acquired = kotlinx.coroutines.withTimeoutOrNull(minOf(remaining, health.deadline(start.host, ceiling))) {
                 dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate.run("read_url") {
                     read(
                         callId,
@@ -165,36 +250,75 @@ class ReadUrlTool(
                         (arguments["expectedDocumentSha256"] as? JsonPrimitive)?.contentOrNull
                     ) { responseReceived = true }
                 }
-            } ?: error(callId, "Read URL failed: page deadline reached. Choose another source.", true, requestSent = null)
+            }
+            if (acquired == null) {
+                healthLease?.let(health::timeout)
+            } else if (!acquired.isError) {
+                healthLease?.let { health.success(it, (System.nanoTime() - started) / 1_000_000) }
+            }
+            acquired ?: error(callId, "Read URL failed: page deadline reached. Choose another source.", true, requestSent = null)
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred) {
-            error(callId, "JAVA_HEAP_PRESSURE: waiting for Java heap capacity.")
+            throw exception
+        } catch (exception: CrawlerPolicyDenied) {
+            error(callId, exception.message.orEmpty(), code = exception.code)
         } catch (exception: ReadUrlException) {
-            if (exception.redirectRefusal != null || exception.message.orEmpty().let { it.contains("binary") || it.contains("HTTP 404") || it.contains("HTTP 405") }) unavailableUrls += start.toASCIIString()
-            if (exception.message in setOf("HTTP 404", "HTTP 405", "HTTP 410")) {
+            // Domain scope belongs to the current request, not the source. A later
+            // authorized scope must be evaluated again rather than treated as missing.
+            val refusal = exception.redirectRefusal
+            if ((refusal != null && refusal != RedirectRefusal.DOMAIN_SCOPE) ||
+                exception.httpStatus in setOf(402, 404, 405, 410) ||
+                exception.message.orEmpty().contains("binary")
+            ) {
+                unavailableUrls += start.toASCIIString()
+            }
+            val status = exception.httpStatus
+            if (status == 402) unavailableStatuses[start.toASCIIString()] = status
+            if (status in setOf(401, 402, 403, 407, 404, 405, 410) || status in setOf(429, 503) && exception.retryAfterAtMillis != null) {
                 val now = System.currentTimeMillis()
-                if (missingUntil.size >= 256) missingUntil.entries.removeAll { it.value <= now }
-                if (missingUntil.size < 256) missingUntil[start.toASCIIString()] = now + 300_000
+                val duration = when (status) {
+                    401, 402, 403, 407 -> 60_000L
+                    429, 503 -> ((exception.retryAfterAtMillis ?: now) - now).coerceIn(0, 300_000L)
+                    else -> 300_000L
+                }
+                if (duration > 0) {
+                    val observedStatus = requireNotNull(status)
+                    if (observedStatus in setOf(404, 405, 410)) unavailableStatuses[start.toASCIIString()] = observedStatus
+                    if (missingUntil.size >= 256) missingUntil.entries.removeAll { it.value.until <= now }
+                    if (missingUntil.size < 256) missingUntil[start.toASCIIString()] = MissingSource(now + duration, observedStatus)
+                }
             }
             recordFailure(start, "protocol", exception.javaClass.simpleName, exception.message)
-            val message = "Read URL failed: ${exception.message}."
-            val refusal = exception.redirectRefusal
+            val message = when (status) {
+                401 -> "Read URL failed: HTTP 401. This page requires authentication. Use another authorized source or the retained evidence."
+                403 -> "Read URL failed: HTTP 403. This origin denied access. Use another authorized source or the retained evidence."
+                402 -> "Read URL failed: HTTP 402. This page requires payment. Use an independent public source or the retained evidence."
+                else -> "Read URL failed: ${exception.message}."
+            }
             if (refusal != null) {
                 observedFailure(error(callId, message, exception.dispatched, status = exception.httpStatus, code = "REDIRECT_FAILED"), refusal.name)
             } else {
-                error(callId, message, exception.dispatched, status = exception.httpStatus)
+                error(callId, message, exception.dispatched, status = exception.httpStatus).let { failure ->
+                    exception.retryAfterAtMillis?.let { until -> failure.copy(executionReceipt = JsonObject(failure.executionReceipt.orEmpty() + ("retryAfterAtMillis" to JsonPrimitive(until)))) } ?: failure
+                }
             }
         } catch (exception: UnknownHostException) {
             recordFailure(start, "dns", exception.javaClass.simpleName, null)
             error(callId, "Read URL failed: DNS lookup could not resolve the hostname. Check the URL and network connection.")
         } catch (exception: java.net.SocketTimeoutException) {
+            healthLease?.let(health::timeout)
             recordFailure(start, "timeout", exception.javaClass.simpleName, null)
             error(callId, "Read URL failed: the website timed out. Try another source.", true, requestSent = null)
         } catch (exception: Exception) {
             val failure = SearchTransportFailure.from(exception)
+            // Ktor may wrap socket and request timeouts in a transport exception.
+            // Feed those observations into the same host circuit as direct timeouts.
+            if (failure.code == "TIMEOUT") healthLease?.let(health::timeout)
             recordFailure(start, failure.phase, exception.javaClass.simpleName, failure.code)
             error(callId, "Read URL failed: ${failure.message}", failure.requestSent != false, requestSent = failure.requestSent, code = failure.code)
+        } finally {
+            healthLease?.let(health::release)
         }
         if (!responseReceived || !result.isError) return result
         // A later redirect precheck cannot undo a completed request or refund its work.
@@ -204,7 +328,7 @@ class ReadUrlTool(
             executionReceipt = result.executionReceipt?.let { receipt ->
                 JsonObject(
                     receipt + buildMap {
-                        if (receipt["state"] == JsonPrimitive("UNKNOWN_OUTCOME")) {
+                        if (receipt["transport_state"] == JsonPrimitive("UNKNOWN_OUTCOME") || receipt["state"] == JsonPrimitive("UNKNOWN_OUTCOME")) {
                             put("priorResponseReceived", JsonPrimitive(true))
                         } else {
                             put("requestSent", JsonPrimitive(true))
@@ -221,24 +345,23 @@ class ReadUrlTool(
 
     private suspend fun read(callId: String, start: URI, includeLinks: Boolean, includeDomains: List<String>, excludeDomains: List<String>, extractDocument: Boolean, documentPageStart: Int, documentPageLimit: Int, documentTextOffset: Int, expectedDocumentSha256: String?, onResponseReceived: () -> Unit): AgentToolResult {
         val outputAllowance = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ToolOutputAllowance]?.bytes
+        val selection = kotlinx.coroutines.currentCoroutineContext()[PassageSelection]
         val outputCap = minOf(outputLimitBytes, outputAllowance ?: outputLimitBytes).coerceAtLeast(0)
+        val crawlerPolicy = kotlinx.coroutines.currentCoroutineContext()[CrawlerRequestPolicy]
+        val robotsRequest = kotlinx.coroutines.currentCoroutineContext()[CrawlerRobotsRequest]
         var current = start
         var redirects = 0
         val seen = mutableSetOf(current.toASCIIString())
         while (true) {
             if (!dev.chungjungsoo.gptmobile.data.research.researchDomainAllowed(current.toString(), includeDomains, excludeDomains)) throw ReadUrlException("redirect or source outside allowed domain scope", redirectRefusal = RedirectRefusal.DOMAIN_SCOPE)
-            val authority = current.host.lowercase(Locale.ROOT).removePrefix("www.") + ":" + current.port
-            if (authority in deniedHosts) {
-                return observedFailure(error(callId, "Read URL failed: this host denied access earlier in this turn. Choose another source.", code = "SOURCE_ACCESS_BLOCKED"), "TURN_DENIAL_CACHE")
-            }
-            val now = System.currentTimeMillis()
-            rateLimitUntil[authority]?.let { until ->
-                if (until > now) return error(callId, "Read URL failed: this host is rate-limited for another ${(until - now + 999) / 1000} seconds. Choose another source.")
-                rateLimitUntil.remove(authority, until)
-            }
+            crawlerPolicy?.validate(current.toString(), metadata = robotsRequest != null)
+            val authority = readUrlCacheOrigin(current)
+            if (authority in deniedHosts) return deniedOrigin(callId)
+            val cooldown = CrawlerOriginCooldown.remainingMillis(current.toString())
+            if (cooldown > 0) return error(callId, "Read URL failed: this host is rate-limited for another ${(cooldown + 999) / 1000} seconds. Choose another source.", code = "RATE_LIMITED")
             val research = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ResearchAcquisitionContext]
             if (research?.budget?.tryChargeRequests(1) == false) throw ReadUrlException("BUDGET_EXHAUSTED: the configured research request limit has been reached")
-            val result = request(current) { response ->
+            val result = request(current, contentPage = robotsRequest == null && redirects == 0) { response ->
                 onResponseReceived()
                 val status = response.status.value
                 if (status in REDIRECT_STATUSES) {
@@ -247,19 +370,22 @@ class ReadUrlTool(
                     if (location.isBlank()) throw ReadUrlException("missing Location header", dispatched = true, httpStatus = status, redirectRefusal = RedirectRefusal.LOCATION_MISSING)
                     val next = parseResolvedRedirect(current, location, status)
                     if (!seen.add(next.toASCIIString())) throw ReadUrlException("redirect loop", dispatched = true, httpStatus = status, redirectRefusal = RedirectRefusal.LOOP)
+                    if (robotsRequest == null && redirects == 0) crawlerPolicy?.observedSeedRedirect(current.toString(), next.toString())
                     current = next
                     redirects += 1
                     return@request null
                 }
-                if (status == 401 || status == 403) deniedHosts += authority
-                if (status == 429) {
-                    val retryAfter = response.headers[HttpHeaders.RetryAfter]
-                    val seconds = retryAfter?.toLongOrNull()?.coerceIn(1, 86400)
-                    val date = runCatching { java.time.ZonedDateTime.parse(retryAfter, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli() }.getOrNull()
-                    if (rateLimitUntil.size >= 128) rateLimitUntil.entries.removeAll { it.value <= now }
-                    if (rateLimitUntil.size < 128) rateLimitUntil[authority] = date?.coerceIn(now + 1000, now + 86_400_000) ?: (now + (seconds ?: 60) * 1000)
+                // Authentication can be required for a single resource while
+                // other pages on the same origin remain public. Cache 401s
+                // by URL through missingUntil; retain the origin guard for 403.
+                if (status == 403) deniedHosts += authority
+                val retryAfterAt = if (status == 429 || status == 503 && response.headers[HttpHeaders.RetryAfter] != null) CrawlerOriginCooldown.defer(current.toString(), response.headers[HttpHeaders.RetryAfter]) else null
+                if (!response.status.isSuccess()) throw ReadUrlException("HTTP $status", dispatched = true, httpStatus = status, retryAfterAtMillis = retryAfterAt)
+                if (robotsRequest != null) {
+                    val body = readBounded(response, current.host.orEmpty(), CrawlPolicy.MAX_ROBOTS_BYTES)
+                    robotsRequest.capture(body.bytes, !body.truncated)
+                    return@request AgentToolResult(callId, ToolResultContent.Text("Robots policy read."), false)
                 }
-                if (!response.status.isSuccess()) throw ReadUrlException("HTTP $status", dispatched = true, httpStatus = status)
                 val contentType = response.headers[HttpHeaders.ContentType].orEmpty()
                 val documentExtension = when (contentType.substringBefore(';').trim().lowercase()) {
                     "application/pdf" -> "pdf"
@@ -276,7 +402,7 @@ class ReadUrlTool(
                 var documentSha256: String? = null
                 val rawText = if (documentExtension == null) boundedBody.bytes.toString(contentType.charsetOrUtf8()) else ""
                 val document = if (documentExtension != null && documentContext != null) {
-                    if (boundedBody.truncated) return@request documentExtractionHandoff(callId, current, includeDomains, excludeDomains, documentPageStart, documentPageLimit, documentTextOffset, expectedDocumentSha256)
+                    if (boundedBody.truncated) return@request documentExtractionHandoff(callId, current, includeDomains, excludeDomains, documentPageStart, documentPageLimit, documentTextOffset, expectedDocumentSha256, bodyReceived = boundedBody.consumedBytes > 0)
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         val file = java.io.File.createTempFile("research-", ".$documentExtension", documentContext.cacheDir)
                         try {
@@ -300,8 +426,17 @@ class ReadUrlTool(
                             }
                             documentSha256 = digest.digest().joinToString("") { "%02x".format(it) }
                             if (expectedDocumentSha256 != null && expectedDocumentSha256 != documentSha256) throw ReadUrlException("SOURCE_CHANGED: the document changed since the previous excerpt; restart reading instead of combining different versions", dispatched = true)
-                            kotlinx.coroutines.runInterruptible {
-                                dev.chungjungsoo.gptmobile.util.DocumentTextExtractor.extract(documentContext, file, contentType.substringBefore(';'), documentPageStart, documentPageLimit)
+                            try {
+                                kotlinx.coroutines.runInterruptible {
+                                    dev.chungjungsoo.gptmobile.util.DocumentExtraction.extract(documentContext, file, contentType.substringBefore(';'), documentPageStart, documentPageLimit)
+                                }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                                // This is a local parser rejection after the download,
+                                // not an unknown network outcome that a retry can fix.
+                                throw ReadUrlException("unable to extract this document range. Check the page range and document permissions or choose another source", dispatched = true)
                             }
                         } finally {
                             file.delete()
@@ -319,6 +454,7 @@ class ReadUrlTool(
                 val extractionIncomplete = boundedBody.truncated || document?.note != null || document?.warnings.orEmpty().isNotEmpty()
                 fun resultForText(plainText: String): dev.chungjungsoo.gptmobile.data.research.ResearchDocumentResult {
                     val displayTruncated = plainText != remainingText
+                    val selectedPassages = displayTruncated && selection != null && !remainingText.startsWith(plainText)
                     val partial = extractionIncomplete || displayTruncated || documentTextOffset > 0
                     val nextArguments = if (document != null && (displayTruncated && plainText.isNotEmpty() || !displayTruncated && document.nextPage != null)) {
                         buildJsonObject {
@@ -346,13 +482,15 @@ class ReadUrlTool(
                         sourceBytesExpected = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()?.takeIf { it >= 0 },
                         sourceComplete = !extractionIncomplete,
                         sourceSha256 = documentSha256,
-                        textStartOffset = documentTextOffset,
-                        textEndOffset = documentTextOffset + plainText.length,
+                        textStartOffset = if (selectedPassages) null else documentTextOffset,
+                        textEndOffset = if (selectedPassages) null else documentTextOffset + plainText.length,
                         extractedTextCharacters = normalizedText.length,
                         truncationReasons = buildList {
                             if (boundedBody.truncated) add("SOURCE_BYTE_LIMIT: bytes after ${boundedBody.bytes.size} were not read.")
                             document?.note?.let { add("DOCUMENT_RANGE: $it") }
-                            if (displayTruncated) {
+                            if (selectedPassages) {
+                                add("OUTPUT_LIMIT: selected non-contiguous passages. Omitted text was not delivered.")
+                            } else if (displayTruncated) {
                                 add(
                                     "OUTPUT_LIMIT: characters $documentTextOffset–${documentTextOffset + plainText.length} of ${normalizedText.length} were delivered; ${if (nextArguments != null) {
                                         "follow nextReadArguments for remaining text before later pages"
@@ -369,10 +507,27 @@ class ReadUrlTool(
                         lastPage = document?.lastPage,
                         totalPages = document?.totalPages,
                         nextReadArguments = nextArguments,
-                        extractionWarnings = document?.warnings.orEmpty()
+                        extractionWarnings = document?.warnings.orEmpty(),
+                        httpCache = dev.chungjungsoo.gptmobile.data.crawl.CrawlHttpCache.capture(
+                            listOf("cache-control", "pragma", "date", "age", "expires", "vary", "set-cookie", "etag", "last-modified").mapNotNull { name -> response.headers.getAll(name)?.let { name to if (name == "set-cookie") "present" else it.joinToString(",").take(4096) } }.toMap(),
+                            System.currentTimeMillis()
+                        )
                     )
                 }
-                var plainText = truncateUtf8(remainingText, outputCap)
+                val note = "\n[Source excerpt truncated; the full document was not examined.]"
+                val selected = if (selection != null &&
+                    research == null &&
+                    !includeLinks &&
+                    !extractDocument &&
+                    document == null &&
+                    documentTextOffset == 0 &&
+                    remainingText.toByteArray().size > outputCap
+                ) {
+                    selection.excerpt(remainingText, outputCap - note.toByteArray().size)
+                } else {
+                    null
+                }
+                var plainText = selected ?: truncateUtf8(remainingText, outputCap)
                 var documentResult = resultForText(plainText)
                 if (outputAllowance != null && (includeLinks || extractDocument || document != null)) {
                     // Leave space for the exact cursor, source identity and evidence qualifications.
@@ -399,7 +554,6 @@ class ReadUrlTool(
                 val content = if (includeLinks || extractDocument || document != null) {
                     ToolResultContent.Json(documentResult.toJson())
                 } else {
-                    val note = "\n[Source excerpt truncated; the full document was not examined.]"
                     ToolResultContent.Text(if (documentResult.truncated) truncateUtf8(plainText, (outputCap - note.toByteArray().size).coerceAtLeast(0)) + note.takeIf { outputCap >= it.toByteArray().size }.orEmpty() else plainText)
                 }
                 AgentToolResult(
@@ -413,7 +567,15 @@ class ReadUrlTool(
         }
     }
 
-    private suspend fun <T> request(uri: URI, consume: suspend (HttpResponse) -> T): T {
+    private suspend fun <T> request(uri: URI, contentPage: Boolean, consume: suspend (HttpResponse) -> T): T {
+        val policy = kotlinx.coroutines.currentCoroutineContext()[CrawlerRequestPolicy]
+        return if (policy != null) policy.acquire(uri.toString()) { requestAdmitted(uri, contentPage, consume) } else requestAdmitted(uri, contentPage, consume)
+    }
+
+    private suspend fun <T> requestAdmitted(uri: URI, contentPage: Boolean, consume: suspend (HttpResponse) -> T): T = dev.chungjungsoo.gptmobile.data.agent.withResearchAcquisitionPermit(uri.toString()) {
+        // Redirect and policy requests still charge the physical request and byte ledgers.
+        // Only the first request for a content page consumes the content-page allowance.
+        if (contentPage) kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ResearchAcquisitionContext]?.root?.reserveAcquisition(page = true)
         val gate = dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared
         val lease = gate.acquire(uri.host) ?: throw ReadUrlException("DNS_RECOVERY: waiting for network recovery")
         try {
@@ -442,8 +604,11 @@ class ReadUrlTool(
                     }
                 }
             }
-            return try {
-                client.prepareGet(uri.toASCIIString()).execute { response ->
+            try {
+                val crawler = kotlinx.coroutines.currentCoroutineContext()[CrawlerRequestPolicy] != null || kotlinx.coroutines.currentCoroutineContext()[CrawlerRobotsRequest] != null
+                client.prepareGet(uri.toASCIIString()) {
+                    if (crawler) header(HttpHeaders.UserAgent, CrawlPolicy.USER_AGENT)
+                }.execute { response ->
                     gate.success(uri.host)
                     consume(response)
                 }
@@ -458,9 +623,11 @@ class ReadUrlTool(
         }
     }
 
-    private fun resolveSafe(host: String): List<InetAddress> {
+    private suspend fun resolveSafe(host: String): List<InetAddress> {
         val addresses = try {
-            dns.lookup(host)
+            // The platform resolver blocks its thread and ignores cancellation. Wait for it
+            // from here, so a slow lookup cannot hold a page past its own time limit.
+            lookups.async { runCatching { dns.lookup(host) } }.await().getOrThrow()
         } catch (exception: UnknownHostException) {
             throw UnknownHostException("DNS lookup failed")
         }
@@ -568,10 +735,29 @@ class ReadUrlTool(
     private fun observedFailure(result: AgentToolResult, observation: String) =
         result.copy(executionReceipt = JsonObject(result.executionReceipt.orEmpty() + ("reader_refusal" to JsonPrimitive(observation))))
 
-    private fun sourceUnavailable(callId: String, detail: String, observation: String): AgentToolResult {
-        val result = error(callId, "Read URL failed: $detail", code = "SOURCE_UNAVAILABLE")
+    private fun deniedOrigin(callId: String) =
+        observedFailure(error(callId, "Read URL failed: this host denied access earlier in this turn. Choose another source.", code = "SOURCE_ACCESS_BLOCKED"), "TURN_DENIAL_CACHE")
+
+    private fun sourceUnavailable(callId: String, detail: String, observation: String, status: Int? = null): AgentToolResult {
+        val code = when (status) {
+            401, 403 -> "SOURCE_ACCESS_BLOCKED"
+            402 -> "SOURCE_PAYMENT_REQUIRED"
+            429 -> "RATE_LIMITED"
+            503 -> "SOURCE_SERVER_ERROR"
+            else -> "SOURCE_UNAVAILABLE"
+        }
+        val result = error(callId, "Read URL failed: $detail", code = code)
         return result.copy(
-            executionReceipt = JsonObject(result.executionReceipt.orEmpty() + ("source_availability_observation" to JsonPrimitive(observation)))
+            executionReceipt = JsonObject(
+                result.executionReceipt.orEmpty() + buildMap {
+                    put("source_availability_observation", JsonPrimitive(observation))
+                    put("request_replay_allowed", JsonPrimitive(false))
+                    put("recovery_action", JsonPrimitive("USE_RETAINED_EVIDENCE_OR_ANOTHER_AUTHORIZED_SOURCE"))
+                    if (observation == "TIMEOUT_COOLDOWN") put("original_error_code", JsonPrimitive("TIMEOUT"))
+                    // This is the observed source status, not a claim that another request occurred.
+                    status?.let { put("sourceHttpStatus", JsonPrimitive(it)) }
+                }
+            )
         )
     }
 
@@ -581,7 +767,7 @@ class ReadUrlTool(
         isError = true,
         errorCode = code,
         dispatched = dispatched,
-        executionReceipt = searchOperationReceipt(callId, "read_url", if (dispatched) "RETRIEVAL" else "PRECHECK", requestSent, false, code, status = status),
+        executionReceipt = readUrlFailureReceipt(callId, dispatched, requestSent, code, status),
         retainedContent = ToolResultContent.Json(
             dev.chungjungsoo.gptmobile.data.research.ResearchDocumentResult(
                 url = "",
@@ -625,11 +811,15 @@ class ReadUrlTool(
 
     private companion object {
         private val requestLocks = Array(32) { Mutex() }
-        private val missingUntil = ConcurrentHashMap<String, Long>()
-        val rateLimitUntil = ConcurrentHashMap<String, Long>()
+        private data class MissingSource(val until: Long, val status: Int)
+        private val missingUntil = ConcurrentHashMap<String, MissingSource>()
+
+        // Abandoned lookups finish here. The bound keeps an unreachable resolver from using every I/O thread.
+        private val lookups = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(8))
         const val MAX_BODY_BYTES = 1024 * 1024 // 1 MB bounded buffer to prevent OOM
         const val MAX_OUTPUT_BYTES = 64 * 1024 // 64 KB output limit aligned with tests
         const val ERROR_BYTES = 2000
+        const val TIMEOUT_COOLDOWN_NANOS = 10_000_000_000L
         const val MAX_REDIRECTS = 5
         val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
     }
@@ -719,7 +909,7 @@ internal object SpecialUseAddress {
 
 private enum class RedirectRefusal { DOMAIN_SCOPE, HOP_LIMIT, LOCATION_MISSING, LOOP, LOCATION_INVALID }
 
-private class ReadUrlException(message: String, val dispatched: Boolean = false, val httpStatus: Int? = null, val redirectRefusal: RedirectRefusal? = null) : Exception(message)
+private class ReadUrlException(message: String, val dispatched: Boolean = false, val httpStatus: Int? = null, val redirectRefusal: RedirectRefusal? = null, val retryAfterAtMillis: Long? = null) : Exception(message)
 
 private data class BoundedBody(
     val bytes: ByteArray,
@@ -762,6 +952,9 @@ private fun androidHtmlToText(html: String): String {
             """<$tag\b[^>]*>.*?</$tag\s*>""",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
         ).replace(visibleHtml, " ")
+    }
+    StructuredPageText.extract(visibleHtml)?.let { visible ->
+        return (articleBodies + visible).filter { it.isNotBlank() }.distinct().joinToString("\n\n")
     }
     // Prefer article/main content so navigation and consent text cannot consume the output cap.
     val article = Regex("""<(?:article|main)\b[^>]*>(.*?)</(?:article|main)\s*>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
@@ -831,35 +1024,8 @@ internal suspend fun copyCompleteDocument(read: suspend (ByteArray) -> Int, writ
             yield()
             continue
         }
-        require(count <= maxBytes - total) { "Document exceeds the bounded 16 MiB extraction limit. Attach it or choose another source." }
+        if (count > maxBytes - total) throw ReadUrlException("document exceeds the bounded extraction limit. Attach it or choose another source", dispatched = true)
         write(buffer, count)
         total += count
     }
 }
-
-private fun documentExtractionHandoff(callId: String, url: URI, includeDomains: List<String>, excludeDomains: List<String>, pageStart: Int, pageLimit: Int, textOffset: Int, expectedSha256: String?) = AgentToolResult(
-    callId,
-    ToolResultContent.Json(
-        buildJsonObject {
-            put("outcome", "DOCUMENT_EXTRACTION_REQUIRED")
-            put("coverage", "unread")
-            put("message", "The document exceeds the inline reader limit. Resume with the bounded extraction arguments below; no full-text evidence has been verified.")
-            put("nextTool", "read_url")
-            put(
-                "arguments",
-                buildJsonObject {
-                    put("url", url.toString())
-                    put("extractDocument", true)
-                    put("documentPageStart", pageStart)
-                    put("documentPageLimit", pageLimit)
-                    if (textOffset > 0) put("documentTextOffset", textOffset)
-                    expectedSha256?.let { put("expectedDocumentSha256", it) }
-                    put("includeDomains", JsonArray(includeDomains.map(::JsonPrimitive)))
-                    put("excludeDomains", JsonArray(excludeDomains.map(::JsonPrimitive)))
-                }
-            )
-        }
-    ),
-    isError = true,
-    errorCode = "DOCUMENT_EXTRACTION_REQUIRED"
-)

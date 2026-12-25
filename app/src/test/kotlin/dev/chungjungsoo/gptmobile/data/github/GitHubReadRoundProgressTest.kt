@@ -189,6 +189,91 @@ class GitHubReadRoundProgressTest {
         }
     }
 
+    @Test fun repeatedFailedReleaseReadsRequestOneReplanWithoutAdmittingMutations() {
+        fun failure(id: String, action: String, tag: String): AgentToolExchange {
+            val call = ProviderEvent.ToolCall(
+                id,
+                "github_release",
+                buildJsonObject {
+                    put("action", action)
+                    put("owner", "owner")
+                    put("repo", "repo")
+                    put("tag", tag)
+                }
+            )
+            return AgentToolExchange(listOf(call), listOf(AgentToolResult(id, ToolResultContent.Text("unavailable"), true, errorCode = "TOOL_TIMEOUT")))
+        }
+        for (action in listOf("status", "tags", "detail")) {
+            val guard = GitHubReadRoundProgress()
+            assertFalse(guard.replan(failure("one", action, "v1"), 1))
+            assertFalse(guard.replan(failure("two", action, "v2"), 1))
+            assertTrue(guard.replan(failure("three", action, "v2"), 1))
+            assertFalse(guard.replan(failure("four", action, "v2"), 1))
+        }
+        val mutation = GitHubReadRoundProgress()
+        repeat(4) {
+            assertFalse(mutation.replan(failure(it.toString(), "publish", "v1"), 1))
+        }
+    }
+
+    @Test fun exhaustedTransportReadImmediatelyReplansWithoutRenewingTheAllowance() {
+        fun failed(tool: String, action: String, remaining: Int = 0, uncertain: Boolean = false): AgentToolExchange {
+            val id = "read-$action"
+            val call = ProviderEvent.ToolCall(id, tool, buildJsonObject { put("action", action) })
+            val receipt = buildJsonObject {
+                put("schema", "github.dispatch.v1")
+                put("call_id", id)
+                put("tool", tool)
+                put("error_code", "GITHUB_TRANSIENT_NETWORK")
+                put("phase", "READ_FAILED")
+                put("requires_reconciliation", uncertain)
+                put("mutation_requests", 0)
+                put("accepted_mutations", 0)
+                put("rejected_mutations", 0)
+                put("unknown_mutations", 0)
+                put(
+                    "retry_allowance",
+                    buildJsonObject {
+                        put("schema", "github.retry-allowance.v1")
+                        put("retries_remaining", remaining)
+                    }
+                )
+            }
+            val result = AgentToolResult(id, ToolResultContent.Text("connection interrupted"), true, errorCode = "GITHUB_TRANSIENT_NETWORK", executionReceipt = receipt)
+            return AgentToolExchange(listOf(call), listOf(result))
+        }
+        for ((tool, action) in listOf("github_release" to "tags", "github_release" to "status", "github_release" to "detail", "github_issue" to "list")) {
+            val guard = GitHubReadRoundProgress()
+            val round = failed(tool, action)
+            assertTrue(guard.replan(round, 1))
+            assertFalse(guard.replan(round, 1))
+            assertFalse(GitHubReadRoundProgress(false).replan(round, 1))
+            assertFalse(GitHubReadRoundProgress().replan(failed(tool, action, remaining = 1), 1))
+            assertFalse(GitHubReadRoundProgress().replan(failed(tool, action, uncertain = true), 1))
+            assertFalse(GitHubReadRoundProgress().replan(round.copy(results = listOf(round.results.single().copy(sharedResult = true))), 1))
+            assertFalse(GitHubReadRoundProgress().replan(round.copy(results = listOf(round.results.single().copy(callId = "other"))), 1))
+        }
+        val native = failed("github_release__github_api", "tags")
+        val result = native.results.single()
+        val direct = requireNotNull(result.executionReceipt)
+        val call = native.calls.single()
+        val nested = buildJsonObject {
+            put("schema", "github.resolved-argument-types.v1")
+            put("call_id", call.callId)
+            put("model_tool_name", call.name)
+        }
+        fun withReceipt(receipt: JsonObject) = native.copy(results = listOf(result.copy(executionReceipt = receipt)))
+        val live = JsonObject(direct - "call_id" - "tool" + ("resolved_argument_type_evidence" to nested))
+        assertTrue(GitHubReadRoundProgress().replan(withReceipt(live), 1))
+        assertTrue(GitHubReadRoundProgress().replan(withReceipt(JsonObject(direct + ("resolved_argument_type_evidence" to nested))), 1))
+        val wrong = JsonObject(nested + ("model_tool_name" to JsonPrimitive("github_issue__github_api")))
+        assertFalse(GitHubReadRoundProgress().replan(withReceipt(JsonObject(direct + ("resolved_argument_type_evidence" to wrong))), 1))
+        assertFalse(GitHubReadRoundProgress().replan(withReceipt(JsonObject(live + ("resolved_argument_type_evidence" to wrong))), 1))
+        assertFalse(GitHubReadRoundProgress().replan(withReceipt(JsonObject(direct - "call_id" - "tool")), 1))
+        assertFalse(GitHubReadRoundProgress().replan(failed("github_release", "publish"), 1))
+        assertTrue(GitHubExecutionContinuation.replanInstruction("Review releases", "Continue").contains("do not repeat the exhausted request"))
+    }
+
     private fun searchPage(id: Int, start: Int, end: Int, items: String = "[]", query: String = "needle"): AgentToolExchange {
         val pageSearchId = if (query == "needle") searchId else GitHubRepositoryStateStore.digest(query)
         val rows = Json.parseToJsonElement(items) as JsonArray

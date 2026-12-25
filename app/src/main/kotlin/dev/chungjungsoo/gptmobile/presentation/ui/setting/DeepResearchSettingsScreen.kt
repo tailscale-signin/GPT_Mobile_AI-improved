@@ -188,7 +188,7 @@ internal fun ResearchFeatureScreen(onClose: () -> Unit, viewModel: DeepResearchS
                             viewModel.open()
                             tab = 0
                         }
-                    }, enabled = state.draft != null && !state.saving && enabled, modifier = Modifier.testTag("research-save")) { Text(if (state.saving) "Saving…" else "Save") }
+                    }, enabled = state.draft != null && !state.saving && state.intelligenceInputValid && enabled, modifier = Modifier.testTag("research-save")) { Text(if (state.saving) "Saving…" else "Save") }
                 } else {
                     androidx.compose.material3.IconButton(onClick = { tab = 4 }) {
                         androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.Settings, contentDescription = "Research settings")
@@ -213,7 +213,25 @@ internal fun ResearchFeatureScreen(onClose: () -> Unit, viewModel: DeepResearchS
                         if (tab == 4) {
                             val editable = enabled && !state.saving
                             item { SettingsTabs(listOf("General", "Evidence", "Library", "Automation", "Storage"), settingsCategory) { settingsCategory = it } }
-                            if (settingsCategory == 0) item { state.draft?.let { DeepResearchSettingsCard(it, editable, viewModel::edit) } }
+                            if (settingsCategory == 0) {
+                                item {
+                                    val profiles by viewModel.crawlerProfiles.collectAsStateWithLifecycle()
+                                    val feature = state.featureDraft
+                                    fun selected(uid: String?) = uid?.takeIf(String::isNotBlank)?.let { dev.chungjungsoo.gptmobile.data.model.RetrievalProfileSelection(dev.chungjungsoo.gptmobile.data.model.RetrievalProfileMode.SAVED_PROFILE, it) }
+                                    val shown = feature.intelligence?.let { it.copy(examinerProfile = it.examinerProfile ?: selected(feature.crawlerProfileUid), reviewerProfile = it.reviewerProfile ?: selected(feature.reviewerProfileUid)) }
+                                    ResearchIntelligenceSettingsPanel(
+                                        shown,
+                                        profiles,
+                                        editable,
+                                        onChange = { next ->
+                                            val value = if (feature.intelligence == null) next.copy(examinerProfile = next.examinerProfile ?: selected(feature.crawlerProfileUid), reviewerProfile = next.reviewerProfile ?: selected(feature.reviewerProfileUid)) else next
+                                            viewModel.editFeature(feature.copy(intelligence = value, crawlerProfileUid = value.examinerProfile?.takeIf { it.mode == dev.chungjungsoo.gptmobile.data.model.RetrievalProfileMode.SAVED_PROFILE }?.profileUid, reviewerProfileUid = value.reviewerProfile?.takeIf { it.mode == dev.chungjungsoo.gptmobile.data.model.RetrievalProfileMode.SAVED_PROFILE }?.profileUid))
+                                        },
+                                        onValidityChange = viewModel::intelligenceValidity
+                                    )
+                                }
+                                item { state.draft?.let { DeepResearchSettingsCard(it, editable, viewModel::edit) } }
+                            }
                             if (settingsCategory == 1) {
                                 item {
                                     SettingsPanel("Scientific appraisal") {

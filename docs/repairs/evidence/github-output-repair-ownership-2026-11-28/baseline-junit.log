@@ -1,0 +1,23 @@
+JUnit version 4.13.2
+..............................E.......................................
+Time: 0.373
+There was 1 failure:
+1) outputReductionUnknownOutcomeMustNotDispatchAgainAfterRestart(dev.chungjungsoo.gptmobile.data.github.GitHubClaimRepairTest)
+java.lang.AssertionError: Unsettled output-reduced extraction was dispatched again; saved={"schema":"github.claim-repair.v1","request_sha256":"59600e17ad6ba69741f8f5c81d29875e28e54116dd48cf1141cf4ff065e47aae","max_claims":1,"schema_repairs_reserved":0,"output_reduced":true,"schema_correction":false,"exhausted":false,"attempt_state":"READY","rejection_wait_used":false}; resumed limits=[1]
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubClaimRepairTest$outputReductionUnknownOutcomeMustNotDispatchAgainAfterRestart$1.invokeSuspend(GitHubClaimRepairTest.kt:315)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:256)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:54)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlockingImpl(Builders.kt:30)
+	at kotlinx.coroutines.BuildersKt.runBlockingImpl(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK(Builders.concurrent.kt:172)
+	at kotlinx.coroutines.BuildersKt.runBlockingK(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK$default(Builders.concurrent.kt:157)
+	at kotlinx.coroutines.BuildersKt.runBlockingK$default(Unknown Source)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubClaimRepairTest.outputReductionUnknownOutcomeMustNotDispatchAgainAfterRestart(GitHubClaimRepairTest.kt:297)
+
+FAILURES!!!
+Tests run: 69,  Failures: 1

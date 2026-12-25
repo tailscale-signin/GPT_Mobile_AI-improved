@@ -1,0 +1,124 @@
+{
+  "schema": "issue-ci-followup-task.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "pull_request": 2651,
+  "initial_head": "73885483456d17cb16625412daed437cf920032e",
+  "intent": "Continue the completed 16-issue repair by resolving current hosted verification blockers on the latest PR branch, preserving concurrent work, and checking merge/release readiness.",
+  "open_issues_at_start": 0,
+  "previous_implementation": "c734d55936f1f879953a39e7b241c3acfb8ca4ee",
+  "previous_closure_record": "73885483456d17cb16625412daed437cf920032e",
+  "status": "repairs_ready_for_publication_with_hosted_qualification_pending",
+  "confirmed_findings": [
+    {
+      "check": "Diagnostic audit preflight",
+      "job_id": 150878679984,
+      "finding": "ktlint standard:condition-wrapping in BenchmarkAcceptanceTargets.kt:50:38",
+      "action": "Single-file formatting correction, behavior unchanged.",
+      "disposition": "Independently reproduced and verified the identical formatter correction already published by concurrent commit 1f6bda526. No duplicate source commit."
+    },
+    {
+      "check": "Development environments Android profile",
+      "job_id": 150878780666,
+      "finding": "Current candidate cancelled before runner allocation when a delayed older candidate entered the same recipe/profile concurrency group.",
+      "action": "Bind preparation concurrency to candidate SHA while retaining recipe/profile identity and exact checkout."
+    },
+    {
+      "check": "Strict scoped release validation",
+      "source_head": "1f6bda526b7ba2bf86af184d0c50ba2a33f50378",
+      "finding": "116 changed source, test and evidence files are absent from exact allowedPaths.",
+      "action": "Review and enumerate exact intended files; retain base boundary, required workflows and all existing limitations; update truthful release notes."
+    }
+  ],
+  "validation": [
+    {
+      "scope": "BenchmarkAcceptanceTargets.kt formatting",
+      "tool": "ktlint1.3.1",
+      "before_exit": 1,
+      "after_exit": 0,
+      "non_whitespace_bytes_identical": true
+    },
+    {
+      "scope": "Development environment admission model",
+      "tests": 4,
+      "result": "passed",
+      "baseline_expected_failures": 9
+    },
+    {
+      "scope": "Release scope policy tests",
+      "tests": 9,
+      "result": "passed"
+    },
+    {
+      "scope": "Changed workflow syntax",
+      "tool": "actionlint 1.7.7",
+      "pinned_archive_sha256": "023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757",
+      "result": "passed"
+    },
+    {
+      "scope": "CI policy and staged exact release scope",
+      "result": "passed",
+      "scope_mode": "scoped"
+    },
+    {
+      "scope": "Exact local operator publication reconciliation",
+      "tests": 2,
+      "result": "passed",
+      "source_parent": "b9dbfeb11baa0c7896ffff6b8ffcdafdba340d40"
+    },
+    {
+      "scope": "Gateway phone publication admission and durable uncertainty",
+      "tests": 5,
+      "result": "passed",
+      "source_parent": "b9dbfeb11baa0c7896ffff6b8ffcdafdba340d40"
+    }
+  ],
+  "publication": {
+    "target_branch": "feature/windows-native-benchmark-kit",
+    "pull_request": 2651,
+    "disposition": "Keep draft pending current-head required checks and existing acceptance gates."
+  },
+  "reconciled_head": "b9dbfeb11baa0c7896ffff6b8ffcdafdba340d40",
+  "reviewed_release_scope": {
+    "previous_missing_paths": 116,
+    "exact_paths_added": 155,
+    "new_followup_paths": 17,
+    "base_unchanged": true,
+    "required_workflows_unchanged": true,
+    "prior_limitations_preserved": 87,
+    "additional_limitations": 3,
+    "directory_or_wildcard_allowances_added": false,
+    "concurrent_publication_paths": 22,
+    "initial_review_head": "1f6bda526b7ba2bf86af184d0c50ba2a33f50378",
+    "concurrent_review_head": "b9dbfeb11baa0c7896ffff6b8ffcdafdba340d40"
+  },
+  "canonical_fast_validation": {
+    "state": "interrupted_incomplete",
+    "command": "bash scripts/validate-local.sh fast",
+    "source_parent": "1f6bda526b7ba2bf86af184d0c50ba2a33f50378",
+    "terminal_exit_code": null,
+    "completed_test_count": null,
+    "pass_claim": false,
+    "reason": "Session interruption ended the running attempt before a terminal unittest summary. The partial log is retained; no whole-suite success is inferred.",
+    "partial_log_sha256": "57e376ff5b893c4b5b107d264f74406da413e4ca05f01cd9a2df4d10ab91ea0d"
+  },
+  "hosted_observation": {
+    "source_head": "1f6bda526b7ba2bf86af184d0c50ba2a33f50378",
+    "apk_job": 150880590439,
+    "production_kotlin_compilation": "passed",
+    "apk_assembly": "in_progress_at_observation",
+    "codeql_analysis": "pending",
+    "full_qualification": "not_claimed",
+    "current_candidate_qualification": "The observed production compile predates b9dbfeb runtime changes; it does not qualify this candidate."
+  },
+  "focused_test_total": 20,
+  "concurrent_publication_review": {
+    "commit": "b9dbfeb11baa0c7896ffff6b8ffcdafdba340d40",
+    "material_blockers_found": false,
+    "scope": "Add repository publication reservations shared by configured Android native GitHub writes and engineering publication through the same Gateway. Bind attempts to their original owner and target, retain uncertain outcomes, prevent delayed acquisition from reviving withdrawn attempts, and support exact local operator reconciliation.",
+    "qualification_limit": "The December 12 shared-publication control coordinates one configured Gateway and reserves the entire GitHub host/repository; separate installations and Android sessions without a configured Gateway remain independent. Configured phones require compatible Gateway support. Scoped SQLite and JVM policy evidence does not qualify Android HTTP transport, physical process-death recovery or simultaneous live GitHub writes. Local operator reconciliation retires only an exactly reviewed reservation and does not clear the Android execution journal.",
+    "evidence": "evidence/open-issues-ci-followup-2026-12-12/publication/current.json"
+  }
+}

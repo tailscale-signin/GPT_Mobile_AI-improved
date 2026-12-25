@@ -1,0 +1,5 @@
+{
+  "mutation": "omit next tool result reserve in final output-cap planner",
+  "production_sha256": "51ec36a17e5112e6e0549a1fcfbd70d2da83b0caff00e819b3d09581b16dce0b",
+  "mutant_sha256": "6855214c3758113c119a8b0b95f7b0a49f755f6f7a1e938917c15a007ab79615"
+}

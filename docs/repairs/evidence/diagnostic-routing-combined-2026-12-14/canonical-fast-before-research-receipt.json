@@ -1,0 +1,12 @@
+{
+  "command": [
+    "bash",
+    "scripts/validate-local.sh",
+    "fast"
+  ],
+  "source_revision": "2837e640358a9dd7e8e5fbee66f7580b8f68114f",
+  "source_state": "Merged working tree with regenerated inventories and fresh architecture evidence.",
+  "started_at": "2026-12-14T09:30:01.972304+00:00",
+  "duration_seconds": 390.494,
+  "exit_code": 1
+}

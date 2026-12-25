@@ -29,4 +29,15 @@ class MemoryTrimPolicyTest {
         assertEquals("idle_timeout", MemoryTrimPolicy.releaseReason(false, null, 180000))
         assertEquals("memory_pressure", MemoryTrimPolicy.releaseReason(true, null, 0))
     }
+
+    @Test fun largePhonesReleaseModelWeightsOnTheStrongestSignalTheirAndroidVersionSends() {
+        // Android 14 and later send only 20 and 40.
+        assertFalse(MemoryTrimPolicy.releaseLocalModel(20, sdk = 34, highRam = true))
+        assertTrue(MemoryTrimPolicy.releaseLocalModel(40, sdk = 34, highRam = true))
+        assertTrue(MemoryTrimPolicy.releaseLocalModel(40, sdk = 37, highRam = true))
+        for (level in listOf(10, 20, 40, 60)) assertFalse(MemoryTrimPolicy.releaseLocalModel(level, sdk = 33, highRam = true))
+        assertTrue(MemoryTrimPolicy.releaseLocalModel(80, sdk = 33, highRam = true))
+        assertFalse(MemoryTrimPolicy.releaseLocalModel(5, sdk = 34, highRam = false))
+        assertTrue(MemoryTrimPolicy.releaseLocalModel(20, sdk = 34, highRam = false))
+    }
 }

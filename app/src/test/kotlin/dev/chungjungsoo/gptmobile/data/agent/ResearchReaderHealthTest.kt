@@ -49,6 +49,19 @@ class ResearchReaderHealthTest {
         assertTrue(health.available("BLOCKED", "https://example.org/a"))
     }
 
+    @Test fun concurrentSuccessOnlyClearsTheMatchingPageFailure() {
+        val health = ResearchReaderHealth()
+        val url = "https://example.org/article"
+        health.record("one", url, ToolOutcome.EMPTY)
+        health.record("two", url, ToolOutcome.EMPTY)
+        health.record("one", "$url#section", ToolOutcome.SUCCESS)
+        assertTrue(health.available("one", url))
+        assertFalse(health.available("two", url))
+        health.record("one", url, ToolOutcome.RATE_LIMITED)
+        health.record("one", url, ToolOutcome.SUCCESS)
+        assertFalse(health.available("one", url))
+    }
+
     @Test fun transientDnsFailureDoesNotPoisonReaderOrPage() {
         val health = ResearchReaderHealth()
         health.record("reader", "https://example.org/a", ToolOutcome.FAILED, transientFailure = true)

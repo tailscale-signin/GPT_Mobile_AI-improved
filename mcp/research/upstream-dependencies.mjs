@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -60,7 +61,7 @@ export function validateDependencyOverlay(record, revision, original, current, o
   for (const file of files) {
     if (digest(original[file]) !== record.upstreamSha256[file]) throw new Error(`Pinned upstream ${file} changed.`);
     if (digest(overlay[file]) !== record.overlaySha256[file]) throw new Error(`Reviewed dependency ${file} changed.`);
-    const accepted = [record.upstreamSha256[file], record.overlaySha256[file]];
+    const accepted = [record.upstreamSha256[file], record.overlaySha256[file], ...(record.priorOverlaySha256?.[file] ?? [])];
     if (!accepted.includes(digest(current[file])) && !accepted.includes(digest(textBytes(current[file])))) {
       throw new Error(`Local upstream ${file} has custom changes; preserve them before preparing dependencies.`);
     }
@@ -77,5 +78,24 @@ export function installUpstreamDependencies(name, folder, revision) {
   validateDependencyOverlay(record, revision, original, current, overlay);
   for (const file of files) {
     if (!current[file].equals(overlay[file])) writeFileSync(resolve(folder, file), overlay[file]);
+  }
+}
+
+
+/** Verify the locked, compatible selector API without modifying installed packages. */
+export function prepareSelectorCompatibility(folder) {
+  const entry = resolve(folder, 'node_modules', 'cheerio-select', 'lib', 'index.js');
+  const esm = resolve(folder, 'node_modules', 'cheerio-select', 'lib', 'esm', 'index.js');
+  for (const [path, expected] of [
+    [entry, '88acf4d77972751507b6d8f5467eb5b55c1302e8d391ab485e610fcedfddc66c'],
+    [esm, '26aa259e3f839f113fae7123201205bc56727bcf0f840fcb459c4e9b2862f0e5'],
+  ]) {
+    if (digest(readRegularFile(path)) !== expected) {
+      throw new Error('Unexpected installed cheerio-select source. Verify the locked package before preparing dependencies.');
+    }
+  }
+  const selectors = createRequire(entry)('css-select');
+  if (typeof selectors._compileToken !== 'function' || !selectors.filters || !selectors.pseudos || !selectors.aliases) {
+    throw new Error('Locked css-select does not provide the API required by cheerio-select.');
   }
 }

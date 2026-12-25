@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -37,8 +38,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
+import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportDiagnostics
 import dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy
-import dev.chungjungsoo.gptmobile.data.diagnostics.ReportDiagnosticSnapshots
+import dev.chungjungsoo.gptmobile.data.diagnostics.ReportDiagnosticSnapshotCache
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -121,6 +123,8 @@ class ComposerInputLifecycleTest {
 
     @Test fun debugOffOnKeepsTheDraftFocusedAndDisposalRecordsTheNewCaptureOwner() {
         val wasEnabled = LocalDiagnosticsPolicy.enabled
+        val captures = ReportDiagnosticSnapshotCache()
+        var captureEpoch by mutableStateOf(0)
         var visible by mutableStateOf(true)
         var focused = false
         var keyboardHides = 0
@@ -136,21 +140,34 @@ class ComposerInputLifecycleTest {
             compose.setContent {
                 CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
                     MaterialTheme {
-                        if (visible) ChatInputBox(inputState = input, attachmentsEnabled = false, onComposerFocusChanged = { focused = it })
+                        val diagnostics = remember(captureEpoch) {
+                            val origin = requireNotNull(captures.captureOrigin())
+                            ComposerInputDiagnostics(
+                                generation = requireNotNull(ComposerInputDiagnostics.nextGeneration()),
+                                originIsCurrent = { captures.isCurrent(origin) },
+                                publish = { fields, time ->
+                                    IssueReportDiagnostics.fromFields("MANUAL_REPORT", fields, time)?.let { captures.retain(it, origin) }
+                                },
+                                elapsedMillis = android.os.SystemClock::elapsedRealtime
+                            )
+                        }
+                        if (visible) ChatInputBox(inputState = input, attachmentsEnabled = false, diagnostics = diagnostics, onComposerFocusChanged = { focused = it })
                     }
                 }
             }
             compose.onNodeWithContentDescription("Message input").performClick().assertIsFocused()
             var priorGeneration: JsonPrimitive? = null
             compose.runOnIdle {
-                priorGeneration = requireNotNull(ReportDiagnosticSnapshots.latest("APP")).values["composer_generation"] as JsonPrimitive
+                priorGeneration = requireNotNull(captures.latest("APP")).values["composer_generation"] as JsonPrimitive
                 LocalDiagnosticsPolicy.setEnabled(false)
+                captures.clear()
                 LocalDiagnosticsPolicy.setEnabled(true)
+                captureEpoch++
             }
             compose.waitForIdle()
             compose.onNodeWithContentDescription("Message input").assertIsFocused()
             compose.runOnIdle {
-                val current = requireNotNull(ReportDiagnosticSnapshots.latest("APP"))
+                val current = requireNotNull(captures.latest("APP"))
                 assertTrue(priorGeneration != current.values["composer_generation"])
                 assertTrue(focused)
                 assertEquals(0, keyboardHides)
@@ -160,7 +177,7 @@ class ComposerInputLifecycleTest {
             // Detachment can clear focus before disposal, so verify the removed editor's state.
             compose.onNodeWithContentDescription("Message input").assertDoesNotExist()
             compose.runOnIdle {
-                val current = requireNotNull(ReportDiagnosticSnapshots.latest("APP"))
+                val current = requireNotNull(captures.latest("APP"))
                 val events = (1..8).mapNotNull { (current.values["composer_event_$it"] as? JsonPrimitive)?.content }
                 assertTrue(events.contains("RELEASE_DISPOSE"))
                 assertTrue(events.indexOf("RELEASE_DISPOSE") < events.indexOf("DETACHED"))
@@ -171,7 +188,7 @@ class ComposerInputLifecycleTest {
             }
         } finally {
             LocalDiagnosticsPolicy.setEnabled(wasEnabled)
-            ReportDiagnosticSnapshots.clear()
+            captures.clear()
         }
     }
 
@@ -197,9 +214,11 @@ class ComposerInputLifecycleTest {
         }
         compose.onNodeWithContentDescription("Message input").performClick()
         compose.onNodeWithTag("other_editor").performClick()
-        compose.runOnIdle { running = true }
-        compose.onNodeWithTag("other_editor").assertIsFocused()
         compose.onNodeWithTag("chat_send").performClick()
+        compose.onNodeWithTag("other_editor").assertIsFocused()
+        // Delivery options appear only in the selected composer once a run is active.
+        compose.runOnIdle { running = true }
+        compose.onNodeWithTag("chat_send").assertDoesNotExist()
         compose.onNodeWithTag("other_editor").assertIsFocused()
         compose.onNodeWithContentDescription("Message input").assertIsNotFocused()
         compose.runOnIdle {

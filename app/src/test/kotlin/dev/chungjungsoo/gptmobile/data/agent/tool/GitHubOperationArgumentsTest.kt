@@ -8,6 +8,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubOperationArgumentsTest {
+    @Test fun searchAdvertisesRequiredQueryOrIssuedSavedCursor() {
+        val schema = GitHubOperationTool.definition("github_search").inputSchema
+        val validate = dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator::errors
+        assertTrue(validate(args("""{"action":"search"}"""), schema).isNotEmpty())
+        assertTrue(validate(args("""{"query":"RepositoryState"}"""), schema).isEmpty())
+        assertTrue(validate(args("""{"view_cursor":"issued-cursor"}"""), schema).isEmpty())
+    }
+
     @Test fun advertisedPullRequestFiltersAgreeWithAdmissionAndDefaultListSelection() {
         val definition = GitHubOperationTool.definition("github_pr")
         val selected = requireNotNull(dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema.project(definition, "list"))

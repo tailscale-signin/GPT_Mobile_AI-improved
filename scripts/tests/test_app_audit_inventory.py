@@ -128,6 +128,39 @@ class AppAuditInventoryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'new Gradle module'):
             inventory.document(self.root)
 
+    def test_play_delivery_sources_are_inventoried_for_both_build_routes(self):
+        self.write('settings.gradle.kts', 'include(":app")\ninclude(":images", ":local", ":compute", ":voice", ":speech", ":memory", ":documents", ":maps")\n')
+        self.write('app/src/playDelivery/kotlin/Installer.kt')
+        self.write('app/src/noPlayDelivery/kotlin/Installer.kt')
+        self.write('documents/src/main/kotlin/DocumentBackend.kt')
+        self.write('voice/src/main/kotlin/Voice.kt')
+        self.write('voice/src/test/kotlin/VoiceTest.kt')
+        data = inventory.document(self.root)
+        self.assertEqual(4, data['file_count'])
+        self.assertEqual({'marketplace_plugins', 'voice_and_media'}, {row['area_id'] for row in data['files']})
+
+    def test_portable_caption_module_is_indexed_without_counting_test_sources(self):
+        self.write('settings.gradle.kts', 'include(":app", ":caption-core")\n')
+        source = self.write('caption-core/src/commonMain/kotlin/CaptionSession.kt', 'class CaptionSession\n')
+        self.write('caption-core/src/jvmTest/kotlin/CaptionSessionTest.kt', 'class CaptionSessionTest\n')
+        first = inventory.document(self.root)
+        self.assertEqual(1, first['file_count'])
+        self.assertEqual('voice_and_media', first['files'][0]['area_id'])
+        source.write_text('class CaptionSession { val changed = true }\n')
+        self.assertNotEqual(first['source_digest'], inventory.document(self.root)['source_digest'])
+
+    def test_validator_digest_binds_compiler_and_boundary_but_not_unrelated_sources(self):
+        base = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/'
+        self.write(base + 'ToolArgumentValidator.kt', 'boundary')
+        receipts = []
+        for implementation in ('first', 'second'):
+            self.write(base + 'CompiledToolContract.kt', implementation)
+            data = inventory.document(self.root)
+            receipts.append(next(line for line in inventory.kotlin_document(data).splitlines() if 'VALIDATOR_SOURCE_DIGEST:' in line))
+        self.assertNotEqual(*receipts)
+        self.write(base + 'Unrelated.kt', 'independent')
+        self.assertIn(receipts[-1], inventory.kotlin_document(inventory.document(self.root)))
+
     def test_generated_kotlin_keeps_the_matching_digest_counts_and_no_line_coverage_claim(self):
         self.write('local-gguf-runtime/src/main/cpp/runtime.cpp', 'int value;\n')
         data = inventory.document(self.root)

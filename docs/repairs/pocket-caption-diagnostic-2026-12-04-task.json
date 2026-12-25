@@ -1,0 +1,58 @@
+{
+  "schema": "gptmobile.repair-task.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "base_branch": "feature/windows-native-benchmark-kit",
+  "base_sha": "4d7ca9a2cfb129bb478052757771f3febd7afee0",
+  "integration_parent_sha": "a484800d80dab3d0bb0434a8092b274221420b13",
+  "preserved_concurrent_commits": [
+    "11076a67b",
+    "ef3eb2ab6",
+    "26fb0e8bd",
+    "a484800d8"
+  ],
+  "working_branch": "fix/pocket-caption-log-5382976093153921154",
+  "intent": "Repair installed Pocket word timing and other reproducible defects in the December 4 app diagnostic capture without changing speech flow or discarding concurrent work.",
+  "diagnostic_build": "0.9.66.19 (153)",
+  "diagnostic_commit": "d11f1a2fe89a486498a87df116b8ab29b2fcebdc",
+  "source_evidence": "User-supplied app-diagnostics-5382976093153921154.jsonl; private log and source text are not copied into the repository.",
+  "status": "implemented_pending_hosted_and_device_qualification",
+  "observations": [
+    "One streaming reply yielded 17 alignment windows: the first supplied four words after their playback intervals, and the remaining 16 were acoustically rejected.",
+    "A silent microphone session retried capture but retained no final failure code despite receiving no PCM.",
+    "A benchmark JSON readiness request was rejected for an object schema without properties.",
+    "Automatic MCP catalog reconciliation repeatedly forced discovery for unchanged failing connections.",
+    "Repository warmup continued during voice playback; frame and allocation pressure is observed, but sole causation is not established.",
+    "Review selection recovery was replaced by a generic acceptance-recovery action; preserve typed baseline or PR selection through terminal diagnostics without weakening review prerequisites."
+  ],
+  "verification": {
+    "canonical_host": {
+      "command": "bash scripts/validate-local.sh fast",
+      "status": "passed_after_upstream_integration",
+      "tests": 1206,
+      "passed": 1199,
+      "environment_skips": 7
+    },
+    "native_ctc": {
+      "status": "passed",
+      "compiler": "g++ -std=c++17 -O2 -Wall -Wextra -Werror",
+      "coverage": "42 retained exhaustive path oracles plus contextual edge, repeated-target, mismatch, malformed input and cancellation controls"
+    },
+    "native_ubsan": "passed",
+    "alignment_python": {
+      "status": "passed",
+      "tests": 23,
+      "included_in_canonical_host_count": true
+    },
+    "java_bridge": "PocketForcedAlignment and PocketForcedAlignmentNativeIntegration compiled with the installed jdk.compiler module; native model execution remains pending",
+    "android_jvm": "regression sources added; execution pending hosted checks because Gradle distribution download is unavailable under current network access",
+    "formatting": "git diff --check passed; ktlint executable unavailable locally",
+    "device_acoustic_accuracy": "unmeasured"
+  },
+  "publication": {
+    "target_branch": "feature/windows-native-benchmark-kit",
+    "target_pr": 2651,
+    "merged": false,
+    "released": false
+  }
+}

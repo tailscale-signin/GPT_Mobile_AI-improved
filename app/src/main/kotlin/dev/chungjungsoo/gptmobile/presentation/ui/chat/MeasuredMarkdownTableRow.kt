@@ -1,14 +1,17 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.heading
@@ -27,7 +30,7 @@ import org.intellij.markdown.flavours.gfm.GFMTokenTypes
 
 /** A table's visual line count is its tallest cell, rather than the sum of columns. */
 @Composable
-internal fun MeasuredMarkdownTableRow(content: String, node: ASTNode, width: Dp, style: TextStyle, settings: AnnotatorSettings, header: Boolean = false, firstAppearanceAddsLines: Boolean = true) {
+internal fun MeasuredMarkdownTableRow(content: String, node: ASTNode, width: Dp, style: TextStyle, settings: AnnotatorSettings, header: Boolean = false, firstAppearanceAddsLines: Boolean = true, banded: Boolean = false) {
     val cells = remember(node) { node.children.filter { it.type == GFMTokenTypes.CELL } }
     val layouts = remember(node.startOffset, width, LocalDensity.current, LocalLayoutDirection.current, style, settings) { mutableMapOf<Int, TextLayoutResult>() }
     val source = content.substring(node.startOffset, node.endOffset)
@@ -42,7 +45,12 @@ internal fun MeasuredMarkdownTableRow(content: String, node: ASTNode, width: Dp,
         }
     }
     val padding = LocalMarkdownDimens.current.tableCellPadding
-    Row(Modifier.width(width).then(if (header) Modifier.semantics { heading() } else Modifier), verticalAlignment = Alignment.CenterVertically) {
+    val tint = when {
+        header -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+        banded -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.045f)
+        else -> Color.Transparent
+    }
+    Row(Modifier.width(width).background(tint).then(if (header) Modifier.semantics { heading() } else Modifier), verticalAlignment = Alignment.CenterVertically) {
         cells.forEachIndexed { index, cell ->
             key(index) {
                 val protectedCell = rememberPrivacyProtectedText(text[index], sourceText = content)

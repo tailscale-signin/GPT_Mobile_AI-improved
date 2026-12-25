@@ -11,21 +11,73 @@ import kotlinx.serialization.json.put
 /** Closed categories and domain-separated hashes; response prose and rejected values never leave here. */
 internal object ProviderRejectionDiagnostics {
     enum class Contract { CHAT_COMPLETIONS, OPENAI_RESPONSES, ANTHROPIC_MESSAGES, GOOGLE_CONTENT, GATEWAY_GENERATION }
-    private val parameters = setOf("model", "messages", "max_tokens", "max_completion_tokens", "temperature", "top_p", "stop", "tools", "tool_choice", "stream", "response_format", "reasoning", "thinking", "metadata", "system", "input", "max_output_tokens", "previous_response_id", "instructions")
+    private val parameters = setOf("model", "messages", "max_tokens", "max_completion_tokens", "temperature", "top_p", "stop", "tools", "tool_choice", "stream", "response_format", "reasoning", "thinking", "metadata", "system", "input", "max_output_tokens", "previous_response_id", "instructions", "text")
+
+    /** The router's own wording when the account's privacy, guardrail or provider settings leave no endpoint. */
+    private val accountRestrictions = listOf(
+        "No endpoints found matching your data policy",
+        "No endpoints available matching your guardrail restrictions",
+        "No allowed providers are available for the selected model"
+    )
+
+    private val missingModelCodes = setOf("model_not_found", "model_unavailable")
 
     fun isOpenRouterChatNotFound(status: Int, endpoint: String?): Boolean =
         status == 404 && OpenRouterIdentity.endpoints.any { endpoint == "$it/chat/completions" }
 
     fun openRouterNotFoundMessage(fields: JsonObject, providerDetail: String? = null): String = when ((fields["provider_rejection_category"] as? JsonPrimitive)?.content) {
         "MODEL_UNAVAILABLE" -> "OpenRouter could not serve the selected model (HTTP 404). Check the model ID and availability in this profile."
-        "PERMISSION" -> "POLICY_RESTRICTED: OpenRouter found no endpoint compatible with this profile’s data policy (HTTP 404). Choose a model or provider compatible with that policy."
+        "PERMISSION" -> "POLICY_RESTRICTED: Your OpenRouter account settings exclude every provider of this model (HTTP 404). Review its privacy, guardrail and allowed-provider settings at openrouter.ai/settings, or choose another model in this profile."
         "UNAVAILABLE" -> "OpenRouter found no matching provider endpoint (HTTP 404). Check availability and the routing requirements for this model."
         else ->
             "OpenRouter returned HTTP 404 for chat generation. Check this profile’s model ID and provider routing." +
                 providerDetail?.takeUnless { it == "HTTP 404" || it.isBlank() }?.let { " Provider detail: $it" }.orEmpty()
     }
 
-    fun response(status: Int, body: String, contract: Contract, endpoint: String? = null): JsonObject {
+    enum class NotFoundCause { MODEL, ADDRESS }
+
+    private val unknownModel = Regex("(?:is )?(?:not found|not available|unavailable|unknown|not exist|does not exist|doesn't exist|not loaded)")
+    private val beforeModel = Regex("(?:model[ _]not[ _]found|no such model|unknown model|unknown_model|no model named|model does not exist)")
+    private val aroundName = charArrayOf(' ', '`', '\'', '"', ':', '“', '”', ',')
+
+    /**
+     * Why an address that the person entered answered 404. A server that has no such model says so and repeats its
+     * exact name. A server without a chat service at this address answers with a page or with its router's own reply.
+     * Every other reply leaves the cause open.
+     */
+    fun notFoundCause(status: Int, body: String, model: String?): NotFoundCause? {
+        if (status != 404 || body.isBlank() || body.length > 256 * 1024) return null
+        val root = runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject ?: return NotFoundCause.ADDRESS
+        fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val error = root["error"] as? JsonObject ?: root
+        if (error.text("code") in missingModelCodes || error.text("type") in missingModelCodes) return NotFoundCause.MODEL
+        val message = (error.text("message") ?: root.text("error")).orEmpty().lowercase()
+        val name = model.orEmpty().lowercase()
+        val at = if (name.isEmpty()) -1 else message.indexOf(name)
+        if (at >= 0) {
+            val after = message.substring(at + name.length).trimStart(*aroundName)
+            val before = message.substring(0, at).trimEnd(*aroundName)
+            if (unknownModel.matchesAt(after, 0) || beforeModel.findAll(before).any { it.range.last == before.lastIndex }) return NotFoundCause.MODEL
+        }
+        // FastAPI, and the OpenAI-compatible servers built on it, answer an unknown path in this way.
+        return NotFoundCause.ADDRESS.takeIf { root.keys == setOf("detail") && root.text("detail") == "Not Found" || message.startsWith("invalid url (") }
+    }
+
+    /** The chat names the setting that has to change. The reply of the server stays readable when it leaves the cause open. */
+    fun customNotFoundMessage(status: Int, body: String, model: String, detail: String): String? = if (status != 404) {
+        null
+    } else {
+        when (notFoundCause(status, body, model)) {
+            NotFoundCause.MODEL -> "The server at this address has no model named “${model.take(120)}” (HTTP 404). Check the model name in this profile."
+            NotFoundCause.ADDRESS -> "There is no chat service at this address (HTTP 404). Check the API address in this profile."
+            null ->
+                "The server answered HTTP 404. Check the API address and the model name in this profile." +
+                    detail.takeUnless { it == "HTTP 404" || it.isBlank() }?.let { " Server reply: $it" }.orEmpty()
+        }
+    }
+
+    /** [model] is only given for an address that the person entered. */
+    fun response(status: Int, body: String, contract: Contract, endpoint: String? = null, model: String? = null): JsonObject {
         val root = body.takeIf { it.length <= 256 * 1024 }?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
         val error = root?.get("error") as? JsonObject ?: root
         // OpenRouter can wrap an upstream error object in metadata.raw. Project only typed fields.
@@ -47,26 +99,38 @@ internal object ProviderRejectionDiagnostics {
             text("type") == "invalid_request_error" &&
             text("message")?.startsWith("Your credit balance is too low to access the Anthropic API", ignoreCase = true) == true
         val fields = typed(status, text("type"), text("param") ?: text("parameter"), contract, code)
+        val schemaParameter = text("param") ?: text("parameter")
         val schemaRejected = status == 400 &&
-            contract == Contract.CHAT_COMPLETIONS &&
+            contract in setOf(Contract.CHAT_COMPLETIONS, Contract.OPENAI_RESPONSES) &&
             (
                 code in setOf("invalid_json_schema", "invalid_response_format") ||
+                    contract == Contract.CHAT_COMPLETIONS &&
                     fields["provider_parameter"] == JsonPrimitive("response_format") ||
+                    contract == Contract.OPENAI_RESPONSES &&
+                    (schemaParameter == "text.format.schema" || schemaParameter?.startsWith("text.format.schema.") == true || schemaParameter?.startsWith("text.format.schema[") == true) ||
+                    contract == Contract.CHAT_COMPLETIONS &&
                     text("message")?.startsWith("Invalid schema for response_format", ignoreCase = true) == true
                 )
-        val missingModel = status == 404 && (code == "model_not_found" || text("type") == "model_not_found")
+        val unknownToServer = model != null && notFoundCause(status, body, model) == NotFoundCause.MODEL
+        val missingModel = unknownToServer || status == 404 && fields["provider_rejection_category"] == JsonPrimitive("MODEL_UNAVAILABLE")
         // The router owns this message. An upstream error can separately identify a missing model.
         val routerMessage = (error?.get("message") as? JsonPrimitive)?.takeIf { routerNotFound && it.isString }?.content.orEmpty()
-        val policyMismatch = routerMessage.startsWith("No endpoints found matching your data policy", ignoreCase = true)
-        val noMatchingEndpoint = routerMessage.startsWith("No endpoints found for ", ignoreCase = true) ||
-            routerMessage.startsWith("No endpoints found that support ", ignoreCase = true)
+        val policyMismatch = accountRestrictions.any { routerMessage.startsWith(it, ignoreCase = true) }
+        // The router names a different reason after this opening each time: tools, images, parameters or
+        // the model. All of them mean that no provider matches, not that the model ID is wrong.
+        val noMatchingEndpoint = routerMessage.startsWith("No endpoints ", ignoreCase = true)
         val configurationRequired = policyMismatch || billing || missingModel || status == 401 || status == 410 || schemaRejected
         if (!configurationRequired && status != 404 && status != 429) return fields
         return JsonObject(
             fields + buildJsonObject {
+                if (schemaRejected) {
+                    put("provider_schema_rejection", true)
+                    put("provider_parameter", if (contract == Contract.OPENAI_RESPONSES) "text" else "response_format")
+                }
                 when {
                     billing -> put("provider_rejection_category", "BILLING_UNAVAILABLE")
                     policyMismatch -> put("provider_rejection_category", "PERMISSION")
+                    unknownToServer -> put("provider_rejection_category", "MODEL_UNAVAILABLE")
                     noMatchingEndpoint && fields["provider_rejection_category"] == JsonPrimitive("NOT_FOUND") -> put("provider_rejection_category", "UNAVAILABLE")
                 }
                 if (configurationRequired) {
@@ -91,7 +155,7 @@ internal object ProviderRejectionDiagnostics {
                 400, 422 -> "INVALID_REQUEST"
                 401 -> "AUTHENTICATION"
                 403 -> "PERMISSION"
-                404 -> if (listOf(errorType, code).any { it in setOf("model_not_found", "model_unavailable") }) "MODEL_UNAVAILABLE" else "NOT_FOUND"
+                404 -> if (listOf(errorType, code).any { it in missingModelCodes }) "MODEL_UNAVAILABLE" else "NOT_FOUND"
                 410 -> "GONE"
                 413 -> "PAYLOAD_SIZE"
                 429 -> "RATE_LIMIT"

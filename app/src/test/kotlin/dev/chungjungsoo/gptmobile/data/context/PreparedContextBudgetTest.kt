@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.context
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,6 +12,37 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PreparedContextBudgetTest {
+    @Test fun ordinaryWorkingWindowIncludesTheActualReplySafetyAndNextResultAtReportedPressures() {
+        // Prior targets in #4041 and #4095 admitted the initial prompt, then failed during
+        // serialization or replay despite an available larger route window.
+        for ((current, required, output, wire) in listOf(
+            listOf(4096, 4433, 768, 6177),
+            listOf(4096, 1590, 256, 3920),
+            listOf(4096, 4001, 384, 6126),
+            listOf(4096, 4185, 384, 5605),
+            listOf(16384, 5896, 4096, 12278),
+            listOf(4096, 4227, 768, 4227)
+        )) {
+            val window = PreparedContextBudget.ordinaryWindow(current, 32768, required, output, simpleWriter = false, hasTools = true)
+            val next = minOf(8192, window / 8)
+            assertTrue("window=$window wire=$wire", wire + RequestAdmission.estimateSafety(wire.toLong()) + next + output <= window)
+            assertTrue(window in current..32768)
+        }
+    }
+
+    @Test fun workingWindowKeepsSmallRequestsAndHonorsHardCeilingsWithoutIntegerOverflow() {
+        assertEquals(4096, PreparedContextBudget.ordinaryWindow(4096, 16384, 128, 768, simpleWriter = true, hasTools = false))
+        assertEquals(4096, PreparedContextBudget.ordinaryWindow(4096, 4096, 4227, 768, simpleWriter = false, hasTools = true))
+        assertEquals(8192, PreparedContextBudget.ordinaryWindow(4096, 8192, Int.MAX_VALUE, Int.MAX_VALUE, simpleWriter = false, hasTools = true))
+    }
+
+    @Test fun engineeringPromptShrinksBeforeTheNextTurnExhaustsTheWindow() {
+        assertTrue(PreparedContextBudget.needsCompactEngineeringPrompt(4096, 768, 4227))
+        assertTrue(PreparedContextBudget.needsCompactEngineeringPrompt(8273, 768, 6146))
+        assertFalse(PreparedContextBudget.needsCompactEngineeringPrompt(49152, 768, 6146))
+        assertFalse(PreparedContextBudget.needsCompactEngineeringPrompt(Int.MAX_VALUE, 768, 4227))
+    }
+
     private val read = AgentToolDefinition("read_recovery_context", "Read retained task evidence", buildJsonObject {})
     private fun turn(user: String, answer: String? = null, current: Boolean = false) =
         ConversationTurn(MessageV2(content = user, platformType = null), answer?.let { MessageV2(content = it, platformType = null) }, current)
@@ -107,5 +139,109 @@ class PreparedContextBudgetTest {
         assertTrue(prompt + RequestAdmission.estimateSafety(prompt) + 512 <= 5632)
         assertEquals(0, PreparedContextBudget.optionalTokens(plan.copy(promptTokens = 8914), 8192, 512))
         assertEquals("", PreparedContextBudget.sections(listOf(fits), 0))
+    }
+
+    @Test fun repositoryPreparationCapturesMemoryBeforeSourceWithoutLettingHistoryFillItsWindow() = runTest {
+        for (available in listOf(256, 330, 800, 4000)) {
+            for (memoryFits in listOf(true, false)) {
+                val calls = mutableListOf<String>()
+                var memoryAllowance = -1
+                val memory = if (memoryFits) "Saved user decision: retain the parser behavior." else "Historical observation ".repeat(400)
+                val source = "Pinned source SHA and bounded lines."
+                val prepared = PreparedContextBudget.repositorySections(
+                    available,
+                    prepareMemory = { allowance ->
+                        calls += "capture latest request and decisions"
+                        memoryAllowance = allowance
+                        assertTrue(allowance <= available / 4)
+                        memory
+                    },
+                    prepareSource = { allowance ->
+                        calls += "prepare pinned source"
+                        assertTrue(allowance >= available - available / 4)
+                        assertTrue(allowance >= 256)
+                        val retainedMemory = if (ContextBudgetService.estimate("\n$memory") <= memoryAllowance) memory else ""
+                        assertEquals(available - if (retainedMemory.isEmpty()) 0 else ContextBudgetService.estimate("\n$retainedMemory"), allowance)
+                        source
+                    }
+                )
+                assertEquals(listOf("capture latest request and decisions", "prepare pinned source"), calls)
+                assertEquals(source, prepared.source)
+                assertEquals(if (ContextBudgetService.estimate("\n$memory") <= memoryAllowance) memory else "", prepared.memory)
+                assertTrue(ContextBudgetService.estimate(prepared.text) <= available)
+            }
+        }
+    }
+
+    @Test fun exhaustedOptionalBudgetDoesNotCaptureMemoryOrLookUpSource() = runTest {
+        for (available in listOf(0, 1, 255)) {
+            val result = PreparedContextBudget.repositorySections(
+                available,
+                prepareMemory = { error("No memory preparation may run without an admitted optional window") },
+                prepareSource = { error("No source/cache lookup may run without an admitted optional window") }
+            )
+            assertEquals(PreparedContextBudget.RepositorySections("", "", ""), result)
+        }
+    }
+
+    @Test fun optionalRepositoryDataCannotOutgrowAnEarlierAdmittedWindowOrItsSafetyReserve() {
+        val plan = ContextPlan(
+            emptyList(),
+            "Protected instructions",
+            listOf(read),
+            1537,
+            512,
+            "",
+            promptTokens = 3000,
+            capacity = PlannedContextCapacity(5632, CapacityProvenance.VERIFIED_ROUTE),
+            planningSafetyTokens = 1280
+        )
+        // 5632 - 512 answer - 1280 safety - ceil(1537/3) replay - 3000 input - 64 separators
+        assertEquals(263, PreparedContextBudget.optionalTokens(plan, 32768, 128))
+        assertEquals(0, PreparedContextBudget.optionalTokens(plan, 4096, 128))
+        assertEquals(0, PreparedContextBudget.optionalTokens(plan.copy(promptTokens = -1), 8192, 128))
+    }
+
+    @Test fun optionalMemoryCanYieldToAnExactSourceWithoutLookingItUpAgain() = runTest {
+        val memory = "Cached decision"
+        val source = "Verified SHA and complete range 👩‍💻"
+        var lookups = 0
+        val prepared = PreparedContextBudget.repositorySections(1024, { memory }, {
+            lookups++
+            source
+        })
+        val attempts = mutableListOf<String>()
+        assertTrue(
+            prepared.admit {
+                attempts += it
+                memory !in it
+            }
+        )
+        assertEquals(listOf("\n$memory\n$source", "\n$source"), attempts)
+        assertEquals(1, lookups)
+        val exact = PreparedContextBudget.repositorySections(1024, { "" }, { source })
+        var plans = 0
+        assertFalse(
+            exact.admit {
+                plans++
+                false
+            }
+        )
+        assertEquals(1, plans)
+        assertEquals("\n$source", PreparedContextBudget.sections(listOf(source, source), 1024))
+    }
+
+    @Test fun selectedEqualHistoryTurnsAreChargedAndDeliveredExactlyOncePerOccurrence() {
+        val repeated = turn("Repeated observation. ".repeat(72), "Saved result")
+        val current = turn("Summarize recent progress", current = true)
+        val plan = ContextBudgetService.plan(
+            listOf(repeated, repeated.copy(), repeated.copy(), current),
+            "",
+            emptyList(),
+            TokenBudgetSettings(contextTokens = 1024, outputTokens = 256)
+        )
+        assertEquals(listOf(repeated, current), plan.turns)
+        assertEquals(plan.promptTokens, ContextBudgetService.breakdown(plan.turns, plan.system, plan.tools).total)
+        assertEquals(listOf("OMITTED", "OMITTED", "PRESENT", "PRESENT"), plan.conversationCoverage?.rows?.map { it.state })
     }
 }

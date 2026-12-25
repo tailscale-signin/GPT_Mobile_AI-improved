@@ -100,7 +100,11 @@ class GitHubPinnedSavedViewStoreTest {
             }
             val state = GitHubRepositoryStateStore(directory)
             GitHubSavedViewStore(state, "connection").save(id, first)
-            state.remove("connection", "saved-view-body:$id")
+            // Simulate a damaged on-disk body while the separately retained
+            // cursor and source proof remain available after restart.
+            val bodyFile = java.io.File(directory, "saved-results/" + GitHubRepositoryStateStore.digest("connection:saved-view-body:$id") + ".record")
+            assertTrue(bodyFile.isFile)
+            bodyFile.writeBytes(byteArrayOf(1, 2, 3))
             val restarted = GitHubSavedViewStore(GitHubRepositoryStateStore(directory), "connection")
             val recipe = first.getValue("source_recovery") as JsonObject
             val reordered = JsonObject(recipe + ("arguments" to JsonObject(request.entries.reversed().associate { it.key to it.value })))

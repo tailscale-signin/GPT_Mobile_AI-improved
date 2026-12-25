@@ -34,6 +34,17 @@ CONTROL_ACTIONS = {
 UTILITY_VIEWS = {'Overview', 'Chat', 'Saved', 'Jobs', 'Tools', 'Benchmarks'}
 
 
+def invitation_qr(link):
+    """Render the exact short-lived invitation locally. Never send it to a QR service."""
+    try:
+        import segno
+        png = io.BytesIO()
+        segno.make(bound_text(link, 8192), micro=False).save(png, kind='png', scale=4, border=4)
+        return base64.b64encode(png.getvalue()).decode('ascii')
+    except (ImportError, ValueError):
+        return None
+
+
 def emit(event, value, output):
     output.write(json.dumps({'protocol': PROTOCOL, 'event': event, 'value': value}, ensure_ascii=False) + '\n')
     output.flush()
@@ -53,6 +64,63 @@ def connected(root, identity):
     if scope_key(observed) != scope_key(identity):
         raise ClientError('Gateway identity changed. Reconnect to the original Gateway.', code='identity_changed', not_dispatched=True)
     return client
+
+
+def retained_work(root, action, args):
+    """Host actions bind to this installation; the original owner is metadata."""
+    fields = {'identity'} | ({'cursor'} if action == 'job-owner-list' and 'cursor' in args else set())
+    if action != 'job-owner-list':
+        fields.add('job_id')
+    if action in {'job-owner-cancel', 'job-owner-cancel-receipt'}:
+        fields.add('command_id')
+    if action == 'job-owner-cancel':
+        fields.add('target')
+    if set(args) != fields:
+        raise ValueError('Use the original retained job and cancellation command.')
+    connected(root, args.get('identity'))
+    payload = {}
+    if action == 'job-owner-list':
+        if args.get('cursor') is not None:
+            payload['cursor'] = bound_text(args['cursor'], 4096)
+        manager_action = 'list-retained-work'
+    else:
+        job_id = bound_text(args.get('job_id'), 100)
+        if not re.fullmatch(r'[A-Za-z0-9_-]+', job_id):
+            raise ValueError('Invalid retained job identity.')
+        payload['job_id'] = job_id
+        manager_action = 'read-retained-work'
+        if action in {'job-owner-cancel', 'job-owner-cancel-receipt'}:
+            command = bound_text(args.get('command_id'), 128)
+            if not re.fullmatch(r'[A-Za-z0-9_.:-]+', command):
+                raise ValueError('Invalid cancellation command identity.')
+            payload['command_id'] = command
+            manager_action = 'read-retained-work-cancel'
+        if action == 'job-owner-cancel':
+            target = args['target']
+            if (not isinstance(target, dict) or set(target) != {'gateway_id', 'principal_id', 'job_kind', 'revision', 'generation'} or
+                    target['gateway_id'] != args['identity']['gateway_id']):
+                raise ValueError('Read this exact Gateway job before stopping it.')
+            payload['target'] = target
+            manager_action = 'cancel-retained-work'
+    result = request(root, manager_action, payload=payload)['result']
+    valid = isinstance(result, dict) and result.get('gateway_id') == args['identity']['gateway_id']
+    if action in {'job-owner-cancel', 'job-owner-cancel-receipt'}:
+        receipt = result.get('receipt') if isinstance(result, dict) else None
+        target = receipt.get('target') if isinstance(receipt, dict) else None
+        valid = (valid and result.get('job_id') == job_id and result.get('command_id') == command and
+                 isinstance(receipt, dict) and receipt.get('actor') == 'local:manager' and receipt.get('command_id') == command and
+                 receipt.get('job_id') == job_id and isinstance(target, dict) and
+                 all(result.get(key) == target.get(key) for key in ('gateway_id', 'principal_id', 'job_kind')) and
+                 (action != 'job-owner-cancel' or target == args['target']))
+    elif action == 'job-owner-read':
+        job = result.get('job') if isinstance(result, dict) else None
+        valid = valid and isinstance(job, dict) and job.get('id', job.get('job_id')) == job_id
+    elif action == 'job-owner-list':
+        valid = valid and result.get('scope') == 'local_supervisor' and isinstance(result.get('items'), list)
+    if not valid:
+        raise ClientError('The returned receipt does not match this Gateway and original job. Read the saved cancellation command before another action.',
+                          code='retained_work_identity_changed')
+    return result
 
 
 def chat_send(root, args, output):
@@ -248,18 +316,10 @@ def control(root, action, args):
                 raise ValueError('The settings response did not confirm the original command. Read its receipt before retrying.')
         if action == 'control-settings-read' and pending:
             result = dict(result, native_pending=pending)
-        if action in {'control-connect-create', 'control-pairing-create'}:
-            # Render the canonical one-time invitation locally. The copyable
-            # link remains available when the optional source-build QR package
-            # is absent; never create or redeem another invitation to render it.
-            try:
-                import segno
-                link = bound_text(result.get('link'), 8192)
-                png = io.BytesIO()
-                segno.make(link, micro=False).save(png, kind='png', scale=4, border=4)
-                result = dict(result, qr_png_base64=base64.b64encode(png.getvalue()).decode('ascii'))
-            except (ImportError, ValueError):
-                pass
+        if action in {'control-connect-create', 'control-pairing-create', 'control-connect-address'}:
+            link = result.get('address') if action == 'control-connect-address' else result.get('link')
+            if qr := invitation_qr(link):
+                result = dict(result, qr_png_base64=qr)
         return result
     finally:
         lock.release()
@@ -278,7 +338,7 @@ def confirmed_settings_receipt(value, pending):
 
 def settings_payload(args):
     """Retain only the exact bounded, noncredential settings command."""
-    from desktop.control_store import FIELDS
+    from desktop.control_store import HOST_FIELDS
     from urllib.parse import urlsplit
     if not isinstance(args, dict) or set(args) - {'command_id', 'installation_id', 'owner_principal', 'expected_revision', 'changes'}:
         raise ValueError('Invalid settings command.')
@@ -288,7 +348,7 @@ def settings_payload(args):
     bound_text(original.get('owner_principal'))
     changes = original.get('changes')
     if (type(original.get('expected_revision')) is not int or original['expected_revision'] < 0 or
-            not isinstance(changes, dict) or not changes or set(changes) - FIELDS or
+            not isinstance(changes, dict) or not changes or set(changes) - HOST_FIELDS or
             any(type(value) not in (str, int, bool) for value in changes.values())):
         raise ValueError('Invalid settings command.')
     if isinstance(changes.get('backend'), str):
@@ -332,6 +392,29 @@ def retry_settings(root, args, pending):
 
 
 def dispatch(root, action, args, output):
+    if action == 'gateway-automation-read':
+        from desktop.configuration import gateway_automation
+        from v14.crawler_worker import readiness
+        return {'settings': gateway_automation(root), 'workers': readiness(root=root)}
+    if action == 'gateway-automation-save':
+        from desktop.configuration import save_gateway_automation
+        if set(args) != {'original', 'changes'}:
+            raise ValueError('Expected the previous and new Gateway preferences')
+        return save_gateway_automation(root, args['original'], args['changes'])
+    if action == 'gateway-crawler-probe':
+        from v14.crawler_worker import probe
+        return probe(root=root)
+    if action == 'gateway-crawler-prepare':
+        if (set(args) != {'confirmed', 'profile'} or args.get('confirmed') is not True
+                or args.get('profile') not in ('core', 'browser', 'documents')):
+            raise ValueError('Confirm the selected crawler download on this PC')
+        from v14.crawler_worker import prepare
+        lock = StateDirectoryLock(root / 'native-crawler-setup' / 'owner')
+        lock.acquire()
+        try:
+            return prepare(root=root, confirmed=True, profile=args['profile'])
+        finally:
+            lock.release()
     if action == 'snapshot':
         return dict(read_snapshot(root), settings=load(root), version=read_pointer(root)['version'])
     if action == 'connect':
@@ -362,6 +445,8 @@ def dispatch(root, action, args, output):
         result = client.request('GET', '/gateway/job-catalog', params=params)
         PublicActivity(root, args['identity']).attach_timings(result.get('items', []))
         return result
+    if action in {'job-owner-list', 'job-owner-read', 'job-owner-cancel', 'job-owner-cancel-receipt'}:
+        return retained_work(root, action, args)
     if action == 'public-activity':
         client = connected(root, args.get('identity'))
         cid = bound_text(args.get('conversation_id'))
@@ -536,7 +621,7 @@ def dispatch(root, action, args, output):
         return {'changed': True, 'removed': args['remove'], 'profile': 'Private', 'remote': 'LocalSubnet'}
     if action == 'runtime-control':
         selected = args.get('action')
-        if selected not in {'stop', 'restart', 'check', 'install'}:
+        if selected not in {'stop', 'restart', 'check', 'install', 'retry-startup'}:
             raise ValueError('Unsupported runtime action.')
         target = args.get('target')
         if selected == 'install' and target:
@@ -549,6 +634,9 @@ def dispatch(root, action, args, output):
         start_supervisor(root)
         return {'requested': True}
     if action.startswith('benchmark-'):
+        if action.startswith('benchmark-campaign-'):
+            from desktop import benchmark_campaigns
+            return benchmark_campaigns.dispatch(root, action.removeprefix('benchmark-campaign-'), args)
         from desktop import benchmark
         if action.startswith('benchmark-qualification-'):
             from desktop import benchmark_qualification as qualification

@@ -147,15 +147,39 @@ internal fun FreeToolConsentDialog(
     inline: Boolean = false
 ) {
     val policy = request.profileSnapshot?.let(dev.chungjungsoo.gptmobile.data.permissions.ProviderPrivacyPolicy::forProfile)
+    val github = request.githubWorkspace
+    val revoke = github != null && request.revokePrivateReads
     var rememberProfile by remember(request) { mutableStateOf(false) }
     var healthRangeDays by remember(request) { mutableStateOf(7) }
     var preciseLocation by remember(request) { mutableStateOf(false) }
     ChatInteractionSurface(
         inline = inline,
         onDismissRequest = onDismiss,
-        title = { Text("Share personal data with this provider?") },
+        title = {
+            Text(
+                when {
+                    revoke -> "Turn off private GitHub reads?"
+                    github != null -> "Allow private GitHub reads?"
+                    else -> "Share personal data with this provider?"
+                }
+            )
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (github != null) {
+                    Text(github.repository.fullName, style = MaterialTheme.typography.titleMedium)
+                    Text("${request.profileName} · ${request.profileSnapshot?.model.orEmpty()}")
+                    if (revoke) {
+                        Text("This stops future private reads for this profile in this chat. It leaves public access unchanged and cannot recall data already shared.")
+                    } else {
+                        Text("Use this option only if the selected repository is private. Public repositories need no additional permission.")
+                        Text("Only this repository, for 24 hours in this chat. ${policy?.recipients?.joinToString() ?: request.profileName} may receive private files, commit details, issues and pull requests. No writes are allowed.")
+                        Text("For each read, including follow-ups, the app sends the repository name and requested branch, file path, issue or pull request number, and page to the project sign-in service and GitHub. The AI provider never receives your GitHub token.")
+                        Text(policy?.disclosure ?: "This provider cannot receive private repository data.")
+                        Text("Revoke access here or in Plugins & Tools.")
+                    }
+                    return@Column
+                }
                 Text("${request.profileName} may use ${request.toolName} and send its arguments and returned data to ${policy?.recipients?.joinToString() ?: request.profileName}.")
                 Text(policy?.disclosure ?: "Retention of prompts and tool results has not been verified.")
                 when (request.dataCategory) {
@@ -192,7 +216,22 @@ internal fun FreeToolConsentDialog(
                 }
             }
         },
-        confirmButton = { FilledTonalButton(onClick = { onAccept(PersonalDataGrantOptions(rememberProfile, healthRangeDays, preciseLocation)) }, enabled = policy?.personalDataAllowed == true) { Text(if (rememberProfile) "Allow for this profile" else "Allow for this chat") } },
-        dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Keep personal tools off") } }
+        confirmButton = {
+            FilledTonalButton(
+                onClick = { onAccept(PersonalDataGrantOptions(rememberProfile && github == null, healthRangeDays, preciseLocation)) },
+                enabled = revoke || policy?.personalDataAllowed == true
+            ) {
+                Text(
+                    if (revoke) {
+                        "Revoke access"
+                    } else if (rememberProfile) {
+                        "Allow for this profile"
+                    } else {
+                        "Allow for this chat"
+                    }
+                )
+            }
+        },
+        dismissButton = { OutlinedButton(onClick = onDismiss) { Text(if (github != null) "Cancel" else "Keep personal tools off") } }
     )
 }

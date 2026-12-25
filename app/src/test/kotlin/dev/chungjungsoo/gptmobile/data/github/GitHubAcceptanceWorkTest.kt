@@ -12,6 +12,58 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubAcceptanceWorkTest {
+    @Test fun missingCiClaimsWithZeroEligibleReceiptsSelectReadOnlyProofAcquisition() {
+        val missing = JsonObject(
+            row("ci") + mapOf(
+                "acceptance_evaluator_branch" to JsonPrimitive("INFORMATIONAL_CLAIMS"),
+                "acceptance_mismatch" to JsonPrimitive("NO_MATCHING_CLAIMS"),
+                "eligible_receipt_count" to JsonPrimitive(0),
+                "blocker_code" to JsonPrimitive("REQUIRED_OPERATION_BLOCKED")
+            )
+        )
+        val step = requireNotNull(GitHubAcceptanceWork.step(missing))
+        assertEquals(listOf("github_ci"), step.tools)
+        assertTrue(step.action.contains("do not rerun jobs"))
+        val approval = JsonObject(missing + ("blocker_code" to JsonPrimitive("APPROVAL_REQUIRED")))
+        assertTrue(GitHubAcceptanceWork.step(approval)?.tools?.isEmpty() == true)
+    }
+
+    @Test fun incompleteMessageNamesBlockedWorkflowPrerequisiteInsteadOfGenericFailure() {
+        val blocked = JsonObject(row("ci") + ("blocker_code" to JsonPrimitive("WORKFLOW_RUN_OR_JOB_REQUIRED")))
+        val report = buildJsonObject {
+            put("task_outcome", "BLOCKED")
+            put("requirements", JsonArray(listOf(blocked)))
+        }
+        val message = GitHubExecutionContinuation.incompleteMessage(report, emptyMap())
+        assertTrue(message.contains("workflow run and executed job"))
+        val uncertain = JsonObject(report + ("requires_reconciliation" to JsonPrimitive(true)))
+        assertTrue(GitHubExecutionContinuation.incompleteMessage(uncertain, emptyMap()).contains("saved remote operation"))
+    }
+
+    @Test fun explicitPrerequisitesOverrideGenericProducerWithoutGrantingMutation() {
+        fun blocked(code: String) = JsonObject(row("criterion", producer = "REVISION_AND_TESTS") + ("blocker_code" to JsonPrimitive(code)))
+        assertEquals(listOf("github_ci"), GitHubAcceptanceWork.step(blocked("WORKFLOW_RUN_OR_JOB_REQUIRED"))?.tools)
+        assertEquals(listOf("github_issue"), GitHubAcceptanceWork.step(blocked("MILESTONE_ID_REQUIRED"))?.tools)
+        assertEquals(listOf("github_pr"), GitHubAcceptanceWork.step(blocked("PULL_REQUEST_ID_REQUIRED"))?.tools)
+        assertEquals(listOf("github_context", "github_read"), GitHubAcceptanceWork.step(blocked("REPOSITORY_INPUT_REQUIRED"))?.tools)
+        for (code in listOf("APPROVAL_REQUIRED", "OPERATION_FAILED", "CONTINUATION_REQUIRED", "LIVE_EVIDENCE_REQUIRED", "OPERATION_IDENTITY_REQUIRED")) {
+            assertTrue(code, GitHubAcceptanceWork.step(blocked(code))?.tools?.isEmpty() == true)
+        }
+    }
+
+    @Test fun graphAndReleasePrerequisitesSelectBoundedReadFamilies() {
+        fun blocked(code: String) = JsonObject(row("criterion", producer = "REVISION_AND_TESTS") + ("blocker_code" to JsonPrimitive(code)))
+        for (code in listOf("GRAPH_INDEX_REQUIRED", "GRAPH_INDEX_UNCONFIRMED")) {
+            val step = requireNotNull(GitHubAcceptanceWork.step(blocked(code)))
+            assertEquals(listOf("repository_graph"), step.tools)
+            assertTrue(step.action.contains("status"))
+        }
+        assertEquals(listOf("repository_graph", "github_read"), GitHubAcceptanceWork.step(blocked("GRAPH_INPUT_REQUIRED"))?.tools)
+        assertEquals(listOf("github_release"), GitHubAcceptanceWork.step(blocked("RELEASE_OR_TAG_REQUIRED"))?.tools)
+        assertEquals(listOf("github_ci"), GitHubAcceptanceWork.step(blocked("CHECK_SUBSCRIPTION_REQUIRED"))?.tools)
+        assertTrue(GitHubAcceptanceWork.step(blocked("APPROVAL_REQUIRED"))?.tools?.isEmpty() == true)
+    }
+
     private fun row(id: String, state: String = "BLOCKED", producer: String = "VALIDATION_JOBS") = buildJsonObject {
         put("id", id)
         put("state", state)
@@ -47,6 +99,57 @@ class GitHubAcceptanceWorkTest {
         val rows = listOf(rowWithLinks("release", "FAIL", "test"), rowWithLinks("test", "PASS", "source"), rowWithLinks("source", "PASS", "test"), denied, rowWithLinks("private", "PASS"), rowWithLinks("other", "PASS"))
         val report = buildJsonObject { put("acceptance_ledger", buildJsonObject { put("requirements", JsonArray(rows)) }) }
         assertEquals(setOf("evidence-release", "evidence-test", "evidence-source"), GitHubAcceptanceWork.replayReceiptIds(report))
+    }
+
+    @Test fun restoredFlatVerdictUsesCanonicalRowsForReceiptPriority() {
+        fun linked(id: String, state: String) = JsonObject(row(id, state) + ("receipt_ids" to JsonArray(listOf(JsonPrimitive("ev-$id")))))
+        val target = JsonObject(linked("answer", "BLOCKED") + ("pending_dependencies" to JsonArray(listOf(JsonPrimitive("source")))))
+        val denied = JsonObject(linked("private", "BLOCKED") + ("blocker_code" to JsonPrimitive("APPROVAL_REQUIRED")))
+        val full = JsonArray(listOf(target, linked("source", "PASS"), denied, linked("other", "PASS")))
+        val projected = JsonArray(listOf(linked("answer", "BLOCKED"), linked("private", "BLOCKED")))
+        val flat = buildJsonObject {
+            put("requirements", full)
+            put("remaining_requirements", projected)
+        }
+        assertEquals(setOf("ev-answer", "ev-source"), GitHubAcceptanceWork.replayReceiptIds(flat))
+        assertEquals(setOf("ev-answer"), GitHubAcceptanceWork.replayReceiptIds(buildJsonObject { put("remaining_requirements", JsonArray(listOf(target, denied))) }))
+        assertTrue(GitHubAcceptanceWork.replayReceiptIds(JsonObject(flat + ("acceptance_ledger" to JsonPrimitive("damaged")))).isEmpty())
+        val conflicting = JsonObject(flat + ("requirements" to JsonArray(full + target)))
+        assertTrue(GitHubAcceptanceWork.replayReceiptIds(conflicting).isEmpty())
+    }
+
+    @Test fun canonicalInventoryCannotReviveStaleProjectedCriteria() {
+        val stale = JsonArray(listOf(row("completed", "BLOCKED")))
+        val canonical = JsonArray(listOf(row("completed", "PASS"), row("pending", "BLOCKED")))
+        val flat = buildJsonObject {
+            put("requirements", canonical)
+            put("remaining_requirements", stale)
+        }
+        assertEquals(listOf("pending"), GitHubAcceptanceWork.outstanding(flat).map { it.getValue("id").toString().trim('"') })
+        val malformed = JsonObject(flat + ("acceptance_ledger" to JsonPrimitive("invalid")))
+        assertTrue(GitHubAcceptanceWork.outstanding(malformed).isEmpty())
+        val ledgerWithoutRows = JsonObject(flat + ("acceptance_ledger" to JsonObject(emptyMap())))
+        assertTrue(GitHubAcceptanceWork.outstanding(ledgerWithoutRows).isEmpty())
+    }
+
+    @Test fun invalidInventoryDoesNotSupplyWorkOrReplayReceipts() {
+        val linked = JsonObject(row("pending") + ("receipt_ids" to JsonArray(listOf(JsonPrimitive("ev")))))
+        val invalid = listOf(
+            JsonArray(listOf(linked, linked)),
+            JsonArray(listOf(linked, JsonPrimitive("broken"))),
+            JsonArray(listOf(linked, row(""))),
+            JsonArray(listOf(linked, JsonObject(row("numeric") + ("id" to JsonPrimitive(12)))))
+        )
+        for (rows in invalid) {
+            val report = buildJsonObject { put("requirements", rows) }
+            assertTrue(GitHubAcceptanceWork.inventoryMalformed(report))
+            assertTrue(GitHubAcceptanceWork.outstanding(report).isEmpty())
+            assertTrue(GitHubAcceptanceWork.replayReceiptIds(report).isEmpty())
+        }
+        val valid = buildJsonObject { put("requirements", JsonArray(listOf(linked))) }
+        assertFalse(GitHubAcceptanceWork.inventoryMalformed(valid))
+        assertEquals(setOf("ev"), GitHubAcceptanceWork.replayReceiptIds(valid))
+        assertFalse(GitHubAcceptanceWork.inventoryMalformed(JsonObject(emptyMap())))
     }
 
     @Test fun advisoryClausesMustAccountForTheWholeOriginalRequirement() {

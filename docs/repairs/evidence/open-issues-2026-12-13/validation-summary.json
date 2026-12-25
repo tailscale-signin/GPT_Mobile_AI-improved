@@ -1,0 +1,126 @@
+{
+  "status": "PASSED_WITH_DECLARED_SCOPE_LIMITS",
+  "integratedSourceRevision": "dfb084f84fd1439495dbb73eaee766283b75ca2a",
+  "preservedConcurrentHead": "8f206e509af5ab112c441222656a7797b9faef0d",
+  "integratedHostGate": {
+    "command": "bash scripts/validate-local.sh fast",
+    "exitCode": 0,
+    "scriptsTestsRun": 1565,
+    "passed": 1556,
+    "skipped": 9,
+    "failures": 0,
+    "errors": 0,
+    "scriptsTestSeconds": 130.384,
+    "log": "docs/repairs/evidence/open-issues-2026-12-13/fast-validation.log"
+  },
+  "authentication": {
+    "command": "python3 -m unittest discover -s authentication -t . -p 'test_*.py'",
+    "testsRun": 278,
+    "passed": 278,
+    "log": "docs/repairs/evidence/open-issues-2026-12-13/authentication-integrated.log"
+  },
+  "focusedJvmScopes": [
+    {
+      "scope": "Accepted issue policy and branch placement",
+      "passed": 19,
+      "receipt": "docs/repairs/evidence/open-issues-2026-12-13/issue-policy-current/receipt.json"
+    },
+    {
+      "scope": "Issue remediation and restored closure authority",
+      "passed": 14,
+      "receipt": "docs/repairs/evidence/open-issues-2026-12-13/issue-remediation-current/receipt.json"
+    },
+    {
+      "scope": "Answer/output/execution policy wrappers",
+      "passed": 55,
+      "receipt": "docs/repairs/evidence/open-issues-2026-12-13/completion/completion-validation-delivery/receipt.json"
+    },
+    {
+      "scope": "Integrated search, context and permission boundary",
+      "passed": 12,
+      "receipt": "docs/repairs/evidence/open-issues-2026-12-13/completion/permission-integrated/receipt.json"
+    },
+    {
+      "scope": "Saved-page retention, reader, UTF-8/JSON and origin",
+      "passed": 17,
+      "receipt": "docs/repairs/evidence/open-issues-2026-12-13/completion/replay-validation/receipt.json"
+    },
+    {
+      "scope": "Checkpoint, deadline and selected terminal diagnostics",
+      "passed": 28,
+      "receipt": "docs/repairs/evidence/open-issues-2026-12-13/completion/checkpoint-validation/receipt.json"
+    },
+    {
+      "scope": "Exact inventory selection and issue-page restart policy",
+      "passed": 9,
+      "receipt": "docs/repairs/evidence/open-issues-2026-12-13/contracts/inventory-final/receipt.json"
+    },
+    {
+      "scope": "Search result reservation",
+      "passed": 8,
+      "receipt": "docs/repairs/evidence/open-issues-2026-12-13/contracts/app-search/receipt.json"
+    },
+    {
+      "scope": "Pinned source recovery and URL failure receipts",
+      "passed": 17,
+      "receipt": "docs/repairs/evidence/open-issues-2026-12-13/github/sourceRecovery/receipt.json"
+    },
+    {
+      "scope": "Transport and circuit recovery",
+      "passed": 31,
+      "receipt": "docs/repairs/evidence/open-issues-2026-12-13/github/transport/fixed-receipt.json"
+    },
+    {
+      "scope": "Issued pagination restart",
+      "passed": 4,
+      "receipt": "docs/repairs/evidence/open-issues-2026-12-13/github/pagination/receipt.json"
+    },
+    {
+      "scope": "Saved-view operation ownership",
+      "passed": 5,
+      "receipt": "docs/repairs/evidence/open-issues-2026-12-13/github/savedViews/receipt.json"
+    }
+  ],
+  "focusedScriptSuites": [
+    {
+      "scope": "Benchmark export qualification",
+      "passed": 101,
+      "includedInCanonicalScriptsSuite": true,
+      "log": "docs/repairs/evidence/open-issues-2026-12-13/benchmark-integrated.log"
+    },
+    {
+      "scope": "Actual native smoke staging shell with controlled build outputs",
+      "passed": 21,
+      "includedInCanonicalScriptsSuite": true,
+      "receipt": "docs/repairs/evidence/open-issues-2026-12-13/native-smoke-staging/receipt.json"
+    }
+  ],
+  "sourceBindings": {
+    "checkedSourceBindings": 346,
+    "matchedSourceBindings": 346,
+    "mismatches": []
+  },
+  "initialGate": {
+    "scriptsTestsRun": 1563,
+    "failures": 8,
+    "errors": 2,
+    "skipped": 9,
+    "log": "docs/repairs/evidence/open-issues-2026-12-13/fast-validation-initial-failed.log",
+    "correctiveAction": "Update the obsolete benchmark v1 assertion to the existing v2 policy. Supply the required R8 mapping in the native smoke fixture and verify the same-build staged bytes/digest plus missing-mapping rejection."
+  },
+  "negativeControls": [
+    "Original branch-placement policy failed the two new explicit action-policy cases.",
+    "Original URL-reader failure expression failed the response-body observation regression.",
+    "Removing the inventory-version check failed the stale-version regression.",
+    "The original native-smoke fixture reproduced missing-mapping staging errors for both events."
+  ],
+  "scopesMayOverlap": true,
+  "evidencePackaging": "After this gate, only the issue action records and verification evidence are updated. Complete production and test sources retain these executed bindings. Stored log EOF whitespace may be normalized; test output is preserved.",
+  "notEstablished": [
+    "Full Kotlin catalog/validator integration and report submission/classification test classes were not executed locally.",
+    "No full Android build, physical-device execution, live-provider replay, network restoration or credential grant was performed.",
+    "Historical redacted or missing causal evidence remains unknown, including the generic status exception in issue #3675.",
+    "Hosted PR checks, merge, release publication and installed runtime qualification remain separate.",
+    "The receiving report service must deploy ANSWER_VALIDATION_CAUSES_V1 before reports using the new answer codes can be submitted."
+  ]
+}

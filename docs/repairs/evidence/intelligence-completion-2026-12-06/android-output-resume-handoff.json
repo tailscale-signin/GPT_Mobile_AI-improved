@@ -1,0 +1,128 @@
+{
+  "schema_version": 1,
+  "agent": "gateway_collaboration",
+  "base_revision": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+  "status": "production_and_tests_frozen_host_validation_passed_canonical_android_qualification_pending",
+  "central_ledger_or_generated_files_edited": false,
+  "committed_or_pushed_by_this_agent": false,
+  "requirement_mapping": [
+    {
+      "id": "IE-176",
+      "change": "Android Gateway output export now retains encrypted bounded pages and versioned atomic progress receipts; resumes only the original manifest/account/profile/endpoint/chat/job/request scope after rehashing the committed prefix; requests expected_sha256 for each page; verifies every part and whole output before opening destination; provider open/write/close failure preserves the complete verified download for retry.",
+      "remaining": "Real Android Keystore, ContentResolver, process-death and device large-output qualification. The existing Gateway cold-archive materialization implementation is unchanged."
+    },
+    {
+      "id": "IE-256",
+      "change": "Reuses SecretVault encrypted atomic records for all durable downloaded bytes and progress receipts; no persistent plaintext artifact cache or tokens added.",
+      "remaining": "Actual Android Keystore and backup/export inspection, not established by a fake-vault host test."
+    },
+    {
+      "id": "IE-262",
+      "change": "Successful export/discard deletes staged pages; ConversationDeletion and updateTemporary retire active leases and delete exact scoped page/receipt names after canonical owner mutation. Before subsequent export/status listing, bounded reconciliation queries the existing Room retention policy for at most eight staged owners, retires missing/private/temporary owners, preserves eligible owners/unrelated vault keys, and propagates cancellation/unavailable reads without inferring denial. Repository rejects unsupported owners before storage and after configuration reads; final-copy reauthorization occurs after vault reads and before outward writes.",
+      "remaining": "A process death after canonical owner mutation can leave encrypted staging until the next reconciliation. This is not an atomic Room+vault deletion transaction. Actual Android lifecycle/Keystore/ContentResolver qualification remains pending."
+    }
+  ],
+  "production_files": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayOutputDownloadStore.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringClient.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRepository.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringStore.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModel.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringPanel.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletion.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt"
+  ],
+  "test_files": [
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayOutputDownloadStoreTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringOutputTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceClientTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModelTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayAgentWorkspaceViewModelTest.kt"
+  ],
+  "shared_file_scope": {
+    "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+    "owned_change": "One call to gatewayEngineering?.discardOutputDownloadsForChat(updated.id) inside updateTemporary when enabled; other changes in this shared file belong to root/backlog/memory agents."
+  },
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayOutputDownloadStore.kt": "25118782b757a9cdc23f39837a3181235714f956996c05a9547ade5ac67b3ee6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringClient.kt": "53c0e2620b8ea367eded58b445f4b034f057017187417a116c0839fa8972270d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRepository.kt": "74620656d2a10142e594b580974f328a5106e7f5a662a2b78adc062b1a007299",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringStore.kt": "87dbfea95b24e09cd6b8a92c42f28c671bcf1ddaae0fe0436ecdbacd8f9cc0ce",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModel.kt": "06e181bb378a15c2d0a8b3e46880451cb29d6a2a2eec71c262314ebcfb70213f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringPanel.kt": "84a24a261638e33e9bee471504aafa328de852e0d6317152a0317580812a9571",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletion.kt": "2103fe5d52a0588f9759e745f6d626800a9cf55257d7d2940a15eb45092bdfba",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "cb195330719ac97d21a4d333ed39469b36f136d6d50b3b4f825ec9d715b9f14d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayOutputDownloadStoreTest.kt": "df9a4263c5ce44f2990b842e2c2fbf3bf99c39454b6611ec16e6a91fc96150f2",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringOutputTest.kt": "9fad355562b9f36a5715928a611a0f111d7a220655bd2ff83cb1014eede822fe",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceClientTest.kt": "eeeb97b56685be2f1da91f9a5e7251c7032dd7bc5774b0242541176d57faed70",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModelTest.kt": "d998d3a8c3ed1589d45ccaa4e6d960dae04a5221d97309504596be3a9b024899",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayAgentWorkspaceViewModelTest.kt": "a178fd3a03d84792bde7dd7d9f6f7c31282a99fa4e4ddc45887bd426a8302286"
+  },
+  "bounds": {
+    "page_plaintext_bytes": 65536,
+    "output_plaintext_bytes_max": 201326592,
+    "aggregate_declared_plaintext_reservation_bytes_max": 402653184,
+    "retained_downloads_max": 8,
+    "manifest_parts_max": 12,
+    "checkpoint_bytes_max": 4096,
+    "notes": "Physical vault bytes include bounded encryption/record overhead. Artifact HTTP metadata reader retains its existing bounded response limit. No whole output is hydrated in memory.",
+    "canonical_owner_queries_per_reconciliation_max": 8,
+    "unexpected_extra_owner_behavior": "Local rotating cursor bounds each owner-query batch while eventually visiting unexpected additional restored owners; no remote request is made by reconciliation."
+  },
+  "validation": {
+    "portable_store": {
+      "result": "PASS",
+      "tests": 19,
+      "observed_summary": "OK (19 tests), 0.501s",
+      "receipt_path": "/workspace/scratch/8d9a3890e6da/gateway-output-resume-host/receipt.json",
+      "receipt_sha256": "141de2ec4fd26e185c587ca00353a948ae8d0a68af5c859e8187becb24dcd09b",
+      "scope": "Whole current GatewayOutputDownloadStore and canonical behavioral test. Exact SecretVault interface and javax.inject annotation ports only. In-memory test vault exercises atomic-record contract/failure order, not Android Keystore encryption or physical disk fsync. Real GatewayEngineeringRepository, ContentResolver, Room/Hilt and device process death remain Android CI/device qualification."
+    },
+    "late_revoke_regression": {
+      "before": "One of16 failed: expected0 destination bytes, observed65536 when privacy changed inside the final-copy vault read.",
+      "after": "PASS19 including exact late-revoke case and owner-reconciliation regressions. Authorization repeated after vault read and directly before outward write, and before flush.",
+      "before_receipt": "/workspace/scratch/8d9a3890e6da/gateway-output-resume-host/before-late-revoke-fix-receipt.json"
+    },
+    "canonical_android_tests_pending": {
+      "GatewayEngineeringOutputTest": 7,
+      "GatewayWorkspaceClientTest": "1 added digest query regression; run whole existing suite",
+      "GatewayEngineeringViewModelTest": "2 added cases: late metadata cannot cross chats; pending metadata neither hides cached jobs nor overwrites newer observations. Run whole existing suite.",
+      "GatewayAgentWorkspaceViewModelTest": "existing strict mock fixture updated for new metadata read; run whole existing suite"
+    },
+    "lint": "Final ktlint1.3.1 check passed for all 12 owned changed Kotlin production/test files excluding the shared ChatRepositoryImpl; git diff --check passed. No whole-file formatting of shared ChatRepositoryImpl.",
+    "no_full_android_or_hardware_claim": true,
+    "final_lint_exit_code": 0,
+    "final_diff_check_exit_code": 0,
+    "reconciliation_cases": [
+      "Missing/deleted/temporary/private staged owners are removed; eligible other chat and unrelated key names remain.",
+      "Cancellation and unavailable owner reads propagate without deleting their staging.",
+      "At most eight canonical owner checks run per batch; a rotating cursor reaches unexpected extra owners."
+    ],
+    "new_tests_added_total": 29,
+    "new_tests_executed_in_portable_store_suite": 19,
+    "new_tests_requiring_canonical_android_gate": 10,
+    "windows_fixture_receipt": "/workspace/scratch/8d9a3890e6da/gateway-windows-fixture-retirement-note.json",
+    "native_integration_review": {
+      "result": "No concrete type/signature/constructor/injection/MockK mismatch found in read-only review. One concrete bind ordering regression was reported and fixed with parent authorization.",
+      "change": "Publish cached bindings/options before awaiting optional download metadata; late metadata updates only its own field, retaining newer poll observations.",
+      "changed_files": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModel.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModelTest.kt"
+      ],
+      "validation": "Both changed files pass ktlint1.3.1 and scoped git diff --check. New behavior test requires the canonical Android/MockK gate; portable store source/tests remain unchanged at19pass."
+    }
+  },
+  "provider_boundary": "Current authorization is checked directly before each synchronous document-provider write. A write already executing or bytes already accepted by the external provider cannot be atomically recalled by a later local privacy change; failed/uncertain provider completion retains the encrypted staging receipt.",
+  "production_edits_frozen": true,
+  "no_further_optional_scope": true,
+  "hosted_before_fix_windows": {
+    "revision": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+    "workflow_run": 47711721890,
+    "jobs": {
+      "146278710726": "Windows Python3.13",
+      "146278710828": "Windows Python3.12"
+    },
+    "observed": "Both complete job logs contain one failed suite and one test error: test_upgrade_existing_schedule_retains_identity_cadence_and_cancellation, WinError32 on TemporaryDirectory cleanup of operator-schedules.sqlite3. Other10 scheduling tests and5 saved-work-admission tests passed in both jobs. No additional actual test failure found.",
+    "disposition": "Same legacy fixture connection retirement already fixed locally with contextlib.closing; these before-fix remote results do not validate the pending amended source."
+  }
+}

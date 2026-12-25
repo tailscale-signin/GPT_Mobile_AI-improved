@@ -66,7 +66,8 @@ fun ThemeSetting.withStableProfileIds(): ThemeSetting {
         }
     ).let { value ->
         val profiles = ThemePresets.profiles + value.savedProfiles
-        val matches = profiles.filter { it.palette == value.customPalette && it.mode == value.themeMode && value.dynamicTheme == DynamicTheme.OFF }
+        // Wallpaper colours temporarily override the palette. Keep its identity for switching back.
+        val matches = profiles.filter { it.palette == value.customPalette && it.mode == value.themeMode }
         val id = value.activeProfileId
         value.copy(
             activeProfileId = when {
@@ -80,9 +81,11 @@ fun ThemeSetting.withStableProfileIds(): ThemeSetting {
 }
 
 object ThemePresets {
-    val defaultProfile = SavedThemeProfile("Cyan", CustomThemePalette(0xFF00FFDE, 0xFFCC00FF, 0xFF001219, 0xFF0B2028), id = "builtin:cyan")
-    val profiles = listOf(
-        defaultProfile,
+    val defaultProfile = NexusPalettes.defaultFor(isDark = true)
+
+    // Keep classic palettes discoverable and their backup identities intact.
+    val classicProfiles = listOf(
+        SavedThemeProfile("Cyan", CustomThemePalette(0xFF00FFDE, 0xFFCC00FF, 0xFF001219, 0xFF0B2028)),
         SavedThemeProfile("OLED", CustomThemePalette(0xFF8CD5FF, 0xFFCEB6FF, 0xFF000000, 0xFF101114)),
         SavedThemeProfile("Cobalt", CustomThemePalette(0xFFA8C5FF, 0xFF7FE0CF, 0xFF0B1224, 0xFF17213A)),
         SavedThemeProfile("Espresso", CustomThemePalette(0xFFE8BF98, 0xFFC4D5A1, 0xFF1A1410, 0xFF2A211C)),
@@ -105,4 +108,6 @@ object ThemePresets {
         SavedThemeProfile("Sky", CustomThemePalette(0xFF245C9E, 0xFF53688F, 0xFFF4F9FF, 0xFFE5EEFA), ThemeMode.LIGHT),
         SavedThemeProfile("Daylight", CustomThemePalette(0xFF006A7A, 0xFF65558F, 0xFFF5FAFC, 0xFFEAF1F5), ThemeMode.LIGHT)
     ).map { it.copy(id = "builtin:" + it.name.lowercase(java.util.Locale.ROOT)) } + RenovationPalettes.profiles
+
+    val profiles = NexusPalettes.profiles + classicProfiles
 }

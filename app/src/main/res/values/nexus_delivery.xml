@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="delivery_question">Follow up on this answer or queue a new question?</string>
+    <string name="delivery_follow_up">Follow up</string>
+    <string name="delivery_queue">Queue</string>
+    <string name="delivery_options">Choose how to send</string>
+    <string name="delivery_dismiss">Dismiss and keep draft</string>
+    <string name="delivery_private">Privacy Mode keeps your draft here. Send it when the answer finishes.</string>
+    <string name="delivery_attachments">Attachments need a separate turn. Queue this question?</string>
+    <string name="delivery_disabled">Live follow-ups are off. Queue this question?</string>
+    <string name="delivery_separate">This message needs a separate turn. Queue it next?</string>
+    <string name="delivery_count">%1$d queued</string>
+    <string name="delivery_adding">Adding follow-up…</string>
+    <string name="delivery_show">Show queued questions</string>
+</resources>

@@ -71,6 +71,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -127,7 +128,7 @@ fun PlatformSettingScreen(
     activationRequest?.let { ProviderActivationDialog(it, settingViewModel::confirmProviderActivation, settingViewModel::dismissProviderActivation) }
     val features by settingViewModel.featureSettings.collectAsStateWithLifecycle()
     val behavior = features.profileBehavior[settingViewModel.platformUid] ?: dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings()
-    var profileTab by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(initialTab.coerceIn(0, 3)) }
+    var profileTab by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(initialTab.coerceIn(0, 4)) }
     val scrollState = rememberScrollState()
     val scrollBehavior = pinnedExitUntilCollapsedScrollBehavior(
         canScroll = { scrollState.canScrollForward || scrollState.canScrollBackward }
@@ -229,7 +230,7 @@ fun PlatformSettingScreen(
                         )
                     }
                     Column(Modifier.padding(horizontal = 16.dp)) {
-                        SettingsTabs(listOf("Profile", "Tools", "Advanced", "Statistics"), profileTab) { profileTab = it }
+                        SettingsTabs(listOf("Profile", "Tools", "Advanced", "Statistics", stringResource(R.string.ultra_tab)), profileTab) { profileTab = it }
                     }
                     if (profileTab == 0) {
                         val route = configuredInferenceRoute(platformData.compatibleType, platformData.apiUrl)
@@ -409,26 +410,28 @@ fun PlatformSettingScreen(
                                 )
                             }
                         )
-                        PreferenceListSwitch(
-                            title = "Delegation mode",
-                            description = if (features.delegation.enabled) "Allow this profile to use a delegate" else "Enable delegation in Settings to use helpers",
-                            icon = Icons.Rounded.Build,
-                            enabled = platformData.enabled,
-                            isChecked = behavior.delegationEnabled,
-                            onCheckedChange = { enabled -> settingViewModel.updateProfileBehavior { it.copy(delegationEnabled = enabled) } }
+                        SettingItem(
+                            title = stringResource(R.string.ultra_profile_title),
+                            description = stringResource(R.string.ultra_slider_summary),
+                            enabled = platformData.enabled && !isFreePlatform,
+                            onItemClick = { profileTab = 4 },
+                            showTrailingIcon = true,
+                            showLeadingIcon = true,
+                            leadingIcon = { Icon(Icons.Rounded.Build, null) }
                         )
-                        PreferenceListSwitch(
-                            title = stringResource(R.string.v0950_profile_private_helpers),
-                            description = stringResource(R.string.v0950_profile_private_helpers_description),
-                            icon = Icons.Rounded.Build,
-                            enabled = platformData.enabled,
-                            isChecked = behavior.delegationCloudPermission == dev.chungjungsoo.gptmobile.data.delegation.ScopedPermission.DENY,
-                            onCheckedChange = { privateOnly ->
-                                settingViewModel.updateProfileBehavior {
-                                    it.copy(delegationCloudPermission = if (privateOnly) dev.chungjungsoo.gptmobile.data.delegation.ScopedPermission.DENY else dev.chungjungsoo.gptmobile.data.delegation.ScopedPermission.INHERIT)
-                                }
+                    }
+                    if (profileTab == 4) {
+                        var advanced by rememberSaveable(platformData.uid) { mutableStateOf(false) }
+                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                            UltraIntelligencePreference(features.ultraIntelligenceEnabled, settingViewModel::setUltraIntelligenceEnabled)
+                            TextButton(onClick = { advanced = !advanced }, modifier = Modifier.heightIn(min = 48.dp)) {
+                                Text(stringResource(R.string.ultra_slider_advanced))
                             }
-                        )
+                        }
+                        if (advanced) {
+                            val profiles by settingViewModel.ultraProfiles.collectAsStateWithLifecycle()
+                            UltraProfilePanel(platformData, profiles, features, behavior, settingViewModel::updateProfileBehavior)
+                        }
                     }
                     if (profileTab == 2) {
                         ProfileSectionTitle(title = stringResource(R.string.advanced_settings))
@@ -643,34 +646,40 @@ fun PlatformSettingScreen(
                                 }
                             )
                         }
-                        if (!isLocalPlatform && !isFreePlatform) {
-                            if (platformData.compatibleType == ClientType.LLAMA) {
-                                val mode = dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy.preference(platformData.reasoning, features.llamaReasoningModes[platformData.uid])
-                                SettingItem(
-                                    modifier = Modifier.heightIn(min = 64.dp),
-                                    title = "Reasoning: ${mode.name.lowercase().replaceFirstChar { it.uppercase() }}",
-                                    description = "Tap to cycle Auto, On, Off. Auto uses server defaults. On and Off require a verified template control; unsupported requests stop before inference.",
-                                    enabled = platformData.enabled,
-                                    onItemClick = settingViewModel::cycleLlamaReasoning,
-                                    showLeadingIcon = false,
-                                    showTrailingIcon = true
-                                )
-                                ReasoningCapabilityContent(
-                                    mode,
-                                    reasoningCapability,
-                                    onRecheck = { settingViewModel.checkReasoningCapability(forceRefresh = true) },
-                                    onSwitchToAuto = settingViewModel::switchLlamaReasoningToAuto,
-                                    enabled = platformData.enabled
-                                )
-                            } else {
-                                ExtendedThinkingSwitch(
-                                    modifier = Modifier.heightIn(min = 64.dp),
-                                    enabled = platformData.enabled,
-                                    isChecked = platformData.reasoning,
-                                    onCheckedChange = { settingViewModel.toggleReasoning() }
-                                )
-                            }
+                        val reasoningPreference = dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.capture(
+                            platformData.reasoning,
+                            features.profileReasoningPreferences[platformData.uid],
+                            features.llamaReasoningModes[platformData.uid].takeIf { platformData.compatibleType == ClientType.LLAMA }
+                        )
+                        ProfileReasoningPreferenceControl(
+                            reasoningPreference,
+                            platformData.enabled,
+                            settingViewModel::setProfileReasoningMode,
+                            llama = platformData.compatibleType == ClientType.LLAMA
+                        )
+                        if (platformData.compatibleType == ClientType.LLAMA) {
+                            LlamaReasoningSettings(
+                                preference = reasoningPreference,
+                                enabled = platformData.enabled,
+                                onSave = settingViewModel::setLlamaReasoningOptions
+                            )
+                        }
+                        EffectiveProfileSettingsPanel(
+                            effectiveProfileSettings(platformData, reasoningPreference),
+                            platformData.enabled,
+                            (settingViewModel::openOpenRouterSettingsDialog).takeIf { platformData.compatibleType == ClientType.OPENROUTER }
+                        )
+                        if (platformData.compatibleType == ClientType.LLAMA) {
+                            ReasoningCapabilityContent(
+                                reasoningPreference.mode,
+                                reasoningCapability,
+                                onRecheck = { settingViewModel.checkReasoningCapability(forceRefresh = true) },
+                                onSwitchToAuto = settingViewModel::switchLlamaReasoningToAuto,
+                                enabled = platformData.enabled
+                            )
+                        }
 
+                        if (!isLocalPlatform && !isFreePlatform) {
                             // Provider-specific OpenRouter batching lives exclusively in
                             // OpenRouter Provider Settings. Keep these legacy per-profile controls
                             // only for providers whose batch configuration is still profile-scoped.
@@ -904,6 +913,11 @@ private fun SearchBackendDialog(
         var crawlerEnabled by remember(behavior.crawlersEnabled) { mutableStateOf(behavior.crawlersEnabled) }
         var crawlPages by remember(behavior.maxCrawlPages) { mutableStateOf(behavior.maxCrawlPages.toFloat()) }
         var crawlerIds by remember(behavior.crawlerToolIds) { mutableStateOf(behavior.crawlerToolIds) }
+        var crawlerSelectionInitialized by remember(behavior.crawlerSelectionInitialized) { mutableStateOf(behavior.crawlerSelectionInitialized) }
+        var crawlerIntelligence by remember(behavior.crawlerIntelligence) { mutableStateOf(behavior.crawlerIntelligence) }
+        var validCrawlerBudget by remember { mutableStateOf(true) }
+        val crawlerService = features.pluginExecution[dev.chungjungsoo.gptmobile.data.model.ToolPluginId.CRAWLERS] ?: dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings()
+        val crawlerDefaults = crawlerService.crawlerIntelligence.copy(maxPages = minOf(crawlerService.crawlerMaxPages, crawlerService.crawlerIntelligence.maxPages)).normalized()
 
         val discoveredSearchTools = toolBindingState.mcpToolOptions.filter {
             dev.chungjungsoo.gptmobile.data.agent.tool.isNamedWebSearch(it.toolName, it.description.orEmpty())
@@ -933,7 +947,7 @@ private fun SearchBackendDialog(
                     PreferenceListSwitch(
                         title = "Built-In Web Search",
                         icon = dev.chungjungsoo.gptmobile.presentation.ui.chat.toolActivityIcon("web_search"),
-                        description = "Default · Always Available",
+                        description = "Built in · availability depends on network and provider health",
                         enabled = true,
                         isChecked = true,
                         onCheckedChange = {}
@@ -995,16 +1009,46 @@ private fun SearchBackendDialog(
                     androidx.compose.material3.HorizontalDivider()
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.ui_v2_crawlers), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Switch(crawlerEnabled, { crawlerEnabled = it })
+                        Switch(crawlerEnabled, { enabled ->
+                            val allowed = crawlerService.crawlerNative && features.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.CRAWLERS) && features.isToolPluginEnabledForProfile(settingViewModel.platformUid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.READ_URL)
+                            val changed = behavior.copy(crawlerToolIds = crawlerIds, crawlerSelectionInitialized = crawlerSelectionInitialized).withCrawlersEnabled(enabled, allowed)
+                            crawlerEnabled = changed.crawlersEnabled
+                            crawlerIds = changed.crawlerToolIds
+                            crawlerSelectionInitialized = changed.crawlerSelectionInitialized
+                        })
                     }
                     if (crawlerEnabled) {
-                        Text("Pages To Read · ${crawlPages.toInt()}", style = MaterialTheme.typography.labelLarge)
-                        androidx.compose.material3.Slider(crawlPages, { crawlPages = it }, valueRange = 1f..20f, steps = 18)
+                        val retrievalPageLimit = if (crawlerService.retrievalIntelligence.enabled) crawlerService.crawlerRetrievalIntelligence().maxPages else crawlerService.crawlerMaxPages
+                        val crawlerPolicy = dev.chungjungsoo.gptmobile.data.model.effectiveCrawlerIntelligence(crawlerDefaults, crawlerIntelligence)
+                        val effectivePageLimit = minOf(crawlPages.toInt(), if (crawlerPolicy.enabled) crawlerPolicy.maxPages else retrievalPageLimit)
+                        Text("Maximum pages for this profile · ${crawlPages.toInt()}", style = MaterialTheme.typography.labelLarge)
+                        androidx.compose.material3.Slider(crawlPages.coerceIn(1f, 100f), { crawlPages = it }, valueRange = 1f..100f, steps = 98)
+                        Text("Current managed-crawl ceiling · $effectivePageLimit pages. The service settings, research depth and remaining task budgets can reduce this limit.", style = MaterialTheme.typography.bodySmall)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Customize crawler AI for this profile", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Switch(crawlerIntelligence != null, { custom ->
+                                crawlerIntelligence = if (custom) crawlerDefaults.copy(maxPages = minOf(crawlerDefaults.maxPages, crawlPages.toInt())) else null
+                            })
+                        }
+                        crawlerIntelligence?.let { custom ->
+                            CrawlerIntelligenceSettingsPanel(
+                                settings = custom,
+                                features = features,
+                                onChange = { crawlerIntelligence = it },
+                                primaryUid = settingViewModel.platformUid,
+                                limits = crawlerDefaults.copy(maxPages = minOf(crawlerDefaults.maxPages, crawlPages.toInt())),
+                                onValidityChanged = { validCrawlerBudget = it }
+                            )
+                        } ?: Text("Uses the Crawler Intelligence profile and strategy from Plugins & Tools. Your page permission above still applies.", style = MaterialTheme.typography.bodySmall)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.ui_v2_built_in_page_reader), Modifier.weight(1f))
-                            Switch(":read_url" in crawlerIds, { checked -> crawlerIds = if (checked) crawlerIds + ":read_url" else crawlerIds - ":read_url" })
+                            Switch(":read_url" in crawlerIds, { checked ->
+                                crawlerIds = if (checked) crawlerIds + ":read_url" else crawlerIds - ":read_url"
+                                crawlerSelectionInitialized = true
+                            })
                         }
-                        Text("Enable the Crawlers service in Plugins & Tools. Selected readers are shared by search enrichment and managed crawl jobs.", style = MaterialTheme.typography.bodySmall)
+                        Text("Native reading is tried first when selected. Other readers require their own selection and permissions. Existing empty selections stay unchanged.", style = MaterialTheme.typography.bodySmall)
+                        if (crawlerIds.isEmpty()) Text("Choose a reader to acquire pages. Search snippets can still be returned without page reading.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                         if (features.pluginExecution[dev.chungjungsoo.gptmobile.data.model.ToolPluginId.CRAWLERS]?.crawlerJina == true) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Jina Reader · shares selected public URLs", Modifier.weight(1f))
@@ -1045,8 +1089,8 @@ private fun SearchBackendDialog(
             },
             onDismissRequest = settingViewModel::closeSearchBackendDialog,
             confirmButton = {
-                TextButton(onClick = {
-                    settingViewModel.updateProfileBehavior { it.copy(crawlersEnabled = crawlerEnabled, crawlerToolIds = crawlerIds, maxCrawlPages = crawlPages.toInt()) }
+                TextButton(enabled = crawlerIntelligence == null || validCrawlerBudget, onClick = {
+                    settingViewModel.updateProfileBehavior { it.copy(crawlersEnabled = crawlerEnabled, crawlerToolIds = crawlerIds, crawlerSelectionInitialized = crawlerSelectionInitialized, maxCrawlPages = crawlPages.toInt(), crawlerSettingsVersion = 1, crawlerIntelligence = crawlerIntelligence) }
                     if (":read_url" in crawlerIds && crawlerEnabled) settingViewModel.toggleReadUrl(true)
                     settingViewModel.selectSearchBackends(selected, selectedTools)
                 }) { Text(stringResource(R.string.ui_v2_save_engines)) }
@@ -1355,8 +1399,21 @@ internal fun profileControlSearchEntries(profile: dev.chungjungsoo.gptmobile.dat
         controls += 2 to R.string.batch_mode
         if (profile.batchMode) controls += 2 to R.string.batch_api_url
     }
-    return controls.map { (tab, resource) ->
+    val entries = controls.map { (tab, resource) ->
         val title = stringResource(resource)
-        SettingsSearchEntry("profile.${profile.uid}.$resource", title, "AI › ${profile.name} › ${if (tab == 0) "Profile" else "Advanced"}", SettingsSearchDestination.PROFILES, "${profile.uid}|$tab|$title", "${profile.name} ${profile.model}")
-    } + listOf(SettingsSearchEntry("profile.${profile.uid}.tools", "Tools", "AI › ${profile.name} › Tools", SettingsSearchDestination.PROFILES, "${profile.uid}|1|", "${profile.name} permissions services"))
+        val keywords = if (resource == R.string.llama_advanced_settings) "Windows Gateway startup GPU layers reserve fit target parallel slots KV context" else ""
+        SettingsSearchEntry("profile.${profile.uid}.$resource", title, "AI › ${profile.name} › ${if (tab == 0) "Profile" else "Advanced"}", SettingsSearchDestination.PROFILES, "${profile.uid}|$tab|$title", "${profile.name} ${profile.model} $keywords")
+    }.toMutableList()
+    if (profile.compatibleType == ClientType.LLAMA) {
+        entries += SettingsSearchEntry(
+            "profile.${profile.uid}.llama_reasoning",
+            LLAMA_REASONING_TITLE,
+            "AI › ${profile.name} › Advanced",
+            SettingsSearchDestination.PROFILES,
+            "${profile.uid}|2|$LLAMA_REASONING_TITLE",
+            "${profile.name} ${profile.model} thinking effort budget tokens message preserve history"
+        )
+    }
+    entries += SettingsSearchEntry("profile.${profile.uid}.tools", "Tools", "AI › ${profile.name} › Tools", SettingsSearchDestination.PROFILES, "${profile.uid}|1|", "${profile.name} permissions services")
+    return entries
 }

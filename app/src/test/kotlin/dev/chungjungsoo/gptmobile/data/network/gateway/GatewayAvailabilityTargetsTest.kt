@@ -27,6 +27,22 @@ class GatewayAvailabilityTargetsTest {
         assertEquals(inference.token, local.config?.token)
     }
 
+    @Test fun explicitlySelectedCompatibleGatewayIsProbedWithoutProbingOtherProviders() {
+        val custom = inference.copy(uid = "custom", compatibleType = ClientType.CUSTOM)
+        val openAi = inference.copy(uid = "openai", compatibleType = ClientType.OPENAI)
+        val cloud = openAi.copy(uid = "cloud", apiUrl = "https://api.example.org/v1")
+        val selected = listOf(custom, openAi, cloud)
+        val keys = selected.map { gatewayExclusiveConnectionKey(it.uid, it.apiUrl) }.toSet()
+        val targets = gatewayAvailabilityTargets(
+            selected + inference,
+            AppFeatureSettings(gatewayExclusiveConnections = keys),
+            forGitHub = false
+        )
+        assertEquals(listOf(custom.uid, openAi.uid, inference.uid), targets.map { it.profileUid })
+        assertEquals(custom.apiUrl, targets.first().config?.apiUrl)
+        assertTrue(gatewayAvailabilityTargets(selected, AppFeatureSettings(), forGitHub = false).isEmpty())
+    }
+
     @Test fun githubUsesItsSeparateConnectionAndNeverSubstitutesItsModelOrFallsBack() {
         val target = gatewayAvailabilityTargets(listOf(inference, engineering), features, forGitHub = true).single()
         assertEquals(inference.uid, target.profileUid)

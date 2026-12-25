@@ -1,0 +1,9 @@
+Running dev.chungjungsoo.gptmobile.data.voice.AndroidSpeechQualificationTest
+.OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+..........OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+
+Time: 4.734
+
+OK (11 tests)
+
+TOTAL tests=11 failures=0

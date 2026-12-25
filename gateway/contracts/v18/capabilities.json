@@ -1,5 +1,5 @@
 {
-  "gatewayVersion": "18.1.5",
+  "gatewayVersion": "18.1.6",
   "contractVersion": 1,
   "auth": {
     "mode": "loopback",
@@ -35,6 +35,12 @@
     ],
     "benchmarks": [
       "gateway.benchmark.v1"
+    ],
+    "exclusiveTools": [
+      "gptmobile.gateway.exclusive-tools.v3"
+    ],
+    "exclusiveText": [
+      "gptmobile.gateway.exclusive-text.v2"
     ]
   },
   "features": {

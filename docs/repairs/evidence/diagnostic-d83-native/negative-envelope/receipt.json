@@ -1,0 +1,192 @@
+{
+  "scope": {
+    "LocalNativeRequestAdmission.kt": "Whole production/test file app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LocalNativeRequestAdmission.kt",
+    "PhysicalAttemptBoundary.kt": "Whole production/test file app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PhysicalAttemptBoundary.kt",
+    "LocalPromptSchemaPlanner.kt": "Whole production/test file app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LocalPromptSchemaPlanner.kt",
+    "LocalPromptToolBridge.kt": "Whole production/test file app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LocalPromptToolBridge.kt",
+    "ProfileToolFailureKnowledge.kt": "Whole production/test file app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolFailureKnowledge.kt",
+    "ToolContractFingerprint.kt": "Whole production/test file app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractFingerprint.kt",
+    "ToolResultEnvelope.kt": "Whole production/test file app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt",
+    "ToolResultProjection.kt": "Whole production/test file app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultProjection.kt",
+    "ToolSchemaDocumentation.kt": "Whole production/test file app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ToolSchemaDocumentation.kt",
+    "PromptBudgetReceipt.kt": "Whole production/test file app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PromptBudgetReceipt.kt",
+    "RequestAdmission.kt": "Whole production/test file app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAdmission.kt",
+    "RequestCapacityException.kt": "Whole production/test file app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestCapacityException.kt",
+    "RequestRejectionReceipt.kt": "Whole production/test file app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestRejectionReceipt.kt",
+    "PreparedTurnScope.kt": "Whole production/test file app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedTurnScope.kt",
+    "CapacityAdmissionObservation.kt": "Whole production/test file app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/CapacityAdmissionObservation.kt",
+    "ProviderTokenCalibration.kt": "Whole production/test file app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProviderTokenCalibration.kt",
+    "RequestAuthorizationGuard.kt": "Exact live authority coroutine guard; unrelated provider wrapper excluded",
+    "LocalNativeRequestAdmissionTest.kt": "Whole production/test file app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LocalNativeRequestAdmissionTest.kt",
+    "RequestRejectionReceiptTest.kt": "Whole production/test file app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestRejectionReceiptTest.kt",
+    "AgentDefinitions.kt": "Exact definition/result/content DTOs",
+    "AgentContractVersion.kt": "Exact contract version DTO",
+    "Utf8.kt": "Exact UTF8 truncation function",
+    "ResearchHash.kt": "Exact digest implementation",
+    "ToolFailureMetadata.kt": "Actual success normalization and retryability. Error classifier throws and is not exercised.",
+    "AgentPorts.kt": "Explicit opaque/unexercised boundary port",
+    "PermissionPorts.kt": "Explicit opaque/unexercised boundary port",
+    "OperationPorts.kt": "Explicit opaque/unexercised boundary port",
+    "GitHubPorts.kt": "Explicit opaque/unexercised boundary port",
+    "ContextPorts.kt": "Explicit opaque/unexercised boundary port",
+    "NativeDispatchPorts.kt": "Explicit opaque/unexercised boundary port",
+    "CombinedDispatchPorts.kt": "Explicit opaque/unexercised boundary port",
+    "ResearchDispatchPorts.kt": "Explicit opaque/unexercised boundary port",
+    "AccountingPorts.kt": "Explicit opaque/unexercised boundary port",
+    "ProviderPorts.kt": "Explicit opaque/unexercised boundary port",
+    "LocalPromptSchemaPlannerTest.kt": "Exact new whole non-GitHub behavioral tests; typed GitHub classifier test reserved for hosted gate",
+    "LocalPromptToolBridgeTest.kt": "Exact new envelope budget regression",
+    "PromptBudgetReceiptTest.kt": "Exact native attribution, future reserve, checked-admission regressions"
+  },
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LocalNativeRequestAdmission.kt": "a8bda35a47e0b7cf48052ac4ce680258a7d675445322584d423ca9699d677256",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PhysicalAttemptBoundary.kt": "2458a5e94b09cd5ae8af63b7eacbe3a612985d8e7e9064e56a2327d1feded276",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LocalPromptSchemaPlanner.kt": "e81142b75a774178ba0f97e051247e0dbbdd4c43e2fd96db57587e46c9b404a8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LocalPromptToolBridge.kt": "382a19643304a7794153dae7b01d3de6fcb1efee58d21e487b6ab69eb3836418",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolFailureKnowledge.kt": "4ff013201e814b3db0042aab3780f4b1414192167a8924f6373b6933c4ee1eba",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractFingerprint.kt": "6cf158762a31030ae0cc65a6f6a2228c84303b961c7090c8ee59bcc69387d1b3",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt": "95d95e5fe0acfc511856411ea0b2d6a6f641d94b51fe85024d04e4febc27f053",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultProjection.kt": "b3eb4bdbd1434b1788224edcd89a83ab627d4bc57dd83956923b7b5af09bb0ba",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ToolSchemaDocumentation.kt": "7162f92424af4d39969f6b42c899cbea2f25b825f925c4e7f6b272a2938f6d85",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PromptBudgetReceipt.kt": "c3130566d21415d87082191fcd538b753e4275898e9440070a61429cf7af9002",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAdmission.kt": "5c142d272f0e1e483cfc2c1472ad3ab5e8835f32551faed1ab68f4d2dd12d49b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestCapacityException.kt": "fcd2ff596c27ae09909013fd3e88c7a199d9bfaa2d6fae15f1ff73efd7a85859",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestRejectionReceipt.kt": "a1ebb295997d3db2ddc83ed263591a50c9dce1c000ebe1e18620739ab345953d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedTurnScope.kt": "63e27b1debfbe73ac4a9fb4f13518922fb6138ed36d3b7df326a175a34edba8c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/CapacityAdmissionObservation.kt": "51eea57a0eab17ad16dc7f718e0268d7fcff4a02e0dcc140ca868a128343d160",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProviderTokenCalibration.kt": "50f8bbf5fe23530072517a950e316a64b4c230034bdcebca148a2cefd3e571dc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAuthorizationGuard.kt": "db8ab736ad099638a2049dafedc537b8f4dd61427c1a0a8c7d1813d992c6ad39",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LocalNativeRequestAdmissionTest.kt": "aa0e780df9e3ce1dfbf5ed03bc3571c61d4b2831b888521f1abbc8a0daec43e2",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestRejectionReceiptTest.kt": "f26b41bc09f0887daa9387c281d7448069dcb9b68e105c43445d9fe5f189f362",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "a6aba04c192d568fc871a3c22bc366d236a140c4901b82d36f2539bcee01a0b2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt": "8b445e03781a6ebb533e294af06920abdaabc5f5be4a012ea4b8aa5f0dc5c9fe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt": "239c2bbe3053fa56daf4c782187a9f9072a12ed432a545950288416a9c2fd9d5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "87b3ac13116f4b2113ec663fe7af150e38810fca1af649dbbfe5f21a914d0aa0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolFailureMetadata.kt": "77b8116e852ffe5b9b6b811d86a08411d43fca0ff311c5ab8528e476544196b7",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LocalPromptSchemaPlannerTest.kt": "b72a76ba6251147f7294b9dcf508263283cebd41916fe83ddfdf40faaa13221e",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LocalPromptToolBridgeTest.kt": "c7396d1bf710c96e61e4824c868cd7067cb33e14f972e024b6366b9f28ad6608",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/PromptBudgetReceiptTest.kt": "2d739c6313034e96793690b9a11b92fea7f78e26dfb161a9cf81410136165d64"
+  },
+  "compile_command": [
+    "java",
+    "-Xmx768m",
+    "-cp",
+    "/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar:/tmp/gptmobile-d7a45-tools/hamcrest-core-1.3.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/junit-4.13.2.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-compiler-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-reflect-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-script-runtime-2.4.20.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "17",
+    "-Xplugin=/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+    "-classpath",
+    "/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar:/tmp/gptmobile-d7a45-tools/hamcrest-core-1.3.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/junit-4.13.2.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-compiler-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-reflect-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-script-runtime-2.4.20.jar",
+    "-d",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/tests.jar",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/PromptBudgetReceiptTest.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/LocalPromptToolBridgeTest.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/LocalPromptSchemaPlannerTest.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/ProviderPorts.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/AccountingPorts.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/ResearchDispatchPorts.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/CombinedDispatchPorts.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/NativeDispatchPorts.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/ContextPorts.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/GitHubPorts.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/OperationPorts.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/PermissionPorts.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/AgentPorts.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/ToolFailureMetadata.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/ResearchHash.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/Utf8.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/AgentContractVersion.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/AgentDefinitions.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/RequestRejectionReceiptTest.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/LocalNativeRequestAdmissionTest.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/RequestAuthorizationGuard.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/ProviderTokenCalibration.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/CapacityAdmissionObservation.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/PreparedTurnScope.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/RequestRejectionReceipt.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/RequestCapacityException.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/RequestAdmission.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/PromptBudgetReceipt.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/ToolSchemaDocumentation.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/ToolResultProjection.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/ToolResultEnvelope.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/ToolContractFingerprint.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/ProfileToolFailureKnowledge.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/LocalPromptToolBridge.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/LocalPromptSchemaPlanner.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/PhysicalAttemptBoundary.kt",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/sources/LocalNativeRequestAdmission.kt"
+  ],
+  "test_command": [
+    "java",
+    "-ea",
+    "-Xmx256m",
+    "-cp",
+    "/tmp/gptmobile-d83-native-tests/review-negative-envelope/tests.jar:/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar:/tmp/gptmobile-d7a45-tools/hamcrest-core-1.3.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/junit-4.13.2.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-compiler-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-reflect-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-script-runtime-2.4.20.jar",
+    "org.junit.runner.JUnitCore",
+    "dev.chungjungsoo.gptmobile.data.agent.provider.LocalNativeRequestAdmissionTest",
+    "dev.chungjungsoo.gptmobile.data.agent.provider.LocalPromptSchemaPlannerTest",
+    "dev.chungjungsoo.gptmobile.data.agent.provider.LocalPromptToolBridgeTest",
+    "dev.chungjungsoo.gptmobile.data.context.PromptBudgetReceiptTest",
+    "dev.chungjungsoo.gptmobile.data.context.RequestRejectionReceiptTest"
+  ],
+  "compile_exit": 0,
+  "test_exit": 1,
+  "negative": "envelope",
+  "harness_sha256": "70e6a1c1a1c330ea3c36eb7dd52a0470f65795d4b2d44e38a041f279197f361b",
+  "source_revision": "90803a95aa8ae82ca209d4fa7e92cafbc1478721",
+  "artifacts": [
+    {
+      "artifact": "annotations-26.0.2.jar",
+      "sha256": "2037be378980d3ba9333e97955f3b2cde392aa124d04ca73ce2eee6657199297"
+    },
+    {
+      "artifact": "hamcrest-core-1.3.jar",
+      "sha256": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
+    },
+    {
+      "artifact": "kotlinx-serialization-json-jvm-1.11.0.jar",
+      "sha256": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935"
+    },
+    {
+      "artifact": "junit-4.13.2.jar",
+      "sha256": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3"
+    },
+    {
+      "artifact": "kotlinx-coroutines-test-jvm-1.11.0.jar",
+      "sha256": "d4f7ee71da708af4719dceb6d3200c8f9dc5146ea1a812cb628ed53c64196f96"
+    },
+    {
+      "artifact": "kotlinx-serialization-core-jvm-1.11.0.jar",
+      "sha256": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d"
+    },
+    {
+      "artifact": "kotlinx-coroutines-core-jvm-1.11.0.jar",
+      "sha256": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa"
+    },
+    {
+      "artifact": "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+      "sha256": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52"
+    },
+    {
+      "artifact": "kotlin-compiler-embeddable-2.4.20.jar",
+      "sha256": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8"
+    },
+    {
+      "artifact": "kotlin-reflect-2.4.20.jar",
+      "sha256": "b4aac2a4686ffdc110602ce153e4a90ffd7f37fa86fcca9d3b3aa39c08f8c2fc"
+    },
+    {
+      "artifact": "kotlin-stdlib-2.4.20.jar",
+      "sha256": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f"
+    },
+    {
+      "artifact": "kotlin-script-runtime-2.4.20.jar",
+      "sha256": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4"
+    }
+  ],
+  "limitations": "Diagnostic sink is a passive in-memory port; durable journal is tested only by hosted Android tests. No whole Android adapter execution, GitHub intent/schema projection or physical runtime qualification; hosted actual adapter tests required."
+}

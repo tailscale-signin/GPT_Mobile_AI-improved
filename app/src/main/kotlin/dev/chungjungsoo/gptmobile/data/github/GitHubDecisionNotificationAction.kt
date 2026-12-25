@@ -11,7 +11,7 @@ internal fun GitHubChatDecision.notificationBinding(): String? {
 }
 
 internal fun GitHubChatDecision.notificationActions(): List<GitHubDecisionNotificationAction> {
-    if (answer != null || delivered || cancelled) return emptyList()
+    if (answer != null || delivered || cancelled || fixturePlan != null) return emptyList()
     val binding = notificationBinding() ?: return emptyList()
     // Reserve the third Android action for the complete choice/custom-answer UI.
     val selectable = options.indices.filter { !options[it].enterValue }

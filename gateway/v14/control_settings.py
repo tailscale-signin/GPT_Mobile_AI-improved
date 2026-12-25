@@ -1,9 +1,11 @@
 """Local-only runtime activation for settings owned by the Windows supervisor."""
 import asyncio
+from v14.execution_lanes import control_call
 import json
 import os
 from pathlib import Path
 import re
+import sqlite3
 import time
 
 import requests
@@ -175,24 +177,74 @@ def install_control_settings(app, runtime, state, engineering, config):
     async def get_settings():
         return await asyncio.to_thread(observed)
 
+    from v14.retained_work_control import RetainedWorkControl, RetainedWorkError
+    from v14.jobs import DurableCommitError
+    retained_controls = RetainedWorkControl(runtime, engineering)
+
+    async def retained_dispatch(request, job_id=None, command_id=None, remove=False, retention=False):
+        # Host supervision is a separate local authority. Original clients and
+        # paired management proxies cannot cancel another caller's retained work.
+        user = getattr(request.state, 'principal', None)
+        if not user or user.id != 'local:manager' or not user.local_admin:
+            return JSONResponse({'error': {'code': 'supervisor_required'}}, status_code=403)
+        try:
+            if request.method == 'POST':
+                raw = await request.body()
+                if len(raw) > 8192:
+                    code = 'retention_policy_too_large' if retention else 'removal_command_too_large' if remove else 'cancel_command_too_large'
+                    return JSONResponse({'error': {'code': code}}, status_code=413)
+                try:
+                    body = json.loads(raw)
+                except (ValueError, UnicodeError):
+                    code = 'invalid_retention_policy' if retention else 'invalid_removal_command' if remove else 'invalid_cancel_command'
+                    return JSONResponse({'error': {'code': code}}, status_code=400)
+                if retention:
+                    return await control_call(retained_controls.set_retention_policy, body)
+                result = await control_call(retained_controls.remove if remove else retained_controls.cancel, job_id, body)
+            elif retention:
+                return await control_call(retained_controls.retention_policy)
+            elif command_id is not None:
+                result = await control_call(retained_controls.receipt, job_id, command_id)
+            elif job_id is None:
+                result = await control_call(retained_controls.listing, request.query_params.get('cursor'))
+            else:
+                result = await control_call(retained_controls.read, job_id)
+            return result if result else JSONResponse({'error': {'code': 'retained_work_not_found'}}, status_code=404)
+        except RetainedWorkError as error:
+            return JSONResponse({'error': {'code': error.code, 'message': str(error)}}, status_code=error.status)
+        except ValueError:
+            return JSONResponse({'error': {'code': 'retained_work_changed', 'message': 'Read the original job and cancellation command before another action.'}}, status_code=409)
+        except (sqlite3.Error, OSError, DurableCommitError):
+            return JSONResponse({'error': {'code': 'retained_work_storage_unavailable',
+                'message': 'The outcome is unconfirmed. Read the saved control state when storage is available.'}}, status_code=503)
+
+    @app.get('/gateway/admin/retained-work')
+    async def retained_inventory(request: Request):
+        return await retained_dispatch(request)
+
+    @app.get('/gateway/admin/retained-work/policy/retention')
+    async def get_retention_policy(request: Request):
+        return await retained_dispatch(request, retention=True)
+
+    @app.post('/gateway/admin/retained-work/policy/retention')
+    async def set_retention_policy(request: Request):
+        return await retained_dispatch(request, retention=True)
+
     @app.get('/gateway/admin/retained-work/{job_id}')
     async def retained_work(job_id: str, request: Request):
-        # A host can inspect work retained for an old network/device identity.
-        # This never adopts that identity or authorizes a mutation on its behalf.
-        user = getattr(request.state, 'principal', None)
-        if not user or user.id != 'local:manager':
-            return JSONResponse({'error': {'code': 'supervisor_required'}}, status_code=403)
-        if not re.fullmatch(r'(?:eng_|cp_)[a-f0-9]{32}', job_id):
-            return JSONResponse({'error': {'code': 'retained_work_not_found'}}, status_code=404)
-        def read():
-            task = engineering.copilot.get(job_id) if job_id.startswith('cp_') else engineering.store.get(job_id)
-            if not task:
-                return None
-            result = engineering.copilot.public(task) if job_id.startswith('cp_') else engineering.job_response(task)
-            return {'job': result, 'principal_id': task['principal'],
-                    'gateway_id': engineering.store.conversations.gateway_id(), 'read_only': True}
-        result = await asyncio.to_thread(read)
-        return result if result else JSONResponse({'error': {'code': 'retained_work_not_found'}}, status_code=404)
+        return await retained_dispatch(request, job_id)
+
+    @app.post('/gateway/admin/retained-work/{job_id}/cancel')
+    async def cancel_retained_work(job_id: str, request: Request):
+        return await retained_dispatch(request, job_id)
+
+    @app.post('/gateway/admin/retained-work/{job_id}/remove')
+    async def remove_retained_work(job_id: str, request: Request):
+        return await retained_dispatch(request, job_id, remove=True)
+
+    @app.get('/gateway/admin/retained-work/{job_id}/cancel/{command_id}')
+    async def retained_cancel_receipt(job_id: str, command_id: str, request: Request):
+        return await retained_dispatch(request, job_id, command_id)
 
     def activate(values):
         if not isinstance(values, dict) or set(values) != set(current) - {'validation_profile'}:
@@ -220,9 +272,9 @@ def install_control_settings(app, runtime, state, engineering, config):
                 # The same admission lock remains drained while all values change.
                 if values['public_repository_maps'] and engineering.public_graph is None:
                     from v14.code_graph.service import GraphService
-                    from v14.code_graph.public_github import PublicGitHubReader
+                    from v14.code_graph.public_github import PublicGitHubReader, public_login
                     from v14.identity import principal_can_graph
-                    graph = GraphService(engineering.store, PublicGitHubReader(), public=True)
+                    graph = GraphService(engineering.store, PublicGitHubReader(public_login()), public=True)
                     graph.authorized = lambda principal: config.public_repository_maps and principal_can_graph(config, principal, runtime.device_store)
                     engineering.public_graph = graph
                     engineering.graph.public_service = graph

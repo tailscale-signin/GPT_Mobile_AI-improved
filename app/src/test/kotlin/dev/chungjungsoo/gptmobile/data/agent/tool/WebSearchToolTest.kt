@@ -29,6 +29,112 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WebSearchToolTest {
+    @Test fun temperatureSurvivesGeneralSearchCooldownAtEveryEffort() = runBlocking {
+        val geo = server("/place", """{"results":[{"name":"Toronto","country":"Canada","latitude":43.65,"longitude":-79.38}]}""")
+        val forecast = server("/forecast", """{"current_units":{"temperature_2m":"°C"},"current":{"time":${clock.instant().epochSecond},"temperature_2m":20.5}}""")
+        val web = server("/web", "challenge", 202)
+        val client = NetworkClient(CIO).also { networkClients += it }
+        val search = WebSearchTool(
+            WebSearchProviderConfig(WebSearchProvider.AUTO, "", ""),
+            client,
+            clock,
+            autoSearchEndpointTemplates = listOf(web.url("/web?q={query}")),
+            autoSearchBlockedUntilMs = AtomicLong(clock.millis() + 300_000L),
+            weatherTransportUrl = { endpoint ->
+                if (URI(endpoint).host == "geocoding-api.open-meteo.com") geo.url("/place") else forecast.url("/forecast")
+            }
+        ).owned()
+        val query = "What is the temp in Toronto today"
+        val args = buildJsonObject { put("query", query) }
+        for (level in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
+            val result = kotlinx.coroutines.withContext(policy) { search.execute(level.name, args) }
+            assertTrue(!result.isError)
+            assertEquals(2, policy.usedSearches)
+            val sources = (result.content as ToolResultContent.Json).value.jsonObject.getValue("results").jsonArray
+            assertTrue(AuthoritativeSearchEvidence.sufficient(query, sources.map { it.jsonObject }))
+            assertTrue(sources.single().toString().contains("20.5 °C"))
+            val observation = requireNotNull(policy.temperatureObservation)
+            assertTrue(observation.answer(query, sources.map { it.jsonObject }).orEmpty().contains("20.5 °C"))
+            assertEquals(null, observation.answer(query, emptyList()))
+            assertEquals(JsonPrimitive(true), result.executionReceipt?.get("bodyReceived"))
+        }
+        assertEquals(0, web.requestCount)
+    }
+
+    @Test fun automaticSearchAppliesSavedFilteringWithoutAdvertisingUnsupportedDates() = runBlocking {
+        for ((mode, expected) in listOf(
+            dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch.OFF to "-2",
+            dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch.MODERATE to "-1",
+            dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch.STRICT to "1"
+        )) {
+            val endpoint = server("/auto", """<html><a href="https://allowed.example/page" class='result-link'>Reference</a></html>""")
+            val client = NetworkClient(CIO).also { networkClients += it }
+            val search = WebSearchTool(
+                WebSearchProviderConfig(WebSearchProvider.AUTO, "", "", safeSearch = mode),
+                client,
+                clock,
+                autoSearchEndpointTemplates = listOf(endpoint.url("/auto?q={query}")),
+                autoSearchBlockedUntilMs = AtomicLong(0)
+            ).owned()
+            assertTrue("recencyDays" !in search.definition.inputSchema.getValue("properties").jsonObject)
+            val result = search.execute("filter-${mode.name}", arguments())
+            assertTrue(!result.isError)
+            assertEquals(expected, endpoint.request.query["kp"])
+            val root = (result.content as ToolResultContent.Json).value.jsonObject
+            assertTrue(JsonPrimitive("recencyDays") in root.getValue("unsupportedFilters").jsonArray)
+            assertEquals(JsonPrimitive(true), result.executionReceipt?.get("bodyReceived"))
+        }
+    }
+
+    @Test fun localFirstSearchFallsBackToAuthorizedWebAfterFailureOrEmptyResult() = runBlocking {
+        for ((status, body) in listOf(503 to "unavailable", 200 to """{"results":[]}""")) {
+            val local = server("/local", body, status)
+            val web = server("/web", """<html><a href="https://allowed.example/page" class='result-link'>Reference</a></html>""")
+            val client = NetworkClient(CIO).also { networkClients += it }
+            val search = WebSearchTool(
+                WebSearchProviderConfig(WebSearchProvider.AUTO, "", local.url("/local"), allowLocalSearch = true),
+                client,
+                clock,
+                autoSearchEndpointTemplates = listOf(web.url("/web?q={query}")),
+                autoSearchBlockedUntilMs = AtomicLong(0)
+            ).owned()
+            val effort = AdaptiveWebSearch.forEffort(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT)!!
+            val result = kotlinx.coroutines.withContext(effort) { search.execute("fallback", arguments()) }
+            assertTrue(!result.isError)
+            assertEquals(1, local.requestCount)
+            assertEquals(1, web.requestCount)
+        }
+    }
+
+    @Test fun strictFilterRejectsUnqualifiedProvidersBeforeNetworkOrCost() = runBlocking {
+        val endpoint = server("/strict", """{"results":[]}""")
+        for (provider in listOf(WebSearchProvider.EXA, WebSearchProvider.FIRECRAWL, WebSearchProvider.PERPLEXITY)) {
+            val client = NetworkClient(CIO).also { networkClients += it }
+            val result = WebSearchTool(WebSearchProviderConfig(provider, "key", endpoint.url("/strict"), safeSearch = dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch.STRICT), client, clock)
+                .owned().execute("strict-${provider.name}", arguments())
+            assertEquals("SAFE_SEARCH_UNSUPPORTED", result.errorCode)
+            assertEquals(false, result.dispatched)
+        }
+        assertEquals(0, endpoint.requestCount)
+    }
+
+    @Test fun strictAutomaticSearchDoesNotDispatchUnqualifiedLocalRoute() = runBlocking {
+        val local = server("/local", """{"results":[]}""")
+        val web = server("/web", """<html><a href="https://allowed.example/page" class='result-link'>Reference</a></html>""")
+        val client = NetworkClient(CIO).also { networkClients += it }
+        val result = WebSearchTool(
+            WebSearchProviderConfig(WebSearchProvider.AUTO, "", local.url("/local"), allowLocalSearch = true, safeSearch = dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch.STRICT),
+            client,
+            clock,
+            autoSearchEndpointTemplates = listOf(web.url("/web?q={query}")),
+            autoSearchBlockedUntilMs = AtomicLong(0)
+        ).owned().execute("strict-local", arguments())
+        assertTrue(!result.isError)
+        assertEquals(0, local.requestCount)
+        assertEquals(1, web.requestCount)
+    }
+
     @Test fun `configured provider records response identity and known failure phase`() = runBlocking {
         val endpoint = server("/receipt", "{malformed", 200)
         val result = tool(WebSearchProvider.BRAVE, endpoint.url("/receipt")).execute("receipt-call", arguments())
@@ -150,7 +256,7 @@ class WebSearchToolTest {
         assertEquals("brave-key", server.request.subscriptionToken)
         assertEquals("", server.request.body)
         assertEquals(
-            mapOf("q" to "latest kotlin site:allowed.example", "count" to "3", "result_filter" to "web", "text_decorations" to "false", "freshness" to "2026-07-30to2026-08-01"),
+            mapOf("q" to "latest kotlin site:allowed.example", "count" to "3", "result_filter" to "web", "text_decorations" to "false", "safesearch" to "moderate", "freshness" to "2026-07-30to2026-08-01"),
             server.request.query
         )
         assertTrue(!server.request.query.toString().contains("brave-key"))
@@ -362,6 +468,7 @@ class WebSearchToolTest {
                 {
                   "query": "latest kotlin",
                   "limit": 3,
+                  "safe": true,
                   "includeDomains": ["allowed.example"],
                   "tbs": "cdr:1,cd_min:07/30/2026,cd_max:08/01/2026"
                 }
@@ -388,7 +495,8 @@ class WebSearchToolTest {
             """
                 {
                   "query": "latest kotlin",
-                  "limit": 3
+                  "limit": 3,
+                  "safe": true
                 }
             """.trimIndent(),
             server.request.body
@@ -455,6 +563,7 @@ class WebSearchToolTest {
                 {
                   "query": "latest kotlin",
                   "numResults": 3,
+                  "moderation": true,
                   "includeDomains": ["allowed.example"],
                   "startPublishedDate": "2026-07-30T12:00:00Z",
                   "contents": {"highlights": true}

@@ -63,6 +63,10 @@ class GatewayModelPreparationRepository internal constructor(
         var users = 0
         var state: GatewayModelPreparationState? = null
         var checkedAt = Long.MIN_VALUE
+        var checkedNetwork = Long.MIN_VALUE
+        var permittedLoad = false
+
+        @Volatile var readyGeneration = 0L
         var operationId: String? = null
         var restored = false
 
@@ -99,6 +103,8 @@ class GatewayModelPreparationRepository internal constructor(
                 }
                 )?.also { it.users++ }
         } ?: return GatewayModelPreparationState(profile.uid, profile.model, GatewayModelPreparationPhase.BLOCKED, "Too many unresolved model loads. Recheck an existing selection before starting another.").also(onState)
+        val joinedGeneration = entry.readyGeneration
+        val network = dev.chungjungsoo.gptmobile.data.readiness.ReadinessHints.networkEpoch.value
         var retryRequiresUserAction = false
         var failureCode: String? = null
         var transportCode: String? = null
@@ -112,6 +118,9 @@ class GatewayModelPreparationRepository internal constructor(
             ).also {
                 entry.state = it
                 entry.checkedAt = now()
+                entry.checkedNetwork = network
+                entry.permittedLoad = allowLoad
+                if (phase == GatewayModelPreparationPhase.READY) entry.readyGeneration++
                 onState(it)
             }
         try {
@@ -123,10 +132,37 @@ class GatewayModelPreparationRepository internal constructor(
                 }
                 suspend fun observe(): ReasoningCapabilityObservation {
                     validate()
-                    return check(profile, mode).also { validate() }
+                    val result = check(profile, mode)
+                    validate()
+                    check(result.profileUid == profile.uid && result.model == profile.model && result.requested == mode) {
+                        "Model preparation returned an observation for a different selection."
+                    }
+                    return result
+                }
+
+                // Retry only transient, read-only metadata probes within the outer deadline.
+                suspend fun observeWithRecovery(): ReasoningCapabilityObservation {
+                    var result = observe()
+                    repeat(2) {
+                        if (result.safeReasonCode !in TRANSIENT_PROBE_FAILURES) return result
+                        pause()
+                        result = observe()
+                    }
+                    return result
                 }
                 validate()
-                entry.state?.takeIf { !forceRefresh && !it.busy && it.observation?.requested == mode && now() - entry.checkedAt in 0 until 20_000L }?.let { return@withLock it.also(onState) }
+                // A Send that arrived during an exact wake can consume its fresh proof.
+                // A read-only check's negative result cannot veto a subsequent authorized load.
+                entry.state?.takeIf {
+                    val joinedWake = entry.readyGeneration != joinedGeneration && it.phase == GatewayModelPreparationPhase.READY
+                    (!forceRefresh || joinedWake) &&
+                        !it.busy &&
+                        it.observation?.requested == mode &&
+                        (!allowLoad || entry.permittedLoad || it.phase == GatewayModelPreparationPhase.READY) &&
+                        entry.checkedNetwork == network &&
+                        network == dev.chungjungsoo.gptmobile.data.readiness.ReadinessHints.networkEpoch.value &&
+                        now() - entry.checkedAt in 0 until 20_000L
+                }?.let { return@withLock it.also(onState) }
                 publish(GatewayModelPreparationPhase.CHECKING, "Checking the selected model on the gateway…")
                 var observation: ReasoningCapabilityObservation? = null
                 try {
@@ -163,7 +199,7 @@ class GatewayModelPreparationRepository internal constructor(
                         }
                         validate()
                         repeat(2) preparation@{ preparationPass ->
-                            observation = observe()
+                            observation = observeWithRecovery()
                             if (observation?.routeVerified == true) {
                                 resolved()
                                 return@withTimeoutOrNull publishReady(profile, observation!!, ::publish)
@@ -276,6 +312,7 @@ class GatewayModelPreparationRepository internal constructor(
     )
 
     private companion object {
+        val TRANSIENT_PROBE_FAILURES = setOf("REASONING_CAPABILITY_TIMEOUT", "REASONING_CAPABILITY_UNAVAILABLE")
         val DEFINITE_BLOCKERS = setOf("SELECTED_MODEL_NOT_AVAILABLE", "BACKEND_METADATA_DENIED", "BACKEND_CONFIGURATION_INVALID", "GATEWAY_REMOTE_SURFACE_NOT_ADMITTED", "EXECUTION_MODEL_IDENTITY_INVALID")
 
         fun configuration(profile: PlatformV2) = ProviderRequestConfig(
@@ -291,6 +328,8 @@ class GatewayModelPreparationRepository internal constructor(
     }
 }
 
+internal class SelectedModelCheckTimeout : IllegalStateException("The selected model check timed out.")
+
 /** A user Send can wake only the selected local model after its gateway reported a loadable state. */
 internal suspend fun ReasoningCapabilityRepository.checkForSelectedSend(
     profile: PlatformV2,
@@ -300,7 +339,9 @@ internal suspend fun ReasoningCapabilityRepository.checkForSelectedSend(
     validateSelection: suspend () -> Unit,
     onState: (GatewayModelPreparationState?) -> Unit = {}
 ): ReasoningCapabilityObservation {
-    val observation = check(profile, mode, forceRefresh)
+    // Include time queued behind a background probe. The inner probe has its own 12 s budget.
+    val observation = withTimeoutOrNull(15_000L) { check(profile, mode, forceRefresh) }
+        ?: throw SelectedModelCheckTimeout()
     if (preparation == null ||
         !profile.enabled ||
         profile.compatibleType != ClientType.LLAMA ||
@@ -312,7 +353,10 @@ internal suspend fun ReasoningCapabilityRepository.checkForSelectedSend(
         return observation
     }
     validateSelection()
-    val prepared = preparation.prepareSelectedWhile(profile, mode, forceRefresh = true, validateSelection = validateSelection, onState = onState)
-    validateSelection()
-    return prepared?.observation ?: observation
+    // Preserve the longer wake budget and the repository's persisted operation ID on timeout.
+    return withTimeoutOrNull(125_000L) {
+        val prepared = preparation.prepareSelectedWhile(profile, mode, forceRefresh = true, validateSelection = validateSelection, onState = onState)
+        validateSelection()
+        prepared?.observation ?: observation
+    } ?: throw SelectedModelCheckTimeout()
 }

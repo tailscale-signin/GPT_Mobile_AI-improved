@@ -12,7 +12,15 @@ import kotlinx.serialization.json.put
 /** Joins retained observations without editing the originating audit or trusting a self-declared pass. */
 internal fun benchmarkAuditQualificationEvidence(run: BenchmarkRun, batch: BenchmarkBatch, item: BenchmarkQueueItem, audit: AppAuditRun?): JsonObject? {
     val binding = item.auditModelBinding ?: return null
+    // The report must join one actual queue member, not merely matching scalar IDs.
+    val uniqueQueueOwner = item.ordinal >= 0 &&
+        batch.items.count { it.ordinal == item.ordinal || it.runId == item.runId } == 1 &&
+        batch.items.singleOrNull { it.ordinal == item.ordinal && it.runId == item.runId } == item
     val bound = binding.matches(audit, item.profile) &&
+        uniqueQueueOwner &&
+        run.id.isNotBlank() &&
+        batch.id.isNotBlank() &&
+        run.mode == batch.mode &&
         item.runId == run.id &&
         run.batchId == batch.id &&
         run.queueOrdinal == item.ordinal &&
@@ -24,9 +32,15 @@ internal fun benchmarkAuditQualificationEvidence(run: BenchmarkRun, batch: Bench
         run.local == (item.profile.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM)
     val manifest = run.caseManifest.orEmpty()
     val manifestValid = manifest.isNotEmpty() &&
+        manifest.all { it.id.isNotBlank() } &&
         manifest.map { it.id }.distinct().size == manifest.size &&
         run.samples.map { it.testId }.distinct().size == run.samples.size &&
         run.plannedTrials == manifest.size
+    val endedAt = run.endedAt
+    val validRunWindow = batch.createdAt >= 0 &&
+        run.startedAt >= batch.createdAt &&
+        endedAt != null &&
+        endedAt >= run.startedAt
     val cases = manifest.map { test ->
         val sample = run.samples.singleOrNull { it.testId == test.id }
         val receipt = sample?.auditModelConfiguration
@@ -37,7 +51,9 @@ internal fun benchmarkAuditQualificationEvidence(run: BenchmarkRun, batch: Bench
             receipt.admittedRounds > 0 &&
             receipt.completedRounds == receipt.admittedRounds &&
             receipt.failureCode == null &&
-            receipt.observedAtEpochMs >= run.startedAt
+            validRunWindow &&
+            endedAt != null &&
+            receipt.observedAtEpochMs in run.startedAt..endedAt
         val fixtureMatched = sample != null &&
             sample.fixtureContentHash == test.contentHash &&
             sample.validatorVersion == test.validatorVersion &&
@@ -45,6 +61,9 @@ internal fun benchmarkAuditQualificationEvidence(run: BenchmarkRun, batch: Bench
         val outputObserved = sample != null && sample.outputCharacters > 0 && (sample.answerLength ?: sample.outputCharacters) > 0
         val cleanup = if (run.local) sample?.runtimeCleanup?.safeForSuccessor == true else true
         val passed = bound &&
+            !run.canceled &&
+            run.stoppedReason == null &&
+            item.failure == null &&
             configurationChecked &&
             fixtureMatched &&
             sample?.outcome == BenchmarkOutcome.PASSED &&
@@ -85,12 +104,16 @@ internal fun benchmarkAuditQualificationEvidence(run: BenchmarkRun, batch: Bench
         }
     }
     val complete = run.finished &&
+        !run.canceled &&
+        run.stoppedReason == null &&
+        validRunWindow &&
+        item.failure == null &&
         item.terminal &&
         item.state == BenchmarkQueueState.COMPLETED &&
         run.samples.size == manifest.size &&
         run.samples.all { sample -> manifest.any { it.id == sample.testId } }
     return buildJsonObject {
-        put("schemaVersion", 1)
+        put("schemaVersion", 2)
         put("authority", "RECORDED_BENCHMARK_EVIDENCE_REQUIRES_REVIEW")
         put("importsPromoteAuditScore", false)
         put("runId", run.id)

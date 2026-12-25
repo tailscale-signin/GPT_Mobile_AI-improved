@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
 /**
  * Transport types visible in the marketplace.
  *
- * GPT Mobile can directly connect to remote MCP servers using Streamable HTTP.
+ * Nexus AI can directly connect to remote MCP servers using Streamable HTTP.
  * STDIO is retained only to describe app-integrated tools; Android does not pretend
  * that a remote STDIO package is installable when no local process host exists.
  */
@@ -102,7 +102,7 @@ typealias McpServerPreset = McpPreset
 /**
  * Curated marketplace catalog.
  *
- * Only presets that GPT Mobile can actually use are surfaced:
+ * Only presets that Nexus AI can actually use are surfaced:
  * - app-integrated built-ins, or
  * - remote Streamable HTTP endpoints.
  *
@@ -144,7 +144,7 @@ object McpPresetCatalog {
         McpPreset(
             id = "youtube-transcripts-mcp", name = "YouTube · Transcripts", description = "Read timestamped captions through your computer-hosted transcript server.",
             category = McpCategory.PRODUCTIVITY, commandOrUrl = "", alias = "youtube_transcripts", iconName = "extension",
-            author = "jkawamoto · GPT Mobile", suggestedAuthType = "BEARER",
+            author = "jkawamoto · Nexus AI", suggestedAuthType = "BEARER",
             requiredFields = listOf("Reachable transcript bridge /mcp endpoint", "Gateway bearer token"),
             toolCapabilities = listOf("Timestamped caption evidence", "Language and track selection"),
             websiteUrl = "https://github.com/jkawamoto/mcp-youtube-transcript",
@@ -154,7 +154,7 @@ object McpPresetCatalog {
         McpPreset(
             id = "news-unified-mcp", name = "News · Unified MCP", description = "One News plugin for Google News Trends, Google News SerpApi and Hacker News.",
             category = McpCategory.SEARCH, commandOrUrl = "", alias = "news_bundle", iconName = "news",
-            author = "jmanek · ChanMeng666 · pskill9 · GPT Mobile bridge", suggestedAuthType = "BEARER",
+            author = "jmanek · ChanMeng666 · pskill9 · Nexus AI bridge", suggestedAuthType = "BEARER",
             requiredFields = listOf("Bridge bearer token", "Your unified News /mcp endpoint"),
             toolCapabilities = listOf("Keyword, location, topic and top news", "Google Trends interest signals", "Optional SerpApi Google News", "Top, new, Ask HN, Show HN and jobs"),
             websiteUrl = "https://github.com/jmanek/google-news-trends-mcp",
@@ -163,7 +163,7 @@ object McpPresetCatalog {
         McpPreset(
             id = "airbnb-native", name = "Airbnb · In-app browsing", description = "Public listing search, details and galleries processed directly on your phone. No sign-up, key or MCP server.",
             category = McpCategory.SEARCH, commandOrUrl = "builtin://airbnb", alias = "airbnb_native", iconName = "airbnb",
-            author = "GPT Mobile", isPreinstalled = true,
+            author = "Nexus AI", isPreinstalled = true,
             toolCapabilities = listOf("Public listing search", "Listing details and photos", "Indexed fallback when public pages are unavailable"),
             websiteUrl = "https://www.airbnb.com/",
             setupInstructions = "Enable Airbnb here and for your AI profile. Runs in the app without OpenBnB or a computer. Internet is needed for current listings. Prices and availability remain unknown when Airbnb blocks a page or only indexed results are available."
@@ -179,7 +179,7 @@ object McpPresetCatalog {
         McpPreset(
             id = "airbnb-self-hosted", name = "Airbnb · Self-hosted OpenBnB", description = "Use openbnb-org/mcp-server-airbnb on your computer with photo and review extraction enhancements.",
             category = McpCategory.SEARCH, commandOrUrl = "", alias = "airbnb_self_hosted", iconName = "airbnb",
-            author = "openbnb-org · GPT Mobile bridge", suggestedAuthType = "BEARER",
+            author = "openbnb-org · Nexus AI bridge", suggestedAuthType = "BEARER",
             requiredFields = listOf("Bridge bearer token", "Your Airbnb /mcp endpoint"),
             toolCapabilities = listOf("Search and listing details", "Photo galleries", "Normalized deduplicated listings", "Fee and review evidence"),
             websiteUrl = "https://github.com/openbnb-org/mcp-server-airbnb",
@@ -287,7 +287,7 @@ object McpPresetCatalog {
             toolCapabilities = listOf("Search documentation", "Inspect deployments", "Read deployment logs"),
             websiteUrl = "https://vercel.com/docs/agent-resources/vercel-mcp",
             verifiedRemote = false,
-            setupInstructions = "Vercel restricts authenticated access to approved clients. GPT Mobile approval and Android sign-in are not verified. Obtain an approved public OAuth client registration before authorizing; configure its client ID in connection settings. Availability and usage depend on your Vercel plan."
+            setupInstructions = "Vercel restricts authenticated access to approved clients. Nexus AI approval and Android sign-in are not verified. Obtain an approved public OAuth client registration before authorizing; configure its client ID in connection settings. Availability and usage depend on your Vercel plan."
         ),
         McpPreset(
             id = "atlassian",
@@ -330,7 +330,7 @@ object McpPresetCatalog {
             commandOrUrl = "builtin://web",
             transportType = McpTransportType.STDIO,
             iconName = "online_search",
-            author = "GPT Mobile AI",
+            author = "Nexus AI",
             alias = "builtin_web",
             suggestedAuthType = "NONE",
             pricing = McpPricingType.FREE,
@@ -348,7 +348,7 @@ object McpPresetCatalog {
             commandOrUrl = "builtin://health_connect",
             transportType = McpTransportType.STDIO,
             iconName = "health",
-            author = "GPT Mobile AI",
+            author = "Nexus AI",
             alias = "health_connect",
             integratedTool = "health_connect",
             suggestedAuthType = "NONE",
@@ -364,7 +364,7 @@ object McpPresetCatalog {
             commandOrUrl = "builtin://device_location",
             transportType = McpTransportType.STDIO,
             iconName = "location",
-            author = "GPT Mobile AI",
+            author = "Nexus AI",
             alias = "device_location",
             suggestedAuthType = "NONE",
             pricing = McpPricingType.FREE,

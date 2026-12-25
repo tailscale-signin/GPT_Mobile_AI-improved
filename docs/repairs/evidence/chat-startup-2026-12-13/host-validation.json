@@ -1,0 +1,45 @@
+{
+  "status": "passed_bounded_host_scopes",
+  "total_tests": 27,
+  "suites": [
+    {
+      "suite": "selection",
+      "passed": 10,
+      "source_hashes_match": true,
+      "scope": "Exact production startup selection policy, NewChatType, and extracted ConversationMode; unrelated plugin-settings boundary is a stub; not Android lifecycle qualification.",
+      "receipt": "selection-inputs.json",
+      "log": "selection-junit.log"
+    },
+    {
+      "suite": "navigation",
+      "passed": 4,
+      "source_hashes_match": true,
+      "scope": "Exact Route and startup navigation decision plus JUnit tests; Android activity/navigation runtime not exercised.",
+      "receipt": "navigation-inputs.json",
+      "log": "navigation-junit.log"
+    },
+    {
+      "suite": "github-selection",
+      "passed": 9,
+      "source_hashes_match": true,
+      "scope": "Exact production selection helper, workspace state/data declarations, conversation context constructor/init, repository normalization and ToolConnection compiled with test source. Room annotations are inert host stubs. Compose sheet, Android lifecycle, Hilt and real transport are not compiled/executed by this scope.",
+      "receipt": "github-selection-inputs.json",
+      "log": "github-selection-junit.log"
+    },
+    {
+      "suite": "exit-coordination",
+      "passed": 4,
+      "source_hashes_match": true,
+      "scope": "Full exact production ConversationExitWork and actual 4-test JUnit file, real kotlinx.coroutines runtime. Injection annotation and Android diagnostic logger are inert host stubs. No Android Room, lifecycle or full application build.",
+      "receipt": "exit-coordination-inputs.json",
+      "log": "exit-coordination-junit.log"
+    }
+  ],
+  "excluded": [
+    "Full Android compilation",
+    "Room and ViewModel execution",
+    "Compose instrumentation",
+    "Device frame measurements",
+    "Live GitHub transport"
+  ]
+}

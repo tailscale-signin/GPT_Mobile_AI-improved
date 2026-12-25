@@ -1,0 +1,150 @@
+test_available_ram_cannot_be_replaced_by_free_ram_or_swap (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_available_ram_cannot_be_replaced_by_free_ram_or_swap) ... ok
+test_command_emits_one_fixed_receipt_and_only_admits_sufficient_headroom (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_command_emits_one_fixed_receipt_and_only_admits_sufficient_headroom) ...
+  test_command_emits_one_fixed_receipt_and_only_admits_sufficient_headroom (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_command_emits_one_fixed_receipt_and_only_admits_sufficient_headroom) (available_mib=7168) ... FAIL
+  test_command_emits_one_fixed_receipt_and_only_admits_sufficient_headroom (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_command_emits_one_fixed_receipt_and_only_admits_sufficient_headroom) (available_mib=7167) ... FAIL
+test_exact_unit_budget_passes_without_changing_production_policy_or_observations (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_exact_unit_budget_passes_without_changing_production_policy_or_observations) ... FAIL
+test_finite_ancestor_limits_unlimited_and_inheriting_children (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_finite_ancestor_limits_unlimited_and_inheriting_children) ... ok
+test_hidden_or_unreadable_ancestry_fails_without_exposing_host_details (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_hidden_or_unreadable_ancestry_fails_without_exposing_host_details) ... ok
+test_missing_observations_cannot_be_promoted_to_sufficient (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_missing_observations_cannot_be_promoted_to_sufficient) ...
+  test_missing_observations_cannot_be_promoted_to_sufficient (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_missing_observations_cannot_be_promoted_to_sufficient) (missing='/proc/meminfo') ... FAIL
+  test_missing_observations_cannot_be_promoted_to_sufficient (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_missing_observations_cannot_be_promoted_to_sufficient) (missing='/proc/self/cgroup') ... FAIL
+  test_missing_observations_cannot_be_promoted_to_sufficient (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_missing_observations_cannot_be_promoted_to_sufficient) (missing='/proc/self/mountinfo') ... FAIL
+  test_missing_observations_cannot_be_promoted_to_sufficient (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_missing_observations_cannot_be_promoted_to_sufficient) (missing='/sys/fs/cgroup/actions/job/memory.current') ... FAIL
+test_one_byte_short_of_finite_headroom_fails_even_with_swap (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_one_byte_short_of_finite_headroom_fails_even_with_swap) ... ok
+test_compile_plan_reports_ordered_prerequisites_without_executing_them (scripts.tests.test_android_compile_boundaries.IsolatedProductionCompileTest.test_compile_plan_reports_ordered_prerequisites_without_executing_them) ... ok
+test_compiler_failure_retains_successful_generation_and_original_exit_code (scripts.tests.test_android_compile_boundaries.IsolatedProductionCompileTest.test_compiler_failure_retains_successful_generation_and_original_exit_code) ... {"status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+ok
+test_every_runtime_and_variant_releases_both_generator_processes_before_compilation (scripts.tests.test_android_compile_boundaries.IsolatedProductionCompileTest.test_every_runtime_and_variant_releases_both_generator_processes_before_compilation) ... {"status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+ok
+test_failed_generation_stops_before_any_later_generator_or_compiler (scripts.tests.test_android_compile_boundaries.IsolatedProductionCompileTest.test_failed_generation_stops_before_any_later_generator_or_compiler) ... {"status": "SUFFICIENT"}
+ok
+test_insufficient_or_unknown_headroom_stops_before_compilation_with_retained_receipt (scripts.tests.test_android_compile_boundaries.IsolatedProductionCompileTest.test_insufficient_or_unknown_headroom_stops_before_compilation_with_retained_receipt) ... {"status": "SUFFICIENT"}
+{"status": "INSUFFICIENT", "swapCountsAsHeadroom": false}
+{"status": "SUFFICIENT"}
+{"status": "UNKNOWN", "swapCountsAsHeadroom": false}
+ok
+test_interruption_in_any_process_does_not_start_the_next_or_claim_completion (scripts.tests.test_android_compile_boundaries.IsolatedProductionCompileTest.test_interruption_in_any_process_does_not_start_the_next_or_claim_completion) ... {"status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+{"status": "SUFFICIENT"}
+ok
+test_kapt_refuses_a_large_heap_without_admission_and_preserves_its_own_receipt (scripts.tests.test_android_compile_boundaries.IsolatedProductionCompileTest.test_kapt_refuses_a_large_heap_without_admission_and_preserves_its_own_receipt) ... {"status": "INSUFFICIENT"}
+ok
+test_production_allowance_does_not_change_other_phase_limits (scripts.tests.test_android_compile_boundaries.IsolatedProductionCompileTest.test_production_allowance_does_not_change_other_phase_limits) ... ok
+test_acceptance_build_separates_both_variants_generation_and_compilation (scripts.tests.test_delivery_pipeline.PipelineTest.test_acceptance_build_separates_both_variants_generation_and_compilation) ... ok
+test_apk_download_contracts_release_generation_heaps_before_selected_tests (scripts.tests.test_delivery_pipeline.PipelineTest.test_apk_download_contracts_release_generation_heaps_before_selected_tests) ... ok
+test_codeql_traces_ksp_kapt_and_compilation_with_independent_heaps (scripts.tests.test_delivery_pipeline.PipelineTest.test_codeql_traces_ksp_kapt_and_compilation_with_independent_heaps) ... ok
+test_complete_preview_and_release_unit_suites_have_time_to_report (scripts.tests.test_delivery_pipeline.PipelineTest.test_complete_preview_and_release_unit_suites_have_time_to_report) ... ok
+test_distribution_apk_build_preserves_native_and_size_gates_after_staged_compilation (scripts.tests.test_delivery_pipeline.PipelineTest.test_distribution_apk_build_preserves_native_and_size_gates_after_staged_compilation) ... ok
+test_failed_release_lint_prevents_packaging (scripts.tests.test_delivery_pipeline.PipelineTest.test_failed_release_lint_prevents_packaging) ... ok
+test_failure_and_interruption_checkpoint_do_not_claim_completion (scripts.tests.test_delivery_pipeline.PipelineTest.test_failure_and_interruption_checkpoint_do_not_claim_completion) ... ok
+test_geniex_minified_stages_reuse_unsigned_r8_and_finish_lint_before_packaging (scripts.tests.test_delivery_pipeline.PipelineTest.test_geniex_minified_stages_reuse_unsigned_r8_and_finish_lint_before_packaging) ... ok
+test_geniex_packaging_has_bounded_parallelism_and_stall_evidence (scripts.tests.test_delivery_pipeline.PipelineTest.test_geniex_packaging_has_bounded_parallelism_and_stall_evidence) ... ok
+test_incomplete_build_artifacts_do_not_mask_the_original_command_failure (scripts.tests.test_delivery_pipeline.PipelineTest.test_incomplete_build_artifacts_do_not_mask_the_original_command_failure) ... ok
+test_native_smoke_releases_generation_heaps_without_bypassing_device_gates (scripts.tests.test_delivery_pipeline.PipelineTest.test_native_smoke_releases_generation_heaps_without_bypassing_device_gates) ... ok
+test_preview_and_signed_release_kapt_keep_guarded_isolated_heap (scripts.tests.test_delivery_pipeline.PipelineTest.test_preview_and_signed_release_kapt_keep_guarded_isolated_heap) ... ok
+test_proven_compile_oom_phases_keep_a_fixed_cap_and_observed_headroom (scripts.tests.test_delivery_pipeline.PipelineTest.test_proven_compile_oom_phases_keep_a_fixed_cap_and_observed_headroom) ... FAIL
+test_release_packaging_waits_for_separate_lint_process (scripts.tests.test_delivery_pipeline.PipelineTest.test_release_packaging_waits_for_separate_lint_process) ... ok
+test_variant_runtime_matrix_and_command_injection_are_bounded (scripts.tests.test_delivery_pipeline.PipelineTest.test_variant_runtime_matrix_and_command_injection_are_bounded) ... ok
+
+======================================================================
+FAIL: test_command_emits_one_fixed_receipt_and_only_admits_sufficient_headroom (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_command_emits_one_fixed_receipt_and_only_admits_sufficient_headroom) (available_mib=7168)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/gptmobile-audit-3414/incoming-memory-validation/baseline/scripts/tests/test_android_unit_compile_memory.py", line 117, in test_command_emits_one_fixed_receipt_and_only_admits_sufficient_headroom
+    self.assertEqual(expected_code, code)
+AssertionError: 0 != 1
+
+======================================================================
+FAIL: test_command_emits_one_fixed_receipt_and_only_admits_sufficient_headroom (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_command_emits_one_fixed_receipt_and_only_admits_sufficient_headroom) (available_mib=7167)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/gptmobile-audit-3414/incoming-memory-validation/baseline/scripts/tests/test_android_unit_compile_memory.py", line 119, in test_command_emits_one_fixed_receipt_and_only_admits_sufficient_headroom
+    self.assertEqual((4096, 1024, 2048), (receipt['heapMiB'], receipt['metaspaceMiB'], receipt['reserveMiB']))
+AssertionError: Tuples differ: (4096, 1024, 2048) != (6144, 768, 2048)
+
+First differing element 0:
+4096
+6144
+
+- (4096, 1024, 2048)
++ (6144, 768, 2048)
+
+======================================================================
+FAIL: test_exact_unit_budget_passes_without_changing_production_policy_or_observations (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_exact_unit_budget_passes_without_changing_production_policy_or_observations)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/gptmobile-audit-3414/incoming-memory-validation/baseline/scripts/tests/test_android_unit_compile_memory.py", line 46, in test_exact_unit_budget_passes_without_changing_production_policy_or_observations
+    self.assertEqual('SUFFICIENT', result['status'])
+AssertionError: 'SUFFICIENT' != 'INSUFFICIENT'
+- SUFFICIENT
++ INSUFFICIENT
+? ++
+
+
+======================================================================
+FAIL: test_missing_observations_cannot_be_promoted_to_sufficient (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_missing_observations_cannot_be_promoted_to_sufficient) (missing='/proc/meminfo')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/gptmobile-audit-3414/incoming-memory-validation/baseline/scripts/tests/test_android_unit_compile_memory.py", line 94, in test_missing_observations_cannot_be_promoted_to_sufficient
+    self.assertEqual(7_516_192_768, result['requiredBytes'])
+AssertionError: 7516192768 != 9395240960
+
+======================================================================
+FAIL: test_missing_observations_cannot_be_promoted_to_sufficient (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_missing_observations_cannot_be_promoted_to_sufficient) (missing='/proc/self/cgroup')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/gptmobile-audit-3414/incoming-memory-validation/baseline/scripts/tests/test_android_unit_compile_memory.py", line 94, in test_missing_observations_cannot_be_promoted_to_sufficient
+    self.assertEqual(7_516_192_768, result['requiredBytes'])
+AssertionError: 7516192768 != 9395240960
+
+======================================================================
+FAIL: test_missing_observations_cannot_be_promoted_to_sufficient (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_missing_observations_cannot_be_promoted_to_sufficient) (missing='/proc/self/mountinfo')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/gptmobile-audit-3414/incoming-memory-validation/baseline/scripts/tests/test_android_unit_compile_memory.py", line 94, in test_missing_observations_cannot_be_promoted_to_sufficient
+    self.assertEqual(7_516_192_768, result['requiredBytes'])
+AssertionError: 7516192768 != 9395240960
+
+======================================================================
+FAIL: test_missing_observations_cannot_be_promoted_to_sufficient (scripts.tests.test_android_unit_compile_memory.AndroidUnitCompileMemoryTest.test_missing_observations_cannot_be_promoted_to_sufficient) (missing='/sys/fs/cgroup/actions/job/memory.current')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/gptmobile-audit-3414/incoming-memory-validation/baseline/scripts/tests/test_android_unit_compile_memory.py", line 94, in test_missing_observations_cannot_be_promoted_to_sufficient
+    self.assertEqual(7_516_192_768, result['requiredBytes'])
+AssertionError: 7516192768 != 9395240960
+
+======================================================================
+FAIL: test_proven_compile_oom_phases_keep_a_fixed_cap_and_observed_headroom (scripts.tests.test_delivery_pipeline.PipelineTest.test_proven_compile_oom_phases_keep_a_fixed_cap_and_observed_headroom)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/gptmobile-audit-3414/incoming-memory-validation/baseline/scripts/tests/test_delivery_pipeline.py", line 394, in test_proven_compile_oom_phases_keep_a_fixed_cap_and_observed_headroom
+    self.assertEqual(['6144', '6144', '4096', '4096', '4096'], re.findall(r'-Xmx(\d+)m', audit))
+AssertionError: Lists differ: ['6144', '6144', '4096', '4096', '4096'] != ['6144', '6144', '6144', '4096', '4096']
+
+First differing element 2:
+'4096'
+'6144'
+
+- ['6144', '6144', '4096', '4096', '4096']
+?                          --------
+
++ ['6144', '6144', '6144', '4096', '4096']
+?                  ++++++++
+
+
+----------------------------------------------------------------------
+Ran 30 tests in 0.178s
+
+FAILED (failures=8)

@@ -1,0 +1,58 @@
+package dev.chungjungsoo.gptmobile.data.voice
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+import kotlinx.serialization.json.*
+
+fun main(args: Array<String>) {
+    val receipt=Json.parseToJsonElement(File(args[0]).readText()).jsonObject
+    val ordinary="Quero comer e passear, cantar e ver o mar."
+    val unicode="🙂 Cafe\u0301 às 10h30: 12,50 €."
+    val longer="Hoje vamos passear pelas Furnas e comer pão com queijo. Depois vamos visitar o jardim, ver as flores e conversar com os amigos. Amanhã podemos voltar ao mar e caminhar pela cidade."
+    fun digest(bytes: ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    val proofs=receipt.getValue("cases").jsonArray.mapNotNull { row ->
+        val r=row.jsonObject
+        val id=r["id"]?.jsonPrimitive?.content ?: return@mapNotNull null
+        val text=when {
+            id=="reset-after-cancel" -> "Olá."
+            "unpunctuated" in id -> "Olá, como estás hoje"
+            "question" in id -> "Queres vir comigo amanhã?"
+            "unicode-numbers" in id -> unicode
+            id=="multiple-model-chunks" -> longer
+            id=="v2-pronunciation-female" -> "O padeiro põe o bacalhau de molho de véspera."
+            else -> ordinary
+        }
+        val profile=when {
+            id.startsWith("light-") -> VoicePortugueseProfile(VoicePortugueseRegion.AZORES,VoiceAzoresIsland.SAO_MIGUEL,.5f)
+            id=="sao-miguel-zero" -> VoicePortugueseProfile(VoicePortugueseRegion.AZORES,VoiceAzoresIsland.SAO_MIGUEL,0f)
+            id=="terceira-control" -> VoicePortugueseProfile(VoicePortugueseRegion.AZORES,VoiceAzoresIsland.TERCEIRA,.5f)
+            id.startsWith("expanded-") || id.startsWith("unicode-") || id=="multiple-model-chunks" || id=="v2-experimental-sao-miguel-female" || id=="v2-pronunciation-female" -> VoicePortugueseProfile(VoicePortugueseRegion.AZORES,VoiceAzoresIsland.SAO_MIGUEL,1f)
+            else -> VoicePortugueseProfile()
+        }
+        val chunks=if (id.startsWith("v2-")) PortugueseSpeechFrontend.planForPlaybackV2(text,profile,128) else PortugueseSpeechFrontend.planForPlayback(text,profile,128)
+        val tokenHash=MessageDigest.getInstance("SHA-256")
+        for (chunk in chunks) {
+            val bytes=ByteBuffer.allocate(chunk.tokens.size*16).order(ByteOrder.LITTLE_ENDIAN)
+            for (index in chunk.tokens.indices) { bytes.putLong(chunk.tokens[index]);bytes.putLong(chunk.stress[index]) }
+            tokenHash.update(bytes.array())
+        }
+        val matches=tokenHash.digest().joinToString("") { "%02x".format(it) }==r.getValue("tokenSha256").jsonPrimitive.content
+        val textMatches=digest(text.toByteArray(Charsets.UTF_8))==r.getValue("sourceSha256").jsonPrimitive.content
+        val tokens=chunks.sumOf { it.tokens.size }
+        buildJsonObject {
+            put("caseId",id);put("digestPreimageVerified",matches);put("publicTextPreimageVerified",textMatches)
+            put("chunks",chunks.size);put("tokens",tokens);put("preimageBytes",tokens*16)
+            put("chunkCountMatches",chunks.size==r.getValue("modelChunks").jsonPrimitive.int)
+            put("tokenCountMatches",tokens==r.getValue("modelTokens").jsonPrimitive.int)
+            put("publicText",text)
+            put("frontend",if (id.startsWith("v2-")) "v2" else "v1")
+            put("profile",buildJsonObject { put("region",profile.region.name);put("island",profile.island.name);put("accentStrength",profile.accentStrength) })
+            put("numericChunks",JsonArray(chunks.map { chunk -> buildJsonObject {
+                put("ids",JsonArray(chunk.tokens.map { JsonPrimitive(it) }))
+                put("stress",JsonArray(chunk.stress.map { JsonPrimitive(it) }))
+            } }))
+        }
+    }
+    println(JsonArray(proofs))
+}

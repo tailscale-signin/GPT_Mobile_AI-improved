@@ -14,9 +14,10 @@ import dev.chungjungsoo.gptmobile.data.dto.ApiState
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import kotlinx.coroutines.flow.Flow
 
-data class ChatSearchMatch(val room: ChatRoomV2, val messageId: Int? = null)
+data class ChatSearchMatch(val room: ChatRoomV2, val messageId: Int? = null, val snippet: String? = null, val kind: String? = null, val revisionIndex: Int? = null, val block: Int? = null, val revisionKey: String? = null, val documentId: String? = null, val sourceUid: String? = null)
 
 interface ChatRepository {
+    suspend fun warmVoiceCatalogues(chatId: Int, profileUid: String, config: dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig, remoteAllowed: Boolean, history: List<List<dev.chungjungsoo.gptmobile.data.database.entity.MessageV2>>) = Unit
 
     /** Validate known privacy constraints before asking for or dispatching user input. */
     suspend fun preflightAnswerPrivacy(platform: PlatformV2) = Unit
@@ -42,6 +43,9 @@ interface ChatRepository {
     suspend fun isCombinedTurnCancelled(rootBudgetId: String): Boolean = false
     suspend fun markCombinedMergeUnavailable(chatId: Int, userMessageId: Int, rootBudgetId: String, reason: String? = null) = Unit
     suspend fun canRetryCombined(rootBudgetId: String): Boolean = !isCombinedTurnCancelled(rootBudgetId)
+
+    /** Exact configured routes with a retained provider denial; absence is unknown readiness. */
+    suspend fun unavailableCombinedWriters(profiles: List<PlatformV2>): Set<String> = emptySet()
     suspend fun publishCombinedRetainedFallback(runId: String, reason: String): MessageV2? = null
 
     suspend fun publishCombinedEvidenceFallback(runId: String): Boolean = false
@@ -140,6 +144,7 @@ interface ChatRepository {
     fun observeMessageWindow(chatId: Int, turns: Int): Flow<List<MessageV2>> = observeMessagesV2(chatId)
     suspend fun centeredWindowEnd(chatId: Int, messageId: Int, turns: Int): Int?
     suspend fun newerWindowEnd(chatId: Int, end: Int, turns: Int): Int?
+    suspend fun olderWindowEnd(chatId: Int, first: Int, overlap: Int): Int? = null
     fun observeMessageWindowThrough(chatId: Int, end: Int, turns: Int): Flow<List<MessageV2>>
     fun observeTurnCountThrough(chatId: Int, end: Int): Flow<Int>
     fun observeReplyCount(chatId: Int): Flow<Int> = kotlinx.coroutines.flow.flowOf(0)
@@ -183,6 +188,8 @@ interface ChatRepository {
 
     /** Missing/deleted rooms and temporary chats never authorize durable Research storage. */
     suspend fun researchPersistenceAllowed(chatId: Int): Boolean = false
+    suspend fun persistIntelligenceRunRevision(revision: dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunRevision, expectedRevision: Int): Boolean = false
+    suspend fun resolveIntelligenceRunRevision(owner: dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunIdentity, revision: Int, outcome: dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunOutcome): Boolean = false
     suspend fun newestAssistantMessageId(chatId: Int): Int? = fetchMessagesV2(chatId)
         .filter { it.platformType != null && it.content.isNotBlank() }
         .maxWithOrNull(compareBy<MessageV2> { it.createdAt }.thenBy { it.combinedSources.isNotEmpty() }.thenBy { it.id })?.id
@@ -194,13 +201,19 @@ interface ChatRepository {
     ): ChatRoomV2 = error("Atomic Combined settings are unavailable")
     suspend fun persistAgentTurn(request: PersistAgentTurnRequest): PersistAgentTurnResult
     suspend fun persistAgentRetry(request: PersistAgentRetryRequest): PersistAgentRetryResult
+    suspend fun acceptedIntelligenceSettings(runId: String): dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings? = null
     suspend fun markAgentRunRunning(runId: String, startedAt: Long): Boolean
     suspend fun finishAgentRun(runId: String, status: String, completedAt: Long, terminalError: String?): Boolean
     suspend fun finishQueuedAgentRun(runId: String, status: String, completedAt: Long, terminalError: String?): Boolean
     suspend fun finishActiveAgentRun(runId: String, status: String, completedAt: Long, terminalError: String?): Boolean
     suspend fun finishInterruptedAgentRun(runId: String, status: String, completedAt: Long, terminalError: String?): Boolean = false
+
+    suspend fun discardInterruptedAgentRun(runId: String, expectedFence: Long, completedAt: Long): Boolean = false
     suspend fun commitAgentRun(message: MessageV2, runId: String, status: String, completedAt: Long, terminalError: String?): Boolean
     suspend fun updateAgentMessage(message: MessageV2)
+
+    /** A playback observation annotates the saved reply without replacing generated text. */
+    suspend fun recordVoicePlayback(receipt: dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipt): Boolean = false
 
     /** A final Combined body and report must be durable before the reducer publishes them. */
     suspend fun checkpointCombinedAnswer(message: MessageV2): Boolean {
@@ -225,6 +238,10 @@ interface ChatRepository {
     /** Persist a configured empty conversation before its first request. */
     suspend fun createDraftChat(profileUids: List<String>, conversationMode: String, title: String, primaryProfileUid: String? = null, firstMessage: String? = null, privacyModeLocked: Boolean = false): ChatRoomV2 =
         error("Creating empty chats is not available in this repository implementation")
+
+    /** Startup-only draft configuration. Rejects any room that already contains an accepted message. */
+    suspend fun configureEmptyChat(chatRoom: ChatRoomV2, chatPlatformModels: Map<String, String>): ChatRoomV2 =
+        error("Configuring empty chats is not available in this repository implementation")
     suspend fun saveTranscriptReply(userId: Int, before: MessageV2, after: MessageV2): Boolean
     suspend fun saveChat(chatRoom: ChatRoomV2, messages: List<MessageV2>, chatPlatformModels: Map<String, String>): ChatRoomV2
     suspend fun createEvidenceFreeRetry(sourceChatId: Int, question: String, profile: PlatformV2): ChatRoomV2 = error("Fresh evidence recovery is unavailable")
@@ -233,4 +250,8 @@ interface ChatRepository {
     suspend fun updateTemporary(chatRoom: ChatRoomV2, enabled: Boolean): ChatRoomV2 = chatRoom
     suspend fun forgetChatMemories(chatId: Int) = Unit
     suspend fun deleteChatsV2(chatRooms: List<ChatRoomV2>)
+    suspend fun deleteChatsWithReceipt(chatRooms: List<ChatRoomV2>): dev.chungjungsoo.gptmobile.data.privacy.ConversationDeletionReceipt {
+        deleteChatsV2(chatRooms)
+        return dev.chungjungsoo.gptmobile.data.privacy.ConversationDeletionReceipt(chatRooms.distinctBy { it.id }.size)
+    }
 }

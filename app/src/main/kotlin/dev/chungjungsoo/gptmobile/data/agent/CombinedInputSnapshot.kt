@@ -67,7 +67,9 @@ data class CombinedInputSnapshot(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val writerContext: CombinedWriterContext? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val localAssemblyReason: String? = null
+    val localAssemblyReason: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val collectionQuorum: CombinedCollectionQuorum? = null
 ) {
     fun contentDigest(): String = dev.chungjungsoo.gptmobile.data.research.researchHash(
         SNAPSHOT_JSON.encodeToString(serializer(), copy(inputDigest = "", resumeFromRunId = null, committedPrefix = "", deliveryResumeFromRevisionId = null))

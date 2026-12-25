@@ -98,14 +98,15 @@ class GitHubSchedulerAndPaginationTest {
         assertEquals("body", cache.getDecodedBlob(head))
     }
 
-    @Test fun prContextReaches125FilesAnd45ChecksWithImmutableHeadFence() = runTest {
+    @Test fun prContextReaches125FilesAnd145ChecksWithImmutableHeadFence() = runTest {
         var mutableHead = head
         val filePages = mutableListOf<Int>()
         val checkPages = mutableListOf<Int>()
         val http = HttpClient(
             MockEngine { request ->
                 val page = request.url.parameters["page"]?.toInt() ?: 1
-                assertTrue(request.url.parameters["per_page"] == null || request.url.parameters["per_page"] == "30")
+                val expectedPageSize = if (request.url.encodedPath.endsWith("/check-runs")) "100" else "30"
+                assertTrue(request.url.parameters["per_page"] == null || request.url.parameters["per_page"] == expectedPageSize)
                 when {
                     request.url.encodedPath.endsWith("/pulls/7") -> respond("""{"number":7,"changed_files":125,"head":{"sha":"$mutableHead"},"base":{"sha":"${"b".repeat(40)}"}}""")
                     request.url.encodedPath.endsWith("/files") -> {
@@ -127,13 +128,14 @@ class GitHubSchedulerAndPaginationTest {
                         checkPages += page
                         respond(
                             buildJsonObject {
-                                put("total_count", 45)
+                                put("total_count", 145)
                                 put(
                                     "check_runs",
                                     JsonArray(
-                                        ((page - 1) * 30 until minOf(page * 30, 45)).map {
+                                        ((page - 1) * 100 until minOf(page * 100, 145)).map {
                                             buildJsonObject {
-                                                put("id", it)
+                                                put("id", it + 1)
+                                                put("head_sha", head)
                                                 put("status", "completed")
                                                 put("conclusion", "success")
                                             }
@@ -173,12 +175,13 @@ class GitHubSchedulerAndPaginationTest {
             }
             assertEquals(125, files.size)
             val moreChecks = client.execute("pr_context", JsonObject(args() + first!!["checks_continuation"]!!.jsonObject)).jsonObject
-            assertEquals(30, first!!["checks"]!!.jsonObject["returned"]!!.jsonPrimitive.intOrNull)
-            assertEquals(15, moreChecks["checks"]!!.jsonObject["returned"]!!.jsonPrimitive.intOrNull)
+            assertEquals(100, first!!["checks"]!!.jsonObject["returned"]!!.jsonPrimitive.intOrNull)
+            assertEquals(45, moreChecks["checks"]!!.jsonObject["returned"]!!.jsonPrimitive.intOrNull)
             assertFalse(moreChecks["checks"]!!.jsonObject["has_more"]!!.jsonPrimitive.booleanOrNull == true)
             assertFalse("Check continuations must not resend files", "files" in moreChecks)
             assertEquals(listOf(1, 2, 3, 4, 5), filePages)
-            assertEquals(listOf(1, 2), checkPages)
+            // Each response certifies the whole live inventory before it returns one page.
+            assertEquals(listOf(1, 2, 1, 2), checkPages)
             mutableHead = "c".repeat(40)
             assertTrue(runCatching { client.execute("pr_context", next) }.exceptionOrNull()?.message?.contains("head changed", true) == true)
         } finally {
@@ -186,10 +189,11 @@ class GitHubSchedulerAndPaginationTest {
         }
     }
 
-    @Test fun prFilesAreRejectedWhenHeadOrBaseChangesDuringTheMutableRead() = runTest {
-        for (changedSide in listOf("head", "base")) {
+    @Test fun prFilesOnMovingHeadOrBaseRespectPinnedAndUnpinnedRequests() = runTest {
+        for ((changedSide, pinned) in listOf("head" to true, "base" to true, "head" to false, "base" to false)) {
             var metadataReads = 0
             var checkReads = 0
+            var fileReads = 0
             val base = "b".repeat(40)
             val http = HttpClient(
                 MockEngine { request ->
@@ -200,7 +204,10 @@ class GitHubSchedulerAndPaginationTest {
                             val observedBase = if (changedSide == "base" && metadataReads > 1) "d".repeat(40) else base
                             respond("""{"number":7,"changed_files":1,"head":{"sha":"$observedHead"},"base":{"sha":"$observedBase"}}""")
                         }
-                        request.url.encodedPath.endsWith("/files") -> respond("""[{"filename":"changed.kt","sha":"$head"}]""")
+                        request.url.encodedPath.endsWith("/files") -> {
+                            fileReads++
+                            respond("""[{"filename":"generation-$fileReads.kt","status":"modified","sha":"$head"}]""")
+                        }
                         request.url.encodedPath.endsWith("/check-runs") -> {
                             checkReads++
                             respond("""{"check_runs":[],"total_count":0}""")
@@ -210,10 +217,31 @@ class GitHubSchedulerAndPaginationTest {
                 }
             )
             try {
-                val failure = runCatching { GitHubWorkspaceClient("moving-pr-$changedSide", http).execute("pr_context", args { put("pull_number", 7) }) }.exceptionOrNull()
-                assertTrue(failure?.message.orEmpty().contains("while files were loading"))
-                assertEquals(2, metadataReads)
-                assertEquals(0, checkReads)
+                val client = GitHubWorkspaceClient("moving-pr-$changedSide-$pinned", http)
+                val request = args {
+                    put("pull_number", 7)
+                    if (pinned) {
+                        put("expected_head_sha", head)
+                        put("expected_base_sha", base)
+                    }
+                }
+                if (pinned) {
+                    val failure = runCatching { client.execute("pr_context", request) }.exceptionOrNull()
+                    assertEquals(GitHubPrReadFailure.Reason.FILES_CHANGED, (failure as? GitHubPrReadFailure)?.reason)
+                    assertEquals(2, metadataReads)
+                    assertEquals(1, fileReads)
+                    assertEquals(0, checkReads)
+                } else {
+                    val fresh = client.execute("pr_context", request).jsonObject
+                    assertEquals("HEAD_CHANGED_DURING_FILES", fresh.getValue("pr_context_refresh_reason").jsonPrimitive.content)
+                    assertEquals(if (changedSide == "head") "c".repeat(40) else head, fresh.getValue("head_sha").jsonPrimitive.content)
+                    assertEquals(if (changedSide == "base") "d".repeat(40) else base, fresh.getValue("base_sha").jsonPrimitive.content)
+                    assertEquals("generation-2.kt", fresh.getValue("files").jsonArray.single().jsonObject.getValue("filename").jsonPrimitive.content)
+                    // The final read fences the live check inventory to the same revision.
+                    assertEquals(5, metadataReads)
+                    assertEquals(2, fileReads)
+                    assertEquals(1, checkReads)
+                }
             } finally {
                 http.close()
             }
@@ -338,6 +366,53 @@ class GitHubSchedulerAndPaginationTest {
             assertTrue(evidence.getValue("JOB_LOG").getValue("matching_changed_paths").jsonArray.isEmpty())
             assertEquals(2, result.getValue("expand_with").jsonObject.getValue("run_attempt").jsonPrimitive.intOrNull)
             assertTrue(runCatching { client.execute("ci_failure_digest", request(1)) }.exceptionOrNull()?.message.orEmpty().contains("attempt"))
+        } finally {
+            http.close()
+        }
+    }
+
+    /** The recorded digest called `digest-mismatch: error` the first failure. That line is a setting of the download step. */
+    @Test fun ciDigestNamesTheOutputOfTheFailedStepAndNotItsSettings() = runTest {
+        val log = """
+            2026-12-24T14:50:13.7171857Z ##[group]Run actions/download-artifact@v8
+            2026-12-24T14:50:13.7173916Z   digest-mismatch: error
+            2026-12-24T14:50:13.7176687Z ##[endgroup]
+            2026-12-24T14:50:15.0897979Z Download artifact has finished successfully
+            2026-12-24T14:50:15.1022305Z ##[group]Run python scripts/validation/qualify.py
+            2026-12-24T14:50:15.1081163Z ##[endgroup]
+            2026-12-24T14:50:15.3208975Z {"status": "INCOMPLETE", "missing": ["Darwin 3.12"]}
+            2026-12-24T14:50:15.3307254Z ##[error]Process completed with exit code 1.
+            2026-12-24T14:50:15.3382973Z ##[group]Run actions/upload-artifact@v7
+            2026-12-24T14:50:15.3384373Z   if-no-files-found: error
+            2026-12-24T14:50:15.3388346Z ##[endgroup]
+        """.trimIndent()
+        val steps = """[{"conclusion":"failure","started_at":"2026-12-24T14:50:15Z","completed_at":"2026-12-24T14:50:15Z"}]"""
+        val http = HttpClient(
+            MockEngine { request ->
+                when (request.url.encodedPath.removePrefix("/repos/owner/repo")) {
+                    "/actions/jobs/7" -> respond("""{"id":7,"run_id":8,"run_attempt":2,"status":"completed","steps":$steps}""")
+                    "/actions/runs/8/attempts/2" -> respond("""{"id":8,"run_attempt":2,"head_sha":"$head"}""")
+                    "/actions/jobs/7/logs" -> respond(log)
+                    "/commits/$head" -> respond("""{"files":[]}""")
+                    else -> error(request.url.toString())
+                }
+            }
+        )
+        try {
+            val result = GitHubWorkspaceClient("ci-step-output", http).execute(
+                "ci_failure_digest",
+                args {
+                    put("expected_head_sha", head)
+                    put("job_id", 7)
+                    put("run_attempt", 2)
+                }
+            ).jsonObject
+            assertEquals(listOf(8), result.getValue("failure_lines").jsonArray.map { it.jsonPrimitive.intOrNull })
+            assertTrue(result.getValue("first_failure").jsonPrimitive.content.endsWith("exit code 1."))
+            assertEquals(7, result.getValue("failure_output").jsonObject.getValue("start_line").jsonPrimitive.intOrNull)
+            val diagnosis = result.getValue("diagnosis").jsonArray.single().jsonObject
+            assertTrue(diagnosis.getValue("step_output").jsonArray.last().jsonPrimitive.content.contains("Darwin 3.12"))
+            assertTrue(result.getValue("excerpts").toString().contains("INCOMPLETE"))
         } finally {
             http.close()
         }

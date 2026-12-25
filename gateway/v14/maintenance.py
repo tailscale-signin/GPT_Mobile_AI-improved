@@ -62,6 +62,11 @@ def prepare(runtime, state, engineering, generation=None):
 
 
 def install_maintenance(app, runtime, state, engineering):
+    @app.get('/gateway/admin/startup')
+    async def startup_status():
+        from v14.startup_health import startup_health
+        return await asyncio.to_thread(startup_health, runtime, state)
+
     @app.get('/gateway/admin/maintenance')
     async def status():
         health = await asyncio.to_thread(readiness, runtime, state)
@@ -96,10 +101,10 @@ def install_maintenance(app, runtime, state, engineering):
             if not await asyncio.to_thread(prepare, runtime, state, engineering, generation):
                 return JSONResponse({'error': 'work_in_progress'}, status_code=409)
         elif command == 'resume':
-            with state.lock:
-                state.maintenance_generation += 1
-                state.draining = False
-                runtime.gateway_draining = False
+            if not state.resume_admission(runtime):
+                return JSONResponse({'error': 'gateway_retiring'}, status_code=409)
+            # Admission confirmation must not wait for a journal/dashboard read.
+            return {'accepted': True, 'service': {'draining': False}}
         elif command == 'shutdown':
             if not state.snapshot()['draining']:
                 return JSONResponse({'error': 'prepare_required'}, status_code=409)

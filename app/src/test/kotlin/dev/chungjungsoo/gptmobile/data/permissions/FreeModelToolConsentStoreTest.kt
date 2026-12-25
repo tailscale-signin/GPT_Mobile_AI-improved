@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.permissions
 import android.app.Application
 import android.content.Context
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.FreeAiProvider
 import kotlinx.serialization.json.Json
@@ -69,6 +70,40 @@ class FreeModelToolConsentStoreTest {
         assertEquals(PersonalDataCategory.MEMORY, personalDataCategory("memory"))
         assertTrue(runCatching { store.grant(profile, "memory", chatId = 7, categories = setOf(PersonalDataCategory.HEALTH), healthRangeDays = 7) }.isFailure)
         assertTrue(runCatching { store.grant(profile, "memory", chatId = 7, expiresAt = System.currentTimeMillis() + 2 * 24 * 60 * 60_000L) }.isFailure)
+    }
+
+    @Test fun privateGitHubConsentCannotFollowAnotherRepositoryModelOrConversation() {
+        val store = FreeModelToolConsentStore(RuntimeEnvironment.getApplication())
+        val writer = profile()
+        val workspace = GitHubConversationContext("work", "sample", "selected", "main", "a".repeat(40), writer.uid)
+        val id = FreeGitHubAccess.grantId(workspace)
+        val services = setOf("tool-service:$id")
+        assertTrue(runCatching { store.grant(writer, id, downstreamRecipients = services) }.isFailure)
+        assertTrue(runCatching { store.grant(writer, id, chatId = 7) }.isFailure)
+        store.grant(writer, id, chatId = 7, downstreamRecipients = services)
+        val approved = requireNotNull(store.grantFor(writer, id, 7))
+        assertNull(store.grantFor(writer, FreeGitHubAccess.grantId(workspace.copy(repo = "other")), 7))
+        assertNull(store.grantFor(writer.copy(model = "other"), id, 7))
+        assertNull(store.grantFor(writer, id, 8))
+        val label = PersonalDataProvenance(
+            sourceToolId = id,
+            sourceProfileUid = writer.uid,
+            sourceRef = "result",
+            categories = approved.categories,
+            sourceRecipients = approved.recipients,
+            retentionChatId = 7
+        )
+        val context = PersonalDataContext(7, store, listOf(label))
+        context.validateModel(writer)
+        assertNull(context.externalToolRejection(writer, id))
+        assertTrue(runCatching { context.validateModel(writer.copy(apiUrl = "https://unreviewed.example")) }.isFailure)
+        assertTrue(runCatching { context.validateModel(writer.copy(model = "other")) }.isFailure)
+        assertTrue(runCatching { PersonalDataContext(8, store, listOf(label)).validateModel(writer) }.isFailure)
+        context.add(listOf(label.copy(sourceToolId = "another-source")))
+        assertTrue(context.externalToolRejection(writer, id) != null)
+        store.revokeConnection(workspace.connectionUid)
+        assertNull(store.grantFor(writer, id, 7))
+        assertTrue(runCatching { PersonalDataContext(7, store, listOf(label)).validateModel(writer) }.isFailure)
     }
 
     @Test fun coarseLocationIsAUsableNarrowGrantAndExpiryAdvancesDispatchRevision() {

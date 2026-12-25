@@ -18,12 +18,13 @@ from v14.conversation_policy import verify_mutation_identity
 from v14.execution_binding import ExecutionBindingError, configured_route, fingerprint
 from v14.inference_capabilities import InferenceCapabilities
 from v14.model_preparation import prepare_model, preparation_receipt
+from v14.model_preparation_states import PENDING
+from v14.state_lock import state_to_thread
 
 MAX_RECORDS = 16384
 MAX_RECEIPT_BYTES = 16384
 RETENTION_SECONDS = 30 * 86400
 PREPARATION_SECONDS = 20
-PENDING = {'PREPARING', 'WAITING_FOR_MODEL', 'LOAD_OUTCOME_UNKNOWN'}
 
 
 class PreparationUnavailable(ExecutionBindingError):
@@ -69,7 +70,7 @@ class ModelPreparationService:
                     self.observation_stop.set()
                     # Each pass has one shared metadata deadline, including all
                     # records. Shutdown never leaves an unbounded load worker.
-                    await asyncio.to_thread(self.observation_thread.join, min(self.deadline_seconds, 5) + 1)
+                    await state_to_thread(getattr(self.runtime, 'gateway_service', None), self.observation_thread.join, min(self.deadline_seconds, 5) + 1)
         return lifecycle
 
     def _pending_records(self, route):
@@ -277,7 +278,7 @@ class ModelPreparationService:
         if not isinstance(operation, str) or re.fullmatch(r'[A-Za-z0-9._~-]{1,128}', operation) is None:
             raise ExecutionBindingError('MODEL_PREPARATION_OPERATION_INVALID', 'Supply a bounded operation identity.', 400)
 
-    def prepare(self, principal, model, operation, cancelled=None):
+    def prepare(self, principal, model, operation, cancelled=None, *, draining=None, dispatch_authorized=None):
         self.validate(model, operation)
         provider = str(getattr(self.runtime, 'GATEWAY_INFERENCE_PROVIDER', None) or os.getenv('GATEWAY_INFERENCE_PROVIDER') or 'LLAMA').upper()
         route = configured_route(self.runtime, provider)
@@ -296,7 +297,12 @@ class ModelPreparationService:
 
             def before_dispatch(receipt):
                 nonlocal record
-                if cancelled is not None and cancelled.is_set():
+                # A queued job survives shutdown. Leave its pre-dispatch claim
+                # pending so the next owner can resume that exact operation.
+                if draining is not None and draining():
+                    raise PreparationChanged()
+                if ((cancelled is not None and cancelled.is_set()) or
+                        (dispatch_authorized is not None and not dispatch_authorized())):
                     raise PreparationCancelled()
                 current = configured_route(self.runtime, provider)
                 if current['runtime_config_revision'] != route['runtime_config_revision']:
@@ -351,7 +357,7 @@ def install_model_preparation_routes(app, service, installation):
             # the durable dispatch fence. A later request reconciles the same load.
             cancelled = threading.Event()
             try:
-                receipt = await asyncio.to_thread(service.prepare, principal.id, body['model'], operation, cancelled)
+                receipt = await state_to_thread(getattr(service.runtime, 'gateway_service', None), service.prepare, principal.id, body['model'], operation, cancelled)
             except asyncio.CancelledError:
                 cancelled.set()
                 raise

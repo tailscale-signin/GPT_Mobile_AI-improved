@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">جی‌پی‌تی موبایل</string>
-    <string name="gpt_mobile_introduction_logo">لوگوی معرفی جی‌پی‌تی موبایل</string>
+    <string name="gpt_mobile_introduction_logo">لوگوی معرفی Nexus AI</string>
     <string name="welcome_title">بهترین دستیار هوش‌مصنوعی\nشما میتونید ان را در\nتفلن همراه خود داشته باشید</string>
     <string name="gemini_safety_settings">تنظیمات ایمنی Gemini</string>
     <string name="gemini_safety_settings_description">آزار، نفرت پراکنی، محتوای جنسی، محتوای خطرناک</string>

@@ -37,20 +37,101 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
     internal suspend fun sharedSourceIndexAllowed(chatId: Int): Boolean {
         if (dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()) return false
         if (chatId <= 0 || chats == null) return true
-        return chats.chatRoomDao().getChatRoomsByIds(listOf(chatId)).singleOrNull()?.let { !it.privacyModeLocked && !it.isTemporary } == true
+        return chats.chatRoomDao().getChatRoomsByIds(listOf(chatId)).singleOrNull()?.let { !it.privacyModeEnabled && !it.privacyModeLocked && !it.isTemporary } == true
     }
     private val directory = File(context.filesDir, "research-history")
     private val taskStore = ResearchTaskStore(directory)
+    private val rootRuntimes = ResearchRootRuntimeStore(directory)
+    val rootControls: kotlinx.coroutines.flow.StateFlow<Map<String, ResearchRootControl>> get() = rootRuntimes.controls
+    internal suspend fun rootRuntime(root: String, persistent: Boolean): ResearchRootRuntime? = taskStore.accepted(root, persistent)?.let { rootRuntimes.open(it, persistent) }
+    suspend fun controlResearch(rootWorkId: String, expectedAttempt: ResearchAttempt, actionId: String, next: ResearchRootControl, persistent: Boolean = true): Boolean {
+        val accepted = acceptedTask(rootWorkId, persistent) ?: return false
+        if (accepted.chatId in deletedChats) return false
+        val runtime = rootRuntime(rootWorkId, persistent) ?: return false
+        repeat(3) {
+            val current = execution(rootWorkId, persistent)?.attempt ?: return false
+            if (current.attemptId != expectedAttempt.attemptId || current.generation != expectedAttempt.generation || current.state.terminal) return false
+            if (runtime.control(runtime.revision, actionId, next)) return true
+        }
+        return false
+    }
     private val recoveryCorpora by lazy { dev.chungjungsoo.gptmobile.data.agent.RecoveryEvidenceCorpusStore(File(directory, "recovery-corpora")) }
     val executionState: kotlinx.coroutines.flow.StateFlow<Map<String, ResearchExecutionRecord>> get() = taskStore.executions
+    val storageRecoveryState: kotlinx.coroutines.flow.StateFlow<Map<String, ResearchStorageProblem>> get() = taskStore.recoveryProblems
     suspend fun execution(rootWorkId: String, persistent: Boolean = true) = taskStore.execution(rootWorkId, persistent)
+    private val reportLibrary by lazy { ResearchReportLibrary(appContext) }
+    private val transientReports = LinkedHashMap<Pair<Int, String>, SavedResearchReport>()
+
+    internal suspend fun retainPublishedReport(
+        settled: ResearchExecutionRecord,
+        lifecycle: ResearchDispatchLifecycle,
+        message: dev.chungjungsoo.gptmobile.data.database.entity.MessageV2,
+        receipt: dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt?,
+        evidence: ResearchSnapshot?,
+        complete: Boolean,
+        parentId: String?,
+        unread: Boolean
+    ) = withContext(Dispatchers.IO) {
+        val task = settled.accepted
+        if (task.chatId in deletedChats || message.chatId != task.chatId || lifecycle.rootWorkId != task.rootWorkId) return@withContext
+        val report = settledResearchReport(
+            settled, lifecycle.attempt, lifecycle.runId, message.id, message.content, receipt, evidence, complete, unread
+        ) ?: return@withContext
+        val key = task.chatId to task.rootWorkId
+        // The message remains viewable even when a durable copy is forbidden or unavailable.
+        synchronized(transientReports) {
+            if (task.chatId in deletedChats) return@withContext
+            transientReports[key] = report
+            while (transientReports.size > 6) transientReports.remove(transientReports.keys.first())
+        }
+        if (!lifecycle.persistent) return@withContext
+        val room = chats?.chatRoomDao()?.getChatRoomsByIds(listOf(task.chatId))?.singleOrNull()
+        val privacyActive = dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active() || room?.privacyModeEnabled == true
+        if (!canArchiveResearchReport(lifecycle.persistent, privacyActive, room?.isTemporary, room?.privacyModeLocked)) return@withContext
+        if (reportLibrary.retain(report, parentId) { task.chatId !in deletedChats && !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active() }) {
+            synchronized(transientReports) {
+                if (transientReports[key] === report) transientReports.remove(key)
+            }
+        }
+    }
+
+    suspend fun reportForDisplay(rootWorkId: String, chatId: Int, persistent: Boolean): SavedResearchReport? {
+        if (chatId in deletedChats) return null
+        val key = execution(rootWorkId, persistent)?.publishedReportKey() ?: return null
+        if (key.chatId != chatId || key.rootWorkId != rootWorkId) return null
+        synchronized(transientReports) { transientReports[chatId to rootWorkId] }?.takeIf(key::matches)?.let { return it }
+        if (!persistent || chats == null || !sharedSourceIndexAllowed(chatId)) return null
+        return reportLibrary.openPublication(key)
+    }
+
+    suspend fun reportPublication(rootWorkId: String, persistent: Boolean = true) = taskStore.publication(rootWorkId, persistent)
+    suspend fun saveReportPublication(rootWorkId: String, runId: String, expectedAttempt: ResearchAttempt, previousDigest: String?, text: String, receipt: dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt, persistent: Boolean = true) =
+        taskStore.savePublication(rootWorkId, runId, expectedAttempt, previousDigest, text, receipt, persistent)
+    suspend fun acknowledgeReport(rootWorkId: String, runId: String, expectedAttempt: ResearchAttempt, messageId: Int, digest: String, drawn: Boolean, persistent: Boolean = true) =
+        taskStore.acknowledgePublication(rootWorkId, runId, expectedAttempt, messageId, digest, drawn, persistent)
     suspend fun reconcileExecutions(chatIds: Set<Int>) = taskStore.reconcile(chatIds)
     suspend fun reconcileAllExecutions() = taskStore.reconcile()
     suspend fun loadPartial(rootWorkId: String, checkpointId: String, chatId: Int, authority: String, stage: String, profileUid: String, expectedRunId: String): String? =
         taskStore.partial(rootWorkId, checkpointId, true, chatId, authority, stage, profileUid, expectedRunId)
     suspend fun resumeExecution(rootWorkId: String, actionId: String, persistent: Boolean = true, reconciled: Boolean = false, expectedAttempt: ResearchAttempt? = null) = taskStore.resumeAttempt(rootWorkId, actionId, persistent, reconciled, expectedAttempt)
+    suspend fun questionPlanReview(rootWorkId: String, persistent: Boolean = true): ResearchPlanReview? = taskStore.questionPlanReview(rootWorkId, persistent)
+    suspend fun narrowQuestionPlan(review: ResearchPlanReview, retainedQuestionIds: Set<String>, persistent: Boolean = true): ResearchPlanReview {
+        check(review.chatId !in deletedChats) { "Conversation was deleted" }
+        return taskStore.narrowQuestionPlan(review, retainedQuestionIds, persistent)
+    }
+    internal suspend fun requireFrozenDeliveryScope(chatId: Int, rootWorkId: String, runId: String, persistent: Boolean) =
+        taskStore.requireFrozenDeliveryScope(rootWorkId, chatId, runId, persistent)
+
+    /** Applies current user scope to a read projection; never saves or replaces archived evidence. */
+    internal suspend fun deliveryProjection(chatId: Int, rootWorkId: String, snapshot: ResearchSnapshot): ResearchSnapshot {
+        check(chatId !in deletedChats) { "Conversation was deleted" }
+        val persistent = taskStore.accepted(rootWorkId, false) == null
+        return taskStore.deliveryProjection(rootWorkId, chatId, snapshot, persistent)
+    }
     suspend fun updateExecution(rootWorkId: String, expected: ResearchAttempt, state: ResearchAttemptState, persistent: Boolean = true, reason: String? = null, runId: String? = null, profileUid: String? = null, dispatched: Boolean = false, checkpointId: String? = null, evidenceRevision: String? = null, readableSources: Int? = null, queueMillis: Long? = null) =
-        taskStore.transition(rootWorkId, expected.attemptId, expected.generation, state, persistent, reason, runId, profileUid, dispatched, checkpointId, evidenceRevision, readableSources, queueMillis)
+        taskStore.transition(rootWorkId, expected.attemptId, expected.generation, state, persistent, reason, runId, profileUid, dispatched, checkpointId, evidenceRevision, readableSources, queueMillis)?.also {
+            if (it.attempt.state.terminal) sourceReservations.remove(it.accepted.chatId to rootWorkId)
+        }
     private val sessionIndex = ResearchSessionIndex(directory)
     private val lock = maintenanceGates.computeIfAbsent(directory.absolutePath) { ResearchStorageGate() }
     private val journalLocks = directoryTaskLocks.computeIfAbsent(directory.absolutePath) { ConcurrentHashMap<Pair<Int, String>, Mutex>() }
@@ -59,6 +140,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
     private val turnBudgets = ConcurrentHashMap<Pair<Int, String>, Pair<Long, ResearchBudget>>()
     private val taskLocks = Array(64) { Mutex() }
     private val planLocks = Array(64) { Mutex() }
+    private val questionPlanning = directoryPlanningCoordinators.computeIfAbsent(directory.absolutePath) { ResearchPlanningCoordinator() }
     private val stops = ConcurrentHashMap.newKeySet<String>()
     private val stopOrigins = ConcurrentHashMap<String, String>()
     private val stoppedTurns = ConcurrentHashMap.newKeySet<Pair<Int, String>>()
@@ -107,6 +189,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
             )
         }
         generations[key] = next
+        sourceReservations.remove(key)
         resumeControls[key] = controlId
         runTurns.filterValues { it == key }.keys.forEach {
             stops += it
@@ -116,6 +199,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
     }
     private data class Lease(val owner: String, val until: Long)
     private val workLeases = ConcurrentHashMap<String, Lease>()
+    private val sourceReservations = ConcurrentHashMap<Pair<Int, String>, ResearchSourceReservations>()
     private val sourceRefs = ConcurrentHashMap<String, Pair<ResearchSource, String>>()
     private val temporaryBodies = ConcurrentHashMap<String, String>()
     private val deletedChats = ConcurrentHashMap.newKeySet<Int>()
@@ -164,15 +248,33 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
         result
     }
 
-    suspend fun acceptTask(chatId: Int, rootWorkId: String, sourceMessageId: Int, task: String, participants: List<String>, primary: String?, settingsRevision: String, authorityRevision: String, persistent: Boolean, acceptedPolicyJson: String = "", sourceScope: String = "", targetSources: Int = 0, requestedModels: Map<String, String> = emptyMap()): AcceptedResearchTask = withContext(Dispatchers.IO) {
+    suspend fun acceptTask(chatId: Int, rootWorkId: String, sourceMessageId: Int, task: String, participants: List<String>, primary: String?, settingsRevision: String, authorityRevision: String, persistent: Boolean, acceptedPolicyJson: String = "", sourceScope: String = "", targetSources: Int = 0, requestedModels: Map<String, String> = emptyMap(), researchIntelligencePolicyJson: String? = null): AcceptedResearchTask = withContext(Dispatchers.IO) {
         check(chatId !in deletedChats) { "Conversation was deleted" }
-        taskStore.accept(AcceptedResearchTask(taskId = researchHash("task:$rootWorkId"), rootWorkId = rootWorkId, chatId = chatId, originatingUserMessageId = sourceMessageId, taskText = task, intent = if (isResearchConversationOnly(task)) "NOT_NEEDED" else "REQUIRED", participantUids = participants.distinct(), primaryUid = primary, settingsRevision = settingsRevision, sourceAuthorityRevision = authorityRevision, acceptedAt = System.currentTimeMillis(), acceptedPolicyJson = acceptedPolicyJson, sourceScope = sourceScope, targetSources = targetSources, requestedModels = requestedModels), persistent)
+        val existing = taskStore.accepted(rootWorkId, persistent)
+        taskStore.accept(AcceptedResearchTask(taskId = researchHash("task:$rootWorkId"), rootWorkId = rootWorkId, chatId = chatId, originatingUserMessageId = sourceMessageId, taskText = task, intent = if (isResearchConversationOnly(task)) "NOT_NEEDED" else "REQUIRED", participantUids = participants.distinct(), primaryUid = primary, settingsRevision = settingsRevision, sourceAuthorityRevision = authorityRevision, acceptedAt = System.currentTimeMillis(), acceptedPolicyJson = acceptedPolicyJson, sourceScope = sourceScope, targetSources = targetSources, requestedModels = requestedModels, researchIntelligencePolicyJson = researchIntelligencePolicyJson), persistent)
+            .also { rootRuntimes.open(it, persistent, allowCreate = existing == null) }
     }
     suspend fun acceptedTask(rootWorkId: String, persistent: Boolean = true): AcceptedResearchTask? = withContext(Dispatchers.IO) { taskStore.accepted(rootWorkId, persistent) }
     suspend fun evidenceManifest(rootWorkId: String, persistent: Boolean = true): ResearchEvidenceManifest? = withContext(Dispatchers.IO) { taskStore.manifest(rootWorkId, persistent) }
     suspend fun exportAcceptedTasks(chatIds: Set<Int>): List<AcceptedResearchTask> = withContext(Dispatchers.IO) { taskStore.exportTasks(chatIds) }
+    suspend fun exportTaskRecovery(tasks: List<AcceptedResearchTask>): ResearchTaskRecoverySnapshot = withContext(Dispatchers.IO) {
+        val (records, missing) = rootRuntimes.exportRecords(tasks)
+        taskStore.exportRecovery(tasks).copy(rootRecords = records, missingRootLedgers = missing).validated(tasks)
+    }
+    suspend fun restoreTaskRecovery(tasks: List<AcceptedResearchTask>, snapshot: ResearchTaskRecoverySnapshot, validateOnly: Boolean = false) = withContext(Dispatchers.IO) {
+        val retained = tasks.filter { it.chatId !in deletedChats }
+        val recovery = snapshot.forTasks(retained).validated(retained)
+        rootRuntimes.restoreRecords(retained, recovery, validateOnly = true)
+        taskStore.restoreRecovery(retained, recovery, validateOnly = true)
+        if (!validateOnly) {
+            rootRuntimes.restoreRecords(retained, recovery)
+            taskStore.restoreRecovery(retained, recovery)
+        }
+    }
     suspend fun restoreAcceptedTasks(tasks: List<AcceptedResearchTask>) = withContext(Dispatchers.IO) {
-        tasks.filter { it.chatId !in deletedChats }.forEach { task -> taskStore.accept(task, true) }
+        // Older backups lack physical ledgers. Preserve the task as interrupted;
+        // open() keeps versioned Research roots blocked until debt is reconciled.
+        restoreTaskRecovery(tasks, ResearchTaskRecoverySnapshot(missingRootLedgers = tasks.filter { it.researchIntelligencePolicyJson?.let(ResearchIntelligencePolicy::decode)?.enabled == true }.map { it.rootWorkId }.toSet()))
     }
     suspend fun recordResume(rootWorkId: String, actionId: String, stage: String, destination: String, policyRevision: String, persistent: Boolean, currentLegacyPolicyRevision: String? = null) = withContext(Dispatchers.IO) {
         val task = taskStore.accepted(rootWorkId, persistent) ?: return@withContext
@@ -201,6 +303,8 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
     }
     fun journal(runId: String, chatId: Int, persistent: Boolean, turnId: String = runId, authority: String = "legacy", shareEnabled: Boolean = true, ownerScope: String = runId, publicEvidence: Boolean = false, acceptedTools: dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig? = null, expectedAttempt: ResearchAttempt? = null): ResearchJournal = object : ResearchJournal {
         private val createdAt = System.currentTimeMillis()
+        private val preset = acceptedTools?.research?.takeIf { it.researchToggle && it.depth > 0 }?.presetSourceTarget
+        private var sourceSlots: ResearchSourceReservations? = null
         private var archiveEpoch: Long? = null
         private var generation = generations[chatId to turnId] ?: -1L
         private var attemptFence: ResearchAttempt? = expectedAttempt ?: taskStore.executions.value[turnId]?.attempt
@@ -224,10 +328,32 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
         }
         override fun scoped(authority: String, sharePublicEvidence: Boolean): ResearchJournal = journal(runId, chatId, persistent, turnId, if (shareEnabled && sharePublicEvidence) authority else "$authority:$ownerScope", shareEnabled, ownerScope, sharePublicEvidence, acceptedTools, attemptFence)
         override suspend fun featurePolicy() = featureSettings?.getFeatureSettings()?.researchFeature ?: dev.chungjungsoo.gptmobile.data.research.feature.ResearchFeatureSettings()
+        override suspend fun rootRuntime() = this@ResearchSessionStore.rootRuntime(turnId, persistent)
         override suspend fun archiveLeads(task: String): List<ResearchSource> {
-            val database = featureDatabase ?: return emptyList()
             val features = featureSettings?.getFeatureSettings() ?: return emptyList()
-            if (!persistent || !features.researchFeature.enabled || !features.researchFeature.archivePreflight || !features.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH) || stopRequested()) return emptyList()
+            if (!persistent || !features.researchFeature.enabled || !features.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH) || stopRequested()) return emptyList()
+            val selection = acceptedTools?.research
+            val link = selection?.continuation
+            if (selection != null && link != null) {
+                if (link.rootWorkId == turnId || !selection.researchToggle || link.questionDigest != researchHash(task.trim())) return emptyList()
+                if (!sharedSourceIndexAllowed(chatId) || !sharedSourceIndexAllowed(link.chatId)) return emptyList()
+                val report = try {
+                    reportLibrary.open(link.reportId, expectedChatId = link.chatId)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                } ?: return emptyList()
+                if (stopRequested() || report.rootWorkId != link.rootWorkId || report.chatId != link.chatId || report.id != link.reportId || report.question.trim() != task.trim() || !report.receipt.matchesRevision(report.text)) return emptyList()
+                return report.snapshot.continuationLeads(
+                    task,
+                    selection.scope,
+                    selection.presetSourceTarget ?: 0,
+                    dev.chungjungsoo.gptmobile.data.research.feature.ResearchArchiveIngestor::publicUrl
+                )
+            }
+            val database = featureDatabase ?: return emptyList()
+            if (!features.researchFeature.archivePreflight || !sharedSourceIndexAllowed(chatId)) return emptyList()
             val dao = database.research()
             val words = task.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length in 3..80 }.distinct().take(5)
             return words.flatMap { dao.page(it, "", features.researchFeature.peerReviewedOnly, 12, 0) }.distinctBy { it.workId }.filter { row -> dao.version(row.latestVersionId)?.let { it.publicSource || it.authority == authority } == true }.take(30).map { row ->
@@ -247,22 +373,27 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
         private fun workKey(key: String) = "$chatId:$turnId:$authority:$key"
         override fun claimWork(key: String, leaseMillis: Long): Boolean {
             if (stopRequested()) return false
+            if (preset != null) return sourceSlots?.claim(runId, key) == true
             val now = System.nanoTime() / 1_000_000
             val lease = workLeases.compute(workKey(key)) { _, old -> if (old == null || old.until <= now) Lease(runId, now + leaseMillis.coerceIn(1000, 300_000)) else old }
             return lease?.owner == runId
         }
         override fun claimPublicWork(key: String, leaseMillis: Long): Boolean {
-            if (!shareEnabled) return claimWork(key, leaseMillis)
+            if (preset != null || !shareEnabled) return claimWork(key, leaseMillis)
             if (stopRequested()) return false
             val now = System.nanoTime() / 1_000_000
             val lease = workLeases.compute("$chatId:$turnId:public:$key") { _, old -> if (old == null || old.until <= now) Lease(runId, now + leaseMillis.coerceIn(1000, 300_000)) else old }
             return lease?.owner == runId
         }
         override fun releasePublicWork(key: String) {
-            if (!shareEnabled) return releaseWork(key)
+            if (preset != null || !shareEnabled) return releaseWork(key)
             workLeases.computeIfPresent("$chatId:$turnId:public:$key") { _, old -> old.takeUnless { it.owner == runId } }
         }
         override fun releaseWork(key: String) {
+            if (preset != null) {
+                sourceSlots?.release(runId, key)
+                return
+            }
             workLeases.computeIfPresent(workKey(key)) { _, old -> old.takeUnless { it.owner == runId } }
         }
         override fun readerHealth(): ResearchReaderHealth = readerHealth.computeIfAbsent(chatId to turnId) { ResearchReaderHealth() }
@@ -375,6 +506,25 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
             val acceptedTask = taskStore.accepted(turnId, persistent)
             // A turn has one corpus, including sibling subquestions.
             journalLock {
+                if (preset != null && sourceSlots == null) {
+                    val key = chatId to turnId
+                    sourceSlots = sourceReservations[key] ?: run {
+                        val goal = acceptedTask?.targetSources?.takeIf { it > 0 } ?: preset
+                        val slots = ResearchSourceReservations(goal, featurePolicy().peerReviewedOnly)
+                        // Restore the shared count once under the turn lock. The private captures
+                        // stay in their original scopes and never enter another agent's corpus.
+                        val scopes = taskStore.manifest(turnId, persistent)?.revisions.orEmpty().mapTo(mutableSetOf()) { it.authority }
+                        val now = System.currentTimeMillis()
+                        for (scope in scopes) {
+                            taskStore.retainedEvidence(turnId, setOf(scope), persistent).forEach { saved ->
+                                val snapshot = saved.snapshot
+                                val current = if (snapshot.deferredStage != null) snapshot else snapshot.withFreshEvidence(now)
+                                slots.checkpoint(saved.runId, current.sources)
+                            }
+                        }
+                        slots.also { sourceReservations[key] = it }
+                    }
+                }
                 val inMemory = mutable.value.values.filter { it.chatId == chatId && it.turnId == turnId && it.authority == authority }
                 val pointer = File(directory, researchHash("turn:$chatId:$turnId:$authority") + ".cursor")
                 val pointed = if (persistent && pointer.isFile) runCatching { read(file(Json.parseToJsonElement(pointer.readText()).jsonObject.text("runId"))) }.getOrNull() else null
@@ -403,7 +553,9 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                 val own = richestResearchSnapshot(ownSnapshots)
                 val siblings = if (shareEnabled) mutable.value.values.filter { it.chatId == chatId && it.turnId == turnId && it.authority != authority && it.snapshot.task == corpusTask } else emptyList()
                 val public = authorizedResearchTransfer(siblings, null).filter { it.sources.isNotEmpty() }
-                if (public.isEmpty()) own else richestResearchSnapshot(public + listOfNotNull(own))
+                val snapshot = if (public.isEmpty()) own else richestResearchSnapshot(public + listOfNotNull(own))
+                val selected = taskStore.questionPlanReview(turnId, persistent)?.takeIf { it.revision > 0 }
+                if (selected != null) snapshot?.withQuestionPlan(selected.plan, selected.revision) else snapshot
             }
         }
         override suspend fun <T> withTaskLock(task: String, block: suspend () -> T): T {
@@ -412,9 +564,23 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
             val taskLock = locks[(key.hashCode() and Int.MAX_VALUE) % locks.size]
             return taskLock.withLock { block() }
         }
+        override suspend fun <T> withPlanningLock(task: String, block: suspend () -> T): T {
+            // Different authorized contributors share the accepted public question plan,
+            // while their source permissions and provider routes remain independently checked.
+            return questionPlanning.withRoot(chatId, turnId) {
+                val accepted = taskStore.accepted(turnId, persistent)
+                if (accepted != null) {
+                    check(accepted.chatId == chatId && accepted.rootWorkId == turnId && ownerScope in accepted.participantUids && normalizedTask(task) == normalizedTask(accepted.taskText)) { "RESEARCH_PLANNING_SCOPE_CHANGED" }
+                }
+                check(!stopRequested()) { "Research stopped before planning" }
+                block()
+            }
+        }
         override suspend fun retainDeliveryReceipt(receipt: dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt): Boolean = withContext(Dispatchers.IO) {
             journalLock(onSuperseded = { false }) {
-                if (stopRequested() || generation >= 0 && generation != (generations[chatId to turnId] ?: 0L)) return@journalLock false
+                val rootControl = this@ResearchSessionStore.rootRuntime(turnId, persistent)?.control
+                val finishing = rootControl == ResearchRootControl.FINISH_NOW || rootControl == null && cancellationOrigin() == "USER_STOP_RESEARCH_AND_SUMMARIZE"
+                if (stopRequested() && !finishing || rootControl in setOf(ResearchRootControl.STOPPED, ResearchRootControl.REVOKED) || generation >= 0 && generation != (generations[chatId to turnId] ?: 0L)) return@journalLock false
                 val accepted = taskStore.accepted(turnId, persistent) ?: return@journalLock false
                 if (accepted.chatId != chatId) return@journalLock false
                 taskStore.retainDelivery(turnId, runId, authority, generation, receipt, persistent)
@@ -426,6 +592,8 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
             journalLock(onSuperseded = { null }) {
                 if (stopRequested() || generation >= 0 && generation != (generations[chatId to turnId] ?: 0L)) return@journalLock null
                 check(directory.mkdirs() || directory.isDirectory)
+                val exactRequest = "_REQUEST_" in stage
+                if (exactRequest) require(stage.length <= 96 && profileUid.length <= 256 && text.length <= 120 * 1024) { "RESEARCH_REQUEST_CHECKPOINT_TOO_LARGE" }
                 var retained = text.take(120 * 1024)
                 fun payload() = buildJsonObject {
                     put("schemaVersion", 1)
@@ -441,6 +609,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                     put("text", retained)
                 }.toString().toByteArray()
                 var bytes = payload()
+                if (exactRequest) require(bytes.size <= 128 * 1024) { "RESEARCH_REQUEST_CHECKPOINT_TOO_LARGE" }
                 while (bytes.size > 128 * 1024 && retained.isNotEmpty()) {
                     retained = retained.dropLast(maxOf(1, retained.length / 8))
                     if (retained.lastOrNull()?.isHighSurrogate() == true) retained = retained.dropLast(1)
@@ -490,7 +659,16 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
             val accepted = taskStore.accepted(turnId, persistent) ?: return@withContext snapshot
             if (attemptFence == null) attemptFence = taskStore.execution(turnId, persistent)?.attempt
             require(snapshot.taskId.isBlank() || snapshot.taskId == accepted.taskId) { "RESEARCH_CHECKPOINT_TASK_MISMATCH" }
-            snapshot.copy(task = accepted.taskText, taskId = accepted.taskId, rootWorkId = accepted.rootWorkId, originatingUserMessageId = accepted.originatingUserMessageId, taskChatId = accepted.chatId)
+            val bound = snapshot.copy(
+                task = accepted.taskText,
+                taskId = accepted.taskId,
+                rootWorkId = accepted.rootWorkId,
+                originatingUserMessageId = accepted.originatingUserMessageId,
+                taskChatId = accepted.chatId,
+                targetSources = accepted.targetSources.takeIf { preset != null && it > 0 } ?: snapshot.targetSources
+            )
+            val selected = taskStore.questionPlanReview(turnId, persistent)?.takeIf { it.revision > 0 }
+            if (selected != null) bound.withQuestionPlan(selected.plan, selected.revision) else bound
         }
 
         override suspend fun publicQuestionPlan(task: String, value: ResearchPlanContract?): ResearchPlanContract? = withContext(Dispatchers.IO) {
@@ -520,7 +698,8 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                 val accepted = taskStore.accepted(turnId, persistent)
                 val snapshot = bindTask(merged)
                 accepted?.let { accepted ->
-                    taskStore.checkpoint(accepted, runId, authority, generation, snapshot, persistent, attemptFence?.attemptId, attemptFence?.generation)
+                    val committedCount = sourceSlots?.let { slots -> { slots.checkpoint(runId, snapshot.sources) } }
+                    taskStore.checkpoint(accepted, runId, authority, generation, snapshot, persistent, attemptFence?.attemptId, attemptFence?.generation, committedCount)
                 }
                 val session = ResearchSession(runId, chatId, snapshot, turnId, authority)
                 if (!persistent) {
@@ -637,7 +816,8 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                 limits = plan.limits,
                 logical = previous.usedLogical.toLong(),
                 physical = previous.physicalRequests.toLong(),
-                downloaded = previous.downloadedBytes.toLong()
+                downloaded = previous.downloadedBytes.toLong(),
+                legacyOptionalPlanningClosed = true
             )
             dev.chungjungsoo.gptmobile.data.agent.ResearchRunLedger(plan.fingerprint, plan.limits).restore(state)
             val manifestFile = file(session.runId)
@@ -674,12 +854,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                     } else {
                         buildString {
                             source.bodyChunks.forEach { name ->
-                                require(name.matches(Regex("[a-f0-9]{64}\\.chunk")))
-                                val chunk = File(directory, name)
-                                require(chunk.isFile && chunk.length() <= 128 * 1024)
-                                val text = AtomicFile(chunk).openRead().use { it.readBytes().decodeToString(throwOnInvalidSequence = true) }
-                                require(researchHash(text) + ".chunk" == name)
-                                append(text)
+                                append(requireNotNull(ResearchEvidenceBodyFiles.read(directory, name, 128 * 1024)) { "Research body chunk is missing" })
                             }
                         }
                     }
@@ -711,6 +886,33 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
         }
     }
 
+    /** Read-only historical pages never hydrate source bodies or populate the session cache. */
+    suspend fun artifactPage(chatId: Int, before: ResearchArtifactCursor? = null, limit: Int = 16): ResearchArtifactPage = withContext(Dispatchers.IO) {
+        if (!sharedSourceIndexAllowed(chatId)) return@withContext ResearchArtifactPage()
+        lock.withReadLock {
+            if (chatId in deletedChats) ResearchArtifactPage() else sessionIndex.artifactPage(chatId, before, limit)
+        }
+    }
+
+    suspend fun artifactMetadata(chatId: Int, runId: String): ResearchArtifactMetadata? = withContext(Dispatchers.IO) {
+        if (!sharedSourceIndexAllowed(chatId)) return@withContext null
+        lock.withReadLock {
+            if (chatId in deletedChats) null else sessionIndex.metadata(file(runId), verifyContent = true)?.takeIf { it.chatId == chatId && it.runId == runId }?.artifact()
+        }
+    }
+
+    /** Reuse the most recent completed public findings within this conversation only. */
+    internal suspend fun implementationArtifact(chatId: Int, request: String, sourceMessageId: Int, expectedRunId: String? = null): ResearchImplementationArtifact? = withContext(Dispatchers.IO) {
+        if (!ResearchImplementationArtifact.requested(request)) return@withContext null
+        lock.withReadLock {
+            if (chatId in deletedChats) return@withReadLock null
+            val stored = sessionIndex.entries(chatId).filter { it.complete && (expectedRunId == null || it.runId == expectedRunId) }.take(8).mapNotNull { read(it.file) }
+            val current = mutable.value.values.filter { it.chatId == chatId && it.snapshot.complete && (expectedRunId == null || it.runId == expectedRunId) }
+            (current + stored).distinctBy { it.runId to it.snapshot.updatedAt }.sortedByDescending { it.snapshot.updatedAt }
+                .firstNotNullOfOrNull { ResearchImplementationArtifact.from(it, chatId, sourceMessageId) }
+        }
+    }
+
     /** Scope-bound immutable references survive retries without embedding previous recovery bundles. */
     internal suspend fun retainRecoveryCorpus(chatId: Int, rootWorkId: String, authority: String, corpus: dev.chungjungsoo.gptmobile.data.agent.RecoveryEvidenceCorpus): Pair<String, dev.chungjungsoo.gptmobile.data.agent.RecoveryEvidenceCorpus> = withContext(Dispatchers.IO) {
         lock.withReadLock {
@@ -720,10 +922,15 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
         }
     }
 
+    /** Archive exports retain the complete original questions, claims and source versions. */
     suspend fun exportChat(chatId: Int): List<ResearchSession> = exportSelected(chatId, null, null)
 
     suspend fun exportTurn(chatId: Int, turnIds: Set<String>, allowedAuthorities: Set<String>? = null): List<ResearchSession> =
         exportSelected(chatId, turnIds, allowedAuthorities)
+
+    /** Recovery and new delivery apply the saved user selection after merging retained versions. */
+    internal suspend fun recoveryTurn(chatId: Int, turnIds: Set<String>, allowedAuthorities: Set<String>? = null): List<ResearchSession> =
+        exportSelected(chatId, turnIds, allowedAuthorities).map { session -> session.copy(snapshot = deliveryProjection(chatId, session.turnId, session.snapshot)) }
 
     private suspend fun exportSelected(chatId: Int, turnIds: Set<String>?, authorities: Set<String>?): List<ResearchSession> = withContext(Dispatchers.IO) {
         lock.withReadLock {
@@ -837,10 +1044,13 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
             }
         }
         deletedChats += chatId
+        synchronized(transientReports) { transientReports.keys.removeAll { it.first == chatId } }
+        rootRuntimes.deleteChat(chatId)
         taskStore.clearChat(chatId)
         temporaryBodies.keys.removeAll { it.startsWith("$chatId:") }
         readerHealth.keys.removeAll { it.first == chatId }
         workLeases.keys.removeAll { it.startsWith("$chatId:") }
+        sourceReservations.keys.removeAll { it.first == chatId }
         sourceRefs.keys.removeAll { it.startsWith("$chatId:") }
         runTurns.entries.removeAll { it.value.first == chatId }
         stoppedTurns.removeAll { it.first == chatId }
@@ -851,18 +1061,19 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                 AtomicFile(it).delete()
                 sessionIndex.remove(it)
             }
+            val retainedTaskPages = taskStore.retainedPageNames()
             val retained = directory.listFiles().orEmpty().filter { it.extension == "json" }.flatMap { file ->
                 runCatching { references(Json.parseToJsonElement(file.readText()).jsonObject).orEmpty().map { (it as JsonPrimitive).content } }.getOrDefault(emptyList())
-            }.toSet()
-            directory.listFiles().orEmpty().filter { it.extension == "source" && it.name !in retained }.forEach { AtomicFile(it).delete() }
+            }.toSet() + retainedTaskPages.filter { it.substringAfterLast('.') in setOf("source", "evidence-source") }
+            directory.listFiles().orEmpty().filter { it.extension in setOf("source", "evidence-source") && it.name !in retained }.forEach { AtomicFile(it).delete() }
             val retainedClaims = directory.listFiles().orEmpty().filter { it.extension == "json" }.flatMap { manifest ->
                 runCatching {
                     val value = Json.parseToJsonElement(manifest.readText()).jsonObject
                     (value["claimPages"] as? JsonArray).orEmpty().flatMap { readReferenceTree((it as JsonPrimitive).content) }.map { it.content }
                 }.getOrDefault(emptyList())
-            }.toSet()
-            directory.listFiles().orEmpty().filter { it.extension == "claim" && it.name !in retainedClaims }.forEach { AtomicFile(it).delete() }
-            val retainedIndexes = mutableSetOf<String>()
+            }.toSet() + retainedTaskPages.filter { it.substringAfterLast('.') in setOf("claim", "evidence-claim") }
+            directory.listFiles().orEmpty().filter { it.extension in setOf("claim", "evidence-claim") && it.name !in retainedClaims }.forEach { AtomicFile(it).delete() }
+            val retainedIndexes = retainedTaskPages.filterTo(mutableSetOf()) { it.substringAfterLast('.') in setOf("index", "evidence-index") }
             fun markIndex(name: String) {
                 if (!name.matches(Regex("[a-f0-9]{64}\\.index")) || !retainedIndexes.add(name)) return
                 val file = File(directory, name)
@@ -872,7 +1083,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                 val value = Json.parseToJsonElement(manifest.readText()).jsonObject
                 listOf("sourcePages", "queryPages", "claimPages").forEach { field -> (value[field] as? JsonArray).orEmpty().forEach { markIndex((it as JsonPrimitive).content) } }
             }
-            directory.listFiles().orEmpty().filter { it.extension == "index" && it.name !in retainedIndexes }.forEach { AtomicFile(it).delete() }
+            directory.listFiles().orEmpty().filter { it.extension in setOf("index", "evidence-index") && it.name !in retainedIndexes }.forEach { AtomicFile(it).delete() }
             val featureChunks = featureDatabase?.research()?.retainedBodies().orEmpty().flatMap { runCatching { Json.decodeFromString<List<String>>(it) }.getOrDefault(emptyList()) }.toSet()
             val pendingChunks = featureDatabase?.research()?.pendingIngestions().orEmpty().flatMap { row ->
                 (Json.parseToJsonElement(row.operation).jsonObject["source"] as? JsonObject)?.strings("bodyChunks").orEmpty()
@@ -880,9 +1091,10 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
             val retainedChunks = retained.flatMap { name ->
                 runCatching { Json.parseToJsonElement(File(directory, name).readText()).jsonObject.strings("bodyChunks") }.getOrDefault(emptyList())
             }.toSet() + featureChunks + pendingChunks + taskStore.retainedBodyChunks()
-            directory.listFiles().orEmpty().filter { it.extension == "chunk" && it.name !in retainedChunks }.forEach { AtomicFile(it).delete() }
+            directory.listFiles().orEmpty().filter { it.extension in setOf("chunk", "evidence-chunk") && ResearchEvidenceBodyFiles.logicalName(it) !in retainedChunks }.forEach { AtomicFile(it).delete() }
             mutable.update { sessions -> sessions.filterValues { it.chatId != chatId } }
         }
+        reportLibrary.deleteChat(chatId)
     }
 
     suspend fun <T> importFeatureFiles(files: Map<String, File>, commit: suspend () -> T): T = withContext(Dispatchers.IO) {
@@ -913,11 +1125,16 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
 
     suspend fun featureDiagnostics(chatId: Int): JsonObject = withContext(Dispatchers.IO) {
         val executionRecords = taskStore.exportExecutions(setOf(chatId))
+        val storageProblems = Json.encodeToJsonElement(
+            kotlinx.serialization.builtins.ListSerializer(ResearchStorageProblem.serializer()),
+            taskStore.recoveryProblems.value.values.filter { it.chatId == null || it.chatId == chatId }
+        )
         val database = featureDatabase ?: return@withContext buildJsonObject {
             put("available", false)
             put("scope", "selected_chat")
             put("executionAuthority", "versioned_atomic_file")
             put("attempts", Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(ResearchExecutionRecord.serializer()), executionRecords))
+            put("storageRecovery", storageProblems)
         }
         val dao = database.research()
         database.withTransaction {
@@ -930,6 +1147,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                 put("acceptedTasks", Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(AcceptedResearchTask.serializer()), taskStore.exportTasks(setOf(chatId))))
                 put("executionAuthority", "versioned_atomic_file")
                 put("attempts", Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(ResearchExecutionRecord.serializer()), executionRecords))
+                put("storageRecovery", storageProblems)
                 put("sourceValidations", Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(dev.chungjungsoo.gptmobile.data.research.feature.ResearchSourceValidation.serializer()), dao.allSourceValidations().filter { row -> dao.version(row.versionId)?.workId in workIds }))
                 put("identityResolutions", Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(dev.chungjungsoo.gptmobile.data.research.feature.ResearchIdentityResolution.serializer()), dao.allIdentityResolutions().filter { it.workId in workIds && it.relatedWorkId in workIds }))
                 put("jobTransitions", Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(dev.chungjungsoo.gptmobile.data.research.feature.ExaminationTransition.serializer()), jobs.flatMap { dao.transitions(it.jobId) }))
@@ -1059,12 +1277,12 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                 val payload = Json.parseToJsonElement(row.operation).jsonObject
                 retained += (payload["source"] as? JsonObject)?.strings("bodyChunks").orEmpty()
             }
-            directory.listFiles().orEmpty().filter { it.extension == "source" }.forEach { file ->
+            directory.listFiles().orEmpty().filter { it.extension in setOf("source", "evidence-source") }.forEach { file ->
                 val source = Json.parseToJsonElement(AtomicFile(file).openRead().use { it.readBytes().decodeToString() }).jsonObject
                 retained += source.strings("bodyChunks")
             }
             retained += taskStore.retainedBodyChunks()
-            directory.listFiles().orEmpty().filter { it.extension == "chunk" && it.name !in retained }.forEach { AtomicFile(it).delete() }
+            directory.listFiles().orEmpty().filter { it.extension in setOf("chunk", "evidence-chunk") && ResearchEvidenceBodyFiles.logicalName(it) !in retained }.forEach { AtomicFile(it).delete() }
         }
     }
 
@@ -1072,11 +1290,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
         lock.withReadLock {
             check(destination.mkdirs() || destination.isDirectory)
             refs.associateWith { name ->
-                require(name.matches(Regex("[a-f0-9]{64}\\.chunk")))
-                val source = File(directory, name)
-                require(source.isFile && source.length() <= 128 * 1024) { "Research body chunk is missing" }
-                val text = AtomicFile(source).openRead().use { it.readBytes().decodeToString(throwOnInvalidSequence = true) }
-                require(researchHash(text) + ".chunk" == name) { "Research body integrity failed" }
+                val text = requireNotNull(ResearchEvidenceBodyFiles.read(directory, name, 128 * 1024)) { "Research body chunk is missing or corrupt" }
                 File(destination, name).apply { writeText(text) }
             }
         }
@@ -1105,11 +1319,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
             val output = StringBuilder()
             for (name in refs) {
                 if (!name.matches(Regex("[a-f0-9]{64}\\.chunk"))) return@withReadLock null
-                val file = File(directory, name)
-                if (!file.isFile || file.length() > 64 * 1024) return@withReadLock null
-                val text = runCatching { file.readText() }.getOrNull() ?: return@withReadLock null
-                if (researchHash(text) + ".chunk" != name) return@withReadLock null
-                output.append(text)
+                output.append(ResearchEvidenceBodyFiles.read(directory, name) ?: return@withReadLock null)
             }
             output.toString()
         }
@@ -1129,29 +1339,24 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
         }
     }
 
-    private fun writeReferenceTree(values: List<JsonPrimitive>): String {
-        if (values.size > 100) return writeReferenceTree(values.chunked(100).map { JsonPrimitive(writeReferenceTree(it)) })
-        val page = JsonArray(values)
-        val bytes = page.toString().toByteArray()
-        val name = researchHash(bytes.decodeToString()) + ".index"
-        val destination = File(directory, name)
-        if (!destination.isFile) writeAtomic(destination, bytes)
-        return name
+    private val evidencePages by lazy {
+        ResearchEvidencePages(
+            read = { name, maximumBytes ->
+                val page = File(directory, name)
+                ResearchAtomicFiles.locked(page) {
+                    AtomicFile(page).openRead().use { input ->
+                        require(input.channel.size() in 1..maximumBytes.toLong())
+                        input.readBytes().decodeToString(throwOnInvalidSequence = true)
+                    }
+                }
+            },
+            write = { name, body -> writeAtomic(File(directory, name), body.toByteArray()) }
+        )
     }
 
-    private fun readReferenceTree(name: String, depth: Int = 0): List<JsonPrimitive> {
-        require(depth <= 8 && name.matches(Regex("[a-f0-9]{64}\\.index")))
-        val page = File(directory, name)
-        require(page.length() in 1..64 * 1024)
-        val text = AtomicFile(page).openRead().use { it.readBytes() }.decodeToString()
-        require(researchHash(text) + ".index" == name)
-        val rows = Json.parseToJsonElement(text) as JsonArray
-        require(rows.size <= 100)
-        return rows.flatMap { entry ->
-            val value = entry as JsonPrimitive
-            if (value.content.matches(Regex("[a-f0-9]{64}\\.index"))) readReferenceTree(value.content, depth + 1) else listOf(value)
-        }
-    }
+    private fun writeReferenceTree(values: List<JsonPrimitive>): String = evidencePages.writeReferences(values.map { it.content })
+
+    private fun readReferenceTree(name: String): List<JsonPrimitive> = evidencePages.readReferences(name).map(::JsonPrimitive)
 
     private fun references(value: kotlinx.serialization.json.JsonObject): JsonArray? {
         val pages = value["sourcePages"] as? JsonArray ?: return value["sourceRefs"] as? JsonArray
@@ -1189,6 +1394,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
     private companion object {
         val maintenanceGates = ConcurrentHashMap<String, ResearchStorageGate>()
         val directoryTaskLocks = ConcurrentHashMap<String, ConcurrentHashMap<Pair<Int, String>, Mutex>>()
+        val directoryPlanningCoordinators = ConcurrentHashMap<String, ResearchPlanningCoordinator>()
         const val SESSION_CACHE_BYTES = 16L * 1024 * 1024
     }
 
@@ -1231,9 +1437,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                 require(researchHash(sourceBytes.decodeToString()) + ".source" == name)
                 Json.parseToJsonElement(sourceBytes.decodeToString()).jsonObject.also { source ->
                     source.strings("bodyChunks").forEach { chunkName ->
-                        require(chunkName.matches(Regex("[a-f0-9]{64}\\.chunk")))
-                        val chunk = File(directory, chunkName)
-                        require(chunk.isFile && chunk.length() <= 64 * 1024 && researchHash(chunk.readText()) + ".chunk" == chunkName)
+                        requireNotNull(ResearchEvidenceBodyFiles.read(directory, chunkName)) { "Research body chunk is missing or corrupt" }
                     }
                 }
             }

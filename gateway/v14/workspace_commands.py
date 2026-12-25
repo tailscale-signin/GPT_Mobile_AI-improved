@@ -241,8 +241,6 @@ class WorkspaceCommands:
                         result = act(self.service.backend, job, action)
                     finally:
                         job.pop('_workspace_user_command_id', None)
-                    job['data'].setdefault('workspace_receipts', []).append(result)
-                    del job['data']['workspace_receipts'][:-32]
                 except (ValueError, TypeError, KeyError, PermissionError) as error:
                     status, reason = 'REJECTED', getattr(error, 'code', 'WORKSPACE_INPUT_REJECTED')
                 except Exception as error:
@@ -250,6 +248,16 @@ class WorkspaceCommands:
                     undispatched = getattr(error, 'dispatched', None) is False
                     status = 'REJECTED' if undispatched else 'UNKNOWN'
                     reason = getattr(error, 'code', 'WORKSPACE_INPUT_REJECTED' if undispatched else 'WORKSPACE_OUTCOME_UNCONFIRMED')
+                else:
+                    # An action has already returned. A storage/index failure
+                    # cannot reclassify it as undispatched bad input or invite
+                    # a replay; keep its result artifact for reconciliation.
+                    try:
+                        self.service.evidence.append(job, 'workspace_command', {'workspace_receipt': result})
+                        job['data'].setdefault('workspace_receipts', []).append(result)
+                        del job['data']['workspace_receipts'][:-32]
+                    except Exception:
+                        status, reason = 'UNKNOWN', 'WORKSPACE_EVIDENCE_RETENTION_REQUIRES_RECONCILIATION'
         result_ref = self.service.artifacts.put_json(job, result, 'workspace-command-result') if result is not None else None
         completion = {'command_id': command, 'status': status, 'reason': reason, 'result_reference': result_ref}
         job['_workspace_command_completion'] = completion

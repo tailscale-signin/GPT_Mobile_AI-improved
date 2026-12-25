@@ -69,9 +69,14 @@ public partial class MainWindow
             var workers=new StackPanel();
             workers.Children.Add(Ui.Text("Workers keep separate context and candidate changes. The parent task owns publication.",13,"MutedBrush"));
             foreach(var worker in board.Array("workers").OfType<JsonObject>())
-                workers.Children.Add(Ui.Card(Ui.Column(Ui.Text(worker.Text("worker_id")+" · "+worker.Text("role"),15,bold:true),
+            {
+                var card = Ui.Column(Ui.Text(worker.Text("worker_id")+" · "+worker.Text("role"),15,bold:true),
                     Ui.Text(worker.Text("objective",""),13),Ui.Text($"{worker.Text("state")} · {worker.Text("calls")}/{worker.Text("budget")} calls",13),
-                    Ui.Text(worker.Text("findings",worker.Text("last_action","Waiting")),13,"MutedBrush"))));
+                    Ui.Text(worker.Text("findings",worker.Text("last_action","Waiting")),13,"MutedBrush"));
+                if (worker.Text("state") == "ACTIVE")
+                    card.Children.Add(ActionButton("Cancel worker", "worker_cancel", () => new JsonObject { ["worker_id"] = worker.Text("worker_id") }));
+                workers.Children.Add(Ui.Card(card));
+            }
             workers.Children.Add(ActionButton("Start worker","worker_wave",WorkerForm));
             if(board.Array("workers").Count>0)workers.Children.Add(ActionButton("Advance ready workers","worker_wave",()=>new JsonObject{["workers"]=new JsonArray(board.Array("workers").OfType<JsonObject>().Where(w=>w.Text("state")=="ACTIVE").Select(w=>(JsonNode?)new JsonObject{["worker_id"]=w.Text("worker_id")}).ToArray())}));
             foreach(var terminal in board.Array("terminals").OfType<JsonObject>())
@@ -123,6 +128,9 @@ public partial class MainWindow
                 agents.Children.Add(Ui.Text(reference.Text("name")+" · "+reference.Text("state")+"\n"+reference.Text("feature"),12,"MutedBrush"));
             AddTab("Agents",agents);
 
+            if(Allowed("git_merge")||board.Array("native_git_operations").Count>0)
+                AddTab("Local Git",NativeGitWorkspace(board,(label,action,arguments,enabled)=>ActionButton(label,action,arguments,enabled)));
+
             var review=new StackPanel();var candidates=board.Array("candidates").OfType<JsonObject>().ToArray();
             foreach(var candidate in candidates)
             {
@@ -150,6 +158,24 @@ public partial class MainWindow
             var environment=Ui.Column(Ui.Text(board.Object("environment").Text("status"),17,bold:true),
                 Ui.Text("Readiness checks run before model execution. Test results remain tied to the source and candidate that produced them.",13,"MutedBrush"));
             environment.Children.Add(ActionButton("Qualify environment","environment_qualify",()=>new JsonObject()));
+            var history=board.Object("performance_history");
+            if(history["observations"]?.ToString() is { } count && count!="0")
+            {
+                string TimeTotal(string name,int divisor)
+                {
+                    if(history.Object(name)["total"] is not JsonValue total || !total.TryGetValue<long>(out var value))
+                        return "unmeasured";
+                    return $"{(double)value/divisor:N1} ms";
+                }
+                environment.Children.Add(Ui.Text($"Recent performance · {count} observations",15,bold:true));
+                environment.Children.Add(Ui.Text(
+                    $"Planning {TimeTotal("planner_attempt_us",1000)} · Other inference {TimeTotal("inference_attempt_us",1000)}\n"+
+                    $"GitHub {TimeTotal("github_transport_ms",1)} · {history["github_failures"]} failed of {history["github_requests"]} requests\n"+
+                    $"Checkpoint preparation {TimeTotal("checkpoint_prepare_us",1000)} · Serialization {TimeTotal("checkpoint_serialize_us",1000)} · Writes {TimeTotal("checkpoint_write_us",1000)}\n"+
+                    $"Model attempts · {history["model_failures"]} failed · {history["model_unresolved"]} unresolved · {history["evicted"]} older observations omitted",
+                    12,"MutedBrush"));
+                environment.Children.Add(Ui.Button("Timing samples",()=>ShowDetails("Recent timing totals and sample counts",history)));
+            }
             environment.Children.Add(Ui.Button("Environment evidence",()=>ShowDetails("Environment evidence",board.Object("environment"))));
             foreach(var requirement in board.Array("requirements").OfType<JsonObject>())
                 environment.Children.Add(Ui.Card(Ui.Column(Ui.Text(requirement.Text("id"),15,bold:true),

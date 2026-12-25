@@ -30,11 +30,13 @@ internal class CapturedRequestPrivacy private constructor(
     /** Permissions and masking settings may change while OkHttp is waiting for a connection. */
     fun recheckAuthorization() {
         try {
+            val policy = conversation ?: throw dev.chungjungsoo.gptmobile.data.privacy.PrivacyAuthorityUnavailable()
+            policy.requireKnownAuthority()
             context.ensureActive()
             context[RequestAuthorizationGuard]?.let { guard ->
-                val policy = conversation ?: ConversationPrivacyContext(null, false)
                 runBlocking(context.minusKey(Job).minusKey(ContinuationInterceptor) + policy) { guard.validate() }
             }
+            policy.requireKnownAuthority()
             context.ensureActive()
         } catch (failure: Exception) {
             // OkHttp's asynchronous boundary reports IOExceptions to its caller.
@@ -43,11 +45,17 @@ internal class CapturedRequestPrivacy private constructor(
     }
 
     companion object {
-        fun capture(context: CoroutineContext): CapturedRequestPrivacy = CapturedRequestPrivacy(
-            context[ConversationPrivacyContext] ?: ConversationPrivacyContext.capture(),
-            context[MaskedProviderCall.Key] != null,
-            context
-        )
+        fun capture(context: CoroutineContext): CapturedRequestPrivacy {
+            val originatingChat = context[RequestAuthorizationGuard]?.authority?.chatId
+            val observed = context[ConversationPrivacyContext] ?: ConversationPrivacyContext.capture()
+            // A logical conversation cannot become a system request after a callback loses its
+            // policy. Unscoped metadata/configuration work receives explicit SYSTEM authority.
+            val policy = observed ?: if (originatingChat != null) ConversationPrivacyContext.unknown(originatingChat) else ConversationPrivacyContext.system()
+            if (originatingChat != null && policy.chatId != originatingChat) {
+                return CapturedRequestPrivacy(ConversationPrivacyContext.unknown(originatingChat), context[MaskedProviderCall.Key] != null, context)
+            }
+            return CapturedRequestPrivacy(policy, context[MaskedProviderCall.Key] != null, context)
+        }
     }
 }
 
@@ -61,8 +69,15 @@ internal object ConversationPrivacyHttp {
     internal const val HEADER = "X-GPTMobile-Internal-Conversation"
     private val pending = ConcurrentHashMap<String, CapturedRequestPrivacy>()
 
-    suspend fun capture(request: HttpRequestBuilder): CapturedRequestPrivacy = request.attributes.getOrNull(attribute)
-        ?: CapturedRequestPrivacy.capture(currentCoroutineContext()).also { request.attributes.put(attribute, it) }
+    suspend fun capture(request: HttpRequestBuilder): CapturedRequestPrivacy {
+        val existing = request.attributes.getOrNull(attribute)
+        val captured = existing ?: CapturedRequestPrivacy.capture(currentCoroutineContext())
+        // Revalidate cached authority too: a bridge may fail between onRequest and
+        // SendingRequest, and CIO has no OkHttp network interceptor to catch that loss.
+        captured.conversation?.requireKnownAuthority() ?: throw dev.chungjungsoo.gptmobile.data.privacy.PrivacyAuthorityUnavailable()
+        if (existing == null) request.attributes.put(attribute, captured)
+        return captured
+    }
 
     internal fun ticket(captured: CapturedRequestPrivacy, owner: Job?): String {
         val ticket = UUID.randomUUID().toString()

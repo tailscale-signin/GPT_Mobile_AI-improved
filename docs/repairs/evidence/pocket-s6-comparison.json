@@ -1,0 +1,1709 @@
+{
+  "scope": "Host CPU only. CTC acceptance and inter-model disagreement are not accuracy against human timing.",
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "runtime": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "python": "3.12.16",
+    "onnxruntime": "1.22.1",
+    "numpy": "2.3.5",
+    "intra_op_threads": 2,
+    "inter_op_threads": 1,
+    "repeats_per_clip": 7
+  },
+  "definitions": {
+    "warm_total_ms": "Kaldi resampling, model-specific normalization, ONNX inference and native Align. No file I/O.",
+    "process_peak_rss_mib": "Whole child process high water including libraries and session, not incremental memory.",
+    "probes": "[end frame at 24 kHz, AlignPrefix status, accepted words, total ms]. At least 250 ms of new PCM per probe.",
+    "modeled_500ms_lead": "First prefix observation, fixed 500 ms audio lead, 1x isolated calls. No Android playback or queue.",
+    "evidence": "[text agreement, path gap, minimum word score]. Existing thresholds >=0.55, <=0.50, >=0.005.",
+    "wrong_text_status": "Same waveform, next fixture's transcript, wrapping at end."
+  },
+  "decoder_sha256": "fcc0063b613fa8c97df4f3113a4eda37ce0107567eeaabb7f90860351436612c",
+  "script_sha256": "8e80ae6ade3188ab4a168864c9bc3a8939a5e2e66c3222fc66695fa613376379",
+  "bridge_sha256": "f003a73ba78a37c8a26d46b038c7e01672206d4c9fff2cbfe316fd24107476e2",
+  "assets": {
+    "model.int8.onnx": {
+      "bytes": 328094351,
+      "sha256": "41c9f319e8e157514be67a3d06e16a16bbae8d4fef5dc94849e4aec395b3bd82"
+    },
+    "student-s6-r4fix.int8.onnx": {
+      "bytes": 10855088,
+      "sha256": "05d7098c9e0b802b90a61014f7e39ae89705a80577699ff690f72b26f1aa7fef"
+    },
+    "tokens.txt": {
+      "bytes": 90630,
+      "sha256": "7d99997ef207ff14c2cfe825f2aa037528ea250113cc3c6392bfe49326884ba6"
+    }
+  },
+  "fixtures": [
+    {
+      "id": "en1",
+      "language": "en",
+      "path": "en1.wav",
+      "text": "The blue train stops here.",
+      "voice": "alba",
+      "locale": "en-US",
+      "sha256": "36ea3eb2585f8c33a3f46f0baa57522ed0a8ccd78d5afcbb136666115d9e9b29",
+      "source": "https://huggingface.co/litert-community/pocket-tts/resolve/00c866f2397788f514ab6bbcb931be22afc3b58f/pocket_tts_int8.litertlm",
+      "model_sha256": "9c5427cf3fe2d6680f8268e1c06537496be52d818ef12233a461bf193f314b3c",
+      "mediapipe": "1.2.3",
+      "packet_frames": [
+        1920,
+        3840,
+        3840,
+        7680,
+        7680,
+        7680,
+        7680,
+        3840
+      ],
+      "packet_hints": [
+        1,
+        1,
+        1,
+        1,
+        0,
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "en2",
+      "language": "en",
+      "path": "en2.wav",
+      "text": "Wait, wait for the next green light.",
+      "voice": "alba",
+      "locale": "en-US",
+      "sha256": "5e50582629340868609b0364eb2a15905bb9cdc3b52d967fe54b1b0e329b35cc",
+      "source": "https://huggingface.co/litert-community/pocket-tts/resolve/00c866f2397788f514ab6bbcb931be22afc3b58f/pocket_tts_int8.litertlm",
+      "model_sha256": "9c5427cf3fe2d6680f8268e1c06537496be52d818ef12233a461bf193f314b3c",
+      "mediapipe": "1.2.3",
+      "packet_frames": [
+        1920,
+        3840,
+        3840,
+        7680,
+        7680,
+        7680,
+        7680,
+        3840
+      ],
+      "packet_hints": [
+        1,
+        0,
+        0,
+        1,
+        2,
+        1,
+        2,
+        0
+      ]
+    },
+    {
+      "id": "en3",
+      "language": "en",
+      "path": "en3.wav",
+      "text": "Clear water flows slowly through the valley.",
+      "voice": "alba",
+      "locale": "en-US",
+      "sha256": "8aaf12455a05d8f9feae776cb4ffdd14d88df6ef52e9fa34d20e5b738d900783",
+      "source": "https://huggingface.co/litert-community/pocket-tts/resolve/00c866f2397788f514ab6bbcb931be22afc3b58f/pocket_tts_int8.litertlm",
+      "model_sha256": "9c5427cf3fe2d6680f8268e1c06537496be52d818ef12233a461bf193f314b3c",
+      "mediapipe": "1.2.3",
+      "packet_frames": [
+        1920,
+        3840,
+        3840,
+        7680,
+        7680,
+        7680,
+        7680,
+        7680,
+        7680
+      ],
+      "packet_hints": [
+        1,
+        1,
+        0,
+        1,
+        1,
+        1,
+        2,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "fr1",
+      "language": "fr",
+      "path": "fr1.wav",
+      "text": "Le train arrive en gare.",
+      "voice": "estelle",
+      "locale": "fr-FR",
+      "sha256": "cef32482c30b92cafe0e28189c379310ee9f30ee26f89ef1d9ac7f47de9ec4b2",
+      "source": "https://huggingface.co/litert-community/pocket-tts/resolve/00c866f2397788f514ab6bbcb931be22afc3b58f/pocket_tts_int8.litertlm",
+      "model_sha256": "9c5427cf3fe2d6680f8268e1c06537496be52d818ef12233a461bf193f314b3c",
+      "mediapipe": "1.2.3",
+      "packet_frames": [
+        1920,
+        3840,
+        3840,
+        7680,
+        7680,
+        7680,
+        7680
+      ],
+      "packet_hints": [
+        1,
+        1,
+        1,
+        0,
+        1,
+        1,
+        0
+      ]
+    },
+    {
+      "id": "fr2",
+      "language": "fr",
+      "path": "fr2.wav",
+      "text": "Bonjour, le soleil brille déjà ce matin.",
+      "voice": "estelle",
+      "locale": "fr-FR",
+      "sha256": "7ed793343529f831a2633871617a09fc3143183deb57add60504f96eda162d21",
+      "source": "https://huggingface.co/litert-community/pocket-tts/resolve/00c866f2397788f514ab6bbcb931be22afc3b58f/pocket_tts_int8.litertlm",
+      "model_sha256": "9c5427cf3fe2d6680f8268e1c06537496be52d818ef12233a461bf193f314b3c",
+      "mediapipe": "1.2.3",
+      "packet_frames": [
+        1920,
+        3840,
+        3840,
+        7680,
+        7680,
+        7680,
+        7680,
+        7680,
+        3840
+      ],
+      "packet_hints": [
+        1,
+        0,
+        0,
+        1,
+        1,
+        1,
+        1,
+        0,
+        2
+      ]
+    },
+    {
+      "id": "fr3",
+      "language": "fr",
+      "path": "fr3.wav",
+      "text": "Écoute la pluie tomber sur les feuilles.",
+      "voice": "estelle",
+      "locale": "fr-FR",
+      "sha256": "a74af25bc28f8008630af8582017006632e4d98670928581f0fb8e3b2561a7e7",
+      "source": "https://huggingface.co/litert-community/pocket-tts/resolve/00c866f2397788f514ab6bbcb931be22afc3b58f/pocket_tts_int8.litertlm",
+      "model_sha256": "9c5427cf3fe2d6680f8268e1c06537496be52d818ef12233a461bf193f314b3c",
+      "mediapipe": "1.2.3",
+      "packet_frames": [
+        1920,
+        3840,
+        3840,
+        7680,
+        7680,
+        7680,
+        7680,
+        7680,
+        1920
+      ],
+      "packet_hints": [
+        1,
+        0,
+        1,
+        1,
+        1,
+        2,
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "pt1",
+      "language": "pt",
+      "path": "pt1.wav",
+      "text": "O barco chegou cedo.",
+      "voice": "rafael",
+      "locale": "pt-BR",
+      "sha256": "b948719b5167a9d6d978b8b07da5bbbefe9bc0ffd3076c84b5f845b6d4652472",
+      "source": "https://huggingface.co/litert-community/pocket-tts/resolve/00c866f2397788f514ab6bbcb931be22afc3b58f/pocket_tts_int8.litertlm",
+      "model_sha256": "9c5427cf3fe2d6680f8268e1c06537496be52d818ef12233a461bf193f314b3c",
+      "mediapipe": "1.2.3",
+      "packet_frames": [
+        1920,
+        3840,
+        3840,
+        7680,
+        7680,
+        7680,
+        7680,
+        1920
+      ],
+      "packet_hints": [
+        2,
+        0,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "pt2",
+      "language": "pt",
+      "path": "pt2.wav",
+      "text": "São Miguel fica nos Açores.",
+      "voice": "rafael",
+      "locale": "pt-BR",
+      "sha256": "8757d121bf6a9e200b5d27a7f01d6795d5d217a6dc1e681ce5fa94bf652ade59",
+      "source": "https://huggingface.co/litert-community/pocket-tts/resolve/00c866f2397788f514ab6bbcb931be22afc3b58f/pocket_tts_int8.litertlm",
+      "model_sha256": "9c5427cf3fe2d6680f8268e1c06537496be52d818ef12233a461bf193f314b3c",
+      "mediapipe": "1.2.3",
+      "packet_frames": [
+        1920,
+        3840,
+        3840,
+        7680,
+        7680,
+        7680,
+        7680,
+        7680
+      ],
+      "packet_hints": [
+        2,
+        0,
+        0,
+        1,
+        2,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "pt3",
+      "language": "pt",
+      "path": "pt3.wav",
+      "text": "A música começa depois da ação.",
+      "voice": "rafael",
+      "locale": "pt-BR",
+      "sha256": "bbe984843116c033b06d81d217551b099aafc62ab055a9cea49484dee566059e",
+      "source": "https://huggingface.co/litert-community/pocket-tts/resolve/00c866f2397788f514ab6bbcb931be22afc3b58f/pocket_tts_int8.litertlm",
+      "model_sha256": "9c5427cf3fe2d6680f8268e1c06537496be52d818ef12233a461bf193f314b3c",
+      "mediapipe": "1.2.3",
+      "packet_frames": [
+        1920,
+        3840,
+        3840,
+        7680,
+        7680,
+        7680,
+        7680,
+        7680
+      ],
+      "packet_hints": [
+        2,
+        0,
+        0,
+        1,
+        1,
+        2,
+        0,
+        0
+      ]
+    }
+  ],
+  "models": [
+    {
+      "model": "model.int8.onnx",
+      "input": "x",
+      "session_load_ms": 2685.365,
+      "first_call_ms": 594.834,
+      "process_peak_rss_mib": 690.32,
+      "warm_inference_ms": {
+        "n": 63,
+        "p50": 405.951,
+        "p95": 840.065
+      },
+      "warm_total_ms": {
+        "n": 63,
+        "p50": 413.416,
+        "p95": 846.189
+      },
+      "open_prefix_total_ms": {
+        "n": 47,
+        "p50": 225.991,
+        "p95": 396.014
+      },
+      "words_expected": 53,
+      "accepted_full_words": 53,
+      "accepted_full_phrases": 9,
+      "wrong_text_accepted": 0,
+      "unique_open_prefix_words": 50,
+      "missing_from_prefixes": 3,
+      "modeled_500ms_lead": {
+        "before": 1,
+        "during": 7,
+        "expired": 42
+      },
+      "rows": [
+        {
+          "id": "en1",
+          "status": "ALIGNED",
+          "intervals_24k": [
+            [
+              7260,
+              9180
+            ],
+            [
+              10140,
+              13500
+            ],
+            [
+              14460,
+              19740
+            ],
+            [
+              22620,
+              29820
+            ],
+            [
+              31260,
+              35580
+            ]
+          ],
+          "evidence": [
+            1.0,
+            0.0,
+            0.9982883
+          ],
+          "wrong_text_status": "TEXT_MISMATCH",
+          "total_ms": [
+            441.062,
+            508.132,
+            514.415,
+            845.078,
+            686.987,
+            627.958,
+            902.065
+          ],
+          "probes": [
+            [
+              9600,
+              "PREFIX_PENDING",
+              0,
+              121.768
+            ],
+            [
+              17280,
+              "ALIGNED",
+              2,
+              153.253
+            ],
+            [
+              24960,
+              "ALIGNED",
+              3,
+              230.806
+            ],
+            [
+              32640,
+              "ALIGNED",
+              3,
+              274.094
+            ],
+            [
+              40320,
+              "ALIGNED",
+              5,
+              333.372
+            ]
+          ],
+          "modeled_first_arrival": [
+            "expired",
+            "before",
+            "during",
+            "expired",
+            "expired"
+          ]
+        },
+        {
+          "id": "en2",
+          "status": "ALIGNED",
+          "intervals_24k": [
+            [
+              7740,
+              11580
+            ],
+            [
+              13980,
+              16860
+            ],
+            [
+              17820,
+              19740
+            ],
+            [
+              20700,
+              22140
+            ],
+            [
+              23100,
+              26460
+            ],
+            [
+              27900,
+              31740
+            ],
+            [
+              33180,
+              37980
+            ]
+          ],
+          "evidence": [
+            1.0,
+            0.0,
+            0.9339475
+          ],
+          "wrong_text_status": "TEXT_MISMATCH",
+          "total_ms": [
+            440.182,
+            584.88,
+            433.445,
+            416.347,
+            414.982,
+            388.593,
+            549.81
+          ],
+          "probes": [
+            [
+              9600,
+              "PREFIX_PENDING",
+              0,
+              89.672
+            ],
+            [
+              17280,
+              "PREFIX_PENDING",
+              0,
+              144.514
+            ],
+            [
+              24960,
+              "ALIGNED",
+              3,
+              221.207
+            ],
+            [
+              32640,
+              "ALIGNED",
+              5,
+              274.317
+            ],
+            [
+              40320,
+              "ALIGNED",
+              6,
+              356.649
+            ]
+          ],
+          "modeled_first_arrival": [
+            "expired",
+            "expired",
+            "during",
+            "expired",
+            "expired",
+            "expired"
+          ]
+        },
+        {
+          "id": "en3",
+          "status": "ALIGNED",
+          "intervals_24k": [
+            [
+              2460,
+              6300
+            ],
+            [
+              8220,
+              13980
+            ],
+            [
+              16380,
+              22140
+            ],
+            [
+              24540,
+              32220
+            ],
+            [
+              33660,
+              37500
+            ],
+            [
+              38460,
+              39900
+            ],
+            [
+              40860,
+              47580
+            ]
+          ],
+          "evidence": [
+            1.0,
+            0.0,
+            0.9875731
+          ],
+          "wrong_text_status": "TEXT_MISMATCH",
+          "total_ms": [
+            513.682,
+            949.728,
+            401.249,
+            398.383,
+            406.317,
+            411.224,
+            944.833
+          ],
+          "probes": [
+            [
+              9600,
+              "PREFIX_PENDING",
+              0,
+              93.064
+            ],
+            [
+              17280,
+              "ALIGNED",
+              1,
+              144.912
+            ],
+            [
+              24960,
+              "ALIGNED",
+              2,
+              210.404
+            ],
+            [
+              32640,
+              "ALIGNED",
+              3,
+              298.451
+            ],
+            [
+              40320,
+              "ALIGNED",
+              4,
+              337.533
+            ],
+            [
+              48000,
+              "ALIGNED",
+              6,
+              382.695
+            ]
+          ],
+          "modeled_first_arrival": [
+            "expired",
+            "expired",
+            "expired",
+            "expired",
+            "expired",
+            "expired"
+          ]
+        },
+        {
+          "id": "fr1",
+          "status": "ALIGNED",
+          "intervals_24k": [
+            [
+              5820,
+              7260
+            ],
+            [
+              9180,
+              13500
+            ],
+            [
+              15420,
+              20220
+            ],
+            [
+              21660,
+              22620
+            ],
+            [
+              24060,
+              27900
+            ]
+          ],
+          "evidence": [
+            0.9473684,
+            0.0079523,
+            0.5993052
+          ],
+          "wrong_text_status": "TEXT_MISMATCH",
+          "total_ms": [
+            714.521,
+            330.566,
+            337.101,
+            333.865,
+            328.504,
+            321.248,
+            356.782
+          ],
+          "probes": [
+            [
+              9600,
+              "PREFIX_PENDING",
+              0,
+              103.439
+            ],
+            [
+              17280,
+              "PREFIX_PENDING",
+              0,
+              164.12
+            ],
+            [
+              24960,
+              "ALIGNED",
+              3,
+              248.912
+            ],
+            [
+              32640,
+              "ALIGNED",
+              5,
+              383.111
+            ]
+          ],
+          "modeled_first_arrival": [
+            "expired",
+            "expired",
+            "during",
+            "expired",
+            "expired"
+          ]
+        },
+        {
+          "id": "fr2",
+          "status": "ALIGNED",
+          "intervals_24k": [
+            [
+              4380,
+              10620
+            ],
+            [
+              12540,
+              13500
+            ],
+            [
+              15420,
+              20700
+            ],
+            [
+              21660,
+              26940
+            ],
+            [
+              27900,
+              31260
+            ],
+            [
+              33660,
+              34620
+            ],
+            [
+              35580,
+              41340
+            ]
+          ],
+          "evidence": [
+            0.9375,
+            0.0423411,
+            0.3824429
+          ],
+          "wrong_text_status": "TEXT_MISMATCH",
+          "total_ms": [
+            421.256,
+            447.829,
+            661.102,
+            409.805,
+            385.677,
+            413.649,
+            400.4
+          ],
+          "probes": [
+            [
+              9600,
+              "PREFIX_PENDING",
+              0,
+              214.177
+            ],
+            [
+              17280,
+              "PREFIX_PENDING",
+              0,
+              142.255
+            ],
+            [
+              24960,
+              "PREFIX_PENDING",
+              0,
+              168.41
+            ],
+            [
+              32640,
+              "ALIGNED",
+              3,
+              225.991
+            ],
+            [
+              40320,
+              "ALIGNED",
+              6,
+              300.908
+            ],
+            [
+              48000,
+              "ALIGNED",
+              7,
+              407.712
+            ]
+          ],
+          "modeled_first_arrival": [
+            "expired",
+            "expired",
+            "expired",
+            "expired",
+            "expired",
+            "expired",
+            "expired"
+          ]
+        },
+        {
+          "id": "fr3",
+          "status": "ALIGNED",
+          "intervals_24k": [
+            [
+              4860,
+              9660
+            ],
+            [
+              11580,
+              13980
+            ],
+            [
+              14940,
+              18780
+            ],
+            [
+              20220,
+              25980
+            ],
+            [
+              26940,
+              28860
+            ],
+            [
+              30300,
+              32220
+            ],
+            [
+              33180,
+              38460
+            ]
+          ],
+          "evidence": [
+            0.9393939,
+            0.0171563,
+            0.6385251
+          ],
+          "wrong_text_status": "TEXT_MISMATCH",
+          "total_ms": [
+            350.539,
+            514.202,
+            741.611,
+            431.691,
+            391.618,
+            404.009,
+            382.902
+          ],
+          "probes": [
+            [
+              9600,
+              "PREFIX_PENDING",
+              0,
+              104.92
+            ],
+            [
+              17280,
+              "PREFIX_PENDING",
+              0,
+              161.773
+            ],
+            [
+              24960,
+              "PREFIX_PENDING",
+              0,
+              206.238
+            ],
+            [
+              32640,
+              "ALIGNED",
+              5,
+              264.866
+            ],
+            [
+              40320,
+              "ALIGNED",
+              6,
+              309.595
+            ],
+            [
+              48000,
+              "ALIGNED",
+              7,
+              384.729
+            ]
+          ],
+          "modeled_first_arrival": [
+            "expired",
+            "expired",
+            "expired",
+            "expired",
+            "during",
+            "expired",
+            "expired"
+          ]
+        },
+        {
+          "id": "pt1",
+          "status": "ALIGNED",
+          "intervals_24k": [
+            [
+              1980,
+              2460
+            ],
+            [
+              3420,
+              9660
+            ],
+            [
+              11580,
+              17820
+            ],
+            [
+              20220,
+              26460
+            ]
+          ],
+          "evidence": [
+            0.9375,
+            0.0272292,
+            0.2187026
+          ],
+          "wrong_text_status": "TEXT_MISMATCH",
+          "total_ms": [
+            307.095,
+            385.457,
+            505.355,
+            372.087,
+            367.604,
+            344.855,
+            374.546
+          ],
+          "probes": [
+            [
+              9600,
+              "PREFIX_PENDING",
+              0,
+              457.986
+            ],
+            [
+              17280,
+              "PREFIX_PENDING",
+              0,
+              196.884
+            ],
+            [
+              24960,
+              "ALIGNED",
+              3,
+              206.738
+            ],
+            [
+              32640,
+              "ALIGNED",
+              4,
+              273.163
+            ],
+            [
+              40320,
+              "ALIGNED",
+              4,
+              347.116
+            ]
+          ],
+          "modeled_first_arrival": [
+            "expired",
+            "expired",
+            "expired",
+            "expired"
+          ]
+        },
+        {
+          "id": "pt2",
+          "status": "ALIGNED",
+          "intervals_24k": [
+            [
+              2460,
+              3900
+            ],
+            [
+              5340,
+              11100
+            ],
+            [
+              13500,
+              17820
+            ],
+            [
+              19260,
+              22140
+            ],
+            [
+              23580,
+              34140
+            ]
+          ],
+          "evidence": [
+            1.0,
+            0.0,
+            0.5783367
+          ],
+          "wrong_text_status": "TEXT_MISMATCH",
+          "total_ms": [
+            406.783,
+            405.723,
+            786.563,
+            408.909,
+            413.271,
+            438.076,
+            489.914
+          ],
+          "probes": [
+            [
+              9600,
+              "PREFIX_PENDING",
+              0,
+              168.398
+            ],
+            [
+              17280,
+              "ALIGNED",
+              2,
+              148.015
+            ],
+            [
+              24960,
+              "ALIGNED",
+              3,
+              206.987
+            ],
+            [
+              32640,
+              "ALIGNED",
+              4,
+              268.774
+            ],
+            [
+              40320,
+              "ALIGNED",
+              5,
+              332.737
+            ]
+          ],
+          "modeled_first_arrival": [
+            "expired",
+            "during",
+            "expired",
+            "expired",
+            "expired"
+          ]
+        },
+        {
+          "id": "pt3",
+          "status": "ALIGNED",
+          "intervals_24k": [
+            [
+              1500,
+              1980
+            ],
+            [
+              3420,
+              10620
+            ],
+            [
+              13020,
+              20220
+            ],
+            [
+              22140,
+              27900
+            ],
+            [
+              29340,
+              31260
+            ],
+            [
+              32220,
+              37980
+            ]
+          ],
+          "evidence": [
+            1.0,
+            0.0,
+            0.7647694
+          ],
+          "wrong_text_status": "TEXT_MISMATCH",
+          "total_ms": [
+            395.817,
+            392.903,
+            846.312,
+            473.112,
+            414.539,
+            413.416,
+            395.722
+          ],
+          "probes": [
+            [
+              9600,
+              "PREFIX_PENDING",
+              0,
+              94.409
+            ],
+            [
+              17280,
+              "ALIGNED",
+              2,
+              186.714
+            ],
+            [
+              24960,
+              "ALIGNED",
+              3,
+              325.5
+            ],
+            [
+              32640,
+              "ALIGNED",
+              4,
+              298.056
+            ],
+            [
+              40320,
+              "ALIGNED",
+              5,
+              400.85
+            ]
+          ],
+          "modeled_first_arrival": [
+            "expired",
+            "during",
+            "expired",
+            "during",
+            "expired"
+          ]
+        }
+      ]
+    },
+    {
+      "model": "student-s6-r4fix.int8.onnx",
+      "input": "samples",
+      "session_load_ms": 359.084,
+      "first_call_ms": 95.599,
+      "process_peak_rss_mib": 87.41,
+      "warm_inference_ms": {
+        "n": 63,
+        "p50": 19.078,
+        "p95": 155.614
+      },
+      "warm_total_ms": {
+        "n": 63,
+        "p50": 24.435,
+        "p95": 165.474
+      },
+      "open_prefix_total_ms": {
+        "n": 47,
+        "p50": 17.079,
+        "p95": 30.084
+      },
+      "words_expected": 53,
+      "accepted_full_words": 6,
+      "accepted_full_phrases": 1,
+      "wrong_text_accepted": 0,
+      "unique_open_prefix_words": 5,
+      "missing_from_prefixes": 48,
+      "modeled_500ms_lead": {
+        "before": 1,
+        "during": 1,
+        "expired": 3
+      },
+      "rows": [
+        {
+          "id": "en1",
+          "status": "TEXT_MISMATCH",
+          "intervals_24k": [],
+          "evidence": [
+            0.4761904,
+            0.1957287,
+            0.1517691
+          ],
+          "wrong_text_status": "TEXT_MISMATCH",
+          "total_ms": [
+            165.025,
+            165.524,
+            84.293,
+            240.554,
+            150.844,
+            33.824,
+            31.392
+          ],
+          "probes": [
+            [
+              9600,
+              "PREFIX_PENDING",
+              0,
+              9.696
+            ],
+            [
+              17280,
+              "ALIGNED",
+              1,
+              14.8
+            ],
+            [
+              24960,
+              "TEXT_MISMATCH",
+              0,
+              17.393
+            ],
+            [
+              32640,
+              "TEXT_MISMATCH",
+              0,
+              31.443
+            ],
+            [
+              40320,
+              "TEXT_MISMATCH",
+              0,
+              31.502
+            ]
+          ],
+          "modeled_first_arrival": [
+            "before"
+          ]
+        },
+        {
+          "id": "en2",
+          "status": "TEXT_MISMATCH",
+          "intervals_24k": [],
+          "evidence": [
+            0.1071429,
+            0.347998,
+            0.1444688
+          ],
+          "wrong_text_status": "TEXT_MISMATCH",
+          "total_ms": [
+            34.321,
+            26.347,
+            22.539,
+            22.231,
+            22.618,
+            26.004,
+            24.609
+          ],
+          "probes": [
+            [
+              9600,
+              "PREFIX_PENDING",
+              0,
+              9.965
+            ],
+            [
+              17280,
+              "PREFIX_PENDING",
+              0,
+              12.216
+            ],
+            [
+              24960,
+              "PREFIX_PENDING",
+              0,
+              14.623
+            ],
+            [
+              32640,
+              "TEXT_MISMATCH",
+              0,
+              20.311
+            ],
+            [
+              40320,
+              "TEXT_MISMATCH",
+              0,
+              22.612
+            ]
+          ],
+          "modeled_first_arrival": []
+        },
+        {
+          "id": "en3",
+          "status": "TEXT_MISMATCH",
+          "intervals_24k": [],
+          "evidence": [
+            0.2162162,
+            0.4476975,
+            0.0399274
+          ],
+          "wrong_text_status": "TEXT_MISMATCH",
+          "total_ms": [
+            31.123,
+            33.54,
+            43.059,
+            50.849,
+            53.661,
+            37.795,
+            42.858
+          ],
+          "probes": [
+            [
+              9600,
+              "PREFIX_PENDING",
+              0,
+              9.003
+            ],
+            [
+              17280,
+              "PREFIX_PENDING",
+              0,
+              13.06
+            ],
+            [
+              24960,
+              "PREFIX_PENDING",
+              0,
+              17.084
+            ],
+            [
+              32640,
+              "PREFIX_PENDING",
+              0,
+              18.862
+            ],
+            [
+              40320,
+              "TEXT_MISMATCH",
+              0,
+              21.668
+            ],
+            [
+              48000,
+              "PREFIX_PENDING",
+              0,
+              25.973
+            ]
+          ],
+          "modeled_first_arrival": []
+        },
+        {
+          "id": "fr1",
+          "status": "TEXT_MISMATCH",
+          "intervals_24k": [],
+          "evidence": [
+            0.3157895,
+            0.4551966,
+            0.0632797
+          ],
+          "wrong_text_status": "TEXT_MISMATCH",
+          "total_ms": [
+            22.098,
+            23.047,
+            21.188,
+            22.033,
+            24.124,
+            23.257,
+            22.117
+          ],
+          "probes": [
+            [
+              9600,
+              "PREFIX_PENDING",
+              0,
+              17.566
+            ],
+            [
+              17280,
+              "PREFIX_PENDING",
+              0,
+              17.174
+            ],
+            [
+              24960,
+              "PREFIX_PENDING",
+              0,
+              14.336
+            ],
+            [
+              32640,
+              "PREFIX_PENDING",
+              0,
+              17.079
+            ]
+          ],
+          "modeled_first_arrival": []
+        },
+        {
+          "id": "fr2",
+          "status": "TEXT_MISMATCH",
+          "intervals_24k": [],
+          "evidence": [
+            0.375,
+            0.4998916,
+            0.0398046
+          ],
+          "wrong_text_status": "TEXT_MISMATCH",
+          "total_ms": [
+            24.276,
+            24.463,
+            24.49,
+            24.391,
+            24.372,
+            24.435,
+            24.135
+          ],
+          "probes": [
+            [
+              9600,
+              "PREFIX_PENDING",
+              0,
+              8.261
+            ],
+            [
+              17280,
+              "PREFIX_PENDING",
+              0,
+              10.88
+            ],
+            [
+              24960,
+              "PREFIX_PENDING",
+              0,
+              13.963
+            ],
+            [
+              32640,
+              "PREFIX_PENDING",
+              0,
+              16.844
+            ],
+            [
+              40320,
+              "PREFIX_PENDING",
+              0,
+              20.509
+            ],
+            [
+              48000,
+              "PREFIX_PENDING",
+              0,
+              22.591
+            ]
+          ],
+          "modeled_first_arrival": []
+        },
+        {
+          "id": "fr3",
+          "status": "TEXT_MISMATCH",
+          "intervals_24k": [],
+          "evidence": [
+            0.2424242,
+            0.7377425,
+            0.0111415
+          ],
+          "wrong_text_status": "TEXT_MISMATCH",
+          "total_ms": [
+            23.328,
+            23.434,
+            23.617,
+            24.181,
+            23.499,
+            23.324,
+            23.54
+          ],
+          "probes": [
+            [
+              9600,
+              "PREFIX_PENDING",
+              0,
+              8.255
+            ],
+            [
+              17280,
+              "PREFIX_PENDING",
+              0,
+              10.875
+            ],
+            [
+              24960,
+              "PREFIX_PENDING",
+              0,
+              14.085
+            ],
+            [
+              32640,
+              "PREFIX_PENDING",
+              0,
+              15.983
+            ],
+            [
+              40320,
+              "PREFIX_PENDING",
+              0,
+              18.821
+            ],
+            [
+              48000,
+              "PREFIX_PENDING",
+              0,
+              32.49
+            ]
+          ],
+          "modeled_first_arrival": []
+        },
+        {
+          "id": "pt1",
+          "status": "TEXT_MISMATCH",
+          "intervals_24k": [],
+          "evidence": [
+            0.25,
+            0.2741895,
+            0.0767431
+          ],
+          "wrong_text_status": "TEXT_MISMATCH",
+          "total_ms": [
+            28.633,
+            26.452,
+            29.917,
+            21.569,
+            20.525,
+            21.288,
+            22.306
+          ],
+          "probes": [
+            [
+              9600,
+              "PREFIX_PENDING",
+              0,
+              8.728
+            ],
+            [
+              17280,
+              "PREFIX_PENDING",
+              0,
+              10.469
+            ],
+            [
+              24960,
+              "TEXT_MISMATCH",
+              0,
+              16.644
+            ],
+            [
+              32640,
+              "TEXT_MISMATCH",
+              0,
+              20.505
+            ],
+            [
+              40320,
+              "TEXT_MISMATCH",
+              0,
+              26.914
+            ]
+          ],
+          "modeled_first_arrival": []
+        },
+        {
+          "id": "pt2",
+          "status": "TEXT_MISMATCH",
+          "intervals_24k": [],
+          "evidence": [
+            0.3636364,
+            0.2108897,
+            0.0815181
+          ],
+          "wrong_text_status": "TEXT_MISMATCH",
+          "total_ms": [
+            154.762,
+            190.416,
+            91.212,
+            176.889,
+            39.248,
+            74.284,
+            30.961
+          ],
+          "probes": [
+            [
+              9600,
+              "PREFIX_PENDING",
+              0,
+              8.565
+            ],
+            [
+              17280,
+              "PREFIX_PENDING",
+              0,
+              11.407
+            ],
+            [
+              24960,
+              "PREFIX_PENDING",
+              0,
+              18.179
+            ],
+            [
+              32640,
+              "PREFIX_PENDING",
+              0,
+              18.046
+            ],
+            [
+              40320,
+              "PREFIX_PENDING",
+              0,
+              20.349
+            ]
+          ],
+          "modeled_first_arrival": []
+        },
+        {
+          "id": "pt3",
+          "status": "ALIGNED",
+          "intervals_24k": [
+            [
+              60,
+              540
+            ],
+            [
+              2940,
+              10620
+            ],
+            [
+              12540,
+              20220
+            ],
+            [
+              21660,
+              28380
+            ],
+            [
+              29340,
+              31260
+            ],
+            [
+              31740,
+              37020
+            ]
+          ],
+          "evidence": [
+            0.56,
+            0.2263416,
+            0.0524583
+          ],
+          "wrong_text_status": "TEXT_MISMATCH",
+          "total_ms": [
+            23.638,
+            24.137,
+            23.321,
+            23.001,
+            23.529,
+            24.413,
+            28.113
+          ],
+          "probes": [
+            [
+              9600,
+              "PREFIX_PENDING",
+              0,
+              7.963
+            ],
+            [
+              17280,
+              "PREFIX_PENDING",
+              0,
+              17.643
+            ],
+            [
+              24960,
+              "PREFIX_PENDING",
+              0,
+              16.873
+            ],
+            [
+              32640,
+              "TEXT_MISMATCH",
+              0,
+              22.102
+            ],
+            [
+              40320,
+              "ALIGNED",
+              4,
+              20.52
+            ]
+          ],
+          "modeled_first_arrival": [
+            "expired",
+            "expired",
+            "expired",
+            "during"
+          ]
+        }
+      ]
+    }
+  ],
+  "paired": {
+    "common_accepted_words": 6,
+    "absolute_start_difference_ms": {
+      "n": 6,
+      "p50": 20.0,
+      "p95": 50.0
+    },
+    "absolute_end_difference_ms": {
+      "n": 6,
+      "p50": 10.0,
+      "p95": 55.0
+    },
+    "teacher_over_s6_warm_total_p50": 16.919
+  }
+}

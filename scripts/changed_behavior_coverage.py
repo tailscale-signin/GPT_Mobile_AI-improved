@@ -1,5 +1,6 @@
 """Join changed runtime lines, JaCoCo and fresh named JUnit results for the tested commit."""
 import argparse
+from difflib import SequenceMatcher
 from functools import lru_cache
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -34,6 +35,31 @@ def git(*args):
     return subprocess.check_output(['git', *args]).decode()
 
 
+def indentation_only_lines(before, after):
+    """Find aligned lines with only leading indentation changes outside raw strings."""
+    old, new = before.splitlines(), after.splitlines()
+    def raw_string_lines(lines):
+        inside = False
+        protected = set()
+        for index, line in enumerate(lines):
+            if inside or '"""' in line:
+                protected.add(index)
+            if line.count('"""') % 2:
+                inside = not inside
+        return protected
+
+    old_raw, new_raw = raw_string_lines(old), raw_string_lines(new)
+    matcher = SequenceMatcher(None, [line.lstrip(' \t') for line in old],
+                              [line.lstrip(' \t') for line in new])
+    return {
+        b + offset + 1
+        for a, b, size in matcher.get_matching_blocks()
+        for offset in range(size)
+        if a + offset not in old_raw and b + offset not in new_raw
+        and old[a + offset] != new[b + offset]
+    }
+
+
 def changed_lines(base, head):
     paths = git('diff', '--name-only', '--diff-filter=AMCR', '-z', base, head, '--', APP)
     changed = {}
@@ -46,7 +72,15 @@ def changed_lines(base, head):
             start = int(match[1])
             indexes.update(range(start, start + int(match[2] or 1)))
         if indexes:
-            changed[path] = indexes
+            try:
+                before = git('show', f'{base}:{path}')
+                after = git('show', f'{head}:{path}')
+            except subprocess.CalledProcessError:
+                pass  # New or renamed files retain all changed lines.
+            else:
+                indexes -= indentation_only_lines(before, after)
+            if indexes:
+                changed[path] = indexes
     return changed
 
 

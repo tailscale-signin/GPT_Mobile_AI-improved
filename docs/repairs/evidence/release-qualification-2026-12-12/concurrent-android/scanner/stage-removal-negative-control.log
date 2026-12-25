@@ -1,0 +1,107 @@
+test_restored_task_policy_and_its_continuations_respect_packaged_limit (scripts.tests.test_combined_dispatch_size.CombinedDispatchSizeTest.test_restored_task_policy_and_its_continuations_respect_packaged_limit) ...
+  test_restored_task_policy_and_its_continuations_respect_packaged_limit (scripts.tests.test_combined_dispatch_size.CombinedDispatchSizeTest.test_restored_task_policy_and_its_continuations_respect_packaged_limit) (owner='Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;', method='restoreGitHubTaskExecutionPolicy', code_units=16382) ... FAIL
+  test_restored_task_policy_and_its_continuations_respect_packaged_limit (scripts.tests.test_combined_dispatch_size.CombinedDispatchSizeTest.test_restored_task_policy_and_its_continuations_respect_packaged_limit) (owner='Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;', method='restoreGitHubTaskExecutionPolicy', code_units=16383) ... FAIL
+  test_restored_task_policy_and_its_continuations_respect_packaged_limit (scripts.tests.test_combined_dispatch_size.CombinedDispatchSizeTest.test_restored_task_policy_and_its_continuations_respect_packaged_limit) (owner='Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;', method='access$restoreGitHubTaskExecutionPolicy', code_units=16382) ... FAIL
+  test_restored_task_policy_and_its_continuations_respect_packaged_limit (scripts.tests.test_combined_dispatch_size.CombinedDispatchSizeTest.test_restored_task_policy_and_its_continuations_respect_packaged_limit) (owner='Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;', method='access$restoreGitHubTaskExecutionPolicy', code_units=16383) ... FAIL
+  test_restored_task_policy_and_its_continuations_respect_packaged_limit (scripts.tests.test_combined_dispatch_size.CombinedDispatchSizeTest.test_restored_task_policy_and_its_continuations_respect_packaged_limit) (owner='Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl$restoreGitHubTaskExecutionPolicy$1;', method='invokeSuspend', code_units=16382) ... FAIL
+  test_restored_task_policy_and_its_continuations_respect_packaged_limit (scripts.tests.test_combined_dispatch_size.CombinedDispatchSizeTest.test_restored_task_policy_and_its_continuations_respect_packaged_limit) (owner='Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl$restoreGitHubTaskExecutionPolicy$1;', method='invokeSuspend', code_units=16383) ... FAIL
+
+======================================================================
+FAIL: test_restored_task_policy_and_its_continuations_respect_packaged_limit (scripts.tests.test_combined_dispatch_size.CombinedDispatchSizeTest.test_restored_task_policy_and_its_continuations_respect_packaged_limit) (owner='Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;', method='restoreGitHubTaskExecutionPolicy', code_units=16382)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/dev/shm/melo-dispatch-size-repair/scripts/tests/test_combined_dispatch_size.py", line 56, in test_restored_task_policy_and_its_continuations_respect_packaged_limit
+    self.assertEqual({
+AssertionError: {'dex[56 chars]data/repository/ChatRepositoryImpl;', 'method'[85 chars]2764} != {'dex[56 chars]data/accounting/InvocationLedger$wrap$2$stream[78 chars]: 16}
+- {'class': 'Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;',
++ {'class': 'Ldev/chungjungsoo/gptmobile/data/accounting/InvocationLedger$wrap$2$streamRound$1;',
+-  'code_units': 16382,
+?                --- -
+
++  'code_units': 8,
+   'dex': 'classes.dex',
+-  'dex_instruction_bytes': 32764,
+?                           ^^^ -
+
++  'dex_instruction_bytes': 16,
+?                           ^
+
+-  'method': 'restoreGitHubTaskExecutionPolicy'}
++  'method': 'invokeSuspend'}
+
+======================================================================
+FAIL: test_restored_task_policy_and_its_continuations_respect_packaged_limit (scripts.tests.test_combined_dispatch_size.CombinedDispatchSizeTest.test_restored_task_policy_and_its_continuations_respect_packaged_limit) (owner='Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;', method='restoreGitHubTaskExecutionPolicy', code_units=16383)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/dev/shm/melo-dispatch-size-repair/scripts/tests/test_combined_dispatch_size.py", line 50, in test_restored_task_policy_and_its_continuations_respect_packaged_limit
+    with self.assertRaisesRegex(SystemExit, 'Dispatch coroutine exceeds the code-unit gate'):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: SystemExit not raised
+
+======================================================================
+FAIL: test_restored_task_policy_and_its_continuations_respect_packaged_limit (scripts.tests.test_combined_dispatch_size.CombinedDispatchSizeTest.test_restored_task_policy_and_its_continuations_respect_packaged_limit) (owner='Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;', method='access$restoreGitHubTaskExecutionPolicy', code_units=16382)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/dev/shm/melo-dispatch-size-repair/scripts/tests/test_combined_dispatch_size.py", line 56, in test_restored_task_policy_and_its_continuations_respect_packaged_limit
+    self.assertEqual({
+AssertionError: {'dex[56 chars]data/repository/ChatRepositoryImpl;', 'method'[92 chars]2764} != {'dex[56 chars]data/accounting/InvocationLedger$wrap$2$stream[78 chars]: 16}
+- {'class': 'Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;',
++ {'class': 'Ldev/chungjungsoo/gptmobile/data/accounting/InvocationLedger$wrap$2$streamRound$1;',
+-  'code_units': 16382,
+?                --- -
+
++  'code_units': 8,
+   'dex': 'classes.dex',
+-  'dex_instruction_bytes': 32764,
+?                           ^^^ -
+
++  'dex_instruction_bytes': 16,
+?                           ^
+
+-  'method': 'access$restoreGitHubTaskExecutionPolicy'}
++  'method': 'invokeSuspend'}
+
+======================================================================
+FAIL: test_restored_task_policy_and_its_continuations_respect_packaged_limit (scripts.tests.test_combined_dispatch_size.CombinedDispatchSizeTest.test_restored_task_policy_and_its_continuations_respect_packaged_limit) (owner='Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;', method='access$restoreGitHubTaskExecutionPolicy', code_units=16383)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/dev/shm/melo-dispatch-size-repair/scripts/tests/test_combined_dispatch_size.py", line 50, in test_restored_task_policy_and_its_continuations_respect_packaged_limit
+    with self.assertRaisesRegex(SystemExit, 'Dispatch coroutine exceeds the code-unit gate'):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: SystemExit not raised
+
+======================================================================
+FAIL: test_restored_task_policy_and_its_continuations_respect_packaged_limit (scripts.tests.test_combined_dispatch_size.CombinedDispatchSizeTest.test_restored_task_policy_and_its_continuations_respect_packaged_limit) (owner='Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl$restoreGitHubTaskExecutionPolicy$1;', method='invokeSuspend', code_units=16382)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/dev/shm/melo-dispatch-size-repair/scripts/tests/test_combined_dispatch_size.py", line 56, in test_restored_task_policy_and_its_continuations_respect_packaged_limit
+    self.assertEqual({
+AssertionError: {'dex[56 chars]data/repository/ChatRepositoryImpl$restoreGitH[101 chars]2764} != {'dex[56 chars]data/accounting/InvocationLedger$wrap$2$stream[78 chars]: 16}
+- {'class': 'Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl$restoreGitHubTaskExecutionPolicy$1;',
++ {'class': 'Ldev/chungjungsoo/gptmobile/data/accounting/InvocationLedger$wrap$2$streamRound$1;',
+-  'code_units': 16382,
+?                --- -
+
++  'code_units': 8,
+   'dex': 'classes.dex',
+-  'dex_instruction_bytes': 32764,
+?                           ^^^ -
+
++  'dex_instruction_bytes': 16,
+?                           ^
+
+   'method': 'invokeSuspend'}
+
+======================================================================
+FAIL: test_restored_task_policy_and_its_continuations_respect_packaged_limit (scripts.tests.test_combined_dispatch_size.CombinedDispatchSizeTest.test_restored_task_policy_and_its_continuations_respect_packaged_limit) (owner='Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl$restoreGitHubTaskExecutionPolicy$1;', method='invokeSuspend', code_units=16383)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/dev/shm/melo-dispatch-size-repair/scripts/tests/test_combined_dispatch_size.py", line 50, in test_restored_task_policy_and_its_continuations_respect_packaged_limit
+    with self.assertRaisesRegex(SystemExit, 'Dispatch coroutine exceeds the code-unit gate'):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: SystemExit not raised
+
+----------------------------------------------------------------------
+Ran 1 test in 0.012s
+
+FAILED (failures=6)

@@ -330,7 +330,7 @@ class Controller:
                 value['link'] = pairing_link(value, self.endpoint, self.fingerprint)
                 return value
             if action == 'control-pairing-list':
-                return {'items': self.store.pairings()}
+                return {'items': self.store.pairings(self.fingerprint)}
             if action == 'control-pairing-confirm':
                 return self.store.pairing_confirm(payload['pairing_id'], payload['approved'])
             if action == 'control-devices':

@@ -43,14 +43,17 @@ internal object GitHubWorkflowRecovery {
         )
     }
 
-    fun sameAttempt(expected: AgentRun, current: AgentRun): Boolean =
+    fun sameIdentity(expected: AgentRun, current: AgentRun): Boolean =
         expected.runId == current.runId &&
             expected.chatId == current.chatId &&
             expected.userMessageId == current.userMessageId &&
             expected.assistantMessageId == current.assistantMessageId &&
             expected.profileUid == current.profileUid &&
             expected.modelSnapshot == current.modelSnapshot &&
-            expected.ownershipFence == current.ownershipFence &&
+            expected.ownershipFence == current.ownershipFence
+
+    fun sameAttempt(expected: AgentRun, current: AgentRun): Boolean =
+        sameIdentity(expected, current) &&
             expected.status == current.status &&
             expected.terminalError == current.terminalError
 }

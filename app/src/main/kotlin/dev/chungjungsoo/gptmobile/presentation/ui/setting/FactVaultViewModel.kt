@@ -14,7 +14,12 @@ import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -33,7 +38,27 @@ class FactVaultViewModel @Inject constructor(
     val vault = repository.state
     val semanticStatus = semanticMemory.status
     val documents = documentsRepository.documents
-    val attachments = library.attachments
+    private val attachmentQuery = MutableStateFlow("")
+    private val attachmentCursors = MutableStateFlow<List<dev.chungjungsoo.gptmobile.data.chat.search.ConversationCollectionCursor?>>(listOf(null))
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val attachmentPage = combine(attachmentQuery, attachmentCursors) { query, cursors -> query to cursors.last() }
+        .flatMapLatest { (query, cursor) -> library.page(query, cursor) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), dev.chungjungsoo.gptmobile.data.knowledge.AttachmentLibraryPage())
+    val attachments = attachmentPage.map { it.attachments }
+    val attachmentPageNumber = attachmentCursors.map { it.size }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1)
+    fun searchAttachments(query: String) {
+        if (attachmentQuery.value == query) return
+        attachmentCursors.value = listOf(null)
+        attachmentQuery.value = query
+    }
+    fun nextAttachments() {
+        if (attachmentPage.value.cursor != attachmentCursors.value.last() || attachmentPage.value.query != attachmentQuery.value) return
+        attachmentPage.value.next?.takeIf { it != attachmentCursors.value.last() }?.let { attachmentCursors.value = attachmentCursors.value + it }
+    }
+    fun previousAttachments() {
+        if (attachmentCursors.value.size > 1) attachmentCursors.value = attachmentCursors.value.dropLast(1)
+    }
     val projects = workspaces.projects
     val projectLinks = workspaces.links
     val projectProfiles = workspaces.profiles

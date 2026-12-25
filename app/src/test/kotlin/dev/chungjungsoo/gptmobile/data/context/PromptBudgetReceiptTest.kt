@@ -14,6 +14,43 @@ import org.junit.Test
 class PromptBudgetReceiptTest {
     private val runtime = RuntimeFingerprint("profile", "local", "none", "model", "model", "build", "template", "context")
 
+    @Test fun continuationOriginsKeepTheSmallAcceptedRequestDistinctFromMountedSchemasAndResults() {
+        val goal = "Check branch status"
+        val schemas = "schema ".repeat(600)
+        val result = "observation ".repeat(80)
+        val payload = buildJsonObject {
+            put("system", "Policy")
+            put(
+                "messages",
+                JsonArray(
+                    listOf(
+                        buildJsonObject {
+                            put("role", "USER")
+                            put("text", goal)
+                        }
+                    )
+                )
+            )
+            put("input", "Continue after $result with $schemas")
+        }.toString()
+        val measured = RequestAdmission.estimate(payload)
+        val budget = PromptBudgets.capture(
+            payload,
+            measured,
+            512,
+            8192,
+            "template",
+            nativeInputOrigins = listOf(PromptTextOrigin("tool_results", result), PromptTextOrigin("tool_schemas", schemas)),
+            nativeHistoryOrigins = mapOf(0 to listOf(PromptTextOrigin("current_request", goal)))
+        )
+        assertEquals("tool_schemas", budget.dominantComponent?.name)
+        assertEquals(measured.promptTokens, budget.components.sumOf { it.tokens })
+        assertEquals(payload.toByteArray().size.toLong(), budget.components.sumOf { it.serializedBytes })
+        assertTrue(budget.components.single { it.name == "current_request" }.tokens < 20)
+        assertTrue(budget.components.single { it.name == "application_continuation" }.tokens > 0)
+        assertFalse(Json.encodeToString(budget).contains(goal))
+    }
+
     @Test fun finalComponentsPartitionTheMeasurementWithoutRetainingContents() {
         val secret = "private request text 😀"
         val payload = buildJsonObject {
@@ -63,6 +100,20 @@ class PromptBudgetReceiptTest {
             RequestAdmission.prepare("payload", "primary", CapacitySnapshot(runtime, 4096), measurement, 901, "permission", promptBudget = budget.copy(outputAllowanceTokens = 901))
         }.exceptionOrNull()
         assertTrue(rejection?.message.orEmpty().contains("toolResultReserveTokens=100"))
+    }
+
+    @Test fun actual5632TokenEnvelopeRejectsThe32TokenDeficitAndAdmitsAnExactlyFittingPhase() {
+        val payload = "serialized request including current tool schemas and replay"
+        val capacity = CapacitySnapshot(runtime, 5632)
+        val oversized = RequestMeasurement(2049 + 1213L, 807, TokenMeasurementKind.UTF8_ESTIMATE)
+        val budget = PromptBudgets.capture(payload, oversized, 1595, 5632, "template")
+        val rejected = runCatching { RequestAdmission.prepare(payload, "primary", capacity, oversized, 1595, "permission", promptBudget = budget) }.exceptionOrNull()
+        assertTrue(rejected is RequestCapacityException)
+        assertTrue(rejected?.message.orEmpty().contains("CONTEXT_CAPACITY_EXCEEDED"))
+        val phased = oversized.copy(promptTokens = oversized.promptTokens - 32)
+        val admitted = RequestAdmission.prepare(payload, "primary", capacity, phased, 1595, "permission", promptBudget = PromptBudgets.capture(payload, phased, 1595, 5632, "template"))
+        assertEquals(5632L, admitted.receipt.promptTokens + admitted.receipt.safetyTokens + requireNotNull(admitted.receipt.outputTokens))
+        assertEquals(payload, admitted.dispatchPayload(runtime, "permission"))
     }
 
     @Test fun bridgeSchemasAreAttributedOnceEvenWhenEmbeddedInSystemInstructions() {

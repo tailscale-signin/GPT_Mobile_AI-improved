@@ -1,4 +1,5 @@
 using Gateway.Desktop.Core;
+using Gateway.Desktop;
 using System.Text.Json.Nodes;
 
 int count = 0;
@@ -14,6 +15,27 @@ void Reject(string line)
     throw new Exception("Malformed bridge frame was accepted");
 }
 string Frame(string kind, JsonNode? value) => new JsonObject { ["protocol"] = "gptmobile.desktop.v1", ["event"] = kind, ["value"] = value }.ToJsonString();
+var homeSnapshot = new JsonObject
+{
+    ["managerFresh"] = true, ["fresh"] = true,
+    ["manager"] = new JsonObject { ["state"] = "running", ["backend"] = "unchecked" },
+    ["devices"] = new JsonArray(new JsonObject { ["state"] = "active" }, new JsonObject { ["state"] = "recent" }, new JsonObject { ["state"] = "idle" })
+};
+var home = GatewayHomePresentation.From(homeSnapshot);
+Check(home.RecentDevices == 2 && home.AiStatus == "Available on request" && !home.CanStart, "Home separates online and model readiness");
+homeSnapshot["service"] = new JsonObject { ["preparingModels"] = 1, ["activeWorkers"] = 2, ["maxWorkers"] = 3, ["queuedWorkers"] = 1 };
+Check(GatewayHomePresentation.From(homeSnapshot).AiStatus == "Preparing model" &&
+      GatewayHomePresentation.WorkerSummary(homeSnapshot) == "2 of 3 workers busy · 1 awaiting dispatch", "AI center shows actual worker and model activity");
+homeSnapshot["fresh"] = false;
+Check(GatewayHomePresentation.From(homeSnapshot).AiStatus != "Preparing model" &&
+      GatewayHomePresentation.WorkerSummary(homeSnapshot).StartsWith("Waiting"), "Stale snapshots cannot report active preparation");
+Check(GatewayHomePresentation.From(homeSnapshot).RecentDevices is null, "Stale device observations are unknown");
+homeSnapshot["managerFresh"] = false;
+Check(GatewayHomePresentation.From(homeSnapshot).CanStart && GatewayHomePresentation.From(homeSnapshot).AiStatus == "Status unavailable",
+    "Stale status offers reconnect without claiming readiness");
+homeSnapshot["managerFresh"] = true;
+homeSnapshot.Object("manager")["state"] = "stopped";
+Check(GatewayHomePresentation.From(homeSnapshot).CanStart, "Stopped runtime can be started");
 const string inconclusive = "Inconclusive · no qualified winner";
 foreach (JsonNode? winner in new JsonNode?[] { null, JsonValue.Create(""), JsonValue.Create(" "), JsonValue.Create(42) })
     Check(BenchmarkComparisonPresentation.Headline(new JsonObject { ["status"] = "SUPERIOR_ON_MATCHED_SUITE", ["winner"] = winner }) == inconclusive,
@@ -26,6 +48,81 @@ Check(BenchmarkComparisonPresentation.Headline(new JsonObject { ["winner"] = "mo
     "Missing qualification status cannot become a winner");
 Check(BenchmarkComparisonPresentation.Headline(new JsonObject { ["status"] = "SUPERIOR_ON_MATCHED_SUITE", ["winner"] = "model-a" }) == "Superior on this matched suite: model-a",
     "Qualified matched-suite winner remains visible");
+var nativeReport = new JsonObject
+{
+    ["evidenceLane"] = "SYNTHETIC_ONLY", ["comparativeModelQuality"] = "REGISTERED_SUITE_ONLY",
+    ["nativeComparison"] = new JsonObject { ["verdict"] = "SUPERIOR_ON_REGISTERED_SUITE" }
+};
+Check(NativeProductCampaignPresentation.Headline(nativeReport) == "Synthetic fixture · product quality remains unmeasured",
+    "A synthetic verdict cannot become a product superiority claim");
+nativeReport["evidenceLane"] = "NATIVE_OBSERVED";
+nativeReport["comparativeModelQuality"] = "NOT_MEASURED";
+Check(NativeProductCampaignPresentation.Headline(nativeReport) == "Comparative product quality · Unknown",
+    "A verdict without measured product evidence remains unknown");
+nativeReport["comparativeModelQuality"] = "REGISTERED_SUITE_ONLY";
+Check(NativeProductCampaignPresentation.Headline(nativeReport) == "GPT Mobile AI superior on this registered suite",
+    "A canonical registered-suite verdict remains scoped to its suite");
+nativeReport.Object("nativeComparison")["verdict"] = "INCOMPLETE";
+Check(NativeProductCampaignPresentation.Headline(nativeReport).Contains("missing evidence remains Unknown"),
+    "An incomplete native comparison cannot become a ranking");
+nativeReport.Object("nativeComparison")["verdict"] = "unrecognized";
+Check(NativeProductCampaignPresentation.Headline(nativeReport) == "Inconclusive · no qualified winner",
+    "An unknown native verdict cannot become a winner");
+Check(NativeProductCampaignPresentation.Headline(new JsonObject()) == "Comparative product quality · Unknown",
+    "An unmeasured campaign remains unknown");
+foreach (JsonNode? value in new JsonNode?[] { null, JsonValue.Create("0"), JsonValue.Create(true), new JsonObject() })
+    Check(NativeProductCampaignPresentation.Metric(new JsonObject { ["cost"] = value }, "cost") == "Unknown",
+        "Missing or nonnumeric native measurements are never coerced to zero");
+Check(NativeProductCampaignPresentation.Metric(new JsonObject { ["cost"] = 0 }, "cost") == "0",
+    "An observed zero remains different from unknown");
+Check(NativeProductCampaignPresentation.Metric(new JsonObject { ["time"] = double.NaN }, "time") == "Unknown",
+    "Nonfinite native measurements are not displayed as observations");
+Check(NativeProductCampaignPresentation.Rate(new JsonObject { ["verifiedRate"] = null }) == "Unknown",
+    "Partial verification does not manufacture a completion rate");
+Check(NativeProductCampaignPresentation.Rate(new JsonObject { ["verifiedRate"] = 0.25 }) == "25%",
+    "A canonical verified completion ratio is displayed as a percentage");
+Check(NativeProductCampaignPresentation.Rate(new JsonObject { ["verifiedRate"] = 1.1 }) == "Unknown",
+    "An invalid completion ratio stays unknown");
+var customCampaignDefinition = new JsonObject
+{
+    ["tasks"] = new JsonArray(new JsonObject(), new JsonObject()),
+    ["products"] = new JsonArray("GPT Mobile AI", "ChatGPT", "Codex", "Claude Code"),
+    ["repeats"] = 3, ["maxSeconds"] = 600, ["maxCostUsd"] = 2.5, ["cache"] = "warm", ["marginPoints"] = 8
+};
+string campaignDefinitionSummary = NativeProductCampaignPresentation.CampaignDefinitionSummary(customCampaignDefinition);
+Check(campaignDefinitionSummary.Contains("24 scheduled trials") && campaignDefinitionSummary.Contains("600 s") &&
+    campaignDefinitionSummary.Contains("USD 2.5") && campaignDefinitionSummary.Contains("warm") && campaignDefinitionSummary.Contains("8 points"),
+    "The campaign preview uses the selected definition's actual time, cost, repeats, cache and margin");
+customCampaignDefinition["maxCostUsd"] = 0;
+Check(NativeProductCampaignPresentation.CampaignDefinitionSummary(customCampaignDefinition).Contains("cost ceiling: USD 0"),
+    "A zero campaign cost is displayed as a ceiling rather than a free-usage observation");
+customCampaignDefinition["maxCostUsd"] = null;
+customCampaignDefinition["repeats"] = null;
+Check(NativeProductCampaignPresentation.CampaignDefinitionSummary(customCampaignDefinition).Contains("USD Unknown") &&
+    NativeProductCampaignPresentation.CampaignDefinitionSummary(customCampaignDefinition).Contains("Unknown scheduled trials"),
+    "Unknown campaign controls cannot become a zero budget or an invented trial count");
+var unmeasuredNativeRows = NativeProductCampaignPresentation.ProductRows(new JsonObject()).ToArray();
+Check(unmeasuredNativeRows.Length == 4 && unmeasuredNativeRows.All(row => row.Text("timing").Contains("Unknown") && row.Text("cost").Contains("Unknown")),
+    "The empty scoreboard retains all four products with unknown timing and cost");
+Check(NativeProductCampaignPresentation.SeparateMeasurements(new JsonObject()).Contains("GitHub Intelligence / 100: Unknown"),
+    "Native final-answer evidence does not manufacture production GitHub Intelligence scores");
+var unresolvedOperation = new JsonObject { ["receipts"] = new JsonArray(
+    new JsonObject { ["scheduleIndex"] = 0, ["status"] = "UNRESOLVED", ["reason"] = "PRIVATE_CANDIDATE SECRET_KEY", ["requestId"] = "extref_" + new string('a', 32) },
+    new JsonObject { ["scheduleIndex"] = 1, ["status"] = "RUNTIME_CHANGED_READBACK_ONLY", ["submissionState"] = "OBSERVED", ["state"] = "COMPLETED" },
+    new JsonObject { ["scheduleIndex"] = 2, ["submissionState"] = "NOT_OBSERVED", ["requestId"] = "PRIVATE_CANDIDATE SECRET_KEY" }) };
+Check(NativeProductCampaignPresentation.OperationHeadline(unresolvedOperation).Contains("1 unresolved") &&
+    NativeProductCampaignPresentation.OperationHeadline(unresolvedOperation).Contains("1 readback-only"),
+    "Unresolved and revision-changed grading receipts remain visible in the action summary");
+var nativeReceiptRows = NativeProductCampaignPresentation.OperationRows(unresolvedOperation).ToArray();
+Check(nativeReceiptRows[0].Text("state").Contains("extref_" + new string('a', 32)) &&
+    nativeReceiptRows[0].Text("detail").Contains("recover performs status only"),
+    "Recovery guidance retains the original validated request identity");
+Check(nativeReceiptRows[1].Text("detail").Contains("cannot sign a new grade"),
+    "A runtime-changed readback does not imply a new independent grade");
+Check(nativeReceiptRows.All(row => !row.ToJsonString().Contains("PRIVATE_CANDIDATE") && !row.ToJsonString().Contains("SECRET_KEY")),
+    "Operation summaries omit raw error payloads and invalid request identities");
+Check(nativeReceiptRows[2].Text("detail").Contains("do not repeat or replace"),
+    "Unobserved admission cannot be presented as safe resubmission");
 var delta = BridgeFrame.Parse(Frame("delta", JsonValue.Create("Unicode reply · 你好")));
 Check(delta.Event == "delta" && delta.Value?.ToString() == "Unicode reply · 你好", "Streaming text survives transport");
 var accepted = BridgeFrame.Parse(Frame("accepted", new JsonObject { ["command_id"] = "send-123", ["detach_safe"] = true }));
@@ -145,6 +242,203 @@ RejectCapture([0, 18, 25, 255], 2, 1, "A truncated bitmap cannot pass reference 
 RejectCapture(mixedCapture, 1, 1, "Extra pixel bytes cannot hide a dimension mismatch");
 RejectCapture([], int.MaxValue, int.MaxValue, "Overflowing bitmap dimensions fail closed");
 
+var queueIdentity=new JsonObject { ["gateway_id"]="pc-a",["principal_id"]="local:desktop" };
+var waitingJob = new JsonObject
+{
+    ["job_kind"]="generation", ["state"]="queued", ["server_now"]=101, ["queue_position"]=2,
+    ["queue_observation"]=new JsonObject { ["scope"]="inference_lane", ["lane"]="background", ["position"]=2,
+        ["observed_at"]=101, ["revision"]="r1", ["resource_id"]="worker" }
+};
+Check(JobQueuePresentation.QueueStage(waitingJob) == "Background model · #2", "Use the scheduler's observed lane rank");
+foreach (string field in new[] { "revision", "resource_id", "observed_at", "position", "lane", "scope" })
+{
+    var incomplete = (JsonObject)waitingJob.DeepClone();
+    incomplete.Object("queue_observation").Remove(field);
+    Check(JobQueuePresentation.QueueStage(incomplete) == "", "No rank without " + field);
+}
+waitingJob["server_now"] = 102;
+Check(JobQueuePresentation.QueueStage(waitingJob) == "", "Old positions do not survive a refresh");
+waitingJob["queue_reason"]="model_preparation";
+waitingJob["phase"]="preparing_model";
+Check(JobQueuePresentation.QueueStage(waitingJob) == "Preparing model" &&
+    JobQueuePresentation.QueueGuidance(waitingJob).Contains("background"), "Background preparation is separate from worker waiting");
+waitingJob["state"]="completed";
+Check(JobQueuePresentation.QueueStage(waitingJob) == "" && JobQueuePresentation.QueueGuidance(waitingJob) == "", "Finished work cannot display pending preparation");
+var hostQueueItem=new JsonObject { ["id"]="eng-original",["principal_id"]="paired:phone-a",["status"]="QUEUED",["revision"]=7,["title"]="owner/repo" };
+var hostQueueRow=JobQueuePresentation.HostRow(hostQueueItem,"engineering",queueIdentity,100);
+Check(JobQueuePresentation.Visible(hostQueueRow,"All",false,false),"A different phone's host job appears in the default queue");
+Check(JobQueuePresentation.Visible(hostQueueRow,"queued",false,false),"A host job participates in the normal state filters");
+Check(JobQueuePresentation.Visible(hostQueueRow,"Host receipts",false,false),"The optional host filter remains available");
+Check(JobQueuePresentation.CanRequestCancellation(hostQueueRow),"An active host job can be read for exact cancellation authority");
+Check(!hostQueueRow.Array("allowed_actions").Any(action=>action?.ToString()=="approve"),"Displaying host jobs does not grant merge approval authority");
+Check(JobQueuePresentation.Visible(hostQueueRow,"All",false,true) && !JobQueuePresentation.Visible(hostQueueRow,"Removed",false,true),
+    "A stale removal preference cannot hide a job that is active again");
+var completedQueueRow=(JsonObject)hostQueueRow.DeepClone();completedQueueRow["state"]="completed";
+Check(!JobQueuePresentation.Visible(completedQueueRow,"All",false,true) && JobQueuePresentation.Visible(completedQueueRow,"Removed",false,true),
+    "Removed terminal jobs remain reachable in the reversible Removed filter");
+Check(JobQueuePresentation.Visible(completedQueueRow,"All",false,false),"Restoring a removed job returns the same receipt to the default list");
+var unresolvedCloudRow=(JsonObject)completedQueueRow.DeepClone();unresolvedCloudRow["job_kind"]="copilot";unresolvedCloudRow["state"]="failed";unresolvedCloudRow["phase"]="TIMED_OUT";
+Check(JobQueuePresentation.Visible(unresolvedCloudRow,"All",false,true) && !JobQueuePresentation.Visible(unresolvedCloudRow,"Removed",false,true),
+    "A cloud timeout mapped into the failed bucket cannot be hidden by a prior removal preference");
+string originalQueueKey=JobQueuePresentation.ScopeKey(queueIdentity,hostQueueRow);
+foreach(string field in new[]{"gateway_id","principal_id"})
+{
+    var changed=(JsonObject)queueIdentity.DeepClone();changed[field]="different";
+    Check(JobQueuePresentation.ScopeKey(changed,hostQueueRow)!=originalQueueKey,"Job list preferences stay bound to the selected "+field);
+}
+foreach(string field in new[]{"principal_id","job_kind","job_id"})
+{
+    var changed=(JsonObject)hostQueueRow.DeepClone();changed[field]="different";
+    Check(JobQueuePresentation.ScopeKey(queueIdentity,changed)!=originalQueueKey,"Original job "+field+" cannot collide in removal or cancellation history");
+}
+var ownerRead=new JsonObject { ["gateway_id"]="pc-a",["principal_id"]="paired:phone-a",["read_only"]=true,["cancel_available"]=true,
+    ["job"]=new JsonObject { ["id"]="eng-original",["state"]="QUEUED" },
+    ["control_target"]=new JsonObject { ["gateway_id"]="pc-a",["principal_id"]="paired:phone-a",["job_kind"]="engineering",["revision"]=7,["generation"]=null },
+    ["cancellation_outcome"]="unconfirmed",["removal_available"]=false };
+var exactQueueTarget=JobQueuePresentation.CancellationTarget(ownerRead,queueIdentity,hostQueueRow)!;
+ownerRead.Object("control_target")["revision"]=8;
+Check(exactQueueTarget.Number("revision")==7,"A reviewed cancellation target is immutable after a later host observation");
+void RejectQueueTarget(JsonObject observation,string reason)
+{
+    try { JobQueuePresentation.CancellationTarget(observation,queueIdentity,hostQueueRow); }
+    catch(InvalidOperationException) { Check(true,reason);return; }
+    throw new Exception(reason);
+}
+foreach(string field in new[]{"gateway_id","principal_id","job_kind"})
+{
+    var changed=(JsonObject)ownerRead.DeepClone();changed.Object("control_target")[field]="different";
+    RejectQueueTarget(changed,"A changed original cancellation "+field+" is rejected");
+}
+foreach(JsonNode? revision in new JsonNode?[]{null,JsonValue.Create(-1),JsonValue.Create(1.5)})
+{
+    var changed=(JsonObject)ownerRead.DeepClone();changed.Object("control_target")["revision"]=revision;
+    RejectQueueTarget(changed,"A missing or invalid cancellation revision fails closed");
+}
+var deniedQueueRead=(JsonObject)ownerRead.DeepClone();deniedQueueRead["cancel_available"]=false;
+Check(JobQueuePresentation.CancellationTarget(deniedQueueRead,queueIdentity,hostQueueRow) is null,"Only the current host read can admit cancellation");
+var generationRow=(JsonObject)hostQueueRow.DeepClone();generationRow["job_kind"]="generation";
+var generationRead=(JsonObject)ownerRead.DeepClone();generationRead.Object("control_target")["job_kind"]="generation";
+try { JobQueuePresentation.CancellationTarget(generationRead,queueIdentity,generationRow);throw new Exception("Missing original generation accepted"); }
+catch(InvalidOperationException) { Check(true,"Generation cancellation needs the original runtime generation"); }
+generationRead.Object("control_target")["generation"]="original-generation";
+Check(JobQueuePresentation.CancellationTarget(generationRead,queueIdentity,generationRow)!.Text("generation")=="original-generation",
+    "Generation cancellation retains the exact original runtime generation");
+var terminalQueueRead=(JsonObject)ownerRead.DeepClone();terminalQueueRead["removal_available"]=true;
+terminalQueueRead.Object("job")["state"]="CANCELLED";terminalQueueRead["cancellation_outcome"]="confirmed";
+Check(JobQueuePresentation.CanRemove(terminalQueueRead,queueIdentity,hostQueueRow),"Confirmed terminal cancellation can be removed reversibly");
+foreach(string outcome in new[]{"pending","unconfirmed","unknown"})
+{
+    var pending=(JsonObject)terminalQueueRead.DeepClone();pending["cancellation_outcome"]=outcome;
+    Check(!JobQueuePresentation.CanRemove(pending,queueIdentity,hostQueueRow),"An uncertain cancellation outcome cannot hide a job: "+outcome);
+}
+foreach(string phase in new[]{"QUEUED","CANCELLING","RECONCILE_REQUIRED","TIMED_OUT"})
+{
+    var pending=(JsonObject)terminalQueueRead.DeepClone();pending.Object("job")["state"]=phase;
+    Check(!JobQueuePresentation.CanRemove(pending,queueIdentity,hostQueueRow),"An active or unresolved phase remains visible: "+phase);
+}
+terminalQueueRead["removal_available"]=false;
+Check(!JobQueuePresentation.CanRemove(terminalQueueRead,queueIdentity,hostQueueRow),"A terminal-looking cache cannot substitute for host removal confirmation");
+var interruptedGeneration=JobQueuePresentation.HostRow(new JsonObject { ["id"]="original-generation",["principal_id"]="paired:phone-a",["status"]="INTERRUPTED",["started"]=10,["updated"]=20 },"generation",queueIdentity,30);
+Check(interruptedGeneration.Text("state")=="interrupted" && interruptedGeneration.Number("finished_at")==20 && !JobQueuePresentation.CanRequestCancellation(interruptedGeneration),
+    "An interrupted generation is terminal, keeps its finish time and cannot be cancelled again");
+var interruptedRead=new JsonObject { ["gateway_id"]="pc-a",["principal_id"]="paired:phone-a",["job"]=new JsonObject { ["job_id"]="original-generation",["status"]="INTERRUPTED" },
+    ["removal_available"]=true,["cancellation_outcome"]="already_terminal" };
+Check(JobQueuePresentation.CanRemove(interruptedRead,queueIdentity,interruptedGeneration),"Confirmed interrupted generation can be removed reversibly");
+Check(JobQueuePresentation.CancellationLabel(new JsonObject { ["cancellation_outcome"]="pending" }).StartsWith("Cancellation pending"),
+    "Acknowledged but running cancellation remains pending");
+Check(JobQueuePresentation.CancellationLabel(new JsonObject { ["cancellation_outcome"]="confirmed" })=="Cancellation confirmed",
+    "Only a confirmed cancellation receives the confirmed label");
+Check(JobQueuePresentation.CancellationLabel(new JsonObject()).StartsWith("Cancellation unconfirmed"),
+    "A missing response retains explicit readback guidance");
+
+var savedCancellation=new JsonObject { ["command_id"]="c73108a50f6443a9b9057592b1d149a4",["job_id"]="eng-original",["target"]=exactQueueTarget.DeepClone() };
+var rejectedCancellation=new JsonObject { ["gateway_id"]="pc-a",["principal_id"]="paired:phone-a",["job_kind"]="engineering",
+    ["job_id"]="eng-original",["command_id"]=savedCancellation["command_id"]!.DeepClone(),["dispatch_state"]="not_dispatched",
+    ["receipt"]=new JsonObject { ["actor"]="local:manager",["status"]="NOT_DISPATCHED",["dispatch_state"]="not_dispatched",
+        ["command_id"]=savedCancellation["command_id"]!.DeepClone(),["job_id"]="eng-original",["target"]=exactQueueTarget.DeepClone(),["error_code"]="retained_work_changed" } };
+Check(JobQueuePresentation.DefinitivelyNotDispatched(savedCancellation,rejectedCancellation),
+    "Only an exact durable rejection permits reviewing a fresh target after the job revision advances");
+Check(JobQueuePresentation.CancellationLabel(rejectedCancellation).StartsWith("Cancellation not sent"),
+    "A rejected stale cancellation is not presented as a stopped job");
+foreach(string field in new[]{"gateway_id","principal_id","job_kind","job_id","command_id","dispatch_state"})
+{
+    var mismatched=(JsonObject)rejectedCancellation.DeepClone();mismatched[field]="different";
+    Check(!JobQueuePresentation.DefinitivelyNotDispatched(savedCancellation,mismatched),"A rejection cannot release a different original "+field);
+}
+foreach(string field in new[]{"actor","status","dispatch_state","command_id","job_id"})
+{
+    var mismatched=(JsonObject)rejectedCancellation.DeepClone();mismatched.Object("receipt")[field]="different";
+    Check(!JobQueuePresentation.DefinitivelyNotDispatched(savedCancellation,mismatched),"A rejection needs matching immutable receipt "+field);
+}
+foreach(string field in new[]{"gateway_id","principal_id","job_kind","revision","generation"})
+{
+    var mismatched=(JsonObject)rejectedCancellation.DeepClone();mismatched.Object("receipt").Object("target")[field]="different";
+    Check(!JobQueuePresentation.DefinitivelyNotDispatched(savedCancellation,mismatched),"A rejection cannot substitute target "+field);
+}
+foreach(var unknown in new JsonObject[]{[],new(){["status"]=404},new(){["dispatch_state"]="not_dispatched"},
+    new(){["cancellation_outcome"]="pending"},new(){["receipt"]=new JsonObject{["status"]="INTENT_RECORDED"}}})
+    Check(!JobQueuePresentation.DefinitivelyNotDispatched(savedCancellation,unknown),"Missing, pending or incomplete proof retains the original cancellation request");
+
+string historyDirectory=Path.Combine(Path.GetTempPath(),"gateway-job-history-"+Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(historyDirectory);
+try
+{
+    string historyPath=Path.Combine(historyDirectory,"desktop-appearance.json");
+    var freshHistory=JobControlHistory.Open(historyPath);
+    Check(freshHistory.Writable,"A genuinely new installation can save its first cancellation command");
+    var savedPreferences=new JsonObject { ["theme"]="Dark",["jobCancellationRequests"]=new JsonObject{[originalQueueKey]=savedCancellation.DeepClone()} };
+    freshHistory.Save(savedPreferences);
+    var restoredHistory=JobControlHistory.Open(historyPath);
+    Check(restoredHistory.Writable && JsonNode.DeepEquals(restoredHistory.Preferences.Object("jobCancellationRequests")[originalQueueKey],savedCancellation),
+        "Restart retains an ambiguous original command and its exact target");
+    var rejectedRequest=(JsonObject)savedCancellation.DeepClone();rejectedRequest["rejection"]=rejectedCancellation.DeepClone();
+    var replacementRequest=(JsonObject)savedCancellation.DeepClone();replacementRequest["command_id"]=Guid.NewGuid().ToString("N");
+    replacementRequest.Object("target")["revision"]=8;replacementRequest["previous_requests"]=new JsonArray(rejectedRequest.DeepClone());
+    savedPreferences.Object("jobCancellationRequests")[originalQueueKey]=replacementRequest;
+    restoredHistory.Save(savedPreferences);
+    Check(JobControlHistory.Open(historyPath).Preferences.Object("jobCancellationRequests").Object(originalQueueKey).Array("previous_requests").Count==1,
+        "A new explicit attempt retains the earlier rejected command and its immutable proof across restart");
+    foreach(string invalid in new[]{"{", "[]", "null", "{\"jobCancellationRequests\":null}", "{\"jobCancellationRequests\":{\"bad-key\":{}}}",
+        new JsonObject{["jobCancellationRequests"]=new JsonObject{[originalQueueKey]=new JsonObject{["command_id"]=Guid.NewGuid().ToString("N"),["target"]=exactQueueTarget.DeepClone()}}}.ToJsonString()})
+    {
+        File.WriteAllText(historyPath,invalid);
+        var blocked=JobControlHistory.Open(historyPath);
+        Check(!blocked.Writable && blocked.Error.Contains("reload saved history"),"Malformed saved history blocks new control IDs and offers recovery");
+        try { blocked.Save(new JsonObject());throw new Exception("Unreadable history was overwritten"); }
+        catch(InvalidOperationException) { Check(File.ReadAllText(historyPath)==invalid,"An unrelated preference save cannot erase unreadable original commands"); }
+    }
+    var invalidEarlier=(JsonObject)savedPreferences.DeepClone();
+    invalidEarlier.Object("jobCancellationRequests").Object(originalQueueKey).Array("previous_requests")[0]=savedCancellation.DeepClone();
+    File.WriteAllText(historyPath,invalidEarlier.ToJsonString());
+    Check(!JobControlHistory.Open(historyPath).Writable,"A history record cannot replace an earlier unresolved cancellation with a new command");
+    using(var oversizedHistoryStream=new FileStream(historyPath,FileMode.Create,FileAccess.Write))oversizedHistoryStream.SetLength(JobControlHistory.MaximumBytes+1L);
+    var tooLarge=JobControlHistory.Open(historyPath);
+    Check(!tooLarge.Writable,"Oversized saved history fails closed instead of becoming empty defaults");
+    try { tooLarge.Save(new JsonObject());throw new Exception("Oversized history was overwritten"); }
+    catch(InvalidOperationException) { Check(new FileInfo(historyPath).Length==JobControlHistory.MaximumBytes+1L,"Oversized original history stays intact"); }
+    File.Delete(historyPath);Directory.CreateDirectory(historyPath);
+    Check(!JobControlHistory.Open(historyPath).Writable,"An inaccessible preferences path blocks cancellation instead of losing the journal");
+    Directory.Delete(historyPath);File.WriteAllText(historyPath,savedPreferences.ToJsonString());
+    Check(JobControlHistory.Open(historyPath).Writable,"Reloading repaired original history restores controls without discarding commands");
+}
+finally { Directory.Delete(historyDirectory,true); }
+
+Check(GatewayPalette.Names.Length == 10, "Nine palettes and Windows synchronization");
+foreach (string name in GatewayPalette.Names)
+{
+    var palette = GatewayPalette.Resolve(name, "", false, false);
+    Check(palette.Count == 9 && palette.Values.All(color => color.StartsWith('#')), "Complete palette: " + name);
+}
+Check(GatewayPalette.Resolve("System", "", false, true)["CanvasBrush"] ==
+    GatewayPalette.Resolve("Daylight", "", false, false)["CanvasBrush"], "System light follows Windows");
+Check(GatewayPalette.Resolve("Dark", "", false, false)["CanvasBrush"] ==
+    GatewayPalette.Resolve("Midnight", "", false, false)["CanvasBrush"], "Legacy dark migration");
+Check(GatewayPalette.Resolve("Light", "", false, false)["CanvasBrush"] ==
+    GatewayPalette.Resolve("Daylight", "", false, false)["CanvasBrush"], "Legacy light migration");
+Check(!GatewayPalette.ValidAccent("#123456\n") && !GatewayPalette.ValidAccent("#xyz"), "Invalid accent rejected");
+Check(GatewayPalette.Resolve("Midnight", "#000000", false, false)["PrimaryTextBrush"] == "#FFFFFF", "Dark accent readable");
+Check(GatewayPalette.Resolve("Midnight", "#FFFFFF", true, false)["PrimaryTextBrush"] == "#10131A", "Light accent readable");
+Check(GatewayPalette.Resolve("Midnight", "", true, false)["PanelBrush"].StartsWith("#F2"), "Panel transparency");
 Console.WriteLine($"{count} native bridge contract assertions passed.");
 
 sealed class RepeatedReader(int count) : TextReader

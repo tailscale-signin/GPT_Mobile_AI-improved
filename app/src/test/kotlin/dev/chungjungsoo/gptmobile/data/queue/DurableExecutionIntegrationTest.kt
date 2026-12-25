@@ -15,7 +15,9 @@ import dev.chungjungsoo.gptmobile.data.knowledge.MemoryDocumentRepository
 import dev.chungjungsoo.gptmobile.data.permissions.ToolApprovalManager
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
+import io.mockk.justRun
 import io.mockk.mockk
+import io.mockk.spyk
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -49,6 +51,9 @@ class DurableExecutionIntegrationTest {
         database.close()
     }
     private fun prompt(text: String = "queued") = PendingPrompt("q", 1, text, Json.encodeToString(PendingPromptPayload(profileUids = listOf("p"))), 1)
+    private fun addition(text: String) = prompt(text).copy(
+        payload = Json.encodeToString(PendingPromptPayload(profileUids = listOf("p"), followUpRunId = "r"))
+    )
     private fun request(text: String = "queued") = PersistAgentTurnRequest(
         chatRoom = ChatRoomV2(id = 1, title = "Queue", enabledPlatform = listOf("p")),
         userMessage = MessageV2(content = text, platformType = null),
@@ -66,6 +71,51 @@ class DurableExecutionIntegrationTest {
         assertTrue(runCatching { database.agentPersistenceDao().persistAgentTurn(request()) }.isFailure)
         assertEquals(2, database.messageDao().loadMessages(1).size)
         assertEquals(result.userMessage.id, database.agentRunDao().getById("r")!!.userMessageId)
+    }
+
+    @Test fun repeatedAcceptedRequestKeepsOnePromptBeforeAndAfterItsAtomicRunTransfer() = runBlocking {
+        val queue = spyk(DurablePromptQueue(database, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), RuntimeEnvironment.getApplication(), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), dagger.Lazy { mockk(relaxed = true) }))
+        // The physical dispatcher is a separate boundary here; Room and the
+        // public accepted-input API remain real throughout this regression.
+        justRun { queue.start() }
+        val payload = PendingPromptPayload(profileUids = listOf("p"), models = mapOf("p" to "model"), requestId = "accepted-request")
+        queue.enqueue(1, "queued", payload)
+        queue.enqueue(1, "queued", payload)
+        val accepted = database.pendingPromptDao().forChat(1).single()
+        val result = database.agentPersistenceDao().persistAgentTurn(request().copy(queuedPromptId = accepted.id))
+        queue.enqueue(1, "queued", payload)
+        val retained = database.pendingPromptDao().forChat(1).single()
+        assertEquals(accepted.id, retained.id)
+        assertEquals(result.userMessage.id, retained.userMessageId)
+        assertEquals("model", retained.details().models["p"])
+        assertTrue(database.pendingPromptDao().observePending().first().isEmpty())
+        assertEquals(2, database.messageDao().loadMessages(1).size)
+    }
+
+    @Test fun stoppingQueuedVoiceOnlyRemovesItsOwnPromptOrFindsItsCommittedRun() = runBlocking {
+        val queue = DurablePromptQueue(database, mockk(), mockk(), mockk(), RuntimeEnvironment.getApplication(), mockk(), mockk(), mockk(), mockk(), dagger.Lazy { mockk() })
+        val source = prompt()
+        val payload = source.details().copy(
+            requestId = "dictation",
+            tools = dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig().withVoicePolicy(
+                dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy.forLanguage("pt-BR", translate = true)
+            )
+        )
+        val voice = source.copy(payload = Json.encodeToString(payload))
+        val other = source.copy(id = "other", payload = Json.encodeToString(source.details().copy(requestId = "keyboard")))
+        val dao = database.pendingPromptDao()
+        dao.enqueue(voice)
+        dao.enqueue(other)
+        assertTrue(queue.stopVoiceRequest(1, "keyboard").isEmpty())
+        assertTrue(queue.stopVoiceRequest(2, "dictation").isEmpty())
+        assertTrue(queue.stopVoiceRequest(1, "dictation").isEmpty())
+        assertEquals(listOf(other.id), dao.forChat(1).map { it.id })
+        database.agentPersistenceDao().persistAgentTurn(request().copy(queuedPromptId = other.id, runs = listOf(AgentRunDraft("other-run", "p", "CUSTOM", "model"))))
+        database.agentRunDao().updateStatus("other-run", "COMPLETED", 1, 2, null)
+        dao.enqueue(voice)
+        database.agentPersistenceDao().persistAgentTurn(request())
+        assertEquals(setOf("r"), queue.stopVoiceRequest(1, "dictation"))
+        assertNotNull(dao.get(other.id))
     }
 
     @Test fun nativeApprovalContinuationPersistsItsOriginalRootAcrossAnUnrelatedTurn() = runBlocking {
@@ -130,7 +180,7 @@ class DurableExecutionIntegrationTest {
     @Test fun `follow-up is atomically appended once and survives a restart`() = runBlocking {
         val first = database.agentPersistenceDao().persistAgentTurn(request("First question").copy(queuedPromptId = null))
         database.agentRunDao().updateStatus("r", "RUNNING", 1, null, null)
-        database.pendingPromptDao().enqueue(prompt("Focus on performance"))
+        database.pendingPromptDao().enqueue(addition("Focus on performance"))
         val transfers = (1..2).map {
             async { database.pendingPromptDao().consumeFollowUp(1, first.userMessage.id, "r", "p", "model", 8000) }
         }.map { it.await() }
@@ -140,11 +190,31 @@ class DurableExecutionIntegrationTest {
         assertTrue(database.pendingPromptDao().observePending().first().isEmpty())
     }
 
+    @Test fun queuedQuestionsNeverMergeAndExplicitAdditionOnlyReachesItsChosenRun() = runBlocking {
+        val first = database.agentPersistenceDao().persistAgentTurn(request("Original").copy(queuedPromptId = null))
+        database.agentRunDao().updateStatus("r", "RUNNING", 1, null, null)
+        val dao = database.pendingPromptDao()
+        dao.enqueue(prompt("Question for later"))
+        val stale = addition("For an older run").copy(
+            id = "older",
+            payload = Json.encodeToString(PendingPromptPayload(profileUids = listOf("p"), followUpRunId = "previous"))
+        )
+        dao.enqueue(stale)
+        assertEquals(null, dao.consumeFollowUp(1, first.userMessage.id, "r", "p", "model", 8000))
+        dao.enqueue(addition("Include examples").copy(id = "live"))
+        val expected = requireNotNull(dao.get("live"))
+        val tools = dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig()
+        assertTrue(dao.acceptPreparedFollowUp(expected, first.userMessage.id, "r", "p", "model", 8000, tools))
+        assertFalse(dao.acceptPreparedFollowUp(expected, first.userMessage.id, "r", "p", "model", 8000, tools))
+        assertEquals(listOf("q", "older"), dao.observePending().first().map { it.id })
+        assertEquals("Original\n\nFollow-up from user:\nInclude examples", database.messageDao().loadMessages(1).first { it.id == first.userMessage.id }.content)
+    }
+
     @Test fun `deadline locks edits stop and pause before atomic append`() = runBlocking {
         val first = database.agentPersistenceDao().persistAgentTurn(request("Original question").copy(queuedPromptId = null))
         database.agentRunDao().updateStatus("r", "RUNNING", 1, null, null)
         val dao = database.pendingPromptDao()
-        val queued = prompt("Added requirement")
+        val queued = addition("Added requirement")
         dao.enqueue(queued)
         try {
             FollowUpProgressStore.update(queued, FollowUpPhase.COUNTDOWN, Long.MAX_VALUE)
@@ -165,7 +235,7 @@ class DurableExecutionIntegrationTest {
     @Test fun `paused oversized or differently configured follow-ups stay queued`() = runBlocking {
         val first = database.agentPersistenceDao().persistAgentTurn(request("First question").copy(queuedPromptId = null))
         database.agentRunDao().updateStatus("r", "RUNNING", 1, null, null)
-        database.pendingPromptDao().enqueue(prompt("More detail").copy(paused = true))
+        database.pendingPromptDao().enqueue(addition("More detail").copy(paused = true))
         val dao = database.pendingPromptDao()
         assertEquals(null, dao.consumeFollowUp(1, first.userMessage.id, "r", "p", "model", 8000))
         dao.pause("q", false)
@@ -173,6 +243,32 @@ class DurableExecutionIntegrationTest {
         assertEquals(null, dao.consumeFollowUp(1, first.userMessage.id, "r", "p", "model", 8000, dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig(allToolsDisabled = true)))
         assertEquals(1, dao.observePending().first().size)
         assertEquals("First question", database.messageDao().loadMessages(1).first { it.id == first.userMessage.id }.content)
+    }
+
+    @Test fun editingAndMovingDuringDispatchKeepsOnlyTheReviewedQuestionAndItsSavedPayload() = runBlocking {
+        val queue = DurablePromptQueue(database, mockk(), mockk(), mockk(), RuntimeEnvironment.getApplication(), mockk(), mockk(), mockk(), mockk(), dagger.Lazy { mockk() })
+        val dao = database.pendingPromptDao()
+        dao.enqueue(prompt())
+        val attachment = dev.chungjungsoo.gptmobile.data.model.ChatAttachment("file", "prepared", "brief", "text/plain", 5)
+        val payload = Json.encodeToString(PendingPromptPayload(attachments = listOf(attachment), profileUids = listOf("p"), requestId = "doc"))
+        dao.enqueue(prompt("Summarize").copy(id = "next", payload = payload))
+        val original = requireNotNull(dao.get("q"))
+        val next = requireNotNull(dao.get("next"))
+        assertTrue(runCatching { queue.edit(original, "") }.isFailure)
+        queue.move("q", "next")
+        assertTrue(runCatching { database.agentPersistenceDao().persistAgentTurn(request()) }.isFailure)
+        assertFalse(dao.pauseIfCurrentHead(original))
+        queue.edit(next, "")
+        assertTrue(runCatching { queue.edit(next, "Stale draft") }.isFailure)
+        assertEquals(next.copy(text = "", position = original.position), dao.firstPending(1))
+        queue.remove("next")
+        val remaining = requireNotNull(dao.firstPending(1))
+        assertEquals(original.copy(position = next.position), remaining)
+        val result = database.agentPersistenceDao().persistAgentTurn(request())
+        queue.remove("q")
+        assertTrue(runCatching { queue.edit(remaining, "Late draft") }.isFailure)
+        assertEquals(result.userMessage.id, dao.get("q")?.userMessageId)
+        assertTrue(dao.pendingForChat(1).isEmpty())
     }
 
     @Test fun `editing or pausing a queued prompt prevents stale dispatch`() = runBlocking {

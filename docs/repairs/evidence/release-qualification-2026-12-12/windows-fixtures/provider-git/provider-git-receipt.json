@@ -1,0 +1,39 @@
+{
+  "commit": "f3927a3dc000ae3b87e697a76f88584ee85d34a3",
+  "candidate": "5e75b3f74368722941472de0f176931098d7a0b9",
+  "source_sha256": {
+    "gateway/tests/test_gateway_repository_provider_git.py": "0514dbebed1a3b8418d6a590c40d5c7a417b6743e819a7101db3524429dc8bd0",
+    "gateway/v14/repository_provider_git.py": "83e2c58b02a410a04eb8610f0d5bcd5a6676ceea2ccff8684fae31e2e96ec7ac"
+  },
+  "fixture_repair": "Initial native Git source now uses explicit LF bytes on every platform, matching its expected Git blob identity. Production source-identity check is unchanged.",
+  "checks": {
+    "provider_git": {
+      "command": "PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=gateway:gateway/tests python3 -m unittest -v test_gateway_repository_provider_git",
+      "tests_run": 10,
+      "elapsed_seconds": 6.481,
+      "result": "PASSED"
+    },
+    "negative_control": {
+      "scope": "Actual local Git with Windows CRLF seed bytes injected only at fixture write; all provider transports remain controlled local fixtures.",
+      "lf_blob": "3ba0200364c554f99988c1189b4d5f0b18ea5d3b",
+      "crlf_blob": "0de8854ba42a5596c38fbbb3eefe30e993013b27",
+      "lf_state": "VERIFIED",
+      "lf_pushes": 1,
+      "crlf_state": "BLOCKED",
+      "crlf_error_code": "PROVIDER_SOURCE_IDENTITY_CHANGED",
+      "crlf_pushes": 0
+    },
+    "workspace_cleanup_diagnostic": {
+      "tests": [
+        "test_crash_between_physical_cleanup_and_sql_purge_retries_durable_plan",
+        "test_failed_physical_cleanup_keeps_task_plan_and_original_retry_identity"
+      ],
+      "tests_run": 2,
+      "elapsed_seconds": 2.299,
+      "result": "PASSED_ON_LINUX_ONLY",
+      "scope": "Unchanged production sources; does not resolve the hosted Windows failure."
+    },
+    "diff_check_exit": 0
+  },
+  "qualification": "Real local Git and production provider boundary with controlled local transport; no live provider or native Windows qualification."
+}

@@ -1,0 +1,19 @@
+{
+  "environment": "Linux",
+  "scenario": "Inspect thousands of changed files",
+  "scope": "Production inventory collector with anonymous live GitHub API reads and an isolated Git mirror",
+  "implementation_sha256": "64e7e10a4f45d72ab08b70f0790e4b9264195714769bb0938961db1e4b7aeb17",
+  "source": "APPROVED_GIT_MIRROR",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "head_sha": "0da591c0b70cea2218b5141a175e3097c855bf98",
+  "expected": 4255,
+  "observed_unique": 4255,
+  "remote_pages": 30,
+  "missing": 0,
+  "rename_count": 0,
+  "complete": true,
+  "remote_revision_revalidated": true,
+  "reason": null,
+  "elapsed_seconds": 149.27,
+  "inventory_sha256": "231f13811a9c38a0f2d4baf0870c26e251113c8a3cfc17d28830fbb2f4659374"
+}

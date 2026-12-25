@@ -6,6 +6,13 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 class ProviderWaitDeadlineTest {
+    @Test fun transportWaitNeverAdoptsAProviderQuotaExtension() {
+        val original = ProviderWaitDeadline("run", 7, 30_156, kind = ProviderWaitKind.GITHUB_TRANSPORT)
+        assertSame(original, original.withSchedule(Long.MAX_VALUE))
+        assertEquals(30_156L, original.copy(scheduledRetryAt = Long.MAX_VALUE).effectiveRetryAt)
+        assertEquals(original, original.copy(scheduledRetryAt = Long.MAX_VALUE).withSchedule(50_000))
+    }
+
     @Test fun aSharedExtensionChangesOnlyTheScheduleAndExpiryRestoresTheOriginalProjection() {
         val original = ProviderWaitDeadline("run", 7, 30_156)
         val extended = original.withSchedule(120_000)

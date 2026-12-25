@@ -1,0 +1,2823 @@
+{
+  "blocked_startup_reason": "The deliberately unchanged release package manifest rejects changed desktop/account_address.py. No package-validation bypass or generated metadata change was used. Root must regenerate the manifest and rerun these owners during canonical integration validation.",
+  "branch": "work/gateway20-credential-suspension",
+  "development_base": "42e282e76bbca172ce2dbc028e21aecb907af9ac",
+  "independent_review": {
+    "agent": "/root/recovery_finish",
+    "counting": "Reviewer reruns overlap the new methods and are not added to totals.",
+    "production_aggregate_sha256": "2b12611678bff265fed15a653e86d9d20e36a780dbb56fd55ba7b499187f9a20",
+    "reported_passed_methods": 9,
+    "reported_result": "No remaining concrete blocking bypass in the reviewed managed-host scope",
+    "reported_skips": 0
+  },
+  "integration_base": "8bb1e546b503ca4f22d0989d868d1daaac1e2818",
+  "limitations": [
+    "No full canonical Gateway result is claimed for this source tree; the affected-owner selection exited 1 with the explicitly recorded startup errors.",
+    "No native Windows/WPF execution, live Windows Credential Manager integration, live GitHub dispatch or Android integration was executed.",
+    "Physical HTTP, Git launch and MCP stdin boundaries are fixtures. API governor, observation, journal and preparation wait regressions use deterministic callback ports and real durable ControlStore commits.",
+    "The MCP wire-lock regression executes the production v14 writer behind its real lock with a mocked stdin. Cancellation notifications and protocol replies remain available.",
+    "No revocation of already dispatched external work or previously delivered credentials is claimed. Anonymous public providers and Android-direct execution are outside this managed host scope.",
+    "AC10 remains PARTIAL: managed-host GitHub suspension is a scoped improvement, not complete provider credential revocation support."
+  ],
+  "new_test_methods": [
+    "test_gateway_control_settings.ControlSettingsTests.test_connected_accounts_including_local_named_http_principals_cannot_resume",
+    "test_gateway_control_settings.ControlSettingsTests.test_github_policy_reads_do_not_create_a_pristine_or_legacy_control_store",
+    "test_gateway_control_settings.ControlSettingsTests.test_github_suspension_commits_while_runtime_work_and_other_settings_are_pending",
+    "test_gateway_control_settings.ControlSettingsTests.test_github_suspension_is_immediate_durable_and_requires_explicit_resume",
+    "test_gateway_control_settings.ControlSettingsTests.test_github_suspension_requires_one_exact_boolean_host_command",
+    "test_gateway_control_settings.ControlSettingsTests.test_malformed_existing_credential_flags_fail_closed_without_repair",
+    "test_gateway_control_settings.ControlSettingsTests.test_new_pairing_and_account_key_grants_exclude_host_credential_authority",
+    "test_gateway_control_settings.ControlSettingsTests.test_paired_grants_cannot_suspend_or_resume_even_with_a_retained_host_field",
+    "test_gateway_control_settings.ControlSettingsTests.test_pre_feature_settings_migrate_once_without_resetting_other_admission_state",
+    "test_gateway_control_settings.ControlSettingsTests.test_stale_resume_and_replayed_superseded_resume_cannot_undo_newer_suspension",
+    "test_gateway_control_settings.ControlSettingsTests.test_unreadable_or_incomplete_existing_policy_cannot_enable_credential_fallback",
+    "test_gateway_github_credential_suspension.MCPCredentialSuspensionTests.test_already_queued_mcp_call_checks_new_host_decision",
+    "test_gateway_github_credential_suspension.MCPCredentialSuspensionTests.test_connection_identity_uses_selected_owner_and_credential_config",
+    "test_gateway_github_credential_suspension.MCPCredentialSuspensionTests.test_immutable_result_wait_cannot_return_private_result_after_suspension",
+    "test_gateway_github_credential_suspension.MCPCredentialSuspensionTests.test_mcp_checks_after_startup_and_before_legacy_or_modern_handshake",
+    "test_gateway_github_credential_suspension.MCPCredentialSuspensionTests.test_mcp_wire_lock_rechecks_policy_and_preserves_transport_health",
+    "test_gateway_github_credential_suspension.MCPCredentialSuspensionTests.test_retained_action_and_immutable_cache_are_not_read_while_suspended",
+    "test_gateway_github_credential_suspension.MCPCredentialSuspensionTests.test_spawn_and_existing_session_denied_but_unrelated_mcp_keeps_working",
+    "test_gateway_github_credential_suspension.MCPCredentialSuspensionTests.test_suspended_mcp_can_send_cancellation_and_protocol_replies",
+    "test_gateway_github_credential_suspension.MCPCredentialSuspensionTests.test_suspension_while_reading_action_receipt_cannot_return_private_result",
+    "test_gateway_github_credential_suspension.MCPCredentialSuspensionTests.test_unknown_mcp_mutation_is_not_repeated_after_suspension_resume",
+    "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_actor_observation_wait_cannot_dispatch_after_suspension",
+    "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_api_captured_token_is_rejected_after_rate_admission",
+    "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_artifact_observation_and_queue_cannot_dispatch_captured_token",
+    "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_both_source_fetch_owners_check_after_mirror_queue",
+    "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_completed_native_api_receipt_checks_suspension_after_loading",
+    "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_current_engineering_job_pauses_and_host_resume_does_not_auto_resume_it",
+    "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_graph_physical_observer_wait_cannot_dispatch_after_suspension",
+    "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_mutation_fence_wait_cannot_dispatch_captured_token",
+    "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_private_signed_downloads_recheck_after_the_second_observation_wait",
+    "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_resolution_reopen_and_resume_preserve_existing_token_precedence",
+    "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_safe_git_rechecks_after_preparation_before_injecting_credentials",
+    "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_unavailable_policy_cannot_resolve_or_fall_back",
+    "test_gateway_github_credential_suspension.RetainedJobSuspensionTests.test_copilot_captured_credential_is_blocked_after_queue_admission",
+    "test_gateway_github_credential_suspension.RetainedJobSuspensionTests.test_copilot_lost_post_stays_fenced_across_suspension_restart_and_resume",
+    "test_gateway_github_credential_suspension.RetainedJobSuspensionTests.test_copilot_request_receipt_marks_blocked_after_durable_admission",
+    "test_gateway_github_credential_suspension.RetainedJobSuspensionTests.test_repository_receipt_blocks_after_journal_wait_and_queue_wait",
+    "test_gateway_github_credential_suspension_desktop.DesktopCredentialSuspensionTests.test_account_key_and_retained_grant_deny_before_token_read_then_resume_unchanged",
+    "test_gateway_github_credential_suspension_desktop.DesktopCredentialSuspensionTests.test_active_token_removal_preserves_explicit_environment_and_mcp_fallback",
+    "test_gateway_github_credential_suspension_desktop.DesktopCredentialSuspensionTests.test_configured_connection_denies_before_windows_environment_and_mcp_resolution",
+    "test_gateway_github_credential_suspension_desktop.DesktopCredentialSuspensionTests.test_connection_probe_rechecks_suspension_after_each_governor_admission",
+    "test_gateway_github_credential_suspension_desktop.DesktopCredentialSuspensionTests.test_existing_mirror_fetch_uses_managed_guard_before_authenticated_popen",
+    "test_gateway_github_credential_suspension_desktop.DesktopCredentialSuspensionTests.test_native_adapter_retires_actual_rejections_without_resuming_or_mixing_settings",
+    "test_gateway_github_credential_suspension_desktop.DesktopCredentialSuspensionTests.test_native_adapter_submits_boolean_suspend_and_resume_to_actual_host_control",
+    "test_gateway_github_credential_suspension_desktop.DesktopCredentialSuspensionTests.test_repository_setup_rechecks_root_authority_before_authenticated_clone_popen",
+    "test_gateway_github_credential_suspension_desktop.DesktopCredentialSuspensionTests.test_suspended_workspace_connect_and_test_do_not_read_save_or_dispatch_credentials",
+    "test_gateway_github_credential_suspension_desktop.DesktopCredentialSuspensionTests.test_suspended_workspace_status_and_removal_do_not_resolve_a_fallback"
+  ],
+  "not_run_after_class_setup_error": [
+    "test_gateway_v14_stability.MCPStabilityTests.test_active_cancellation_closes_a_silent_process_promptly",
+    "test_gateway_v14_stability.MCPStabilityTests.test_actual_stdio_handshake_null_id_notification_and_server_ping",
+    "test_gateway_v14_stability.MCPStabilityTests.test_auto_stdio_falls_back_only_after_explicit_legacy_response",
+    "test_gateway_v14_stability.MCPStabilityTests.test_cancelled_call_never_starts_process",
+    "test_gateway_v14_stability.MCPStabilityTests.test_cancelled_call_preserves_warmed_process_before_dispatch",
+    "test_gateway_v14_stability.MCPStabilityTests.test_circuit_allows_only_one_probe_and_recovers_after_success",
+    "test_gateway_v14_stability.MCPStabilityTests.test_matching_progress_cannot_extend_absolute_deadline",
+    "test_gateway_v14_stability.MCPStabilityTests.test_modern_stdio_uses_discovery_metadata_without_initialize",
+    "test_gateway_v14_stability.MCPStabilityTests.test_mutation_crash_is_never_replayed",
+    "test_gateway_v14_stability.MCPStabilityTests.test_oversized_stdout_terminates_transport",
+    "test_gateway_v14_stability.MCPStabilityTests.test_queue_deadline_does_not_dispatch",
+    "test_gateway_v14_stability.MCPStabilityTests.test_rpc_validation_error_does_not_open_transport_circuit",
+    "test_gateway_v14_stability.MCPStabilityTests.test_shutdown_prevents_new_mcp_processes",
+    "test_gateway_v14_stability.MCPStabilityTests.test_stale_ids_cannot_extend_idle_deadline",
+    "test_gateway_v14_stability.MCPStabilityTests.test_unadvertised_modern_input_is_not_replayed_or_claimed_complete",
+    "test_gateway_v14_stability.MCPStabilityTests.test_unconsumed_stdout_flood_has_bounded_queue_and_stops_child",
+    "test_gateway_v14_stability.MCPStabilityTests.test_unknown_modern_protocol_fails_explicitly"
+  ],
+  "production_aggregate_format": "SHA256 of sorted path + NUL + file SHA256 + newline",
+  "production_aggregate_sha256": "2b12611678bff265fed15a653e86d9d20e36a780dbb56fd55ba7b499187f9a20",
+  "production_paths": [
+    "gateway/desktop/account_address.py",
+    "gateway/desktop/control_store.py",
+    "gateway/desktop/github_setup.py",
+    "gateway/desktop/native/MainWindow.Tools.cs",
+    "gateway/desktop/native_bridge.py",
+    "gateway/desktop/repository_validation.py",
+    "gateway/desktop/workspace_actions.py",
+    "gateway/v14/copilot_tasks.py",
+    "gateway/v14/engineering_backend.py",
+    "gateway/v14/engineering_release_checks.py",
+    "gateway/v14/engineering_source.py",
+    "gateway/v14/github_credential_use.py",
+    "gateway/v14/mcp.py",
+    "gateway/v14/repository_lifecycle.py",
+    "gateway/v14/tools.py"
+  ],
+  "python": "3.12.16 (main, Oct 26 2026, 14:08:45) [Clang 23.1.3 ]",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "runs": [
+    {
+      "cases": [
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_busy_poll_never_reposts_and_changed_desired_revision_retries_immediately",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_connected_accounts_including_local_named_http_principals_cannot_resume",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_custom_port_backend_self_route_is_rejected_before_probe_or_commit",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_deferred_settings_survive_restart_and_apply_original_command_once",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_desktop_and_phone_cannot_disable_engineering_or_cancel_existing_work_through_settings",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_full_command_journal_keeps_receipts_and_refuses_more_rejections",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_github_policy_reads_do_not_create_a_pristine_or_legacy_control_store",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_github_suspension_commits_while_runtime_work_and_other_settings_are_pending",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_github_suspension_is_immediate_durable_and_requires_explicit_resume",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_github_suspension_requires_one_exact_boolean_host_command",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_host_retained_receipt_preserves_owner_without_remote_or_paired_access",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_https_api_signature_replay_body_tamper_and_unpaired_denied",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_https_full_pairing_flow_with_host_confirmation",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_local_missing_receipt_has_confirmed_bounded_ipc_error",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_lost_response_reuses_one_commit_and_rejects_changed_body",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_malformed_existing_credential_flags_fail_closed_without_repair",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_new_pairing_and_account_key_grants_exclude_host_credential_authority",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_paired_grants_cannot_suspend_or_resume_even_with_a_retained_host_field",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_paired_profile_checks_forward_only_scoped_owner_posts",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_paired_runtime_identity_requires_local_supervisor_secret_and_live_grant",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_pairing_requires_local_confirmation_and_preserves_delivery_identity",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_pc_connection_enables_only_its_repository_and_preserves_later_off_on_retry",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_pinned_tls_identity_reuses_protected_key",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_pre_feature_settings_migrate_once_without_resetting_other_admission_state",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_proxy_allows_only_reviewed_routes_and_approved_repositories",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_readiness_is_not_fabricated_for_enabled_owner",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_runtime_worker_activation_waits_for_original_job_and_then_applies",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_shared_inference_preparation_stays_separate_from_paired_engineering",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_signature_preserves_encoded_path_and_query_and_unknown_pairing_uses_no_nonce",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_snapshot_polling_does_not_rewrite_unchanged_policy",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_stale_editor_gets_durable_rejection_and_original_receipt",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_stale_resume_and_replayed_superseded_resume_cannot_undo_newer_suspension",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_unreadable_or_incomplete_existing_policy_cannot_enable_credential_fallback",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_upgraded_owner_defaults_retire_legacy_pauses_and_keep_viewer_scope",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_control_settings.ControlSettingsTests.test_wrong_installation_viewer_field_limits_and_revocation_deny",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.MCPCredentialSuspensionTests.test_already_queued_mcp_call_checks_new_host_decision",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.MCPCredentialSuspensionTests.test_connection_identity_uses_selected_owner_and_credential_config",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.MCPCredentialSuspensionTests.test_immutable_result_wait_cannot_return_private_result_after_suspension",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.MCPCredentialSuspensionTests.test_mcp_checks_after_startup_and_before_legacy_or_modern_handshake",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.MCPCredentialSuspensionTests.test_mcp_wire_lock_rechecks_policy_and_preserves_transport_health",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.MCPCredentialSuspensionTests.test_retained_action_and_immutable_cache_are_not_read_while_suspended",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.MCPCredentialSuspensionTests.test_spawn_and_existing_session_denied_but_unrelated_mcp_keeps_working",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.MCPCredentialSuspensionTests.test_suspended_mcp_can_send_cancellation_and_protocol_replies",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.MCPCredentialSuspensionTests.test_suspension_while_reading_action_receipt_cannot_return_private_result",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.MCPCredentialSuspensionTests.test_unknown_mcp_mutation_is_not_repeated_after_suspension_resume",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_actor_observation_wait_cannot_dispatch_after_suspension",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_api_captured_token_is_rejected_after_rate_admission",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_artifact_observation_and_queue_cannot_dispatch_captured_token",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_both_source_fetch_owners_check_after_mirror_queue",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_completed_native_api_receipt_checks_suspension_after_loading",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_current_engineering_job_pauses_and_host_resume_does_not_auto_resume_it",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_graph_physical_observer_wait_cannot_dispatch_after_suspension",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_mutation_fence_wait_cannot_dispatch_captured_token",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_private_signed_downloads_recheck_after_the_second_observation_wait",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_resolution_reopen_and_resume_preserve_existing_token_precedence",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_safe_git_rechecks_after_preparation_before_injecting_credentials",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.NativeCredentialSuspensionTests.test_unavailable_policy_cannot_resolve_or_fall_back",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.RetainedJobSuspensionTests.test_copilot_captured_credential_is_blocked_after_queue_admission",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.RetainedJobSuspensionTests.test_copilot_lost_post_stays_fenced_across_suspension_restart_and_resume",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.RetainedJobSuspensionTests.test_copilot_request_receipt_marks_blocked_after_durable_admission",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension.RetainedJobSuspensionTests.test_repository_receipt_blocks_after_journal_wait_and_queue_wait",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension_desktop.DesktopCredentialSuspensionTests.test_account_key_and_retained_grant_deny_before_token_read_then_resume_unchanged",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension_desktop.DesktopCredentialSuspensionTests.test_active_token_removal_preserves_explicit_environment_and_mcp_fallback",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension_desktop.DesktopCredentialSuspensionTests.test_configured_connection_denies_before_windows_environment_and_mcp_resolution",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension_desktop.DesktopCredentialSuspensionTests.test_connection_probe_rechecks_suspension_after_each_governor_admission",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension_desktop.DesktopCredentialSuspensionTests.test_existing_mirror_fetch_uses_managed_guard_before_authenticated_popen",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension_desktop.DesktopCredentialSuspensionTests.test_native_adapter_retires_actual_rejections_without_resuming_or_mixing_settings",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension_desktop.DesktopCredentialSuspensionTests.test_native_adapter_submits_boolean_suspend_and_resume_to_actual_host_control",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension_desktop.DesktopCredentialSuspensionTests.test_repository_setup_rechecks_root_authority_before_authenticated_clone_popen",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension_desktop.DesktopCredentialSuspensionTests.test_suspended_workspace_connect_and_test_do_not_read_save_or_dispatch_credentials",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_github_credential_suspension_desktop.DesktopCredentialSuspensionTests.test_suspended_workspace_status_and_removal_do_not_resolve_a_fallback",
+          "kind": "test_method",
+          "new_method": true,
+          "result": "ok"
+        }
+      ],
+      "command": [
+        "/workspace/scratch/143e4fdb8e15/validation/venv/bin/python",
+        "-m",
+        "unittest",
+        "-v",
+        "test_gateway_control_settings",
+        "test_gateway_github_credential_suspension",
+        "test_gateway_github_credential_suspension_desktop"
+      ],
+      "cwd": "/workspace/scratch/143e4fdb8e15/credential-suspension",
+      "environment": {
+        "PYTHONPATH": "/workspace/scratch/143e4fdb8e15/credential-suspension/gateway/tests:/workspace/scratch/143e4fdb8e15/credential-suspension/gateway"
+      },
+      "exit_code": 0,
+      "log": "suspension.log",
+      "log_sha256": "b23e67fa21425b1823eafa5f1b1c19fbc96510bd5b037416962bada41680f684",
+      "summary": {
+        "class_setup_errors": 0,
+        "existing_methods_passed": 24,
+        "method_errors": 0,
+        "new_methods_passed": 47,
+        "passed": 71,
+        "skipped_methods": 0
+      }
+    },
+    {
+      "cases": [
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_1001_checks_preserve_last_page_acceptance_with_bounded_preview",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_actual_policy_parser_paginates_and_includes_whole_pr_diff",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_api_waiter_cannot_dispatch_after_its_job_deadline",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_authorization_denial_blocks_synthesis_and_transport_retry_with_partial_receipts",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_branch_race_prevents_ref_write_and_unapproved_patch_cannot_publish",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_dispatched_transport_failures_keep_job_timing_and_observed_http_status",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_draft_promotion_rereads_exact_revisions_and_policy_before_dispatch",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_duplicate_check_identity_and_disappearing_rollup_fail_closed",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_empty_check_inventory_differs_from_unavailable_rollup",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_existing_symlink_cannot_be_overwritten_as_a_new_text_file",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_failed_checks_use_real_logs_for_the_exact_head",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_hidden_classic_policy_cannot_be_overridden_by_empty_visible_rules",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_inference_reuses_gateway_admission_and_has_no_tools_or_merge_authority",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_inspection_returns_revision_bound_change_review",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_legacy_or_mismatched_queue_receipt_cannot_reach_mutation",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_log_excerpt_keeps_actual_failure_tail_with_a_download_bound",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_lost_diagnostic_log_access_preserves_verified_failed_check",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_missing_skipped_unknown_and_pending_checks_never_grant_readiness",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_model_context_includes_only_exact_pins_and_matching_ci_runs",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_no_content_response_and_disjoint_observed_timing_are_retained",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_offline_changed_files_do_not_grant_merge_readiness",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_queue_receipt_requires_matching_queue_pr_and_head",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_queue_required_by_ruleset_blocks_direct_merge_after_successful_checks",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_read_cooldown_reuses_the_saved_batch_after_the_job_revision_changes",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_read_retry_backoff_observes_job_cancellation_and_deadline",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_repository_policy_and_requested_validation_remain_independent",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_retargeted_pr_or_changed_head_during_paging_is_rejected",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_rules_and_classic_producers_must_each_have_matching_success",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_shared_android_gateway_check_contract",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_single_page_green_checks_block_when_rules_visibility_is_lost",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_source_transport_cooldown_resumes_exact_batch_without_forging_rate_limit",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_successful_required_check_with_an_unidentified_producer_blocks_promotion",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_ten_thousand_checks_bind_terminal_producer_and_public_receipt",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_terminal_ci_blockers_are_not_polled_as_pending",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_token_account_change_blocks_mutation_before_dispatch",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_token_rotation_preserves_account_memory_namespace",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_transport_evidence_storage_failure_preserves_the_original_network_error",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_unobservable_policy_keeps_clean_pr_blocked",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringBackendTests.test_unusable_physical_responses_keep_private_safe_timing_and_distinct_identities",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_adopted_validation_uses_the_published_tree_without_reapplying_patch",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_ambiguous_default_requires_explicit_selection",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_authenticated_identity_joins_rotated_credential_to_exhausted_account",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_commit_reconciliation_rejects_stale_parent_intent_and_moving_ref",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_commit_reconciliation_rejects_unrelated_changes_and_incomplete_trees",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_commit_reconciliation_verifies_complete_tree_and_rechecks_branch",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_conflicting_credentials_do_not_choose_an_arbitrary_account",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_default_does_not_select_arbitrary_mcp_or_process_credentials",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_enterprise_connection_credential_is_never_reused_for_public_github_api",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_explicit_connection_wins_and_never_falls_back_when_invalid",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_graph_artifact_redirect_and_storage_download_share_the_real_owner",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_graph_owner_journals_each_physical_request_at_the_dispatch_boundary",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_graph_reader_accepts_explicit_read_only_flags_but_preserves_lockdown_and_host_restrictions",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_graph_reader_does_not_replace_missing_ambiguous_conflicting_or_disabled_selection",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_graph_reader_rechecks_current_credentials_for_each_page_and_stops_after_revocation",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_graph_reader_uses_exact_read_only_host_without_enabling_engineering_writes",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_graph_sources_preserve_observed_foreground_capacity_without_blocking_status",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_inherited_or_command_line_connection_restrictions_are_preserved",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_invalid_or_blank_explicit_credential_is_not_replaced_by_default",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_malformed_connections_do_not_raise_from_readiness",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_merge_reconciliation_rejects_missing_or_contradictory_proof",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_read_only_or_lockdown_host_connection_is_not_reused_for_engineering",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_reconciles_only_disjoint_descendants_of_the_verified_pr_head",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_reconciliation_respects_review_paths_and_directory_boundaries",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_recovered_merge_allows_proved_descendant_but_not_divergent_or_moving_destination",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_recovered_merge_verifies_approved_tree_and_parent_topology",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering_backend.EngineeringCredentialTests.test_single_enabled_host_github_connection_is_the_default_and_is_reloaded",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_actor_credential_ref_and_revoked_host_consent_block_before_post",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_catalog_projects_only_permitted_copilot_population",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_closed_android_client_does_not_own_host_execution_or_polling",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_concurrent_duplicate_submission_dispatches_once_and_payload_is_real_api",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_crash_after_dispatch_fence_is_never_replayed_after_restart",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_default_host_setting_is_on_and_explicit_environment_or_migrated_off_survives",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_disabled_and_conversation_consent_never_make_remote_calls",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_disabled_read_routes_reconnect_by_request_identity_and_reject_other_owner",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_head_branch_sha_is_checked_and_never_sent_as_an_invented_precondition",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_http_task_page_is_bounded_and_echoes_pagination_without_remote_calls",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_lost_post_response_stays_unknown_and_is_lookupable_when_disabled",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_missing_receipt_key_cannot_be_recreated_by_another_subsystem",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_mutation_identity_and_explicit_owner_are_required_at_http_boundary",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_physical_requests_retain_encrypted_owner_scoped_receipts_after_restart",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_polling_does_not_shuffle_task_pages_and_unrecognized_state_retains_remote_id",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_progress_distinguishes_saved_request_and_verified_cloud_states_without_prompt_leak",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_progress_never_reports_cloud_execution_for_uncertain_or_rejected_submission",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_progress_reports_stale_observation_when_host_access_is_revoked",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_remote_wrong_repository_or_actor_is_unconfirmed_not_retried",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_repository_and_request_filter_precede_bounded_page_after_large_other_history",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_request_receipt_route_is_owner_scoped_and_never_polls_provider",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_restart_recovers_known_task_using_only_get",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_standalone_dashboard_and_idle_check_use_safe_owned_task_metadata",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_unknown_remote_state_and_waiting_states_are_not_completed",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_copilot_tasks.CopilotTaskTests.test_wrong_owner_and_changed_request_never_rebind_a_receipt",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryHttpTests.test_authorization_stop_and_deadline_are_rechecked_after_governor_admission",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryHttpTests.test_clone_throttle_blocks_verified_rotated_credential_after_restart_without_dispatch",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryHttpTests.test_deadline_after_durable_admission_records_cancellation_without_network_dispatch",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryHttpTests.test_identity_binds_only_a_verified_positive_actor_and_the_captured_token",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryHttpTests.test_import_http_requests_retain_private_bounded_owner_scoped_receipts_after_restart",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryHttpTests.test_lost_create_response_remains_uncertain_and_never_replays_the_post",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryHttpTests.test_lost_patch_response_needs_readback_and_keeps_the_failed_attempt",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryHttpTests.test_lost_post_receipt_cannot_promote_success_or_redispatch_the_mutation",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryHttpTests.test_missing_journal_encryption_key_is_not_recreated_before_dispatch",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryHttpTests.test_owner_takeover_after_start_journal_cannot_dispatch_or_record_mutation_success",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryHttpTests.test_predispatch_journal_failure_and_capacity_never_send_a_request",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryHttpTests.test_request_failure_survives_a_simultaneous_failure_to_record_its_result",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryHttpTests.test_retired_operation_after_governor_queue_never_dispatches_a_stale_mutation",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryHttpTests.test_transport_decode_and_response_exit_failures_keep_sanitized_unsuccessful_receipts",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryHttpTests.test_verified_clone_credentials_share_primary_capacity_after_rotation_and_restart",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_a_changed_source_is_rejected_before_creation",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_actor_mismatch_and_revoked_principal_block_remote_creation",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_an_existing_destination_is_never_adopted_or_overwritten",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_authorization_is_rechecked_after_absence_read_before_create_dispatch",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_busy_verification_does_not_relabel_an_old_receipt_as_fresh_proof",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_clone_hydrates_and_verifies_exact_lfs_bytes",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_clone_opens_an_exact_isolated_checkout_and_preserves_the_https_remote",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_clone_status_rejects_tracked_changes_and_does_not_reclone",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_concurrent_destination_ref_is_never_overwritten_and_atomic_push_has_no_partial_tags",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_corrupted_lfs_object_is_blocked_before_remote_creation",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_credentials_are_scoped_environment_only_and_untrusted_protocols_disabled",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_crlf_lfs_pointers_still_require_tool_before_remote_creation",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_import_checks_lfs_bytes_and_copies_only_exported_history_refs",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_import_preserves_real_commits_annotated_tags_all_heads_and_exact_tree",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_import_status_freshly_verifies_refs_and_recovers_without_mutation",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_pending_requests_are_bounded_and_an_interrupted_process_never_redispatches",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_pull_only_source_commit_is_blocked_before_destination_creation",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_source_lfs_without_tool_is_blocked_before_destination_creation",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_stale_worker_revision_cannot_resume_after_interruption_reconciliation",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_status_checks_actor_source_identity_and_destination_visibility",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_unknown_creation_never_adopts_a_repository_or_replays_the_post",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_unknown_push_is_read_back_without_repeating_creation_or_push",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_vulnerable_lfs_version_is_blocked_before_download_or_creation",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_worker_start_failure_is_retained_without_a_stuck_active_owner",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryLifecycleTests.test_workspace_disk_budget_blocks_before_clone_and_remote_mutation",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryRequestTests.test_atomic_creation_does_not_use_force_or_mirror_or_deletion_refspecs",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryRequestTests.test_lfs_checkout_requires_a_known_fixed_release",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_repository_lifecycle.RepositoryRequestTests.test_no_paths_protocols_commands_or_ambiguous_owner_type_can_be_injected",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_release_checks.ReleaseChecksTests.test_artifact_physical_requests_keep_job_receipts_when_storage_fails",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_release_checks.ReleaseChecksTests.test_digest_mismatch_and_failed_installation_block_release",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_release_checks.ReleaseChecksTests.test_download_and_checks_bind_to_merge_and_latest_run_attempt",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_release_checks.ReleaseChecksTests.test_download_drops_credentials_at_signed_storage_and_bounds_bytes",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_release_checks.ReleaseChecksTests.test_invalid_contract_and_changed_policy_do_not_execute",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_release_checks.ReleaseChecksTests.test_normal_settings_round_trip_preserves_release_requirements",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_release_checks.ReleaseChecksTests.test_old_attempt_expired_ambiguous_and_missing_digest_never_pass",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.AdmittedModelSourceTests.test_actual_selected_model_records_only_compacted_request_exposure",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.AdmittedModelSourceTests.test_failed_review_carries_exact_patch_and_local_failure_into_next_coding_request",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.DurableSourceChangeTests.test_artifact_capacity_failure_cannot_confirm_successful_edit",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.DurableSourceChangeTests.test_change_artifact_rejects_owner_digest_and_chunk_corruption",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.DurableSourceChangeTests.test_old_large_blob_cannot_satisfy_changed_tree_even_with_current_head_receipt",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.DurableSourceChangeTests.test_source_artifact_owner_revision_digest_and_raw_length_are_bound_on_batch_resume",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.DurableSourceChangeTests.test_three_mebibyte_anchored_edit_persists_implement_output_and_restores_exactly",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.DurableSourceChangeTests.test_twenty_small_replacements_persist_as_one_bounded_phase_and_restore_exactly",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.DurableSourceChangeTests.test_two_legal_four_mebibyte_sources_read_checkpoint_and_restart_without_journal_overflow",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.DurableSourceChangeTests.test_unchanged_large_blob_can_be_read_after_same_job_head_advances",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.DurableSourceChangeTests.test_utf8_byte_budget_rejects_aggregate_that_character_count_would_allow",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.PinnedMirrorFallbackTests.test_actual_bare_mirror_reads_exact_bytes_and_comparison",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.PinnedMirrorFallbackTests.test_local_source_requires_fresh_actor_repository_and_preserves_trigger",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.PinnedMirrorFallbackTests.test_metadata_success_cannot_bypass_contents_denial",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.PinnedMirrorFallbackTests.test_only_transient_source_failures_enable_local_git",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.PinnedMirrorFallbackTests.test_partial_source_batch_delivers_only_verified_files_and_retains_exact_failure",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.PinnedMirrorFallbackTests.test_pinned_model_context_keeps_local_source_distinct_from_remote_proof",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.SourceAuthorityTests.test_adaptive_replay_references_only_older_fully_delivered_ranges",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.SourceAuthorityTests.test_admitted_prefix_allows_its_anchor_but_not_hidden_replacement_or_deletion",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.SourceAuthorityTests.test_budget_failure_preserves_verified_read_report_without_finishing_or_retrying",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.SourceAuthorityTests.test_compacted_range_authorizes_only_characters_still_in_the_request",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.SourceAuthorityTests.test_complete_source_can_be_replaced_after_full_prefix_or_joined_range_delivery",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.SourceAuthorityTests.test_foreign_or_inexact_range_receipts_do_not_grant_exposure",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.SourceAuthorityTests.test_head_blob_and_content_changes_cannot_reuse_an_old_exposure",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.SourceAuthorityTests.test_initial_read_file_omitted_from_twenty_file_view_is_not_inspected",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.SourceAuthorityTests.test_initial_read_then_view_cannot_authorize_an_unseen_anchor",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.SourceAuthorityTests.test_initial_read_then_view_cannot_replace_a_file_with_its_2400_character_excerpt",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.SourceAuthorityTests.test_legacy_preview_cannot_bypass_new_head_bound_exposure",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.SourceAuthorityTests.test_patch_anchors_remain_unique_nonoverlapping_and_bound_to_original",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.SourceAuthorityTests.test_reading_and_rendering_do_not_grant_authority_without_model_delivery",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.SourceAuthorityTests.test_repair_feedback_is_bounded_revision_bound_and_cannot_authorize_proposed_source",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.SourceAuthorityTests.test_search_and_undelivered_read_do_not_grant_tail_authority",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_engineering_source_authority.SourceAuthorityTests.test_text_budget_and_new_file_blob_guards_remain_authoritative",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_source_materialization.SourceMaterializationTests.test_cancelled_materialization_does_not_start_a_process",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_source_materialization.SourceMaterializationTests.test_candidate_patch_applies_only_after_pinned_archive_admission",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_source_materialization.SourceMaterializationTests.test_compressed_transport_preserves_all_pinned_files_beyond_raw_tar_allowance",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_source_materialization.SourceMaterializationTests.test_compressed_transport_still_stops_at_its_byte_bound",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_source_materialization.SourceMaterializationTests.test_compressible_payload_cannot_bypass_expanded_content_bound",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_source_materialization.SourceMaterializationTests.test_explicit_pinned_archive_eol_and_export_attributes_remain_honored",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_source_materialization.SourceMaterializationTests.test_members_are_bounded_before_any_extraction",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_source_materialization.SourceMaterializationTests.test_mirror_eol_defaults_cannot_change_pinned_lf_binary_or_explicit_raw_bytes",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_source_materialization.SourceMaterializationTests.test_unsafe_paths_links_and_devices_remain_rejected_before_extraction",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_adopted_head_runs_new_local_checks_before_another_ci_observation",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_anchored_edits_sha_conflicts_and_partial_file_protection",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_android_wire_contract_requires_explicit_scope_and_derives_only_an_owned_branch",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_api_cooldown_before_dispatch_preserves_the_mutation_stage",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_cancellation_wins_over_late_completion",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_completion_race_publishes_one_effective_state_revision_and_summary",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_continuous_ci_repair_renews_aggregate_budget_without_resetting_fingerprint",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_crash_after_dispatch_reconciles_without_repeating_write",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_definitive_http_failures_pause_without_repeating_the_backend_request",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_disabled_durable_lifecycle_does_not_create_index_workers_or_storage",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_duplicate_creation_returns_original_and_conflicting_payload_rejected",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_durable_job_runs_to_ready_without_an_android_connection_and_waits",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_exact_user_approval_merges_once_and_verifies",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_existing_revision_job_does_not_adopt_a_new_green_head",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_explicit_default_scope_reconciles_legacy_job_without_rewriting_accepted_bytes",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_full_batch_model_wait_is_visible_and_claimed_as_running_when_due",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_full_batch_tracks_approval_through_verified_completion",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_full_batch_tracks_cancel_without_accepting_late_worker_output",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_full_batch_tracks_changed_readiness_and_request_changes",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_full_history_preserves_original_request_reconciliation_and_rejects_new_jobs",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_gateway_suite_watchdogs_preserve_windows_durability_coverage",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_head_base_policy_and_expiry_invalidate_approval",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_host_shutdown_preserves_a_nonmutating_stage",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_http_timeout_receipt_is_uncertain_and_not_replay_authority",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_independent_branches_progress_while_one_stage_is_blocked",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_legacy_lost_response_reconciles_without_upgrading_frozen_budget_or_dispatching",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_legacy_scope_compatibility_never_erases_explicit_accepted_authority",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_lifecycle_recovers_both_index_providers_and_closes_before_reader",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_long_503_retry_after_uses_the_server_deadline",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_long_provider_cooldown_resumes_same_stage_after_store_recovery",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_model_cannot_approve_and_wrong_owner_or_sha_is_rejected",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_network_interruption_waits_durably_beyond_twelve_attempts_and_recovers",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_new_default_is_frozen_ultra_and_explicit_smaller_limits_remain_authoritative",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_permission_validation_and_interruption_pause_after_one_stage_attempt",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_phase_timing_separates_eligible_queue_delay_and_measured_execution",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_physical_operation_dispatch_has_one_atomic_winner",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_physical_operation_freezes_context_and_terminal_response",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_post_merge_completion_receipt_retains_the_final_qualification",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_public_job_reports_sanitized_retry_source_attempts_and_deadline",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_queued_occupied_branch_does_not_hide_independent_work",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_rate_limit_after_physical_write_retains_response_and_never_replays",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_reclaimed_phase_only_counts_new_owner_and_omits_unknown_queue_wait",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_registered_history_releases_admission_slots_without_losing_request_identity",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_repeated_provider_cooldowns_keep_the_durable_job_until_its_deadline",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_restart_does_not_attribute_remote_commit_to_tree_or_wrong_ref_intent",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_restart_reconciliation_restores_original_publication_receipt_from_durable_journal",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_retryable_selected_backend_outage_retains_deadline_binding_and_due_stage",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_secondary_provider_limit_uses_the_same_durable_wait",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_selected_backend_wait_obeys_deadline_cancel_and_full_batch_policy",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_selected_model_readiness_wait_resumes_the_same_bound_stage",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_server_cooldown_is_preserved_in_the_durable_schedule",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_stale_prompt_is_retired_and_unchanged_ci_polls_do_not_duplicate_updates",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_stop_during_provider_cooldown_prevents_due_dispatch",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_supervisor_bounds_duration_repairs_and_until_complete",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_tls_failures_and_excessive_cooldowns_pause_without_replaying_stages",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_typed_backend_recovery_never_replays_unknown_writes_or_denied_metadata",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_unchanged_verification_reaches_ci_when_the_selected_model_is_down",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_unknown_mutation_stops_for_reconciliation",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_until_complete_checkpoints_one_thousand_steps_without_resetting_authority",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_validation_failure_after_dispatch_preserves_unknown_outcome_and_never_replays_write",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_engineering.DurableEngineeringTests.test_worker_matches_admission_and_revoked_permissions_stop_execution",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_stability.MCPStabilityTests",
+          "kind": "class_setup",
+          "result": "ERROR"
+        },
+        {
+          "case": "test_gateway_v14.ExactToolTests.test_call_id_cannot_be_rebound_to_different_arguments",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14.ExactToolTests.test_duplicate_alias_is_quarantined_without_dispatch",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14.ExactToolTests.test_exact_metadata_beats_longest_prefix_guess",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14.ExactToolTests.test_malformed_catalog_entries_do_not_hide_healthy_tools",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14.ExactToolTests.test_same_call_id_replays_recorded_result_without_second_dispatch",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14.ExactToolTests.test_uncertain_external_outcome_is_never_replayed",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_actions.ActionLedgerTests.test_committed_result_is_replayed",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_actions.ActionLedgerTests.test_concurrent_admission_reserves_one_action",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_actions.ActionLedgerTests.test_concurrent_identical_request_keys_resolve_one_run",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_actions.ActionLedgerTests.test_exact_dispatch_replays_known_result_and_blocks_unknown_write",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_actions.ActionLedgerTests.test_expired_request_key_is_not_silently_reused",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_actions.ActionLedgerTests.test_rebinding_or_changed_arguments_conflict",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_actions.ActionLedgerTests.test_request_idempotency_is_principal_scoped_and_content_bound",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_actions.ActionLedgerTests.test_request_tombstone_expires_after_retention_and_is_pruned",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_actions.ActionLedgerTests.test_result_commit_failure_after_external_success_stays_unknown",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_actions.ActionLedgerTests.test_uncertain_dispatch_state_blocks_replay",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_upgrade.GatewayUpgradeTests.test_annotations_local_refs_and_nullable_keep_full_execution_contract",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_upgrade.GatewayUpgradeTests.test_deadline_does_not_spawn_duplicate_ignored_cancellation",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_upgrade.GatewayUpgradeTests.test_discovery_and_dispatch_reuse_contracts_and_refresh_only_changed_tools",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_upgrade.GatewayUpgradeTests.test_discovery_runs_connections_concurrently_and_reuses_cache",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_upgrade.GatewayUpgradeTests.test_final_assembled_result_cap_preserves_exact_cursors_after_pr_preload",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_upgrade.GatewayUpgradeTests.test_full_catalog_scan_keeps_bounded_hits_across_distinct_schemas",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_upgrade.GatewayUpgradeTests.test_interactive_timeout_keeps_one_producer_and_late_revision_cannot_publish",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_upgrade.GatewayUpgradeTests.test_large_catalog_shares_only_compilation_across_exact_bindings",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_upgrade.GatewayUpgradeTests.test_read_classification_is_case_sensitive_and_never_trusts_remote_hints",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_upgrade.GatewayUpgradeTests.test_read_timeout_does_not_poison_job_and_uncertain_write_allows_reconciliation_only",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_upgrade.GatewayUpgradeTests.test_routing_deduplicates_only_same_operation_and_authorization",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_upgrade.GatewayUpgradeTests.test_schema_cache_rejection_and_mutable_observations_are_revision_bound",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_v14_upgrade.GatewayUpgradeTests.test_unknown_assertions_reject_and_const_keeps_json_boolean_distinct",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_reliability_faults.CatalogueContractFaultTest.test_auth_denial_is_not_healthy_and_unrelated_numbers_do_not_claim_denial",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_reliability_faults.CatalogueContractFaultTest.test_changed_configuration_cancels_old_discovery_without_late_publication",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_reliability_faults.CatalogueContractFaultTest.test_changed_schema_invalidates_previous_execution_evidence",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_reliability_faults.CatalogueContractFaultTest.test_invalid_replacement_cannot_keep_an_old_executable_catalogue",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_reliability_faults.CatalogueContractFaultTest.test_late_old_contract_success_cannot_verify_changed_schema_or_new_authorization",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_reliability_faults.CatalogueContractFaultTest.test_malformed_pages_are_held_until_explicit_refresh",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_reliability_faults.CatalogueContractFaultTest.test_production_mcp_facade_binds_observation_before_the_physical_call",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_signed_mcp_manifest.SignedManifestTests.test_cli_signed_connection_rechecks_held_session_and_catalogue_freshness",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ERROR"
+        },
+        {
+          "case": "test_gateway_signed_mcp_manifest.SignedManifestTests.test_signatures_bind_name_configuration_and_catalog_to_host_key",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_signed_mcp_manifest.SignedManifestTests.test_signed_plugin_discovery_dispatch_tamper_and_revocation",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ERROR"
+        },
+        {
+          "case": "test_gateway_desktop.SettingsTests.test_atomic_json_replacement_failure_preserves_last_good_file",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop.SettingsTests.test_control_request_retries_transient_windows_response_sharing_violation",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop.SettingsTests.test_debug_mode_is_explicit_and_persists_only_inside_managed_log_directory",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop.SettingsTests.test_defaults_are_private_and_conservative",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop.SettingsTests.test_github_credential_storage_accepts_stateless_tokens_within_windows_blob_limit",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop.SettingsTests.test_invalid_settings_fail_before_persistence",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop.SettingsTests.test_managed_engine_uses_windows_token_and_returns_to_addon_on_removal",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop.SettingsTests.test_managed_environment_cannot_inherit_unsafe_gateway_overrides",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop.SettingsTests.test_managed_environment_preserves_explicit_engineering_github_configuration",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop.SettingsTests.test_manager_response_permanent_windows_denial_preserves_previous_receipt",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop.SettingsTests.test_manager_response_retries_windows_access_denial_with_unchanged_receipt",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop.SettingsTests.test_public_maps_default_without_granting_engineering_and_can_be_disabled",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop.SettingsTests.test_settings_preflight_rejects_invalid_origin_without_writing_installation",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop.SettingsTests.test_windows_credential_manager_save_replace_and_remove",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "skipped 'Uses Windows Credential Manager'"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_bad_receipt_cannot_retire_original_chat",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_chat_fetches_current_history_instead_of_accepting_caller_transcript",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_chat_retains_command_after_lost_reply_and_refuses_new_send",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_ci_progress_uses_the_readiness_commit_and_replays_semantic_changes_once",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_concurrent_windows_cannot_overwrite_the_pending_command",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_confirmed_rejection_and_superseded_retire_uncertainty_without_claiming_applied",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_engineering_blocker_and_resumption_survive_reopening",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_explicit_original_retry_after_commit_only_reads_existing_receipt",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_explicit_original_retry_recovers_loss_before_server_dispatch",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_failed_native_smoke_retains_evidence_before_install_cleanup_and_still_fails",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_failed_search_retires_original_command_before_model_dispatch",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_gateway_identity_change_blocks_side_effect",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_host_review_actions_use_only_the_authoritative_supervisor",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_legacy_pending_reference_supports_receipt_lookup_but_never_retry",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_offline_model_does_not_block_saved_job_connection",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_original_retry_retains_pending_on_ambiguous_error_or_changed_installation",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_phone_setup_keeps_same_account_address_and_private_wifi_link",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_retained_engineering_receipt_uses_supervisor_without_owner_substitution",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_saved_draft_cannot_replace_an_ambiguous_send",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_search_forwards_retrieved_sources_and_replays_without_resubmission",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_settings_timeout_reconciliation_never_reissues_patch",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_settings_unknown_or_mismatched_response_retains_original_reference",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_unknown_action_and_malformed_frames_do_not_dispatch",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_utility_launch_uses_argument_vector_and_closed_command_set",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_native_bridge.NativeBridgeTest.test_waiting_pc_is_acknowledged_without_blocking_later_settings_changes",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_control_identity.ControlIdentityTests.test_missing_secret_cannot_replace_an_existing_pinned_identity",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_control_identity.ControlIdentityTests.test_private_key_requires_original_secret_and_reopens_same_certificate",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_bad_saved_selection_keeps_gateway_available_without_inheriting_a_policy",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_basic_defaults_have_no_icu_dependency_or_fabricated_acceptance",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_broken_editor_link_is_observed_for_repair_instead_of_discarded_as_missing",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_broken_selector_link_never_reactivates_legacy_or_inherited_policy",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_cancel_after_selector_commit_reports_the_committed_save",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_cancel_before_selector_commit_preserves_the_previous_active_policy",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_complete_advanced_contract_preserves_fields_and_passes_actual_preflight",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_disable_repairs_malformed_selection_without_persisting_invalid_edits",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_disabled_valid_draft_survives_restart_and_needs_explicit_enable",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_disappearing_policy_remains_identified_for_admission_recovery",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_explicit_host_policy_survives_supervisor_and_frozen_engine",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_external_document_bytes_and_legacy_selector_changes_invalidate_snapshot",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_external_path_spelling_does_not_hide_selected_repository_entries",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_failed_first_activation_leaves_validation_disabled",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_failed_selector_swap_preserves_previous_active_bytes_and_rollback_reader",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_invalid_advanced_fields_never_replace_active_policy",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_invalid_inherited_selection_blocks_only_implementation_until_repaired",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_invalid_managed_only_policy_remains_visible_but_never_activates_defaults",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_invalid_policy_cannot_replace_saved_selection",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_invalid_selected_policy_can_be_repaired_with_observed_revision",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_managed_file_existence_never_overrides_disable_or_external_selection",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_managed_only_migration_matches_startup_and_inherited_explicit_path_wins",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_managed_policy_copies_legacy_entries_and_survives_deleting_the_external_file",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_parallel_process_editors_serialize_compare_and_selection_commit",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_policy_check_does_not_modify_environment_or_execute_commands",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_repository_without_mapping_remains_unconfigured",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_saved_selection_survives_clean_restart_and_keeps_rollback_settings",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_saved_selection_wins_and_explicit_removal_does_not_reinherit",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_stale_window_cannot_erase_another_windows_repository_or_settings",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_unreadable_saved_selection_does_not_stop_gateway_or_reinherit_policy",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_validation_policy.DesktopValidationPolicyTests.test_windows_utf8_bom_policy_preserves_non_ascii_mirror_through_selection_and_load",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_workspaces.DesktopWorkspaces.test_disabling_a_claimed_occurrence_preserves_its_original_receipt",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_workspaces.DesktopWorkspaces.test_drafts_are_independent_across_conversations_and_principals",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_workspaces.DesktopWorkspaces.test_existing_database_can_disable_without_dispatch_and_resume_future_slots",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_workspaces.DesktopWorkspaces.test_replay_is_bounded_scoped_and_idempotent",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        },
+        {
+          "case": "test_gateway_desktop_workspaces.DesktopWorkspaces.test_report_filters_use_exact_reviewed_bytes_and_state_missing_sources",
+          "kind": "test_method",
+          "new_method": false,
+          "result": "ok"
+        }
+      ],
+      "command": [
+        "/workspace/scratch/143e4fdb8e15/validation/venv/bin/python",
+        "-m",
+        "unittest",
+        "-v",
+        "test_gateway_v14_engineering_backend",
+        "test_gateway_copilot_tasks",
+        "test_gateway_repository_lifecycle",
+        "test_gateway_release_checks",
+        "test_gateway_engineering_source_authority",
+        "test_gateway_source_materialization",
+        "test_gateway_v14_engineering",
+        "test_gateway_v14_stability.MCPStabilityTests",
+        "test_gateway_v14.ExactToolTests",
+        "test_gateway_v14_actions",
+        "test_gateway_v14_upgrade",
+        "test_gateway_reliability_faults.CatalogueContractFaultTest",
+        "test_gateway_signed_mcp_manifest",
+        "test_gateway_desktop.SettingsTests",
+        "test_gateway_desktop_native_bridge",
+        "test_gateway_desktop_control_identity",
+        "test_gateway_desktop_validation_policy",
+        "test_gateway_desktop_workspaces"
+      ],
+      "cwd": "/workspace/scratch/143e4fdb8e15/credential-suspension",
+      "environment": {
+        "PYTHONPATH": "/workspace/scratch/143e4fdb8e15/credential-suspension/gateway/tests:/workspace/scratch/143e4fdb8e15/credential-suspension/gateway"
+      },
+      "exit_code": 1,
+      "log": "affected-owners.log",
+      "log_sha256": "715562fb1c0a711444aacf5b14a73ab78fede5761e2063dde71b6d3223db9963",
+      "summary": {
+        "class_setup_errors": 1,
+        "existing_methods_passed": 357,
+        "method_errors": 2,
+        "new_methods_passed": 0,
+        "passed": 357,
+        "skipped_methods": 1
+      }
+    }
+  ],
+  "schema": "gateway.host-credential-suspension.validation.v1",
+  "source_sha256": {
+    "gateway/desktop/account_address.py": "d0e203ef12e18d080b321f06defa225634178dec9777f201b5432bf85649fe36",
+    "gateway/desktop/control_store.py": "963fed03fc782fc0d6cfc785b155859069d02b9d56dc302ebc285ccd75a6bff8",
+    "gateway/desktop/github_setup.py": "b73485ba45e0dd080572c2d710d4b81458a4a1132046a89e349a48ee6b615482",
+    "gateway/desktop/native/MainWindow.Tools.cs": "fa41ecdb357d605bcdb3a2d73fb43b8d8e1a030208cd2ece438b0b259c779e91",
+    "gateway/desktop/native_bridge.py": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
+    "gateway/desktop/repository_validation.py": "2e9e3202d654ec6135e3a7a9119897b8aebc1905c5812ff8a89eb90dbca43ff4",
+    "gateway/desktop/workspace_actions.py": "5c1099b81ca98a521601b0a131691e584d360f37013e4315faf56d89da0873cb",
+    "gateway/tests/test_gateway_control_settings.py": "cbbdc75062c3649a6dd55fe89c4f87d74e30583c35412a7ab57e0e2900823b52",
+    "gateway/tests/test_gateway_copilot_tasks.py": "64961c7a64d3f0bb6e042dd91ebce7598bae0c9f85a91199ea329e7485ba05a7",
+    "gateway/tests/test_gateway_desktop.py": "801304e3fd1152b5fa945a5c4d9067f5a499aa14f31fbbbfded378effd42268a",
+    "gateway/tests/test_gateway_desktop_control_identity.py": "62ce4f4b2cc285f2ecc7555151152c006d25a5a540ea8c71fc2bccda5ff0cc93",
+    "gateway/tests/test_gateway_desktop_native_bridge.py": "a2954da085ca281a24200c03eb35542066a4f0e96f88645207216d1d69557362",
+    "gateway/tests/test_gateway_desktop_validation_policy.py": "4d2aca8f20b78eacee36de10a0b6b5741893fafe51bdd33eadf401709a30e705",
+    "gateway/tests/test_gateway_desktop_workspaces.py": "47736cdb942531048771ba98cdf96b0b4c11fc0de20086b3dabc16b7c7da708c",
+    "gateway/tests/test_gateway_engineering_source_authority.py": "c9d9626c18785a16724e4f5d51522403fa9258323dd021558bf11e9fba9bb0c5",
+    "gateway/tests/test_gateway_github_credential_suspension.py": "7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca",
+    "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "834b2007749bbee1898fa1814fb22b6c50c9d8ec1d2fe3089e75256049e93b82",
+    "gateway/tests/test_gateway_release_checks.py": "92a4a339ddd7ace9207c752cebfefe0defd272a7017cb93e0587e13cac59de69",
+    "gateway/tests/test_gateway_reliability_faults.py": "86866ee8bb0bbae96d969d5e73d916a91f0ff0e38c6ea4fe36febb9c0c470c6b",
+    "gateway/tests/test_gateway_repository_lifecycle.py": "b91223dd294674992d7b0f92076147382ca580530d0cde271f4b0822d0135587",
+    "gateway/tests/test_gateway_signed_mcp_manifest.py": "f306990c0e572e14a16411822267001a018423439a61279a606d81916137a4fe",
+    "gateway/tests/test_gateway_source_materialization.py": "f523e0c87e0cef5048d43628a8184da250da8141220574c72d5959cd3ff92bdf",
+    "gateway/tests/test_gateway_v14.py": "4013c50558b04b6be6182bf0301bb9b54f07a357f4b8eb2e2fd060fb8137ebab",
+    "gateway/tests/test_gateway_v14_actions.py": "590893436ee30f797ce926b85d258b530dbd9fe95839e11a2ab2a7a2be807606",
+    "gateway/tests/test_gateway_v14_engineering.py": "ccdfc8f5bc00b3dac07cd393f42eb311f707cd7bf79f5deb1c26cc09c878699a",
+    "gateway/tests/test_gateway_v14_engineering_backend.py": "62362d228707846253b04dde948c1c7e0239f6cdcaa27eb0a5d8656b947d1c4c",
+    "gateway/tests/test_gateway_v14_stability.py": "fdc26da54751e1b23a66bd5885d199946f581b713d3c145fc074274b49f89449",
+    "gateway/tests/test_gateway_v14_upgrade.py": "a75c68d56a2883122238d38db4ab114b916a5ce2a26d71e427201b2542d9ff0c",
+    "gateway/v14/copilot_tasks.py": "50ba7f3e63b4335a22b4c889a8a9294880af8aeb83c9ac8fe231bc416fab8ea5",
+    "gateway/v14/engineering_backend.py": "3d9fed87e284e12c158348fb11645604d4b961d47def7ca34cae2802e820bf67",
+    "gateway/v14/engineering_release_checks.py": "eff3c078a05f9a4dc30d66ba20b336e98a2fa07c0425e2346d17c60f2acdcf1e",
+    "gateway/v14/engineering_source.py": "d30b85cde4ec3b385802c6ec997078148777fd55bb903d66a64f723b228d02ef",
+    "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+    "gateway/v14/mcp.py": "6b1c7dcdec43235771cbcf2a3486624df66774f68b66715170387aa733c8df2c",
+    "gateway/v14/repository_lifecycle.py": "a3e0559671b448c0c54d1162c2adb12a44413996f7681c2ca409b2553612d58c",
+    "gateway/v14/tools.py": "ffdbf53c2386eccc98a372921626bf28a7810edc398a4e85b5942b23b46679c9"
+  },
+  "tested_source_binding": "Exact file hashes below; source frozen throughout final executions. Commit amendment adds only these already-tested bytes, report and evidence.",
+  "totals": {
+    "existing_methods_passed": 381,
+    "methods_not_run_after_class_setup_error": 17,
+    "new_methods_passed": 47,
+    "passed_methods": 428,
+    "skipped_methods": 1,
+    "startup_blocked_methods": 2
+  }
+}

@@ -33,3 +33,57 @@ object SearchServiceHealth {
 }
 
 data class EffectiveSearchEngine(val id: String, val name: String, val authorized: Boolean, val reason: String)
+
+/** Shared scheduling rules for authorized engines. Observations never grant authority. */
+internal object SearchRoutingPolicy {
+    private val recentQuery = Regex("""(?i)\b(?:today|latest|news|recent|yesterday|breaking|updated|this week)\b""")
+
+    fun timeSensitive(query: String): Boolean = recentQuery.containsMatchIn(query.take(1400))
+
+    data class Performance(
+        val latencyMillis: Long,
+        val observedAt: Long,
+        val pausedUntil: Long,
+        val reliability: Int,
+        val quality: Int,
+        val failures: Int
+    )
+
+    fun recent(history: Performance?, now: Long): Performance? =
+        history?.takeIf { now - it.observedAt in 0..300_000L }
+
+    fun blocked(
+        preflight: String?,
+        hasPreflight: Boolean,
+        observed: SearchServiceObservation?,
+        history: Performance?,
+        now: Long
+    ): String? {
+        if (preflight != null) return preflight
+        if (!hasPreflight && observed != null && observed.retryAt > now) {
+            return if (observed.outcome == "AUTH_REQUIRED" || observed.httpStatus == 401) "authentication_failed" else "cooldown"
+        }
+        val recent = recent(history, now) ?: return null
+        if (observed?.outcome == "SUCCESS" && observed.observedAt > recent.observedAt) return null
+        return "cooldown".takeIf { recent.pausedUntil > now }
+    }
+
+    fun rank(
+        blocked: String?,
+        history: Performance?,
+        observed: SearchServiceObservation?,
+        historicalReliability: Int,
+        sequential: Boolean,
+        now: Long
+    ): Long {
+        if (blocked != null) return Long.MAX_VALUE
+        val recent = recent(history, now)
+        val success = observed?.let { it.outcome == "SUCCESS" && now - it.observedAt in 0..300_000L } == true
+        val reliability = recent?.reliability ?: if (success) 80 else historicalReliability.coerceIn(0, 100)
+        val latency = recent?.latencyMillis ?: if (success) 1_000L else 1_500L
+        // Empty responses should not outrank an untried engine solely on latency.
+        val usefulLatency = if (recent != null && recent.quality == 0) maxOf(latency, 1_500L) else latency
+        return usefulLatency + (100 - reliability) * 30L + (recent?.failures ?: 0) * 600L -
+            (recent?.quality ?: 0) * (if (sequential) 6L else 20L)
+    }
+}

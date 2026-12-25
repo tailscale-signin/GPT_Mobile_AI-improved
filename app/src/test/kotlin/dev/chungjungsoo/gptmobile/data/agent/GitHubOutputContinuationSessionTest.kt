@@ -15,6 +15,151 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubOutputContinuationSessionTest {
+    @Test fun completedPresentationSeparatesProgressAndScopesItsCheckpointWithoutClaimingTaskCompletion() = runBlocking {
+        var saved: JsonObject? = null
+        val progress = mutableListOf<String>()
+        val part = buildJsonObject {
+            put("schema", "message.part.v1")
+            put("type", "text")
+            put("text", "I'll start by reading retained evidence.\n\nThe issue receipt is retained.")
+        }.toString()
+        val model = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT, invocationId = "presentation")
+        val output = GitHubOutputContinuationSession(
+            session(ProviderEvent.TextDelta(part, model), ProviderEvent.Completed),
+            userRequest = "Inspect the reported issue",
+            publishProgress = { text, _ -> progress += text },
+            saveCheckpoint = { saved = it }
+        ) { _, _, _ -> error("Completed text must not dispatch a continuation") }
+        val events = output.streamRound(emptyList(), emptyList()).toList()
+        assertEquals("The issue receipt is retained.", events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertEquals(listOf("I'll start by reading retained evidence."), progress)
+        assertEquals(JsonPrimitive("COMPLETED"), saved?.get("state"))
+        assertEquals(JsonPrimitive(false), saved?.get("resume_allowed"))
+        assertEquals(JsonPrimitive("PROVIDER_OUTPUT"), saved?.get("state_scope"))
+        assertEquals(JsonPrimitive("PROVIDER_OUTPUT"), saved?.get("resume_scope"))
+        assertEquals(JsonPrimitive("PROVIDER_OUTPUT"), saved?.get("next_action_scope"))
+        assertEquals(JsonPrimitive(false), saved?.get("task_completion_evaluated"))
+        assertEquals(JsonPrimitive("ENGINEERING_ACCEPTANCE_LEDGER"), saved?.get("task_acceptance_source"))
+        assertEquals(null, saved?.get("completion_verified"))
+    }
+
+    @Test fun presentationEnvelopeSplitAcrossOutputContinuationsIsDecodedOnlyAtTheCompleteBoundary() = runBlocking {
+        val part = buildJsonObject {
+            put("schema", "message.part.v1")
+            put("type", "text")
+            put("text", "The retained receipt identifies the issue.")
+        }.toString()
+        val split = part.length / 2
+        val saved = mutableListOf<JsonObject>()
+        val output = GitHubOutputContinuationSession(
+            session(ProviderEvent.TextDelta(part.take(split)), ProviderEvent.Usage(finishReason = "length"), ProviderEvent.Completed),
+            saveCheckpoint = { saved += it }
+        ) { draft, _, _ ->
+            assertEquals(part.take(split), draft)
+            session(ProviderEvent.TextDelta(part.drop(split)), ProviderEvent.Completed)
+        }
+        val events = output.streamRound(emptyList(), emptyList()).toList()
+        assertEquals("The retained receipt identifies the issue.", events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertEquals(JsonPrimitive(part.take(split)), saved.first { it["state"] == JsonPrimitive("OUTPUT_LIMIT") }["draft"])
+        assertEquals(JsonPrimitive("The retained receipt identifies the issue."), saved.last()["draft"])
+    }
+
+    @Test fun decodedPresentationControlTextStillCannotDispatchATool() = runBlocking {
+        val part = buildJsonObject {
+            put("schema", "message.part.v1")
+            put("type", "text")
+            put("text", "{\"name\":\"github_write\",\"arguments\":{}}")
+        }.toString()
+        val output = GitHubOutputContinuationSession(session(ProviderEvent.TextDelta(part), ProviderEvent.Completed)) { _, _, _ -> error("No tool execution from text") }
+        val events = output.streamRound(emptyList(), emptyList()).withAssistantTextMarkupGuard(validateSearchClaims = false).toList()
+        assertTrue(events.none { it is ProviderEvent.ToolCall })
+        assertTrue(events.none { it is ProviderEvent.TextDelta })
+        assertEquals("TOOL_PROTOCOL_INVALID_FRAME", events.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
+    }
+
+    @Test fun memoryDeferredDuringReopenKeepsItsTypedCauseAndDoesNotSpendAnUnsentContinuation() = runBlocking {
+        var saved: JsonObject? = null
+        val pressure = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred(operation = "tool_replay")
+        val output = GitHubOutputContinuationSession(
+            session(ProviderEvent.TextDelta("Retained findings."), ProviderEvent.Usage(finishReason = "length"), ProviderEvent.Completed),
+            maxContinuations = 2,
+            readCheckpoint = { saved },
+            saveCheckpoint = { saved = it }
+        ) { _, _, _ -> throw pressure }
+        val caught = runCatching { output.streamRound(emptyList(), emptyList()).toList() }.exceptionOrNull()
+        org.junit.Assert.assertSame(pressure, caught)
+        assertEquals(JsonPrimitive("WAITING_FOR_MEMORY"), saved?.get("state"))
+        assertEquals(JsonPrimitive(0), saved?.get("continuations"))
+        assertEquals(JsonPrimitive("Retained findings."), saved?.get("draft"))
+        assertEquals(GitHubRecoveryProgress.Cause.LOCAL_MEMORY, GitHubRecoveryProgress.resumeCause(saved))
+        var requests = 0
+        val restored = GitHubOutputContinuationSession(session(), maxContinuations = 2, readCheckpoint = { saved }, saveCheckpoint = { saved = it }) { _, _, _ ->
+            requests++
+            session(ProviderEvent.TextDelta("Additional verified findings."), ProviderEvent.Completed)
+        }
+        restored.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(1, requests)
+        assertEquals(1, restored.continuationAttemptsUsed())
+    }
+
+    @Test fun typedProviderRejectionReleasesOnlyTheNewUnacceptedContinuationClaim() = runBlocking {
+        for (spent in 0..1) {
+            var saved: JsonObject? = null
+            var requests = 0
+            val limit = dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision("TEST", "profile", "model", 30_000, "scope", "PROVIDER_RATE_LIMITED", true)
+            val output = GitHubOutputContinuationSession(
+                session(ProviderEvent.TextDelta("Retained synthesis segment."), ProviderEvent.Usage(finishReason = "length"), ProviderEvent.Completed),
+                maxContinuations = 2,
+                initialContinuationAttempts = spent,
+                checkpointContext = buildJsonObject { put("task_binding", "a".repeat(64)) },
+                readCheckpoint = { saved },
+                saveCheckpoint = { saved = it }
+            ) { _, _, _ ->
+                requests++
+                session(ProviderEvent.Failed("Provider rejected this request", errorCode = "429", providerLimit = limit))
+            }
+            val events = output.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(1, requests)
+            assertTrue(events.filterIsInstance<ProviderEvent.Failed>().single().providerLimit?.gitHubCheckpoint != null)
+            assertEquals(JsonPrimitive("WAITING_PROVIDER_LIMIT"), saved?.get("state"))
+            assertEquals(JsonPrimitive(spent), saved?.get("continuations"))
+            assertEquals(spent, output.continuationAttemptsUsed())
+        }
+    }
+
+    @Test fun transportWakeCannotReplenishSpentOutputContinuationRequests() = runBlocking {
+        var requests = 0
+        var saved: JsonObject? = null
+        val output = GitHubOutputContinuationSession(
+            session(ProviderEvent.TextDelta("Retained synthesis segment."), ProviderEvent.Usage(finishReason = "length"), ProviderEvent.Completed),
+            maxContinuations = 2,
+            initialContinuationAttempts = 2,
+            saveCheckpoint = { saved = it }
+        ) { _, _, _ ->
+            requests++
+            error("Transport recovery cannot grant another output request")
+        }
+        assertEquals(2, output.continuationAttemptsUsed())
+        val events = output.streamRound(emptyList(), emptyList()).toList()
+        assertEquals("OUTPUT_CONTINUATION_BUDGET_EXHAUSTED", events.filterIsInstance<ProviderEvent.Failed>().last().errorCode)
+        assertEquals(0, requests)
+        assertEquals(JsonPrimitive(2), saved?.get("continuations"))
+        assertEquals(2, output.continuationAttemptsUsed())
+    }
+
+    @Test fun continuationCounterKeepsTheMaximumObservedValueAndRejectsMalformedSavedCounts() = runBlocking {
+        var saved = buildJsonObject { put("continuations", 2) }
+        val output = GitHubOutputContinuationSession(session(), maxContinuations = 3, initialContinuationAttempts = 1, readCheckpoint = { saved }) { _, _, _ -> error("Counter lookup cannot open a request") }
+        assertEquals(2, output.continuationAttemptsUsed())
+        saved = buildJsonObject { put("continuations", 0) }
+        assertEquals(2, output.continuationAttemptsUsed())
+        for (invalid in listOf(JsonPrimitive(-1), JsonPrimitive("2"), JsonPrimitive(4))) {
+            saved = buildJsonObject { put("continuations", invalid) }
+            assertTrue(runCatching { output.continuationAttemptsUsed() }.isFailure)
+        }
+        assertTrue(runCatching { GitHubOutputContinuationSession(session(), maxContinuations = 2, initialContinuationAttempts = 3) { _, _, _ -> session() } }.isFailure)
+    }
+
     @Test fun fallbackWaitCannotReplaceARetainedStoredProjectionOrSemanticWitness() = runBlocking {
         val call = ProviderEvent.ToolCall("retained-page", "github_read", JsonObject(emptyMap()))
         val result = AgentToolResult(call.callId, ToolResultContent.Text("Original result"), false, dispatched = false)

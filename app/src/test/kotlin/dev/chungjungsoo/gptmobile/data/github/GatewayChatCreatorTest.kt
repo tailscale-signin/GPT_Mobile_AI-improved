@@ -51,6 +51,7 @@ class GatewayChatCreatorTest {
         coEvery { settings.fetchPlatformV2s() } returns listOf(profile)
         coEvery { settings.getFeatureSettings() } coAnswers { features }
         coEvery { known.remembered(profile) } returns true
+        coEvery { known.rememberedInstance(any()) } returns null
         coEvery { scopes.verified(any()) } returns null
         coEvery { chats.createDraftChat(listOf(profile.uid), ConversationMode.GATEWAY, "New Gateway Chat", null) } returns room
         coEvery { chats.saveChatPlatformModels(any(), any()) } returns Unit
@@ -73,6 +74,20 @@ class GatewayChatCreatorTest {
         coVerify(exactly = 1) { chats.createDraftChat(listOf(profile.uid), ConversationMode.GATEWAY, "New Gateway Chat", null) }
         coVerify(exactly = 1) { chats.saveChatPlatformModels(room.id, mapOf(profile.uid to "chosen-model")) }
         coVerify(exactly = 0) { chats.deleteChatsV2(any()) }
+    }
+
+    @Test fun explicitlySelectedCompatibleProfileCreatesAnOfflineGatewayRoom() = runBlocking {
+        val compatible = profile.copy(compatibleType = ClientType.CUSTOM)
+        val selected = GatewayQueuedSelection.capture(compatible, compatible.model)
+        val key = dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(compatible.uid, compatible.apiUrl)
+        features = features.copy(gatewayExclusiveConnections = setOf(key))
+        coEvery { settings.fetchPlatformV2s() } returns listOf(compatible)
+        coEvery { known.remembered(any()) } returns false
+
+        assertEquals(room, creator.create(selected))
+        assertEquals(selected, features.conversationGateway[room.id])
+        coVerify(exactly = 0) { known.remembered(any()) }
+        coVerify(exactly = 1) { chats.createDraftChat(listOf(profile.uid), ConversationMode.GATEWAY, "New Gateway Chat", null) }
     }
 
     @Test fun unknownCandidateCannotCreateAGatewayRoom() = runBlocking {
@@ -110,7 +125,9 @@ class GatewayChatCreatorTest {
         assertEquals(room.id, adopted.room.id)
         assertEquals(ConversationMode.GATEWAY, adopted.room.conversationMode)
         assertEquals(null, adopted.blocker)
-        assertEquals(selection, features.conversationGateway[room.id])
+        // Adoption pins the account that owns the saved conversation.
+        val pinned = GatewayQueuedSelection.capture(profile, profile.model, snapshot.gatewayId, snapshot.principalId)
+        assertEquals(pinned, features.conversationGateway[room.id])
         coVerify(exactly = 0) { chats.createDraftChat(any(), any(), any(), any()) }
         coVerify(exactly = 0) { chats.saveChatPlatformModels(any(), any()) }
     }

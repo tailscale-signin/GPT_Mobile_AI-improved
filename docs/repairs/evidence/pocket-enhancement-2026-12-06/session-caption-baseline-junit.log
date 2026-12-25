@@ -1,0 +1,72 @@
+JUnit version 4.13.2
+.E.E.E.E..E.E......................................................................E.E..E...........................................
+Time: 1.893
+There were 9 failures:
+1) rejectedFutureRangesLeaveTheNextRealUtteranceEligible(dev.chungjungsoo.gptmobile.data.voice.VoiceSessionCaptionValidationTest)
+java.lang.AssertionError: expected:<VoiceState(phase=SPEAKING, transcript=, reply=One two three. Four five six., level=0.0, muted=false, speaker=true, notice=null, retryAtMillis=0, hasAudioLevel=false, awaitingReply=true, hasDraft=false, recoveryAction=null, spokenRange=0..2, submittedDraftRequestId=null, playbackCaption=null, readingDetails=false, replyComplete=true, captionPresentationId=1, translationPrompt=null, recognitionTranscript=null, recognitionLanguage=null)> but was:<VoiceState(phase=SPEAKING, transcript=, reply=One two three. Four five six., level=0.0, muted=false, speaker=true, notice=null, retryAtMillis=0, hasAudioLevel=false, awaitingReply=true, hasDraft=false, recoveryAction=null, spokenRange=null, submittedDraftRequestId=null, playbackCaption=null, readingDetails=false, replyComplete=true, captionPresentationId=1, translationPrompt=null, recognitionTranscript=null, recognitionLanguage=null)>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.VoiceSessionCaptionValidationTest.rejectedFutureRangesLeaveTheNextRealUtteranceEligible(VoiceSessionCaptionValidationTest.kt:109)
+2) malformedRangesCannotClearTheCurrentWordOrPoisonFollowingCues(dev.chungjungsoo.gptmobile.data.voice.VoiceSessionCaptionValidationTest)
+java.lang.AssertionError: expected:<VoiceState(phase=SPEAKING, transcript=, reply=One two three., level=0.0, muted=false, speaker=true, notice=null, retryAtMillis=0, hasAudioLevel=false, awaitingReply=true, hasDraft=false, recoveryAction=null, spokenRange=0..2, submittedDraftRequestId=null, playbackCaption=null, readingDetails=false, replyComplete=true, captionPresentationId=3, translationPrompt=null, recognitionTranscript=null, recognitionLanguage=null)> but was:<VoiceState(phase=SPEAKING, transcript=, reply=One two three., level=0.0, muted=false, speaker=true, notice=null, retryAtMillis=0, hasAudioLevel=false, awaitingReply=true, hasDraft=false, recoveryAction=null, spokenRange=null, submittedDraftRequestId=null, playbackCaption=null, readingDetails=false, replyComplete=true, captionPresentationId=3, translationPrompt=null, recognitionTranscript=null, recognitionLanguage=null)>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.VoiceSessionCaptionValidationTest.malformedRangesCannotClearTheCurrentWordOrPoisonFollowingCues(VoiceSessionCaptionValidationTest.kt:17)
+3) unmappedLaterSegmentCannotPreventTheNextRealCue(dev.chungjungsoo.gptmobile.data.voice.VoiceSessionCaptionValidationTest)
+java.lang.AssertionError: expected:<VoiceState(phase=SPEAKING, transcript=, reply=One two three., level=0.0, muted=false, speaker=true, notice=null, retryAtMillis=0, hasAudioLevel=false, awaitingReply=true, hasDraft=false, recoveryAction=null, spokenRange=0..2, submittedDraftRequestId=null, playbackCaption=null, readingDetails=false, replyComplete=true, captionPresentationId=4, translationPrompt=null, recognitionTranscript=null, recognitionLanguage=null)> but was:<VoiceState(phase=SPEAKING, transcript=, reply=One two three., level=0.0, muted=false, speaker=true, notice=null, retryAtMillis=0, hasAudioLevel=false, awaitingReply=true, hasDraft=false, recoveryAction=null, spokenRange=null, submittedDraftRequestId=null, playbackCaption=null, readingDetails=false, replyComplete=true, captionPresentationId=4, translationPrompt=null, recognitionTranscript=null, recognitionLanguage=null)>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.VoiceSessionCaptionValidationTest.unmappedLaterSegmentCannotPreventTheNextRealCue(VoiceSessionCaptionValidationTest.kt:68)
+4) mismatchedMappedTextCannotReplaceOrClearTheCurrentWord(dev.chungjungsoo.gptmobile.data.voice.VoiceSessionCaptionValidationTest)
+java.lang.AssertionError: expected:<VoiceState(phase=SPEAKING, transcript=, reply=One two three., level=0.0, muted=false, speaker=true, notice=null, retryAtMillis=0, hasAudioLevel=false, awaitingReply=true, hasDraft=false, recoveryAction=null, spokenRange=0..2, submittedDraftRequestId=null, playbackCaption=null, readingDetails=false, replyComplete=true, captionPresentationId=5, translationPrompt=null, recognitionTranscript=null, recognitionLanguage=null)> but was:<VoiceState(phase=SPEAKING, transcript=, reply=One two three., level=0.0, muted=false, speaker=true, notice=null, retryAtMillis=0, hasAudioLevel=false, awaitingReply=true, hasDraft=false, recoveryAction=null, spokenRange=4..6, submittedDraftRequestId=null, playbackCaption=null, readingDetails=false, replyComplete=true, captionPresentationId=5, translationPrompt=null, recognitionTranscript=null, recognitionLanguage=null)>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.VoiceSessionCaptionValidationTest.mismatchedMappedTextCannotReplaceOrClearTheCurrentWord(VoiceSessionCaptionValidationTest.kt:52)
+5) splitSurrogateRangesCannotHideOrBlockTheFollowingValidEmoji(dev.chungjungsoo.gptmobile.data.voice.VoiceSessionCaptionValidationTest)
+java.lang.AssertionError: expected:<0..2> but was:<4..4>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.VoiceSessionCaptionValidationTest.splitSurrogateRangesCannotHideOrBlockTheFollowingValidEmoji(VoiceSessionCaptionValidationTest.kt:33)
+6) invalidFirstCallbackCannotClaimTheStreamBeforeItsRealSource(dev.chungjungsoo.gptmobile.data.voice.VoiceSessionCaptionValidationTest)
+java.lang.AssertionError: expected:<VoiceState(phase=SPEAKING, transcript=, reply=One two three., level=0.0, muted=false, speaker=true, notice=null, retryAtMillis=0, hasAudioLevel=false, awaitingReply=true, hasDraft=false, recoveryAction=null, spokenRange=null, submittedDraftRequestId=null, playbackCaption=null, readingDetails=false, replyComplete=true, captionPresentationId=11, translationPrompt=null, recognitionTranscript=null, recognitionLanguage=null)> but was:<VoiceState(phase=SPEAKING, transcript=, reply=One two three., level=0.0, muted=false, speaker=true, notice=null, retryAtMillis=0, hasAudioLevel=false, awaitingReply=true, hasDraft=false, recoveryAction=null, spokenRange=0..2, submittedDraftRequestId=null, playbackCaption=null, readingDetails=false, replyComplete=true, captionPresentationId=11, translationPrompt=null, recognitionTranscript=null, recognitionLanguage=null)>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.VoiceSessionCaptionValidationTest.invalidFirstCallbackCannotClaimTheStreamBeforeItsRealSource(VoiceSessionCaptionValidationTest.kt:88)
+7) authorizedFallbackCanReplaceMappedSegmentsWithoutAcceptingRetiredRouteCues(dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionSourceFallbackTest)
+java.lang.AssertionError: expected null, but was:<8..12>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotNull(Assert.java:756)
+	at org.junit.Assert.assertNull(Assert.java:738)
+	at org.junit.Assert.assertNull(Assert.java:748)
+	at dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionSourceFallbackTest.assertFallbackMapping(VoiceCaptionSourceFallbackTest.kt:37)
+	at dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionSourceFallbackTest.authorizedFallbackCanReplaceMappedSegmentsWithoutAcceptingRetiredRouteCues(VoiceCaptionSourceFallbackTest.kt:14)
+8) authorizedFallbackCanBindItsConcatenatedSourceBeforeTheFirstLocalCue(dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionSourceFallbackTest)
+java.lang.AssertionError: expected:<VoiceState(phase=SPEAKING, transcript=, reply=One two three. Four five six., level=0.0, muted=false, speaker=true, notice=null, retryAtMillis=0, hasAudioLevel=false, awaitingReply=true, hasDraft=false, recoveryAction=null, spokenRange=0..2, submittedDraftRequestId=null, playbackCaption=null, readingDetails=false, replyComplete=true, captionPresentationId=174, translationPrompt=null, recognitionTranscript=null, recognitionLanguage=null)> but was:<VoiceState(phase=SPEAKING, transcript=, reply=One two three. Four five six., level=0.0, muted=false, speaker=true, notice=null, retryAtMillis=0, hasAudioLevel=false, awaitingReply=true, hasDraft=false, recoveryAction=null, spokenRange=4..6, submittedDraftRequestId=null, playbackCaption=null, readingDetails=false, replyComplete=true, captionPresentationId=174, translationPrompt=null, recognitionTranscript=null, recognitionLanguage=null)>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionSourceFallbackTest.assertFallbackMapping(VoiceCaptionSourceFallbackTest.kt:51)
+	at dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionSourceFallbackTest.authorizedFallbackCanBindItsConcatenatedSourceBeforeTheFirstLocalCue(VoiceCaptionSourceFallbackTest.kt:10)
+9) captionsHighlightOnlyAnObservedRangeFromTheCurrentUtterance(dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackStartTest)
+java.lang.AssertionError: expected:<6..8> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackStartTest.captionsHighlightOnlyAnObservedRangeFromTheCurrentUtterance(VoicePlaybackStartTest.kt:105)
+
+FAILURES!!!
+Tests run: 123,  Failures: 9

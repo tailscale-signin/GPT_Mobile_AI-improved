@@ -117,6 +117,24 @@ class PublishedReleaseTest(unittest.TestCase):
             verifier.main()
         return json.loads(self.output.read_text())
 
+    def test_draft_body_is_bound_before_and_after_asset_download(self):
+        notes = self.root / "notes.md"
+        notes.write_text("Pinned changes.\nVerified revision.\n")
+        self.release["body"] = "Pinned changes.\r\nVerified revision."
+        receipt = self.verify("--expected-notes", str(notes))
+        self.assertEqual(verifier.notes_digest(notes.read_text()), receipt["releaseNotesSha256"])
+        original = self.download
+        def change_during_download(*args, **kwargs):
+            original(*args, **kwargs)
+            self.release["body"] = "Changed after download."
+        with patch.object(self, "download", change_during_download), self.assertRaisesRegex(ValueError, "notes changed"):
+            self.verify("--expected-notes", str(notes))
+        self.release["body"] = "Old draft"
+        self.downloads.clear()
+        with self.assertRaisesRegex(ValueError, "notes differ"):
+            self.verify("--expected-notes", str(notes))
+        self.assertEqual([], self.downloads)
+
     def test_draft_upload_resolves_unpublished_tag_by_paginated_identity(self):
         self.endpoints[ROOT + "/releases?per_page=100&page=1"] = [
             {"id": index + 200, "tag_name": "v0." + str(index)} for index in range(100)
@@ -149,9 +167,29 @@ class PublishedReleaseTest(unittest.TestCase):
         self.assertEqual("PUBLISHED_VERIFIED", receipt["status"])
         self.assertEqual("VERIFIED", receipt["tagState"])
         self.assertEqual("NOT_MEASURED", receipt["installationQualification"])
-        self.assertEqual([ROOT + "/releases/17", ROOT + "/releases/tags/" + TAG,
-                          ROOT + "/git/ref/tags/" + TAG,
-                          ROOT + "/commits/refs/tags/" + TAG], self.requests)
+        selection = [ROOT + "/releases/17", ROOT + "/releases/tags/" + TAG,
+                     ROOT + "/git/ref/tags/" + TAG, ROOT + "/commits/refs/tags/" + TAG]
+        self.assertEqual(selection * 2, self.requests)
+        self.assertEqual({row["name"]: row["id"] for row in self.release["assets"]}, receipt["assetIds"])
+
+    def test_concurrent_asset_replacement_or_tag_move_withholds_publication_receipt(self):
+        self.make_published()
+        original = self.download
+        for moved in ("asset", "tag"):
+            with self.subTest(moved=moved):
+                def download(*args, **kwargs):
+                    original(*args, **kwargs)
+                    if self.downloads[-1] == max(self.contents):
+                        if moved == "asset":
+                            self.release["assets"][0]["id"] += 100
+                        else:
+                            self.endpoints[ROOT + "/git/ref/tags/" + TAG]["object"]["sha"] = "e" * 40
+                            self.endpoints[ROOT + "/commits/refs/tags/" + TAG] = {"sha": "e" * 40}
+                with patch.object(self, "download", download), self.assertRaises(ValueError):
+                    self.verify("--release-id", "17", "--published")
+                self.assertFalse(self.output.exists())
+                self.release["assets"][0]["id"] = min(self.contents)
+                self.downloads.clear()
 
     def test_only_an_explicit_ref_404_permits_a_pending_draft_tag(self):
         endpoint = ROOT + "/git/ref/tags/" + TAG
@@ -432,7 +470,7 @@ class ReleasePublicationWorkflowTest(unittest.TestCase):
             scripts = root / "scripts"
             scripts.mkdir()
             source = Path(__file__).resolve().parents[1]
-            for name in ("verify_published_release.py", "release_evidence.py"):
+            for name in ("verify_published_release.py", "release_evidence.py", "release_journal.py"):
                 shutil.copy2(source / name, scripts / name)
             binary = root / "bin"
             binary.mkdir()
@@ -452,6 +490,11 @@ class ReleasePublicationWorkflowTest(unittest.TestCase):
             result = subprocess.run(["bash", "-c", script], cwd=root, env=environment,
                                     capture_output=True, text=True, timeout=30)
             state = json.loads((root / "state.json").read_text())
+            transitions = [json.loads(record.read_text()) for record in sorted(reports.glob("release-transition-*.json"))]
+            self.assertEqual(["PREPARED", "CREATE_INTENT"], [row["stage"] for row in transitions[:2]])
+            if result.returncode == 0:
+                self.assertEqual(["UPLOAD_VERIFIED", "PUBLISH_INTENT", "PUBLISHED_VERIFIED"],
+                                 [row["stage"] for row in transitions[2:]])
             publication = reports / "release-publication.json"
             receipt = json.loads(publication.read_text()) if publication.exists() else None
             return result, state, receipt

@@ -30,6 +30,12 @@ internal class ReadinessSnapshotStore<K, V>(private val maxEntries: Int = 16, pr
         return publish(key, value, bytes, expectedEpoch)
     }
 
+    /** Targeted eviction; the owner fences producers for this key independently. */
+    @Synchronized
+    fun remove(key: K) {
+        entries = entries - key
+    }
+
     @Synchronized
     fun invalidate() {
         generation.incrementAndGet()

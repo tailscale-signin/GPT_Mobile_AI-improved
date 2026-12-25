@@ -103,11 +103,11 @@ class BenchmarkAuditPolicyTest {
             val answer = test.expected ?: "complete"
             BenchmarkSample(
                 test.id, test.label, test.category, BenchmarkOutcome.PASSED, durationMs = 500, outputCharacters = answer.length, canonicalAnswer = answer, workload = test.workload,
-                intelligenceAnswers = if (test.category == IntelligenceBenchmark.CATEGORY) IntelligenceBenchmark.evaluateBatch(test, answer, 4).answers else emptyMap(),
+                intelligenceAnswers = if (test.category == IntelligenceBenchmark.CATEGORY) IntelligenceBenchmark.evaluateBatch(test, answer, requireNotNull(test.fixtureSetVersion)).answers else emptyMap(),
                 intelligenceSemantics = benchmarkIntelligenceEvidence(test, answer, true), intelligenceParseable = true.takeIf { test.category == IntelligenceBenchmark.CATEGORY }
             )
         }
-        val run = BenchmarkRun("current", profile.uid, "Profile", "CUSTOM", "model", "key", false, BenchmarkMode.QUICK, 1, suiteVersion = BenchmarkSuiteRegistry.VERSION, executionPolicy = capability, samples = samples, plannedTrials = 5, caseManifest = plan, fixtureRotationSeed = 2, fixtureSetVersion = 4, fixtureManifestHash = benchmarkHash(plan.joinToString("\n") { it.id + it.prompt + it.expected }))
+        val run = BenchmarkRun("current", profile.uid, "Profile", "CUSTOM", "model", "key", false, BenchmarkMode.QUICK, 1, suiteVersion = BenchmarkSuiteRegistry.VERSION, executionPolicy = capability, samples = samples, plannedTrials = 5, caseManifest = plan, fixtureRotationSeed = 2, fixtureSetVersion = BenchmarkAnswerContract.VERSION, fixtureManifestHash = benchmarkHash(plan.joinToString("\n") { it.id + it.prompt + it.expected }))
         val submission = checkNotNull(BenchmarkScoreboard.fromRun(run))
         assertEquals(3, submission.schemaVersion)
         assertEquals(2L, submission.fixtureRotationSeed)

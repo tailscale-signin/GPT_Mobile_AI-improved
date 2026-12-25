@@ -21,9 +21,26 @@ class OpenRouterAccountClientTest {
         val result = client.key("https://openrouter.ai/api/v1", "synthetic-key")
         assertEquals("/api/v1/key", captured.url.path)
         assertFalse(captured.instanceFollowRedirects)
+        assertFalse(captured.useCaches)
+        assertEquals("no-cache, no-store", captured.getRequestProperty("Cache-Control"))
         assertEquals("Bearer synthetic-key", captured.getRequestProperty("Authorization"))
         assertEquals("0.00000001", result.data.money("usage"))
         assertTrue(captured.closed)
+    }
+
+    @Test fun privacyCatalogReadsUseFreshMetadataOnTheConfiguredRegionalOrigin() = runBlocking {
+        val reads = mutableListOf<FakeConnection>()
+        val client = OpenRouterAccountClient { url -> FakeConnection(url, 200, """{"data":[]}""").also { reads += it } }
+        val paths = listOf("model/example/check", "endpoints/zdr", "models/example/check/endpoints")
+        paths.forEach { resource -> client.objectResource("https://eu.openrouter.ai/api/v1", "synthetic", resource) }
+        assertEquals(paths.map { "/api/v1/$it" }, reads.map { it.url.path })
+        reads.forEach {
+            assertEquals("eu.openrouter.ai", it.url.host)
+            assertFalse(it.useCaches)
+            assertFalse(it.instanceFollowRedirects)
+            assertEquals("no-cache, no-store", it.getRequestProperty("Cache-Control"))
+            assertTrue(it.closed)
+        }
     }
 
     @Test fun httpFailuresAreSanitizedAndCategorized() = runBlocking {

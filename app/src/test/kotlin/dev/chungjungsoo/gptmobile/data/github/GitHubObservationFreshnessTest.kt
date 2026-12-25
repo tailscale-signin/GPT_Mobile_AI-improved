@@ -19,6 +19,23 @@ class GitHubObservationFreshnessTest {
         assertEquals(listOf("old"), GitHubExecutionContinuation.staleReceiptIds(report))
     }
 
+    @Test fun displacedReadSchemaIsReacquiredOnceForAllClaims() {
+        val schema = json("""{"type":"object","properties":{"action":{"type":"string"},"issue_number":{"type":"integer"},"verify_live":{"type":"boolean"}},"required":["action","issue_number"]}""")
+        val tool = dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition("github", "read", schema)
+        val catalog = dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition(GitHubAuthorizedCatalog.TOOL, "catalog", json("""{"type":"object","properties":{"names":{"type":"array","items":{"type":"string"}}},"required":["names"]}"""))
+        val original = json("""{"trusted":true,"success":true,"tool":"github","arguments":{"action":"get_issue","issue_number":42}}""")
+        val rows = mapOf("first" to original, "second" to original)
+        val ids = rows.keys.toList()
+        val discovery = requireNotNull(GitHubExecutionContinuation.staleRead(ids, listOf(catalog), rows, "task", listOf(tool)))
+        assertEquals(catalog.name, discovery.name)
+        val retained = rows + ("discovery" to json("""{"call_id":"${discovery.callId}"}"""))
+        assertNull(GitHubExecutionContinuation.staleRead(ids, listOf(catalog), retained, "task", listOf(tool)))
+        val live = requireNotNull(GitHubExecutionContinuation.staleRead(ids, listOf(tool), retained, "task", listOf(tool)))
+        assertEquals(tool.name, live.name)
+        assertNull(GitHubExecutionContinuation.staleRead(ids, listOf(tool), retained + ("live" to json("""{"call_id":"${live.callId}"}""")), "task", listOf(tool)))
+        assertNull(GitHubExecutionContinuation.staleRead(ids, listOf(catalog), rows, "task", emptyList()))
+    }
+
     @Test fun staleClaimSelectsOnlyItsExactMutableReadAndDoesNotRepeatAfterRestart() {
         val schema = json("""{"type":"object","properties":{"action":{"type":"string"},"issue_number":{"type":"integer"},"verify_live":{"type":"boolean"}},"required":["action","issue_number"]}""")
         val tool = dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition("github", "read", schema)

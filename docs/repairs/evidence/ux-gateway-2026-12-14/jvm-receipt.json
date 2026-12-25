@@ -1,0 +1,43 @@
+{
+  "scope": "Run complete queue presentation/order and readiness-demand owners on the JVM.\n\nAndroid clocks, logging, transport, profile/settings DTOs are declared boundary ports.\nThis does not qualify Room transactions, Hilt, Compose, a physical IME, or live Gateway dispatch.\n",
+  "source_revision": "42aec14f5b24277463490b40c4347a298992ecb7",
+  "source_state": "Working-tree hashes identify executed source",
+  "whole_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/GatewayQueuePresentation.kt": "44a59305ad0221380df295d7f87420293b2e0b02e93adb3e9345a8b22429ef66",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/GatewayLocalQueueOrder.kt": "b8dcb360913e679cf1a29e746cf3968e183476eabb7d6cfb6cf213e401fe0c96",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayQueueObservation.kt": "6f96c60adf934be60b6bb85898cf55c79243a68b8033ddb7a472d0a1bdee6bb4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAvailability.kt": "4c601525b8b9260c0d8ffde53e2665ac6702db063239192e86544db4f55f0fe8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAvailabilityRepository.kt": "8d9a8414e9fd7a2de226d05eb6a14b5ec27ed62016a97bbd8e3b605bac8dc793",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAvailabilitySource.kt": "570af16195d3d22bd99654e5130548314547e2f0f65bcc24565b4fd8b6ee5562",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RouteCapabilityCache.kt": "7e49b27f3ec5d8dc09397495817261f88350fb12c4c12fe25c02c955f1756898",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/queue/GatewayQueuePresentationTest.kt": "23aa0a8b38b6fe2c284736f14e5d592533dd8ae512eaf5940360764dd7b5faaf",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAvailabilityDemandTest.kt": "5f674555f298d81774ffdf5f25c80b13fcd52c57fd1f3c66fe381fca43be1882"
+  },
+  "ports": {
+    "ClockPort.kt": "2abfa40415156f96cc80e29b4b65846fa99330846fc3969aa4adcf5ac7ac45f7",
+    "ProfilePort.kt": "2abe963de2ce02b21cf0c7ae8b496b0a96ae79cd5bf5e6f45236d322725e5b12",
+    "SettingsPort.kt": "72a2e321802a0b253328b679790ac2b12c3680f9190c8c85074c58df82548e08",
+    "GitHubPort.kt": "8654a5e39f83c1182f629bf096ecd009c10674f13208d384869a793145047bdb",
+    "NetworkPort.kt": "f8dc51ba74dcea3e6fa4f9d3b2f3834eff08afe2c6936c1acd06e8c3f8067053",
+    "GatewayPort.kt": "9e87b1b01bb52b1bab235cf10a5e99ced2f218e770ae5e745c8cc1a7ae14bb8e",
+    "HashPort.kt": "d5a0e5f9069a86e7ee6628d225c6d4e92034adb472c47e075799bcd9143695b7",
+    "LogPort.kt": "674af23ac2fe098e3b66b4e5a18217e3b4e3a6cab5ced790e504dc24f6c96948"
+  },
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-coroutines-test-jvm-1.11.0.jar": "d4f7ee71da708af4719dceb6d3200c8f9dc5146ea1a812cb628ed53c64196f96",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "javax.inject-1.jar": "91c77044a50c481636c32d916fd89c9118a72195390452c81065080f957de7ff",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
+  },
+  "runner_sha256": "2499691e8ea252abf41758285747c4c7b5760a2b2c5b05438f919336a089faaf",
+  "result": "PASS"
+}

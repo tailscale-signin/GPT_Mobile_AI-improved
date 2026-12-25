@@ -1,0 +1,89 @@
+{
+  "scope": "Exact repeat history, repeat evidence, batch plan, dependency diagnostics, canonical grant hashing and tests; exact DTO/closure/envelope/control slices. Unused optional DTOs and null-file checkpoint use explicit ports; Android persistence and full AgentRunner excluded.",
+  "sources": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRepeatAdmissionHistory.kt",
+      "sha256": "48a9a08bf7d637531ea41178c26aaee6382c8485008f1dbe1404c5e23b2fd095",
+      "compiled_sha256": "48a9a08bf7d637531ea41178c26aaee6382c8485008f1dbe1404c5e23b2fd095",
+      "scope": "Whole source"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRepeatAdmissionEvidence.kt",
+      "sha256": "fd5eef119fcb7970c16ba2512c4b1f59cbb2497d0500bb4078d368258e021ae9",
+      "compiled_sha256": "fd5eef119fcb7970c16ba2512c4b1f59cbb2497d0500bb4078d368258e021ae9",
+      "scope": "Whole source"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchPlan.kt",
+      "sha256": "eaef486c6d26c92f8d736d571f133cec22cdb351b8b52d5d4546616530fa0b1d",
+      "compiled_sha256": "eaef486c6d26c92f8d736d571f133cec22cdb351b8b52d5d4546616530fa0b1d",
+      "scope": "Whole source"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolDependencyDiagnostics.kt",
+      "sha256": "1fe438248f9436215c737f81ff2f2f902e6456bd530dc5e1b309b7b3aa3f020a",
+      "compiled_sha256": "1fe438248f9436215c737f81ff2f2f902e6456bd530dc5e1b309b7b3aa3f020a",
+      "scope": "Whole source"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ScopedToolGrant.kt",
+      "sha256": "bd5e4258bbe00b91865929dce00fb6880ac045d640d06af6a279815945e95abe",
+      "compiled_sha256": "bd5e4258bbe00b91865929dce00fb6880ac045d640d06af6a279815945e95abe",
+      "scope": "Whole source"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRepeatAdmissionHistoryTest.kt",
+      "sha256": "79f9468064227ffafd678f4e2c5e0643edd642876943a5ef98d02032ab740f67",
+      "compiled_sha256": "79f9468064227ffafd678f4e2c5e0643edd642876943a5ef98d02032ab740f67",
+      "scope": "Whole source"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+      "sha256": "257b2a96a2de1255d1531df4609c0e879f984b6220b8ac4ed1be7a6e9ca8449a",
+      "compiled_sha256": "e44221bcf88eb382974fd20bdbad94ffd9193af201605685dd429505e8f771fb",
+      "scope": "Exact ToolCall, result/content/media/validator and exchange DTOs"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpoint.kt",
+      "sha256": "7ffe6a7406ef5a8bcdd1678f5c738833731121c2c7ced129a61bb541f37b17ed",
+      "compiled_sha256": "0ff0aae092583b98b12a4b125c487dce23cc158dbdf3eb3f4d02493bf8319324",
+      "scope": "Exact recovery snapshot DTO only"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligentToolBatch.kt",
+      "sha256": "328d0ddfc709cd5189860544bb5dc18dd8bdd79ea8b03bbef07deca167b1ee1f",
+      "compiled_sha256": "fb38299d81d4bdf8283906bf22bc710ab489086112312e30d1e052bcc553456f",
+      "scope": "Exact scheduler node and dependency-closure function"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt",
+      "sha256": "95d95e5fe0acfc511856411ea0b2d6a6f641d94b51fe85024d04e4febc27f053",
+      "compiled_sha256": "05a62da1bc75dc31a2de1efb9947b49b90ea2a4f3dc94403c510bc89eadc7454",
+      "scope": "Exact envelope encoding and execution classification; unrelated content compaction excluded"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolFailureMetadata.kt",
+      "sha256": "77b8116e852ffe5b9b6b811d86a08411d43fca0ff311c5ab8528e476544196b7",
+      "compiled_sha256": "887ba66092aec60d8444c2e27cec7fb45100e4f4ad185c3747656a36e2ad48cd",
+      "scope": "Exact result authority checks, explicit-code normalization, retry eligibility and text projection; exception classification is a throwing unused port"
+    }
+  ],
+  "ports": [
+    {
+      "name": "AgentPorts.kt",
+      "sha256": "e8f390d809e7a3100b1102f98bfc7e5946e2c74f9acfc006ac7b1407163a0d96"
+    },
+    {
+      "name": "PermissionPorts.kt",
+      "sha256": "4f6d9e25b1b5c4d520c41130a8016e77ec20d4dbfbe66725f5ce684b4372932e"
+    },
+    {
+      "name": "PrivacyPorts.kt",
+      "sha256": "491c1c4a208b3c1c0aa013aae698c23d6dcaa0ac7f5637ad16a7f20d80bed34f"
+    }
+  ],
+  "compile_exit": 0,
+  "test_exit": 0,
+  "test_count": 11,
+  "evidence_type": "SCOPED_HOST_JVM_TESTS_WITH_DECLARED_PORTS"
+}

@@ -15,10 +15,39 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14.engineering_validation import (validate, patch_identity, run_bounded,
                                        prepare_behavior_reports, capture_behavior_reports,
                                        validate_policy_entry, load_policy)
+from v14.workspace_resources import GIB, ResourcePool
 
 
 class IsolatedValidationTests(unittest.TestCase):
     REPORT = '<testsuite><testcase classname="Fixture" name="behavior"/></testsuite>'
+
+    def test_checkout_budget_counts_nested_outputs_and_restores_the_next_command(self):
+        from v14.engineering_validation import CheckoutBudget, check_cancellation, WorkspaceCapacityError
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            nested = path / 'build'
+            nested.mkdir()
+            guard = CheckoutBudget(path, 65536)
+            with self.assertRaises(WorkspaceCapacityError) as exceeded:
+                with guard.monitor():
+                    (nested / 'large').write_bytes(b'x' * 65537)
+                    guard.next_sample = 0
+                    check_cancellation()
+            self.assertEqual('VALIDATION_CHECKOUT_BYTES', exceeded.exception.reason)
+            check_cancellation()
+            (nested / 'large').unlink()
+            with guard.monitor():
+                check_cancellation()
+            self.assertGreaterEqual(guard.samples, 3)
+
+    def test_checkout_budget_rejects_unavailable_and_low_capacity_before_launch(self):
+        from v14.engineering_validation import CheckoutBudget, WorkspaceCapacityError
+        from types import SimpleNamespace
+        for value in (OSError(), SimpleNamespace(free=1024)):
+            with patch('v14.engineering_validation.shutil.disk_usage', side_effect=[value]):
+                with self.assertRaises(WorkspaceCapacityError):
+                    with CheckoutBudget(Path.cwd(), 1 << 30).monitor():
+                        self.fail('must not dispatch')
 
     def test_unprepared_desktop_image_never_weakens_saved_runtime_policy(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -88,7 +117,12 @@ class IsolatedValidationTests(unittest.TestCase):
                 checkout = mount.removeprefix('--mount=type=bind,source=').removesuffix(',target=/workspace')
                 return run_bounded(argv[argv.index(image) + 1:], checkout, timeout)
 
+            pool = ResourcePool(observe=lambda: dict(observed_monotonic=time.monotonic(),
+                memory=dict(origin='MEASURED', total_bytes=64 * GIB, available_bytes=64 * GIB, reserve_bytes=GIB),
+                cpu=dict(origin='MEASURED', capacity_millis=8000)))
             with patch.dict(os.environ, {'GATEWAY_ENGINEERING_VALIDATION_POLICY': str(policy)}), \
+                    patch('v14.engineering_validation.host_pool', pool), \
+                    patch('v14.engineering_validation.remove_validation_container', return_value=True), \
                     patch('v14.engineering_validation.run_bounded', side_effect=observer or execute):
                 request = {'repository': 'owner/repo'}
                 data = {'head_sha': head}
@@ -166,6 +200,9 @@ class IsolatedValidationTests(unittest.TestCase):
         result = self.validate_fixture([command, command], coverage,
             policy_options={'parallel_command_groups': [[0, 1]]}, execution_mode='full', workers=2, observer=observe)
         self.assertEqual('PASSED', result['status'])
+        self.assertEqual('complete', result['scope'])
+        self.assertTrue(result['complete_validation'])
+        self.assertEqual([0, 1], [item['command_index'] for item in result['commands']])
         self.assertEqual(2, result['validation_workers'])
         self.assertEqual([0, 0], [item['exit_code'] for item in result['commands']])
         self.assertEqual(2, peak[0])

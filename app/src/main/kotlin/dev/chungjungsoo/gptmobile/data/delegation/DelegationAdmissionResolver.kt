@@ -23,7 +23,7 @@ object DelegationAdmissionResolver {
         }
         val required = policy.reviewerEnabled && policy.reviewMode == DelegationReviewMode.REQUIRED
         val reason = when {
-            !policy.enabled -> "Delegation is off."
+            !policy.enabled -> "ULTRA is off."
             worker == null -> {
                 val selected = profiles.firstOrNull { it.uid == policy.targetProfileUid }
                 val details = selected?.let { DelegationPolicyResolver.reasons(it, policy, primary, reserved).joinToString { reason -> reason.name } }

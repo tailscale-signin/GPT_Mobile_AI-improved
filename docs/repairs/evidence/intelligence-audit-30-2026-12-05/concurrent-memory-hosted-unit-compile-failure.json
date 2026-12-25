@@ -1,0 +1,35 @@
+{
+  "schema": "audit30.concurrent-head-hosted-failure.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "headSha": "5bd61b52627c5bee03ec41769d804ed88c9774a1",
+  "runId": 47548149569,
+  "jobId": 145761571028,
+  "workflow": "PR Validation",
+  "job": "Unit tests, heap checks and review APK",
+  "failedStep": "Compile unit tests in a separate process",
+  "failedTask": ":app:compileDebugUnitTestKotlin",
+  "failure": [
+    "2026-12-05T17:54:27.4476144Z ##[error]e: file:///home/runner/work/GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ToolEventRecorderTest.kt:1344:9 Class 'FakeAgentPersistenceDao' is not abstract and does not implement abstract member:",
+    "2026-12-05T17:54:27.4561604Z suspend fun markRunningMemoryWaiting(runId: String, fence: Long): Int",
+    "2026-12-05T17:54:27.5348971Z "
+  ],
+  "checkout": [
+    "2026-12-05T17:35:36.2851601Z HEAD is now at 89feaf9 Merge 5bd61b52627c5bee03ec41769d804ed88c9774a1 into 6435462ac6f306d63b720205a9f2aafc33de1e4d"
+  ],
+  "scope": "Compilation stopped before any early/full JUnit execution; no test pass/fail qualification.",
+  "sourcePath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ToolEventRecorderTest.kt",
+  "logReportedArtifacts": [
+    "2026-12-05T17:54:30.8723257Z SHA256 digest of uploaded artifact is cb415cd9da66e6a1e2b54830c9222fa41d74909fc85dfab2bf129745a173fd6e",
+    "2026-12-05T17:54:31.2066002Z Artifact changed-behavior-89feaf978e18ca2ba5349ba98a65a3c3e610b727 has been successfully uploaded! Final size is 45323 bytes. Artifact ID is 15945412583",
+    "2026-12-05T17:54:31.2067564Z Artifact download URL: https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47548149569/artifacts/15945412583",
+    "2026-12-05T17:54:31.8639935Z SHA256 digest of uploaded artifact is 101da41d29af9f3e431e916dcbb9e89234f3964b73946f7b2c3cfd8a15b6449b",
+    "2026-12-05T17:54:32.2045038Z Artifact statistics-schema-and-tests has been successfully uploaded! Final size is 296395 bytes. Artifact ID is 15945497546",
+    "2026-12-05T17:54:32.2047312Z Artifact download URL: https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47548149569/artifacts/15945497546",
+    "2026-12-05T17:54:35.6462818Z SHA256 digest of uploaded artifact is e8bcc14e02944a39a69d1f8b23b937ccf51e40713b99d11721b483615173d4df",
+    "2026-12-05T17:54:35.9737976Z Artifact pr-validation-logs has been successfully uploaded! Final size is 79422 bytes. Artifact ID is 15945267881",
+    "2026-12-05T17:54:35.9741338Z Artifact download URL: https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47548149569/artifacts/15945267881"
+  ],
+  "artifactNote": "Only log-reported identifiers and digests; no artifact download or independent hash verification.",
+  "decodedLogCharacters": 897424
+}

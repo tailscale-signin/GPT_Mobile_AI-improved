@@ -10,8 +10,13 @@ import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import io.mockk.coEvery
 import io.mockk.mockk
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -113,10 +118,27 @@ class GitHubEngineeringControllerIntegrationTest {
         assertFalse(requireNotNull(controller.run(original)).approvalRevoked)
     }
 
+    @Test fun concurrentPreparationsRetainOneAcceptedReviewAndItsEvents() = runBlocking {
+        val arrivals = AtomicInteger()
+        val bothValidated = CompletableDeferred<Unit>()
+        val controller = reviewController {
+            if (arrivals.incrementAndGet() == 2) bothValidated.complete(Unit)
+            withTimeout(10_000) { bothValidated.await() }
+        }
+        val ids = List(2) { async { prepareReview(controller, "same patch") } }.awaitAll()
+        val id = ids.first()
+        assertEquals(listOf(id, id), ids)
+        assertEquals(listOf(id), controller.recoveryTasks().map { it.taskId })
+        assertEquals("AWAITING_APPROVAL", controller.task(id)?.state)
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L), controller.events(id).map { it.sequence })
+        assertEquals(id, prepareReview(controller, "same patch"))
+        assertEquals(2, arrivals.get())
+    }
+
     private suspend fun prepareReview(controller: GitHubEngineeringController, content: String, requiresHardware: Boolean = false): String =
         controller.prepare("connection", "owner", "repo", "fix/workflow", "a".repeat(40), listOf(EngineeringFilePatch("A.kt", "before", content)), "Fix", requiresHardware)
 
-    private fun reviewController(): GitHubEngineeringController {
+    private fun reviewController(onHeadRead: suspend () -> Unit = {}): GitHubEngineeringController {
         val context = RuntimeEnvironment.getApplication()
         val transport = object : GitHubEngineeringApi({ null }) {
             override suspend fun request(path: String, method: String, body: JSONObject?): String {
@@ -124,7 +146,10 @@ class GitHubEngineeringControllerIntegrationTest {
                 return when (path) {
                     "/user" -> """{"id":42,"login":"fixture"}"""
                     "/repos/owner/repo" -> """{"default_branch":"main"}"""
-                    "/repos/owner/repo/git/ref/heads/fix%2Fworkflow" -> JSONObject().put("object", JSONObject().put("sha", "a".repeat(40))).toString()
+                    "/repos/owner/repo/git/ref/heads/fix%2Fworkflow" -> {
+                        onHeadRead()
+                        JSONObject().put("object", JSONObject().put("sha", "a".repeat(40))).toString()
+                    }
                     else -> error("Unexpected review request: $path")
                 }
             }
@@ -211,7 +236,7 @@ class GitHubEngineeringControllerIntegrationTest {
                         }
                         "{}"
                     }
-                    "/protection/required_status_checks" in path -> """{"contexts":["unit"],"checks":[{"context":"unit","app_id":7}]}"""
+                    path.endsWith("/protection") -> """{"required_status_checks":{"contexts":["unit"],"checks":[{"context":"unit","app_id":7}]}}"""
                     "/rules/branches/" in path -> "[]"
                     "/check-runs?" in path -> JSONObject().put("total_count", if (checkPublished) 1 else 0).put(
                         "check_runs",

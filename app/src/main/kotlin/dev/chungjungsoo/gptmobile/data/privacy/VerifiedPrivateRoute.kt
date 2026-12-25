@@ -96,14 +96,44 @@ internal data class VerifiedPrivateRoute(
     val upstream: String? = approval?.upstream?.takeUnless { it == "*" },
     val providerOptions: JsonObject = JsonObject(emptyMap()),
     val model: String? = null,
-    val routingRevision: String? = null
+    val routingRevision: String? = null,
+    val gatewayBinding: String? = null,
+    val openRouterProfile: String? = null
 ) {
     companion object {
         const val VERTEX_TERMS = "https://docs.cloud.google.com/vertex-ai/generative-ai/docs/vertex-ai-zero-data-retention"
         const val GATEWAY_PATH = "/gateway/privacy/inference"
+        const val GATEWAY_HEADER = "X-Melo-Private-Route"
+        private val bindingPattern = Regex("[0-9a-f]{64}")
+
+        fun gatewayRoute(profile: PlatformV2, metadata: JsonObject): VerifiedPrivateRoute? {
+            val url = gateway(profile) ?: return null
+            if (metadata["protocol"] != JsonPrimitive("private-local-text-v2") ||
+                metadata["provider_kind"] != JsonPrimitive(profile.compatibleType.name)
+            ) {
+                return null
+            }
+            val models = metadata["models"] as? JsonArray ?: return null
+            val bindings = metadata["bindings"] as? JsonObject ?: return null
+            if (models.size != bindings.size ||
+                models.toSet().size != models.size ||
+                models.any { it !is JsonPrimitive || !it.isString || it.content !in bindings }
+            ) {
+                return null
+            }
+            val binding = bindings[profile.model] as? JsonPrimitive ?: return null
+            if (!binding.isString || !bindingPattern.matches(binding.content)) return null
+            return VerifiedPrivateRoute(url, profile.compatibleType, model = profile.model, gatewayBinding = binding.content)
+        }
 
         fun gateway(profile: PlatformV2): String? {
-            if (profile.compatibleType !in setOf(ClientType.LLAMA, ClientType.OLLAMA)) return null
+            if (profile.compatibleType !in setOf(ClientType.LLAMA, ClientType.OLLAMA) ||
+                profile.batchMode ||
+                !profile.batchApiUrl.isNullOrBlank() ||
+                profile.model.isBlank()
+            ) {
+                return null
+            }
             val base = profile.apiUrl.trimEnd('/').removeSuffix("/chat/completions").removeSuffix("/v1")
             if (!PrivacyProfileEligibility.privateGateway(base) || java.net.URI(base).rawPath.orEmpty().isNotEmpty()) return null
             return base + GATEWAY_PATH
@@ -254,13 +284,11 @@ internal object PrivateOpenRouterRouting {
         fun putValues(key: String, values: List<String>) {
             if (values.isEmpty()) merged.remove(key) else merged[key] = JsonArray(values.distinct().map(::JsonPrimitive))
         }
-        val baseOnly = values(base, "only")
-        val profileOnly = values(override, "only")
-        val only = when {
-            baseOnly.isEmpty() -> profileOnly
-            profileOnly.isEmpty() -> baseOnly
-            else -> baseOnly.flatMap { first ->
-                profileOnly.mapNotNull { second ->
+        fun intersect(left: List<String>, right: List<String>) = when {
+            left.isEmpty() -> right
+            right.isEmpty() -> left
+            else -> left.flatMap { first ->
+                right.mapNotNull { second ->
                     when {
                         matches(first, second) -> second
                         matches(second, first) -> first
@@ -269,11 +297,21 @@ internal object PrivateOpenRouterRouting {
                 }
             }.distinct().also { require(it.isNotEmpty()) }
         }
+        val only = intersect(values(base, "only"), values(override, "only"))
         val ignore = (values(base, "ignore") + values(override, "ignore")).distinct()
         require(only.none { allowed -> ignore.any { denied -> matches(denied, allowed) } })
         putValues("only", only)
         putValues("ignore", ignore)
-        putValues("order", values(override, "order").ifEmpty { values(base, "order") })
+        // Under a no-fallback policy the connection's order is an allowlist.
+        // An overriding profile can reorder or narrow it but cannot replace it.
+        val baseOrder = values(base, "order")
+        val profileOrder = values(override, "order")
+        val order = if (base["allow_fallbacks"] == JsonPrimitive(false)) {
+            intersect(profileOrder, baseOrder)
+        } else {
+            profileOrder.ifEmpty { baseOrder }
+        }
+        putValues("order", order)
         val baseQuantizations = values(base, "quantizations")
         val profileQuantizations = values(override, "quantizations")
         val quantizations = when {
@@ -299,6 +337,18 @@ internal object PrivateOpenRouterRouting {
         requireNotNull(options(JsonObject(merged).toString()))
     }.getOrNull()
 
+    /** GET /key describes the key's effective policy, not the provider's actual behavior. */
+    fun keyRequiresZdr(data: JsonObject, model: String): Boolean {
+        val policy = data["data_policy"] as? JsonObject ?: return false
+        val required = policy["zdr_required"] as? JsonObject ?: return false
+        val group = when (val owner = model.substringBefore('/')) {
+            "google", "openai", "anthropic" -> owner
+            "x-ai" -> "xai"
+            else -> "other"
+        }
+        return required[group] == JsonPrimitive(true)
+    }
+
     fun strictRow(row: JsonObject): Boolean =
         row["safety_retention"] == JsonPrimitive(false) && retentionMetadataAgrees(row)
 
@@ -313,16 +363,22 @@ internal object PrivateOpenRouterRouting {
     /** The full model inventory detects prefix selectors that would also admit a less-private variant. */
     fun select(catalog: JsonArray, inventory: JsonObject, model: String, approvedUpstream: String?, options: JsonObject, canonical: String = model): Selection {
         val data = inventory["data"] as? JsonObject ?: return Selection(failure = Failure.CATALOG_MALFORMED)
-        if (data["id"] != JsonPrimitive(model) && data["id"] != JsonPrimitive(canonical)) return Selection(failure = Failure.CATALOG_MALFORMED)
+        // The model endpoint binds these two exact IDs. Inventories may use the
+        // routable ID while the ZDR catalog uses the dated canonical slug.
+        // Never infer aliases by trimming versions or comparing model prefixes.
+        val modelIds = setOf(JsonPrimitive(model), JsonPrimitive(canonical))
+        if (data["id"] !in modelIds || "canonical_slug" in data && data["canonical_slug"] != JsonPrimitive(canonical)) {
+            return Selection(failure = Failure.CATALOG_MALFORMED)
+        }
         val all = data["endpoints"] as? JsonArray ?: return Selection(failure = Failure.CATALOG_MALFORMED)
         fun tag(row: JsonObject): String? = (row["tag"] as? JsonPrimitive)?.takeIf { it.isString && slug.matches(it.content) }?.content
         if (catalog.any { it !is JsonObject || tag(it) == null || (it["model_id"] as? JsonPrimitive)?.isString != true } ||
-            all.any { it !is JsonObject || tag(it) == null || it["model_id"] != JsonPrimitive(canonical) }
+            all.any { it !is JsonObject || tag(it) == null || it["model_id"] !in modelIds }
         ) {
             return Selection(failure = Failure.CATALOG_MALFORMED)
         }
         val complete = all.filterIsInstance<JsonObject>()
-        val matching = catalog.filterIsInstance<JsonObject>().filter { it["model_id"] == JsonPrimitive(canonical) }
+        val matching = catalog.filterIsInstance<JsonObject>().filter { it["model_id"] in modelIds }
         if (complete.isEmpty() || matching.isEmpty()) return Selection(failure = Failure.MODEL_NOT_LISTED)
         val tags = complete.map { requireNotNull(tag(it)) }
         if (tags.size != tags.distinct().size || matching.map { tag(it) }.distinct().size != matching.size) {
@@ -347,6 +403,7 @@ internal object PrivateOpenRouterRouting {
             complete.filter { matches(candidate, requireNotNull(tag(it))) }.all { row ->
                 val endpoint = requireNotNull(tag(row))
                 endpoint in strict &&
+                    (approvedUpstream == null || endpoint == approvedUpstream) &&
                     retentionMetadataAgrees(row) &&
                     ignore.none { denied -> matches(denied, endpoint) } &&
                     (row["service_tier"] == null || row["service_tier"] == kotlinx.serialization.json.JsonNull)

@@ -1,0 +1,35 @@
+{
+  "scope": "Targeted repair of release-acceptance method manifest after observed canonical-fast failure. Checks exact method-list parity and shell syntax only; no Android instrumentation executed.",
+  "observed_failure": "scripts.tests.test_native_memory_smoke.NativeMemoryInstrumentationTest.test_release_acceptance_verifies_all_current_conversation_glass_cases",
+  "targeted_unittest": {
+    "tests": 1,
+    "result": "PASS"
+  },
+  "shell_syntax": "PASS",
+  "sources": {
+    "scripts/run_release0950_acceptance.sh": "fa4897f975ff35e493aced39ead69f27f09ae0b78a8e10429af6d0bfc411a988",
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationGlassInstrumentedTest.kt": "385d0287c2275370d2a9c833f62b20f6e28bc7fcfc7c9636966ad8c8f6c64661",
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerControlsInstrumentedTest.kt": "e0ae862009ebaaee84c718704724603cb0402c5abe332806efd3aad1cab53093"
+  },
+  "required_methods": {
+    "ConversationGlassInstrumentedTest": [
+      "recessedComposerIsOpaqueOverBrightAndFadedMessages",
+      "composerRejectsBrightBackgroundDetailWithGlassEnabledOrDisabled",
+      "composerKeepsItsSurfaceBeforeAndAfterEntryRestoration",
+      "composerThemeRemainsStableDuringMemoryPressureAndRecovery",
+      "jumpToBottomKeepsTheArrowWithoutItsFormerGlassCircle"
+    ],
+    "ComposerControlsInstrumentedTest": [
+      "explicitOverlayMatchesTheComposerAndOnlyOutsideTapCommits",
+      "openingAndClosingWithoutAdjustmentKeepsInheritedModeAndNoSettingsDialog",
+      "deselectionMovesBothControlsForOneSecondWithoutChangingTheDraft",
+      "narrowLargeFontComposerKeepsEffortStopAndSendReachable",
+      "largeFontConversationRetainsSenderLabelsAndAnnouncesTerminalFailureAfterRestoration",
+      "selectedPdfPageRendersAsABoundedImageForTheVisionComposer",
+      "previewedImageReturnsToItsOriginalComposer",
+      "typingFollowUpKeepsStopAndSendIndependent",
+      "glassComposerKeepsSendStopAndLatestActionsIndependent",
+      "backgroundRunStartingDoesNotTakeFocusFromADraft"
+    ]
+  }
+}

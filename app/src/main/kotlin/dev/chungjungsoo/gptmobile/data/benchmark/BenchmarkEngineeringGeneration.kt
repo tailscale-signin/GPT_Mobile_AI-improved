@@ -205,7 +205,7 @@ internal suspend fun benchmarkEngineeringGeneration(
     var chunks = 0
     var terminal = false
     var failure: ProviderEvent.Failed? = null
-    var configured: ProviderEvent.RequestConfigured? = null
+    var adapterSettings: Map<String, String> = emptyMap()
     var finish: String? = null
     var contractViolation: BenchmarkGenerationContractViolation? = null
     fun snapshot(outcome: BenchmarkOutcome, code: String? = null): BenchmarkSample {
@@ -234,8 +234,8 @@ internal suspend fun benchmarkEngineeringGeneration(
             requestDispatched = observed.physicalRequestIds.isNotEmpty() || terminal || text.isNotEmpty() || contractViolation != null,
             terminalReceived = terminal,
             requestedOutputTokens = plan.budget.outputTokensPerGeneration,
-            effectiveRequestOutputTokens = configured?.effectiveOutputTokens,
-            requestedReasoningEffort = configured?.reasoningEffort,
+            effectiveRequestOutputTokens = adapterSettings["effectiveOutputTokens"]?.toIntOrNull(),
+            requestedReasoningEffort = adapterSettings["reasoningEffort"],
             effectiveSettingsConfirmed = observed.settingsConfirmed,
             inputTokenSource = input.source,
             outputTokenSource = if (output.value == null) "estimated_characters" else output.source,
@@ -266,15 +266,12 @@ internal suspend fun benchmarkEngineeringGeneration(
                 "incomplete_generation"
             },
             adapterRequestSettings = buildMap {
+                putAll(adapterSettings)
                 putAll(observed.evidence)
                 contractViolation?.let {
                     put("generationContractReason", it.code)
                     put("generationContractEvidenceDigest", it.observationDigest)
                 }
-                configured?.requestedOutputTokens?.let { put("requestedOutputTokens", it.toString()) }
-                configured?.effectiveOutputTokens?.let { put("effectiveOutputTokens", it.toString()) }
-                configured?.reasoningEffort?.let { put("reasoningEffort", it) }
-                configured?.finalResponseFormat?.let { put("finalResponseFormat", it) }
             }
         )
     }
@@ -306,7 +303,7 @@ internal suspend fun benchmarkEngineeringGeneration(
                             usage.accept(event)
                             finish = event.finishReason ?: finish
                         }
-                        is ProviderEvent.RequestConfigured -> configured = event
+                        is ProviderEvent.RequestConfigured -> adapterSettings = benchmarkMergeAdapterSettings(adapterSettings, event)
                         is ProviderEvent.LocalMetrics -> native += event.metrics
                         is ProviderEvent.Failed -> failure = event
                         is ProviderEvent.ToolCall -> throw BenchmarkGenerationContractViolation("ENGINEERING_UNEXPECTED_TOOL_CALL", benchmarkHash("no-tools:${benchmarkHash(event.name)}"))

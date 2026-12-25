@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import java.security.MessageDigest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -29,6 +30,7 @@ internal object GitHubAcceptanceDiagnostics {
         "BUILD_REVISION_BINDING" to "Running build and repository revision",
         "AUTHORIZED_CATALOG" to "Authorized tool catalog",
         "FIXTURE_LIFECYCLE" to "Disposable fixture lifecycle",
+        "EXISTING_FIXTURE_INSPECTION" to "Existing fixture inspection",
         "TOOL_ACTION_COVERAGE" to "GitHub tool action coverage",
         "EVIDENCE_SEPARATION" to "Evidence provenance separation",
         "DEVICE_EXECUTION" to "Current device execution",
@@ -40,14 +42,16 @@ internal object GitHubAcceptanceDiagnostics {
         "REQUIREMENT" to "Requested acceptance criterion"
     )
 
-    fun category(text: String): String {
+    fun category(text: String, contract: JsonObject? = null): String {
         val value = text.lowercase()
+        val kind = GitHubAcceptanceKind.fromContract(text, contract)
         return when {
             GitHubRepositoryLifecycle.intent(text) != null -> "REPOSITORY_LIFECYCLE"
             listOf("separate", "separation", "distinguish").any { it in value } && "device" in value && ("mock" in value || "live" in value) -> "EVIDENCE_SEPARATION"
             ("bind" in value || "binding" in value) && ("build" in value || "revision" in value) -> "BUILD_REVISION_BINDING"
             ("catalog" in value || "catalogue" in value) && ("discover" in value || "exhaust" in value || "authorized" in value) -> "AUTHORIZED_CATALOG"
-            ("fixture" in value || "disposable" in value) && listOf("mutation", "write", "cleanup", "delet").any { it in value } -> "FIXTURE_LIFECYCLE"
+            kind == GitHubAcceptanceKind.EXISTING_FIXTURE_INSPECTION -> "EXISTING_FIXTURE_INSPECTION"
+            kind == GitHubAcceptanceKind.FIXTURE_LIFECYCLE -> "FIXTURE_LIFECYCLE"
             "graph" in value -> "REPOSITORY_GRAPH"
             Regex("\\b(device|android|instrumentation)\\b").containsMatchIn(value) -> "DEVICE_EXECUTION"
             Regex("\\b(ci|workflows?)\\b").containsMatchIn(value) -> if (ciExecutionRequested(value)) "CI_VERIFICATION" else "CI_OBSERVATION"
@@ -67,18 +71,30 @@ internal object GitHubAcceptanceDiagnostics {
 
     fun snapshot(ledger: JsonObject, receipts: Map<String, JsonObject> = emptyMap(), limit: Int = LIMIT): JsonObject {
         require(limit in 1..LIMIT)
-        val rows = rows(ledger, receipts)
-        return page(rows, rows.take(limit))
+        val selected = ArrayList<JsonObject>(limit)
+        val digest = CriteriaDigest()
+        var count = 0
+        for (row in rows(ledger, receipts)) {
+            digest.add(row)
+            if (count < limit) selected.add(row)
+            count++
+        }
+        return page(count, digest.finish(), selected)
     }
 
     /** Full safe export, in bounded pages; prompt projections keep their independent small limits. */
     fun pages(ledger: JsonObject, receipts: Map<String, JsonObject> = emptyMap()): List<JsonObject> {
-        val rows = rows(ledger, receipts)
-        return rows.chunked(LIMIT).map { page(rows, it) }
+        val digest = CriteriaDigest()
+        val chunks = rows(ledger, receipts).onEach { digest.add(it) }.chunked(LIMIT).toList()
+        val count = chunks.sumOf { it.size }
+        val criteriaDigest = digest.finish()
+        return chunks.map { page(count, criteriaDigest, it) }
     }
 
-    private fun rows(ledger: JsonObject, receipts: Map<String, JsonObject>): List<JsonObject> {
-        val all = listOf("requirements", "capabilities").flatMap { (ledger[it] as? JsonArray).orEmpty() }.filterIsInstance<JsonObject>()
+    private fun rows(ledger: JsonObject, receipts: Map<String, JsonObject>): Sequence<JsonObject> {
+        val all = sequenceOf("requirements", "capabilities")
+            .flatMap { (ledger[it] as? JsonArray).orEmpty().asSequence() }
+            .filterIsInstance<JsonObject>()
         val byId = receipts.values.associateBy { it.text("receipt_id") }
         return all.mapIndexed { index, row ->
             val kind = row.text("kind").takeIf { it in setOf("REQUIREMENT", "CAPABILITY") } ?: "REQUIREMENT"
@@ -147,33 +163,59 @@ internal object GitHubAcceptanceDiagnostics {
                 put("evidence_receipt_count", proof.size)
                 put("evidence_receipt_digests", JsonArray(proof.take(8).map { JsonPrimitive(GitHubEvidenceBook.digest(it)) }))
                 put("evidence_class_counts", counts)
+                GitHubAcceptanceDependencies.project(row).forEach { (key, value) -> put(key, value) }
             }
         }
     }
 
-    private fun page(rows: List<JsonObject>, selected: List<JsonObject>): JsonObject {
+    /** Hash the same compact JSON array bytes as the v1 format, one row at a time. */
+    private class CriteriaDigest {
+        private val digest = MessageDigest.getInstance("SHA-256").apply { update('['.code.toByte()) }
+        private var first = true
+
+        fun add(row: JsonObject) {
+            if (!first) digest.update(','.code.toByte())
+            first = false
+            digest.update(row.toString().encodeToByteArray())
+        }
+
+        fun finish(): String {
+            digest.update(']'.code.toByte())
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+    }
+
+    private fun page(count: Int, criteriaDigest: String, selected: List<JsonObject>): JsonObject {
         val included = JsonArray(selected)
         return buildJsonObject {
             put("schema", SCHEMA)
-            put("criterion_count", rows.size)
+            put("criterion_count", count)
             put("included_count", included.size)
-            put("omitted_count", rows.size - included.size)
-            put("complete", rows.size == included.size)
-            put("criteria_sha256", GitHubEvidenceBook.digest(JsonArray(rows).toString()))
+            put("omitted_count", count - included.size)
+            put("complete", count == included.size)
+            put("criteria_sha256", criteriaDigest)
             put("included_sha256", GitHubEvidenceBook.digest(included.toString()))
             put("criteria", included)
         }
     }
 
     fun validPages(pages: List<JsonObject>): Boolean {
-        if (pages.isEmpty() || pages.any { !valid(it) }) return false
+        if (pages.isEmpty()) return false
         val count = (pages.first()["criterion_count"] as? JsonPrimitive)?.intOrNull ?: return false
-        val digest = pages.first().text("criteria_sha256")
-        if (pages.any { it["criterion_count"] != JsonPrimitive(count) || it.text("criteria_sha256") != digest }) return false
-        val rows = pages.flatMap { (it["criteria"] as JsonArray).filterIsInstance<JsonObject>() }
-        return rows.size == count &&
-            rows.map { (it["ordinal"] as? JsonPrimitive)?.intOrNull } == (1..count).toList() &&
-            GitHubEvidenceBook.digest(JsonArray(rows).toString()) == digest
+        val expectedDigest = pages.first().text("criteria_sha256")
+        val digest = CriteriaDigest()
+        var seen = 0
+        for (page in pages) {
+            if (!valid(page) || page["criterion_count"] != JsonPrimitive(count) || page.text("criteria_sha256") != expectedDigest) return false
+            for (element in page["criteria"] as JsonArray) {
+                val row = element as? JsonObject ?: return false
+                if (seen >= count) return false
+                seen++
+                if ((row["ordinal"] as? JsonPrimitive)?.intOrNull != seen) return false
+                digest.add(row)
+            }
+        }
+        return seen == count && digest.finish() == expectedDigest
     }
 
     fun valid(value: JsonObject?): Boolean {
@@ -191,7 +233,8 @@ internal object GitHubAcceptanceDiagnostics {
             (omitted > 0 || value["criteria_sha256"] == value["included_sha256"]) &&
             rows.all { element ->
                 val row = element as? JsonObject ?: return@all false
-                row.keys - setOf("operation_identity", "applicability", "authorization", "availability", "attempted", "proof_scope") == setOf("ordinal", "id_sha256", "kind", "category", "label", "required", "state", "blocker", "next_action", "evidence_receipt_count", "evidence_receipt_digests", "evidence_class_counts") + listOfNotNull("operation".takeIf { "operation" in row }) &&
+                row.keys - setOf("operation_identity", "applicability", "authorization", "availability", "attempted", "proof_scope") - GitHubAcceptanceDependencies.fields == setOf("ordinal", "id_sha256", "kind", "category", "label", "required", "state", "blocker", "next_action", "evidence_receipt_count", "evidence_receipt_digests", "evidence_class_counts") + listOfNotNull("operation".takeIf { "operation" in row }) &&
+                    GitHubAcceptanceDependencies.valid(row) &&
                     (row["ordinal"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.let { it in 1..count } == true &&
                     row["required"] in setOf(JsonPrimitive(true), JsonPrimitive(false)) &&
                     (row["evidence_receipt_count"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.let { it >= 0 } == true &&
@@ -236,6 +279,7 @@ internal object GitHubAcceptanceDiagnostics {
         val tool = id.substringBefore(':').githubOperationFamily()
         val action = id.substringAfter(':', "default").ifBlank { "default" }
         if (tool in setOf("github", "github_repository")) lifecycleActions[action]?.let { return "github_repository:$it" }
+        if (tool == "repository_graph") return "$tool:$action".takeIf { RepositoryGraphOperationCatalog.find(action) != null }
         return "$tool:$action".takeIf { tool in tools && (action in actions || action in nativeActions[tool].orEmpty() || tool == "github_repository" && action in repositoryActions) }
     }
 
@@ -253,6 +297,7 @@ internal object GitHubAcceptanceDiagnostics {
     private fun nextAction(category: String, state: String): String = when {
         state == "PASS" -> "RETAIN_VERIFIED_EVIDENCE"
         category == "FIXTURE_LIFECYCLE" -> "RECONCILE_OWNED_FIXTURE_THEN_VERIFY_ABSENCE"
+        category == "EXISTING_FIXTURE_INSPECTION" -> "INSPECT_EXISTING_FIXTURE_AT_RECORDED_REVISION"
         category == "BUILD_REVISION_BINDING" -> "OBSERVE_EXACT_BUILD_AND_REPOSITORY_REVISION"
         category == "DEVICE_EXECUTION" -> "RUN_CURRENT_BUILD_ON_RECORDED_DEVICE"
         category == "REPOSITORY_GRAPH" -> "QUALIFY_SELECTED_GATEWAY_AND_COMMIT"

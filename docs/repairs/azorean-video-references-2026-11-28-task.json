@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parentPullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "implementationParent": "4d02054521e2d6cd358d3f20a5851078e704f495",
+  "targetBranch": "feature/windows-native-benchmark-kit",
+  "workingBranch": "work/azorean-video-reference-intake",
+  "intent": "Begin using the three user-selected video references in the existing Azorean Portuguese voice development workflow. Implement traceable local speech-excerpt preparation and candidate provenance without inventing transcripts, acoustic findings, speaker permission or Android compatibility.",
+  "authorization": "User asked to use these samples and begin implementing the existing Portuguese Azorean voice work.",
+  "requestedReferences": [
+    "https://youtu.be/u7efyRaaTUU",
+    "https://youtu.be/IeVHjELjR9s",
+    "https://youtu.be/6IqeBcjK_fk"
+  ],
+  "state": "implemented_and_locally_validated",
+  "validation": [
+    {
+      "receipt": "docs/repairs/evidence/azorean-video-references-2026-11-28/receipt.json",
+      "focusedTests": 64,
+      "canonicalHostTests": {
+        "run": 1053,
+        "passed": 1046,
+        "skipped": 7
+      }
+    }
+  ],
+  "qualificationLimits": [
+    "Three source metadata records and one creator-provided pt-PT caption track were inspected. Source audio retrieval returned HTTP 403; no audio was downloaded or heard.",
+    "No actual clean speech interval was selected, conditioning permission established, or real Pocket checkpoint executed. The supplied sources remain research references.",
+    "No Android custom-voice package, native-listener accent qualification or physical device evidence is claimed."
+  ],
+  "publication": {
+    "targetBranch": "feature/windows-native-benchmark-kit",
+    "normalPushAuthorizedByCurrentRequest": true,
+    "mergePerformed": false,
+    "releasePublicationPerformed": false
+  }
+}

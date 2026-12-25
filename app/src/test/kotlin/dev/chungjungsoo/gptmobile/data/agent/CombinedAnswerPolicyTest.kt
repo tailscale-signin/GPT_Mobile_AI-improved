@@ -19,6 +19,17 @@ class CombinedAnswerPolicyTest {
         }
     }
 
+    @Test fun explicitTableItemCountUsesDataRowsAndIgnoresAuxiliaryLists() {
+        val policy = CombinedAnswerPolicy.from("Give two options in a table")
+        val table = "| Option | Use |\n|---|---|\n| A | Small projects |\n| B | Large projects |"
+        assertEquals("TABLE", policy.requiredFormat)
+        assertEquals(emptyList<String>(), policy.violations(table))
+        assertEquals(emptyList<String>(), AnswerCompletionChecks.failures("Give two options in a table", table))
+        val one = table.substringBeforeLast("\n") + "\n\n- Note one\n- Note two"
+        assertTrue("ITEM_COUNT_UNMET:1/2" in policy.violations(one))
+        assertTrue("ITEM_COUNT_UNMET:3/2" in policy.violations("$table\n| C | Medium projects |"))
+    }
+
     @Test fun recognizesSmallTargetsAndStrictUpperBounds() {
         assertEquals(100, CombinedAnswerPolicy.from("Random historical fact, 100 words").targetWords)
         assertEquals(99, CombinedAnswerPolicy.from("Italy history under 100 words").maximumWords)

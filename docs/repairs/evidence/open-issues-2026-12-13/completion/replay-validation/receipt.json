@@ -1,0 +1,47 @@
+{
+  "scope": "Verify URL-origin isolation, reader fallback and saved-page receipt retention.\n\nRuns whole origin/reader/UTF-8/JSON owners and whole JVM test classes. Saved-page\nvalidation, append, retention and capacity declarations are copied unchanged from\ntheir production owner; provider projection/orchestration is excluded. No Android\nHTTP, provider generation, AgentRunner or persisted checkpoint integration is\nqualified. The manifest binds every input and declaration to its exact bytes.\n",
+  "base_revision": "449a2c2db794574777622f49b661726d83c02a3e",
+  "source_state": "Working bytes; base revision is not a claim that edits are committed.",
+  "baseline_origin": false,
+  "whole_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlOrigin.kt": "afeeeafd68aa1949fe53ec02be950b2962786232b7619b80043ae79e126f427d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchReaderHealth.kt": "a342045addf84719f7b81c5d72f0c35509f3acecb8f64e6f3efd002121af5c49",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolOutcome.kt": "6702a6626773d22b38ec8ef6ed88ccd0774c2837b907723055a07f50da7c91dc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayJsonBytes.kt": "5f5a53457eaed51d796471d4e1193244b7c504a3c337c09c8cedb166d7d5b77f",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlOriginTest.kt": "c2346bc3ee5505d83b1e7fb7fbf6a3f7e9ae65934d37f18805479d52e55f3102",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchReaderHealthTest.kt": "7daed5144c7f2acfb3a5cbab88728a6bca2ec92923e4d3c1ce2b8a3bff310e3c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageReadingCapacityTest.kt": "67668c51a97e6b48c8960a21eb3a19cb95830566da42e847768644bcd648a172",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageReceiptRetentionTest.kt": "e0f1548add735e82e1bbfcce0e3bb2ea93734cb71958ed139f8a1eb9310e73b1"
+  },
+  "declarations": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageReading.kt": {
+      "source_sha256": "92d04383245a21853b19004a9aa6dd916345e70bc8dc698dc4c52650a8201be0",
+      "compiled_sha256": "b98cf46b9745202e82cea6826f6dbd76a2e2074ca59553ce4965b940388c190e"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultDeliveryProof.kt": {
+      "source_sha256": "c55012326191453eb4eb7c69784aa5f62ce4027af98fcee6d8f8e0efb5537c32",
+      "compiled_sha256": "c851c643db96c7d99456b268697ab206bab03288d376950b4eab048335852749"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageDeterministicNotes.kt": {
+      "source_sha256": "ca4aaac068eec6690fab994fd098fabbcc7073a105e8f0e3f6162774f590d556",
+      "compiled_sha256": "6ea50ee02d405154676b635ed763831d222b704b8dd6074d47709d76dce952be"
+    }
+  },
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
+  },
+  "runner_sha256": "017063176024b1aed79dfe2e995f2f7e466792f53695d4009567ed109f6475fd",
+  "compile_exit": 0,
+  "test_exit": 0,
+  "source_mismatches": []
+}

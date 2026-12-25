@@ -1,0 +1,13 @@
+{
+  "schema": "intelligence.scoped-host-evidence.v1",
+  "scope": "10 inventory/evidence-stage gate regressions and 15 repository reference tests, including exact compact source bindings and unchanged byte admission limit.",
+  "limitations": "Host-only deterministic contract checks; code/test existence and synthetic expected answers do not establish full product, provider, device or release qualification.",
+  "tests_passed": 25,
+  "test_exit": 0,
+  "source_sha256": {
+    "scripts/check_intelligence_architecture.py": "57f843bc8d0fdada23ca213f762a3b62d2e2bc9caa6e7e900db8e57cd471957e",
+    "scripts/tests/test_intelligence_architecture.py": "680f6921e6089dcf1f8fe2a50fbba056c12f0c61cb7a0ae48efcf5be183298e8",
+    "scripts/generate_repository_reference.py": "fb5f275cb54a2baed7b8f2d5e036d71352c93a75bd5b4b53cf2be842b4ad37c2",
+    "scripts/tests/test_repository_reference.py": "2f4c315c2205ded31d1aac16028417f4fb1f1ad5308e7a5ef03ffb5f78a7738e"
+  }
+}

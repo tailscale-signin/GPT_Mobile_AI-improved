@@ -1,0 +1,12 @@
+JUnit version 4.13.2
+............E
+Time: 0.474
+There was 1 failure:
+1) rejectedCandidateFreezesBudgetCollectionsBeforePlanningCanChangeThem(dev.chungjungsoo.gptmobile.data.context.RequestRejectionReceiptTest)
+org.junit.ComparisonFailure: expected:<...MATE","components":[[{"name":"tool_schemas","tokens":11667,"serializedBytes":35000}],"promptTokens":11667,"safetyTokens":2916,"toolResultReserveTokens":0,"attachmentReserveTokens":0,"outputAllowanceTokens":512,"contextTokens":8192,"deliberateCompactions":["initial]_projection"],"seria...> but was:<...MATE","components":[[],"promptTokens":11667,"safetyTokens":2916,"toolResultReserveTokens":0,"attachmentReserveTokens":0,"outputAllowanceTokens":512,"contextTokens":8192,"deliberateCompactions":["initial_projection","later]_projection"],"seria...>
+	at org.junit.Assert.assertEquals(Assert.java:117)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.context.RequestRejectionReceiptTest.rejectedCandidateFreezesBudgetCollectionsBeforePlanningCanChangeThem(RequestRejectionReceiptTest.kt:21)
+
+FAILURES!!!
+Tests run: 12,  Failures: 1

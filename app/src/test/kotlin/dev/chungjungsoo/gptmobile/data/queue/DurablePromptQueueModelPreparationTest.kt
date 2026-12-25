@@ -7,6 +7,7 @@ import androidx.room.Room
 import dev.chungjungsoo.gptmobile.data.agent.AgentRunCoordinator
 import dev.chungjungsoo.gptmobile.data.agent.AgentRunRequest
 import dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository
+import dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference
 import dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityObservation
 import dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityStatus
 import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
@@ -22,17 +23,26 @@ import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailability
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityRepository
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityTarget
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilities
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayModelPreparationReceipt
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import java.io.IOException
+import java.time.Duration
 import java.util.UUID
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.encodeToString
@@ -48,6 +58,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 
 /** Real Room lease/ownership checks and selected-model preparation, with a captured generation boundary. */
 @RunWith(RobolectricTestRunner::class)
@@ -59,6 +70,7 @@ class DurablePromptQueueModelPreparationTest {
     private lateinit var preparation: GatewayModelPreparationRepository
     private val settings = mockk<SettingRepository>()
     private val scopes = mockk<dev.chungjungsoo.gptmobile.data.github.GatewayVerifiedScopeStore>()
+    private val availability = mockk<GatewayAvailabilityRepository>(relaxed = true)
     private val coordinator = mockk<AgentRunCoordinator>(relaxed = true)
     private val profile = PlatformV2(uid = "gateway", name = "Accepted gateway", compatibleType = ClientType.LLAMA, apiUrl = "https://queue-model.example/v1", model = "accepted-model", reasoning = true)
     private val selection = GatewayQueuedSelection.capture(profile, profile.model)
@@ -118,15 +130,15 @@ class DurablePromptQueueModelPreparationTest {
         queue = newQueue()
     }
 
-    private fun newQueue() = DurablePromptQueue(database, mockk(relaxed = true), settings, coordinator, RuntimeEnvironment.getApplication(), store, mockk(relaxed = true), scopes, preparation, dagger.Lazy { mockk(relaxed = true) })
+    private fun newQueue() = DurablePromptQueue(database, mockk(relaxed = true), settings, coordinator, RuntimeEnvironment.getApplication(), store, availability, scopes, preparation, dagger.Lazy { mockk(relaxed = true) })
 
     @After fun close() = database.close()
 
-    private suspend fun claim(): Pair<GatewaySubmissionRecord, AgentRunRequest> {
+    private suspend fun claim(tools: ChatMcpToolConfig = ChatMcpToolConfig(reasoning = false)): Pair<GatewaySubmissionRecord, AgentRunRequest> {
         val initial = ChatRoomV2(title = "Queued model preparation", enabledPlatform = listOf(profile.uid), conversationMode = ConversationMode.GATEWAY)
         val room = initial.copy(id = database.chatRoomDao().addChatRoom(initial).toInt())
         features = features.copy(conversationGateway = features.conversationGateway + (room.id to selection))
-        val accepted = PendingPromptPayload(profileUids = listOf(profile.uid), models = mapOf(profile.uid to profile.model), tools = ChatMcpToolConfig(reasoning = false), gateway = selection)
+        val accepted = PendingPromptPayload(profileUids = listOf(profile.uid), models = mapOf(profile.uid to profile.model), tools = tools, gateway = selection)
         val prompt = PendingPrompt(UUID.randomUUID().toString(), room.id, "Accepted exact-model prompt", Json.encodeToString(accepted), 0)
         database.pendingPromptDao().enqueue(prompt)
         val result = requireNotNull(
@@ -150,7 +162,7 @@ class DurablePromptQueueModelPreparationTest {
 
     private suspend fun settledStart(dispatcher: DurablePromptQueue, lease: GatewaySubmissionRecord, request: AgentRunRequest): GatewayQueuedChatState = withTimeout(5_000) {
         var state = dispatcher.startGatewayTurn(lease, request, observation())
-        while (state.state == GatewayQueuedState.WAITING_FOR_GATEWAY) {
+        while (state.state == GatewayQueuedState.PREPARING) {
             delay(1)
             state = dispatcher.startGatewayTurn(lease, request, observation())
         }
@@ -160,18 +172,84 @@ class DurablePromptQueueModelPreparationTest {
     @Test fun acceptedLeasePreparesItsFrozenModelThenFreshReadinessStartsTheSameRunOnce() = runBlocking {
         val (lease, request) = claim()
         val first = queue.startGatewayTurn(lease, request, observation(sleeping = true))
-        assertEquals(GatewayQueuedState.WAITING_FOR_GATEWAY, first.state)
+        assertEquals(GatewayQueuedState.PREPARING, first.state)
         withTimeout(5_000) { while (reads < 2) delay(1) }
         assertEquals(1, loads)
         assertEquals(2, reads)
         assertTrue(dispatched.isEmpty())
         assertEquals(lease, database.gatewayJobDao().queuedDispatches().single())
-        assertEquals(GatewayQueuedState.QUEUED, settledStart(queue, lease, request).state)
+        assertEquals(GatewayQueuedState.SENDING, settledStart(queue, lease, request).state)
         settledStart(queue, lease, request)
         assertEquals(listOf(request), dispatched)
         assertEquals(1, loads)
         assertEquals(2, reads)
         assertEquals(request.runId, database.agentRunDao().getById(request.runId)?.runId)
+    }
+
+    @Test fun serverQueueSupportCannotSkipTheAcceptedReasoningMode() = runBlocking {
+        val tools = ChatMcpToolConfig(profileReasoningPreferences = mapOf(profile.uid to ProfileReasoningPreference(ReasoningMode.OFF)))
+        val (lease, request) = claim(tools)
+        val first = queue.startGatewayTurn(lease, request, observation().copy(canQueueSelectedModel = true))
+        assertEquals(GatewayQueuedState.PREPARING, first.state)
+        assertEquals(GatewayQueuedState.SENDING, settledStart(queue, lease, request).state)
+        assertEquals(2, reads)
+        assertEquals(listOf(request), dispatched)
+    }
+
+    @Test fun lostLocalStartRetriesOnlyTheOriginalUnclaimedRunWithoutADeferredOwner() = runBlocking {
+        val (lease, request) = claim()
+        val online = observation()
+        ready = true
+        assertEquals(GatewayQueuedState.SENDING, settledStart(queue, lease, request).state)
+        coEvery { coordinator.withChatGate<Unit>(lease.chatId, any()) } coAnswers { secondArg<suspend () -> Unit>()() }
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(16))
+        every { coordinator.hasActiveRuns(lease.chatId) } returns true
+        queue.recoverUnclaimedStart(lease)
+        queue.startGatewayTurn(lease, request, online)
+        assertEquals(listOf(request), dispatched)
+        every { coordinator.hasActiveRuns(lease.chatId) } returns false
+        queue.recoverUnclaimedStart(lease)
+        assertEquals(GatewayQueuedState.SENDING, settledStart(queue, lease, request).state)
+        assertEquals(listOf(request, request), dispatched)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(16))
+        database.gatewayJobDao().insertSubmission(lease.copy(commandId = "unknown-generation", state = "OUTCOME_UNKNOWN"))
+        queue.recoverUnclaimedStart(lease)
+        queue.startGatewayTurn(lease, request, observation())
+        assertEquals(2, dispatched.size)
+        assertFalse(store.ownsUnstartedTurn(lease))
+    }
+
+    @Test fun availabilityFailureResubscribesAndStartsSavedRunOnceWithoutAnotherTap() = runBlocking {
+        val (lease, request) = claim(ChatMcpToolConfig(reasoning = null))
+        every { settings.observeFeatureSettings() } returns flowOf(features)
+        every { settings.observePlatformV2s() } returns flowOf(listOf(profile))
+        var attempts = 0
+        every { availability.observe(any()) } answers {
+            val target = firstArg<List<GatewayAvailabilityTarget>>().single()
+            flow {
+                if (++attempts == 1) throw IOException("temporary readiness failure")
+                emit(mapOf(target.profileUid to observation().copy(canQueueSelectedModel = true)))
+            }
+        }
+        val observer = launch { queue.observeDispatches() }
+        try {
+            withTimeout(10_000) { while (dispatched.isEmpty()) delay(10) }
+            assertEquals(listOf(request), dispatched)
+            assertEquals(2, attempts)
+            assertEquals(lease, database.gatewayJobDao().queuedDispatches().single())
+        } finally {
+            observer.cancelAndJoin()
+        }
+    }
+
+    @Test fun failedTranscriptReadStillReconcilesTheSavedJob() = runBlocking {
+        val (lease, _) = claim()
+        val unavailable = mockk<GatewayQueueStore>()
+        coEvery { unavailable.refresh(lease) } throws IOException("offline")
+        val dispatcher = DurablePromptQueue(database, mockk(), settings, coordinator, RuntimeEnvironment.getApplication(), unavailable, availability, scopes, preparation, dagger.Lazy { mockk() })
+        dispatcher.recoverSavedResult(lease)
+        coVerify(exactly = 1) { coordinator.recoverInterruptedGatewayRuns() }
+        assertTrue(dispatched.isEmpty())
     }
 
     @Test fun pausedProfileBeforePreparationCannotLoadOrDispatch() = runBlocking {
@@ -239,7 +317,7 @@ class DurablePromptQueueModelPreparationTest {
         database.agentRunDao().upsert(run.copy(status = "INTERRUPTED", completedAt = 1, terminalError = "SERVICE_STOPPED"))
         val restarted = requireNotNull(store.resumedRequest(lease, profile))
         assertEquals(original, restarted)
-        assertEquals(GatewayQueuedState.QUEUED, settledStart(queue, lease, restarted).state)
+        assertEquals(GatewayQueuedState.SENDING, settledStart(queue, lease, restarted).state)
         assertEquals(1, loads)
         assertEquals(listOf(original), dispatched)
         assertFalse(dispatched.single().platform.reasoning)
@@ -262,7 +340,7 @@ class DurablePromptQueueModelPreparationTest {
         assertTrue(store.resumeModelPreparation(blocked))
         rejectLoad = false
         val resumed = database.gatewayJobDao().queuedDispatches().single()
-        assertEquals(GatewayQueuedState.QUEUED, settledStart(newQueue(), resumed, request).state)
+        assertEquals(GatewayQueuedState.SENDING, settledStart(newQueue(), resumed, request).state)
         assertEquals(2, loads)
         assertEquals(listOf(request), dispatched)
     }

@@ -30,7 +30,7 @@ internal class FreePromptToolSession(
                 }
                 is ProviderEvent.ToolCall -> {
                     failed = true
-                    emit(ProviderEvent.Failed("The text-only route returned an unexpected native tool call.", errorCode = "OUTPUT_PROTOCOL_INVALID"))
+                    emit(ToolDecisionFailure.unexpectedNativeCall())
                 }
                 else -> emit(event)
             }
@@ -40,20 +40,22 @@ internal class FreePromptToolSession(
         // Keep physical request accounting unchanged: invalid calls fail without hidden retries.
         if (failed) return@flow
         if (!complete) {
-            emit(ProviderEvent.Failed("The provider stopped before completing its tool decision.", errorCode = "OUTPUT_PROTOCOL_INVALID"))
+            emit(ToolDecisionFailure.interrupted())
             return@flow
         }
         when (val parsed = LocalPromptToolBridge.parseResult(output.buffered(), names, allowBareCalls = true)) {
             is PromptToolParseResult.Call -> {
                 val arguments = Json.parseToJsonElement(parsed.value.argumentsJson) as JsonObject
-                emit(ProviderEvent.ToolCall(UUID.randomUUID().toString(), parsed.value.name, arguments))
+                val call = ProviderEvent.ToolCall(UUID.randomUUID().toString(), parsed.value.name, arguments)
+                val schema = tools.singleOrNull { it.name == call.name }?.inputSchema
+                emit(dev.chungjungsoo.gptmobile.data.agent.ProviderWireEvidence.capture(call, schema, if (parsed.value.observedJson) "PROMPT_JSON" else "TAGGED_TEXT"))
                 emit(ProviderEvent.Completed)
             }
             PromptToolParseResult.NoCall -> {
                 output.buffered().takeIf(String::isNotEmpty)?.let { emit(ProviderEvent.TextDelta(it)) }
                 emit(ProviderEvent.Completed)
             }
-            is PromptToolParseResult.Rejected -> emit(ProviderEvent.Failed("The provider did not return a valid authorized tool call.", errorCode = "OUTPUT_PROTOCOL_INVALID"))
+            is PromptToolParseResult.Rejected -> emit(ToolDecisionFailure.rejected(parsed.reason))
         }
     }
 }

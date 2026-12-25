@@ -1,0 +1,26 @@
+{
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProviderTokenCalibration.kt": "50f8bbf5fe23530072517a950e316a64b4c230034bdcebca148a2cefd3e571dc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAdmission.kt": "5c142d272f0e1e483cfc2c1472ad3ab5e8835f32551faed1ab68f4d2dd12d49b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PromptBudgetReceipt.kt": "d521ddae5e703b4f3896b3ecf2f3c6f038ffcd7a8f9db42baefa8bd7f2f1b4ad",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedTurnScope.kt": "63e27b1debfbe73ac4a9fb4f13518922fb6138ed36d3b7df326a175a34edba8c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestDeadlineReceipt.kt": "a3d3ffb1a3084318dba8b85b4f61f72f73625650d1eea22cfa18696a14226d1a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/CapacityAdmissionObservation.kt": "51eea57a0eab17ad16dc7f718e0268d7fcff4a02e0dcc140ca868a128343d160",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextCostBreakdown.kt": "3676343167ba6dbd19ac80244298cb7290b79579c09a038c7635af808472e3d6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestCapacityException.kt": "fcd2ff596c27ae09909013fd3e88c7a199d9bfaa2d6fae15f1ff73efd7a85859",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/EffectiveOutputAllowance.kt": "51ec36a17e5112e6e0549a1fcfbd70d2da83b0caff00e819b3d09581b16dce0b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ToolSchemaDocumentation.kt": "7162f92424af4d39969f6b42c899cbea2f25b825f925c4e7f6b272a2938f6d85",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ToolResultReservation.kt": "8b254612d5a20f8479127d3644445d2c21896b464253a44041e6f81b7f86df03",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/LocalRequestPrompt.kt": "f6c0a714365b709312ef645818e9fcb73ca39b9f332319895ea0723f204f77f8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelOutputPreparation.kt": "661c3076f9be733a9a76b98aaf9aa3971e3e0203c3e1a80ca12375336e9bc62d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ProviderTokenCalibrationTest.kt": "554be751d810cb5472768e1b48c28c66ca30e47590c9e7900074e183395d704c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/CalibratedModelOutputPreparationTest.kt": "3cfd638aaab3ea0a54496fa19007da0efae5006bffb51eca6faef2d55c473c73",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/MeasuredModelOutputPreparationTest.kt": "fba09ab2dd6b16551acd44055e81ba4b7e568aeefb76fc35486ea77de64ddaf0",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ToolResultReservationPreparationTest.kt": "dfef4a7f081aa4639d16e796cd197f83fb32cfe3d60bd8779f3742eb0d03e1c1",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/PromptBudgetReceiptTest.kt": "085f71cbd541355de8216683202e7f0051004eb675c3b4e6238479b37de0a921",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/EffectiveOutputAllowanceTest.kt": "c1871ed46fc06162b5e48f92f711e31cc475c5fb3e1bb5f8b33f186cfc750fde",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/OutputAllowanceSerializationTest.kt": "50a47df7d41d8a2f1214742cc8b0a83fc887581dde700ab4a4640511da8745aa"
+  },
+  "exit": 0,
+  "scope": "Exact production estimator, request admission, budgets, final output preparation, prepared-wire binding and tests. SHA256 implementation and unrelated route owner adapted. Not a full Android compile or live provider validation."
+}

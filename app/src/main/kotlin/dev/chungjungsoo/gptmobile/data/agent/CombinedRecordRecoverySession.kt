@@ -6,6 +6,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /** Saves validated records and unfinished raw bytes before publishing any record to the delivery decoder. */
 internal class CombinedRecordRecoverySession(
@@ -38,7 +42,25 @@ internal class CombinedRecordRecoverySession(
                 // The initial cursor was saved before any physical attempt was started.
             } else {
                 if (acceptedAppend && (!checkpoint.appendReady || checkpoint.lastAttemptOutcome !in setOf("COMPLETED", "OUTPUT_LIMIT", "KNOWN_PROVIDER_REJECTION"))) {
-                    emit(ProviderEvent.Failed("COMBINED_APPEND_REMOTE_COMPLETION_UNKNOWN: The previous request's completion is unknown. Saved passages remain available; review before retrying.", errorCode = "COMBINED_APPEND_REMOTE_COMPLETION_UNKNOWN"))
+                    emit(
+                        ProviderEvent.Failed(
+                            "COMBINED_APPEND_REMOTE_COMPLETION_UNKNOWN: The previous request's completion is unknown. Saved passages remain available; review before retrying.",
+                            errorCode = "COMBINED_APPEND_REMOTE_COMPLETION_UNKNOWN",
+                            failureDetails = buildJsonObject {
+                                put("failed_stage", "final_synthesis")
+                                put("failure_origin", "APPLICATION")
+                                put("requires_reconciliation", true)
+                                put("retryable", false)
+                                put("resume_allowed", false)
+                                put("request_replay_allowed", false)
+                                put("logical_continuation_allowed", false)
+                                put("recovery_action", "REVIEW_SAVED_RECOVERY")
+                                // This identifies the saved cursor check, not a provider invocation.
+                                put("causal_id", "${checkpoint.snapshotDigest}:${checkpoint.revisionId}:${checkpoint.recoveryAttempts}")
+                                put("causal_provenance", "EXPLICIT_CAUSE")
+                            }
+                        )
+                    )
                     return@flow
                 }
                 if (acceptedAppend && checkpoint.retryAtMillis?.let { System.currentTimeMillis() < it } == true) {
@@ -123,7 +145,7 @@ internal class CombinedRecordRecoverySession(
                 // Only this exact parser sentinel can enter bounded reconstruction. Collector,
                 // persistence and authorization failures must propagate without further emission.
                 if (error !== rejectedRecord) throw error
-                failure = ProviderEvent.Failed("OUTPUT_PROTOCOL_INVALID: ${error.message.orEmpty()}", errorCode = "OUTPUT_PROTOCOL_INVALID")
+                failure = invalidDeliveryRecord(error.message.orEmpty())
             }
             failure?.takeIf { GatewayOutcomeRecovery.requiresReconciliation(it.message, it.errorCode) }?.let { unresolved ->
                 if (acceptedAppend) protocol.markAttemptFinished("UNKNOWN")
@@ -136,7 +158,7 @@ internal class CombinedRecordRecoverySession(
                 failure = if (protocol.canContinueUnderlength) {
                     ProviderEvent.Failed("COMBINED_LENGTH_REQUIREMENT_UNMET: The saved answer ended before its requested length was met.", errorCode = "COMBINED_LENGTH_REQUIREMENT_UNMET", transportComplete = complete)
                 } else {
-                    ProviderEvent.Failed("OUTPUT_PROTOCOL_INVALID: ${rejectedRecord?.message.orEmpty()}", errorCode = "OUTPUT_PROTOCOL_INVALID", transportComplete = complete)
+                    invalidDeliveryRecord(rejectedRecord?.message.orEmpty(), complete)
                 }
             }
             fun passageText(record: CombinedCommittedRecord): String? {
@@ -186,7 +208,7 @@ internal class CombinedRecordRecoverySession(
                     } else if (failure == null && passagesAdded == 0 && after.records.isEmpty() && after.pending.isBlank()) {
                         ProviderEvent.Failed("COMBINED_EMPTY_OUTPUT: The writer returned no answer records.", errorCode = "COMBINED_EMPTY_OUTPUT")
                     } else if (failure == null && complete && !outputLimit && (!after.ended || after.pending.isNotBlank())) {
-                        ProviderEvent.Failed("OUTPUT_PROTOCOL_INVALID: The writer ended without a valid final record. Committed passages and unfinished bytes are saved.", errorCode = "OUTPUT_PROTOCOL_INVALID")
+                        invalidDeliveryRecord("The writer ended without a valid final record. Committed passages and unfinished bytes are saved.")
                     } else {
                         failure ?: ProviderEvent.Failed("COMBINED_PARTIAL: Structured delivery paused at record ${after.lastSequence + 1}. Committed passages and the unfinished record are saved.")
                     }
@@ -203,4 +225,18 @@ internal class CombinedRecordRecoverySession(
     }
 }
 
-internal class CombinedRecordFailure(reason: String) : IllegalStateException(reason)
+/** The parser matches this sentinel by identity, including across debug coroutine boundaries. */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+internal class CombinedRecordFailure(reason: String) :
+    IllegalStateException(reason),
+    kotlinx.coroutines.CopyableThrowable<CombinedRecordFailure> {
+    override fun createCopy(): CombinedRecordFailure? = null
+}
+
+/** The stage separates a broken answer record from a tool decision that uses the same public code. */
+internal fun invalidDeliveryRecord(reason: String, transportComplete: Boolean = false) = ProviderEvent.Failed(
+    "OUTPUT_PROTOCOL_INVALID: $reason",
+    errorCode = "OUTPUT_PROTOCOL_INVALID",
+    transportComplete = transportComplete,
+    failureDetails = JsonObject(mapOf("failed_stage" to JsonPrimitive("final_synthesis")))
+)

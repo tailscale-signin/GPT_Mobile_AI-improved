@@ -86,11 +86,12 @@ internal object GitHubSearchContext {
         return (sameName + sameDirectory).filter { it != path }.distinct().take(limit.coerceIn(0, 12)).toList()
     }
 
+    internal fun relatedStem(value: String): String = value.substringAfterLast('/').substringBeforeLast('.')
+        .removePrefix("test_").removeSuffix("_test").removeSuffix(".test").removeSuffix(".spec")
+        .removeSuffix("Tests").removeSuffix("Test").removeSuffix("Spec")
+
     fun related(path: String, paths: List<String>): JsonArray {
-        fun stem(value: String): String = value.substringAfterLast('/').substringBeforeLast('.')
-            .removePrefix("test_").removeSuffix("_test").removeSuffix(".test").removeSuffix(".spec")
-            .removeSuffix("Tests").removeSuffix("Test").removeSuffix("Spec")
-        val name = stem(path)
-        return JsonArray(paths.asSequence().filter { it != path && stem(it) == name }.distinct().take(5).map(::JsonPrimitive).toList())
+        val name = relatedStem(path)
+        return JsonArray(paths.asSequence().filter { it != path && relatedStem(it) == name }.distinct().take(5).map(::JsonPrimitive).toList())
     }
 }

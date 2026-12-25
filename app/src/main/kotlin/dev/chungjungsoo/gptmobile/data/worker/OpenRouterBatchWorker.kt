@@ -19,6 +19,7 @@ import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterBatchClient
 import dev.chungjungsoo.gptmobile.data.openrouter.account.recordOpenRouterReceipts
 import dev.chungjungsoo.gptmobile.data.repository.OpenRouterSettingsRepository
 import dev.chungjungsoo.gptmobile.domain.model.BatchRequest
+import dev.chungjungsoo.gptmobile.util.LenientJson
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -94,7 +95,7 @@ class OpenRouterBatchWorker @AssistedInject constructor(
             noRemoteStorage = settings.noRemoteResponseStorage,
             onRemoteResponse = { body ->
                 val chunk = runCatching {
-                    kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.dto.openai.response.ChatCompletionChunk>(body)
+                    LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.dto.openai.response.ChatCompletionChunk>(body)
                 }.getOrNull()
                 if (chunk != null) kotlinx.coroutines.flow.flowOf(chunk).recordOpenRouterReceipts(receiptContext, receiptStore, captureAtDispatch = false).collect { }
             }

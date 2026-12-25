@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "task": "Continue Pocket streaming and recovery enhancement",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "base_branch": "main",
+  "base_sha_observed": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "source_sha": "a55cedeaccaecaee49dff6c6c5951d7543e5c845",
+  "intent": "Continue the prior repair with evidence-driven caption/replay performance and reliability enhancements, investigate new issue3319 and exact-head CI results, preserve concurrent changes and publish verified improvements on the current PR branch.",
+  "authorization": "User requested Continue to enhance after the completed full repair; prior issue-action closure authorization persists.",
+  "state": "implemented_and_validated",
+  "open_issue_inventory": {
+    "count": 1,
+    "numbers": [
+      3319
+    ],
+    "complete": true,
+    "pull_requests_excluded": true
+  },
+  "validation": [
+    {
+      "scope": "Pocket current host",
+      "passed": 165,
+      "failed": 0,
+      "negative_control_failures": 7
+    },
+    {
+      "scope": "Session/plugin current host",
+      "passed": 123,
+      "failed": 0,
+      "session_control_failures": 9,
+      "plugin_control_failures": 4
+    },
+    {
+      "scope": "GitHub health current host",
+      "passed": 23,
+      "failed": 0,
+      "negative_control_failures": 11
+    },
+    {
+      "scope": "Exact JSON access and production return type",
+      "passed": 1,
+      "baseline_compilation": "expected original two errors"
+    },
+    {
+      "scope": "Pinned scanner declaration controls",
+      "passed": 472,
+      "failed": 0
+    },
+    {
+      "scope": "Canonical local fast gate",
+      "tests_run": 1276,
+      "skipped": 7,
+      "failures": 0,
+      "exit": 0
+    },
+    {
+      "scope": "Exact CI comparison Kotlin formatting",
+      "files": 1862,
+      "exit": 0
+    },
+    {
+      "scope": "Integrated current source correspondence",
+      "recorded_file_identities": 207,
+      "unique_paths": 191,
+      "mismatches": 0
+    },
+    {
+      "scope": "Complete fetched history scanner",
+      "commits": 10393,
+      "findings": 0,
+      "exit": 0
+    }
+  ],
+  "limitations": [
+    "Previous scoped host suites do not establish physical acoustic synchronization; new changes require their own source-bound regressions.",
+    "Preserve Android compiler memory admission and exact-source hosted/device qualification gates.",
+    "Existing nonfatal repository compiler warnings remain; this enhancement does not claim zero warnings.",
+    "The original issue3319 call sequence is unavailable; current-source controls are synthetic rather than incident replay."
+  ],
+  "health_fixture": {
+    "call_limit": 32,
+    "calls_used": 32,
+    "criteria_total": 7,
+    "active_before": 3,
+    "default_before": 5,
+    "both_modes_after": 6,
+    "retained_checks": 2500,
+    "total_checks": 3100,
+    "remaining_criterion": "explicitly incomplete; continuation requires new allowance",
+    "incident_sequence_reproduced": false
+  },
+  "issue_action": {
+    "number": 3319,
+    "implementation": "Accepted health-observation scheduling, shared review leases and mutable PR inventory validation",
+    "closure": "after published action, as requested"
+  },
+  "publication_tracking": "Exact published commit, hosted checks and issue closure are recorded in PR #2651 after branch readback."
+}

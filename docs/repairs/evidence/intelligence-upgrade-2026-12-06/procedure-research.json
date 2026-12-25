@@ -1,0 +1,19 @@
+{
+  "schema": "intelligence.scoped-host-evidence.v1",
+  "scope": "Portable host: whole ResearchSourceDiversity, SourceIdentity, SourceContentValidator, ResearchBibliographyIdentity, GitHubReviewRecoveryMemory; exact ResearchSource/readableWorkCount/researchHash and challenge classifier slices. Does not qualify AndroidResearchWorkflow provider dispatch, full EvidenceBook, or actual independent publishers.",
+  "limitations": "Portable host compilation/test execution only; declared boundary ports and source slices remain outside full Android, Room, device, live-provider and release qualification. Portable host: whole ResearchSourceDiversity, SourceIdentity, SourceContentValidator, ResearchBibliographyIdentity, GitHubReviewRecoveryMemory; exact ResearchSource/readableWorkCount/researchHash and challenge classifier slices. Does not qualify AndroidResearchWorkflow provider dispatch, full EvidenceBook, or actual independent publishers.",
+  "tests_passed": 11,
+  "compile_exit": 0,
+  "test_exit": 0,
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversity.kt": "400113b097a1d8b0ffc0d713b7af30f964e4db06682007824ed929de5cef5ff5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/SourceIdentity.kt": "bd8262a9957b23cc3e40abc31bf3bf38b10b0f753067cc26711294a951b343d9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/SourceContentValidator.kt": "01bbc3f86a8b5eb490f780e93a61971cdeb7b0f35b4a32c2b23266c51c4e180a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchBibliographyIdentity.kt": "2a1b34a69f0472ef7c4ea52c11b14f4c6ac153274aa4ad09ae6f047fe80ae45c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewRecoveryMemory.kt": "5522d844665d1ad4787599c6736a3e2d5c83d77da2d78ecdbfab86e1bf198abc",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversityTest.kt": "7c2bcb7dc574bd17d852b6d8823381565f1085038f11d386e9fdef989e7567d9",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProcedureQualificationTest.kt": "c005625432dd24bf83fe31ecec29a69a507dbcae89e06085b6b7e303fdd006fc"
+  },
+  "producer_receipt_sha256": "5759c9ed56b69d438ec912831f37199f767a708abf9de6888cdbc0a2127c6fe8",
+  "source_review_base": "bd24de08157b4b75c20be42eb48c01465e0023f6"
+}

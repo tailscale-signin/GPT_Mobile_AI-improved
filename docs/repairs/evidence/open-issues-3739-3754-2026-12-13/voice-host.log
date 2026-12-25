@@ -1,0 +1,9 @@
+PASS permission withdrawn before silenced first read
+PASS permission withdrawn during recovering route
+PASS permission withdrawn during first physical read discards PCM
+PASS unchanged granted permission recovers same recorder
+PASS persistent silencing remains bounded and does not retry
+PASS cancellation during settling cannot read or report revoked permission
+PASS system mute cannot extend route grace or admit PCM
+PASS unrelated call cannot extend route grace or admit PCM
+8 passed, 0 failed

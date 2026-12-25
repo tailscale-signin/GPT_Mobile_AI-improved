@@ -585,10 +585,12 @@ fun McpMarketplaceScreen(
     configuring?.let { preset ->
         val native = preset.integratedTool
         if (preset.id == "airbnb-native" || native == "crawlers") {
+            val retrievalProfiles = if (native == "crawlers") connectionsViewModel.retrievalProfiles.collectAsStateWithLifecycle().value else emptyList()
             dev.chungjungsoo.gptmobile.presentation.ui.setting.PluginConfigurationDialog(
                 id = if (native == "crawlers") ToolPluginId.CRAWLERS else ToolPluginId.AIRBNB,
                 name = preset.name,
                 features = features,
+                profiles = retrievalProfiles,
                 onFeature = connectionsViewModel::updateFeature,
                 onSave = { connectionsViewModel.configurePlugin(if (native == "crawlers") ToolPluginId.CRAWLERS else ToolPluginId.AIRBNB, it) },
                 onConnection = {

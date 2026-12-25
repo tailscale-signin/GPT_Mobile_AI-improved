@@ -1,0 +1,26 @@
+JUnit version 4.13.2
+....E.E.E......
+Time: 0.121
+There were 3 failures:
+1) originalCausalIdentitySurvivesGenericAndMissingProviderClassification(dev.chungjungsoo.gptmobile.data.github.GitHubVerificationCheckpointTest)
+org.junit.ComparisonFailure: expected:<[INSPECT_VERIFICATION_FAILURE]> but was:<[RESUME_VERIFICATION]>
+	at org.junit.Assert.assertEquals(Assert.java:117)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubVerificationCheckpointTest.originalCausalIdentitySurvivesGenericAndMissingProviderClassification(GitHubVerificationCheckpointTest.kt:177)
+2) successfulEmptyReadIsUsefulButAnEmptyUntrustedFailedOrExcludedStoreIsNot(dev.chungjungsoo.gptmobile.data.github.GitHubVerificationCheckpointTest)
+java.lang.AssertionError: expected:<false> but was:<true>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubVerificationCheckpointTest.successfulEmptyReadIsUsefulButAnEmptyUntrustedFailedOrExcludedStoreIsNot(GitHubVerificationCheckpointTest.kt:103)
+3) aForeignMissingOrMalformedContractCannotAuthorizeVerification(dev.chungjungsoo.gptmobile.data.github.GitHubVerificationCheckpointTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at org.junit.Assert.assertFalse(Assert.java:75)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubVerificationCheckpointTest.aForeignMissingOrMalformedContractCannotAuthorizeVerification(GitHubVerificationCheckpointTest.kt:89)
+
+FAILURES!!!
+Tests run: 12,  Failures: 3

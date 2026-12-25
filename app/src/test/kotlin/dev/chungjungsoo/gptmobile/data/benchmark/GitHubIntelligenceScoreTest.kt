@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.benchmark
 
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
@@ -60,6 +61,62 @@ class GitHubIntelligenceScoreTest {
         assertNull(partial.total)
         assertEquals(0, partial.dimensions.first().observed)
         assertNull(partial.dimensions.first().points)
+    }
+
+    private fun modernResponse(qualified: Boolean, backed: Boolean): JsonObject {
+        val response = response(false, 100.0)
+        val report = response.getValue("report") as JsonObject
+        val score = report.getValue("score") as JsonObject
+        val dimensions = score.getValue("dimensions") as JsonObject
+        val counts = mapOf(
+            "task_completion" to 8,
+            "code_correctness" to 2,
+            "repository_understanding" to 2,
+            "error_recovery" to 3,
+            "context_retention" to 1,
+            "tool_efficiency" to 2,
+            "evidence_accuracy" to 2,
+            "response_quality" to 2
+        )
+        val updated = JsonObject(
+            dimensions.mapValues { (name, item) ->
+                val count = counts.getValue(name)
+                JsonObject(
+                    (item as JsonObject) + mapOf(
+                        "planned" to JsonPrimitive(count),
+                        "observed" to JsonPrimitive(count),
+                        "evidenceBacked" to JsonPrimitive(if (backed) count else 0),
+                        "evidenceQuality" to JsonPrimitive(if (backed) "EVIDENCE_BACKED" else "STRUCTURALLY_VALID")
+                    )
+                )
+            }
+        )
+        val updatedScore = JsonObject(
+            score + mapOf(
+                "dimensions" to updated,
+                "evidencePolicy" to JsonPrimitive("gateway.github-intelligence-evidence.v1"),
+                "evidenceQualified" to JsonPrimitive(qualified)
+            )
+        )
+        return JsonObject(response + ("report" to JsonObject(report + ("score" to updatedScore))))
+    }
+
+    @Test fun historicalNumericScoreDoesNotClaimEvidenceQualification() {
+        val legacy = requireNotNull(GitHubIntelligenceScore.read(response(false, 100.0), "selected", "model", revision))
+        assertNull(legacy.evidenceQualified)
+        assertNull(legacy.dimensions.first().evidenceBacked)
+        val historical = requireNotNull(GitHubIntelligenceScore.read(modernResponse(false, false), "selected", "model", revision))
+        assertEquals(false, historical.evidenceQualified)
+        assertEquals(0, historical.dimensions.first().evidenceBacked)
+        assertEquals(100.0, requireNotNull(historical.total), 0.001)
+    }
+
+    @Test fun modernQualifiedScoreRequiresFullEvidenceCoverage() {
+        val qualified = requireNotNull(GitHubIntelligenceScore.read(modernResponse(true, true), "selected", "model", revision))
+        assertEquals(true, qualified.evidenceQualified)
+        assertEquals(8, qualified.dimensions.first().evidenceBacked)
+        assertThrows(IllegalArgumentException::class.java) { GitHubIntelligenceScore.read(modernResponse(true, false), "selected", "model", revision) }
+        assertThrows(IllegalArgumentException::class.java) { GitHubIntelligenceScore.read(modernResponse(false, true), "selected", "model", revision) }
     }
 
     @Test fun changedIdentityAndUnsupportedTotalsCannotBeDisplayed() {

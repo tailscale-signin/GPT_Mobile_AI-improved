@@ -3,12 +3,12 @@ package dev.chungjungsoo.gptmobile.data.model
 import dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode
 
 /** Creation purpose is separate from the persisted response execution mode. */
-enum class NewChatType(val title: String, val explanation: String, val requiredPluginId: String? = null) {
-    GITHUB("GitHub Chat", "Work on a repository with one AI profile", ToolPluginId.GITHUB),
+enum class NewChatType(val title: String, val explanation: String, val requiredPluginId: String? = null, val maturity: FeatureMaturity = FeatureMaturity.STABLE) {
+    GITHUB("GitHub Chat", "Work on a repository with one AI profile", ToolPluginId.GITHUB, FeatureMaturity.BETA),
     RESEARCH("Research Chat", "Deep Research with one or more AI models", ToolPluginId.DEEP_RESEARCH),
     SINGLE("Single Chat", "One focused AI conversation"),
     MULTI_CHAT("Multi-chat", "One message to every AI, separate responses"),
-    COMBINED("Combined Mode", "Multiple AIs, one comprehensive answer");
+    COMBINED("Combined Mode", "Multiple AIs, one comprehensive answer", maturity = FeatureMaturity.BETA);
 
     fun isCountValid(count: Int): Boolean = when (this) {
         SINGLE, GITHUB -> count == 1

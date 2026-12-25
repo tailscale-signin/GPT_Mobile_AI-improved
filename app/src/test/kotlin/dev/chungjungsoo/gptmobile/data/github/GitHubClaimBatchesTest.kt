@@ -2,15 +2,82 @@ package dev.chungjungsoo.gptmobile.data.github
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubClaimBatchesTest {
+    @Test fun observationsAloneTriggerOneRecommendationCorrectionWithoutInventingAdvice() {
+        val request = GitHubClaimBatches.Request(
+            """{"requirements":[{"id":"r","text":"Recommendations are clearly labeled and distinguish evidence from inference"}]}""",
+            setOf("r")
+        )
+        val fact = """{"kind":"fact","receipt_id":"r1","pointer":"/path","value":"Code.kt"}"""
+        fun batch(claim: String) = GitHubClaimBatches.validate(
+            Json.parseToJsonElement("""{"claims":[$claim],"requirement_claims":{"r":[0]}}""").jsonObject,
+            request
+        )
+        val facts = batch(fact)
+        assertTrue(GitHubClaimBatches.needsRecommendationCorrection(facts, request))
+        val repair = GitHubClaimBatches.withSchemaCorrection(request, "SCHEMA_REJECTED", "RECOMMENDATION_MAPPING")
+        assertTrue(repair.payload.contains("kind=recommendation"))
+        assertFalse(GitHubClaimBatches.needsRecommendationCorrection(facts, repair))
+        assertFalse(GitHubClaimBatches.needsRecommendationCorrection(batch("""{"kind":"not_measured","subject":"advice"}"""), request))
+        val advice = batch("""{"kind":"recommendation","text":"Review this file","sources":[$fact]}""")
+        assertFalse(GitHubClaimBatches.needsRecommendationCorrection(advice, request))
+    }
+
+    @Test fun intentIdentityTracksTaskCandidateAndCriteriaButNotUnrelatedEvidence() {
+        fun digest(payload: String, limit: Int = 8) =
+            GitHubClaimBatches.intentDigest(GitHubClaimBatches.Request(payload, setOf("r"), limit))
+        val original = """{"task":"Review PR","candidate":"Claim A","requirements":[{"id":"r","text":"Check head"}],"catalog":[{"id":"old"}],"batch":1}"""
+        val moreEvidence = original.replace("old", "new").replace("batch", "window")
+        assertEquals(digest(original), digest(moreEvidence))
+        assertFalse(digest(original) == digest(original.replace("Claim A", "Claim B")))
+        assertFalse(digest(original) == digest(original.replace("Review PR", "Publish PR")))
+        assertFalse(digest(original) == digest(original.replace("Check head", "Check base")))
+        assertFalse(digest(original) == digest(original, 1))
+    }
+
+    @Test fun schemaCorrectionPreservesRequirementsCatalogAndCandidateWithoutQuotingInvalidOutput() {
+        val payload = Json.parseToJsonElement("""{"claim_limit":1,"requirements":[{"id":"r"}],"catalog":[{"receipt_id":"exact","result":{"value":43}}],"candidate":"Unverified text"}""").jsonObject
+        val original = GitHubClaimBatches.Request(payload.toString(), setOf("r"), maxClaims = 1)
+        val corrected = GitHubClaimBatches.withSchemaCorrection(original, "SCHEMA_REJECTED", "REQUIREMENT_IDS")
+        val request = Json.parseToJsonElement(corrected.payload).jsonObject
+        assertEquals(payload, JsonObject(request - "format_correction"))
+        assertEquals(original.requirementIds, corrected.requirementIds)
+        assertEquals(1, corrected.maxClaims)
+        assertTrue(request.getValue("format_correction").jsonPrimitive.content.contains("supplied requirement"))
+        val untrusted = GitHubClaimBatches.withSchemaCorrection(original, "private provider response", "private source body")
+        assertFalse(untrusted.payload.contains("private provider response"))
+        assertFalse(untrusted.payload.contains("private source body"))
+    }
+
+    @Test fun malformedMappingsExposeOnlyClosedValidationStagesAndCannotCoerceIndexes() {
+        val request = GitHubClaimBatches.Request("{}", setOf("r"))
+        val claim = """"claims":[{"kind":"fact","receipt_id":"exact","pointer":"/value","value":43}]"""
+        val cases = listOf(
+            """{$claim,"requirement_claims":{"r":["0"]}}""" to "CLAIM_INDEXES",
+            """{$claim,"requirement_claims":{"r":[9]}}""" to "CLAIM_INDEXES",
+            """{$claim,"requirement_claims":{"invented":[0]}}""" to "REQUIREMENT_IDS",
+            """{$claim,"requirement_claims":{"r":[0]},"acceptance":{"invented":{}}}""" to "ACCEPTANCE_MAP",
+            """{$claim,"requirement_claims":{"r":[0]},"acceptance":{"r":{"test_receipts":[1]}}}""" to "ACCEPTANCE_RECEIPTS"
+        )
+        for ((source, expected) in cases) {
+            var stage = ""
+            val actual = runCatching { GitHubClaimBatches.validate(Json.parseToJsonElement(source).jsonObject, request) { stage = it } }
+            assertTrue(source, actual.isFailure)
+            assertEquals(expected, stage)
+        }
+    }
+
     @Test fun missingOptionalPointerIsOmittedOnlyWithCompleteExplicitCoverage() {
         val task = "Report the observed count"
         val requirement = GitHubRequestCompletion.requirements(task).single()
@@ -29,10 +96,10 @@ class GitHubClaimBatchesTest {
     }
 
     @Test fun oneMalformedClaimCannotEraseItsNeighboursOrRetargetTheirIndexes() {
-        val answer = Json.parseToJsonElement("""{"claims":[{"kind":"fact","pointer":"wrong","receipt_id":"r","value":1},{"kind":"fact","pointer":"/valid","receipt_id":"r","value":2}],"requirement_claims":{"a":[0],"b":[1]}}""").jsonObject
-        val batch = GitHubClaimBatches.validate(answer, GitHubClaimBatches.Request("", setOf("a", "b")))
+        val answer = Json.parseToJsonElement("""{"claims":[{"kind":"fact","pointer":"wrong","receipt_id":"r","value":1},{"kind":"fact","pointer":"/valid","receipt_id":"r","value":2}],"requirement_claims":{"a":[0],"b":[1],"mixed":[0,1]}}""").jsonObject
+        val batch = GitHubClaimBatches.validate(answer, GitHubClaimBatches.Request("", setOf("a", "b", "mixed")))
         assertEquals(1, (batch.getValue("claims") as JsonArray).size)
-        assertEquals(Json.parseToJsonElement("""{"a":[],"b":[0]}"""), batch["requirement_claims"])
+        assertEquals(Json.parseToJsonElement("""{"a":[],"b":[0],"mixed":[]}"""), batch["requirement_claims"])
     }
 
     @Test fun strictWireSchemaClosesEveryObjectAndTypesEveryNode() {
@@ -96,6 +163,17 @@ class GitHubClaimBatchesTest {
         val reduced = GitHubClaimBatches.withClaimLimit(original, 4)
         assertEquals(4, reduced.maxClaims)
         assertTrue("format_correction" !in Json.parseToJsonElement(reduced.payload).jsonObject)
+        val longCandidate = buildJsonObject {
+            put("claim_limit", 8)
+            put("claim_selection", "Initial selection")
+            put("candidate", "🙂".repeat(500))
+            put("catalog", JsonArray(listOf(JsonPrimitive("same evidence"))))
+        }
+        val focused = GitHubClaimBatches.withClaimLimit(original.copy(payload = longCandidate.toString()), 1)
+        val payload = Json.parseToJsonElement(focused.payload).jsonObject
+        assertTrue(payload.getValue("candidate").jsonPrimitive.content.toByteArray().size <= 768)
+        assertEquals(longCandidate["catalog"], payload["catalog"])
+        assertTrue(payload.getValue("claim_selection").jsonPrimitive.content.contains("one short supported claim"))
         val corrected = GitHubClaimBatches.withClaimLimit(reduced, 1, invalidResponse = true)
         val retry = Json.parseToJsonElement(corrected.payload).jsonObject
         assertEquals(JsonPrimitive(1), retry["claim_limit"])
@@ -109,7 +187,7 @@ class GitHubClaimBatchesTest {
             put(
                 "claims",
                 JsonArray(
-                    (1..5).map {
+                    (1..9).map {
                         buildJsonObject {
                             put("kind", "not_measured")
                             put("subject", "measurement $it")

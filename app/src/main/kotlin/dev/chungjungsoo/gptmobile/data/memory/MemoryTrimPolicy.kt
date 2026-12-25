@@ -4,6 +4,16 @@ package dev.chungjungsoo.gptmobile.data.memory
 internal object MemoryTrimPolicy {
     fun releaseImmediately(level: Int): Boolean = level in 5 until 20 || level >= 40
 
+    /**
+     * Large phones keep model weights through moderate signals. Android 14 stopped delivering every
+     * level except UI hidden (20) and background (40), so waiting for "complete" (80) there means never.
+     */
+    fun releaseLocalModel(level: Int, sdk: Int, highRam: Boolean): Boolean = when {
+        !highRam -> level >= 10
+        sdk >= 34 -> level >= 40
+        else -> level >= 80
+    }
+
     /** Small metadata caches survive UI hiding and moderate pressure; model weights use the separate policy above. */
     fun readinessEvictionReason(level: Int): String? = when {
         level in 10 until 20 -> "RUNNING_MEMORY_PRESSURE"

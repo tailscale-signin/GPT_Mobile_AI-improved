@@ -64,7 +64,15 @@ data class ResponsesRequest(
 
     @SerialName("parallel_tool_calls")
     @EncodeDefault(EncodeDefault.Mode.NEVER)
-    val parallelToolCalls: Boolean? = null
+    val parallelToolCalls: Boolean? = null,
+
+    @SerialName("text")
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val text: JsonObject? = null,
+
+    @SerialName("prompt_cache_key")
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val promptCacheKey: String? = null
 )
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -94,6 +102,10 @@ data class ReasoningConfig(
     @SerialName("effort")
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val effort: String? = null,
+
+    @SerialName("mode")
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val mode: String? = null,
 
     @SerialName("summary")
     @EncodeDefault(EncodeDefault.Mode.NEVER)

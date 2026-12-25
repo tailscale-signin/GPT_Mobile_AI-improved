@@ -9,10 +9,18 @@ internal object GitHubTaskRecovery {
     const val MAX_CONNECTION_RECOVERIES = 1
     private val connectionCodes = setOf("CONNECTION_ABORTED", "DNS_RESOLUTION_FAILED", "NETWORK_DISCONNECTED", "NETWORK_TIMEOUT", "TRANSPORT_EOF", "STREAM_INTERRUPTED", "INCOMPLETE_PROVIDER_STREAM", "LOCAL_SERVICE_UNREACHABLE")
 
+    /** The transport proved an interruption after a complete handshake. Certificate and handshake failures never carry this. */
+    private fun interruptedSecureConnection(failure: ProviderEvent.Failed): Boolean =
+        failure.errorCode?.uppercase() == "TLS_FAILURE" &&
+            failure.failureDetails?.get("logical_continuation_allowed") == JsonPrimitive(true) &&
+            failure.failureDetails["tls_failure_kind"] == JsonPrimitive("PROTOCOL") &&
+            failure.failureDetails["tls_response_started"] == JsonPrimitive(false)
+
     fun isConnectionUnavailable(failure: ProviderEvent.Failed): Boolean {
         if (failure.providerLimit != null) return false
         val code = failure.errorCode?.uppercase()
         return code in connectionCodes ||
+            interruptedSecureConnection(failure) ||
             (code == null || code in setOf("CONNECTION", "NETWORK", "PROVIDER_INVOCATION_FAILED", "UNCLASSIFIED_PROVIDER_FAILURE")) &&
             isConnectionUnavailable(failure.message)
     }
@@ -32,7 +40,7 @@ internal object GitHubTaskRecovery {
         val code = failure.errorCode?.uppercase()
         // A structured rejection wins over transport words in its display text.
         // Only older events without a specific category use the legacy predicate.
-        if (code !in connectionCodes) {
+        if (code !in connectionCodes && !interruptedSecureConnection(failure)) {
             if (code != null && code !in setOf("CONNECTION", "NETWORK", "PROVIDER_INVOCATION_FAILED", "UNCLASSIFIED_PROVIDER_FAILURE")) return null
             return delayMillis(failure.message, recoveries, failure.errorCode)
         }

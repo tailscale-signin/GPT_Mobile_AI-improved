@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "integrated_upstream": "a74c4174e8fffdb88efe44a4b5f6a85994021c17",
+  "current": {
+    "settings_migration": "settings-migration.json",
+    "source_diagnostics": "source-diagnostics.json",
+    "search_provider_policy": "search-provider-policy-merged-7b.json",
+    "retrieval_intelligence": "retrieval-intelligence.json",
+    "app_search_dispatch": "app-search-dispatch.json",
+    "app_search_reservation": "app-search-reservation.json",
+    "tool_budget_recovery": "tool-budget-recovery-merged-7b.json",
+    "answer_delivery": "answer-delivery-merged-7b.json",
+    "crawler_policy": "crawler-policy-merged-7b.json",
+    "native_reader_http": "native-reader-http-merged-7b.json",
+    "crawler_companion": "crawler-companion.json",
+    "criterion_incremental": "criterion-merged-7b-receipt.json"
+  },
+  "historical_receipts": [
+    "answer-delivery.json",
+    "tool-budget-recovery.json",
+    "criterion-receipt.json",
+    "crawler-policy.json",
+    "native-reader-http.json",
+    "search-provider-policy.json"
+  ],
+  "history_note": "Historical pre-integration receipts are retained unchanged and are not current qualification. Unchanged owners may retain a prior executed receipt when its exact hashes match the combined tree."
+}

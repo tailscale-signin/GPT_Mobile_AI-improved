@@ -15,6 +15,7 @@ import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportMemory
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticLogSnapshot
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticLogSource
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticValueProjector
+import dev.chungjungsoo.gptmobile.data.diagnostics.ForensicExportConsent
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReport
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportCorrelationIndex
@@ -62,8 +63,10 @@ class StagedChatDebugExportTest {
     private lateinit var destination: File
     private lateinit var database: DiagnosticDatabaseSource
     private val chatId = (UUID.randomUUID().hashCode() ushr 1).coerceAtLeast(1)
+    private val selectedRoom = ChatRoomV2(chatId, "Test")
     private var captureCount = 0
     private var retainRecentLogs = true
+    private val sourceContentModes = mutableMapOf<String, DiagnosticContentMode>()
     private var readSection: suspend (String, suspend () -> Unit, suspend (JsonObject) -> Unit) -> Unit = { _, _, _ -> }
 
     @Test fun configurationSnapshotExplainsReasoningAndGatewaySelectionWithoutClaimingExecution() = runBlocking {
@@ -98,12 +101,13 @@ class StagedChatDebugExportTest {
             }
             DiagnosticLogSnapshot(sources, 123, true, 0, snapshotDirectory = directory)
         }
+        coEvery { database.causalRunIndex(any(), any(), any()) } returns Unit
         coEvery { database.latestFailureSummary(any(), any(), any(), any(), any(), any()) } coAnswers {
             arg<suspend () -> Unit>(4)()
             buildJsonObject { put("kind", "compact_failure_summary") }
         }
-        coEvery { database.latestPolicyReferences(any(), any()) } coAnswers {
-            arg<suspend () -> Unit>(1)()
+        coEvery { database.policyReferences(any(), any(), any()) } coAnswers {
+            arg<suspend () -> Unit>(2)()
             buildJsonObject {
                 put("kind", "accepted_policy_workspace_references")
                 put("availability", "NO_RETAINED_WORKSPACE_POLICY_REFERENCES")
@@ -111,8 +115,9 @@ class StagedChatDebugExportTest {
                 put("referencesTruncated", false)
             }
         }
-        // Each stage supplies its own timing collector and live page-size callback.
-        coEvery { database.capture(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), timings = any(), currentPageSize = any()) } coAnswers {
+        // Each stage supplies its own timing, live page size and consent-bound redactor.
+        coEvery { database.capture(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), timings = any(), currentPageSize = any(), protectedReuse = any(), contentMode = any(), fragmentRedactor = any()) } coAnswers {
+            sourceContentModes[arg<String>(1)] = arg<DiagnosticContentMode>(15)
             val consume = arg<suspend (JsonObject) -> Unit>(4)
             val omitted = arg<(String) -> Unit>(5)
             // The real database producer projects each bounded row before passing it to the adapter.
@@ -200,7 +205,7 @@ class StagedChatDebugExportTest {
             if (section == "conversation") throw CancellationException("interrupted")
         }
         assertTrue(runCatching { capture() }.exceptionOrNull() is CancellationException)
-        assertNotNull(StagedDiagnosticCapture.findResumableSession(DiagnosticCaptureStorage.directory(context, chatId), diagnosticCaptureIdentity(chatId, fullHistory = true)))
+        assertNotNull(StagedDiagnosticCapture.findResumableSession(DiagnosticCaptureStorage.directory(context, chatId), diagnosticCaptureIdentity(selectedRoom.diagnosticScope(), fullHistory = true)))
         every { AppLogRecorder.captureForExport(any(), any()) } answers { error("The ring no longer contains the original failure") }
         readSection = { _, before, _ -> before() }
         val resumed = capture(resume = true)
@@ -213,7 +218,7 @@ class StagedChatDebugExportTest {
         destination.writeText("destination is temporarily unavailable")
         assertTrue(runCatching { capture() }.isFailure)
         val work = DiagnosticCaptureStorage.directory(context, chatId)
-        val identity = diagnosticCaptureIdentity(chatId, fullHistory = true)
+        val identity = diagnosticCaptureIdentity(selectedRoom.diagnosticScope(), fullHistory = true)
         val session = requireNotNull(StagedDiagnosticCapture.findResumableSession(work, identity))
         val pending = requireNotNull(StagedDiagnosticCapture.pendingArchive(work, identity, session))
         val manifest = pending.manifest
@@ -245,8 +250,35 @@ class StagedChatDebugExportTest {
         assertTrue(result.file.isFile)
         assertEquals(JsonPrimitive(false), result.manifest["resumable"])
         assertFalse(DiagnosticCaptureStorage.directory(context, chatId).exists())
-        assertTrue(context.cacheDir.listFiles().orEmpty().none { it.name.startsWith("temporary-diagnostic-capture-") })
+        assertTrue(DiagnosticCaptureStorage.transientDirectory(context, chatId).listFiles().isNullOrEmpty())
         assertFalse(diagnosticExportSummary(result.manifest).contains("Resume diagnostic capture"))
+    }
+
+    @Test fun deletingTemporaryChatRemovesItsForensicShareAndInterruptedWorkOnly() = runBlocking {
+        val room = selectedRoom.copy(isTemporary = true)
+        val shareDirectory = DiagnosticCaptureStorage.shareDirectory(context, room.id)
+        val neighboringRoom = if (room.id > 1) room.id - 1 else room.id + 1
+        val unrelated = File(DiagnosticCaptureStorage.shareDirectory(context, neighboringRoom), "unrelated.zip")
+        unrelated.parentFile!!.mkdirs()
+        unrelated.writeText("unrelated")
+        try {
+            val exported = writeStagedChatDiagnostics(
+                context, shareDirectory, room, emptyList(), ChatMcpToolConfig(), AppFeatureSettings(), "", emptyList(), database,
+                null, false, false, fullHistory = true, contentMode = DiagnosticContentMode.FULL_FORENSIC,
+                forensicConsent = ForensicExportConsent.confirmed(room.diagnosticScope())
+            ) {}
+            val interrupted = File(DiagnosticCaptureStorage.transientDirectory(context, room.id), "abandoned")
+            interrupted.parentFile!!.mkdirs()
+            interrupted.writeText("interrupted")
+            assertTrue(exported.file.exists())
+            DiagnosticCaptureStorage.deleteChat(context, room.id)
+            assertFalse(exported.file.exists())
+            assertFalse(interrupted.exists())
+            assertTrue(unrelated.exists())
+        } finally {
+            unrelated.delete()
+        }
+        Unit
     }
 
     @Test fun deletingChatDuringCaptureInvalidatesReusedAndNewFiles() = runBlocking {
@@ -368,8 +400,8 @@ class StagedChatDebugExportTest {
         }
         assertTrue(runCatching { capture(contentMode = DiagnosticContentMode.FULL_FORENSIC) }.exceptionOrNull() is CancellationException)
         val directory = DiagnosticCaptureStorage.directory(context, chatId)
-        assertEquals(null, StagedDiagnosticCapture.findResumableSession(directory, diagnosticCaptureIdentity(chatId, true)))
-        assertNotNull(StagedDiagnosticCapture.findResumableSession(directory, diagnosticCaptureIdentity(chatId, true, DiagnosticContentMode.FULL_FORENSIC)))
+        assertEquals(null, StagedDiagnosticCapture.findResumableSession(directory, diagnosticCaptureIdentity(selectedRoom.diagnosticScope(), true)))
+        assertNotNull(StagedDiagnosticCapture.findResumableSession(directory, diagnosticCaptureIdentity(selectedRoom.diagnosticScope(), true, DiagnosticContentMode.FULL_FORENSIC)))
         assertTrue(runCatching { capture(resume = true) }.isFailure)
         readSection = { section, before, consume ->
             before()
@@ -378,6 +410,7 @@ class StagedChatDebugExportTest {
         val result = capture(resume = true, contentMode = DiagnosticContentMode.FULL_FORENSIC)
         val files = archive(result)
         assertTrue(files.getValue("conversation.jsonl").contains("EXPLICIT FORENSIC ORIGINAL"))
+        assertEquals(DiagnosticContentMode.FULL_FORENSIC, sourceContentModes["conversation"])
         assertFalse(files.values.any { "private-secret" in it })
         assertEquals(result.manifest, StagedDiagnosticCapture.verify(result.file))
     }
@@ -395,7 +428,7 @@ class StagedChatDebugExportTest {
         }
         assertTrue(runCatching { capture() }.exceptionOrNull() is CancellationException)
         val directory = DiagnosticCaptureStorage.directory(context, chatId)
-        assertNotNull(StagedDiagnosticCapture.findResumableSession(directory, diagnosticCaptureIdentity(chatId, true)))
+        assertNotNull(StagedDiagnosticCapture.findResumableSession(directory, diagnosticCaptureIdentity(selectedRoom.diagnosticScope(), true)))
         val checkpoints = directory.walkTopDown().filter(File::isFile).map { it.readText() }.toList()
         assertTrue(checkpoints.isNotEmpty())
         for (privateValue in retainedTaskPrivateCanaries + "private-secret") assertFalse(privateValue, checkpoints.any { privateValue in it })
@@ -414,11 +447,53 @@ class StagedChatDebugExportTest {
         assertEquals(resumed.manifest, StagedDiagnosticCapture.verify(resumed.file))
     }
 
-    private suspend fun capture(temporary: Boolean = false, resume: Boolean = false, contentMode: DiagnosticContentMode = DiagnosticContentMode.REDACTED): DiagnosticCaptureResult = writeStagedChatDiagnostics(
-        context, destination, ChatRoomV2(chatId, "Test", isTemporary = temporary),
+    @Test fun restrictedCaptureNeverReadsContentProducersOrSavesResumeCheckpoints() = runBlocking {
+        readSection = { _, _, _ -> error("A restricted summary must not request database content.") }
+        for (room in listOf(selectedRoom.copy(isTemporary = true), selectedRoom.copy(privacyModeLocked = true), selectedRoom.copy(privacyModeEnabled = true))) {
+            val exported = capture(temporary = room.isTemporary, room = room)
+            val files = archive(exported)
+            assertEquals(setOf("manifest.json", "privacy-state.jsonl"), files.keys)
+            assertTrue(files.getValue("privacy-state.jsonl").contains("\"metadataOnly\":true"))
+            assertTrue(diagnosticExportSummary(exported.manifest).contains("Privacy status only"))
+            assertFalse(files.values.any { "private-secret" in it || "profile-test-id" in it })
+            assertFalse(DiagnosticCaptureStorage.directory(context, chatId).exists())
+            assertEquals(exported.manifest, StagedDiagnosticCapture.verify(exported.file))
+        }
+        assertEquals(0, captureCount)
+        assertTrue(sourceContentModes.isEmpty())
+    }
+
+    @Test fun collectorRejectsAnUnconfirmedForensicModeAndAnUnreviewedResume() = runBlocking {
+        val mode = DiagnosticContentMode.FULL_FORENSIC
+        assertTrue(runCatching { capture(contentMode = mode, consent = null) }.isFailure)
+        assertTrue(runCatching { capture(contentMode = mode, consent = ForensicExportConsent.confirmed(selectedRoom.copy(privacyModeLocked = true).diagnosticScope())) }.isFailure)
+        assertEquals(0, captureCount)
+        assertFalse(destination.exists())
+        readSection = { section, _, _ -> if (section == "conversation") throw CancellationException("fixture interruption") }
+        assertTrue(runCatching { capture(contentMode = mode) }.exceptionOrNull() is CancellationException)
+        val before = captureCount
+        assertTrue(runCatching { capture(resume = true, contentMode = mode, consent = null) }.isFailure)
+        assertTrue(runCatching { capture(resume = true, contentMode = mode, consent = ForensicExportConsent.confirmed(selectedRoom.diagnosticScope(), "different-session")) }.isFailure)
+        assertEquals(before, captureCount)
+        assertFalse(destination.exists())
+    }
+
+    private suspend fun capture(
+        temporary: Boolean = false,
+        resume: Boolean = false,
+        contentMode: DiagnosticContentMode = DiagnosticContentMode.REDACTED,
+        room: ChatRoomV2 = selectedRoom.copy(isTemporary = temporary),
+        consent: ForensicExportConsent? = if (contentMode == DiagnosticContentMode.FULL_FORENSIC) {
+            val session = if (resume) diagnosticResumeTarget(DiagnosticCaptureStorage.directory(context, chatId), room.diagnosticScope(), contentMode)?.first else null
+            ForensicExportConsent.confirmed(room.diagnosticScope(), session)
+        } else {
+            null
+        }
+    ): DiagnosticCaptureResult = writeStagedChatDiagnostics(
+        context, destination, room,
         listOf(PlatformV2(uid = "profile-test-id", name = "Profile", token = "private-secret", systemPrompt = "Prompt private-secret")),
         ChatMcpToolConfig(), AppFeatureSettings(), "draft private-secret", emptyList(), database, null,
-        reducedMemory = false, resume = resume, fullHistory = true, contentMode = contentMode, stillAuthorized = {}
+        reducedMemory = false, resume = resume, fullHistory = true, contentMode = contentMode, forensicConsent = consent, stillAuthorized = {}
     )
 
     private fun archive(result: DiagnosticCaptureResult): Map<String, String> = ZipFile(result.file).use { zip -> zip.entries().asSequence().associate { it.name to zip.getInputStream(it).reader().use { reader -> reader.readText() } } }

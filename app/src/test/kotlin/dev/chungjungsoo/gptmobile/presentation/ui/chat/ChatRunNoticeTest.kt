@@ -71,7 +71,12 @@ class ChatRunNoticeTest {
                     AssistantTimelineItem(AssistantTimelineItemType.NOTICE, content = "Searching", statusSummary = true),
                     AssistantTimelineItem(AssistantTimelineItemType.NOTICE, content = "Preparing response", progressCheckpoint = true),
                     AssistantTimelineItem(AssistantTimelineItemType.TEXT, content = "hello"),
-                    AssistantTimelineItem(AssistantTimelineItemType.NOTICE, content = "cpu")
+                    AssistantTimelineItem(AssistantTimelineItemType.NOTICE, content = "cpu"),
+                    AssistantTimelineItem(AssistantTimelineItemType.NOTICE, content = "cpu"),
+                    AssistantTimelineItem(AssistantTimelineItemType.NOTICE, content = "raw error", runError = "transport"),
+                    AssistantTimelineItem(AssistantTimelineItemType.NOTICE, content = "delegate", delegationProfile = "other profile"),
+                    AssistantTimelineItem(AssistantTimelineItemType.NOTICE, content = "private remote detail", delegationRemote = true),
+                    AssistantTimelineItem(AssistantTimelineItemType.NOTICE, content = "private tool detail", delegatedTool = true)
                 )
             )
         )

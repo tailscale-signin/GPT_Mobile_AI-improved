@@ -46,6 +46,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.freeProviderClock
 @Composable
 internal fun CombinedFailuresDialog(
     failures: List<CombinedProfileFailure>,
+    debugMode: Boolean = false,
     identities: Map<String, ProfileColorIdentity>,
     onRetry: (Int, String) -> Unit,
     onRemove: (String) -> Unit,
@@ -54,6 +55,7 @@ internal fun CombinedFailuresDialog(
     canContinue: Boolean,
     onExclude: (Int, String) -> Unit = { _, _ -> },
     onCheckQueuedJob: (String) -> Unit = {},
+    onInspectSavedTask: (String) -> Unit = {},
     recoveryStates: Map<String, ReasoningRecoveryUiState> = emptyMap(),
     billingProfiles: Set<String> = emptySet(),
     onChangeSettings: (String) -> Unit = {},
@@ -89,7 +91,12 @@ internal fun CombinedFailuresDialog(
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    // Deduplicate only closed setup guidance inside one turn. Every profile
+                    // keeps its own settings, eligibility and exclusion controls.
+                    val explained = mutableSetOf<Pair<Int, String>>()
                     failures.forEach { failure ->
+                        val showSetupExplanation = ResponseStatusPolicy.setup(failure.category) == null ||
+                            explained.add(failure.userMessageId to failure.category)
                         val recoveryKind = profileRecoveryKind(failure.category, failure.details)
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             identities[failure.profileUid]?.let { identity ->
@@ -103,7 +110,10 @@ internal fun CombinedFailuresDialog(
                             Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
                                 Text(failure.profileName, style = MaterialTheme.typography.titleSmall)
                                 Text(failure.shortStatus(now), style = MaterialTheme.typography.bodySmall)
-                                if (failure.category in setOf("QUEUED_JOB", "CACHED_UNUSABLE_RESPONSE", "STREAM_DEGRADED", "INCOMPATIBLE_CONFIGURATION", "GITHUB_TOOL_CONTEXT_BUDGET")) Text(failure.reason, style = MaterialTheme.typography.bodySmall)
+                                if (failure.category in setOf("QUEUED_JOB", "CACHED_UNUSABLE_RESPONSE", "STREAM_DEGRADED", "INCOMPATIBLE_CONFIGURATION", "GITHUB_TOOL_CONTEXT_BUDGET")) {
+                                    Text(if (debugMode || failure.category == "QUEUED_JOB") failure.reason else friendlyFailureMessage(failure.details), style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (debugMode) Text(ResponseStatusPolicy.failureDetail(failure.details, "").orEmpty(), style = MaterialTheme.typography.bodySmall)
                             }
                             if (recoveryKind == ProfileRecoveryKind.NONE) {
                                 IconButton(
@@ -135,7 +145,11 @@ internal fun CombinedFailuresDialog(
                                 onRecheck = { onRecheckReasoning(failure.userMessageId, failure.profileUid) },
                                 onSwitchToAuto = { onSwitchToAuto(failure.profileUid) },
                                 onRetry = { onRetry(failure.userMessageId, failure.profileUid) },
-                                enabled = !failure.retrying
+                                enabled = !failure.retrying,
+                                failureDetail = failure.details,
+                                failureCategory = failure.category,
+                                showSetupExplanation = showSetupExplanation,
+                                onInspectCheckpoint = failure.attemptId?.let { id -> { onInspectSavedTask(id) } }
                             )
                         }
                         TextButton(

@@ -1,0 +1,34 @@
+{
+  "schema": "audit30.concurrent-head-hosted-failure.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "headSha": "4cd29b85255df2c95af5b4cfe0fc218ed7562fcd",
+  "runId": 47549526873,
+  "jobId": 145765793640,
+  "workflow": "CodeQL Advanced",
+  "job": "Analyze (java-kotlin)",
+  "failedStep": "Compile production sources for CodeQL",
+  "failedTask": ":app:compileDebugKotlin",
+  "conclusion": "failure",
+  "errorLines": [
+    "2026-12-05T17:51:30.5327138Z e: file:///home/runner/work/GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt:604:213 Unresolved reference 'JsonPrimitive'.",
+    "2026-12-05T17:51:30.5356749Z e: file:///home/runner/work/GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt:604:229 Unresolved reference 'content'.",
+    "2026-12-05T17:51:30.5358663Z e: file:///home/runner/work/GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt:2455:79 Unresolved reference 'JsonPrimitive'.",
+    "2026-12-05T17:51:30.6329795Z e: file:///home/runner/work/GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt:2455:95 Cannot infer type for type parameter 'T'. Specify it explicitly.",
+    "2026-12-05T17:51:30.6336641Z e: file:///home/runner/work/GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt:2455:95 Candidate 'fun <T> T.takeIf(predicate: (T) -> Boolean): T?' is inapplicable because of a receiver type mismatch.",
+    "2026-12-05T17:51:30.6346490Z e: file:///home/runner/work/GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt:2455:102 Cannot infer type for type parameter 'T'. Specify it explicitly.",
+    "2026-12-05T17:51:30.6348319Z e: file:///home/runner/work/GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt:2455:107 Unresolved reference 'isString'.",
+    "2026-12-05T17:51:30.6349871Z e: file:///home/runner/work/GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt:2455:119 Unresolved reference 'content'.",
+    "2026-12-05T17:51:30.6366416Z e: file:///home/runner/work/GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistry.kt:170:69 Overload resolution ambiguity between candidates:",
+    "2026-12-05T17:51:30.6385707Z e: file:///home/runner/work/GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistry.kt:187:24 Overload resolution ambiguity between candidates:"
+  ],
+  "checkoutLogExcerpt": "2026-12-05T17:44:41.6868631Z HEAD is now at 4456262 Merge 4cd29b85255df2c95af5b4cfe0fc218ed7562fcd into 6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "logReportedArtifacts": [
+    "2026-12-05T17:51:31.8997726Z SHA256 digest of uploaded artifact is a12c1716ff7a23fd3cd6a3577d3d2fd0cea36b2ca695591061c2b54a81d370c0",
+    "2026-12-05T17:51:32.3128229Z Artifact codeql-report-java-kotlin has been successfully uploaded! Final size is 23864 bytes. Artifact ID is 15944957681",
+    "2026-12-05T17:51:32.3129079Z Artifact download URL: https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47549526873/artifacts/15944957681"
+  ],
+  "artifactNote": "Log-reported ID/digest only; artifact not downloaded or independently hash-verified.",
+  "decodedLogCharacters": 2100445,
+  "scope": "Actual hosted Kotlin compile errors in the concurrent benchmark35 delta; read-only diagnosis, no gate bypass or rerun."
+}

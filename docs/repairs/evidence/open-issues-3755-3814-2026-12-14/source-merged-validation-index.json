@@ -1,0 +1,40 @@
+{
+  "head_checked": "2b3246cfc4b8d74f5518decda9606533a2c49164",
+  "upstream_integrated": "53fcc82ee69ff3f38eef27a654defcf797af9c40",
+  "search_repair_commit": "aa3675f47db0e40e91a62096a4262e776bfe07f6",
+  "integration_followup_commit": "2b3246cfc4b8d74f5518decda9606533a2c49164",
+  "checks": {
+    "search": {
+      "receipt": "/workspace/scratch/2afac79dda80/source-merged-five-effort-search-final/receipt.json",
+      "junit": "/workspace/scratch/2afac79dda80/source-merged-five-effort-search-final/junit.log",
+      "compile_exit": 0,
+      "test_exit": 0,
+      "bound_inputs_match_final_head": true,
+      "tests": 61
+    },
+    "recovery": {
+      "receipt": "/workspace/scratch/2afac79dda80/source-merged-five-effort-recovery-final/receipt.json",
+      "junit": "/workspace/scratch/2afac79dda80/source-merged-five-effort-recovery-final/junit.log",
+      "compile_exit": 0,
+      "test_exit": 0,
+      "bound_inputs_match_final_head": true,
+      "tests": 104
+    },
+    "dispatch": {
+      "receipt": "/workspace/scratch/2afac79dda80/source-merged-five-effort-dispatch-final/receipt.json",
+      "junit": "/workspace/scratch/2afac79dda80/source-merged-five-effort-dispatch-final/junit.log",
+      "compile_exit": 0,
+      "test_exit": 0,
+      "bound_inputs_match_final_head": true,
+      "test_methods": 8,
+      "context_reservation_tests": 8
+    }
+  },
+  "merge_resolution": "Preserved upstream distinct evidence, five-effort controls, provider health, cross-effort preview reuse, and admitted follow-up work, while retaining original failure aliases and unresolved-operation/retry barriers.",
+  "additional_integration_repairs": [
+    "Evict cached previews when initial, verification, or page results require reconciliation, before completedEvidence can augment the cross-effort cache. A regression covers verification/page debt followed by an Instant turn and proves fresh search instead of cache reuse.",
+    "Preserve SEARCH_EFFORT_EXHAUSTED for already-spent allowances in both focused and non-focused preparation; the existing regression now covers focused and broad tasks at every effort level with zero new dispatches and unchanged counters."
+  ],
+  "format_validation": "ktlint1.3.1 passed for all edited Kotlin owners/tests; git diff --check passed.",
+  "scope_limit": "Scoped JVM regressions. No Android/device or live-provider availability qualification; canonical root gates handled by parent."
+}

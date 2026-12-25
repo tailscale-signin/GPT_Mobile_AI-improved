@@ -2,12 +2,16 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import android.app.Application
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import dev.chungjungsoo.gptmobile.data.agent.GitHubSchemaBudget
 import dev.chungjungsoo.gptmobile.data.agent.GitHubToolContextBudgetException
 import dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord
@@ -40,10 +44,12 @@ class ProfileRecoveryPresentationTest {
         val message = MessageV2(id = 2, chatId = 1, content = "", platformType = "small", currentRunId = run.runId, timeline = listOf(AssistantTimelineItem(AssistantTimelineItemType.NOTICE, profileFailure = failure)))
         val failures = combinedProfileFailures(1, "Inspect the repository", listOf(message), mapOf(run.runId to run), mapOf("small" to "Small-context profile"), emptyMap())
         val settings = mutableListOf<String>()
+        var technicalDetails by mutableStateOf(false)
         compose.setContent {
             MaterialTheme {
                 CombinedFailuresDialog(
                     failures = failures,
+                    debugMode = technicalDetails,
                     identities = emptyMap(),
                     onRetry = { _, _ -> error("retry must not dispatch") },
                     onRemove = { error("membership must not change") },
@@ -57,13 +63,17 @@ class ProfileRecoveryPresentationTest {
             }
         }
         compose.onNodeWithText("Context too small for required tools").assertIsDisplayed()
-        compose.onNodeWithText(failures.single().reason).assertIsDisplayed()
-        compose.onNodeWithText("Change the rejected configuration before starting a new request. Saved replies and tool results remain.").assertIsDisplayed()
+        compose.onNodeWithText(failures.single().reason).assertDoesNotExist()
+        compose.onNodeWithText(friendlyFailureMessage(failures.single().details)).assertIsDisplayed()
+        compose.runOnIdle { technicalDetails = true }
+        compose.onNodeWithText(failures.single().reason).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("The required task and protocol do not fit this model's admitted context. Review the selected model's context settings; retained work and exact pending operations remain saved.")
+            .performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Retry Small-context profile").assertDoesNotExist()
         compose.onNodeWithText("Retry checked configuration").assertDoesNotExist()
         compose.onNodeWithText("Retry with checked model").assertDoesNotExist()
         compose.onNodeWithText("Recheck model").assertDoesNotExist()
-        compose.onNodeWithText("Change settings for Small-context profile").performClick()
+        compose.onNodeWithText("Change settings for Small-context profile").performScrollTo().assertIsDisplayed().performClick()
         assertEquals(listOf("small"), settings)
     }
 

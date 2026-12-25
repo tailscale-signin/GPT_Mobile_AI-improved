@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.localmodel
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
+import dev.chungjungsoo.gptmobile.util.LenientJson
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -47,7 +48,7 @@ internal object ModelFolderArchive {
             buffer.copyOf(count)
         }
         require(manifestBytes.size <= 262_144) { "Manifest is too large" }
-        val manifest = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<ModelArtifactManifest>(manifestBytes.decodeToString())
+        val manifest = LenientJson.decodeFromString<ModelArtifactManifest>(manifestBytes.decodeToString())
         require(manifest.files.size in 1..256 && manifest.files.map { it.path }.distinct().size == manifest.files.size)
         require(manifest.files.all { it.path != "manifest.json" && it.sizeBytes in 1..16_000_000_000L })
         val total = manifest.files.sumOf { it.sizeBytes }

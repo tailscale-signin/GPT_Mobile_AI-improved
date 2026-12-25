@@ -2,6 +2,10 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 /** A planning allowance, still bounded by each accepted profile/provider and turn hard limit. */
 internal object CombinedContributorAllowance {
+    /** Append-enabled contributors can use a smaller physical packet without changing the accepted answer contract. */
+    fun canReduceForContext(context: CombinedExecutionContext): Boolean =
+        context.role == CombinedRunRole.CONTRIBUTOR && context.requested.appendContinuations
+
     fun preferred(requested: CombinedRequestedPolicy, caps: List<CombinedCapRecord>): Int {
         val effort = requested.settings.normalized().effort / 25
         val base = listOf(512, 1024, 2048, 4096, 8192)[effort]

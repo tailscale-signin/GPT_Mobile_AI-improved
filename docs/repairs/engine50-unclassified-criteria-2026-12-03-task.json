@@ -1,0 +1,30 @@
+{
+  "schema": "gptmobile.engine50-work-checkpoint.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "implementation_parent": "eb3c5982f93342f250886ab9b95710b68cb43bef",
+  "intent": "Prevent GitHub engineering from selecting a verification-only fallback when required acceptance work exists but has no recognized action route. Preserve independent actionable work and expose the unresolved count in the active planner decision.",
+  "authorization": {
+    "implementation": true,
+    "existing_draft_pull_request": true,
+    "preserve_concurrent_commits": true
+  },
+  "status": "IMPLEMENTED_PENDING_HOSTED_VALIDATION",
+  "scope": [
+    "Count outstanding nondeferred criteria that cannot be mapped into a known focus.",
+    "Return WAIT with UNCLASSIFIED_REQUIRED_CRITERION when no other authorized action is available.",
+    "Continue selecting an independently actionable criterion while retaining the unclassified count.",
+    "Add focused regression coverage for both cases."
+  ],
+  "validation": {
+    "target_test": "PENDING_HOSTED: local Gradle distribution and Android dependencies were unavailable; exact-head PR Validation is running.",
+    "ktlint": "PENDING_HOSTED: local pinned ktlint is unavailable; exact-head Kotlin Lint Check is running.",
+    "canonical_fast": "PASS: bash scripts/validate-local.sh fast; 1,185 tests passed, 7 skipped.",
+    "android_full": "PENDING_HOSTED_CI",
+    "qualified_revision": "02acea5a0a741653a18aa3c4f4d7b63be252152f",
+    "hosted_head_under_qualification": "3b823d76e111e7fced49b248f8e697cc65dc90c9"
+  }
+}

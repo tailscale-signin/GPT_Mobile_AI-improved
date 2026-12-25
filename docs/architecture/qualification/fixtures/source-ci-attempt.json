@@ -1,0 +1,19 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "head_sha": "278a8567bbca0886288ec6c8dc03e531f74dde78",
+  "run_id": 48698447592,
+  "attempt": 1,
+  "job_id": 149691722861,
+  "step_number": 4,
+  "step_name": "Run ktlint",
+  "category": "source",
+  "evidence_line": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudget.kt:201:45: error: Newline expected before operand in multiline condition (standard:condition-wrapping)",
+  "location": {
+    "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudget.kt",
+    "commit_sha": "278a8567bbca0886288ec6c8dc03e531f74dde78",
+    "line": 201,
+    "reported_column": 45,
+    "status": "VERIFIED",
+    "blob_sha": "f81e1c2924685dc3e1aaf470a7f651a0215425ba"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "scenario": "Diagnose CI on failing revision",
+  "end_to_end_status": "PASSED",
+  "source_revision": "7da469fa000c314324880040387d53215385ae95",
+  "environment": "Linux packaged Gateway, loopback HTTP and authenticated read-only GitHub Actions",
+  "qualifier_sha256": "85619d2c1a2a587633a0a8590eb2278773156fbc4414f59ee19d1feb597a9c70",
+  "harness_sha256": "d9d92213b1265f279e8d9c4df27cc0000148f8995e2cacf030efa5ce8bdfeda9",
+  "gateway_manifest_sha256": "cab8bf9abf06662b047f5fc5b740cf092677e2a0b5f53a3fcafa8d4480514eeb",
+  "selection": {
+    "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+    "run_id": 48811817205,
+    "head_sha": "646a92bfb4f73d3f3abd0027cbded269ea48c1c3",
+    "attempt": 1
+  },
+  "observed_job": {
+    "head_sha": "646a92bfb4f73d3f3abd0027cbded269ea48c1c3",
+    "run_id": 48811817205,
+    "attempt": 1,
+    "job_id": 150076963216,
+    "name": "gateway (windows-latest, 3.13)",
+    "conclusion": "failure",
+    "step_number": 7,
+    "step_name": "Run python gateway/check_gateway.py",
+    "failure_time": "2026-12-11T15:48:52Z",
+    "diagnosis": {
+      "category": "test",
+      "evidence_line": "FAIL: test_whitespace_and_hidden_only_attempts_remain_repairable_before_publication (test_gateway_incremental_delivery.IncrementalRuntimeTests.test_whitespace_and_hidden_only_attempts_remain_repairable_before_publication)"
+    }
+  },
+  "incorrect_revision_rejected": true
+}

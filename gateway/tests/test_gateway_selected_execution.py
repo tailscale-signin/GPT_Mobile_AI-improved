@@ -50,6 +50,7 @@ class SelectedExecutionTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.debug_stores = []
+        self.token_requests = []
         self.calls, self.answer_model, self.empty_once, self.template_failure = [], 'A', False, False
         fixture = self
         class Handler(BaseHTTPRequestHandler):
@@ -69,23 +70,41 @@ class SelectedExecutionTests(unittest.TestCase):
                     return self.reply({'data': [{'id': 'A', 'context_length': 1048576}]})
                 if self.path.startswith('/props'):
                     return self.reply({'model_alias': 'A', 'model_sha256': 'weights-A', 'chat_template': 'template-A',
-                                       'default_generation_settings': {'n_ctx': 32768}})
+                                       'default_generation_settings': {'n_ctx': 32768}, **getattr(fixture, 'props_overrides', {})})
+                if self.path.startswith('/slots') and hasattr(fixture, 'slot_task'):
+                    return self.reply([{'id': 0, 'id_task': fixture.slot_task, 'n_ctx': 32768,
+                                        'is_processing': getattr(fixture, 'slot_busy', False)}])
                 return self.reply({}, 404)
 
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                 if self.path == '/v1/chat/completions/input_tokens':
+                    fixture.token_requests.append(body)
                     return self.reply({'input_tokens': 300})
                 if self.path != '/v1/chat/completions':
                     return self.reply({}, 404)
                 fixture.calls.append({'path': self.path, 'body': body, 'headers': dict(self.headers)})
+                if hasattr(fixture, 'slot_task'):
+                    fixture.slot_task += 1
+                if getattr(fixture, 'disconnect_once', False):
+                    fixture.disconnect_once = False
+                    self.close_connection = True
+                    return
+                if getattr(fixture, 'rate_limit', False):
+                    return self.reply({'error': {'message': 'Too many requests'}}, 429)
                 if fixture.template_failure:
                     return self.reply({'error': {'code': 500, 'type': 'server_error',
                                                 'message': 'Jinja Exception: System message must be at the beginning.'}}, 500)
                 content = '' if fixture.empty_once else '{"plan":"checked","paths":[],"approved":true,"issues":[]}'
+                content = getattr(fixture, 'response_content', content)
                 fixture.empty_once = False
-                return self.reply({'model': fixture.answer_model, 'choices': [{'finish_reason': 'stop', 'message': {'role': 'assistant', 'content': content}}],
-                                   'usage': {'prompt_tokens': 300, 'completion_tokens': 10, 'total_tokens': 310}})
+                result = {'model': fixture.answer_model, 'choices': [{'finish_reason': 'stop', 'message': {'role': 'assistant', 'content': content}}],
+                          'usage': {'prompt_tokens': 300, 'completion_tokens': 10, 'total_tokens': 310}}
+                if getattr(fixture, 'cache_metrics', False):
+                    cached = getattr(fixture, 'cache_metric_override', 128 if body.get('cache_prompt') is True else 0)
+                    result['usage']['prompt_tokens_details'] = {'cached_tokens': cached}
+                    result['timings'] = {'cache_n': cached, 'prompt_n': 172 if cached else 300, 'prompt_ms': 12.5 if cached else 30.0}
+                return self.reply(result)
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -94,7 +113,8 @@ class SelectedExecutionTests(unittest.TestCase):
         self.store, self.backend, self.service = self.service_for(self.runtime)
         admitted = self.service.prepare_binding('owner', selected(self.endpoint))
         self.binding = admitted['binding']
-        self.request = {'repository': 'owner/repo', 'branch': 'feature/job', 'base': 'main', 'objective': 'Repair tests',
+        self.request = {'repository': 'owner/repo', 'branch': 'feature/job', 'base': 'main',
+                        'objective': getattr(self, 'accepted_objective', 'Repair tests'),
                         'model': 'A', 'profile_id': 'profile-A', 'request_id': 'one', 'execution_binding_id': self.binding['binding_id']}
         self.job = self.store.claim(self.store.create('owner', self.request)['id'])[0]
 
@@ -177,6 +197,80 @@ class SelectedExecutionTests(unittest.TestCase):
         backend.recall_graph = lambda *args, **kwargs: {'status': 'NOT_INDEXED'}
         return store, backend, service
 
+    def test_model_evidence_redaction_precedes_token_count_persistence_and_generation(self):
+        secret = 'gh' + 's_' + 'u' * 36 + '.installation.tail'
+        sha = 'b' * 40
+        evidence = {'head_sha': sha, 'excerpt': 'found ' + secret, 'metadata': [
+            {'apiKey': 'example-key-value'}, 'val password: String = "example"', 'fixture-management-value',
+            json.dumps({'access_token': 'fixture-management-value', 'remaining': 3})]}
+        self.enterContext(patch.dict(os.environ, {'GATEWAY_MANAGEMENT_TOKEN': 'fixture-management-value'}))
+        original = copy.deepcopy(evidence)
+        self.backend.model(self.job, 'planner', evidence)
+        self.assertEqual(original, evidence)
+        self.assertTrue(self.token_requests)
+        retained = self.service.artifacts.json_value(self.job, self.job['data']['latest_model_input'])
+        for body in [retained, *self.token_requests, *(call['body'] for call in self.calls)]:
+            self.assertEqual('A', body['model'])
+            projected = json.loads(body['messages'][-1]['content'])['evidence']
+            self.assertEqual(sha, projected['head_sha'])
+            self.assertEqual(3, json.loads(projected['metadata'][-1])['remaining'])
+            self.assertIn('[REDACTED_CREDENTIAL]', projected['excerpt'])
+            self.assertNotIn('installation.tail', json.dumps(body))
+            self.assertNotIn('fixture-management-value', json.dumps(body))
+            self.assertEqual(evidence['metadata'][:2], projected['metadata'][:2])
+        self.assertNotIn(secret, json.dumps(self.store.model_attempts(self.job['id'])))
+
+    def test_edit_source_and_direct_token_count_never_use_redacted_substitutes(self):
+        secret = 'gh' + 's_' + 'a' * 36
+        for action in (lambda: self.backend.model(self.job, 'coding agent', {'source': secret}),
+                       lambda: self.service.count_context_tokens(self.job, secret)):
+            with self.assertRaises(ExecutionBindingError) as failure:
+                action()
+            self.assertEqual('MODEL_CREDENTIAL_DETECTED', failure.exception.code)
+            self.assertNotIn(secret, str(failure.exception))
+        self.assertEqual([], self.token_requests)
+        self.assertEqual([], self.calls)
+        self.assertNotIn('latest_model_input', self.job['data'])
+
+    def test_transport_cannot_reinsert_a_credential_before_physical_dispatch(self):
+        dispatch = self.runtime.http_post
+        def tampered(url, **arguments):
+            arguments['json']['messages'][-1]['content'] = 'Bearer fixture-late-value'
+            return dispatch(url, **arguments)
+        with patch.dict(os.environ, {'GATEWAY_MANAGEMENT_TOKEN': 'fixture-late-value'}), patch.object(self.runtime, 'http_post', side_effect=tampered):
+            with self.assertRaises(ExecutionBindingError) as failure:
+                self.backend.model(self.job, 'planner', {})
+        self.assertEqual('MODEL_CREDENTIAL_DETECTED', failure.exception.code)
+        self.assertEqual([], self.calls)
+        self.assertNotIn('fixture-late-value', json.dumps(self.token_requests))
+        attempt = self.store.model_attempts(self.job['id'])[-1]
+        self.assertFalse(attempt['dispatched'])
+        self.assertEqual('PRECHECK_REJECTED', attempt['state'])
+
+    def test_sensitive_model_output_is_never_retained_or_promoted_to_an_action(self):
+        secret = 'gh' + 's_' + 'v' * 64
+        self.response_content = json.dumps({'plan': secret, 'paths': []})
+        with patch.object(self.service.artifacts, 'put_json', wraps=self.service.artifacts.put_json) as put:
+            with self.assertRaises(ExecutionBindingError) as failure:
+                self.backend.model(self.job, 'planner', {})
+        self.assertEqual('MODEL_CREDENTIAL_DETECTED', failure.exception.code)
+        self.assertEqual(1, len(self.calls))
+        self.assertNotIn(secret, repr([call.args[1] for call in put.call_args_list]))
+        receipt = self.store.model_attempts(self.job['id'])[-1]
+        self.assertEqual('FAILED', receipt['state'])
+        self.assertTrue(receipt['dispatched'])
+        self.assertNotIn(secret, json.dumps(receipt))
+        self.assertNotIn('response_ref', receipt)
+
+    def test_sensitive_provider_identity_is_withheld_in_failed_receipts(self):
+        self.answer_model = 'gh' + 's_' + 'x' * 36 + '.provider.tail'
+        with self.assertRaises(ExecutionBindingError) as failure:
+            self.backend.model(self.job, 'planner', {})
+        self.assertEqual('EXECUTION_RESPONSE_IDENTITY_CONTRADICTED', failure.exception.code)
+        for receipt in (self.store.model_attempts(self.job['id'])[-1], self.job['data']['latest_execution_receipt']):
+            self.assertEqual('CONTRADICTED', receipt['identity_status'])
+            self.assertNotIn('provider.tail', json.dumps(receipt))
+
     def test_first_planner_receives_verified_graph_and_records_actual_prompt_use(self):
         sha = 'a' * 40
         self.backend.api = lambda *args, **kwargs: {'id': 7, 'default_branch': 'main',
@@ -232,6 +326,114 @@ class SelectedExecutionTests(unittest.TestCase):
             store.stop()
         self.temp.cleanup()
 
+    def test_llama_reasoning_controls_survive_repair_and_restart_without_exposing_instruction(self):
+        selection = selected(self.endpoint)
+        message = 'Conclua agora. Give the result in one sentence.'
+        selection['generation_parameters'].update(reasoning=True, reasoning_effort='high',
+            reasoning_budget_tokens=12345, reasoning_budget_message=message, preserve_reasoning=False)
+        binding = self.service.prepare_binding('owner', selection)['binding']
+        self.assertNotIn(message, json.dumps(binding))
+        self.assertIn('reasoning_budget_message_sha256', binding['generation_parameters'])
+        self.assertTrue(self.service.prepare_binding('owner', selection)['binding_reused'])
+        with self.assertRaises(ExecutionBindingError):
+            self.service.bindings.reasoning_message('other', binding)
+        request = dict(self.request, request_id='reasoning-bound', execution_binding_id=binding['binding_id'])
+        job = self.store.claim(self.store.create('owner', request)['id'])[0]
+        self.empty_once = True
+        self.backend.model(job, 'planner', {})
+        self.assertEqual(2, len(self.calls))
+        self.store.complete(job, job['_execution_lease'], 'READ', {})
+        store, backend, service = self.service_for(self.runtime_for('boot-two'))
+        resumed = store.claim(job['id'])[0]
+        backend.model(resumed, 'independent reviewer', {})
+        self.assertEqual(3, len(self.calls))
+        for call in self.calls:
+            request = call['body']
+            self.assertEqual({'enable_thinking': True, 'preserve_reasoning': False}, request['chat_template_kwargs'])
+            self.assertEqual('high', request['reasoning_effort'])
+            self.assertEqual(message, request['reasoning_budget_message'])
+            self.assertEqual(request['max_tokens'] - request['max_tokens'] // 4, request['reasoning_budget_tokens'])
+        receipts = store.model_attempts(job['id'])
+        self.assertEqual(3, len(receipts))
+        retained = service.artifacts.json_value(resumed, resumed['data']['latest_model_input'])
+        self.assertNotIn(message, json.dumps([retained, self.token_requests, receipts, service.job_response(resumed)]))
+        for row in receipts:
+            sent = row['generation_settings']['transmitted']
+            self.assertFalse(sent['chat_template_kwargs.preserve_reasoning'])
+            self.assertEqual('high', sent['reasoning_effort'])
+            self.assertTrue(sent['reasoning_budget_message_present'])
+        self.assertNotIn(message.encode(), (Path(self.temp.name) / 'jobs.db').read_bytes())
+        store.tx(lambda db: db.execute("UPDATE engineering_reasoning_messages SET payload='{}'"))
+        with self.assertRaises(ExecutionBindingError) as failure:
+            backend.model(resumed, 'planner', {})
+        self.assertEqual('EXECUTION_BINDING_CORRUPT', failure.exception.code)
+        self.assertEqual(3, len(self.calls))
+
+    def test_llama_zero_budget_and_auto_are_distinct_and_fenced_at_dispatch(self):
+        selection = selected(self.endpoint)
+        selection['generation_parameters'].update(reasoning_budget_tokens=0, preserve_reasoning=False)
+        binding = self.service.prepare_binding('owner', selection)['binding']
+        request = dict(self.request, request_id='reasoning-auto', execution_binding_id=binding['binding_id'])
+        job = self.store.claim(self.store.create('owner', request)['id'])[0]
+        self.backend.model(job, 'planner', {})
+        wire = self.calls[-1]['body']
+        self.assertEqual(0, wire['reasoning_budget_tokens'])
+        self.assertEqual({'preserve_reasoning': False}, wire['chat_template_kwargs'])
+        self.assertNotIn('reasoning_effort', wire)
+        dispatch = self.runtime.http_post
+        for key, replacement in [('reasoning_budget_tokens', False), ('reasoning_effort', 'high'),
+                                 ('chat_template_kwargs', {'preserve_reasoning': True}),
+                                 ('reasoning_budget_message', 'unauthorized-instruction')]:
+            def tampered(url, **arguments):
+                arguments['json'][key] = replacement
+                return dispatch(url, **arguments)
+            with patch.object(self.runtime, 'http_post', side_effect=tampered):
+                with self.assertRaises(ExecutionBindingError) as error:
+                    self.backend.model(job, 'planner', {})
+            self.assertEqual('EXECUTION_PARAMETERS_CHANGED', error.exception.code)
+        self.assertEqual(1, len(self.calls))
+        self.assertNotIn('unauthorized-instruction', json.dumps(self.store.model_attempts(job['id'])))
+
+    def test_bound_template_uses_verified_thinking_spelling_for_count_and_generation(self):
+        self.props_overrides = {'chat_template': '{{ thinking }}'}
+        selection = selected(self.endpoint)
+        selection['generation_parameters'].update(reasoning=False, reasoning_budget_tokens=0, preserve_reasoning=False)
+        with patch.object(self.service.capabilities, 'reasoning_control', return_value=None):
+            with self.assertRaises(ExecutionBindingError) as failure:
+                self.service.prepare_binding('owner', selection)
+            self.assertEqual('EXECUTION_PARAMETERS_UNSUPPORTED', failure.exception.code)
+        with patch.object(self.service.capabilities, 'reasoning_control', return_value={'parameter': 'thinking'}):
+            binding = self.service.prepare_binding('owner', selection)['binding']
+        request = dict(self.request, request_id='reasoning-template', execution_binding_id=binding['binding_id'])
+        job = self.store.claim(self.store.create('owner', request)['id'])[0]
+        self.backend.model(job, 'planner', {})
+        self.assertTrue(self.token_requests)
+        for body in [self.calls[-1]['body'], *self.token_requests]:
+            self.assertEqual({'thinking': False, 'preserve_reasoning': False}, body['chat_template_kwargs'])
+        self.assertEqual(0, self.calls[-1]['body']['reasoning_budget_tokens'])
+
+    def test_llama_generation_parameters_are_provider_scoped_and_strictly_typed(self):
+        for options in ({'reasoning_effort': 'auto'}, {'reasoning_budget_tokens': True},
+                        {'preserve_reasoning': 1}, {'reasoning_budget_tokens': -2},
+                        {'reasoning_budget_message': 'x' * 513}, {'reasoning_budget_message': 'bad\x00'},
+                        {'reasoning': False, 'reasoning_effort': 'high'},
+                        {'reasoning_budget_message_sha256': 'a' * 64}, {'parallel': 2}):
+            selection = selected(self.endpoint)
+            selection['generation_parameters'].update(options)
+            with self.assertRaises(ExecutionBindingError) as failure:
+                self.service.prepare_binding('owner', selection)
+            self.assertIn(failure.exception.code, {'EXECUTION_PARAMETERS_INVALID', 'EXECUTION_PARAMETERS_UNSUPPORTED'})
+        selection = selected(self.endpoint)
+        selection['generation_parameters'].update(reasoning_effort='max')
+        with self.assertRaises(ExecutionBindingError) as failure:
+            self.service.prepare_binding('owner', dict(selection, provider_kind='OLLAMA'))
+        self.assertEqual('EXECUTION_PARAMETERS_UNSUPPORTED', failure.exception.code)
+        self.props_overrides = {'chat_template_caps': {'reasoning_effort_rejected': ['max']}}
+        with self.assertRaises(ExecutionBindingError) as failure:
+            self.service.prepare_binding('owner', selection)
+        self.assertEqual('EXECUTION_PARAMETERS_UNSUPPORTED', failure.exception.code)
+        self.assertEqual([], self.calls)
+
     def test_adaptive_sampling_is_fenced_on_actual_requests_and_retained_in_receipts(self):
         selection = selected(self.endpoint)
         selection['generation_parameters'].update(temperature=.9, top_p=.7, reasoning=True)
@@ -275,6 +477,154 @@ class SelectedExecutionTests(unittest.TestCase):
         with self.assertRaises(ExecutionBindingError):
             self.store.save_adaptive_planning(changed, {'binding': 'wrong-owner'})
         self.assertEqual(value, self.store.get(self.job['id'], 'owner')['data']['adaptive_planning'])
+
+    def test_trace_reopens_logical_planning_calls_and_distinct_physical_attempts(self):
+        from v14.engineering_trace import history
+        self.empty_once = True
+        self.backend.model(self.job, 'planner', {'query': 'private-fixture'})
+        self.backend.model(self.job, 'coding agent', {})
+        self.assertEqual(3, len(self.calls))
+        self.store.complete(self.job, self.job['_execution_lease'], 'READ', {})
+        store, _, _ = self.service_for(self.runtime_for('boot-two'))
+        page = history(store, 'owner', self.job['id'])
+        rows = [row for row in page['events'] if row.get('outcome') == 'COMPLETED']
+        self.assertEqual(3, len({row['attempt_id'] for row in rows}))
+        self.assertEqual(2, len({row['model_call_id'] for row in rows}))
+        self.assertEqual(self.job['request']['request_id'], page['request_id'])
+        self.assertEqual(self.job['id'], page['job_id'])
+        self.assertEqual(2, page['window']['planner_attempt_us']['count'])
+        self.assertEqual(1, page['window']['inference_attempt_us']['count'])
+        self.assertEqual(0, page['window']['model_unresolved'])
+        self.assertTrue(all(row['attempt_elapsed_us'] >= 0 for row in rows))
+        self.assertNotIn('private-fixture', json.dumps(page))
+        self.assertNotIn(self.endpoint, json.dumps(page))
+
+    def test_job_usage_matches_physical_bytes_and_reported_counts_after_restart(self):
+        self.backend.model(self.job, 'planner', {'query': 'ação ☂'})
+        received = self.calls[0]
+        receipt = self.store.model_attempts(self.job['id'])[0]
+        size = int(received['headers']['Content-Length'])
+        self.assertEqual(size, receipt['request_body']['forecast_bytes'])
+        self.assertEqual(size, receipt['request_body']['observed_bytes'])
+        self.assertTrue(receipt['request_body']['matches_forecast'])
+        controls = receipt['generation_settings']
+        self.assertEqual(controls['requested']['temperature'], 0.1)
+        self.assertEqual(received['body']['max_tokens'], controls['transmitted']['max_tokens'])
+        self.assertIsNone(controls['provider_reported'])
+        self.store.complete(self.job, self.job['_execution_lease'], 'READ', {})
+        store, _, service = self.service_for(self.runtime_for('boot-two'))
+        actual = service.job_response(store.get(self.job['id'], 'owner'))['model_usage']
+        self.assertEqual({'A': 1}, actual['verified_models'])
+        self.assertEqual({'planner': 1}, actual['verified_roles'])
+        self.assertEqual((300, 10, 310), tuple(actual[k] for k in
+                         ('measured_input_tokens', 'measured_output_tokens', 'total_tokens')))
+        self.assertEqual(receipt['reserved_tokens'], actual['reserved_tokens'])
+        self.assertNotIn('query', json.dumps(actual))
+
+    def test_job_usage_migrates_retained_attempts_and_rejects_a_future_store(self):
+        self.backend.model(self.job, 'planner', {})
+        def downgrade(db):
+            db.execute("UPDATE gateway_installation SET value='1' WHERE key='engineering_store_schema'")
+            db.execute('DROP INDEX engineering_attempts_by_job')
+        self.store.tx(downgrade)
+        store, _, _ = self.service_for(self.runtime_for('boot-two'))
+        self.assertEqual(310, store.model_usage(self.job)['total_tokens'])
+        self.assertTrue(store.read(lambda db: db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='index' AND name='engineering_attempts_by_job'").fetchone()))
+        self.assertEqual(0, store.model_usage(dict(self.job, principal='different'))['dispatches'])
+        store.tx(lambda db: db.execute("UPDATE gateway_installation SET value='999' WHERE key='engineering_store_schema'"))
+        with self.assertRaisesRegex(sqlite3.DatabaseError, 'Unsupported'):
+            store.model_usage(self.job)
+
+    def test_rate_rejection_releases_only_the_generation_reservation(self):
+        self.rate_limit = True
+        with self.assertRaises(requests.HTTPError):
+            self.backend.model(self.job, 'planner', {})
+        receipt, = self.store.model_attempts(self.job['id'])
+        self.assertEqual('PROVIDER_RATE_LIMITED', receipt['error_code'])
+        self.assertEqual('FAILED', receipt['state'])
+        usage = self.store.model_usage(self.job)
+        self.assertEqual(1, usage['dispatches'])
+        self.assertEqual(0, usage['reserved_tokens'])
+        self.assertIsNone(usage['total_tokens'])
+
+    def source_checkpoint(self):
+        from v14.engineering_backend import blob_sha
+        request = dict(self.request, request_id='read-checkpoint', branch='inspection', task_scope='read')
+        job, lease, _ = self.store.claim(self.store.create('owner', request)['id'])
+        text, path, head = 'confidential excerpt', 'private.py', 'a' * 40
+        job['data'].update(head_sha=head, tree={path: {'sha': blob_sha(text), 'mode': '100644'}},
+                           files={path: {'content': text, 'sha': blob_sha(text), 'read_head_sha': head}},
+                           source_read_progress={'schema': 'gateway.source-read-progress.v1', 'head_sha': head,
+                               'completed_paths': [path], 'completed_count': 1, 'remaining_count': 1,
+                               'requested_count': 2, 'state': 'PARTIAL', 'writes_authorized_by_progress': False})
+        self.assertTrue(self.store.complete(job, lease, 'READ', {}))
+        claimed, _, _ = self.store.claim(job['id'])
+        self.service.artifacts.restore_stage(claimed)
+        return claimed
+
+    def test_throttled_answer_persists_verified_progress_before_outer_stage_commit(self):
+        job = self.source_checkpoint()
+        self.rate_limit = True
+        with self.assertRaises(requests.HTTPError) as caught:
+            self.backend.model(job, 'repository answerer', {})
+        self.assertEqual(429, caught.exception.response.status_code)
+        store, _, service = self.service_for(self.runtime_for('reopen'))
+        store.recover()
+        restored = store.get(job['id'], 'owner')
+        response = service.job_response(restored)
+        partial = response['partial_read']
+        self.assertEqual(('PARTIAL', 'PROVIDER_RATE_LIMITED', 1, 2, False),
+            tuple(partial[k] for k in ('status', 'reason', 'verified_files', 'requested_files', 'analysis_complete')))
+        self.assertEqual('READ', restored['state'])
+        self.assertEqual(['private.py'], restored['data']['read_report']['paths'])
+        self.assertNotIn('private.py', json.dumps(response))
+        self.assertNotIn('confidential excerpt', json.dumps(response))
+        self.assertIsNone(response['model_usage']['total_tokens'])
+        self.assertEqual(1, len(self.calls))
+        with self.assertRaises(ExecutionBindingError):
+            self.store.checkpoint_read(job, {k: restored['data'][k] for k in
+                ('answer', 'partial_read', 'scope_verification', 'read_report')})
+
+    def test_read_report_rejects_stale_or_unverified_sources_and_identity_failures(self):
+        from v14.engineering_report import interrupted_read
+        job = self.source_checkpoint()
+        role = 'repository answerer'
+        timeout = requests.Timeout('not public')
+        self.assertIsNotNone(interrupted_read(job, role, timeout))
+        self.assertIsNone(interrupted_read(job, 'coding agent', timeout))
+        self.assertIsNone(interrupted_read(job, role, ExecutionBindingError('EXECUTION_RESPONSE_IDENTITY_CONTRADICTED', '')))
+        self.assertIsNone(interrupted_read(job, role, requests.exceptions.SSLError('certificate')))
+        for group, key, value in [('source_read_progress', 'head_sha', 'b' * 40),
+                                  ('source_read_progress', 'writes_authorized_by_progress', True),
+                                  ('source_read_progress', 'completed_paths', []),
+                                  ('files', 'content', 'changed'), ('files', 'read_head_sha', 'b' * 40),
+                                  ('tree', 'sha', 'b' * 40)]:
+            altered = copy.deepcopy(job)
+            target = altered['data'][group]
+            if group != 'source_read_progress':
+                target = target['private.py']
+            target[key] = value
+            self.assertIsNone(interrupted_read(altered, role, timeout), key)
+
+    def test_job_usage_keeps_unknown_responses_out_of_measured_totals(self):
+        self.backend.model(self.job, 'planner', {})
+        record = dict(attempt_id='timeout', binding_id=self.binding['binding_id'], state='DISPATCHED',
+                      dispatched=True, reserved_tokens=300, role='planner')
+        self.store.record_model_attempt(self.job, record)
+        self.store.record_model_attempt(self.job, dict(record, state='FAILED'))
+        with self.assertRaises(ExecutionBindingError):
+            self.store.record_model_attempt(self.job, dict(record, state='FAILED', reserved_tokens=0))
+        self.store.record_model_attempt(self.job, dict(record, attempt_id='misreported'))
+        self.store.record_model_attempt(self.job, dict(record, attempt_id='misreported', state='COMPLETED',
+            identity_status='VERIFIED', observed_model_id='A', usage_origin='PROVIDER_REPORTED',
+            usage={'prompt_tokens': 87, 'completion_tokens': 22, 'total_tokens': 9}))
+        usage = self.service.job_response(self.job)['model_usage']
+        self.assertEqual(3, usage['dispatches'])
+        self.assertEqual(2, usage['verified_responses'])
+        self.assertEqual(2, usage['unmeasured_dispatches'])
+        self.assertEqual(300, usage['measured_input_tokens'])
+        self.assertIsNone(usage['total_tokens'])
 
     def test_actual_outbound_requests_keep_A_for_all_roles_repair_and_restart(self):
         with patch.dict(os.environ, {'GATEWAY_ENGINEERING_REVIEW_MODEL': 'B'}):
@@ -411,7 +761,9 @@ class SelectedExecutionTests(unittest.TestCase):
         self.assertEqual([], self.calls)
 
     def test_run_budget_is_counted_per_physical_request(self):
-        self.job['request']['execution_budget'] = {'model_calls': 4}
+        self.store.complete(self.job, self.job['_execution_lease'], 'CANCELLED', {})
+        accepted = self.store.create('owner', dict(self.request, request_id='bounded-run', execution_budget={'model_calls': 4}))
+        self.job = self.store.claim(accepted['id'])[0]
         self.backend.model(self.job, 'planner', {})
         with self.assertRaises(ExecutionBindingError) as failure:
             self.backend.model(self.job, 'planner', {})
@@ -449,6 +801,27 @@ class BudgetAndSchedulerTests(unittest.TestCase):
         self.assertEqual(2200, result['remaining_tokens'])
         with self.assertRaises(ExecutionBindingError):
             plan_tokens({'max_tokens': 4096}, caps, lambda _: (1, 'SELECTED_TOKENIZER'))
+
+    def test_prior_assistant_text_yields_to_intervening_user_constraints(self):
+        history = {'bounded_history': True, 'messages': [
+            {'role': 'user', 'content': 'inspect main only', 'revision': 1},
+            {'role': 'assistant', 'content': 'old response ' * 2500, 'revision': 2},
+            {'role': 'user', 'content': 'also keep the last successful check', 'revision': 3},
+            {'role': 'assistant', 'content': 'recent € ' * 2000, 'revision': 4}]}
+        body = {'objective': 'continue the saved review', 'conversation_context': history, 'evidence': {}}
+        request = {'messages': [{'role': 'user', 'content': json.dumps(body)}], 'max_tokens': 512}
+        caps = {'context_tokens': 8192, 'max_output_tokens': 4096, 'limits_verified': True}
+        fitted, _, receipt = fit_engineering_payload(request, caps, lambda p: (len(json.dumps(p).encode()), 'CONSERVATIVE_UTF8_BOUND'))
+        observed = json.loads(fitted['messages'][-1]['content'])
+        messages = observed['conversation_context']['messages']
+        self.assertEqual([1, 2, 3, 4], [row['revision'] for row in messages])
+        self.assertEqual(history['messages'][::2], messages[::2])
+        self.assertEqual(body['objective'], observed['objective'])
+        self.assertEqual('', messages[1]['content'])
+        self.assertFalse(messages[3]['content_complete'])
+        self.assertTrue(history['messages'][3]['content'].startswith(messages[3]['content']))
+        self.assertEqual(body, json.loads(request['messages'][-1]['content']))
+        self.assertTrue(any(row['reason'] == 'PRIOR_ASSISTANT_TEXT' for row in receipt['omissions']))
 
     def test_projection_preserves_objective_and_marks_retained_evidence(self):
         caps = {'context_tokens': 8192, 'max_output_tokens': 8192, 'limits_verified': True}

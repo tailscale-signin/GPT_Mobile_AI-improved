@@ -3,3 +3,67 @@ gateway/** text eol=lf
 gateway/desktop/assets/*.png binary
 gateway/desktop/assets/*.ico binary
 gateway/desktop/assets/navigation/*.png binary
+app/src/main/assets/voice-benchmark/*.mulaw binary
+# Preserve the captured JUnit stdout bytes bound by these execution receipts.
+# JUnit emits a final empty line; it is evidence content, not source formatting.
+docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/**/junit.log text eol=lf -whitespace
+docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/**/tests.log text eol=lf -whitespace
+docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/**/test.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-android-continuation-2026-12-12/kotlin.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-issue-intelligence-2026-12-12/junit.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-issue-resolution-2026-12-12/junit.log text eol=lf -whitespace
+docs/repairs/evidence/intelligence-diagnostic-2026-12-12/**/junit.log text eol=lf -whitespace
+docs/repairs/evidence/intelligence-diagnostic-2026-12-12/**/baseline-junit.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/android/compile.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/android/kotlin.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/android/sqlite.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/host-v1.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/intent/compile.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/intent/junit.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/intent/parity.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/passive/compile.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/passive/junit.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/workspace/compile.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/workspace/junit.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/android-v2/compile.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/android-v2/kotlin.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/android-v2/sqlite.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/passive-v2/compile.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/passive-v2/junit.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/architecture-owner/checker.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/architecture-owner/tests.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/criterion/compile.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/criterion/java-version.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/criterion/junit.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/criterion-negative/compile.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/criterion-negative/java-version.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-second-2026-12-12/criterion-negative/junit.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/android/compile.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/android/kotlin.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/android/sqlite.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/architecture-owner/checker.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/architecture-owner/tests.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/controls/compile.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/controls/kotlin.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/controls/python.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/host-v1.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/host-v2.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/intent/compile.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/intent/junit.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/intent/parity.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/offline/compile.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/offline/junit.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/offline-negative/compile.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/offline-negative/junit.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/passive/compile.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/passive/junit.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/workspace/compile.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/workspace/junit.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/full-gateway.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/package-context-regressions.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/canonical-fast.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/architecture-owner-v2/tests.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/architecture-owner-v2/checker.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/upstream774-regressions.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/host-v3.log text eol=lf -whitespace
+docs/repairs/evidence/gateway20-third-2026-12-12/upstream774-owner-check.log text eol=lf -whitespace

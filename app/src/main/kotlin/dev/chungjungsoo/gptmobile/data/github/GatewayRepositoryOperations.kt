@@ -20,6 +20,44 @@ class GatewayRepositoryOperations @Inject constructor(
     private val client: GatewayEngineeringClient,
     private val state: GitHubRepositoryStateStore
 ) {
+    internal suspend fun acquirePublication(profileUid: String, gatewayUid: String, scope: String, attempt: String): suspend (Int) -> Unit {
+        suspend fun validate() {
+            currentCoroutineContext()[RequestAuthorizationGuard]?.validate?.invoke()
+            check(!dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()) { "Private requests cannot use the Gateway." }
+        }
+        validate()
+        val profile = settings.engineeringGateway(profileUid)
+        check(profile.uid == gatewayUid) { "The engineering Gateway changed." }
+        val config = profile.engineeringConfig()
+        val capabilities = client.capabilities(config)
+        val identity = GatewayScopeIdentity(requireNotNull(capabilities.gatewayId), requireNotNull(capabilities.principalId))
+        val bound = config.withGatewayIdentity(identity)
+        suspend fun send(status: Int?) {
+            val request = buildJsonObject {
+                put("scope", scope)
+                put("attempt", attempt)
+                put("command", if (status == null) "acquire" else "settle")
+                if (status != null) put("status", status)
+            }
+            val expected = JsonObject(request + ("state" to JsonPrimitive(if (status == null) "held" else "settled")))
+            check(client.publicationSlot(bound, request) == expected) { "The Gateway did not confirm the selected publication." }
+        }
+        val release: suspend (Int) -> Unit = { status -> send(status) }
+        try {
+            check(settings.engineeringGateway(profileUid) == profile)
+            validate()
+            send(null)
+            check(settings.engineeringGateway(profileUid) == profile)
+            validate()
+        } catch (failure: Exception) {
+            // No GitHub send has started. Withdraw before a delayed acquire can
+            // arrive, including when the response to the acquire was lost.
+            GitHubPublicationFence.settle(release, 0)
+            throw failure
+        }
+        return release
+    }
+
     internal suspend fun execute(profileUid: String, gatewayProfileUid: String, scope: String, arguments: JsonObject): JsonObject {
         currentCoroutineContext()[RequestAuthorizationGuard]?.validate?.invoke()
         val profile = settings.engineeringGateway(profileUid)

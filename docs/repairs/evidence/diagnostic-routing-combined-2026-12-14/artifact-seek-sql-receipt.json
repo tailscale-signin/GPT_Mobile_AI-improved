@@ -1,0 +1,27 @@
+{
+  "schema": "github.artifact-seek-sql-host.v1",
+  "result": "PASS",
+  "scope": "Nine exact production SQLite metadata/ownership/seek-query cases, including tied dates, concurrent newer inserts, privacy removal and independent historical task lookup.",
+  "limitations": "SQLite SQL semantics only; not Room code generation or ViewModel/Compose execution.",
+  "source_revision": "2837e640358a9dd7e8e5fbee66f7580b8f68114f",
+  "started_at": "2026-12-14T09:27:27.541922+00:00",
+  "completed_at": "2026-12-14T09:27:27.635764+00:00",
+  "command": [
+    "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+    "-m",
+    "unittest",
+    "-v",
+    "scripts.tests.test_task_artifact_queries"
+  ],
+  "source_binding": {
+    "scripts/tests/test_task_artifact_queries.py": "ee8ab35899c9de55490d55215d2cc572df3f8e19179069b6b21dee053570bd52",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "e8d78186cc8e65f7510b30cebaeb73be69c4bed99bc9136ce41247abed215f54"
+  },
+  "source_stable": true,
+  "test_cases": 9,
+  "test_exit": 0,
+  "sqlite_version": "3.53.1",
+  "log": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/artifact-seek-sql-tests.log",
+  "log_sha256": "795c290aee3a386f6d6d745a3f782b1039e61ea9ea2ec2890e9ceb6dd4c92919",
+  "live_requests": false
+}

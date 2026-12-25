@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.diagnostics.AmpleDiagnosticMemory
 import io.mockk.coEvery
 import io.mockk.spyk
 import kotlinx.coroutines.flow.flowOf
@@ -19,9 +20,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class GitHubVerificationFaultTest {
+    @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
+
     @Test fun deniedPublicationNeverReadsFallbackEvidenceOrRestartsTheRenderer() = runTest {
         for (denyBeforeRendering in listOf(true, false)) {
             val book = spyk(GitHubEvidenceBook("binding", "owner/repo", "main", emptySet(), now = { 1000L }))
@@ -251,6 +255,8 @@ class GitHubVerificationFaultTest {
             errorCode = "GATEWAY_OUTCOME_UNKNOWN",
             failureDetails = buildJsonObject {
                 put("requires_reconciliation", true)
+                put("failed_stage", "tool_dispatch")
+                put("recovery_action", "RECONCILE_REMOTE_OUTCOME")
                 put("remote_acceptance", "UNKNOWN")
                 put("request_replay_allowed", false)
             }
@@ -266,6 +272,10 @@ class GitHubVerificationFaultTest {
         assertEquals(JsonPrimitive("UNKNOWN"), fallback.failure.failureDetails?.get("remote_acceptance"))
         assertTrue(fallback.failure.failureDetails?.get("verification_failure") is JsonObject)
         assertFalse(fallback.report.toString().contains("private exception text"))
+        val cause = requireNotNull(GitHubCausalFailure.capture(fallback.report))
+        assertEquals(JsonPrimitive("GATEWAY_OUTCOME_UNKNOWN"), cause["code"])
+        assertEquals(JsonPrimitive("tool_dispatch"), cause["failed_stage"])
+        assertEquals(JsonPrimitive("RECONCILE_REMOTE_OUTCOME"), cause["recovery_action"])
         assertTrue(fallback.text.contains("0 report success"))
         assertFalse(fallback.report.containsKey("verified_criteria"))
     }

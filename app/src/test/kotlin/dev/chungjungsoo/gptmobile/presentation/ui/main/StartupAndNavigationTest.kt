@@ -4,7 +4,10 @@ import androidx.lifecycle.SavedStateHandle
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate
+import dev.chungjungsoo.gptmobile.presentation.ui.startscreen.OnboardingProgress
+import dev.chungjungsoo.gptmobile.presentation.ui.startscreen.OnboardingStore
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -21,6 +24,47 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class StartupAndNavigationTest {
+    @Test fun upgradedInstallationWithoutProfilesDoesNotReplayFirstLaunchTutorial() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            StartupRecoveryGate.start(backgroundScope) {}
+            StartupRecoveryGate.await()
+            val repository = mockk<SettingRepository>()
+            coEvery { repository.fetchPlatforms() } returns emptyList()
+            coEvery { repository.fetchPlatformV2s() } returns emptyList()
+            val onboarding = mockk<OnboardingStore>()
+            var progress = OnboardingProgress()
+            coEvery { onboarding.read() } answers { progress }
+            coEvery { onboarding.isExistingInstallation() } returns true
+            coEvery { onboarding.update(any()) } answers { firstArg<(OnboardingProgress) -> OnboardingProgress>()(progress).also { progress = it } }
+            val vm = MainViewModel(javax.inject.Provider { repository }, SavedStateHandle(), onboarding, mockk())
+            assertTrue(vm.isReady.value)
+            assertTrue(progress.completed)
+            assertEquals(listOf(MainViewModel.SplashEvent.OpenSetup), vm.event.replayCache)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun anExplicitlyIncompleteWelcomeJournalIsNotCompletedByAnExistingProfile() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            StartupRecoveryGate.start(backgroundScope) {}
+            StartupRecoveryGate.await()
+            val repository = mockk<SettingRepository>()
+            coEvery { repository.fetchPlatforms() } returns emptyList()
+            coEvery { repository.fetchPlatformV2s() } returns listOf(PlatformV2(uid = "saved", name = "Saved profile"))
+            val onboarding = mockk<OnboardingStore>()
+            coEvery { onboarding.read() } returns OnboardingProgress.restore(1, 2, 0)
+            val vm = MainViewModel(javax.inject.Provider { repository }, SavedStateHandle(), onboarding, mockk())
+            assertTrue(vm.isReady.value)
+            assertEquals(listOf(MainViewModel.SplashEvent.OpenIntro), vm.event.replayCache)
+            coVerify(exactly = 0) { onboarding.update(any()) }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun consumedNotificationDoesNotReplayAndPendingNotificationSurvivesRecreation() {
         val state = SavedStateHandle()
         val first = NotificationNavigationQueue(state)
@@ -46,7 +90,9 @@ class StartupAndNavigationTest {
             var fail = true
             coEvery { repository.fetchPlatforms() } returns emptyList()
             coEvery { repository.fetchPlatformV2s() } answers { if (fail) error("Profile read failed") else listOf(PlatformV2(uid = "saved", name = "Saved profile")) }
-            val vm = MainViewModel(javax.inject.Provider { repository }, SavedStateHandle())
+            val onboarding = mockk<OnboardingStore>()
+            coEvery { onboarding.read() } returns OnboardingProgress().complete()
+            val vm = MainViewModel(javax.inject.Provider { repository }, SavedStateHandle(), onboarding, mockk())
             assertFalse(vm.isReady.value)
             assertTrue(vm.startupError.value.orEmpty().contains("Profile read failed"))
             fail = false

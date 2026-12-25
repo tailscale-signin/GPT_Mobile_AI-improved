@@ -46,7 +46,7 @@ internal fun combinedResponseStatus(
     preparing: Boolean = false
 ): CombinedResponseStatus = when {
     run?.status in setOf(AgentRunStatus.FAILED, AgentRunStatus.CANCELED, AgentRunStatus.INTERRUPTED, AgentRunStatus.PARTIAL, AgentRunStatus.EVIDENCE_MISSING, AgentRunStatus.BLOCKED) -> CombinedResponseStatus.FAILED
-    run?.status in setOf(AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_REMOTE_JOB, AgentRunStatus.WAITING_FOR_APPROVAL) -> CombinedResponseStatus.PAUSED
+    run?.status in setOf(AgentRunStatus.WAITING_MEMORY, AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_REMOTE_JOB, AgentRunStatus.WAITING_FOR_APPROVAL) -> CombinedResponseStatus.PAUSED
     run?.status in setOf(AgentRunStatus.QUEUED, AgentRunStatus.RUNNING) || preparing -> CombinedResponseStatus.GENERATING
     message?.content.isNullOrBlank() || isAssistantErrorMessage(message.content) -> CombinedResponseStatus.FAILED
     else -> CombinedResponseStatus.COMPLETED
@@ -138,7 +138,7 @@ internal fun combinedResponseProjection(original: MessageV2?, source: CombinedMo
         when (source.completionStatus) {
             AgentRunStatus.COMPLETED -> CombinedResponseStatus.COMPLETED
             AgentRunStatus.QUEUED, AgentRunStatus.RUNNING -> CombinedResponseStatus.GENERATING
-            AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_REMOTE_JOB, AgentRunStatus.WAITING_FOR_APPROVAL -> CombinedResponseStatus.PAUSED
+            AgentRunStatus.WAITING_MEMORY, AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_REMOTE_JOB, AgentRunStatus.WAITING_FOR_APPROVAL -> CombinedResponseStatus.PAUSED
             else -> CombinedResponseStatus.FAILED
         }
     } else if (run?.status == AgentRunStatus.COMPLETED && response != null && CombinedContributionUsability.assess(run.status, response.content, allowPartial = true, finishReason = response.timeline.lastOrNull { it.generation != null }?.generation?.finishReason).usablePartial) {
@@ -157,12 +157,43 @@ internal fun combinedAnswerStatus(
     runsById: Map<String, AgentRun>
 ): CombinedResponseStatus {
     if (synthesis != null) return combinedResponseStatus(synthesis.copy(content = synthesis.effectiveContent()), synthesis.effectiveRunId()?.let(runsById::get))
+    if (profiles.any { it.status == CombinedResponseStatus.GENERATING }) return CombinedResponseStatus.GENERATING
     if (profiles.any { it.status == CombinedResponseStatus.PAUSED } && profiles.none { it.status == CombinedResponseStatus.GENERATING }) return CombinedResponseStatus.PAUSED
     return if (profiles.any { runsById[it.message?.currentRunId]?.status == AgentRunStatus.CANCELED } || profiles.isNotEmpty() && profiles.all { it.status == CombinedResponseStatus.FAILED }) {
         CombinedResponseStatus.FAILED
     } else {
         // The combined answer is still waiting for its synthesis run, even if every source just completed.
         CombinedResponseStatus.GENERATING
+    }
+}
+
+internal fun combinedProfileTabOrder(profileUids: List<String>, failedUids: Set<String>): List<String> =
+    profileUids.filterNot { it in failedUids } + profileUids.filter { it in failedUids }
+
+/** Completed replies are readable immediately. Keep failure inspection behind the turn gate. */
+internal fun combinedVisibleTabs(profiles: List<CombinedResponseProfile>, settled: Boolean): List<CombinedResponseProfile> {
+    val ready = profiles.filter { it.status == CombinedResponseStatus.COMPLETED }
+    return if (settled) ready + profiles.filter { it.status == CombinedResponseStatus.FAILED } else ready
+}
+
+/** A paused run can still resume. */
+internal fun combinedProfileTabsReady(
+    synthesis: MessageV2?,
+    profiles: List<CombinedResponseProfile>,
+    runsById: Map<String, AgentRun>
+): Boolean {
+    if (profiles.isEmpty() || profiles.any { it.status == CombinedResponseStatus.GENERATING }) return false
+    if (synthesis == null) {
+        if (profiles.any { it.status == CombinedResponseStatus.PAUSED }) return false
+        return combinedAnswerStatus(null, profiles, runsById) == CombinedResponseStatus.FAILED
+    }
+    val run = synthesis.effectiveRunId()?.let(runsById::get)
+    return when (run?.status) {
+        AgentRunStatus.COMPLETED, AgentRunStatus.FAILED, AgentRunStatus.CANCELED,
+        AgentRunStatus.INTERRUPTED, AgentRunStatus.PARTIAL, AgentRunStatus.EVIDENCE_MISSING,
+        AgentRunStatus.BLOCKED -> true
+        null -> synthesis.effectiveRunId().isNullOrBlank() && synthesis.effectiveContent().isNotBlank()
+        else -> false
     }
 }
 

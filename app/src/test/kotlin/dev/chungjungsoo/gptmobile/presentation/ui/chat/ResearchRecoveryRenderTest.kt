@@ -58,7 +58,7 @@ class ResearchRecoveryRenderTest {
             phase = "Writing report",
             targetSources = 12,
             sources = listOf(source),
-            claims = listOf(ResearchClaim("Enrollment", "S1", source.passage, exactQuoteVerified = true, reviewedSourceVersion = capturedResearchVersion(source)))
+            claims = listOf(ResearchClaim("Enrollment", "S1", source.passage, verdict = "Supported", exactQuoteVerified = true, reviewedSourceVersion = capturedResearchVersion(source), reviewInvocationId = "review"))
         )
         var writing by mutableStateOf(false)
         val recovery = mutableListOf<String>()
@@ -114,7 +114,7 @@ class ResearchRecoveryRenderTest {
         compose.onNodeWithText("Writing answer", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("Retry writing").assertDoesNotExist()
         compose.onNodeWithText("Continue research").assertDoesNotExist()
-        compose.onNodeWithText("Cancel writing").performClick()
+        compose.onNodeWithText("Stop").performClick()
         compose.runOnIdle { assertEquals(1, canceled) }
     }
 

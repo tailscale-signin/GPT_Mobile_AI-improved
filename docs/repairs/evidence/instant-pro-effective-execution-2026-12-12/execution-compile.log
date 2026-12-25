@@ -1,0 +1,6 @@
+/tmp/instant-pro-execution-short-tasks-final/source/OutputLimitRecoverySession.kt:240:25: warning: unnecessary safe call on a non-null receiver of type 'ProviderEvent.Failed'.
+                (failure?.progressDeadline == null || answer.isNotBlank() || evidence.isNotEmpty()) &&
+                        ^^
+/tmp/instant-pro-execution-short-tasks-final/source/OutputLimitRecoverySession.kt:243:88: warning: unnecessary safe call on a non-null receiver of type 'ProviderEvent.Failed'.
+                (isRecoverableStreamFailure(requireNotNull(failure).message) || failure?.progressDeadline?.deadline == "GENERATION_STALLED") &&
+                                                                                       ^^

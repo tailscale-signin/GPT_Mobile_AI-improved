@@ -65,12 +65,31 @@ def run_watch(store, now, fetch=literature):
     token = uuid.uuid4().hex
     with closing(store.connect()) as db, db:
         db.execute('BEGIN IMMEDIATE')
-        row = db.execute('''SELECT s.id,s.due,s.period,s.result,w.query,w.results,w.seen FROM schedule s
-                            JOIN publication_watch w ON w.id=s.id WHERE s.enabled=1 AND s.due<=? AND w.lease_until<=?
-                            ORDER BY s.due, s.id LIMIT 1''', (now, now)).fetchone()
-        if row is None:
+        stale = db.execute('SELECT s.*,w.token FROM schedule s JOIN publication_watch w USING(id) '
+                           'WHERE w.token IS NOT NULL AND w.lease_until<=?', (now,)).fetchall()
+        for item in stale:
+            status = 'CANCELLED' if item['cancel_requested'] else 'INTERRUPTED'
+            result = 'Cancelled · scheduled work stopped' if item['cancel_requested'] else 'Interrupted · publication outcome unverified'
+            db.execute('UPDATE publication_watch SET token=NULL,lease_until=0 WHERE id=?', (item['id'],))
+            db.execute('UPDATE schedule SET result=? WHERE id=?', (result, item['id']))
+            due = item['last_due']
+            if not db.execute('SELECT 1 FROM schedule_occurrence WHERE id=? AND token=?', (item['id'], item['token'])).fetchone() and item['due'] is not None:
+                # Older installations advanced the due slot only after fetch.
+                # Upgrade recovery must not replay that uncertain occurrence.
+                due = item['due']
+                db.execute('UPDATE schedule SET due=?,last_due=? WHERE id=?', (store.next_due(item, now), due, item['id']))
+            if due is not None:
+                store.record_occurrence(db, item['id'], due, status, result)
+                store.notify(db, item['id'], due, result)
+        row = db.execute('''SELECT s.*,w.query,w.results,w.seen FROM schedule s
+                            JOIN publication_watch w ON w.id=s.id WHERE s.enabled=1 AND s.cancel_requested=0 AND s.due<=? AND w.token IS NULL
+                            ORDER BY s.due, s.id LIMIT 1''', (now,)).fetchone()
+        if row is None or store.skip_missed(db, row, now):
             return
         db.execute('UPDATE publication_watch SET token=?,lease_until=? WHERE id=?', (token, now + 180, row['id']))
+        db.execute("UPDATE schedule SET due=?,last_due=?,result='Running · reading publication metadata' WHERE id=?",
+                   (store.next_due(row, now), row['due'], row['id']))
+        store.record_occurrence(db, row['id'], row['due'], 'RUNNING', token=token)
     alert = None
     try:
         previous = json.loads(row['seen'])
@@ -91,12 +110,19 @@ def run_watch(store, now, fetch=literature):
             alert = note
     with closing(store.connect()) as db, db:
         db.execute('BEGIN IMMEDIATE')
+        current = db.execute('SELECT cancel_requested FROM schedule s JOIN publication_watch w USING(id) WHERE s.id=? AND w.token=?',
+                             (row['id'], token)).fetchone()
+        if current is None:
+            return
+        if current['cancel_requested']:
+            note, seen, results = 'Cancelled · scheduled work stopped', row['seen'], row['results']
+            alert = None
         updated = db.execute('UPDATE publication_watch SET token=NULL,lease_until=0,results=?,seen=? WHERE id=? AND token=?',
                              (results, seen, row['id'], token)).rowcount
         if updated:
-            due, period = row['due'], row['period']
-            current = max(now, int(store.now()))
-            next_due = due + ((current - due) // period + 1) * period if period else None
-            db.execute('UPDATE schedule SET due=?,last_due=?,result=? WHERE id=?', (next_due, due, note, row['id']))
+            due = row['due']
+            db.execute('UPDATE schedule SET result=? WHERE id=?', (note, row['id']))
+            status = 'CANCELLED' if current['cancel_requested'] else 'BLOCKED' if note.startswith('Blocked') else 'COMPLETED'
+            store.record_occurrence(db, row['id'], due, status, note)
             if alert:
                 store.notify(db, row['id'], due, alert)

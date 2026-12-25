@@ -1,0 +1,163 @@
+{
+  "schema": "pocket-generated-alignment-fixtures-v1",
+  "source_sha256": "fbf303b9d856a75bab8b65f35213661a7e54fca8a97a4101a496dbeac01f5f9e",
+  "speech_model_sha256": "9c5427cf3fe2d6680f8268e1c06537496be52d818ef12233a461bf193f314b3c",
+  "speech_model_revision": "00c866f2397788f514ab6bbcb931be22afc3b58f",
+  "sdk_version": "1.2.3",
+  "sdk_native_sha256": "7ce8b23159d3fd4e8b727e35afbfb35f3d45d6bde1ec11cc01c316b3bf469f63",
+  "created_utc": "2026-12-13T00:58:38.302075+00:00",
+  "recordings": [
+    {
+      "language": "en_us",
+      "voice": "azelma",
+      "text": "the morning light fills the quiet room",
+      "file": "en_us-1.wav",
+      "bytes": 253498,
+      "sha256": "332d8168f3cd814bd45ec7cba9c38526364965d2ea7f934a126f0a309b1a1bd4",
+      "sample_rate": 24000,
+      "sample_frames": 63360
+    },
+    {
+      "language": "en_us",
+      "voice": "azelma",
+      "text": "please bring the blue book tomorrow",
+      "file": "en_us-2.wav",
+      "bytes": 222778,
+      "sha256": "a3f6113511691e2adaa0b1127b1c1acd759eba5cf41d5cbde4570dd7f162f262",
+      "sample_rate": 24000,
+      "sample_frames": 55680
+    },
+    {
+      "language": "fr_fr",
+      "voice": "estelle",
+      "text": "le caf\u00e9 chaud est pr\u00eat ce matin",
+      "file": "fr_fr-1.wav",
+      "bytes": 176698,
+      "sha256": "20eb55dddacea37794c5bb7e5ff075a2c79914aa38ebdfd8f1b43fb61afac4ed",
+      "sample_rate": 24000,
+      "sample_frames": 44160
+    },
+    {
+      "language": "fr_fr",
+      "voice": "estelle",
+      "text": "la lumi\u00e8re entre doucement dans la chambre",
+      "file": "fr_fr-2.wav",
+      "bytes": 207418,
+      "sha256": "41a67333abb1d13f65910de7a3d390e1bab4adc143259b8c186bda1cb1832d3a",
+      "sample_rate": 24000,
+      "sample_frames": 51840
+    },
+    {
+      "language": "de_de",
+      "voice": "juergen",
+      "text": "der warme kaffee steht auf dem tisch",
+      "file": "de_de-1.wav",
+      "bytes": 238138,
+      "sha256": "cd05ac9041cdbad98ef9330332d6397617a2d76521bd4906b40b71db3f073ee6",
+      "sample_rate": 24000,
+      "sample_frames": 59520
+    },
+    {
+      "language": "de_de",
+      "voice": "juergen",
+      "text": "die kinder spielen heute drau\u00dfen im garten",
+      "file": "de_de-2.wav",
+      "bytes": 345658,
+      "sha256": "cde864955505f687bfba5bd5b1d473f8d6130cf05e57e69236bb7c7c5c9ab359",
+      "sample_rate": 24000,
+      "sample_frames": 86400
+    },
+    {
+      "language": "es_419",
+      "voice": "lola",
+      "text": "el caf\u00e9 caliente est\u00e1 sobre la mesa",
+      "file": "es_419-1.wav",
+      "bytes": 230458,
+      "sha256": "84f4fffd2b2c3ff641fdaf79a46f777d1d5d114ae1134ca26317365a3db5e095",
+      "sample_rate": 24000,
+      "sample_frames": 57600
+    },
+    {
+      "language": "es_419",
+      "voice": "lola",
+      "text": "los ni\u00f1os juegan tranquilos en el jard\u00edn",
+      "file": "es_419-2.wav",
+      "bytes": 238138,
+      "sha256": "97123b7be49ced2737c6ed016ad96ed52bd3a90c9a012bfd6009a18e12a8a4b8",
+      "sample_rate": 24000,
+      "sample_frames": 59520
+    },
+    {
+      "language": "it_it",
+      "voice": "giovanni",
+      "text": "il caff\u00e8 caldo \u00e8 pronto questa mattina",
+      "file": "it_it-1.wav",
+      "bytes": 261178,
+      "sha256": "f2e9d766d2254b7070b2411f31019ed670c5901721dd1cfedc0d898dd8d18a32",
+      "sample_rate": 24000,
+      "sample_frames": 65280
+    },
+    {
+      "language": "it_it",
+      "voice": "giovanni",
+      "text": "la luce entra piano nella stanza",
+      "file": "it_it-2.wav",
+      "bytes": 284218,
+      "sha256": "d91c3345378bd9d77e5b98d24fcc27b11e147615b462a4a6a01600eda478852c",
+      "sample_rate": 24000,
+      "sample_frames": 71040
+    },
+    {
+      "language": "pt_br",
+      "voice": "rafael",
+      "text": "o caf\u00e9 quente est\u00e1 pronto nesta manh\u00e3",
+      "file": "pt_br-1.wav",
+      "bytes": 230458,
+      "sha256": "48251d7e9c1f61fe9966ed2b0a2439f8211cf30dcfd25c539f01007aa5dd568f",
+      "sample_rate": 24000,
+      "sample_frames": 57600
+    },
+    {
+      "language": "pt_br",
+      "voice": "rafael",
+      "text": "as crian\u00e7as brincam felizes no jardim",
+      "file": "pt_br-2.wav",
+      "bytes": 230458,
+      "sha256": "49a3c4a7ec93b497ad6916018c9a7baed0cea957a2749875b3ae2ba78e4e53c5",
+      "sample_rate": 24000,
+      "sample_frames": 57600
+    },
+    {
+      "language": "nl_nl",
+      "voice": "daan",
+      "text": "de warme koffie staat op de tafel",
+      "file": "nl_nl-1.wav",
+      "bytes": 238138,
+      "sha256": "751dd06dbf5367bcb7a9e21782e7ecf27b9d06a30a61007be43fc0266dd33716",
+      "sample_rate": 24000,
+      "sample_frames": 59520
+    },
+    {
+      "language": "nl_nl",
+      "voice": "daan",
+      "text": "de kinderen spelen rustig in de tuin",
+      "file": "nl_nl-2.wav",
+      "bytes": 238138,
+      "sha256": "62d126a0e44ee13dd4587df01b654a7151a36c7bd60840d4f31664687e0b59b3",
+      "sample_rate": 24000,
+      "sample_frames": 59520
+    }
+  ],
+  "status": "COMPLETE",
+  "inference_executed": true,
+  "host": {
+    "platform": "Linux-7.0.0-1018-aws-x86_64-with-glibc2.39",
+    "python": "3.12.16",
+    "cpu_topology": {
+      "possible": "0-3",
+      "present": "0-3",
+      "online": "0-3"
+    },
+    "native_sha256": "7ce8b23159d3fd4e8b727e35afbfb35f3d45d6bde1ec11cc01c316b3bf469f63"
+  }
+}

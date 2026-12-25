@@ -1,0 +1,42 @@
+2026-12-13T04:24:11.1436399Z Traceback (most recent call last):
+2026-12-13T04:24:11.1447617Z   File "D:\a\GPT_Mobile_AI-improved\GPT_Mobile_AI-improved\gateway\desktop\smoke_windows.py", line 305, in main
+2026-12-13T04:24:11.1448829Z     check_installed_launch(root, exe, wait_state)
+2026-12-13T04:24:11.1450244Z   File "D:\a\GPT_Mobile_AI-improved\GPT_Mobile_AI-improved\gateway\desktop\windows\setup_smoke.py", line 165, in check_installed_launch
+2026-12-13T04:24:11.1451388Z     request(root, 'stop')
+2026-12-13T04:24:11.1452387Z   File "D:\a\GPT_Mobile_AI-improved\GPT_Mobile_AI-improved\gateway\desktop\manager.py", line 309, in request
+2026-12-13T04:24:11.1453479Z     return _request(root, action, deadline, payload, settings)
+2026-12-13T04:24:11.1454215Z            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-13T04:24:11.1455366Z   File "D:\a\GPT_Mobile_AI-improved\GPT_Mobile_AI-improved\gateway\desktop\manager.py", line 331, in _request
+2026-12-13T04:24:11.1456217Z     raise ManagerRequestError(result)
+2026-12-13T04:24:11.1456765Z desktop.manager.ManagerRequestError: Active work must finish before restarting
+2026-12-13T04:24:11.1457422Z
+2026-12-13T04:24:11.1457819Z During handling of the above exception, another exception occurred:
+2026-12-13T04:24:11.1458334Z
+2026-12-13T04:24:11.1458535Z Traceback (most recent call last):
+2026-12-13T04:24:11.1459483Z   File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\shutil.py", line 633, in _rmtree_unsafe
+2026-12-13T04:24:11.1460809Z     os.unlink(fullname)
+2026-12-13T04:24:11.1463519Z PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\Gateway smoke � xsjkhf1c\\Gateway install\\data\\.gateway-v14.lock'
+2026-12-13T04:24:11.1465359Z
+2026-12-13T04:24:11.1465781Z During handling of the above exception, another exception occurred:
+2026-12-13T04:24:11.1466295Z
+2026-12-13T04:24:11.1466507Z Traceback (most recent call last):
+2026-12-13T04:24:11.1467590Z   File "D:\a\GPT_Mobile_AI-improved\GPT_Mobile_AI-improved\gateway\desktop\smoke_windows.py", line 362, in <module>
+2026-12-13T04:24:11.1468533Z     main()
+2026-12-13T04:24:11.1469426Z   File "D:\a\GPT_Mobile_AI-improved\GPT_Mobile_AI-improved\gateway\desktop\smoke_windows.py", line 169, in main
+2026-12-13T04:24:11.1470241Z     with tempfile.TemporaryDirectory(prefix='Gateway smoke � ') as temp:
+2026-12-13T04:24:11.1470937Z          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-13T04:24:11.1471495Z   File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\tempfile.py", line 950, in __exit__
+2026-12-13T04:24:11.1486001Z     self.cleanup()
+2026-12-13T04:24:11.1487361Z   File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\tempfile.py", line 954, in cleanup
+2026-12-13T04:24:11.1488401Z     self._rmtree(self.name, ignore_errors=self._ignore_cleanup_errors)
+2026-12-13T04:24:11.1492312Z   File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\tempfile.py", line 934, in _rmtree
+2026-12-13T04:24:11.1493269Z     _shutil.rmtree(name, onexc=onexc)
+2026-12-13T04:24:11.1494195Z   File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\shutil.py", line 781, in rmtree
+2026-12-13T04:24:11.1495016Z     return _rmtree_unsafe(path, onexc)
+2026-12-13T04:24:11.1495539Z            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-13T04:24:11.1496424Z   File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\shutil.py", line 635, in _rmtree_unsafe
+2026-12-13T04:24:11.1497167Z     onexc(os.unlink, fullname, err)
+2026-12-13T04:24:11.1497883Z   File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\tempfile.py", line 909, in onexc
+2026-12-13T04:24:11.1501617Z     _os.unlink(path)
+2026-12-13T04:24:11.1503397Z PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\Gateway smoke � xsjkhf1c\\Gateway install\\data\\.gateway-v14.lock'
+2026-12-13T04:24:11.3129446Z ##[error]Process completed with exit code 1.

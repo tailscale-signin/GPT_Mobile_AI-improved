@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.ReplayJsonBytes
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -115,14 +116,46 @@ internal object GitHubEngineeringMemoryPolicy {
         return JsonObject(base + mapOf("findings" to JsonArray(retained), "omitted_observations" to JsonPrimitive(eligible.size - retained.size))).toString()
     }
 
+    /** The highest-ranked finding is mandatory; a caller must replan or refuse if it cannot fit. */
+    fun fitWorkingBrief(brief: String, fits: (String) -> Boolean): String {
+        if (brief.isBlank() || fits(brief)) return brief
+        val data = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(brief) as? JsonObject }.getOrNull() ?: return brief
+        if (data["schema"] != JsonPrimitive("github.working-brief.v1")) return brief
+        val findings = data["findings"] as? JsonArray ?: return brief
+        val omitted = (data["omitted_observations"] as? JsonPrimitive)?.content?.toIntOrNull() ?: return brief
+        for (keep in findings.size - 1 downTo 1) {
+            val smaller = JsonObject(data + mapOf("findings" to JsonArray(findings.take(keep)), "omitted_observations" to JsonPrimitive(omitted + findings.size - keep))).toString()
+            if (fits(smaller)) return smaller
+        }
+        return minimumWorkingBrief(brief)
+    }
+
+    /** Avoid spending a small context on a duplicated goal and explanatory boilerplate. */
+    fun minimumWorkingBrief(brief: String): String {
+        if (brief.isBlank()) return brief
+        val data = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(brief) as? JsonObject }.getOrNull() ?: return brief
+        if (data["schema"] != JsonPrimitive("github.working-brief.v1")) return brief
+        val findings = data["findings"] as? JsonArray ?: return brief
+        val omitted = (data["omitted_observations"] as? JsonPrimitive)?.content?.toIntOrNull() ?: return brief
+        return buildJsonObject {
+            put("schema", "github.working-brief.v1")
+            data["selection"]?.let { put("selection", it) }
+            put("scope", "Historical observations, not current proof or authorization.")
+            put("findings", JsonArray(findings.take(1)))
+            put("omitted_observations", omitted + (findings.size - 1).coerceAtLeast(0))
+        }.toString()
+    }
+
     private fun boundedFindings(claims: List<JsonElement>): List<JsonObject> {
         val retained = mutableListOf<JsonObject>()
         val seen = mutableSetOf<List<JsonElement?>>()
-        for (claim in claims.filterIsInstance<JsonObject>()) {
+        // Account for the array brackets and separators before admitting whole findings.
+        // Never stringify an oversized nested observation just to discover it cannot fit.
+        var bytes = 2L
+        for (element in claims) {
+            val claim = element as? JsonObject ?: continue
             if (claim["status"] !in setOf(JsonPrimitive("VERIFIED"), JsonPrimitive("HISTORICAL")) || claim["kind"] !in setOf(JsonPrimitive("fact"), JsonPrimitive("excerpt"))) continue
             if ((claim["receipt_id"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank()) continue
-            val key = listOf(claim["receipt_id"], claim["pointer"], claim["observed"])
-            if (!seen.add(key)) continue
             val item = buildJsonObject {
                 listOf("kind", "status", "receipt_id", "pointer", "observed_at_ms", "resource_type", "field_type").forEach { field -> claim[field]?.let { put(field, it) } }
                 val observed = claim["observed"] as? JsonPrimitive
@@ -133,7 +166,16 @@ internal object GitHubEngineeringMemoryPolicy {
                     claim["observed"]?.let { put("observed", it) }
                 }
             }
-            if (JsonArray(retained + item).toString().length <= 6000) retained += item
+            val separator = if (retained.isEmpty()) 0 else 1
+            val available = (6000L - bytes - separator).coerceAtLeast(0).toInt()
+            val itemBytes = ReplayJsonBytes.countUpTo(item, available)
+            if (itemBytes > available) continue
+            // Only hash and retain keys for candidates that fit. Omitted nested
+            // values cannot grow a separate deduplication index.
+            val key = listOf(claim["receipt_id"], claim["pointer"], claim["observed"])
+            if (!seen.add(key)) continue
+            retained += item
+            bytes += separator + itemBytes
             if (retained.size >= 12) break
         }
         return retained

@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 
 /** A verified gateway can acknowledge dispatch and backend model reporting, not unmeasured hardware. */
@@ -43,11 +44,14 @@ data class GatewayGenerationProvenance(
             put(
                 "serialized_controls",
                 buildJsonObject {
-                    for (key in listOf("reasoning.enabled", "chat_template_kwargs.enable_thinking", "chat_template_kwargs.thinking")) {
-                        (serializedControls?.get(key) as? JsonPrimitive)?.booleanOrNull?.let { put(key, it) }
+                    for (key in listOf("reasoning.enabled", "chat_template_kwargs.enable_thinking", "chat_template_kwargs.thinking", "chat_template_kwargs.preserve_reasoning", "reasoning_budget_message_present")) {
+                        (serializedControls?.get(key) as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull?.let { put(key, it) }
+                    }
+                    for (key in listOf("reasoning_budget_tokens", "thinking_budget_tokens")) {
+                        (serializedControls?.get(key) as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it in -1..16_777_216 }?.let { put(key, it) }
                     }
                     (serializedControls?.get("reasoning_effort") as? JsonPrimitive)?.contentOrNull
-                        ?.takeIf { it in setOf("none", "minimal", "low", "medium", "high", "xhigh") }?.let { put("reasoning_effort", it) }
+                        ?.takeIf { it in setOf("none", "minimal", "low", "medium", "high", "xhigh", "max") }?.let { put("reasoning_effort", it) }
                 }
             )
             put("effective_controls", JsonNull)

@@ -36,17 +36,16 @@ DISPATCH_STAGES = (
     'buildPrimarySystemPrompt', 'effectivePrimaryDelegationSettings',
     'acceptPrimaryResearchTask', 'prepareCombinedDeliveryWork',
     'streamPrimaryAnswer', 'openPrimarySession', 'prepareGitHubTaskEvidence',
+    'restoreGitHubTaskExecutionPolicy',
     'prepareDelegatedEvidence', 'prepareDelegatedTools', 'prepareDelegatedInput', 'acquirePrimaryResearch', 'delegateToProfile',
 )
 
 
 def is_dispatch_method(descriptor, name):
     if descriptor.startswith(COMBINED_PLANNER):
-        stages = ('prepare', 'freezeAndPersist', 'persistFrozenHandoff')
-        return name in stages or any(
-            name == 'access$' + stage or descriptor.startswith(COMBINED_PLANNER + '$' + stage + '$')
-            for stage in stages
-        )
+        # Every extracted helper and generated continuation stays inside the
+        # measured scope. Required entry-point checks below remain separate.
+        return True
     if descriptor.startswith(AGENT_PREFIXES):
         return True
     if not descriptor.startswith('Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl'):
@@ -173,8 +172,14 @@ def main():
     require_invocation_accounting(rows)
     rows.sort(key=lambda row: row['code_units'], reverse=True)
     print(json.dumps({'apk': args.apk, 'max_code_units': args.max_code_units, 'methods': rows}, indent=2))
-    if rows[0]['code_units'] >= args.max_code_units:
-        raise SystemExit('Dispatch coroutine exceeds the code-unit gate; extract more non-inline stages')
+    violations = [row for row in rows if row['code_units'] >= args.max_code_units]
+    if violations:
+        summary = ', '.join(
+            f"{row['class'][:180]}->{row['method'][:100]} ({row['code_units']} units)"
+            for row in violations[:10]
+        )
+        raise SystemExit(f'Dispatch coroutine exceeds the code-unit gate (limit < {args.max_code_units}, '
+                         f'{len(violations)} violations): {summary}')
 
 
 if __name__ == '__main__':

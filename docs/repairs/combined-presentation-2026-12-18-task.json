@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "workingBranch": "feature/windows-native-benchmark-kit",
+  "implementationParent": "1b48c7d87409e7801cbdffe0f1d4cc068a2d370e",
+  "intent": "Improve Combined mode live previews, settled profile tab visibility, failed profile presentation and tab entrance animations.",
+  "status": "READY_FOR_HOSTED_QUALIFICATION",
+  "validation": [
+    {
+      "scope": "Git diff whitespace and generated source binding",
+      "result": "PASSED"
+    },
+    {
+      "scope": "Preview regular expressions on Java 21",
+      "result": "PASSED"
+    },
+    {
+      "scope": "CombinedPresentationTest and Android compilation",
+      "result": "PENDING_HOSTED",
+      "qualification": "The local environment contains a source snapshot and lacks the Android build toolchain."
+    }
+  ]
+}

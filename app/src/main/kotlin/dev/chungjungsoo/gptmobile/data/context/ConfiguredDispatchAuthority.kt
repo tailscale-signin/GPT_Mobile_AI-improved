@@ -1,8 +1,10 @@
 package dev.chungjungsoo.gptmobile.data.context
 
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.delegation.ScopedPermission
 import dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
 import dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
@@ -68,7 +70,16 @@ internal object ConfiguredDispatchAuthority {
         val capturedPolicyRevision = policyRevision(capturedFeatures, platform.uid, chatId)
         val revision = researchHash("$capturedProfileRevision|$capturedPolicyRevision|${inherited?.revision}")
         val authority = capturedProfileRevision?.let {
-            CapturedProviderAuthority(platform.uid, platform.model, it, capturedPolicyRevision, privacyRevision, CapturedProviderAuthority.routeRevision(platform), chatId, listOfNotNull(inherited?.authority), acceptedTokenBudget = capturedFeatures.tokenBudget, acceptedProfileOutputLimit = registered?.maxTokens, profileWithoutOutputLimitRevision = registered?.let(::profileWithoutOutputLimitRevision))
+            CapturedProviderAuthority(
+                platform.uid, platform.model, it, capturedPolicyRevision, privacyRevision,
+                CapturedProviderAuthority.routeRevision(platform), chatId, listOfNotNull(inherited?.authority),
+                acceptedTokenBudget = capturedFeatures.tokenBudget,
+                acceptedProfileOutputLimit = registered?.maxTokens,
+                profileWithoutOutputLimitRevision = registered?.let(::profileWithoutOutputLimitRevision),
+                acceptedGitHubIntelligenceLevel = chatId?.let { capturedFeatures.conversationGitHub[it] }
+                    ?.takeIf { it.mainProfileUid == platform.uid }
+                    ?.let { (capturedFeatures.githubProfileOverrides[platform.uid] ?: GitHubChatProfileOverride.newProfile).intelligenceLevel }
+            )
         }
         return RequestAuthorizationGuard("configured:$revision", authority) {
             inherited?.validate?.invoke()
@@ -131,7 +142,7 @@ internal object ConfiguredDispatchAuthority {
     private fun profileBehaviorChanges(before: JsonObject, after: JsonObject): List<String> {
         val previous = before["profile"] as? JsonObject ?: return emptyList()
         val current = after["profile"] as? JsonObject ?: return emptyList()
-        return listOf("delegationEnabled", "delegationCloudPermission", "crawlersEnabled", "crawlerToolIds", "maxCrawlPages", "toolPluginStates", "researchDepthOverride", "researchEnabledOverride", "academicSourcesAllowed")
+        return listOf("delegationEnabled", "delegationCloudPermission", "crawlersEnabled", "crawlerToolIds", "crawlerSelectionInitialized", "maxCrawlPages", "crawlerSettingsVersion", "crawlerIntelligence", "toolPluginStates", "researchDepthOverride", "researchEnabledOverride", "academicSourcesAllowed", "ultra")
             .filter { previous[it] != current[it] }.map { "profileBehavior.$it" }
     }
 
@@ -184,21 +195,56 @@ internal object ConfiguredDispatchAuthority {
     internal fun matchesPolicyRevision(revision: String, features: AppFeatureSettings, uid: String, chatId: Int?, scopeProfile: Boolean = true): Boolean {
         val fields = policyFields(features, uid, chatId, scopeProfile)
         val legacyTools = ToolPluginPolicyProjection.project(features.toolPluginStates + (ToolPluginId.VOICE_CHAT to true), ToolPluginId.optInServices)
-        fun matches(candidate: JsonObject): Boolean = researchHash(candidate.toString()) == revision ||
+        fun matchesTools(candidate: JsonObject): Boolean = researchHash(candidate.toString()) == revision ||
             researchHash(JsonObject(candidate + ("tools" to legacyTools)).toString()) == revision
+        fun matches(candidate: JsonObject): Boolean {
+            if (matchesTools(candidate)) return true
+            // A saved wait may predate migration or include the original display-only fields.
+            // Only reconstruct prior representations of the current effective delegation policy.
+            val delegation = features.delegation
+            val previous = JsonObject(candidate + ("delegation" to Json.encodeToJsonElement(delegation)))
+            if (previous.toString() != candidate.toString() && matchesTools(previous)) return true
+            // A suspended request can still carry the old local-only representation.
+            // Reconstruct it only when migration reproduces every effective field.
+            val local = canonicalDelegation(delegation)
+            if (local.policyVersion != 2 || local.cloudPermission != ScopedPermission.DENY) return false
+            val prior = local.copy(policyVersion = 1, cloudPermission = ScopedPermission.INHERIT)
+            return canonicalDelegation(prior) == local &&
+                matchesTools(JsonObject(candidate + ("delegation" to Json.encodeToJsonElement(prior))))
+        }
         if (matches(fields)) return true
+        val behavior = features.profileBehavior[uid] ?: ProfileBehaviorSettings()
+        val previousProfile = behavior.copy(crawlerToolIds = behavior.crawlerToolIds.toSortedSet(), toolPluginStates = behavior.toolPluginStates.toSortedMap())
+        val previous = JsonObject(fields + ("profile" to Json.encodeToJsonElement(previousProfile)))
+        if (previous != fields && matches(previous)) return true
         // Earlier checkpoints serialized an unset profile as null and kept collection insertion order.
         val rawProfile = Json.encodeToJsonElement(features.profileBehavior[uid])
-        val previous = JsonObject(fields + ("profile" to rawProfile))
-        if (matches(previous)) return true
-        if ((features.profileBehavior[uid] ?: ProfileBehaviorSettings()) == ProfileBehaviorSettings() &&
-            matches(JsonObject(fields + ("profile" to kotlinx.serialization.json.JsonNull)))
+        if (matches(JsonObject(previous + ("profile" to rawProfile)))) return true
+        if (behavior == ProfileBehaviorSettings() &&
+            matches(JsonObject(previous + ("profile" to kotlinx.serialization.json.JsonNull)))
         ) {
             return true
         }
         // Waits captured before canonicalization included prompt shortcuts and plugin insertion order.
         val legacy = policyFields(features, uid, chatId, scopeProfile, legacy = true)
         return legacy.toString() != fields.toString() && matches(legacy)
+    }
+
+    private val delegationDefaults = ModelDelegationSettings()
+
+    private fun canonicalDelegation(value: ModelDelegationSettings): ModelDelegationSettings {
+        val policy = value.copy(
+            remoteSynthesisOutputTokens = delegationDefaults.remoteSynthesisOutputTokens,
+            deepResearch = value.deepResearch.copy(
+                migrationNotice = "",
+                disabledEngineIds = value.deepResearch.disabledEngineIds.toSortedSet()
+            )
+        )
+        // The first save also migrates customized local-only policies. Accept only
+        // the version/consent representation change, never a limit or routing edit.
+        if (policy.policyVersion != 1 || policy.cloudPermission != ScopedPermission.INHERIT || policy.remoteWorkersAllowed()) return policy
+        val migrated = policy.copy(policyVersion = 2, cloudPermission = ScopedPermission.DENY)
+        return if (policy.normalized() == migrated) migrated else policy
     }
 
     internal fun policyFields(features: AppFeatureSettings, uid: String, chatId: Int?, scopeProfile: Boolean = true, legacy: Boolean = false) =
@@ -208,7 +254,10 @@ internal object ConfiguredDispatchAuthority {
             // Keep the actual rates and limits so a cost-changing edit still blocks dispatch.
             put("spend", Json.encodeToJsonElement(features.spendBudget.copy(prices = features.spendBudget.prices.filterKeys { !scopeProfile || it == uid && features.spendBudget.enforced }.mapValues { (_, price) -> price.copy(checkedAt = 0, source = "") })))
             val behavior = features.profileBehavior[uid] ?: ProfileBehaviorSettings()
-            val canonicalBehavior = behavior.copy(crawlerToolIds = behavior.crawlerToolIds.toSortedSet(), toolPluginStates = behavior.toolPluginStates.toSortedMap())
+            val canonicalBehavior = behavior.copy(
+                crawlerToolIds = behavior.crawlerToolIds.toSortedSet(),
+                toolPluginStates = ToolPluginPolicyProjection.overrides(behavior.toolPluginStates, ToolPluginId.optInServices)
+            )
             put("profile", if (legacy) Json.encodeToJsonElement(features.profileBehavior[uid]) else Json.encodeToJsonElement(canonicalBehavior))
             val plugins = Json.encodeToJsonElement(features.pluginExecution) as JsonObject
             put("plugins", if (legacy) plugins else JsonObject(plugins.toSortedMap()))
@@ -220,7 +269,10 @@ internal object ConfiguredDispatchAuthority {
             put("location", features.deviceLocationTool)
             put("assist", features.localAssist)
             put("assistPolicy", Json.encodeToJsonElement(features.localAssistPolicy))
-            put("delegation", Json.encodeToJsonElement(features.delegation))
+            // Legacy synthesis length and the migration banner do not control dispatch.
+            // Engine membership matters, but its persistence order does not.
+            val delegation = features.delegation
+            put("delegation", Json.encodeToJsonElement(if (legacy) delegation else canonicalDelegation(delegation)))
             put("conversationDelegation", Json.encodeToJsonElement(chatId?.let { features.conversationDelegation[it] }))
             put("conversationResearch", Json.encodeToJsonElement(chatId?.let { features.conversationResearch[it]?.copy(crawlerProfileUid = null) }))
             put("conversationGateway", Json.encodeToJsonElement(chatId?.let { features.conversationGateway[it] }))
@@ -245,5 +297,18 @@ internal object ConfiguredDispatchAuthority {
 internal class DispatchPolicyChangedException(val fields: List<String>, val gatewaySelectionChange: String? = null, val blockedStage: String? = null) :
     IllegalStateException(
         "DISPATCH_POLICY_CHANGED: changed fields=${fields.joinToString(",")}. " +
-            "Resume the unfinished task to revalidate saved results under the current settings; no stale request was sent."
-    )
+            "The task is paused. Resume it to revalidate saved results under the current settings. Completed operations remain recorded."
+    ) {
+    /** Explain the changed contract without calling every settings edit a permission revocation. */
+    fun recoveryMessage(): String {
+        val change = when {
+            fields.isNotEmpty() && fields.all { it in setOf("githubProfileOverride", "githubProfileOverride.nextActionPolicy") } && "githubProfileOverride.nextActionPolicy" in fields -> "The next action policy changed."
+            "providerPermissions" in fields || "tools" in fields || "profileBehavior.toolPluginStates" in fields -> "The permissions or available tools changed."
+            fields.any { it == "profile" || it.startsWith("profile.") || it == "githubProfileSelection" } -> "The selected profile or model changed."
+            "delegation" in fields || "conversationDelegation" in fields -> "Worker permissions or delegation settings changed."
+            "budget" in fields || "spend" in fields -> "The accepted execution limits changed."
+            else -> "The task configuration changed."
+        }
+        return "DISPATCH_POLICY_CHANGED: $change Continue the saved task to revalidate its retained results and plan under the current settings. Completed operations remain recorded."
+    }
+}

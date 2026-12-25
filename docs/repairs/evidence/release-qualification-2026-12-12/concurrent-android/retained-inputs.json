@@ -1,0 +1,168 @@
+{
+  "schema": "retained-release-input-reconciliation.v1",
+  "android_focused": {
+    "candidate_commit": "acfda9c79c12bbb82ff13355fa1b90cd74d7f039",
+    "source_sha256": "ff9c246cfeeebbc8a0cecffd95089a4d90a09b13aec9d1f2b8ff7eb99e11eb7a",
+    "metadata_tests_passed": 5,
+    "policy_tests_passed": 10,
+    "scanner_tests_passed": 30,
+    "policy_negative_control": {
+      "tests_executed": 10,
+      "expected_failures": 1,
+      "compile_exit": 0
+    },
+    "scanner_negative_control": {
+      "expected_subtest_failures": 6,
+      "errors": 0
+    },
+    "ktlint_exit": 0,
+    "full_android_qualified": false,
+    "apk_dex_measured": false,
+    "review_findings": {
+      "metadata_helper_bytes_preserved": true,
+      "incoming_policy_bytes_preserved": true,
+      "execution_allowed_inputs_immutable": true,
+      "authorization_revision_immutable": true,
+      "decision_store_nullable_constructor_val": true,
+      "decisions_read_after_load": true,
+      "existing_missing_continuation_contract_check_unchanged": true
+    },
+    "exclusions": [
+      "Full prepareGitHubTaskEvidence coroutine and caller admission",
+      "Actual evidence book algorithms/mutex/persistence",
+      "Actual decision repository load/storage",
+      "Live credentials, GitHub authorization, Android/Room, APK DEX and device behavior"
+    ]
+  },
+  "files": [
+    {
+      "path": "docs/repairs/evidence/release-qualification-2026-12-12/concurrent-android/merge-intent.json",
+      "execution_bytes": 585,
+      "execution_sha256": "3ea78567040f6fed56cf1dd0d36a043fbdc235b5ab9f04025a419c7276fd420d",
+      "retained_sha256": "3ea78567040f6fed56cf1dd0d36a043fbdc235b5ab9f04025a419c7276fd420d"
+    },
+    {
+      "path": "docs/repairs/evidence/release-qualification-2026-12-12/concurrent-android/merge-source.json",
+      "execution_bytes": 465,
+      "execution_sha256": "6e216195194eca2eec9c9d2d07ee6a48b22116daaf4130e617665c222995f725",
+      "retained_sha256": "6e216195194eca2eec9c9d2d07ee6a48b22116daaf4130e617665c222995f725"
+    },
+    {
+      "path": "docs/repairs/evidence/release-qualification-2026-12-12/concurrent-android/dependencies.json",
+      "execution_bytes": 5557,
+      "execution_sha256": "55c629d2662f9bce7ee1ac084715b178667d3389f53bf0f57ae7f20a113f9ed2",
+      "retained_sha256": "55c629d2662f9bce7ee1ac084715b178667d3389f53bf0f57ae7f20a113f9ed2"
+    },
+    {
+      "path": "docs/repairs/evidence/release-qualification-2026-12-12/concurrent-android/qualify_metadata.py",
+      "execution_bytes": 8841,
+      "execution_sha256": "a4e72a99c4f1921a049b98843a39216419093a255bf0ab40a70085389ba51fcd",
+      "retained_sha256": "a4e72a99c4f1921a049b98843a39216419093a255bf0ab40a70085389ba51fcd"
+    },
+    {
+      "path": "docs/repairs/evidence/release-qualification-2026-12-12/concurrent-android/qualify_policy.py",
+      "execution_bytes": 14893,
+      "execution_sha256": "91ae3801c70298d7db96e679d5275d2454bb91986b105ebec03acd33cb59ce4f",
+      "retained_sha256": "91ae3801c70298d7db96e679d5275d2454bb91986b105ebec03acd33cb59ce4f"
+    },
+    {
+      "path": "docs/repairs/evidence/release-qualification-2026-12-12/concurrent-android/merged-ktlint.log",
+      "execution_bytes": 0,
+      "execution_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "retained_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/release-qualification-2026-12-12/concurrent-android/metadata/compile.log",
+      "execution_bytes": 0,
+      "execution_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "retained_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/release-qualification-2026-12-12/concurrent-android/metadata/test.log",
+      "execution_bytes": 54,
+      "execution_sha256": "8b58630bc7c95016d86220b920fd0d364ca85d70b0f9836063db42a93ba230e7",
+      "retained_sha256": "51d1a341aca389c14caec2a685c06cf003dc36ed40303f665600faccdf5c9de2"
+    },
+    {
+      "path": "docs/repairs/evidence/release-qualification-2026-12-12/concurrent-android/metadata/receipt.json",
+      "execution_bytes": 1142,
+      "execution_sha256": "533ccb52a819b9f65f4f3984d5a8d0b277a3cb71ff9a32c662799d6dda65d8bf",
+      "retained_sha256": "533ccb52a819b9f65f4f3984d5a8d0b277a3cb71ff9a32c662799d6dda65d8bf"
+    },
+    {
+      "path": "docs/repairs/evidence/release-qualification-2026-12-12/concurrent-android/policy/compile.log",
+      "execution_bytes": 0,
+      "execution_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "retained_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/release-qualification-2026-12-12/concurrent-android/policy/test.log",
+      "execution_bytes": 60,
+      "execution_sha256": "5cd589736c8492d451405eb8939719f6194ad8a4f13ccc1b31a0420c039d7b85",
+      "retained_sha256": "940ec599dc80376535ef91bf5056c2ebea8391b432eb1c4f0649467e46145070"
+    },
+    {
+      "path": "docs/repairs/evidence/release-qualification-2026-12-12/concurrent-android/policy/receipt.json",
+      "execution_bytes": 2336,
+      "execution_sha256": "b65d0b037fd4f2bb5c4608e5105ed949eb01a224980a21ac311ab7f4689f3c4b",
+      "retained_sha256": "b65d0b037fd4f2bb5c4608e5105ed949eb01a224980a21ac311ab7f4689f3c4b"
+    },
+    {
+      "path": "docs/repairs/evidence/release-qualification-2026-12-12/concurrent-android/policy-negative/compile.log",
+      "execution_bytes": 0,
+      "execution_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "retained_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/repairs/evidence/release-qualification-2026-12-12/concurrent-android/policy-negative/test.log",
+      "execution_bytes": 1727,
+      "execution_sha256": "358b94e34cb26d4e5c4de8cc135fc0bb4a6b5553e550be01b86428135eb7dcd7",
+      "retained_sha256": "c8ef9c4f7b6b654866f85ea5ad340ad479acdaea23f18078d27c7d0eefc30e7b"
+    },
+    {
+      "path": "docs/repairs/evidence/release-qualification-2026-12-12/concurrent-android/policy-negative/receipt.json",
+      "execution_bytes": 4071,
+      "execution_sha256": "438c197c0c5b74d83cc6350e4e9b130aaa2bfaa9bd582a2f3dbc448f0551ad86",
+      "retained_sha256": "438c197c0c5b74d83cc6350e4e9b130aaa2bfaa9bd582a2f3dbc448f0551ad86"
+    },
+    {
+      "path": "docs/repairs/evidence/release-qualification-2026-12-12/concurrent-android/scanner/dispatch-policy-size-receipt.json",
+      "execution_bytes": 4990,
+      "execution_sha256": "f6c9d8f97bd3bb1d41e9c4b3db57e356770fab7cee6660e917c762ff48af897d",
+      "retained_sha256": "f6c9d8f97bd3bb1d41e9c4b3db57e356770fab7cee6660e917c762ff48af897d"
+    },
+    {
+      "path": "docs/repairs/evidence/release-qualification-2026-12-12/concurrent-android/scanner/focused-tests.log",
+      "execution_bytes": 5897,
+      "execution_sha256": "f8d56549d3ad06a0c87eeaa85515eb832a06152827cf7934a063d8532fb9ce1a",
+      "retained_sha256": "f8d56549d3ad06a0c87eeaa85515eb832a06152827cf7934a063d8532fb9ce1a"
+    },
+    {
+      "path": "docs/repairs/evidence/release-qualification-2026-12-12/concurrent-android/scanner/stage-removal-negative-control.log",
+      "execution_bytes": 9485,
+      "execution_sha256": "00a240d52d910fc27efa29df9510926b416cccd1ea89b4da8c221f06f23b4d1e",
+      "retained_sha256": "f59ee01d82389c9d62d2a41fff17f8529fd495859bf2263388aabd38cf6dbeb4"
+    },
+    {
+      "path": "docs/repairs/evidence/release-qualification-2026-12-12/concurrent-android/scanner/integration.json",
+      "execution_bytes": 311,
+      "execution_sha256": "242f681755ea245a1bb446134fc8eb567b5d9208ae3eb3c8bb54cf0d998bc57e",
+      "retained_sha256": "242f681755ea245a1bb446134fc8eb567b5d9208ae3eb3c8bb54cf0d998bc57e"
+    }
+  ],
+  "log_normalization": "Trailing whitespace and terminal blank lines only; execution_sha256 preserves original artifact identity. No result lines removed.",
+  "gateway": {
+    "basis": "docs/repairs/evidence/release-qualification-2026-12-12/gateway-focused.json",
+    "receipt_sha256": "e1a4e4107d5e9553bd126d2a76538def98f65c864058a38933be3e953131dfa4",
+    "input_count": 615,
+    "source_mismatches": [],
+    "recorded_test_counts": {
+      "run": 270,
+      "passed": 269,
+      "skipped": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    "execution": "Retained previous run; all inputs rechecked after concurrent Android merge, not a new Gateway execution."
+  }
+}

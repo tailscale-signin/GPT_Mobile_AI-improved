@@ -1,0 +1,64 @@
+{
+  "log_normalization": [
+    {
+      "file": "provider-exclusions/junit.log",
+      "original_sha256": "9027a3521c6949e37f37d8196f1a10de16179ce6bbc5067a767650f491906833",
+      "stored_sha256": "031edcca5d199cbb9d3fe465b477af7cd0ab26156f324fc547d2f3c49e9a952a",
+      "change": "Removed terminal blank lines only for repository whitespace validation; test outcomes and all nonterminal output are unchanged."
+    },
+    {
+      "file": "saved-query/junit.log",
+      "original_sha256": "7b68acb84bf7b29f316b09b99e1448fe504ad67b954e1a1307ad37c4d099622f",
+      "stored_sha256": "e8ca54f9472a0e9507f5647818ab362ec8c764c9b22651e8d1edaca9bff627f3",
+      "change": "Removed terminal blank lines only for repository whitespace validation; test outcomes and all nonterminal output are unchanged."
+    },
+    {
+      "file": "voice/tests.log",
+      "original_sha256": "cdc149e107afd44c21ba5888d968acf20ee8ce98bf5d3bcd991f7b62a070a7c2",
+      "stored_sha256": "7299705194dbcb5e96f27f73c388f3ed44e001e8204042e14e722a6468027cab",
+      "change": "Removed terminal blank lines only for repository whitespace validation; test outcomes and all nonterminal output are unchanged."
+    },
+    {
+      "file": "objective/junit.log",
+      "original_sha256": "bf40e4797c66364c845727bbee4cbc6d4265f840b48025f923ebf2aa2ab113c4",
+      "stored_sha256": "f1083313a4f421d71aced9dfd16a474fece8696a38bf1b68b714feab9b613a15",
+      "change": "Removed terminal blank lines only for repository whitespace validation; test outcomes and all nonterminal output are unchanged."
+    },
+    {
+      "file": "research/test.log",
+      "original_sha256": "73aa368eb2f241481086d3f73855f93f196ef45134e31d5df3dd40499c6aab90",
+      "stored_sha256": "b6b1f8e5c1ee87f7f72bccc9919af20ff5819d9c512ec55190f9ac17aa6c6326",
+      "change": "Removed terminal blank lines only for repository whitespace validation; test outcomes and all nonterminal output are unchanged."
+    },
+    {
+      "file": "diagnostics-deletion/tests.log",
+      "original_sha256": "91efb6efa23316f456286a849ca5cba817ec14d2720133ff26e7c6e8905c7995",
+      "stored_sha256": "96ba4dde663cca304bfdaa1f41f9c5e3145b46e9d1f313a86208c41351752e39",
+      "change": "Removed terminal blank lines only for repository whitespace validation; test outcomes and all nonterminal output are unchanged."
+    },
+    {
+      "file": "memory/test.log",
+      "original_sha256": "ce5fca04bea6e5023b4e68b7e4695012e96c83512497101f8968466ce94bca88",
+      "stored_sha256": "e46d9c07c8dd1554d82004bb73e656d54f04c64c35364b52b138c27bd2df12d4",
+      "change": "Removed terminal blank lines only for repository whitespace validation; test outcomes and all nonterminal output are unchanged."
+    },
+    {
+      "file": "gateway/artifact-junit.log",
+      "original_sha256": "e62dcbe0df3eb5bda84fa7c2c429f6e7bc67abd6ea04e21af6b78f22bba90ebf",
+      "stored_sha256": "0d081119c1f00a8d64af9b96499721ce5ae1285016e0842b0d68751a88fe2725",
+      "change": "Removed terminal blank lines only for repository whitespace validation; test outcomes and all nonterminal output are unchanged."
+    },
+    {
+      "file": "gateway/junit.log",
+      "original_sha256": "88451a9557a22d4ad7fa1bfecc211c9d5dbbd3a6bb0e6ae6c571aee86635252e",
+      "stored_sha256": "4d4fd858cb085d4363fb02e31a1e7859b4f04d32556e40700417cd08f9ae7da1",
+      "change": "Removed terminal blank lines only for repository whitespace validation; test outcomes and all nonterminal output are unchanged."
+    }
+  ],
+  "omitted_generated_slices": [
+    "research/Challenge.kt",
+    "research/ProviderLimitDecision.kt",
+    "research/ResearchEvent.kt"
+  ],
+  "slice_reproduction": "run_research.py regenerates the exact recorded production slices and their original hashes; copied production-source snapshots are not independent evidence inputs."
+}

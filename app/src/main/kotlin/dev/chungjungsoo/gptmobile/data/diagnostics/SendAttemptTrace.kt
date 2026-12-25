@@ -9,9 +9,20 @@ internal class SendAttemptTrace(
     private val record: (String) -> Unit = { AppLogRecorder.record("Send", it) },
     private val onOutcome: (String) -> Unit = {},
     private val onAccepted: (List<String>, Int, Int) -> Unit = { _, _, _ -> },
-    val voiceResponsePolicy: dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy? = null
+    val voiceResponsePolicy: dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy? = null,
+    private val stopRequested: AtomicBoolean = AtomicBoolean(),
+    val voicePortuguesePlayback: dev.chungjungsoo.gptmobile.data.voice.VoicePortuguesePlayback? = null
 ) {
+    enum class Stage { ROUTING, MODEL_CHECK, MODEL_LOAD, CONVERSATION_CHECK, READY_TO_SUBMIT }
+
     private val closed = AtomicBoolean()
+    private val tappedAt = System.nanoTime()
+
+    fun stage(stage: Stage) {
+        if (closed.get() || stopped) return
+        val elapsedMillis = (System.nanoTime() - tappedAt) / 1_000_000L
+        record("SEND_PREFLIGHT · requestId=$requestId · stage=$stage · elapsedMs=$elapsedMillis")
+    }
 
     init {
         record("SEND_TAPPED · requestId=$requestId")
@@ -24,7 +35,11 @@ internal class SendAttemptTrace(
         }
     }
 
-    fun queuedContinuation() = SendAttemptTrace(requestId, record, onOutcome, onAccepted, voiceResponsePolicy)
+    val stopped: Boolean get() = stopRequested.get()
+
+    fun stop() = stopRequested.set(true)
+
+    fun queuedContinuation() = SendAttemptTrace(requestId, record, onOutcome, onAccepted, voiceResponsePolicy, stopRequested, voicePortuguesePlayback)
 
     fun accepted(runIds: List<String>, chatId: Int, messageId: Int) {
         if (!closed.compareAndSet(false, true)) return

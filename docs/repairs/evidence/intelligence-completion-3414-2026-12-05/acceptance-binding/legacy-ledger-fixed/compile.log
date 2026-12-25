@@ -1,0 +1,18 @@
+/tmp/gptmobile-audit-3414/latest-pr-acceptance-validation/legacy-ledger-fixed/planner-sources/GitHubChecklistBudget.kt:69:44: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+            val request = (acceptedContract?.get("requested_actions") as? JsonPrimitive)?.takeIf { it.isString }?.content ?: requirements.joinToString("\n")
+                                           ^^
+/tmp/gptmobile-audit-3414/latest-pr-acceptance-validation/legacy-ledger-fixed/planner-sources/GitHubChecklistBudget.kt:82:62: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+        val digest = if (rawRequest != null) acceptedContract?.get("request_digest") else compiled?.get("request_digest")
+                                                             ^^
+/tmp/gptmobile-audit-3414/latest-pr-acceptance-validation/legacy-ledger-fixed/planner-sources/GitHubExecutionLedger.kt:37:26: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                execution?.text("upstream_execution_state") == "COMPLETED" -> ReceiptState.COMPLETED
+                         ^^
+/tmp/gptmobile-audit-3414/latest-pr-acceptance-validation/legacy-ledger-fixed/planner-sources/GitHubInteractionComparison.kt:139:35: warning: condition is always 'true'.
+            if (result != null && delta != null) {
+                                  ^^^^^^^^^^^^^
+/tmp/gptmobile-audit-3414/latest-pr-acceptance-validation/legacy-ledger-fixed/planner-sources/GitHubInventoryObservation.kt:13:64: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+        val revision = GitHubInventoryQuery.commitSha(inventory?.get("commit_sha"))
+                                                               ^^
+/tmp/gptmobile-audit-3414/latest-pr-acceptance-validation/legacy-ledger-fixed/planner-sources/GitHubStatusRequest.kt:33:13: warning: condition is always 'true'.
+            GitHubLookupRoute.from(request) == null
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -35,6 +35,37 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProviderFailureReportTest {
+    @Test fun answerValidationFailuresRemainTextApplicationReceiptsThroughCapture() {
+        for (code in IssueReportCodes.answerValidationCauses) {
+            val failure = ProviderEvent.Failed(
+                "The original draft is retained.",
+                errorCode = code,
+                invocationId = "answer-request",
+                failureDetails = buildJsonObject {
+                    put("failed_stage", "answer_review")
+                    put("failure_origin", "APPLICATION")
+                    put("retryable", false)
+                    put("logical_continuation_allowed", false)
+                }
+            )
+            val receipt = ProviderFailureReceipt.from(profile, "primary", failure)
+            assertTrue(receipt.valid())
+            assertEquals(code, receipt.errorCode)
+            assertEquals(ProviderFailureStage.ANSWER_REVIEW, receipt.stage)
+            assertEquals(ProviderResponseFormat.TEXT, receipt.responseFormat)
+            assertEquals(FailureDomain.APPLICATION_VERIFICATION, receipt.failureDomain)
+            assertEquals("answer-request", receipt.invocationId)
+            assertEquals(false, receipt.requestReplayAllowed)
+            assertEquals(false, receipt.logicalContinuationAllowed)
+            assertNull(receipt.dispatched)
+            val context = IssueReportContext.fromFields("CHAT_FAILURE", ProviderFailureReport.fields("run", failure, receipt), 1_000L)
+            val capture = requireNotNull(context.diagnostics)
+            assertEquals(JsonPrimitive(code), capture.values["provider_failure_code"])
+            assertEquals(JsonPrimitive("APPLICATION_VERIFICATION"), capture.values["provider_failure_domain"])
+            assertTrue(IssueReportCodes.ANSWER_VALIDATION_CAUSES_FEATURE in capture.requiredServiceFeatures())
+        }
+    }
+
     @Test fun quotaCaptureRetainsItsOwningOpaqueConfigurationThroughTheIncidentCapsule() {
         val original = profile.copy(uid = "quota-capture-profile", token = "fixture-old-credential", apiUrl = "https://fixture.invalid/v1")
         val event = dev.chungjungsoo.gptmobile.data.network.error.ProviderStreamFailure.event("insufficient_quota", "Private provider message", httpStatus = 200)
@@ -826,6 +857,8 @@ class ProviderFailureReportTest {
         )
         val events = listOf(
             ProviderEvent.RequestConfigured(configuredProfileOutputTokens = 1024, effectiveOutputTokens = 256, serializedOutputTokens = 128),
+            ProviderEvent.RequestConfigured(toolExecutionMode = dev.chungjungsoo.gptmobile.data.context.ToolExecutionMode.NONE),
+            ProviderEvent.RequestConfigured(actualRuntime = "LITERT_LM", actualAccelerator = "CPU"),
             ProviderEvent.Usage(inputTokens = 30, outputTokens = 80, reasoningTokens = 70, outputSource = "gateway_reported"),
             ProviderEvent.Usage(finishReason = "length"),
             failure
@@ -862,6 +895,8 @@ class ProviderFailureReportTest {
         val source = Session(
             listOf(
                 ProviderEvent.RequestConfigured(configuredProfileOutputTokens = 256, effectiveOutputTokens = 128),
+                ProviderEvent.RequestConfigured(configuredProfileOutputTokens = 9000, effectiveOutputTokens = 8192, serializedOutputTokens = 4096, invocationId = "other-invocation"),
+                ProviderEvent.RequestConfigured(toolExecutionMode = dev.chungjungsoo.gptmobile.data.context.ToolExecutionMode.NONE),
                 ProviderEvent.Usage(outputTokens = 9876, reasoningTokens = 9000, invocationId = "other-invocation"),
                 ProviderEvent.Failed("failed", errorCode = "CONNECTION_ABORTED", invocationId = "owned-invocation")
             )
@@ -875,6 +910,7 @@ class ProviderFailureReportTest {
         assertNull(fields["output_tokens"])
         assertNull(fields["reasoning_tokens"])
         assertEquals(JsonPrimitive(researchHash(profile.model)), fields["model_hash"])
+        assertEquals(JsonPrimitive(256), fields["configured_output_limit"])
         assertEquals(JsonPrimitive(128), fields["effective_output_limit"])
         assertEquals(1, source.calls)
     }

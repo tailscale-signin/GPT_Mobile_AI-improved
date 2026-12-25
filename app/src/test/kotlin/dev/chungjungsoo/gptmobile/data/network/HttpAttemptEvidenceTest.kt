@@ -7,6 +7,41 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HttpAttemptEvidenceTest {
+    @Test fun completedByteCountAndResponseEvidenceBelongOnlyToTheCurrentExchange() {
+        val trace = HttpAttemptEvidenceCollector()
+        trace.requestBodyCompleted(4096)
+        trace.phase(HttpAttemptPhase.RESPONSE_HEADERS)
+        assertEquals(4096L, trace.snapshot().requestBodyBytes)
+        assertTrue(trace.snapshot().responseHeadersObserved)
+        trace.phase(HttpAttemptPhase.REQUEST_HEADERS)
+        assertNull(trace.snapshot().requestBodyBytes)
+        assertFalse(trace.snapshot().responseHeadersObserved)
+        trace.requestBodyCompleted(0)
+        assertEquals(0L, trace.snapshot().requestBodyBytes)
+        trace.phase(HttpAttemptPhase.DNS_LOOKUP)
+        assertEquals(HttpAttemptPhase.DNS_LOOKUP, trace.snapshot().phase)
+        assertNull(trace.snapshot().requestBodyBytes)
+        assertFalse(trace.snapshot().requestBodyCompleted)
+        trace.requestBodyCompleted(-1)
+        assertNull(trace.snapshot().requestBodyBytes)
+    }
+
+    @Test fun diagnosticProjectionAllowsOnlyObservedCountsAndKnownProtocolLabels() {
+        val fields = HttpAttemptEvidence(
+            phase = HttpAttemptPhase.REQUEST_BODY,
+            requestBodyCompleted = false,
+            requestBodyBytes = 4096,
+            tlsVersion = "private certificate",
+            httpProtocol = "private endpoint"
+        ).diagnosticFields()
+        assertEquals("REQUEST_BODY", fields["http_last_observed_phase"])
+        assertFalse(fields.containsKey("http_request_body_bytes"))
+        assertFalse(fields.containsKey("http_tls_version"))
+        assertFalse(fields.containsKey("http_protocol"))
+        assertFalse(fields.containsKey("remote_acceptance"))
+        assertFalse(fields.toString().contains("private"))
+    }
+
     @Test fun redirectAndReconnectCannotBorrowPreviousExchangeBodyOrNegotiatedProtocol() {
         val trace = HttpAttemptEvidenceCollector()
         trace.phase(HttpAttemptPhase.CONNECTING)

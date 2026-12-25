@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.context.RequestAdmission
 import kotlinx.serialization.json.JsonPrimitive
@@ -13,8 +14,8 @@ internal object GitHubStageBudget {
     data class Allowance(val input: Int, val output: Int, val visibleOutput: Int = 0)
 
     fun visibleOutputReserve(output: Int, role: String?): Int = when (role) {
-        CONTINUATION_ROLE -> minOf(2048, output.coerceAtLeast(0) / 2)
-        VISIBLE_OUTPUT_REPAIR_ROLE -> minOf(4096, output.coerceAtLeast(0) / 2)
+        CONTINUATION_ROLE -> minOf(4096, output.coerceAtLeast(0) / 2)
+        VISIBLE_OUTPUT_REPAIR_ROLE, "github-claim-extraction" -> minOf(4096, output.coerceAtLeast(0) / 2)
         else -> 0
     }
 
@@ -29,13 +30,16 @@ internal object GitHubStageBudget {
         return (admittedContext ?: rejectedContext)?.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt()
     }
 
-    fun resolve(context: Int, outputCap: Int?, role: String): Allowance {
+    fun resolve(context: Int, outputCap: Int?, role: String, effort: IntelligenceEffort? = null, hasDraft: Boolean = false): Allowance {
         val preferred = when {
             role == GitHubReviewCompatibility.OUTPUT_RETRY_ROLE -> GitHubReviewCompatibility.OUTPUT_RETRY_TOKENS
             role.endsWith("-preflight") -> GitHubReviewCompatibility.OUTPUT_TOKENS
             role.endsWith("-output-retry") -> 4096
             role == "github-claim-extraction" -> 8192
-            role == CONTINUATION_ROLE -> 8192
+            // Continuations may need to finish a substantial deliverable. The
+            // accepted effort supplies a soft target; route and context limits
+            // below remain hard ceilings.
+            role == CONTINUATION_ROLE -> effort?.budget?.output ?: 16_384
             role == VISIBLE_OUTPUT_REPAIR_ROLE -> 16_384
             role.endsWith("-repair") -> 4096
             else -> GitHubReviewSchema.OUTPUT_TOKENS
@@ -53,6 +57,9 @@ internal object GitHubStageBudget {
             val serialized = middle + 1536
             if (serialized + RequestAdmission.estimateSafety(serialized) <= available) lower = middle else upper = middle - 1
         }
-        return Allowance(lower.toInt(), output, visibleOutputReserve(output, role))
+        // Cursor selection carries a small action envelope. A retained answer
+        // needs the full admitted input window to preserve its exact context.
+        val input = if (role == CONTINUATION_ROLE && !hasDraft) minOf(lower.toInt(), 8192) else lower.toInt()
+        return Allowance(input, output, visibleOutputReserve(output, role))
     }
 }

@@ -1,0 +1,7 @@
+JUnit version 4.13.2
+.GitHub ordinary schema: 4776 UTF-8 bytes, 1592 estimated tokens, 3 facade definitions
+.Compact GitHub schema costs: [(github_context_inspect, 356), (github_read, 538), (github_search, 711), (discover_available_tools, 363)]; total=1968
+
+Time: 0.081
+
+OK (2 tests)

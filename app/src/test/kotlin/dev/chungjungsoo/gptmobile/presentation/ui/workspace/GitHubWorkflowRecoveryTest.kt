@@ -19,6 +19,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -73,6 +74,14 @@ class GitHubWorkflowRecoveryTest {
         coEvery { persistence.recoveryRun("run") } returns run.copy(ownershipFence = 8)
         assertNull(GitHubWorkflowRecovery.load(workspace, run))
         coVerify(exactly = 0) { workspace.protectedSynthesisCheckpoint(any()) }
+    }
+
+    @Test fun inspectionFollowsStatusChangesWithoutAuthorizingStaleRecovery() {
+        val running = run.copy(status = AgentRunStatus.RUNNING, terminalError = null)
+        assertTrue(GitHubWorkflowRecovery.sameIdentity(running, run))
+        assertFalse(GitHubWorkflowRecovery.sameAttempt(running, run))
+        assertFalse(GitHubWorkflowRecovery.sameIdentity(running, run.copy(ownershipFence = 8)))
+        assertFalse(GitHubWorkflowRecovery.sameIdentity(running, run.copy(chatId = 99)))
     }
 
     @Test fun ownerChangeDuringEvidenceLoadInvalidatesTheRecovery() = runBlocking {

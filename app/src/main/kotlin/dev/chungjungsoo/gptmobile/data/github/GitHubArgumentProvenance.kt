@@ -8,7 +8,7 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /** Diagnostic selectors are retained; credential values and repository content are not. */
 internal object GitHubArgumentProvenance {
-    private val contentFields = setOf("body", "body_text", "content", "content_base64", "text", "source", "markdown", "patch", "diff", "message", "review", "query", "old", "new", "new_code_text")
+    private val contentFields = setOf("body", "body_text", "content", "content_base64", "text", "source", "markdown", "patch", "diff", "message", "review", "query", "view_query", "old", "new", "new_code_text")
 
     fun sanitize(arguments: JsonObject): JsonObject {
         var remainingBytes = 8 * 1024

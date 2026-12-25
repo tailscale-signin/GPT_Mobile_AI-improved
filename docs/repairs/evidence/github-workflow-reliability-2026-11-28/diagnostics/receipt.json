@@ -1,0 +1,122 @@
+{
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "408e331d5f7384f54a636e0ef812fc60c9a7c70879b2c4dee930c3673b3feff2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/ToolEvent.kt": "63c4bf6822c1168891b689d54f90dbec23b60918c12531c394e457c8774761cc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt": "55375edb50971e6713aab7d6b8c17c3a3ff5bb3505d5403d938a0e310f4d3525",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportDiagnostics.kt": "37c65be2c8797e1b7071cfdfa240aa28f80a877a8f3f50ab0af6e733f1a4e6cd",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReport.kt": "d03b0d900d206aa16daff91a4c3fdd280dd497b1d49788c1fe32084b27490af8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportContext.kt": "a38a4fe404c71b6b8fe3fe27a81505ceb7a4a595c3f2244467bf43553d67b2cc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt": "3e41249fc76ecbb0dfb560f72994c1d2184a3b4e655e7326ea75374d3ea5a716",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsule.kt": "332b6aa3455b1f0542f9776c4637b3f48679cb1161754c57ba7a482d871ff84a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt": "3bab344ace84562f029b60e11f80f31a60d627e594033baf3c05f3c275f2b6eb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/ApiState.kt": "8616379b78db3649c5c5a1ca7af3e23dcd782f0bdb3b16895f3bbf50f4fc3bed",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchTest.kt": "d71f6b6c28c90d6fbd71eda27e21e613a5aea702f4065bde2d32a5ecb8572d30"
+  },
+  "whole_sources_and_tests": [],
+  "declaration_slices": [
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+      "compiled_file": "AgentContracts.kt",
+      "compiled_sha256": "00bdd42728afe0dd749a5992158de21cd820669a9922c12e991d7bd714ad1816",
+      "scope": "Exact result/content DTOs; provider/runtime lifecycle not compiled."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/ToolEvent.kt",
+      "compiled_file": "ToolEvent.kt",
+      "compiled_sha256": "6144a9afe834566e6030153cf94c554e778baefd9921ff62cf844294b63bc216",
+      "scope": "Exact stored call DTO, with non-operational Room annotation ports; database persistence excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt",
+      "compiled_file": "GitHubOperationFamily.kt",
+      "compiled_sha256": "1095ba43c487ace9faf1ae0ab044bba07830644ead469f50980df3ea2ec2dd31",
+      "scope": "Exact operation-family identity."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportDiagnostics.kt",
+      "compiled_file": "ToolReportDiagnostics.kt",
+      "compiled_sha256": "0288e4642a1c42782e96d664520713c369ed108aa1ca43d87b123ab536b5fa70",
+      "scope": "Exact persisted-call gate, bounded argument parsing, action/family identity and entire pagination projection block. Other diagnostic producers, IssueReportContext and Android incident service excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReport.kt",
+      "compiled_file": "ReportFeature.kt",
+      "compiled_sha256": "c4b1f491e3c4f1c5912c9b4e0e1791e124cffa533df04e4cccb009f40d3af29a",
+      "scope": "Exact feature enum."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportContext.kt",
+      "compiled_file": "IssueReportContext.kt",
+      "compiled_sha256": "6f8c3f0f309642ce82e085c8f12a0b38b1973cd96aa9ed63171eb057d00efc9f",
+      "scope": "Exact stage vocabulary only; full context projection excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt",
+      "compiled_file": "IssueReportDiagnostics.kt",
+      "compiled_sha256": "0d2766397529d61b60b478bc43865b5e2a53a0780402555a552a2232f2b53788",
+      "scope": "Exact area vocabulary only; full diagnostics envelope/fromFields excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsule.kt",
+      "compiled_file": "IssueReportIncidentCapsule.kt",
+      "compiled_sha256": "1efb43647421fcd80926f7712b52a3c9bc3bf2416aa67caa8ebb6954506f7613",
+      "scope": "Exact entire scalar/list validation function, relevant closed enum entries, flags/counts, and app-search field routing/phase binding. Unrelated domain delegates and key sets have explicit excluded ports. Full envelope alignment/receiver is validated separately by Python contract tests."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
+      "compiled_file": "AppAssistedSearch.kt",
+      "compiled_sha256": "0e8c5769c9b77047d5b64b491a7344b39958c513547bb4aa8fa2765ea42930b7",
+      "scope": "Exact Readiness enum, configurationBlock and unavailable construction. ChatRepositoryImpl/resolver wiring reviewed separately; no tool execution, network or profile mutation port exists in this slice."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/ApiState.kt",
+      "compiled_file": "ApiState.kt",
+      "compiled_sha256": "ed923a72c5cc3f818bed74fc6c4fa6c8d50e05a1d1892c261a1d7bf14004657f",
+      "scope": "Exact Error DTO; unused optional error types have aliases."
+    },
+    {
+      "parent": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchTest.kt",
+      "compiled_file": "AppAssistedSearchTest.kt",
+      "compiled_sha256": "20a5043d973c670035ca11c183dd43978039bfd6b0062d8a768b41e6423e3782",
+      "scope": "Exact existing configuration gate test; broader search/tool mocks excluded."
+    }
+  ],
+  "ports": {
+    "ExcludedCapsuleDomains": "private val repeatHistoryListFields = emptySet<String>()\nprivate val repeatHistoryHashFields = emptySet<String>()\nprivate val repeatHistoryOutcomes = emptySet<String>()\nprivate val hashLists = emptySet<String>()\nprivate val hashes = emptySet<String>()\nprivate val enumLists = emptyMap<String, Set<String>>()\nprivate val claimFreshnessFields = emptySet<String>()\nprivate val policyResponseHeaderFields = emptySet<String>()\nprivate val policyResponseHeaderOrder = emptyList<String>()\nprivate val toolEventSignedSequences = emptySet<String>()\nprivate val handoffReconciliationCounts = emptySet<String>()\nprivate val chatDeliveryCounts = emptySet<String>()\nprivate val repeatAdmissionCounts = emptySet<String>()\nprivate val policyCounts = emptySet<String>()\nprivate val acceptanceBlockerFields = emptySet<String>()\n",
+    "RoomAnnotations.kt": {
+      "code": "package androidx.room\nannotation class PrimaryKey\nannotation class ColumnInfo(val name: String)\n",
+      "scope": "Annotation identity only, no Room database."
+    },
+    "AgentAliases.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.agent\nimport kotlinx.serialization.json.*\ntypealias ProviderToolInvocation = Unit\ntypealias ToolPayloadMetrics = Unit\ntypealias ToolRepeatAdmissionEvidence = Unit\ntypealias ToolInventoryPaginationEvidence = Unit\ntypealias GitHubSearchValidationEvidence = Unit\ntypealias ProgressDeadlineOutcome = Unit\ntypealias RecoveryBlock = Unit\ntypealias CombinedRecoveryFailure = Unit\n",
+      "scope": "Unused optional DTO fields."
+    },
+    "PrivacyAliases.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.permissions\ntypealias PersonalDataProvenance = Unit\n",
+      "scope": "Unused personal-data DTO field."
+    },
+    "NetworkAliases.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.network\ntypealias ProviderLimitDecision = Unit\n",
+      "scope": "Unused provider limit DTO field."
+    },
+    "diagnosticsDomains.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.diagnostics\nimport kotlinx.serialization.json.*\ninternal object DispatchStageDiagnostics { val fields = emptySet<String>(); val countFields = emptySet<String>(); fun validValue(key: String, value: JsonElement): JsonElement? = error(\"Excluded diagnostic domain\") }\ninternal object VoiceExecutionDiagnostics { val fields = emptySet<String>(); val countFields = emptySet<String>(); fun validValue(key: String, value: JsonElement): JsonElement? = error(\"Excluded diagnostic domain\") }\ninternal object ExecutionCompletionDiagnostics { val fields = emptySet<String>(); val countFields = emptySet<String>(); fun validValue(key: String, value: JsonElement): JsonElement? = error(\"Excluded diagnostic domain\") }\n",
+      "scope": "Unrelated typed diagnostic delegates; any invocation fails."
+    },
+    "githubDomains.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.github\nimport kotlinx.serialization.json.*\ninternal object GitHubCapabilityReadiness { val fields = emptySet<String>(); val countFields = emptySet<String>(); fun validValue(key: String, value: JsonElement): JsonElement? = error(\"Excluded diagnostic domain\") }\ninternal object GitHubAcceptancePublicationEvidence { val fields = emptySet<String>(); val countFields = emptySet<String>(); fun validValue(key: String, value: JsonElement): JsonElement? = error(\"Excluded diagnostic domain\") }\ninternal object GitHubAcceptanceExplanation { val fields = emptySet<String>(); val countFields = emptySet<String>(); fun validValue(key: String, value: JsonElement): JsonElement? = error(\"Excluded diagnostic domain\") }\n",
+      "scope": "Unrelated typed diagnostic delegates; any invocation fails."
+    },
+    "IssueScopeTest.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.diagnostics\nimport kotlinx.serialization.json.*\n\nimport dev.chungjungsoo.gptmobile.data.agent.*\nimport dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent\nimport dev.chungjungsoo.gptmobile.data.repository.AppAssistedSearch\nimport org.junit.Test\nimport org.junit.Assert.*\nclass IssueScopeTest {\n @Test fun releaseAndContextPaginationPreserveCountsOnlyForExecutedFailures() {\n  for ((tool, action) in listOf(\"github_release__selected\" to \"list\", \"github_release__selected\" to \"tags\", \"github_context__selected\" to \"branches\", \"github_context_inspect__selected\" to \"commits\")) {\n   val event = ToolEvent(\"event\", \"run\", 1, \"call\", null, null, tool, tool, buildJsonObject { put(\"action\", action) }.toString(), null, null, \"FAILED\")\n   for (state in listOf(\"INCOMPLETE\", \"STALLED\", \"SOURCE_CHANGED\")) {\n    val receipt = buildJsonObject {\n     put(\"traversal_state\", state)\n     put(\"pagination_progress\", buildJsonObject {\n      put(\"schema\", \"github.pagination-progress.v1\"); put(\"remote_page\", 1)\n      put(\"remote_pages_observed\", JsonArray(listOf(JsonPrimitive(1)))); put(\"unique_records_observed\", 100)\n      put(\"duplicate_records_on_page\", 0); put(\"upstream_changed_during_traversal\", state == \"SOURCE_CHANGED\")\n      put(\"private_record_id\", \"never disclose\"); put(\"cursor\", \"private cursor\")\n     })\n    }\n    val result = AgentToolResult(\"call\", ToolResultContent.Text(\"private body\"), true, errorCode = if(state == \"STALLED\") \"GITHUB_PAGINATION_STALLED\" else \"GITHUB_PAGINATION_INCOMPLETE\", dispatched = true, executionReceipt = receipt)\n    val fields = ToolReportDiagnostics.fields(event, result)\n    assertEquals(100, fields[\"remote_pagination_unique_records\"])\n    assertEquals(1, fields[\"remote_pagination_pages_observed\"])\n    assertEquals(state, fields[\"remote_pagination_reason\"])\n    assertEquals(JsonPrimitive(state), IssueReportIncidentCapsule.validValue(\"remote_pagination_reason\", JsonPrimitive(state)))\n    assertFalse(fields.toString().contains(\"private\")); assertFalse(fields.toString().contains(\"never disclose\"))\n    assertTrue(ToolReportDiagnostics.fields(event.copy(callId = \"other\"), result).isEmpty())\n    assertTrue(ToolReportDiagnostics.fields(event.copy(arguments = \"{\\\"action\\\":\\\"create\\\"}\"), result).isEmpty())\n    val collecting = result.copy(isError = false, errorCode = null, executionReceipt = JsonObject(receipt + (\"traversal_state\" to JsonPrimitive(\"COLLECTING\"))))\n    assertTrue(ToolReportDiagnostics.fields(event, collecting).isEmpty())\n   }\n  }\n  assertNull(IssueReportIncidentCapsule.validValue(\"remote_pagination_reason\", JsonPrimitive(\"private arbitrary text\")))\n }\n @Test fun profileDisabledSearchRetainsConfigurationRecoveryAndNoRemoteAcceptance() {\n  val error = requireNotNull(AppAssistedSearch.configurationBlock(false, true))\n  val details = requireNotNull(error.failureDetails)\n  assertEquals(\"BLOCKED\", error.taskOutcome)\n  assertEquals(\"TOOL_UNAVAILABLE\", error.errorCode)\n  assertTrue(error.message.contains(\"selected AI profile\"))\n  assertEquals(JsonPrimitive(\"AI profile \u2192 Tools\"), details[\"settings_path\"])\n  assertEquals(JsonPrimitive(false), details[\"dispatched\"])\n  assertEquals(JsonPrimitive(\"NO\"), details[\"remote_acceptance\"])\n  assertEquals(JsonPrimitive(false), details[\"retryable\"])\n  val reported = IssueReportIncidentCapsule.fields(ReportFeature.CHAT, \"CHAT_FAILURE\", \"TOOL_UNAVAILABLE\", details)\n  assertEquals(JsonPrimitive(\"PROFILE_TOOLS_DISABLED\"), reported[\"app_search_readiness\"])\n  assertEquals(JsonPrimitive(\"PROFILE\"), reported[\"app_search_settings_scope\"])\n  assertEquals(JsonPrimitive(\"ENABLE_PROFILE_TOOLS\"), reported[\"app_search_user_action\"])\n  assertEquals(JsonPrimitive(false), reported[\"app_search_permission_bypass_allowed\"])\n  for (changed in listOf(details + (\"dispatched\" to JsonPrimitive(true)), details + (\"remote_acceptance\" to JsonPrimitive(\"UNKNOWN\")), details + (\"operation\" to JsonPrimitive(\"unrelated\")))) {\n   assertFalse(IssueReportIncidentCapsule.fields(ReportFeature.CHAT, \"CHAT_FAILURE\", \"TOOL_UNAVAILABLE\", changed).containsKey(\"app_search_readiness\"))\n  }\n }\n}\n",
+      "scope": "Two explicit host tests of exact pagination projection and configuration/report declaration slices; not claimed as complete app/Android suite."
+    }
+  },
+  "compile_exit": 0,
+  "scope": "Exact pagination projection and app-search readiness declaration slices; DTOs and unrelated domains scoped explicitly. No full Android, app end-to-end, profile persistence or transport qualification.",
+  "junit_exit": 0,
+  "tests": [
+    "dev.chungjungsoo.gptmobile.data.repository.AppAssistedSearchTest",
+    "dev.chungjungsoo.gptmobile.data.diagnostics.IssueScopeTest"
+  ]
+}

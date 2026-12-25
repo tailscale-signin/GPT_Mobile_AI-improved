@@ -26,7 +26,7 @@ class RepositoryMapRepository @Inject constructor(
         } else {
             gateway.executeForMap(context, payload, expectedGatewayProfileUid, refreshReadiness, forModel)
         }
-        return response.copy(result = JsonObject(response.result + ("map_source" to JsonPrimitive(source))))
+        return response.copy(result = withReadiness(response.result, source, context.commitSha))
     }
 
     /** Keep Gateway's typed checkpoint observations intact when used by an AI tool. */
@@ -38,8 +38,12 @@ class RepositoryMapRepository @Inject constructor(
         } else {
             gateway.execute(context, payload)
         }
-        return JsonObject(result + ("map_source" to JsonPrimitive(source)))
+        return withReadiness(result, source, context.commitSha)
     }
+
+    private fun withReadiness(result: JsonObject, source: String, sha: String): JsonObject = JsonObject(
+        result + mapOf("map_source" to JsonPrimitive(source), "map_readiness" to RepositoryMapReadiness.project(result, sha))
+    )
 
     companion object {
         const val PHONE = "phone"

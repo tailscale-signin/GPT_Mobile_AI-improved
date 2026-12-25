@@ -1,0 +1,367 @@
+{
+  "schemaVersion": 1,
+  "scope": "Thirty-nine observed early Android test failures plus two crawler authority/evidence defects and exact reporting vocabulary compatibility. Host observations are bounded, overlapping and do not establish full Android or release qualification.",
+  "base": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "integrated_head": "e0afdfab80a41865b0409fb5dcf061921ddc7ba3",
+  "original_failed_tests": 39,
+  "repair_groups": [
+    {
+      "file": "provider-repair.json",
+      "original_failures": 14
+    },
+    {
+      "file": "earlier-reporting-workspace-fixtures.json",
+      "original_failures": 11,
+      "historical_binding_notice": "Later crawler-policy compatibility evidence supersedes diagnostics/submission hashes; original before/after observations remain historical."
+    },
+    {
+      "file": "benchmark-caption-repair.json",
+      "original_failures": 5
+    },
+    {
+      "file": "chat-delivery-fixtures.json",
+      "original_failures": 9
+    }
+  ],
+  "current_crawler_checks": {
+    "managed_tests": 66,
+    "acquisition_tests": 51,
+    "retrieval_tests": 125,
+    "mcp_revision_and_live_guard_tests": 8,
+    "whole_and_slice_hashes_match": true
+  },
+  "independent_reviews": [
+    "Second reviewer checked cache authority isolation and all nine chat-delivery plus four reporting/workspace fixture changes; no concrete issue found.",
+    "Root reviewed fresh-stop completion ordering, provider controls, benchmark canonical/privacy separation and caption terminal-evidence waiting against current production."
+  ],
+  "remaining_qualification": [
+    "All affected Android classes must run in hosted exact-head PR Validation; local bounded JVM tests do not replace them.",
+    "The 8960MiB full-Android memory admission guard is retained.",
+    "Exact merged main must independently pass every release gate before signed Android and Windows Gateway publication.",
+    "Old reporting servers are not claimed deployed; new policy names require their advertised extension before POST."
+  ],
+  "evidence": [
+    {
+      "path": "authentication.json",
+      "bytes": 1586,
+      "sha256": "39acaa9ca6a6adba5ee2d68e954cfebf87891ac7efab53d66c0694109a652300"
+    },
+    {
+      "path": "authentication.log",
+      "bytes": 61683,
+      "sha256": "bd60594d5a9d003a2b67061e365fe00ebdb3e9839f04c5440412cbc80e9b8f5f"
+    },
+    {
+      "path": "benchmark-caption-repair.json",
+      "bytes": 4884,
+      "sha256": "3aa40b729ae7f1ffdbcde30ad4c3f38fa78d309c9c5b2f60c892771b9d5f0845"
+    },
+    {
+      "path": "cache-authority-before.json",
+      "bytes": 2590,
+      "sha256": "319ef423196c12f1cc2ba37faaaddd497db36373838e5916747dd03b42fa0fda"
+    },
+    {
+      "path": "cache-authority-before.log",
+      "bytes": 135,
+      "sha256": "86f598ca2ceaf885892286bac8c4fdb925bb05a5f60c2ae12592a8327479452b"
+    },
+    {
+      "path": "caption-contract.json",
+      "bytes": 15146,
+      "sha256": "4ee2f67e278de9023ba864d48225cd752f5967015e819202e6b094439a4bffe7"
+    },
+    {
+      "path": "caption-contract.log",
+      "bytes": 99,
+      "sha256": "90852d535d2e6171a042882d3207e5a75e6a2fe6e9a252e9698474c8e61c6c07"
+    },
+    {
+      "path": "chat-delivery-fixtures.json",
+      "bytes": 3502,
+      "sha256": "b9619d2fee50f0fef0bc1ef0e69ae50d3c861b85e60104169cc973cbbba31ce1"
+    },
+    {
+      "path": "crawler-policy-after.json",
+      "bytes": 46411,
+      "sha256": "4bc2c8c45389ab328f77e75c512ff4d1afe44343b4e21a1c82fc1db54f4ff2f4"
+    },
+    {
+      "path": "crawler-policy-after.log",
+      "bytes": 66,
+      "sha256": "bc6ff1a53964128b9484ca56981a0d01f78c51ae328c622410b7a3f798fa6de0"
+    },
+    {
+      "path": "crawler-policy-before.json",
+      "bytes": 46407,
+      "sha256": "74bd2c5721d7762f42fbdb90e2a004f6083b5a0ba270e0473b7537d26c9b8dbb"
+    },
+    {
+      "path": "crawler-policy-before.log",
+      "bytes": 687,
+      "sha256": "fddf522246d2038840dc872104e85a9f1f06e4339f36d39a174699f178f14055"
+    },
+    {
+      "path": "crawler-policy-repair.json",
+      "bytes": 9618,
+      "sha256": "543ccc882285be91221437c417892cba5cac28abb9758767b215012bc0835b27"
+    },
+    {
+      "path": "earlier-reporting-after.json",
+      "bytes": 44207,
+      "sha256": "8f4990a4179e39fa9ce62be7a45137e142415782085c25cd339e90aed909e675"
+    },
+    {
+      "path": "earlier-reporting-after.log",
+      "bytes": 65,
+      "sha256": "a18b37449c801207ac88601c794b4cf142690415a8d5b9ccf41234fa2e3ba05b"
+    },
+    {
+      "path": "earlier-reporting-before.json",
+      "bytes": 44229,
+      "sha256": "04a85eecfbb4090d43c24259835e5da78f8b018b13a1b71f558c3fd9903c4ef7"
+    },
+    {
+      "path": "earlier-reporting-before.log",
+      "bytes": 5418,
+      "sha256": "3da6ff831f288e691a1a81d4bb3bd11bbf6558bba565a58d78d6aab5077fe5f5"
+    },
+    {
+      "path": "earlier-reporting-workspace-fixtures.json",
+      "bytes": 6040,
+      "sha256": "d93fc37745ea75283f24c5e755374e57a41ad285ac68ce5f32d2feb29eb70715"
+    },
+    {
+      "path": "gateway-output-export.json",
+      "bytes": 15213,
+      "sha256": "0b716dc3c0aead27d55fc4e3ae505fa51638aa68d18c774b7bd1e0d7d088fe53"
+    },
+    {
+      "path": "gateway-output-export.log",
+      "bytes": 187,
+      "sha256": "18dce81b5e8d021e6e35ed89cb9be8b45608c6a2f0af4f9bfb46939a6f0ecdcb"
+    },
+    {
+      "path": "mcp-current-authority.json",
+      "bytes": 8041,
+      "sha256": "82486fef1b1b555b73d813f4175a8da90145715ac758f6a541ae494ac477b673"
+    },
+    {
+      "path": "mcp-current-authority.log",
+      "bytes": 56,
+      "sha256": "504ac87adb9b2e640fdc43db12df9bef6b8363b89330b7c37fe35dd7326b31f9"
+    },
+    {
+      "path": "normalized-export.json",
+      "bytes": 9012,
+      "sha256": "f41a2ef4ab6504dd0abe4ecce9ebd68f2668888d172451863decb1be01d6ca3e"
+    },
+    {
+      "path": "normalized-export.log",
+      "bytes": 56,
+      "sha256": "ea5de74b48b60edf146f0baf9aab39089bfb216fa737512bfbba92509ec89af8"
+    },
+    {
+      "path": "observed-android-failures.json",
+      "bytes": 20358,
+      "sha256": "49dae225b0d1c445625881072db861a0875c6ac7e40502cc025700d0a580555a"
+    },
+    {
+      "path": "page-envelope-after.log",
+      "bytes": 97,
+      "sha256": "c500e07a4ee4caa90da12c0bd4b0512c34498e6878ce76602b8df22e8adcaffb"
+    },
+    {
+      "path": "page-envelope-before-after.json",
+      "bytes": 21299,
+      "sha256": "52bcd2b8479faca1b334b58817c27040265bfce44f88cd6a69983fa7c099ecfa"
+    },
+    {
+      "path": "page-envelope-before.log",
+      "bytes": 8675,
+      "sha256": "1e41fb151edc7b2dcee4b171031974279e3beb496bce17d9d1bd2f99f9d58dab"
+    },
+    {
+      "path": "policy-producer-before.json",
+      "bytes": 1985,
+      "sha256": "92246ec5673817b1e0d5e0a552251a6d277f5c4826ea0490013e866633ef59b6"
+    },
+    {
+      "path": "policy-producer-before.log",
+      "bytes": 778,
+      "sha256": "82ff7e64144a03ab31dc2b5c319efd4c5b7336c7de19782a714685e35f9b778a"
+    },
+    {
+      "path": "profile-policy.json",
+      "bytes": 22856,
+      "sha256": "c1644e3d391de0240d5a7ea78078bff58065ed7b880738f318608f11323cfba9"
+    },
+    {
+      "path": "profile-policy.log",
+      "bytes": 107,
+      "sha256": "b502c995162d1e8a8f266401b34febca53f6fc387abf9adfa89aeda024e87186"
+    },
+    {
+      "path": "provider-controls-before.json",
+      "bytes": 17612,
+      "sha256": "db26598a0b954887958b63c30d722c19c5a94c232e5524fcdea10d399b3b6ff9"
+    },
+    {
+      "path": "provider-controls-before.log",
+      "bytes": 2571,
+      "sha256": "1342ad8b57edd5dbcac4e47c148a157d60474a2a928f3a81ba7ec30a4ed2902b"
+    },
+    {
+      "path": "provider-controls.json",
+      "bytes": 17307,
+      "sha256": "1f4bf1fa1424b3e603405fa2d9c281aae06d536f71f106547a6c88700e490ccf"
+    },
+    {
+      "path": "provider-controls.log",
+      "bytes": 59,
+      "sha256": "2ef520a42e6f859984614554bf478a9c3c0386baa1d896863cd633bdaeec0ddd"
+    },
+    {
+      "path": "provider-repair.json",
+      "bytes": 7032,
+      "sha256": "ea9e7ad63d91bfebb7b69f4238de9f25af33045475bc51ed3127559085c5e44c"
+    },
+    {
+      "path": "reporting-configuration.json",
+      "bytes": 444,
+      "sha256": "b7a5ca9a82dcd5685ab4711c7cecb4a15fb601f8f9f97ab1fe9ddf93d0ef12b8"
+    },
+    {
+      "path": "reporting-configuration.log",
+      "bytes": 5511,
+      "sha256": "3c6c228f985486b768bab46a4cae39cc3cfaea5369b5692b520dee397cb67824"
+    },
+    {
+      "path": "workspace-contract.json",
+      "bytes": 33380,
+      "sha256": "53d4db905afd7abbf48ca132484c6c5a4592ea4ef50aa10813cbf1f063d10d30"
+    },
+    {
+      "path": "workspace-contract.log",
+      "bytes": 121,
+      "sha256": "042da4c231c9217add4605e665538a2b49dd24663dc0a543f5ef802bb2cf9699"
+    }
+  ],
+  "reporting_protocol_checks": {
+    "authentication_tests": 282,
+    "configuration_checker_tests": 24,
+    "bounded_kotlin_tests": 20,
+    "before_failures": 4,
+    "after_failures": 0,
+    "current_source_files": 12,
+    "source_hashes_match": true,
+    "evidence": "crawler-policy-repair.json"
+  },
+  "historical_receipt_notice": "Earlier reporting/workspace fixture evidence describes its original source stage. crawler-policy-repair.json supersedes diagnostics/submission and new companion-test bindings and reruns the eight prior readiness checks.",
+  "retained_log_normalization": [
+    {
+      "path": "docs/repairs/evidence/crawler-ci-repair-2026-12-14/caption-contract.log",
+      "raw_sha256": "bf722e1b2e6b60e7b19379a6339ad472da3848b651608fdb2eaf337a03a1991f",
+      "retained_sha256": "90852d535d2e6171a042882d3207e5a75e6a2fe6e9a252e9698474c8e61c6c07",
+      "transformation": "Remove blank trailing lines only; all test output lines unchanged."
+    },
+    {
+      "path": "docs/repairs/evidence/crawler-ci-repair-2026-12-14/provider-controls.log",
+      "raw_sha256": "e4fa2c47f23923a537d7e6019f0ea05d1e3823a1582cdb6c3859c9032e47acb4",
+      "retained_sha256": "2ef520a42e6f859984614554bf478a9c3c0386baa1d896863cd633bdaeec0ddd",
+      "transformation": "Remove blank trailing lines only; all test output lines unchanged."
+    },
+    {
+      "path": "docs/repairs/evidence/crawler-ci-repair-2026-12-14/profile-policy.log",
+      "raw_sha256": "5e05954ecb2f1013f555ab03209bb7584dda1bc2425edf01a4b460454f928ee3",
+      "retained_sha256": "b502c995162d1e8a8f266401b34febca53f6fc387abf9adfa89aeda024e87186",
+      "transformation": "Remove blank trailing lines only; all test output lines unchanged."
+    },
+    {
+      "path": "docs/repairs/evidence/crawler-ci-repair-2026-12-14/normalized-export.log",
+      "raw_sha256": "18a52d9e328bae60bdf9aedc848e776d8ca3291a383d50a32892bdfb850e2b6d",
+      "retained_sha256": "ea5de74b48b60edf146f0baf9aab39089bfb216fa737512bfbba92509ec89af8",
+      "transformation": "Remove blank trailing lines only; all test output lines unchanged."
+    },
+    {
+      "path": "docs/repairs/evidence/crawler-ci-repair-2026-12-14/page-envelope-after.log",
+      "raw_sha256": "75534a65cf11b1241ad844c8157ff430fbf61d60a1dc9237b795ccc77aa3d0a3",
+      "retained_sha256": "c500e07a4ee4caa90da12c0bd4b0512c34498e6878ce76602b8df22e8adcaffb",
+      "transformation": "Remove blank trailing lines only; all test output lines unchanged."
+    },
+    {
+      "path": "docs/repairs/evidence/crawler-ci-repair-2026-12-14/mcp-current-authority.log",
+      "raw_sha256": "749ad212adde25963680f0f7ca245473f0186448dda808751407371ba93c86fd",
+      "retained_sha256": "504ac87adb9b2e640fdc43db12df9bef6b8363b89330b7c37fe35dd7326b31f9",
+      "transformation": "Remove blank trailing lines only; all test output lines unchanged."
+    },
+    {
+      "path": "docs/repairs/evidence/crawler-ci-repair-2026-12-14/earlier-reporting-before.log",
+      "raw_sha256": "efabb34ea343acca7266b15091978688e39ffffe6cfdd616e130b4e73c73391c",
+      "retained_sha256": "3da6ff831f288e691a1a81d4bb3bd11bbf6558bba565a58d78d6aab5077fe5f5",
+      "transformation": "Remove blank trailing lines only; all test output lines unchanged."
+    },
+    {
+      "path": "docs/repairs/evidence/crawler-ci-repair-2026-12-14/crawler-policy-after.log",
+      "raw_sha256": "ec0e8f91b809c672438808309a6998f9c0bd71a6f61e08e8937144135cb334bd",
+      "retained_sha256": "bc6ff1a53964128b9484ca56981a0d01f78c51ae328c622410b7a3f798fa6de0",
+      "transformation": "Remove blank trailing lines only; all test output lines unchanged."
+    },
+    {
+      "path": "docs/repairs/evidence/crawler-ci-repair-2026-12-14/earlier-reporting-after.log",
+      "raw_sha256": "784330fc23995dbbb0719942a8fe8a578607f605fc3ff72903fa372c3c1f62a3",
+      "retained_sha256": "a18b37449c801207ac88601c794b4cf142690415a8d5b9ccf41234fa2e3ba05b",
+      "transformation": "Remove blank trailing lines only; all test output lines unchanged."
+    },
+    {
+      "path": "docs/repairs/evidence/crawler-ci-repair-2026-12-14/workspace-contract.log",
+      "raw_sha256": "132a280c6d18727e639a5d8a7a5e1dc92632c311d8edb2c28baa3f6b185f1437",
+      "retained_sha256": "042da4c231c9217add4605e665538a2b49dd24663dc0a543f5ef802bb2cf9699",
+      "transformation": "Remove blank trailing lines only; all test output lines unchanged."
+    },
+    {
+      "path": "docs/repairs/evidence/crawler-ci-repair-2026-12-14/crawler-policy-before.log",
+      "raw_sha256": "063a351bfd9d8b50e47df0541ce4973b88b551731a984a9b62d87f3a5688b59b",
+      "retained_sha256": "fddf522246d2038840dc872104e85a9f1f06e4339f36d39a174699f178f14055",
+      "transformation": "Remove blank trailing lines only; all test output lines unchanged."
+    },
+    {
+      "path": "docs/repairs/evidence/crawler-ci-repair-2026-12-14/page-envelope-before.log",
+      "raw_sha256": "e0ac4d668f2831f276a6bc9c6ea3c268814c1f00726e5fc455a54e85b763a5ef",
+      "retained_sha256": "1e41fb151edc7b2dcee4b171031974279e3beb496bce17d9d1bd2f99f9d58dab",
+      "transformation": "Remove blank trailing lines only; all test output lines unchanged."
+    },
+    {
+      "path": "docs/repairs/evidence/crawler-ci-repair-2026-12-14/provider-controls-before.log",
+      "raw_sha256": "d88ed8731c1725f2397b9a1e02a1cf21eb29582cccc4bdbfc951e6f6f76380fe",
+      "retained_sha256": "1342ad8b57edd5dbcac4e47c148a157d60474a2a928f3a81ba7ec30a4ed2902b",
+      "transformation": "Remove blank trailing lines only; all test output lines unchanged."
+    },
+    {
+      "path": "docs/repairs/evidence/crawler-ai-workforce-2026-12-13/managed-host.log",
+      "raw_sha256": "6f18ef9b9f8bc2dc10ea4aee71c66d0d8995bfcef1370b8b37ba27c4b9b57470",
+      "retained_sha256": "cc20b3bd39929d4f82c1ddebb22a116ba65feebf43f1f887b5b34df94a7aed78",
+      "transformation": "Remove blank trailing lines only; all test output lines unchanged."
+    },
+    {
+      "path": "docs/repairs/retrieval-acquisition-host-2026-12-13.log",
+      "raw_sha256": "e328a8ac8419f3f384e7985740892419e3476bac790dac45d7a9b1a4655e6714",
+      "retained_sha256": "53f1fb33b55025c7389cb9489629ca6970f17ae8ad2d8eecad6f18d6bb6eb8be",
+      "transformation": "Remove blank trailing lines only; all test output lines unchanged."
+    },
+    {
+      "path": "docs/repairs/websearch-intelligence-host-2026-12-13.log",
+      "raw_sha256": "d83a7ea48fb414ce4cc7b0a1830a6a7a4a4262aae0b9b53982097e63b620cd08",
+      "retained_sha256": "267b0c0da270f23978558642f4efed1f38f921d1963b6bcb82d93bd008e62596",
+      "transformation": "Remove blank trailing lines only; all test output lines unchanged."
+    }
+  ],
+  "receipt_representation_normalization": [
+    {
+      "path": "docs/repairs/evidence/crawler-ci-repair-2026-12-14/gateway-output-export.json",
+      "original_receipt_sha256": "fbb4b0ca002e5304717fa339fa5bc59ce4fc895de0ba25558830a4823e31a8d3",
+      "retained_receipt_sha256": "0b716dc3c0aead27d55fc4e3ae505fa51638aa68d18c774b7bd1e0d7d088fe53",
+      "transformation": "Represent dependency artifact names and verified SHA256 digests as separate named fields instead of using the artifact filename as the JSON key. Values and compiler/test observations are unchanged. The pinned mockk-agent-api filename otherwise resembles an API credential key to the unchanged scanner."
+    }
+  ]
+}

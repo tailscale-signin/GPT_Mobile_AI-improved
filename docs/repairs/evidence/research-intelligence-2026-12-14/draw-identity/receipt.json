@@ -1,0 +1,70 @@
+{
+  "scope": "Whole functional draw identity and three pure JUnit tests. Exact output-owner and hashing declarations. Compose composition/drawing excluded; staticCompositionLocalOf port fails if used. Android draw regression authored but not executed.",
+  "whole_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchReportDrawObserver.kt": "eee2c73fa9c5d950cb96d8af910671f18e55fe8a48d771bf19a17d19c015c3cc",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchReportDrawIdentityTest.kt": "7333c985613516cb631ba66bc7375c101adb8cb02493b811d85b0cc45da4bb15"
+  },
+  "declaration_slices": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputFingerprint.kt": {
+      "source_sha256": "d1ec150f8786c4d96e393927bb7bac3ad08fba997b6095bf9c582a1db6bd2ccc",
+      "compiled_sha256": "682005da6d6802862fcb03dfe34f7d068c011e43128c9b1fb067894ff152c44a",
+      "selection": "Exact OutputOrigin and OutputTraceOwner declarations"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": {
+      "source_sha256": "a77a314385285572e3ef285b23689d283ab20986571d2f85be437e068356e9c6",
+      "compiled_sha256": "32789cb19d8eb43f51848c78e59f19fa535ac15e904cce4de84fe40bdfe45366",
+      "selection": "Exact SHA-256 helper"
+    }
+  },
+  "ports": {
+    "ComposePort.kt": "25e10c44a763a8df6ebd41cc4ff94eedd14543ce070b2cfe9eb9ca9951b4e988"
+  },
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-2.4.10.jar": "25a1aef7454d46548ecaaf51021b0e52e38141a62ed75af124da109b7324c4e5",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
+  },
+  "compile_command": [
+    "java",
+    "-Xmx768m",
+    "-XX:ActiveProcessorCount=2",
+    "-cp",
+    "/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-2.4.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar:/tmp/melo-dex-merge-evidence/dependencies/junit-4.13.2.jar:/tmp/melo-dex-merge-evidence/dependencies/hamcrest-core-1.3.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "21",
+    "-opt-in=kotlinx.serialization.ExperimentalSerializationApi",
+    "-Xplugin=/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+    "-classpath",
+    "/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-2.4.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar:/tmp/melo-dex-merge-evidence/dependencies/junit-4.13.2.jar:/tmp/melo-dex-merge-evidence/dependencies/hamcrest-core-1.3.jar",
+    "-d",
+    "/workspace/scratch/a6029a9df6b5/implementation-verification/research-draw-identity/tests.jar",
+    "/workspace/scratch/a6029a9df6b5/implementation-verification/research-draw-identity/sources/ComposePort.kt",
+    "/workspace/scratch/a6029a9df6b5/implementation-verification/research-draw-identity/sources/OutputOwner.kt",
+    "/workspace/scratch/a6029a9df6b5/implementation-verification/research-draw-identity/sources/ResearchHash.kt",
+    "/workspace/scratch/a6029a9df6b5/implementation-verification/research-draw-identity/sources/ResearchReportDrawIdentityTest.kt",
+    "/workspace/scratch/a6029a9df6b5/implementation-verification/research-draw-identity/sources/ResearchReportDrawObserver.kt"
+  ],
+  "compile_exit": 0,
+  "test_command": [
+    "java",
+    "-ea",
+    "-Xmx256m",
+    "-XX:ActiveProcessorCount=2",
+    "-cp",
+    "/workspace/scratch/a6029a9df6b5/implementation-verification/research-draw-identity/tests.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-2.4.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar:/tmp/melo-dex-merge-evidence/dependencies/junit-4.13.2.jar:/tmp/melo-dex-merge-evidence/dependencies/hamcrest-core-1.3.jar",
+    "org.junit.runner.JUnitCore",
+    "dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchReportDrawIdentityTest"
+  ],
+  "test_exit": 0
+}

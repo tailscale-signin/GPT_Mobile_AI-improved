@@ -1,0 +1,10 @@
+{
+  "result": "PASS",
+  "scope": "Nine exact production SQLite metadata/ownership/seek-query cases, including tied dates, concurrent newer inserts, privacy removal and independent historical task lookup.",
+  "limitations": "SQLite SQL semantics only; not Room code generation or ViewModel/Compose execution.",
+  "source_binding": {
+    "scripts/tests/test_task_artifact_queries.py": "ee8ab35899c9de55490d55215d2cc572df3f8e19179069b6b21dee053570bd52",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "7aeef6a560316be24461d3216832000fe717df65f0259621f0998356596f7b76"
+  },
+  "test_cases": 9
+}

@@ -10,9 +10,136 @@ Gateway connects GPT Mobile to your model backend and approved PC tools. The Win
 
 1. Run the Windows x64 setup and choose **My phone and this PC**. The installer selects your active Tailscale address or an IPv4 interface marked Private in Windows. An offline PC starts on loopback. **Advanced settings** lets you specify a model backend, listener, capacity or update schedule. The default model backend is `http://127.0.0.1:8080` and the Gateway port is 8090.
 2. Leave **Allow phone connections** selected if you want Setup to request a Windows Private-profile, local-subnet firewall rule. Setup opens the inference port and, on a private LAN, the device-settings TLS port on the selected interface. Repairs retain the saved settings, jobs and access choices.
-3. In GPT Mobile, open **Gateway settings → Connect by address**, enter the PC’s IP and tap **Connect**. Port 8090 is the default. Use `IP:port` for a custom port. On the same Tailscale account, the address is sufficient. A private Wi-Fi connection immediately displays the server’s capacity, update policy, network port and diagnostic preferences. To edit settings from a new Wi-Fi phone, first open **Connect phone** on Windows and allow the phone’s current Wi-Fi IP. Connect within five minutes. The phone then reconnects with its saved device key.
+3. On private Wi-Fi, open GPT Mobile AI, select this PC and tap **Connect**. If the phone requests approval, open **Devices** on Windows. Check that both screens show the same code, then choose **Codes match · Allow and remember** on the PC. The request expires in three minutes. Approve only your own phone. A trusted phone can reuse its saved device key. **Devices → Revoke access** removes its permission.
 4. Engineering starts enabled for new owner connections. Android can change worker and chat limits, batch mode, validation workers, approved routes and models, public maps, startup, updates and diagnostics. Windows and Android show the same committed revision, effective settings and pending changes. Configure the GitHub account and allowed repositories on the PC for jobs that use them. Private LAN owners follow this PC's configured repository list. A bare LAN address also supports ordinary shared model access.
 5. **Home** opens even when the model is offline. Opening the installed dashboard starts the supervisor when needed. Start menu shortcuts and the installed executables resolve the active version. If the native window cannot start, its launcher can open the compatibility dashboard. Logs and retained work are in the installation folder.
+
+### Automatic Gateway and web tools
+
+**Automatic** starts on by default. To change it, open **AI center → Automatic Gateway** on the PC and select **Save and restart when idle**. Your choice survives restarts. A local-only installation stays local until you allow a private network connection.
+
+If the PC does not appear, check that both devices use the same private Wi-Fi and that Windows allows the private network connection. Use **Devices → Connection options** on Windows for the PC address or a short-lived QR invitation. In GPT Mobile AI you can also connect by address, using `IP:port` if the port differs from 8090. On the same Tailscale account, the PC’s Tailscale address is sufficient. Keep invitations private.
+
+**Web Intelligence** lets supported chats request public web content automatically. Turn it off separately to keep automatic discovery without web requests. **Advanced read permissions** initially contains no external tools. Add only exact names of read tools you have reviewed. Services you enable may charge for requests.
+
+For additional extraction options, start Docker Desktop and open **AI center → Optional Docker web tools**. Choose **HTML**, **Offline browser** or **PDF and OCR**. Confirm the download once for each worker you want. Setup builds and tests it on this PC. **Check workers** tests installed workers again without downloading them. Leave the PC running during setup. A missing or failed worker stays unavailable until you fix Docker or rerun setup.
+
+## Use llama.cpp with Android and Windows
+
+### Set reasoning per profile
+
+In GPT Mobile, open the llama.cpp profile and choose **Auto**, **Always on** or **Always off**.
+Then open **Llama reasoning options** to set effort, a thinking-token budget, an optional
+one-line instruction for ending thinking, and history preservation. Restore server defaults
+to clear these overrides. Existing profiles keep their saved behavior.
+
+Choose **Follow Instant–Pro** with a blank budget to scale the thinking allowance.
+These are requested ceilings. The app and Gateway leave space for the answer when the
+server or a repair attempt has a smaller output limit.
+
+| Slider | Requested effort | Thinking tokens |
+| --- | --- | ---: |
+| Instant | Template default, or minimal with Always on | 0, or 128 with Always on |
+| Fast | low | 256 |
+| High | medium | 1,024 |
+| Extra High | high | 3,072 |
+| Pro | xhigh | 8,192 |
+
+- A fixed effort can also be `max`. Ordinary chat selects an advertised level no higher
+  than the request when the template lists supported levels. The app omits rejected levels.
+  A verified Off toggle takes priority. Automatic helpers can prefer a verified Off toggle.
+- A manual budget overrides slider scaling. Use `0` to request an immediate end to thinking.
+  Use `-1` to inherit the running server budget. At server startup, `-1` means unrestricted.
+  Positive budgets leave one quarter of the output allowance for the answer, with a
+  minimum reserve of one token and a maximum reserve of 1,024. A transition message
+  requires a template with thinking end tags. Keep secrets out of it.
+- **Preserve** lets a compatible template use prior reasoning. For regular saved chats,
+  the app can include existing reasoning only when the template declares support, the
+  prior question and answer match, and the profile, model and privacy checks pass.
+  Private chats, Combined responses and ambiguous history are excluded from this replay.
+  This adds no new chat history store. Turning preservation off leaves saved messages intact.
+- A saved GitHub engineering job binds its generation settings at admission. A template
+  that rejects a bound setting requires a compatible selection. If you change those
+  settings, restore the original ones to continue the job or start a new conversation.
+- Generation receipts show the controls sent. A model may ignore them. The app keeps
+  transition text out of the receipts.
+
+### Launch a local server from Windows Gateway
+
+Use this optional launcher when Windows Gateway and llama.cpp run on the same PC.
+If you already start llama.cpp elsewhere, you can keep that arrangement. Android sends
+generation controls per request. It cannot restart the PC's server through a chat.
+
+1. Set the Gateway backend to a loopback address such as `http://127.0.0.1:8080`.
+2. Save the following example as `data\llama-server.json` under the Gateway installation
+   folder. Replace the local paths with your own. The example lets authorized owners
+   choose the four resource settings for the next launch from Android. Omit
+   `use_gateway_startup` or set it to `false` to keep all startup settings local.
+
+```json
+{
+  "executable": "D:/llama.cpp/build-ninja-final/bin/llama-server.exe",
+  "models_dir": "D:/AI Models",
+  "models_preset": "D:/llama.cpp/models-optimized.ini",
+  "models_max": 1,
+  "models_autoload": true,
+  "jinja": true,
+  "flash_attn": "on",
+  "sleep_idle_seconds": 300,
+  "reasoning": "auto",
+  "reasoning_effort": "default",
+  "reasoning_budget": -1,
+  "reasoning_budget_message": "Give the final answer now.",
+  "reasoning_preserve": false,
+  "use_gateway_startup": true,
+  "kv_unified_per_slot": 32768,
+  "gpu_layers": "auto",
+  "fit_target": 1024,
+  "parallel": 1
+}
+```
+
+For a single GGUF, replace all four `models_*` keys with `"model": "D:/AI Models/model.gguf"`.
+Remove optional keys to keep the corresponding binary or router preset defaults.
+Command-line settings can override model presets and can be visible in process listings.
+
+3. To adjust the next launch from Android, refresh **Gateway settings** using an
+   owner connection with permission to edit `llama_startup`. Choose the GPU layers,
+   memory margin, slots and optional context per slot, then save. This replaces the
+   four resource settings together. Clearing the override restores the PC file's
+   values. Neither action changes a running model or restarts a process.
+   Older paired devices may need a new owner grant. You can also copy the four
+   values from **Windows Gateway startup** and merge them into the file manually.
+   Keep one copy of each key. The PC alone chooses executable and model paths.
+
+4. In PowerShell, run the following commands from the installation folder. The first
+   command checks paths, types and flags against the installed binary's help. Once that
+   succeeds, make sure another server is not using the same port and run the second.
+   The second runs in the foreground. Leave the terminal open while using it.
+
+```powershell
+.\Start-Gateway.ps1 -Command llama-check
+.\Start-Gateway.ps1 -Command llama-server
+```
+
+With the source checkout, invoke `python gateway/desktop/entry.py llama-check --root <install-folder>`
+and then replace `llama-check` with `llama-server`. Restart the server to apply changes
+to this file. Older installations can run the updated release's `Gateway.exe` directly
+with the same command and `--root` arguments.
+
+| Resource setting | llama.cpp flag | Effect |
+| --- | --- | --- |
+| `kv_unified_per_slot` | `--kv-unified-per-slot` | Limits context per slot. Without an explicit total context, two 32,768-token slots can require a 65,536-token pool. |
+| `gpu_layers` | `--gpu-layers` | Accepts `"auto"`, `"all"` or a nonnegative layer count. |
+| `fit_target` | `--fit-target` | Enables `--fit on` and requests a free-memory margin in MiB. Use one number or an array for several devices. |
+| `parallel` | `--parallel` | Requests 1 to 64 simultaneous slots, or `-1` for automatic selection. The Gateway worker limit is independent. |
+
+The example requests one slot and a 1,024 MiB memory margin. Check the loaded model's
+reported context and slot count before increasing concurrency. A model with an
+8,192-token training context can cap a 32,768-token request at 8,192 tokens even if
+the larger cache fits. Lower the per-slot setting in that case to avoid reserving
+unused memory. See the [llama.cpp server options](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)
+for template and version details.
 
 ## Updates and recovery
 
@@ -23,6 +150,24 @@ Auto activation refuses in-flight uploads, chats, workers and unfinished enginee
 In **Settings → Gateway updates**, check the installed version, check for stable releases or install when idle. Paired Android owners with update permission can perform the same actions. A v17 installation first discovers the 17.0.2 transition release. After it restarts, check again to install v18, or let automatic updates continue.
 
 If startup fails, inspect `logs/gateway.log` and `status.json`. Logs rotate at 5 MiB with four backups. Do not publish raw logs without reviewing them for model/tool content. The startup shortcut is idempotent, uses a state-directory lock and binds the engine process tree to the supervisor lifetime on Windows. Repeated unexpected exits use a restart backoff of up to five minutes while the per-user supervisor is running. The latest recovery attempt and retry time are recorded in `status.json`. If a job is waiting for input/merge approval, finish or cancel it before updating or uninstalling.
+
+## Compare native products
+
+Open **Settings → Advanced → Diagnostics → Benchmarks → Native products** to
+compare GPT Mobile AI, ChatGPT, Codex and Claude Code using the existing
+independent grader. The installed app exports configuration templates, freezes
+Quick or Comprehensive matched campaigns, imports original native captures,
+grades supplied answers and recovers original request receipts after interruption.
+It does not generate product answers. Its scoreboard keeps missing results and
+costs unknown; synthetic demos remain separate from measured campaigns.
+
+The native UI includes configuration and measurement editors, separate signing
+key controls, next-task packets, schedule export and HTML/JSON/CSV/Markdown
+scoreboards. Campaigns survive app restarts under `data/native-product-campaigns`.
+The setup export also includes an optional PowerShell interface to the same
+installed controller. See [the full workflow](../benchmarks/NATIVE_CAMPAIGNS.md).
+The existing Gateway model **Compare** tab and compatibility dashboard remain
+available.
 
 ## Build and release
 
@@ -43,9 +188,26 @@ The installer cannot guarantee a flawless installation on every PC. Interactive 
 
 ## Desktop dashboard and taskbar icon
 
-The running supervisor adds the app's robot icon to the Windows notification area. Click it to open **Gateway Dashboard**; right-click for settings, restart and stop. Its tooltip shows observed clients and open jobs. The dashboard has its own matching taskbar icon and Start menu shortcut; setup also offers an optional desktop shortcut. Closing the dashboard leaves the gateway running.
+The native dashboard opens **Home**, **Devices**, **AI**, **Activity** and
+**Settings**. Home shows observed Gateway state, resource history and current
+work. Devices shows requests from new phones and manages trusted devices. AI
+opens the configured model route, Automatic settings, web tools and chat.
+Activity opens retained jobs.
+Technical controls remain available under **Settings → Advanced options**.
 
-The packaged dashboard is a native WPF workspace using GPT Mobile's dark teal, cyan and purple palette, rounded controls, keyboard focus indicators and system high contrast colors. The sidebar opens **Home**, **Chat**, **Saved**, **Jobs** and **Settings**. Home shows the connection, recent activity, open jobs and measured usage. Settings groups tools, benchmarks, device access, diagnostics and runtime preferences under **Advanced**. Jobs contains actual saved chat, Engineering and Copilot work; recent tool operations and observed devices remain separate observations. Missing measurements and stale snapshots stay visibly unavailable.
+Use **Guided setup** on Home to review the detected computer and private
+connection, authorize the scoped firewall rule if needed, and approve a new
+phone by matching the code. Other connection options include a short-lived QR
+invitation rendered locally. Existing settings remain in place until you
+approve a change. Windows policy may require administrator approval for the
+firewall rule. A model server remains a separate prerequisite.
+
+Settings → Appearance offers Midnight, AMOLED, Aurora, Glacier, Crimson,
+Daylight, Royal, Graphite and Sunset, plus Windows theme synchronization,
+custom accents, panel transparency and reduced motion. High contrast follows
+Windows accessibility settings. Closing the window hides it by default while
+the supervisor continues. Pausing requests a safe stop and is refused while
+work is active. The notification-area icon belongs to the supervisor.
 
 Chat uses the exact selected model and principal-bound Gateway conversation API. **Save draft** retains the composer on this PC; a send persists its original command before dispatch. **Check send** reads that command after an interruption without resubmitting it. Saved provides conversation search, favorites, archive and message bookmarks. Benchmark runs and evidence use the existing Gateway-owned service, so closing the window does not transfer execution into the desktop. Copilot cloud tasks retain their GitHub URL and report when remote cancellation is unsupported.
 
@@ -255,3 +417,17 @@ keys and paired devices.
 
 See [Owner controls](../OWNER_CONTROLS.md)
 for authority, pairing and recovery details.
+
+### Optional Windows service
+
+Use a dedicated standard user with the Log on as a service right. Keep the installation and data writable only by that user and trusted administrators. Configure credentials as that user, disable login startup and stop the desktop supervisor first. In an elevated PowerShell session, run `./Register-GatewayService.ps1 -Credential (Get-Credential)` from the reviewed installation, then `Start-Service GPTMobileGateway`. Registration does not copy credentials from another profile.
+
+The SCM reports the supervisor state. Check `status.json` for runtime health. The first healthy startup establishes a baseline in `service-startup.json`. A later OS boot and a different healthy engine must both be observed for `rebootVerified`. A normal service restart does not qualify. Stop with `Stop-Service GPTMobileGateway` after active work drains. The service executable is versioned. Before removing its version or uninstalling, stop the service and remove its registration with `sc.exe delete GPTMobileGateway`. Register the reviewed replacement after upgrading.
+
+When Gateway opens its managed Windows MCP configuration, it migrates the file to encrypted storage bound to the current account and file location. Keep an operator-controlled copy of the original configuration for account or installation changes. External MCP configurations are managed by their owners. Use **Suspend and remove token** to stop local GitHub credential use before clearing the saved token. Revoke the token at the provider separately if needed.
+
+For Gateway 20 releases, configure the SHA-256 certificate fingerprint in the repository variable `GATEWAY_WINDOWS_SIGNER_SHA256` and the approved Windows signing inputs in `GATEWAY_WINDOWS_SIGNING_PFX_BASE64` and `GATEWAY_WINDOWS_SIGNING_PASSWORD`. Pull requests build unsigned candidates. Only the main signing job receives signing inputs, after the installer smoke tests. Both publishers check the resulting signature receipt against the final file, revision and configured identity.
+
+### Engineering data protection
+
+Managed Windows installations protect new engineering database keys with the Windows account. The first write that needs an existing raw engineering key upgrades its storage only after verifying the protected copy. Read-only access to a legacy key leaves it unchanged. Keep a verified password-encrypted Gateway backup before upgrading. An older build may be unable to read account-protected keys. Restore a verified encrypted archive under the intended Windows account to move data between accounts. A copy of the database alone is insufficient, and the original protected key cannot be used under another account.

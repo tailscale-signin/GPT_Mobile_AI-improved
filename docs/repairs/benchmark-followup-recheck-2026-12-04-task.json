@@ -1,0 +1,144 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "initial_pr_head": "c14507b4d44b5db5c7531a7ffe246ce0459df824",
+  "pull_request": 2651,
+  "intent": "Double-check the benchmark admission fix against the latest PR, correct confirmed readiness and recovery waits or regressions, and preserve concurrent Gateway changes.",
+  "status": "implemented_and_locally_validated_android_pending",
+  "review_scope": [
+    "Actual inference lease lifetime, nested admission, cancellation and waiting observations",
+    "Bounded preparation, readiness metadata, recovery startup and retained failure evidence",
+    "Android CI results, targeted coroutine regressions and canonical repository validation"
+  ],
+  "validation": {
+    "android_ci_baseline": {
+      "head": "96fad32076c7579b0cebcc09df4acb6da6bf4a61",
+      "checkout": "ed45017decb6888e0d9c2e5781f38460eaaf9161",
+      "run_id": 47474436167,
+      "job_id": 145530517322,
+      "production_compilation": "passed",
+      "unit_test_compilation": "passed",
+      "benchmark_failure": "BenchmarkAuditBatchIntegrationTest.failedReadinessKeepsItsOwnEvidenceAndTheNextProfileRunsItsEntireFrozenManifest failed at the successful profile readiness assertion, not the exclusive-lease assertion.",
+      "artifact_id": 15914426128,
+      "artifact_sha256": "0aa2e9f2517bea1db3f68b71c74582747a6e91acd25ea6985791627695906bb6",
+      "queue_timeout_room_regression": "No completed result before workflow cancellation; do not infer it passed.",
+      "aggregate_gate": "Required verification failed when dependent checks were canceled; the observed test assertions are separate failures."
+    },
+    "full_android": {
+      "status": "not_run_locally",
+      "reason": "The unchanged compiler guard requires 8960 MiB verified RAM/cgroup headroom. It returned UNKNOWN cgroup ancestry and insufficient observed available RAM; no compiler run or bypass was attempted.",
+      "remaining": "Current-revision Android/Room/Compose, provider and handset qualification remain required."
+    },
+    "scheduler": {
+      "tests": 27,
+      "failures": 0,
+      "ignored": 0,
+      "scope": "Whole production scheduler and both complete repository test classes; real Kotlin coroutines, Java assertions enabled, no substitute scheduler or host ports.",
+      "baseline_commit": "c14507b4d44b5db5c7531a7ffe246ce0459df824",
+      "baseline_failures": 7,
+      "new_regressions": 9,
+      "comparison_sha256": "157263b1e83ed1dd2efe9968b78a31423ba1e57d5c3b7fd9137fd87d71e20ad7"
+    },
+    "provider_and_watchdog": {
+      "tests": 22,
+      "failures": 0,
+      "ignored": 0,
+      "scope": "Complete provider dispatcher and watchdog test classes against whole production admission/session/dispatcher/watchdog sources, with explicit peripheral host ports and an exact runtime value-type declaration slice."
+    },
+    "readiness_and_reporting": {
+      "tests": 48,
+      "failures": 0,
+      "ignored": 0,
+      "scope": "Five complete repository test classes including all 17 readiness tests; whole production readiness, preparation/failure and presentation logic with documented supporting declaration slices and Android/Room annotation or unused subsystem ports. No Room, transport or UI runtime."
+    },
+    "recovery_coordinator": {
+      "tests": 4,
+      "failures": 0,
+      "ignored": 0,
+      "scope": "Whole production coordinator with explicit Android/service/audit/diagnostic/in-memory-storage ports; real 10000 ms wait and coroutine lifecycle. Actual Android/Room/MockK test class not executed."
+    },
+    "android_regressions_pending": [
+      "BenchmarkExecutionCoordinatorTest.stalledRecoveryReleasesTheLaunchWithoutStartingWorkAndAFreshRunCanRetry",
+      "BenchmarkAuditBatchIntegrationTest.failedReadinessKeepsItsOwnEvidenceAndTheNextProfileRunsItsEntireFrozenManifest",
+      "BenchmarkBatchRunnerTest.resourceWaitExpiresWithoutDispatchReleasingItsOwnerOrPreventingAFreshRetry"
+    ],
+    "combined_recovery": {
+      "tests": 12,
+      "failures": 0,
+      "ignored": 0,
+      "baseline_failures": 1,
+      "scope": "Complete repository test class against whole production recovery session, record protocol, admission scheduler, remote wrapper and usage accounting; actual helper slices and explicit peripheral host ports. Java assertions and coroutine debug enabled. Room lifecycle integration not executed."
+    },
+    "delegation_fixture": {
+      "tests": 4,
+      "failures": 0,
+      "ignored": 0,
+      "scope": "Four existing positive/negative hardware-routing methods; whole production tool, device state, routing, settings and identity with explicit unexercised subsystem ports. Entire test source compiled; remaining class methods not executed."
+    },
+    "canonical_host": {
+      "command": "bash scripts/validate-local.sh fast",
+      "exit_code": 0,
+      "tests": 1206,
+      "passed": 1199,
+      "skipped": 7,
+      "failures": 0,
+      "log_sha256": "c8d190d920a0d16e32fb6392aa95d7b90383c99e9acabf07826e4cb0b016279f"
+    },
+    "kotlin_formatting": {
+      "version": "1.3.1",
+      "changed_files": 13,
+      "result": "passed"
+    },
+    "independent_review": "No blocking issue found in current production changes: retained nested resources, stale-owner rejection, FIFO and endpoint limits, startup recovery, metadata timeout, cancellation, parser sentinel identity and evidence semantics.",
+    "source_binding": {
+      "verified_repository_paths": 116,
+      "changed_after_test_compilation": [],
+      "manifest_sha256": {
+        "session-sources.json": "d8e6bae965edc6f4e866290fc201e05af92bfe23553db1dc21d3a06a1e8bbf7d",
+        "readiness-recheck/source-manifest.json": "2af094bf6cd85d045388d6a2a91c48cf2472c422288a947c337b0a3c29898dac",
+        "readiness-recheck/runtime-source-manifest.json": "9d4a815d703ecbf406727051fa3524b926d77b95db071d667f088f82860ac40e",
+        "coordinator-recovery/source-manifest.json": "661d7f72eda3b96075bc126cc6d4b1297146cca4e21d908bc3d0d0f848b682d9",
+        "combined-review/source-manifest.json": "5905b71737a617f8a4184a88715a7607df1df16127e7a7ef2e6121a87693d17f",
+        "combined-review/dependency-source-manifest.json": "d8e6bae965edc6f4e866290fc201e05af92bfe23553db1dc21d3a06a1e8bbf7d",
+        "model-delegation/source-manifest.json": "51b0a471b23154fb8364f7d54934c60157930ae59c0c4953edbb09cef865e6d9"
+      }
+    }
+  },
+  "confirmed_findings": [
+    "Readiness metadata can reacquire native admission after preparation releases it; that wait previously had no deadline.",
+    "The coordinator waited for saved-state recovery before entering either bounded startup phase.",
+    "Nested admissions returned the parent lease without retaining child ownership; detached streams could outlive their reservation, and copied expired contexts could bypass later measurements.",
+    "Parallel waits with the same task owner overwrote and removed each other from the observation flow.",
+    "Coroutine stacktrace recovery copied the Combined parser sentinel across remoteFlow under JVM assertions; the strict identity guard then declined valid bounded reconstruction.",
+    "CI benchmark integration fixture omitted adapter schema-format receipts required by production readiness; the unrelated local delegation positive fixture also lacked healthy hardware readings."
+  ],
+  "changes": [
+    "Bound readiness metadata to 60000 ms and retain its real start time, terminal failure and causal non-dispatch evidence; keep parent cancellation intact.",
+    "Bound startup recovery wait to 10000 ms without canceling the independent recovery job or starting a competing writer; allow a fresh retry after recovery.",
+    "Retain effective nested resource ownership until actual cleanup and revalidate inherited lease identity under the scheduler mutex; preserve FIFO and independent endpoint limits.",
+    "Keep waiter observations keyed by request identity so sibling waits remain visible after one is admitted or canceled.",
+    "Preserve deliberate Combined parser exception identity across asynchronous admission, retaining strict propagation of downstream failures.",
+    "Supply realistic schema-format and healthy-telemetry test inputs while retaining all lifecycle, readiness and negative-control assertions."
+  ],
+  "reconciled_pr_head": "de919fc2dea21dd3db9f2a49b78edb560d904d66",
+  "concurrent_changes_preserved": [
+    "Gateway ancestor cgroup admission correction and its exact package manifest binding"
+  ],
+  "changed_kotlin_source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecordRecoverySession.kt": "0c769b1ce527404f4daf0e5772fd992f99d41b402943e774b0c582b4a41c5f5b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt": "3705d813498ba149bb9b33303e13117c0c04c04d684a2954e6f69a003decde0f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchRunner.kt": "384eb92d141de8517e728f0a5fc51344de62622711b5eb8d3747f701f7f18e14",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExecutionCoordinator.kt": "de8a57b49a648e3eaaffac252d6da6b6509144140e01d5bdcfc8b36fafc1b9eb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPreparationEvidence.kt": "15a4793ee5b860401712a1295c88bcf6432501735e340364314c78c4d55f56c5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReadinessRunner.kt": "c04267af3006eead2ab6c3b6255997c6347d749d4e2b213d30ab71e8b59826bb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/InferenceAdmission.kt": "5ea17d97923677d6128f12a6a5e40b34126313822b2b68fddcd70db6e5855ebd",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecordRecoverySessionTest.kt": "d06ad5de723a28b63072f40963d639c504c30587f26ebefd495dce6c99b5db23",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModelDelegationToolTest.kt": "70a7e4ca1fea26816abce430934ed75f4ace25b741a512e4186c26d8587fdc7a",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkAuditBatchIntegrationTest.kt": "f5ad2afe50da5c7d8fde991f4c1287a92f9bbee7feaddfe169378f1abd236d33",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExecutionCoordinatorTest.kt": "df4a2d31675c498147977b9d73844b058571539f799166f42603dbc2a8940c7d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReadinessRunnerTest.kt": "7918b45158b0b577ad1798a9e7a6d1ba1016af44bc09f44ab3884d9e5fda8134",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/InferenceAdmissionTest.kt": "dd421063590d3b69575c22078214cfeacd11bd659f098fdad5d31a6f26bebd6c"
+  }
+}

@@ -1,0 +1,163 @@
+{
+  "audit_kind": "current enhancement source correspondence; source-only reconstruction",
+  "observed_at_utc": "2026-12-06T15:56:20.878792+00:00",
+  "observed_head": "a55cedeaccaecaee49dff6c6c5951d7543e5c845",
+  "current_receipt_count": 4,
+  "recorded_current_file_identities": 207,
+  "unique_recorded_current_paths": 191,
+  "recorded_current_source_mismatch_count": 0,
+  "current_compilation_slice_or_port_mismatch_count": 0,
+  "recorded_passed_test_executions": 312,
+  "tests_or_compilers_rerun_by_this_audit": false,
+  "current_receipts": [
+    {
+      "receipt": "caption-host-receipt.json",
+      "receipt_sha256": "de0a1f325c16863556fe897f353ce9eebb5f8ec996120806abea01212d2bca5a",
+      "recorded_file_identities": 54,
+      "production_file_identities": 38,
+      "test_file_identities": 16,
+      "supporting_file_identities": 0,
+      "source_mismatches": [],
+      "harness": "caption-host.py",
+      "harness_sha256": "bc89b57f98ccbcadbe61f5a254de68270b2d7de865bf48429663c9d9547e7a07",
+      "harness_hash_recorded_by_run": true,
+      "recorded_passed_test_executions": 165,
+      "baseline_or_mutation_substitution": false,
+      "generated_excerpt_and_port_files_matching": 6,
+      "full_excerpt_parents_matching": 2,
+      "scope": "Whole recorded Kotlin owners/tests plus exact engine/language/state excerpts; Android model stores and native loading are explicit ports. No native CTC, AudioTrack, device synchronization or full Android qualification."
+    },
+    {
+      "receipt": "session-caption-current-receipt.json",
+      "receipt_sha256": "4c409fd9c2dcaa31d99f110941b8103a899f76f0c9ff4df9bb14db589c7dbbab",
+      "recorded_file_identities": 57,
+      "production_file_identities": 49,
+      "test_file_identities": 7,
+      "supporting_file_identities": 1,
+      "source_mismatches": [],
+      "harness": "session-caption-host.py",
+      "harness_sha256": "e17a0d5c76ad5e2d23cf9bd092d847597608495eed89c943a63134bac686db06",
+      "harness_hash_recorded_by_run": false,
+      "recorded_passed_test_executions": 123,
+      "baseline_or_mutation_substitution": false,
+      "generated_compilation_inputs_matching": 62,
+      "exact_slices": 7,
+      "explicit_ports": 6,
+      "scope": "Complete VoiceSession and VoicePluginAudio with complete selected JUnit classes, actual text/diagnostics policies and exact deferred-output/type excerpts. Platform/native execution and reporting/persistence ports remain outside scope. Harness self-hash was not in the run receipt; the audit records its current hash and confirms all regenerated compilation inputs."
+    },
+    {
+      "receipt": "github-json-current-receipt.json",
+      "receipt_sha256": "3f630c9b77bd7069547a1f5906bf2bbfc750ebaff24dc46069dc75e919f7d428",
+      "recorded_file_identities": 2,
+      "production_file_identities": 1,
+      "test_file_identities": 1,
+      "supporting_file_identities": 0,
+      "source_mismatches": [],
+      "harness": "github-json-result-host.py",
+      "harness_sha256": "79fb581216d073db674e4e45ed94678680c2ed1f1ca4b8b721fcb64a8ef19f9e",
+      "harness_hash_recorded_by_run": true,
+      "recorded_passed_test_executions": 1,
+      "baseline_or_mutation_substitution": false,
+      "generated_compilation_inputs_matching": 1,
+      "scope": "Exact test JSON-access region compiled against actual execute return signature and a fixed transport port. This is one type-boundary test; no whole GitHub client, Ktor, HTTP, planner or Android execution."
+    },
+    {
+      "receipt": "github-status-budget-current-receipt.json",
+      "receipt_sha256": "8b7d89cfa7671c1765c63ea6d3b5d91d828509621c0fd89d507ebfc9b02b3f76",
+      "recorded_file_identities": 94,
+      "production_file_identities": 85,
+      "test_file_identities": 8,
+      "supporting_file_identities": 1,
+      "source_mismatches": [],
+      "harness": "github-status-budget-host.py",
+      "harness_sha256": "c8e17d28bf299d26cde9bac840b9d9bdba0187f29e93e0cb48fd92b2785d3c8c",
+      "harness_hash_recorded_by_run": true,
+      "recorded_passed_test_executions": 23,
+      "baseline_or_mutation_substitution": false,
+      "generated_compilation_inputs_matching": 96,
+      "whole_files": 39,
+      "exact_slices": 49,
+      "explicit_ports": 8,
+      "scope": "Complete status Request/Evidence/PolicyEvidence and new 16-test class, seven exact existing methods with helpers, native schema/argument/receipt logic and explicit dependency slices/ports. Full older correctness class, persistent store, provider runner, HTTP, live account and Android execution remain unqualified."
+    }
+  ],
+  "unchanged_compiled_excerpt_with_changed_parent": {
+    "receipt": "caption-host-receipt.json",
+    "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSession.kt",
+    "run_recorded_parent_sha256": "5b299d1ed9a6021311eee10e2d1c3ba4e8ffb221e6f68622dc23d1d3cdcaf86c",
+    "final_parent_sha256": "50247adbd350495a1a0e95a7facc6dfbea4a65d665fb8cb5a9990c48e96a86a6",
+    "parent_changed_after_run": true,
+    "compiled_excerpt": "VoiceState.kt",
+    "recorded_compiled_excerpt_sha256": "ddd6359825b083c8ed17bd0e0c7e7825eaf71eeb9408257ba6b5a39bd4a9687f",
+    "regenerated_final_excerpt_sha256": "ddd6359825b083c8ed17bd0e0c7e7825eaf71eeb9408257ba6b5a39bd4a9687f",
+    "compiled_excerpt_matches": true,
+    "qualification": "Full parent changed outside the exact compiled state declaration. Original run provenance is preserved; the final extracted bytes match the recorded compiled input."
+  },
+  "supplemental_unrecorded_input": {
+    "receipt": "caption-host-receipt.json",
+    "path": "local-kokoro-runtime/src/main/java/dev/melo/kokoro/PocketForcedAlignment.java",
+    "final_source_sha256": "ba890e6ad49a62034663ecf68cfd24c0d852be2fbcff8df1db581a944deb2920",
+    "base_source_sha256": "ba890e6ad49a62034663ecf68cfd24c0d852be2fbcff8df1db581a944deb2920",
+    "recorded_by_original_source_map": false,
+    "qualification": "Harness invokes javac on this production contract, but the original receipt omits its source hash. This audit records current/base equality only; it does not retroactively bind the input to that run."
+  },
+  "negative_controls": [
+    {
+      "receipt": "session-caption-baseline-receipt.json",
+      "receipt_sha256": "e65e9fb7c257c10b88a083f964e69cffee1b478aa0f142ab7f25a375fb0bbf71",
+      "kind": "historical single-component substitution",
+      "revision": "a55cedeaccaecaee49dff6c6c5951d7543e5c845",
+      "substituted": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSession.kt",
+      "generated_inputs_matching": 62,
+      "expected_junit_failures": 9,
+      "qualification": "Historical Session adds only a default no-op interface method for source compatibility; all behavioral bodies stay historical."
+    },
+    {
+      "receipt": "session-caption-plugin-baseline-receipt.json",
+      "receipt_sha256": "622c8bee9c99d774c83548d201382852085fd193909508f3e202bf801a13ed53",
+      "kind": "historical single-component substitution",
+      "revision": "a55cedeaccaecaee49dff6c6c5951d7543e5c845",
+      "substituted": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginAudio.kt",
+      "generated_inputs_matching": 62,
+      "expected_junit_failures": 4,
+      "qualification": "Whole historical producer; current Session and tests."
+    },
+    {
+      "receipt": "caption-control-receipt.json",
+      "receipt_sha256": "f2780c5a698878b975a67a6c75a3c38fbcc411517d9d54064c18f81aa563bea5",
+      "kind": "explicit scratch mutation",
+      "substituted": "Two final-priority/coalescing guards in PocketCaptionWorker are disabled with false &&.",
+      "control_source_hash_matches": true,
+      "expected_junit_failures": 7,
+      "qualification": "Current remaining source/tests; this is not an immutable historical worker checkout."
+    },
+    {
+      "receipt": "github-json-baseline-receipt.json",
+      "receipt_sha256": "deff1146feb4061547f61e929ec57812b5975abf7d4d5c6d4fde8b556d6c2517",
+      "kind": "historical exact test-region substitution",
+      "revision": "a55cedeaccaecaee49dff6c6c5951d7543e5c845",
+      "substituted": "JSON-access region of GitHubWorkspaceClientTest; actual current execute signature and fixed transport port.",
+      "generated_source_hash_matches": true,
+      "expected_compile_failure": true,
+      "junit_executed": false
+    },
+    {
+      "receipt": "github-status-budget-control-receipt.json",
+      "receipt_sha256": "3418246f5f2b488cd57b3b0fb99292a886a941676b85cfbeddeede95079ea591",
+      "kind": "historical production with current test overlay",
+      "revision": "a55cedeaccaecaee49dff6c6c5951d7543e5c845",
+      "generated_inputs_matching": 96,
+      "expected_junit_failures": 11,
+      "qualification": "Same seven existing methods and current new test class; all production reads are revision-pinned by the generation helper."
+    }
+  ],
+  "limitations": [
+    "This audit verifies source identities and exact generation recipes; it does not independently rerun or reproduce the recorded test outcomes.",
+    "207 identity entries may repeat the same path across receipts and include support inputs read during source generation; they are not 207 distinct compiled production files.",
+    "The original caption VoiceSession parent hash is preserved. Only its compiled VoiceState excerpt is proven unchanged against final source.",
+    "The caption javac contract input was not hashed by its original run receipt. Current/base equality is supplemental evidence, not retroactive run provenance.",
+    "Session harness self-hash was not recorded by its run receipt. This audit records the current helper and verifies all generated compilation inputs against the receipt.",
+    "Historical first-pass repair test receipts are not requalified. A prior helper is used only as the declared source-generation dependency of the current GitHub status harness.",
+    "Android full build, physical devices, native CTC quality, AudioTrack timing, HTTP/Ktor, live GitHub, provider runner and persistent stores are outside these host qualifications."
+  ]
+}

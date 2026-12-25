@@ -9,6 +9,7 @@ import dev.chungjungsoo.gptmobile.data.localruntime.LocalRuntime
 import dev.chungjungsoo.gptmobile.data.localruntime.engineConfiguration
 import dev.chungjungsoo.gptmobile.data.repository.LocalModelRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.util.runSuspendCatching
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -31,24 +32,33 @@ class LocalAssistPreparation @Inject constructor(
     suspend fun preparePrimary(target: PlatformV2) {
         if (localRuntime.isBusy || localRuntime.hasOpenConversation()) return
         val features = settingRepository.getFeatureSettings()
-        if (!features.readiness.prepareSelectedLocalModel) return
+        if (!features.readiness.enabled || !features.readiness.prepareSelectedLocalModel) return
         if (assistAdmission.evaluate(localRuntime.getHardwareState(), dev.chungjungsoo.gptmobile.data.localruntime.LocalWorkloadAdmission.availableMemory(context), 128L * 1024 * 1024, features.localMemoryReserveMb.coerceIn(256, 4096) * 1024L * 1024, optional = true) != null) return
         val selected = localModelRepository.resolveLocalModelSelection(target.model, target.accelerator)
-        localRuntime.runExclusive {
-            if (hasOpenConversation()) return@runExclusive
-            val loaded = admittedEngineSpec()
+        localRuntime.tryRunExclusive {
+            if (hasOpenConversation()) return@tryRunExclusive
             // Speculation never evicts another prepared primary or helper.
-            if (loaded != null && loaded.modelPath != selected.path) return@runExclusive
-            val metadata = inspectModel(selected.path) ?: return@runExclusive
+            if (admittedEngineSpec() != null) return@tryRunExclusive
+            val metadata = inspectModel(selected.path) ?: return@tryRunExclusive
             val backend = dev.chungjungsoo.gptmobile.data.localruntime.LocalAccelerators.normalize(target.accelerator)
-            if (backend !in metadata.backends) return@runExclusive
+            if (backend !in metadata.backends) return@tryRunExclusive
             // Dynamic contexts require the exact admitted prompt size; a guess would
             // allocate excess KV memory and force a reload on Send.
-            if (metadata.dynamicContext != false) return@runExclusive
-            val capacity = metadata.contextTokens?.takeIf { it > 0 } ?: return@runExclusive
+            if (metadata.dynamicContext != false) return@tryRunExclusive
+            val capacity = metadata.contextTokens?.takeIf { it > 0 } ?: return@tryRunExclusive
             val spec = dev.chungjungsoo.gptmobile.data.localruntime.LocalEngineSpec(selected.path, backend, capacity)
             metadata.validate(spec)
-            if (!isEngineLoaded(spec)) loadEngine(spec)
+            if (isEngineLoaded(spec)) return@tryRunExclusive
+            // Inspection can span a settings change, an interactive request or a memory trim.
+            val current = settingRepository.getFeatureSettings()
+            if (!current.readiness.enabled ||
+                !current.readiness.prepareSelectedLocalModel ||
+                dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.active.value != 0 ||
+                assistAdmission.evaluate(getHardwareState(), dev.chungjungsoo.gptmobile.data.localruntime.LocalWorkloadAdmission.availableMemory(context), 128L * 1024 * 1024, current.localMemoryReserveMb.coerceIn(256, 4096) * 1024L * 1024, optional = true) != null
+            ) {
+                return@tryRunExclusive
+            }
+            loadEngine(spec)
         }
     }
 
@@ -63,7 +73,7 @@ class LocalAssistPreparation @Inject constructor(
             if (it.reason == dev.chungjungsoo.gptmobile.data.localruntime.LocalAdmissionReason.RECOVERING) recoveryRetryAtMillis = android.os.SystemClock.elapsedRealtime() + (it.remainingMillis ?: 30_000)
             return status(unavailable, it.message)
         }
-        val selection = runCatching { localModelRepository.resolveLocalModelSelection(target.model, target.accelerator) }.getOrNull()
+        val selection = runSuspendCatching { localModelRepository.resolveLocalModelSelection(target.model, target.accelerator) }.getOrNull()
             ?: return status(unavailable, "Local Assist unavailable: selected model is not installed")
         // Check persistent quarantine before touching the artifact or joining native ownership.
         try {
@@ -109,11 +119,12 @@ class LocalAssistPreparation @Inject constructor(
         val preparationKey = "${target.uid}|${selection.path}|${target.accelerator}|$policy|${dev.chungjungsoo.gptmobile.data.localmodel.LocalModelInstallationEpoch.current()}"
         if ((assistPreparationFailures[preparationKey] ?: 0L) > android.os.SystemClock.elapsedRealtime()) return status(unavailable, "Local Assist preparation is cooling down after a failed load; select a smaller context or retry after recovery")
         status(dev.chungjungsoo.gptmobile.data.assist.AssistReadiness.PREPARING, "Preparing selected Local Assist model")
+        var contended = false
         val prepared = try {
             kotlinx.coroutines.withTimeoutOrNull(policy.validated().loadTimeoutSeconds * 1000L) {
-                localRuntime.runExclusive {
+                localRuntime.tryRunExclusive {
                     // A chat may have acquired the previously idle engine while we waited.
-                    if (hasOpenConversation()) return@runExclusive false
+                    if (hasOpenConversation()) return@tryRunExclusive null
                     preflightModel(selection.path, target.accelerator)
                     val backend = expected.accelerator
                     check(backend in metadata.backends) { "Selected backend is unsupported or unverified for this artifact" }
@@ -124,7 +135,7 @@ class LocalAssistPreparation @Inject constructor(
                     loadEngine(spec)
                     AppLogRecorder.record("LocalAssist", "MODEL_LOAD_RESULT · success=true · observedBackend=${state.value.engineSpec?.accelerator ?: "UNOBSERVED"} · contextTokens=${state.value.engineSpec?.maxTokens ?: 0}")
                     true
-                }
+                } ?: false.also { contended = true }
             } == true
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -136,6 +147,7 @@ class LocalAssistPreparation @Inject constructor(
             AppLogRecorder.record("LocalModel", "ASSIST_PREPARATION_REJECTED · cause=${failure.javaClass.simpleName} · detail=${dev.chungjungsoo.gptmobile.data.security.DiagnosticRedactor.redact(failure.message.orEmpty()).take(500)}", "W")
             false
         }
+        if (contended) return status(unavailable, "Local Assist paused while the local runtime is in use")
         if (prepared) {
             assistPreparationFailures.remove(preparationKey)
         } else {

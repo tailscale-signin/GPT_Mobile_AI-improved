@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import dev.chungjungsoo.gptmobile.data.diagnostics.AmpleDiagnosticMemory
 import java.io.OutputStream
 import java.security.MessageDigest
 import kotlinx.coroutines.runBlocking
@@ -14,6 +15,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -24,6 +26,10 @@ import org.robolectric.annotation.SQLiteMode
 @Config(sdk = [35], application = Application::class, manifest = Config.NONE)
 @SQLiteMode(SQLiteMode.Mode.NATIVE)
 class BenchmarkColdStreamingExportHeapTest {
+    // The JVM heap stays small. Only the optional-content admission is fixed, so uncollected
+    // garbage cannot replace a complete answer with its omission marker.
+    @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
+
     @Test fun fortyEightMiBOfColdCanonicalRoomHistoryStreamsWithoutHydrationOrMirrorParsing() =
         runBlocking {
             assumeTrue("The cold Room gate requires scripts/heap-stress.init.gradle", java.lang.Boolean.getBoolean("gptmobile.heapStress"))
@@ -54,24 +60,31 @@ class BenchmarkColdStreamingExportHeapTest {
                 repeat(RUNS) { seed(database, it) }
                 database.dao().pointTo(BenchmarkCurrentRecord(generation = 0))
                 val expectedRaw = MessageDigest.getInstance("SHA-256")
-                repeat(2) {
-                    repeat(RUNS) { run -> repeat(CASES) { case -> expectedRaw.update(body(run, case).toByteArray()) } }
+                val expectedReferences = MessageDigest.getInstance("SHA-256")
+                repeat(RUNS) { run ->
+                    repeat(CASES) { case ->
+                        expectedRaw.update(body(run, case).toByteArray())
+                        expectedReferences.update("sample:${benchmarkHash("run:run-$run:sample:$case")}".toByteArray())
+                    }
                 }
                 val output = ColdEvidenceDigestStream()
                 store.writeExport(output, true)
-                assertTrue(output.bytes > 96L * 1024 * 1024)
-                assertEquals(RUNS * CASES * 2, output.rawRecords)
+                assertTrue(output.bytes > 48L * 1024 * 1024)
+                assertEquals(RUNS * CASES, output.rawRecords)
+                assertEquals(RUNS * CASES, output.sampleReferences)
                 assertEquals(expectedRaw.digest().toList(), output.rawDigest.digest().toList())
+                assertEquals(expectedReferences.digest().toList(), output.referenceDigest.digest().toList())
                 assertEquals(0, output.secretOccurrences)
                 assertEquals('}'.code, output.lastByte)
                 assertTrue(output.flushed)
                 assertFalse(output.closed)
                 assertFalse(output.collectingRaw)
+                assertFalse(output.collectingReference)
                 assertTrue(store.history.value.isEmpty())
                 assertEquals(null, store.snapshot.value)
                 assertFalse(preferences.contains("recovery_history"))
                 println(
-                    "Cold Room benchmark export: ${output.bytes} bytes, ${output.rawRecords} complete raw bodies, sha256=${output.documentDigest.digest().joinToString(
+                    "Cold Room benchmark export: ${output.bytes} bytes, ${output.rawRecords} complete raw bodies, ${output.sampleReferences} exact sample references, sha256=${output.documentDigest.digest().joinToString(
                         ""
                     ) { "%02x".format(it) }}"
                 )
@@ -160,29 +173,39 @@ class BenchmarkColdStreamingExportHeapTest {
     private fun body(
         run: Int,
         case: Int
-    ): String = "BEGIN_RAW_EVIDENCE_${run}_$case:" + "x".repeat(768 * 1024) + "_END_RAW_EVIDENCE"
+    ): String = "BEGIN_RAW_EVIDENCE_${run}_$case:" + "x".repeat(BODY_CHARACTERS) + "_END_RAW_EVIDENCE"
 
     private companion object {
         const val RUNS = 8
-        const val CASES = 8
+        const val CASES = 864
+
+        // Exports omit single texts above the diagnostic limit, so use many complete answers below it.
+        const val BODY_CHARACTERS = 7 * 1024 + 512
     }
 
     private class ColdEvidenceDigestStream : OutputStream() {
         val documentDigest: MessageDigest = MessageDigest.getInstance("SHA-256")
         val rawDigest: MessageDigest = MessageDigest.getInstance("SHA-256")
+        val referenceDigest: MessageDigest = MessageDigest.getInstance("SHA-256")
         var bytes = 0L
         var rawRecords = 0
         var secretOccurrences = 0
+        var sampleReferences = 0
         var lastByte = -1
         var collectingRaw = false
+        var collectingReference = false
         var closed = false
         var flushed = false
         private val begin = "BEGIN_RAW_EVIDENCE_".toByteArray()
         private val end = "_END_RAW_EVIDENCE".toByteArray()
         private val secret = "PRIVATE_EXPORT_SENTINEL".toByteArray()
+        private val reference = "\"benchmarkSampleRef\"".toByteArray()
         private var beginOffset = 0
         private var endOffset = 0
         private var secretOffset = 0
+        private var referenceOffset = 0
+        private var readingReference = false
+        private val referenceValue = StringBuilder()
 
         override fun write(value: Int) {
             val byte = value.toByte()
@@ -202,6 +225,7 @@ class BenchmarkColdStreamingExportHeapTest {
         private fun observe(value: Byte) {
             bytes++
             lastByte = value.toInt() and 255
+            observeReference(value)
             secretOffset =
                 if (value == secret[secretOffset]) {
                     secretOffset + 1
@@ -243,6 +267,41 @@ class BenchmarkColdStreamingExportHeapTest {
                     collectingRaw = true
                     beginOffset = 0
                 }
+            }
+        }
+
+        private fun observeReference(value: Byte) {
+            if (collectingReference) {
+                val character = value.toInt().toChar()
+                if (!readingReference) {
+                    if (character == '"') {
+                        readingReference = true
+                    } else {
+                        assertTrue(character == ':' || character.isWhitespace())
+                    }
+                } else if (character == '"') {
+                    assertEquals(71, referenceValue.length)
+                    referenceDigest.update(referenceValue.toString().toByteArray())
+                    sampleReferences++
+                    referenceValue.setLength(0)
+                    collectingReference = false
+                    readingReference = false
+                } else {
+                    assertTrue("Sample reference must remain a bounded canonical ID", referenceValue.length < 71)
+                    referenceValue.append(character)
+                }
+                return
+            }
+            referenceOffset = if (value == reference[referenceOffset]) {
+                referenceOffset + 1
+            } else if (value == reference[0]) {
+                1
+            } else {
+                0
+            }
+            if (referenceOffset == reference.size) {
+                collectingReference = true
+                referenceOffset = 0
             }
         }
 

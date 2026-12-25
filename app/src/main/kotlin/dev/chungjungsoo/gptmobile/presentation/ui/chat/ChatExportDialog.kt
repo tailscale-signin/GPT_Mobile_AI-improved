@@ -8,12 +8,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.TextSnippet
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,7 +29,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.SettingsHelpIcon
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
@@ -38,6 +43,7 @@ internal fun ChatExportDialog(
     debugMode: Boolean = false,
     includeUserMessages: Boolean = false,
     diagnosticNotice: String? = null,
+    restrictedDiagnostics: Boolean = false,
     onReducedDebugExport: (() -> Unit)? = null,
     onFullDebugExport: (() -> Unit)? = null,
     onResumeDebugExport: (() -> Unit)? = null,
@@ -48,25 +54,48 @@ internal fun ChatExportDialog(
 ) {
     var forensicAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var preview by remember { mutableStateOf("") }
-    if (forensicAction != null) {
+    if (forensicAction != null && debugMode) {
+        var accepted by remember(forensicAction) { mutableStateOf(false) }
         AlertDialog(
-            onDismissRequest = { forensicAction = null },
+            onDismissRequest = {
+                preview = ""
+                forensicAction = null
+            },
+            properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
             title = { Text("Review full forensic export") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("This export includes original private content. Conversation privacy does not remove it from this explicitly selected archive.", color = MaterialTheme.colorScheme.error)
+                    Text("Anyone with this ZIP can read original messages, AI replies, model thoughts, workspace data and network details. Privacy Mode and Temporary Chat cannot remove shared copies.", color = MaterialTheme.colorScheme.error)
                     Text(preview, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("forensic_export_preview"))
-                    Text("The archive is prepared on this device. You choose its destination in the share screen. Use redacted diagnostics when original content is unnecessary.", style = MaterialTheme.typography.bodySmall)
+                    Text("A local copy is prepared before you choose a recipient. A resumed export can include earlier parts. Use the redacted option to omit original content.", style = MaterialTheme.typography.bodySmall)
+                    Row(
+                        Modifier.fillMaxWidth().testTag("acknowledge_forensic_export").toggleable(
+                            value = accepted,
+                            role = Role.Checkbox,
+                            onValueChange = { accepted = it }
+                        ).padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Checkbox(checked = accepted, onCheckedChange = null)
+                        Text("Include original private content in this export", style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     val action = forensicAction
+                    preview = ""
                     forensicAction = null
-                    action?.invoke()
-                }, modifier = Modifier.testTag("confirm_forensic_export")) { Text("Export full forensic archive") }
+                    if (accepted) action?.invoke()
+                }, enabled = accepted, modifier = Modifier.testTag("confirm_forensic_export")) { Text("Export full forensic archive") }
             },
-            dismissButton = { TextButton(onClick = { forensicAction = null }) { Text("Back") } }
+            dismissButton = {
+                TextButton(onClick = {
+                    preview = ""
+                    forensicAction = null
+                }) { Text("Back") }
+            }
         )
         return
     }
@@ -94,13 +123,17 @@ internal fun ChatExportDialog(
                 if (debugMode) {
                     diagnosticNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     ExportFormatCard(
-                        "Redacted diagnostic summary",
+                        if (restrictedDiagnostics) "Privacy status · Redacted" else "Redacted diagnostic summary",
                         ".debug.zip",
-                        "Latest verdict, failures and approval state",
+                        if (restrictedDiagnostics) "Privacy flags only, with no conversation or log data" else "Latest verdict, failures and approval state",
                         Icons.Rounded.Description,
-                        "Includes run, tool and log evidence with timing and any omissions. Original private text, thoughts and local network details are omitted; credentials are redacted."
+                        if (restrictedDiagnostics) {
+                            "Reports the app build, chat privacy settings and log suppression. Excludes messages, profiles, workspace records and logs. Provider delivery remains unknown."
+                        } else {
+                            "Includes run, tool and log evidence with timing and any omissions. Original private text, thoughts and local network details are omitted. Credentials are redacted."
+                        }
                     ) { onExport(ChatExportFormat.DEBUG) }
-                    onFullDebugExport?.let { full ->
+                    onFullDebugExport?.takeUnless { restrictedDiagnostics }?.let { full ->
                         ExportFormatCard(
                             "Full diagnostic history · Redacted",
                             ".debug.zip",
@@ -109,7 +142,7 @@ internal fun ChatExportDialog(
                             "Includes retained conversation and workspace structure, timings and protection ranges. Private text and thoughts are omitted. History depth is separate from permission to include original content. Full captures can take longer and may span multiple parts."
                         ) { full() }
                     }
-                    onReducedDebugExport?.let { reduced ->
+                    onReducedDebugExport?.takeUnless { restrictedDiagnostics }?.let { reduced ->
                         ExportFormatCard(
                             "Low-memory diagnostics · Redacted",
                             ".zip",
@@ -118,7 +151,7 @@ internal fun ChatExportDialog(
                             "Uses smaller record and section limits. Every omitted record or section is listed in the manifest. This is useful when a full capture cannot finish."
                         ) { reduced() }
                     }
-                    onResumeDebugExport?.let { resume ->
+                    onResumeDebugExport?.takeUnless { restrictedDiagnostics }?.let { resume ->
                         ExportFormatCard(
                             "Resume redacted diagnostic capture",
                             ".zip",

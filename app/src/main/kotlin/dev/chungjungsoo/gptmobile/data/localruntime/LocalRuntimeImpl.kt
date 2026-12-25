@@ -131,6 +131,7 @@ class LocalRuntimeImpl(
 
     private suspend fun inspectModelInternal(modelPath: String, spec: LocalEngineSpec?): LocalModelCapabilities? = withContext(nativeOwner) {
         check(!lifecycleFailed) { "Native lifecycle is quarantined until this worker restarts." }
+        if (!dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.available) return@withContext null
         val activeContext = coroutineContext
         val baselineInspectionId = inspectionCache.latestReceipt?.inspectionId
         inspectionReceipt = null
@@ -168,6 +169,7 @@ class LocalRuntimeImpl(
     }
 
     override suspend fun loadEngine(spec: LocalEngineSpec) {
+        dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.requireInstalled()
         withContext(nativeOwner) {
             check(!lifecycleFailed) { "Native lifecycle is quarantined until this worker restarts." }
             require(spec.modelPath.endsWith(".litertlm", ignoreCase = true)) {

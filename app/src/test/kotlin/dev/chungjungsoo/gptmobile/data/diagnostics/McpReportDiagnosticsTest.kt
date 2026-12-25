@@ -21,6 +21,15 @@ class McpReportDiagnosticsTest {
         assertNull(McpReportDiagnostics.fields(null, "local_validation", "POLICY_BLOCKED private detail")["mcp_failure_category"])
     }
 
+    @Test fun typedPrecheckFailureSurvivesHealthyRetainedSnapshot() {
+        val fields = McpReportDiagnostics.fields(null, "arguments", "INVALID_ARGUMENTS", "CONNECTED", "READY", "HEALTHY", 25)
+        val diagnostic = requireNotNull(IssueReportDiagnostics.fromFields("TOOL_RESULT", fields + mapOf("diagnostic_area" to "TOOL"), 1_800_000_000_000))
+        assertEquals(JsonPrimitive("INVALID_ARGUMENTS"), diagnostic.values["mcp_failure_category"])
+        assertEquals(JsonPrimitive("arguments"), diagnostic.values["mcp_failure_phase"])
+        assertEquals(JsonPrimitive("HEALTHY"), diagnostic.values["mcp_connection_health"])
+        assertEquals(JsonPrimitive("MCP_DISCOVERY_REQUIRED"), McpReportDiagnostics.fields(null, "catalog", "MCP_DISCOVERY_REQUIRED")["mcp_failure_category"])
+    }
+
     @Test fun reportingAliasesPreserveTypedSearchAndValidationCategories() {
         assertEquals("DNS_RESOLUTION_FAILED", IssueReportCodes.toolResult("DNS_RECOVERY"))
         assertEquals("SAVED_VIEW_UNAVAILABLE", IssueReportCodes.toolResult("GITHUB_SEARCH_CURSOR_UNAVAILABLE"))

@@ -93,7 +93,7 @@ class GitHubAuthorizationBoundaryTest {
     }
 
     @Test fun graphReadClassificationSeparatesIndexingFromStatusAndQueries() {
-        val reads = listOf("status", "query", "node", "callers", "callees", "path", "impact", "architecture", "diff", "diagnose", "contracts", "prs", "notes", "requirements", "wiki", "metrics")
+        val reads = listOf("status", "task_context_bundle", "unreachable", "query", "node", "callers", "callees", "path", "impact", "architecture", "diff", "diagnose", "contracts", "prs", "notes", "requirements", "wiki", "metrics")
         for (action in reads + listOf("index", "note", "federated", "provider")) {
             for ((tool, arguments) in graphForms(action)) {
                 assertEquals("$tool $action", action in reads, GitHubAuthorizationBoundary.isReplayableRead(tool, arguments))

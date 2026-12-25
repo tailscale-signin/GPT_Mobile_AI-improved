@@ -2,10 +2,13 @@ package dev.chungjungsoo.gptmobile.data.github
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.chungjungsoo.gptmobile.data.agent.ReplayJsonBytes
+import dev.chungjungsoo.gptmobile.data.agent.ReplayUtf8
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.OutputStream
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.zip.GZIPInputStream
@@ -22,7 +25,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -42,6 +47,14 @@ data class GitHubTaskSnapshot(
     val updatedAt: Long = System.currentTimeMillis()
 )
 
+internal class GitHubCheckpointStorageFailure(val reason: Reason, cause: Throwable? = null) :
+    IllegalStateException(
+        "GITHUB_CHECKPOINT_${reason.name}: The claim checkpoint could not be durably retained or read. Inspect application storage before continuing.",
+        cause
+    ) {
+    enum class Reason { CAPACITY, IO, CORRUPT }
+}
+
 /** Encrypted cache bodies and separate hashed publication fences; temporary sessions stay in memory. */
 @Singleton
 class GitHubRepositoryStateStore private constructor(private val directoryProvider: () -> File?, private val vault: SecretVault?, private val publicationClaimLimit: Int = MAX_PUBLICATION_CLAIMS, private val protectedCapacityBytes: Long = MAX_PROTECTED_BYTES) {
@@ -51,6 +64,7 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
         require(publicationClaimLimit > 0)
         require(protectedCapacityBytes in MAX_PROTECTED_RECORD_BYTES.toLong()..MAX_PROTECTED_BYTES)
     }
+    internal val comparisonRefusals = GitHubComparisonRefusals()
     private val mutex = Mutex()
     private val directory: File? by lazy(directoryProvider)
     private val values = LinkedHashMap<String, JsonObject>(16, 0.75f, true)
@@ -86,17 +100,16 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
     }
 
     /** Inventory checks share one dispatcher hop and lock; no source body is decoded. */
-    internal suspend fun presentKeys(scope: String, keys: Collection<String>): Set<String> = withContext(Dispatchers.IO) {
+    internal suspend fun presentKeys(scope: String, keys: Collection<String>, requireRetained: Boolean = false): Set<String> = withContext(Dispatchers.IO) {
         val active = kotlinx.coroutines.currentCoroutineContext()
         mutex.withLock {
             keys.filterTo(linkedSetOf()) { key ->
                 active.ensureActive()
                 val identity = "$scope:$key"
-                values.containsKey(identity) ||
-                    protectedValues.containsKey(identity) ||
-                    protectedFile(identity)?.isFile == true ||
-                    savedViewFile(identity, key)?.isFile == true ||
-                    sourceFile(identity, key)?.isFile == true ||
+                ((!requireRetained || directory == null) && (values.containsKey(identity) || protectedValues.containsKey(identity))) ||
+                    protectedFile(identity)?.let { it.isFile && (!requireRetained || it.length() in 1..MAX_PROTECTED_RECORD_BYTES.toLong()) } == true ||
+                    savedViewFile(identity, key)?.let { it.isFile && (!requireRetained || it.length() in 1..MAX_RECORD_BYTES.toLong()) } == true ||
+                    sourceFile(identity, key)?.let { it.isFile && (!requireRetained || it.length() in 1..MAX_RECORD_BYTES.toLong()) } == true ||
                     directory?.let { File(it, digest(identity) + ".record").let { file -> file.isFile && file.length() in 1..MAX_RECORD_BYTES.toLong() } } == true ||
                     claimCheckpoint(identity, key) != null
             }
@@ -126,8 +139,23 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
         mutex.withLock { readLocked(scope, key) }
     }
 
+    /** Cache generations must observe another client's durable invalidation, not a memory copy. */
+    internal suspend fun readSourceGeneration(scope: String, key: String): JsonObject? = withContext(Dispatchers.IO) {
+        require(key.startsWith("source-diff:authority:"))
+        mutex.withLock {
+            if (directory != null) {
+                val identity = "$scope:$key"
+                values.remove(identity)
+                memoryBytes -= memoryCharges.remove(identity) ?: 0
+            }
+            readLocked(scope, key)
+        }
+    }
+
     suspend fun write(scope: String, key: String, value: JsonObject) = withContext(Dispatchers.IO) {
-        mutex.withLock { writeLocked(scope, key, value) }
+        mutex.withLock {
+            writeWithCheckpointErrors(key) { writeLocked(scope, key, value) }
+        }
     }
 
     internal suspend fun retainSavedViewBody(scope: String, id: String, create: () -> JsonObject): JsonObject = withContext(Dispatchers.IO) {
@@ -144,10 +172,39 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
         }
     }
 
+    /**
+     * Restore a body only after the caller has verified its immutable source and
+     * saved layout against the issued access record. A readable body is never
+     * overwritten, including one installed by a concurrent recovery.
+     */
+    internal suspend fun restoreVerifiedSavedViewBody(scope: String, id: String, body: JsonObject): JsonObject = withContext(Dispatchers.IO) {
+        require(runCatching { java.util.UUID.fromString(id) }.isSuccess)
+        mutex.withLock {
+            val key = "saved-view-body:$id"
+            val identity = "$scope:$key"
+            readLocked(scope, key) ?: body.also {
+                // writeSavedViewLocked uses a synced temporary file and atomic
+                // rename. This also repairs an unreadable authenticated record.
+                writeSavedViewLocked(identity, key, it)
+            }
+        }
+    }
+
     /** Update metadata without losing another session's selected revision or evidence handles. */
     suspend fun update(scope: String, key: String, transform: (JsonObject?) -> JsonObject): JsonObject = withContext(Dispatchers.IO) {
         mutex.withLock {
-            transform(readLocked(scope, key)).also { writeLocked(scope, key, it) }
+            transform(readLocked(scope, key)).also { value ->
+                writeWithCheckpointErrors(key) { writeLocked(scope, key, value) }
+            }
+        }
+    }
+
+    private suspend fun writeWithCheckpointErrors(key: String, write: suspend () -> Unit) {
+        try {
+            write()
+        } catch (failure: java.io.IOException) {
+            if (isClaimCheckpoint(key)) throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.IO, failure)
+            throw failure
         }
     }
 
@@ -161,10 +218,24 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
             return runCatching { json.parseToJsonElement(crypt(identity, protected.readBytes(), false).decodeToString()) as? JsonObject }.getOrNull() ?: claimCheckpoint(identity, key)
         }
         savedViewFile(identity, key)?.takeIf { it.isFile }?.let { file ->
-            if (file.length() !in 1..MAX_RECORD_BYTES.toLong()) return null
-            val restored = runCatching {
+            if (file.length() !in 1..MAX_RECORD_BYTES.toLong()) {
+                if (isClaimCheckpoint(key)) throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.CORRUPT)
+                return null
+            }
+            val restored = try {
                 json.parseToJsonElement(crypt(identity, file.readBytes(), false).decodeToString()) as? JsonObject
-            }.getOrNull() ?: return null
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: java.io.IOException) {
+                if (isClaimCheckpoint(key)) throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.IO, failure)
+                null
+            } catch (failure: Exception) {
+                if (isClaimCheckpoint(key)) throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.CORRUPT, failure)
+                null
+            } ?: run {
+                if (isClaimCheckpoint(key)) throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.CORRUPT)
+                return null
+            }
             remember(identity, restored, file.length().toInt())
             return restored
         }
@@ -186,24 +257,41 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
         }
         values[identity]?.let { cached ->
             if (isSavedViewKey(key) && directory != null) {
-                writeSavedViewLocked(identity, key, cached, cached.toString().encodeToByteArray())
+                writeSavedViewLocked(identity, key, cached)
             } else if (sourceFile(identity, key) != null) {
                 writeSourceLocked(identity, key, cached, cached.toString().encodeToByteArray())
             }
             return cached
         }
         val file = directory?.let { File(it, digest(identity) + ".record") } ?: return claimCheckpoint(identity, key)
-        if (!file.isFile || file.length() > MAX_RECORD_BYTES) return claimCheckpoint(identity, key)
-        val raw = file.readBytes()
-        val value = runCatching { json.parseToJsonElement(crypt(identity, raw, false).decodeToString()) as? JsonObject }.getOrNull() ?: return claimCheckpoint(identity, key)
+        if (!file.isFile) return claimCheckpoint(identity, key)
+        if (file.length() !in 1..MAX_RECORD_BYTES.toLong()) {
+            if (isClaimCheckpoint(key)) throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.CORRUPT)
+            return claimCheckpoint(identity, key)
+        }
+        val value = try {
+            val raw = file.readBytes()
+            json.parseToJsonElement(crypt(identity, raw, false).decodeToString()) as? JsonObject
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: java.io.IOException) {
+            if (isClaimCheckpoint(key)) throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.IO, failure)
+            return null
+        } catch (failure: Exception) {
+            if (isClaimCheckpoint(key)) throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.CORRUPT, failure)
+            return claimCheckpoint(identity, key)
+        } ?: run {
+            if (isClaimCheckpoint(key)) throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.CORRUPT)
+            return claimCheckpoint(identity, key)
+        }
         if (isSavedViewKey(key)) {
             // Legacy cache-backed saved results are migrated before LRU pruning.
-            writeSavedViewLocked(identity, key, value, value.toString().encodeToByteArray())
+            writeSavedViewLocked(identity, key, value)
         } else if (sourceFile(identity, key) != null) {
             // Preserve the encrypted identity/AAD while lazily moving old source caches.
             writeSourceLocked(identity, key, value, value.toString().encodeToByteArray())
         } else {
-            remember(identity, value, raw.size)
+            remember(identity, value, file.length().toInt())
         }
         file.setLastModified(System.currentTimeMillis())
         return value
@@ -212,14 +300,20 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
     private suspend fun writeLocked(scope: String, key: String, value: JsonObject) {
         migrateLegacyReceipts()
         val identity = "$scope:$key"
+        if (isSavedViewKey(key)) {
+            writeSavedViewLocked(identity, key, value)
+            return
+        }
+        require(ReplayJsonBytes.countUpTo(value, MAX_RECORD_BYTES - 28) <= MAX_RECORD_BYTES - 28) { "GitHub state record exceeds its byte budget." }
+        if (CLAIM_KEY.matches(key)) {
+            require(ReplayJsonBytes.countUpTo(value, MAX_PROTECTED_RECORD_BYTES - 28) <= MAX_PROTECTED_RECORD_BYTES - 28) {
+                "GITHUB_RECEIPT_CAPACITY: critical receipt exceeds its reserved allowance; reconcile the existing claim."
+            }
+        }
         val plain = value.toString().encodeToByteArray()
         require(plain.size <= MAX_RECORD_BYTES - 28) { "GitHub state record exceeds its byte budget." }
         if (CLAIM_KEY.matches(key)) {
             writeProtectedLocked(identity, key, value, plain)
-            return
-        }
-        if (isSavedViewKey(key)) {
-            writeSavedViewLocked(identity, key, value, plain)
             return
         }
         if (sourceTier(key) != null) {
@@ -271,8 +365,8 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
     private fun protectedFile(identity: String): File? = directory?.let { File(File(it, "execution-receipts"), digest(identity) + ".record") }
 
     private fun sourceTier(key: String): String? = when {
-        key.startsWith("blob:") -> "source-blobs"
-        key.startsWith("phone-graph:") || key.startsWith("source-symbols:") || key.startsWith("task-context:") -> "source-index"
+        key.startsWith("blob:") || key.startsWith("source-diff:") -> "source-blobs"
+        key.startsWith("phone-graph:") || key.startsWith("source-symbols:") || key.startsWith("source-literal:") || key.startsWith("task-context:") -> "source-index"
         else -> null
     }
 
@@ -388,33 +482,74 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
         }
     }
 
+    private fun isClaimCheckpoint(key: String): Boolean =
+        key.startsWith("claim_extraction_current_") || key.startsWith("claim_extraction_window_")
+
     private fun isSavedViewKey(key: String): Boolean =
-        key.startsWith("saved-view-body:") || key.startsWith("saved-view-access:") || key.startsWith("user-input:")
+        key.startsWith("saved-view-body:") || key.startsWith("saved-view-access:") || key.startsWith("user-input:") || key.startsWith("choice-receipts:") || isClaimCheckpoint(key)
 
     private fun savedViewFile(identity: String, key: String): File? =
-        if (isSavedViewKey(key)) directory?.let { File(File(it, if (key.startsWith("user-input:")) "user-input" else "saved-results"), digest(identity) + ".record") } else null
+        if (isSavedViewKey(key)) {
+            directory?.let {
+                File(
+                    File(
+                        it,
+                        if (isClaimCheckpoint(key)) {
+                            "claim-checkpoints"
+                        } else if (key.startsWith("user-input:")) {
+                            "user-input"
+                        } else if (key.startsWith("choice-receipts:")) {
+                            "choice-receipts"
+                        } else {
+                            "saved-results"
+                        }
+                    ),
+                    digest(identity) + ".record"
+                )
+            }
+        } else {
+            null
+        }
 
     /** Durable reads and user inputs have separate quotas; LRU pruning cannot discard either. */
-    private suspend fun writeSavedViewLocked(identity: String, key: String, value: JsonObject, plain: ByteArray) {
+    private suspend fun writeSavedViewLocked(identity: String, key: String, value: JsonObject) {
+        val limit = MAX_RECORD_BYTES - 28
+        require(ReplayJsonBytes.countUpTo(value, limit) <= limit) { "GitHub state record exceeds its byte budget." }
+        // Preserve the existing compact JSON serialization and AES-GCM wire format.
+        // Measure before encoding, and do not retain a second full plaintext or ciphertext array.
+        val plain = value.toString()
+        val plainBytes = ReplayUtf8.byteCount(plain)
+        require(plainBytes <= limit) { "GitHub state record exceeds its byte budget." }
         val file = savedViewFile(identity, key)
         if (file == null) {
-            remember(identity, value, plain.size)
+            remember(identity, value, plainBytes.toInt())
             return
         }
         val dir = requireNotNull(file.parentFile)
+        if (!dir.isDirectory && !dir.mkdirs() && isClaimCheckpoint(key)) {
+            throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.IO)
+        }
         check(dir.isDirectory || dir.mkdirs()) { "GITHUB_SAVED_RESULT_CAPACITY: saved-view storage unavailable" }
         val entries = dir.listFiles { candidate -> candidate.extension == "record" }.orEmpty()
         val previousBytes = file.takeIf { it.isFile }?.length() ?: 0L
         val storedBytes = entries.sumOf { it.length() }
-        val nextBytes = plain.size.toLong() + 28L
+        val nextBytes = plainBytes + 28L
         val input = key.startsWith("user-input:")
-        val capacity = if (input) MAX_USER_INPUT_BYTES else MAX_SAVED_VIEW_BYTES
+        val choices = key.startsWith("choice-receipts:")
+        val capacity = if (input) {
+            MAX_USER_INPUT_BYTES
+        } else if (choices) {
+            MAX_CHOICE_RECEIPT_BYTES
+        } else {
+            MAX_SAVED_VIEW_BYTES
+        }
         val records = if (input) 64 else MAX_SAVED_VIEW_RECORDS
-        check(
+        val fits =
             storedBytes - previousBytes + nextBytes <= capacity &&
                 (previousBytes > 0 || entries.size < records)
-        ) {
-            if (input) {
+        if (!fits && isClaimCheckpoint(key)) throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.CAPACITY)
+        check(fits) {
+            if (input || choices) {
                 "GITHUB_USER_INPUT_CAPACITY: the choice could not be saved. Existing answers remain retained; retry after freeing application storage."
             } else {
                 "GITHUB_SAVED_RESULT_CAPACITY: durable saved result quota reached. " +
@@ -424,17 +559,44 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
         val temp = File.createTempFile("saved-result-", ".tmp", dir)
         try {
             java.io.FileOutputStream(temp).use { stream ->
-                stream.write(crypt(identity, plain, true))
+                writeSavedViewCiphertext(identity, plain, stream)
                 stream.fd.sync()
             }
-            check(temp.renameTo(file)) { "Could not atomically preserve the GitHub saved result." }
+            check(temp.length() == plainBytes + if (vault == null) 0L else 28L) { "Saved result ciphertext length mismatch." }
+            if (!temp.renameTo(file)) throw java.io.IOException("Could not atomically preserve the GitHub saved result.")
             java.nio.channels.FileChannel.open(dir.toPath(), java.nio.file.StandardOpenOption.READ).use {
                 it.force(true)
             }
         } finally {
             temp.delete()
         }
-        remember(identity, value, plain.size)
+        remember(identity, value, plainBytes.toInt())
+    }
+
+    /** Same IV + ciphertext + authentication tag layout as existing records. */
+    private suspend fun writeSavedViewCiphertext(identity: String, plain: String, stream: OutputStream) {
+        val secrets = vault
+        if (secrets == null) {
+            ReplayUtf8.forEachEncodedChunk(plain) { stream.write(it) }
+            return
+        }
+        val key = secrets.read(KEY) ?: ByteArray(32).also {
+            SecureRandom().nextBytes(it)
+            secrets.put(KEY, it)
+        }
+        try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"))
+            cipher.updateAAD(identity.encodeToByteArray())
+            check(cipher.iv.size == 12) { "Unexpected saved result encryption IV length." }
+            stream.write(cipher.iv)
+            ReplayUtf8.forEachEncodedChunk(plain) { chunk ->
+                cipher.update(chunk)?.let { stream.write(it) }
+            }
+            stream.write(cipher.doFinal())
+        } finally {
+            key.fill(0)
+        }
     }
 
     /** Reservations are installed before the publication fence and before any HTTP dispatch. */
@@ -677,6 +839,7 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
         const val MAX_SAVED_VIEW_BYTES = 48L * 1024 * 1024
         const val MAX_SAVED_VIEW_RECORDS = 1024
         const val MAX_USER_INPUT_BYTES = 2L * 1024 * 1024
+        const val MAX_CHOICE_RECEIPT_BYTES = 16L * 1024 * 1024
         internal const val MAX_MEMORY_BYTES = 8 * 1024 * 1024
         private const val MAX_MEMORY_ENTRY_BYTES = 1024 * 1024
         private const val MAX_SESSION_MEMORY_BYTES = 32 * 1024 * 1024
@@ -691,5 +854,41 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
         private val CLAIM_KEY = Regex("(?:execution|fixture):[a-f0-9]{64}")
         private const val KEY = "github-repository-state-v1"
         fun digest(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.encodeToByteArray()).toHexString()
+    }
+}
+
+/**
+ * Process-local scheduling hints. No response, source text or credential is
+ * retained. A hint can only suppress an optional bulk GET. The caller still
+ * obtains the pinned inventory under the current task's authorization.
+ */
+internal class GitHubComparisonRefusals(private val nanos: () -> Long = System::nanoTime) {
+    private val refusals = linkedMapOf<String, Long>()
+
+    fun identity(account: String, connection: String, conversation: String, repository: String, base: String, head: String): String? {
+        if (account.isBlank() || connection.isBlank() || conversation.isBlank()) return null
+        val parts = listOf(account, connection, conversation, repository.lowercase(), base.lowercase(), head.lowercase())
+        return GitHubRepositoryStateStore.digest(JsonArray(parts.map { JsonPrimitive(it) }).toString())
+    }
+
+    @Synchronized
+    fun rejected(key: String?) {
+        if (key == null) return
+        refusals.remove(key)
+        refusals[key] = nanos()
+        if (refusals.size > 64) refusals.remove(refusals.keys.first())
+    }
+
+    @Synchronized
+    fun recentlyRejected(key: String?): Boolean {
+        if (key == null) return false
+        val time = refusals[key] ?: return false
+        if (nanos() - time in 0L until TTL_NANOS) return true
+        refusals.remove(key)
+        return false
+    }
+
+    companion object {
+        const val TTL_NANOS = 600_000_000_000L
     }
 }

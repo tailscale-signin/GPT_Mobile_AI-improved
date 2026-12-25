@@ -4,7 +4,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ACTIVE_REVISION_LATEST
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.research.researchHash
-import kotlinx.serialization.json.Json
+import dev.chungjungsoo.gptmobile.util.LenientJson
 
 /** The selected old answer remains visible until the replacement is validated and committed. */
 internal fun preserveCombinedRetrySelection(current: MessageV2, candidate: MessageV2, run: AgentRun, terminalStatus: String?): MessageV2 {
@@ -22,7 +22,7 @@ internal fun preserveCombinedRetrySelection(current: MessageV2, candidate: Messa
         ?: current.revisions.indexOfFirst { it.content.isNotBlank() }
     val selected = current.revisions.getOrNull(selectedIndex)
     val snapshot = runCatching {
-        Json { ignoreUnknownKeys = true }.decodeFromString<CombinedInputSnapshot>(run.synthesisSnapshot.orEmpty())
+        LenientJson.decodeFromString<CombinedInputSnapshot>(run.synthesisSnapshot.orEmpty())
     }.getOrNull() ?: return candidate
     if (selected == null && candidate.content.isBlank()) return candidate
     if (snapshot.resumeFromRunId == null && snapshot.sources.isEmpty() && snapshot.evidence.records.isEmpty()) return candidate
@@ -93,14 +93,14 @@ internal fun preserveCombinedRetrySelection(current: MessageV2, candidate: Messa
     return candidate.copy(activeRevisionIndex = if (promote) ACTIVE_REVISION_LATEST else selectedIndex)
 }
 
+/**
+ * Faults that make the delivered text itself unreliable. A mistyped ID beside a finished paragraph is not
+ * one of them: the app ignores the ID and keeps the paragraph. An unknown source is reported as a limit.
+ */
 internal val COMBINED_FRAMING_FAILURES = setOf(
     "INVALID_DELIVERY_RECORD",
-    "UNKNOWN_SOURCE_REFERENCE",
-    "UNKNOWN_PROFILE_REFERENCE",
-    "UNKNOWN_CLAIM_REFERENCE",
     "UNRESOLVED_CITATION_URL",
-    "INTERNAL_RECOVERY_MARKER_REJECTED",
-    "INVALID_CLAIM_DECISION"
+    "INTERNAL_RECOVERY_MARKER_REJECTED"
 )
 
 private fun policyDistance(snapshot: CombinedInputSnapshot, text: String): Int {

@@ -12,6 +12,7 @@ from v14.actions import ActionContext
 from v14.contracts import validate_arguments
 from v14.engineering_validation import load_policy
 from v14.execution_binding import canonical, fingerprint
+from v14.tool_gate import engineering_admission
 from v14.workspace_process import identifier
 from v14.workspace_checkpoint import save
 
@@ -150,7 +151,7 @@ def call(backend, job, action):
     if (not entry.get('enabled') or not entry.get('allow_remote') or _local_only(job) or
             tool not in _tools(name, entry, catalog)):
         raise PermissionError('This exact integration tool is not currently admitted for this job')
-    with _discovery(backend, job, configs, [tool]):
+    with _discovery(backend, job, configs, [tool]), engineering_admission():
         return _call_admitted(backend, job, configs, name, tool, arguments, invocation)
 
 

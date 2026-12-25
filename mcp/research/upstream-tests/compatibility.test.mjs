@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { createResearchBridge } from '../bridge.mjs';
@@ -34,5 +35,14 @@ test('prepared companions preserve schemas, parsing and robots rules through the
   } finally {
     await client.close();
     await bridge.close();
+  }
+});
+
+test('prepared companions also load Cheerio through CommonJS', () => {
+  for (const name of ['airbnb', 'hn-server']) {
+    const require = createRequire(new URL(`../upstreams/${name}/package.json`, import.meta.url));
+    const { load } = require('cheerio');
+    const select = load('<ul><li>First</li><li>Second</li><li>Third</li></ul>');
+    assert.equal(select('ul > li:nth-child(2) + li').text(), 'Third');
   }
 });

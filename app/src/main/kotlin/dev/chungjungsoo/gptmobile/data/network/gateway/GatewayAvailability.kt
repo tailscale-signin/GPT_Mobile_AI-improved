@@ -40,6 +40,8 @@ internal data class GatewayAvailability(
     val lastObservedAtMillis: Long? = null,
     /** Server advertisement only. Saved-work actions verify their own route and identity. */
     val conversationSyncSupported: Boolean = false,
+    /** Fresh server proof that this exact model can be durably queued before loading. */
+    val canQueueSelectedModel: Boolean = false,
     val actionReadiness: GatewayActionReadinessEvidence = GatewayActionReadinessEvidence(),
     /** Independent metadata observations; none grants selected-model readiness by itself. */
     val capabilitiesCheckedAtMillis: Long? = null,
@@ -117,7 +119,8 @@ internal fun gatewayAvailabilityTargets(
         if (binding.isNullOrBlank()) return@mapNotNull null
         engineeringGatewayProfile(profiles, binding)
     } else {
-        selected.takeIf { it.compatibleType in setOf(ClientType.LLAMA, ClientType.OLLAMA) } ?: return@mapNotNull null
+        val explicitlySelected = dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.explicitlyExclusive(selected, features.gatewayExclusiveConnections)
+        selected.takeIf { it.compatibleType in setOf(ClientType.LLAMA, ClientType.OLLAMA) || explicitlySelected } ?: return@mapNotNull null
     }
     GatewayAvailabilityTarget(
         selected.uid,

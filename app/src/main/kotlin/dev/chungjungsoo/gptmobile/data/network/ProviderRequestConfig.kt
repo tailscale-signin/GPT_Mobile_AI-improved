@@ -22,8 +22,12 @@ data class ProviderRequestConfig(
     val onGatewayCommandDispatching: (suspend (String) -> Unit)? = null,
     /** Set only by verified capability negotiation, never from the profile label. */
     val gatewayConversationSync: Boolean = false,
+    /** Set only after the selected Gateway advertises durable queued model preparation. */
+    val gatewayQueuedModelLifecycle: Boolean = false,
     /** Explicit Gateway queue turns require a durable command before inference. */
     val requireGatewayConversation: Boolean = false,
+    /** Non-null requires the negotiated Gateway exclusive contract. */
+    val gatewayExclusiveLevel: String? = null,
     val openRouterReceipt: dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterReceiptContext? = null,
     val profileUid: String? = null,
     val profileRevision: String? = null,
@@ -34,6 +38,8 @@ data class ProviderRequestConfig(
     val lockedApiUrl: String? = null,
     val contextCeiling: Int? = null,
     val plannedContextCapacity: dev.chungjungsoo.gptmobile.data.context.PlannedContextCapacity? = null,
+    val nextToolResultReserveTokens: Int = 0,
+    val allowToolRequests: Boolean = true,
     val permissionRevision: String = "legacy-unverified",
     val requireKnownCapacity: Boolean = false,
     val reasoningMode: dev.chungjungsoo.gptmobile.data.context.ReasoningMode = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO,
@@ -52,7 +58,24 @@ data class ProviderRequestConfig(
     /** A provider allowlist containing one route, resolved from the outgoing request. */
     internal val openRouterPinnedProvider: String? = null,
     /** Explicit engineering selection only. Ordinary inference never acquires paired owner authority. */
-    internal val gatewayOwnerControl: Boolean = false
+    internal val gatewayOwnerControl: Boolean = false,
+    /** Explicit saved-task GET selection. Mutations retain their original connection. */
+    internal val gatewayReadRoute: dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadRouteSelection? = null,
+    /** Accepted turn preference, independent of actual serialized controls. */
+    val requestedIntelligenceEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
+    val reasoningPreferenceSource: String? = null,
+    /** Adapter-owned optional Gemini budget; re-bounded against the actual serialized output allowance. */
+    internal val geminiAdaptiveBudget: Int? = null,
+    /** Soft Instant preference; never a new strict Off admission or a capability probe. */
+    internal val preferCachedInstantReasoning: Boolean = false,
+    /** Adapter context for explaining an omitted control; never a provider capability grant. */
+    internal val reasoningCapabilityRouting: String? = null,
+    internal val reasoningFallbackCandidatesPresent: Boolean = false,
+    internal val reasoningControlIntentionallyOmitted: Boolean = false,
+    internal val llamaReasoningOptions: dev.chungjungsoo.gptmobile.data.context.LlamaReasoningOptions? = null,
+    internal val llamaReasoningHistory: dev.chungjungsoo.gptmobile.data.agent.provider.LlamaReasoningHistory? = null,
+    /** Ephemeral binding after a masked local request has ruled out a Gateway. Never serialized. */
+    internal val maskedDirectRoute: String? = null
 ) {
     /**
      * Resolves an API endpoint path against the base apiUrl, normalizing any
@@ -98,8 +121,18 @@ internal fun throwIfToolDefinitionsRejected(
     }
 }
 
+/** #4203: an address that the person entered can answer 404 for a wrong model name and for a wrong address. */
+internal fun ProviderRequestConfig.customNotFound(status: Int, body: String, model: String, detail: String): String =
+    if (providerType == "CUSTOM") ProviderRejectionDiagnostics.customNotFoundMessage(status, body, model, detail) ?: detail else detail
+
 /** Keep authentication failures attributable to the AI connection, including after tool rounds. */
 internal fun ProviderRequestConfig.readableProviderError(message: String, code: String?): String {
+    if (code == "410" && providerType == "NVIDIA") {
+        return "NVIDIA retired this model or endpoint (HTTP 410). Refresh the model list in the AI profile and select an available model before retrying."
+    }
+    if (code == "400" && providerType == "CUSTOM" && message.trim() in setOf("", "HTTP 400", "Bad Request")) {
+        return "The custom endpoint rejected the chat request (HTTP 400) without naming a field. Check the selected model, chat completions URL, supported tools and output options in the AI profile."
+    }
     if (code == "404" && !message.startsWith("POLICY_RESTRICTED:") && (message.contains("training violation", true) || message.contains("data policy", true) || message.contains("privacy settings", true))) {
         return "POLICY_RESTRICTED: OpenRouter has no endpoint for this model under your current data policy. Choose a model/provider endpoint compatible with your privacy settings. $message"
     }

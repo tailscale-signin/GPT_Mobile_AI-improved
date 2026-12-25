@@ -142,7 +142,7 @@ class ResearchDeliveryBoundaryTest {
         assertFalse(events.contains(ProviderEvent.Completed))
     }
 
-    @Test fun receiptRechecksAccessAfterPublicationAndBeforeItsDurableWrite() = runTest {
+    @Test fun accessRevokedWhileTheDurableReceiptIsSavedStopsPublication() = runTest {
         var allowed = true
         val receipts = mutableListOf<ResearchDeliveryReceipt>()
         val writer = session {
@@ -152,18 +152,18 @@ class ResearchDeliveryBoundaryTest {
         val delivery = ResearchDeliverySession(
             writer,
             { packet },
-            saveReceipt = { receipts += it },
+            saveReceipt = {
+                receipts += it
+                allowed = false
+            },
             validateAccess = { check(allowed) { "SOURCE_PERMISSION_REVOKED" } }
         ) { _, _ -> writer }
         val events = mutableListOf<ProviderEvent>()
-        val error = runCatching {
-            delivery.streamRound(emptyList(), emptyList()).collect { event ->
-                events += event
-                if (event is ProviderEvent.TextDelta) allowed = false
-            }
-        }.exceptionOrNull()
+        val error = runCatching { delivery.streamRound(emptyList(), emptyList()).collect { events += it } }.exceptionOrNull()
         assertEquals("SOURCE_PERMISSION_REVOKED", error?.message)
-        assertTrue(receipts.isEmpty())
+        // The report is retained for recovery before delivery, but none of it is shown.
+        assertEquals(1, receipts.size)
+        assertFalse(events.any { it is ProviderEvent.TextDelta })
         assertFalse(events.filterIsInstance<ProviderEvent.Notice>().any { it.researchDelivery?.accepted == true })
         assertFalse(events.contains(ProviderEvent.Completed))
     }

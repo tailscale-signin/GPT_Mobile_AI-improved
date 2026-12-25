@@ -18,6 +18,85 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubReplayRecoveryTest {
+    @Test fun progressingSavedPagesGrowOnlyWithinIssuedRoundAndOutputCapacity() {
+        val views = GitHubResultViews()
+        val request = buildJsonObject {
+            put("action", "detail")
+            put("tag_name", "v1")
+        }
+        val source = views.present(
+            "scope",
+            "github_release",
+            "github_release",
+            AgentToolResult("original", ToolResultContent.Json(buildJsonObject { put("body", "retained ".repeat(4_000)) }), false),
+            request
+        )
+        val history = mutableListOf(
+            AgentToolExchange(
+                listOf(ProviderEvent.ToolCall("original", "github_release", request)),
+                listOf(source.copy(content = requireNotNull(GitHubReplayRecovery.compact(source.content, 1600))))
+            )
+        )
+        val definitions = listOf(GitHubOperationTool.definition("github_release"))
+        val first = requireNotNull(GitHubReplayRecovery.nextSavedRead(history, definitions, 512, admittedReplayTokens = 4096))
+        assertTrue(first.arguments.getValue("view_cursor").jsonPrimitive.content.endsWith(":1536"))
+        val page = views.read("scope", "github_release", "github_release", first.arguments.getValue("view_cursor").jsonPrimitive.content, first.callId)
+        assertFalse(page.isError)
+        history += AgentToolExchange(listOf(first), listOf(page))
+        val next = requireNotNull(GitHubReplayRecovery.nextSavedRead(history, definitions, 512, admittedReplayTokens = 4096))
+        val cursor = next.arguments.getValue("view_cursor").jsonPrimitive.content
+        assertTrue(cursor.endsWith(":8192"))
+        assertTrue(requireNotNull(GitHubSavedReadProgress.cursor(cursor)).offset > 0)
+        val bounded = requireNotNull(GitHubReplayRecovery.nextSavedRead(history, definitions, 512, admittedReplayTokens = 4096, maxOutputBytes = 4096))
+        assertTrue(bounded.arguments.getValue("view_cursor").jsonPrimitive.content.endsWith(":4096"))
+        val narrow = requireNotNull(GitHubReplayRecovery.nextSavedRead(history, definitions, 512, admittedReplayTokens = 1024))
+        assertTrue(narrow.arguments.getValue("view_cursor").jsonPrimitive.content.endsWith(":1536"))
+        val saved = requireNotNull(views.checkpoint("scope", source)).second
+        val restored = GitHubResultViews()
+        assertTrue(restored.restore("scope", "github_release", "github_release", cursor, saved))
+        val resumed = restored.read("scope", "github_release", "github_release", cursor, next.callId)
+        assertFalse(resumed.isError)
+        assertFalse(resumed.dispatched)
+        assertTrue(ToolHandoffReceipt.payload(resumed.content).toByteArray().size <= 8192)
+    }
+
+    @Test fun controlAndJournalDecorationsCannotReplaceTheCanonicalNativePageDigest() = runTest {
+        val views = GitHubResultViews()
+        val source = views.present(
+            "scope",
+            "github_release",
+            "github_release",
+            AgentToolResult("original", ToolResultContent.Json(buildJsonObject { put("body", "retained ".repeat(600)) }), false),
+            buildJsonObject {
+                put("action", "detail")
+                put("tag_name", "v1")
+            }
+        )
+        val recipe = (source.content as ToolResultContent.Json).value.jsonObject.getValue("recovery_call").jsonObject
+        val call = ProviderEvent.ToolCall("saved-result-consume-native", "github_release", recipe.getValue("arguments").jsonObject)
+        val page = views.read("scope", "github_release", "github_release", call.arguments.getValue("view_cursor").jsonPrimitive.content, call.callId)
+        assertFalse(page.isError)
+        val nativeDigest = ToolResultDeliveryProof.digest(page.content)
+        assertEquals(JsonPrimitive(nativeDigest), page.executionReceipt?.get("saved_view_body_sha256"))
+        val state = GitHubReplayRecovery.State(listOf(call), listOf(page))
+        val decorated = page.copy(
+            content = ToolResultContent.Json(JsonObject((page.content as ToolResultContent.Json).value.jsonObject + ("agent_instruction" to JsonPrimitive("Preserve the accepted task and continue the pending page.")))),
+            executionReceipt = JsonObject(page.executionReceipt.orEmpty() + ("journal_projection_sha256" to JsonPrimitive(nativeDigest)))
+        )
+        val history = listOf(AgentToolExchange(listOf(call), listOf(decorated)))
+        assertEquals(mapOf(call.callId to nativeDigest), state.pendingSavedPageDeliveries(history, emptyMap()))
+        assertTrue(state.pendingSavedPageDeliveries(history, mapOf(call.callId to ToolResultDeliveryProof.digest(decorated.content))).isNotEmpty())
+        assertTrue(state.pendingSavedPageDeliveries(history, mapOf(call.callId to nativeDigest)).isEmpty())
+        val journal = ToolBatchCheckpoint(null, "scope-profile-task")
+        journal.enqueue(listOf(call))
+        journal.execute(call) { page }
+        journal.finish()
+        val restored = journal.readingSourceBodies(mapOf(call.callId to call), mapOf(call.callId to nativeDigest))
+        assertEquals(page.content, restored[call.callId])
+        val wrongCall = call.copy(arguments = JsonObject(call.arguments + ("tag_name" to JsonPrimitive("another-tag"))))
+        assertTrue(journal.readingSourceBodies(mapOf(call.callId to wrongCall), mapOf(call.callId to nativeDigest)).isEmpty())
+    }
+
     @Test fun aRepeatLimitedRefLookupKeepsTheLastUndispatchedBlocker() {
         val call = ProviderEvent.ToolCall(
             "first",

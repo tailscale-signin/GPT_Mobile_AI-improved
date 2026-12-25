@@ -63,7 +63,7 @@ class ChatFlowDeliveryReportTest {
             ApiState.Done
         ).collectApiStateUpdates(onUpdate = { _, _, _ -> }, diagnosticRunId = runId, diagnosticProvider = "OPENROUTER")
 
-        assertEquals(ApiStateFlowOutcome.Failed("The model finished without a visible answer. Please retry or choose another model."), result)
+        assertEquals(ApiStateFlowOutcome.Failed("The model finished without a visible answer. Please retry or choose another model.", errorCode = "NO_VISIBLE_ANSWER"), result)
         val report = IssueReportIncidents.pending.value.single()
         assertEquals("NO_VISIBLE_ANSWER", report.errorCode)
         assertNull(report.errorType)

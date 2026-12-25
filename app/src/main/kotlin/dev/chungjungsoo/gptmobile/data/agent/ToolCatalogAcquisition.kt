@@ -36,8 +36,8 @@ data class ToolCatalogAcquisition(val connections: List<ToolCatalogConnectionDis
     )
 
     val readinessCode: String? get() = when {
-        connections.any { it.state in setOf(ToolCatalogDiscoveryState.PENDING, ToolCatalogDiscoveryState.NOT_DISCOVERED, ToolCatalogDiscoveryState.STALE) } -> "ACQUISITION_PENDING"
         connections.any { it.state in setOf(ToolCatalogDiscoveryState.FAILED, ToolCatalogDiscoveryState.RECOVERY_BACKOFF, ToolCatalogDiscoveryState.AUTHENTICATION_REQUIRED, ToolCatalogDiscoveryState.CONFIGURATION_REQUIRED) } -> "ACQUISITION_FAILED"
+        connections.any { it.state in setOf(ToolCatalogDiscoveryState.PENDING, ToolCatalogDiscoveryState.NOT_DISCOVERED, ToolCatalogDiscoveryState.STALE) } -> "ACQUISITION_PENDING"
         else -> null
     }
 
@@ -45,15 +45,38 @@ data class ToolCatalogAcquisition(val connections: List<ToolCatalogConnectionDis
         put("connection_count", connections.size)
         put("pending_connections", connections.count { it.state == ToolCatalogDiscoveryState.PENDING })
         put("ready_connections", connections.count { it.state == ToolCatalogDiscoveryState.READY })
+        // Detail rows are bounded, but a late failed dependency must not vanish
+        // behind sixteen healthy connections in the model's recovery receipt.
+        put("not_ready_connections", connections.count { it.state != ToolCatalogDiscoveryState.READY })
+        put(
+            "connection_state_counts",
+            buildJsonObject {
+                ToolCatalogDiscoveryState.entries.forEach { state -> put(state.name, connections.count { it.state == state }) }
+            }
+        )
         put("details_truncated", connections.size > 16)
         put(
             "connections",
             JsonArray(
-                connections.sortedBy { it.connectionUid }.take(16).map { connection ->
+                connections.sortedWith(
+                    compareBy<ToolCatalogConnectionDiscovery> { it.state == ToolCatalogDiscoveryState.READY }
+                        .thenBy { it.connectionUid }
+                ).take(16).map { connection ->
                     buildJsonObject {
                         put("connection_id", connection.connectionUid.replace(Regex("[^A-Za-z0-9_.:-]"), "_").take(128))
                         put("state", connection.state.name)
                         put("revision", connection.revision)
+                        put(
+                            "schema_knowledge",
+                            if (connection.state == ToolCatalogDiscoveryState.READY) {
+                                "CURRENT_DISCOVERY"
+                            } else if (connection.knownSchemaCount != null) {
+                                "LAST_OBSERVED"
+                            } else {
+                                "UNKNOWN"
+                            }
+                        )
+                        put("execution_evidence", "NOT_ESTABLISHED_BY_DISCOVERY")
                         listOf("phase" to connection.phase, "validation_rule" to connection.validationRule, "validation_field" to connection.validationField).forEach { (key, value) ->
                             value?.takeIf { it.matches(Regex("[A-Za-z0-9_.:-]{1,96}")) }?.let { put(key, it) }
                         }

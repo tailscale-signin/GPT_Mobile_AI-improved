@@ -24,6 +24,7 @@ import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
@@ -35,19 +36,24 @@ import androidx.work.workDataOf
 import dev.chungjungsoo.gptmobile.R
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 internal object VoicePluginInstall {
@@ -61,6 +67,35 @@ internal object VoicePluginInstall {
 
     private var startedAtElapsedMillis: Long? = null
     private var activeWorkId: UUID? = null
+    private var selectedPlan: VoiceInstallPlan? = null
+    private var requestedPlan: VoiceInstallPlan? = null
+    private val operations = ConcurrentHashMap<Job, InstallOperation>()
+
+    /** Only sources opened by this worker are cancelled; a shared install may have another owner. */
+    private class InstallOperation(val owner: String, private val job: Job) {
+        private val sources = mutableListOf<LocalVoiceAssetSource>()
+        private var cancelled = false
+
+        @Synchronized fun openSource(factory: () -> LocalVoiceAssetSource): LocalVoiceAssetSource {
+            job.ensureActive()
+            if (cancelled) throw CancellationException("Voice model download cancelled")
+            return factory().also { sources += it }
+        }
+
+        fun cancel() {
+            job.cancel()
+            closeSources()
+        }
+
+        fun closeSources() {
+            val opened = synchronized(this) {
+                if (cancelled) return
+                cancelled = true
+                sources.toList()
+            }
+            opened.forEach { runCatching { it.cancel() } }
+        }
+    }
 
     fun observe(
         phase: String,
@@ -69,11 +104,14 @@ internal object VoicePluginInstall {
         progress: Int? = state.value.progress,
         pendingReason: String? = if (phase == "RUNNING") "EXECUTING" else null,
         transfer: VoiceInstallTransfer? = state.value.transfer,
-        owner: String? = null
+        owner: String? = null,
+        failureStage: VoiceInstallWorkerStage? = null,
+        workerFailure: Exception? = null
     ) {
         attempt.runIfCurrent(owner) {
             val elapsed = startedAtElapsedMillis?.let { start -> (SystemClock.elapsedRealtime() - start).takeIf { it >= 0 } }
-            val observed = VoiceInstallState(phase, failure, pendingReason, stopReason, progress, elapsed, transfer)
+            val observed = VoiceInstallState(phase, failure, pendingReason, stopReason, progress, elapsed, transfer, selectedPlan?.identity, failureStage, workerFailure?.let(::voiceAssetFailureKind))
+                .retainFirstFailure(state.value)
             mutableState.value = observed
             // Only fixed enums and counters enter an explicitly selected voice report.
             runCatching {
@@ -98,7 +136,12 @@ internal object VoicePluginInstall {
             if (job != null) {
                 if (state.value.phase in setOf("COMPLETED", "FAILED", "CANCELLED")) return
                 val owner = job.extras.getString(ATTEMPT) ?: "legacy-job-$JOB_ID"
-                if (!attempt.restore(owner)) return
+                val plan = scheduledPlan(job.extras)
+                if (!claimAttempt(owner, plan)) return
+                if (plan == null) {
+                    observe("FAILED", "WORKER_EXCEPTION", owner = owner, failureStage = VoiceInstallWorkerStage.PLAN_RESTORE)
+                    return
+                }
                 val reason = runCatching { context.getSystemService(JobScheduler::class.java).getPendingJobReason(JOB_ID) }
                     .fold(::pendingReason, { "UNAVAILABLE" })
                 val phase = when {
@@ -127,8 +170,19 @@ internal object VoicePluginInstall {
             if (active != null) {
                 activeWorkId = active.id
                 val owner = workOwner(active)
-                if (!attempt.restore(owner)) return@addListener
-                observeScheduled(requireNotNull(phaseForWorkStates(listOf(active.state))), if (active.state == WorkInfo.State.BLOCKED) "OTHER_CONSTRAINT" else null, owner)
+                val plan = workPlan(active)
+                if (!claimAttempt(owner, plan)) return@addListener
+                if (plan == null && active.tags.any { it.startsWith(PLAN_TAG) }) {
+                    observe("FAILED", "WORKER_EXCEPTION", owner = owner, failureStage = VoiceInstallWorkerStage.PLAN_RESTORE)
+                    return@addListener
+                }
+                val restored = if (attempt.hasActiveTransfer(owner)) null else runCatching { progressTransfer(active.progress, plan) }.getOrNull()
+                observeScheduled(
+                    requireNotNull(phaseForWorkStates(listOf(active.state))),
+                    if (active.state == WorkInfo.State.BLOCKED) "OTHER_CONSTRAINT" else null,
+                    owner,
+                    restored
+                )
             } else if (state.value.pending && !attempt.hasActiveTransfer()) {
                 when (work.firstOrNull { it.id == activeWorkId }?.state) {
                     WorkInfo.State.SUCCEEDED -> observe("COMPLETED")
@@ -151,9 +205,17 @@ internal object VoicePluginInstall {
             ?.let(dev.chungjungsoo.gptmobile.data.diagnostics.ReportDiagnosticSnapshots::retain)
     }
 
-    private fun observeScheduled(phase: String, reason: String?, owner: String) {
+    private fun observeScheduled(phase: String, reason: String?, owner: String, transfer: VoiceInstallTransfer? = null) {
         attempt.runIfCurrent(owner) {
-            if (!scheduling && state.value.phase !in setOf("COMPLETED", "FAILED", "CANCELLED")) observe(phase, pendingReason = reason, owner = owner)
+            if (!scheduling && state.value.phase !in setOf("COMPLETED", "FAILED", "CANCELLED")) {
+                observe(
+                    phase,
+                    pendingReason = reason,
+                    progress = transfer?.let { (it.downloadedBytes * 100 / it.totalBytes).toInt() } ?: state.value.progress,
+                    transfer = transfer ?: state.value.transfer,
+                    owner = owner
+                )
+            }
         }
     }
 
@@ -191,16 +253,56 @@ internal object VoicePluginInstall {
     const val ATTEMPT = "voice_install_attempt"
     const val CANCEL_ACTION = "dev.chungjungsoo.gptmobile.voice.CANCEL_INSTALL"
     const val NATIVE_VARIANT = "voice_install_native_variant"
+    const val PLAN = "voice_install_plan"
+    private const val DOWNLOADED = "voice_install_downloaded"
+    private const val TOTAL = "voice_install_total"
+    private const val PACK = "voice_install_pack"
+    private const val STAGE = "voice_install_stage"
     private const val FIRST_LAUNCH = "started_streaming_bundle"
     private const val ATTEMPT_TAG = "voice-install-attempt:"
+    private const val PLAN_TAG = "voice-install-plan:"
     private const val CHANNEL = "voice-plugin-install"
 
-    internal fun claimAttempt(owner: String): Boolean = attempt.restore(owner)
+    internal fun claimAttempt(owner: String, plan: VoiceInstallPlan? = null): Boolean {
+        if (!attempt.restore(owner)) return false
+        return attempt.runIfCurrent(owner) {
+            if (plan != null) {
+                selectedPlan = plan
+                mutableState.value = state.value.copy(planId = plan.identity)
+            }
+        }
+    }
     internal fun ownsAttempt(owner: String): Boolean = attempt.owns(owner)
     private fun workOwner(work: WorkInfo): String = work.tags.firstOrNull { it.startsWith(ATTEMPT_TAG) }?.removePrefix(ATTEMPT_TAG) ?: "legacy-work-${work.id}"
+    private fun workPlan(work: WorkInfo): VoiceInstallPlan? = VoiceInstallPlan.restore(work.tags.firstOrNull { it.startsWith(PLAN_TAG) }?.removePrefix(PLAN_TAG))
 
-    private fun beginAttempt(): String = UUID.randomUUID().toString().also { owner ->
+    internal fun scheduledPlan(extras: PersistableBundle): VoiceInstallPlan? =
+        if (extras.containsKey(PLAN)) VoiceInstallPlan.restore(extras.getString(PLAN)) else VoiceInstallPlan.legacy(nativeVariant(extras.getString(NATIVE_VARIANT)))
+
+    internal fun workPlan(data: Data): VoiceInstallPlan? =
+        if (data.keyValueMap.containsKey(PLAN)) VoiceInstallPlan.restore(data.getString(PLAN)) else VoiceInstallPlan.legacy(nativeVariant(data.getString(NATIVE_VARIANT)))
+
+    internal fun progressData(plan: VoiceInstallPlan, transfer: VoiceInstallTransfer): Data = workDataOf(
+        PLAN to plan.identity,
+        DOWNLOADED to transfer.downloadedBytes,
+        TOTAL to transfer.totalBytes,
+        PACK to transfer.pack,
+        STAGE to transfer.stage?.name
+    )
+
+    internal fun progressTransfer(data: Data, plan: VoiceInstallPlan?): VoiceInstallTransfer? {
+        if (plan == null || data.getString(PLAN) != plan.identity) return null
+        val bytes = data.getLong(DOWNLOADED, -1)
+        val total = data.getLong(TOTAL, -1)
+        val pack = data.getString(PACK)?.takeIf { it in plan.packs } ?: return null
+        val stage = VoiceTransferStage.entries.firstOrNull { it.name == data.getString(STAGE) }
+        if (bytes < 0 || total != plan.downloadBytes || bytes > total) return null
+        return VoiceInstallTransfer(pack, stage, bytes, total)
+    }
+
+    private fun beginAttempt(plan: VoiceInstallPlan): String = UUID.randomUUID().toString().also { owner ->
         attempt.begin(owner)
+        selectedPlan = plan
         startedAtElapsedMillis = SystemClock.elapsedRealtime()
         observe("QUEUED", progress = null, transfer = null)
     }
@@ -221,73 +323,104 @@ internal object VoicePluginInstall {
     internal fun nativeVariant(value: String?): KokoroModelVariant =
         KokoroModelVariant.entries.firstOrNull { it.name == value } ?: KokoroModelVariant.INT8
 
+    /** The historical three-pack bundle is retained only for its explicit settings action. */
+    fun start(context: Context, variant: KokoroModelVariant = KokoroModelVariant.INT8) = start(context, VoiceInstallPlan.legacy(variant))
+
+    fun startModels(context: Context, configuration: VoiceRecognitionConfiguration, engine: MediaPipeSpeechEngine, forcedAlignment: Boolean = false) =
+        start(context, VoiceInstallPlan.models(configuration, engine, forcedAlignment))
+
+    /** Setup passes the exact plan shown and committed before scheduling any transfer. */
+    fun startPlan(context: Context, plan: VoiceInstallPlan) = start(context, plan)
+
     @Synchronized
-    fun start(context: Context, variant: KokoroModelVariant = KokoroModelVariant.INT8) {
+    private fun start(context: Context, plan: VoiceInstallPlan) {
         markFirstLaunchHandled(context)
-        if (scheduling) return
-        if (state.value.pending) {
-            refresh(context)
-            if (state.value.pending) return
-        }
+        if (scheduling && requestedPlan == plan) return
+        if (selectedPlan == plan && state.value.pending && attempt.hasActiveTransfer()) return
         val generation = ++scheduleGeneration
+        requestedPlan = plan
         scheduling = true
         try {
             if (Build.VERSION.SDK_INT >= 34) {
-                if (context.getSystemService(JobScheduler::class.java).getPendingJob(JOB_ID) == null) startTransfer(context, beginAttempt(), variant)
+                val scheduler = context.getSystemService(JobScheduler::class.java)
+                val existing = scheduler.getPendingJob(JOB_ID)
+                val owner = existing?.extras?.getString(ATTEMPT) ?: "legacy-job-$JOB_ID"
+                val samePlan = existing != null && scheduledPlan(existing.extras) == plan
+                if (samePlan && state.value.phase !in setOf("COMPLETED", "FAILED", "CANCELLED") && claimAttempt(owner, plan)) {
+                    scheduling = false
+                    refresh(context)
+                    return
+                }
+                retireTransfer()
+                scheduler.cancel(JOB_ID)
+                startTransfer(context, beginAttempt(plan), plan)
                 scheduling = false
                 refresh(context)
                 return
             }
-            // Discover an already-owned KEEP job before assigning a new attempt.
-            // A cold-screen tap must not invalidate a worker that is already running.
             val manager = WorkManager.getInstance(context)
             val work = manager.getWorkInfosForUniqueWork(WORK)
             work.addListener({
-                if (generation != scheduleGeneration) return@addListener
-                try {
-                    val active = work.get().firstOrNull { !it.state.isFinished }
-                    if (active != null) {
-                        // Cancellation is asynchronous: KEEP may still expose the
-                        // cancelled owner here. Never revive it or enqueue a duplicate.
-                        val restored = attempt.restore(workOwner(active))
-                        scheduling = false
-                        if (restored) {
+                synchronized(this@VoicePluginInstall) {
+                    if (generation != scheduleGeneration) return@addListener
+                    try {
+                        val active = work.get().firstOrNull { !it.state.isFinished }
+                        val samePlan = active != null && workPlan(active) == plan
+                        val legacyOwner = active != null && plan.nativeVariant != null && active.tags.none { it.startsWith(PLAN_TAG) }
+                        if (active != null && (samePlan || legacyOwner) && state.value.phase !in setOf("COMPLETED", "FAILED", "CANCELLED") && claimAttempt(workOwner(active), workPlan(active))) {
                             activeWorkId = active.id
+                            scheduling = false
                             refresh(context)
+                            return@addListener
                         }
-                    } else {
-                        val owner = beginAttempt()
+                        if (active != null && plan.nativeVariant != null) {
+                            // Keep the explicit old bundle's cancellation-drain semantics.
+                            // Its retired worker must disappear before that legacy action retries.
+                            scheduling = false
+                            return@addListener
+                        }
+                        retireTransfer()
+                        val owner = beginAttempt(plan)
                         val request = OneTimeWorkRequestBuilder<VoicePluginInstallWorker>()
                             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                            .setInputData(workDataOf(ATTEMPT to owner, NATIVE_VARIANT to variant.name))
+                            .setInputData(workDataOf(ATTEMPT to owner, PLAN to plan.identity, NATIVE_VARIANT to plan.nativeVariant?.name))
                             .addTag(ATTEMPT_TAG + owner)
+                            .addTag(PLAN_TAG + plan.identity)
                             .build()
                         activeWorkId = request.id
-                        val operation = manager.enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP, request)
+                        val policy = if (plan.nativeVariant != null) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE
+                        val operation = manager.enqueueUniqueWork(WORK, policy, request)
                         operation.result.addListener({
-                            if (generation == scheduleGeneration) {
-                                scheduling = false
-                                runCatching { operation.result.get() }
-                                    .onSuccess { refresh(context) }
-                                    .onFailure { observe("FAILED", "SCHEDULE_EXCEPTION", owner = owner) }
+                            synchronized(this@VoicePluginInstall) {
+                                if (generation == scheduleGeneration) {
+                                    scheduling = false
+                                    runCatching { operation.result.get() }
+                                        .onSuccess { refresh(context) }
+                                        .onFailure { observe("FAILED", "SCHEDULE_EXCEPTION", owner = owner) }
+                                }
                             }
                         }, androidx.core.content.ContextCompat.getMainExecutor(context))
+                    } catch (_: Exception) {
+                        scheduling = false
+                        schedulingFailed(plan)
                     }
-                } catch (_: Exception) {
-                    scheduling = false
-                    observe("FAILED", "SCHEDULE_EXCEPTION")
                 }
             }, androidx.core.content.ContextCompat.getMainExecutor(context))
         } catch (_: Exception) {
             scheduling = false
-            observe("FAILED", "SCHEDULE_EXCEPTION")
+            schedulingFailed(plan)
         }
     }
 
+    private fun schedulingFailed(plan: VoiceInstallPlan) {
+        retireTransfer()
+        val owner = beginAttempt(plan)
+        observe("FAILED", "SCHEDULE_EXCEPTION", owner = owner)
+    }
+
     @RequiresApi(34)
-    private fun startTransfer(context: Context, owner: String, variant: KokoroModelVariant) {
+    private fun startTransfer(context: Context, owner: String, plan: VoiceInstallPlan) {
         val scheduler = context.getSystemService(JobScheduler::class.java)
-        if (scheduler.getPendingJob(JOB_ID) != null) return
         val job = JobInfo.Builder(JOB_ID, ComponentName(context, VoicePluginTransferService::class.java))
             .setRequiredNetwork(
                 NetworkRequest.Builder()
@@ -297,16 +430,26 @@ internal object VoicePluginInstall {
                     .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
                     .build()
             )
-            .setEstimatedNetworkBytes(LocalVoiceModelStore.TOTAL_BYTES + variant.downloadBytes + MediaPipeSpeechCatalog.model(MediaPipeSpeechEngine.KOKORO).downloadBytes, 0)
+            .setEstimatedNetworkBytes(plan.downloadBytes, 0)
             .setUserInitiated(true)
             .setExtras(
                 PersistableBundle().apply {
                     putString(ATTEMPT, owner)
-                    putString(NATIVE_VARIANT, variant.name)
+                    putString(PLAN, plan.identity)
+                    plan.nativeVariant?.let { putString(NATIVE_VARIANT, it.name) }
                 }
             )
             .build()
-        if (scheduler.schedule(job) != JobScheduler.RESULT_SUCCESS) observe("FAILED", "SCHEDULE_REJECTED")
+        if (scheduler.schedule(job) != JobScheduler.RESULT_SUCCESS) observe("FAILED", "SCHEDULE_REJECTED", owner = owner)
+    }
+
+    private fun retireTransfer() {
+        var retiring = emptyList<InstallOperation>()
+        attempt.runIfCurrent(null) {
+            retiring = operations.values.filter { attempt.owns(it.owner) }
+            attempt.cancel()
+        }
+        retiring.forEach { it.cancel() }
     }
 
     @Synchronized
@@ -314,8 +457,9 @@ internal object VoicePluginInstall {
         attempt.runIfCurrent(owner) {
             markFirstLaunchHandled(context)
             scheduleGeneration++
-            attempt.cancel()
+            retireTransfer()
             scheduling = false
+            requestedPlan = null
             activeWorkId = null
             observe("CANCELLED")
             context.getSystemService(JobScheduler::class.java).cancel(JOB_ID)
@@ -356,82 +500,140 @@ internal object VoicePluginInstall {
         variant: KokoroModelVariant,
         sourceFactory: () -> LocalVoiceAssetSource = { HttpsVoiceAssetSource() },
         progress: (Long, Long) -> Unit
+    ): Boolean = install(context, owner, VoiceInstallPlan.legacy(variant), sourceFactory, progress = progress)
+
+    suspend fun install(
+        context: Context,
+        owner: String,
+        plan: VoiceInstallPlan,
+        sourceFactory: () -> LocalVoiceAssetSource = { HttpsVoiceAssetSource() },
+        persistProgress: suspend (VoiceInstallTransfer) -> Unit = {},
+        progress: (Long, Long) -> Unit
     ): Boolean = coroutineScope {
-        if (!attempt.owns(owner)) return@coroutineScope false
-        observe("RUNNING", owner = owner)
-        val directory = File(context.noBackupFilesDir, "voice-models")
-        val moonshine = LocalVoiceModelStore(directory, sourceFactory)
-        val kokoro = KokoroModelPack.store(directory, sourceFactory, variant)
-        val streaming = MediaPipeSpeechCatalog.model(MediaPipeSpeechEngine.KOKORO).localStore(directory, sourceFactory)
-        if (!attempt.acquireTransfer(owner)) return@coroutineScope false
-        val observer = launch {
-            combine(moonshine.state, kokoro.state, streaming.state) { recognition, playback, stream ->
-                Triple(recognition.downloadedBytes + playback.downloadedBytes + stream.downloadedBytes, recognition.totalBytes + playback.totalBytes + stream.totalBytes, transferObservation(recognition, playback, stream))
-            }.collect { (bytes, total, transfer) ->
-                attempt.runIfCurrent(owner) {
-                    observe("RUNNING", progress = (bytes * 100 / total.coerceAtLeast(1)).toInt(), transfer = transfer, owner = owner)
-                    progress(bytes, total)
-                }
+        val job = currentCoroutineContext().job
+        val operation = InstallOperation(owner, job)
+        if (!attempt.runIfCurrent(owner) {
+                operations[job] = operation
+                attempt.acquireTransfer(owner)
+            }
+        ) {
+            return@coroutineScope false
+        }
+        // Android can cancel either scheduler while a blocking HTTPS read is in
+        // progress. Close only this operation's sources immediately so a retry
+        // does not have to wait for the retired read to time out and release its lock.
+        val cancellation = launch(start = CoroutineStart.UNDISPATCHED) {
+            suspendCancellableCoroutine<Nothing> { continuation ->
+                continuation.invokeOnCancellation { operation.closeSources() }
             }
         }
+        var observer: Job? = null
+        var workerStage = VoiceInstallWorkerStage.MODEL_PREPARATION
         try {
-            val models = listOf(moonshine, streaming, kokoro)
-            for (model in models) {
-                if (!attempt.owns(owner)) return@coroutineScope false
-                model.install(waitForOwner = true)
+            observe("RUNNING", owner = owner)
+            val source = { operation.openSource(sourceFactory) }
+            val directory = File(context.noBackupFilesDir, "voice-models")
+            val recognition = RecognitionModelStore(directory, plan.recognitionModel, plan.recognitionCompute, sourceFactory = source)
+            val streaming = plan.streaming.localStore(directory, source)
+            val parts = buildList {
+                val recognitionPack = when (plan.recognitionModel) {
+                    VoiceRecognitionModel.NEMOTRON_3_5 -> "NEMOTRON"
+                    VoiceRecognitionModel.ZIPFORMER_EN, VoiceRecognitionModel.ZIPFORMER_FR -> "ZIPFORMER"
+                    else -> "MOONSHINE"
+                }
+                add(VoiceInstallPart(recognitionPack, recognition.state) { recognition.install(waitForOwner = true) })
+                val streamingPack = if (plan.streamingEngine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) "POCKET_MULTILINGUAL" else "POCKET"
+                add(VoiceInstallPart(streamingPack, streaming.state) { streaming.install(waitForOwner = true) })
+                if (plan.portugal) {
+                    val portugal = PocketPortugal.store(directory, source)
+                    add(VoiceInstallPart("POCKET_PORTUGAL", portugal.state) { portugal.install(waitForOwner = true) })
+                }
+                if (plan.forcedAlignment) {
+                    val alignment = PocketForcedAlignmentModelStore.localStore(directory, source)
+                    add(VoiceInstallPart("POCKET_FORCED_ALIGNMENT", alignment.state) { alignment.install(waitForOwner = true) })
+                }
+                plan.nativeVariant?.let { variant ->
+                    val native = KokoroModelPack.store(directory, source, variant)
+                    add(VoiceInstallPart("KOKORO", native.state) { native.install(waitForOwner = true) })
+                }
             }
-            val ready = models.all { it.isInstalled() }
-            observer.cancel()
-            observe(if (ready) "COMPLETED" else "FAILED", if (ready) null else "ASSET_FAILURE", transfer = transferObservation(moonshine.state.value, kokoro.state.value, streaming.state.value), owner = owner)
+            observer = launch {
+                combine(parts.map { it.state }) { states ->
+                    val models = parts.mapIndexed { index, part -> part.pack to states[index] }
+                    Triple(states.sumOf { it.downloadedBytes }, states.sumOf { it.totalBytes }, voiceInstallTransfer(models))
+                }.collect { (bytes, total, transfer) ->
+                    if (attempt.runIfCurrent(owner) {
+                            observe("RUNNING", progress = (bytes * 100 / total.coerceAtLeast(1)).toInt().coerceIn(0, 100), transfer = transfer, owner = owner)
+                            progress(bytes, total)
+                        } &&
+                        transfer != null
+                    ) {
+                        persistProgress(transfer)
+                    }
+                }
+            }
+            workerStage = VoiceInstallWorkerStage.ASSET_INSTALLATION
+            val ready = installVoiceParts(parts, plan.packs) { attempt.owns(owner) }
+            observer.cancelAndJoin()
+            workerStage = VoiceInstallWorkerStage.FINAL_VERIFICATION
+            observe(
+                if (ready) "COMPLETED" else "FAILED",
+                if (ready) null else "ASSET_FAILURE",
+                progress = if (ready) 100 else state.value.progress,
+                transfer = voiceInstallTransfer(parts.map { it.pack to it.state.value }),
+                failureStage = VoiceInstallWorkerStage.ASSET_INSTALLATION.takeUnless { ready },
+                owner = owner
+            )
             ready
         } catch (cancelled: CancellationException) {
             // A model-specific cancel may retire only the transfer child. Complete the
             // owning scheduler job in that case, but propagate Android stopping this job.
             currentCoroutineContext().ensureActive()
-            observer.cancel()
+            observer?.cancel()
             observe("CANCELLED", owner = owner)
             false
         } catch (failure: Exception) {
-            observer.cancel()
-            observe("FAILED", "WORKER_EXCEPTION", owner = owner)
+            observer?.cancel()
+            observe("FAILED", "WORKER_EXCEPTION", owner = owner, failureStage = workerStage, workerFailure = failure)
             throw failure
         } finally {
-            observer.cancel()
+            observer?.cancel()
+            cancellation.cancel()
+            operations.remove(job, operation)
             attempt.releaseTransfer(owner)
         }
     }
 
-    internal fun transferObservation(recognition: LocalVoiceModelState, playback: LocalVoiceModelState, streaming: LocalVoiceModelState): VoiceInstallTransfer? {
-        val models = listOf("MOONSHINE" to recognition, "LITERT_KOKORO" to streaming, "KOKORO" to playback)
-        val selected = models.firstOrNull { it.second.status == LocalVoiceModelStatus.FAILED }
-            ?: models.firstOrNull { it.second.status == LocalVoiceModelStatus.DOWNLOADING }
-            ?: models.firstOrNull { it.second.status == LocalVoiceModelStatus.CHECKING }
-            ?: models.lastOrNull()?.takeIf { models.all { model -> model.second.status == LocalVoiceModelStatus.READY } }
-            ?: return null
-        return VoiceInstallTransfer(
-            selected.first,
-            selected.second.transferStage,
-            models.sumOf { it.second.downloadedBytes },
-            models.sumOf { it.second.totalBytes },
-            selected.second.failureKind,
-            selected.second.httpStatus
-        )
-    }
+    internal fun transferObservation(recognition: LocalVoiceModelState, playback: LocalVoiceModelState, streaming: LocalVoiceModelState): VoiceInstallTransfer? =
+        voiceInstallTransfer(listOf("MOONSHINE" to recognition, "POCKET" to streaming, "KOKORO" to playback))
 }
 
 class VoicePluginInstallWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         val owner = inputData.getString(VoicePluginInstall.ATTEMPT) ?: "legacy-work-$id"
-        if (!VoicePluginInstall.claimAttempt(owner)) return Result.failure()
+        val plan = VoicePluginInstall.workPlan(inputData)
+        if (!VoicePluginInstall.claimAttempt(owner, plan)) return Result.failure()
+        if (plan == null) {
+            VoicePluginInstall.observe("FAILED", "WORKER_EXCEPTION", owner = owner, failureStage = VoiceInstallWorkerStage.PLAN_RESTORE)
+            return Result.failure()
+        }
         val context = applicationContext
-        val manager = WorkManager.getInstance(context)
-        val cancel = manager.createCancelPendingIntent(id)
-        val notifications = context.getSystemService(NotificationManager::class.java)
-        val notificationId = id.hashCode()
+        var workerStage = VoiceInstallWorkerStage.FOREGROUND_NOTIFICATION
         return try {
+            val manager = WorkManager.getInstance(context)
+            val cancel = manager.createCancelPendingIntent(id)
+            val notifications = context.getSystemService(NotificationManager::class.java)
+            val notificationId = id.hashCode()
             setForeground(ForegroundInfo(notificationId, VoicePluginInstall.notification(context, cancel = cancel), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC))
-            val variant = VoicePluginInstall.nativeVariant(inputData.getString(VoicePluginInstall.NATIVE_VARIANT))
-            val installed = VoicePluginInstall.install(context, owner, variant) { bytes, total ->
+            workerStage = VoiceInstallWorkerStage.ASSET_INSTALLATION
+            var persisted: Pair<Int, VoiceTransferStage?>? = null
+            val installed = VoicePluginInstall.install(context, owner, plan, persistProgress = { transfer ->
+                val marker = (transfer.downloadedBytes * 100 / transfer.totalBytes.coerceAtLeast(1)).toInt() to transfer.stage
+                if (marker != persisted) {
+                    setProgress(VoicePluginInstall.progressData(plan, transfer))
+                    persisted = marker
+                }
+            }) { bytes, total ->
                 notifications.notify(notificationId, VoicePluginInstall.notification(context, bytes, total, cancel))
             }
             if (installed) Result.success() else Result.failure()
@@ -450,8 +652,8 @@ class VoicePluginInstallWorker(context: Context, parameters: WorkerParameters) :
                 )
             }
             throw cancelled
-        } catch (_: Exception) {
-            VoicePluginInstall.observe("FAILED", "WORKER_EXCEPTION", owner = owner)
+        } catch (failure: Exception) {
+            VoicePluginInstall.observe("FAILED", "WORKER_EXCEPTION", owner = owner, failureStage = workerStage, workerFailure = failure)
             Result.failure()
         }
     }
@@ -466,17 +668,23 @@ class VoicePluginTransferService : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         val owner = params.extras.getString(VoicePluginInstall.ATTEMPT) ?: "legacy-job-${VoicePluginInstall.JOB_ID}"
-        if (!VoicePluginInstall.claimAttempt(owner)) return false
-        val network = params.network ?: run {
-            VoicePluginInstall.observe("FAILED", "WORKER_EXCEPTION", pendingReason = "CONNECTIVITY", owner = owner)
+        val plan = VoicePluginInstall.scheduledPlan(params.extras)
+        if (!VoicePluginInstall.claimAttempt(owner, plan)) return false
+        if (plan == null) {
+            VoicePluginInstall.observe("FAILED", "WORKER_EXCEPTION", owner = owner, failureStage = VoiceInstallWorkerStage.PLAN_RESTORE)
             return false
         }
-        val cancel = VoicePluginInstall.notificationCancelAction(this, owner)
-        val notification = VoicePluginInstall.notification(this, cancel = cancel)
-        try {
+        val network = params.network ?: run {
+            VoicePluginInstall.observe("FAILED", "WORKER_EXCEPTION", pendingReason = "CONNECTIVITY", owner = owner, failureStage = VoiceInstallWorkerStage.NETWORK_BINDING)
+            return false
+        }
+        val cancel = try {
+            val intent = VoicePluginInstall.notificationCancelAction(this, owner)
+            val notification = VoicePluginInstall.notification(this, cancel = intent)
             setNotification(params, VoicePluginInstall.JOB_ID, notification, JOB_END_NOTIFICATION_POLICY_REMOVE)
-        } catch (_: Exception) {
-            VoicePluginInstall.observe("FAILED", "WORKER_EXCEPTION", owner = owner)
+            intent
+        } catch (failure: Exception) {
+            VoicePluginInstall.observe("FAILED", "WORKER_EXCEPTION", owner = owner, failureStage = VoiceInstallWorkerStage.FOREGROUND_NOTIFICATION, workerFailure = failure)
             return false
         }
         val notifications = getSystemService(NotificationManager::class.java)
@@ -489,15 +697,14 @@ class VoicePluginTransferService : JobService() {
                 val sourceFactory = {
                     HttpsVoiceAssetSource { url -> assignedNetwork.get().openConnection(url) }
                 }
-                val variant = VoicePluginInstall.nativeVariant(params.extras.getString(VoicePluginInstall.NATIVE_VARIANT))
-                VoicePluginInstall.install(this@VoicePluginTransferService, owner, variant, sourceFactory) { bytes, total ->
+                VoicePluginInstall.install(this@VoicePluginTransferService, owner, plan, sourceFactory) { bytes, total ->
                     notifications.notify(VoicePluginInstall.JOB_ID, VoicePluginInstall.notification(this@VoicePluginTransferService, bytes, total, cancel))
                 }
                 if (VoicePluginInstall.ownsAttempt(owner)) jobFinished(params, false)
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                VoicePluginInstall.observe("FAILED", "WORKER_EXCEPTION", owner = owner)
+            } catch (failure: Exception) {
+                VoicePluginInstall.observe("FAILED", "WORKER_EXCEPTION", owner = owner, failureStage = VoiceInstallWorkerStage.ASSET_INSTALLATION, workerFailure = failure)
                 if (VoicePluginInstall.ownsAttempt(owner)) jobFinished(params, false)
             }
         }

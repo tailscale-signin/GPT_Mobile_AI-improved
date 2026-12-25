@@ -1,0 +1,193 @@
+# Web Intelligence
+
+The Android Web Intelligence service retains the existing Crawlers plugin identity
+and profile permissions. Its canonical operations delegate to the existing scoped
+crawler, with web_search supplied by the existing search service. Evidence ranges
+on Android use UTF-16 offsets. Gateway ranges use Python Unicode code-point offsets.
+An exact quote match establishes source provenance only.
+
+## Gateway
+
+Authenticated chat and tools authority is required for
+`/gateway/web-intelligence/capabilities` and
+`/gateway/web-intelligence/execute` (also available under `/v1`).
+The execute body contains `schemaVersion: 1`, `operation` and operation
+arguments. Operations are web_search, web_read, web_crawl, web_extract,
+web_research, web_verify, web_evidence and web_job_status.
+
+Automatic Gateway use is on by default for eligible connections. It does
+not grant permissions to a nearby phone. Use the authenticated connection
+and check for `managedCrawlV1` in Web Intelligence capabilities before
+starting a managed crawl. Respect the app's saved opt-out and the PC's
+`GATEWAY_AUTOMATIC=0` override. The host may control web tools separately
+with `GATEWAY_EXCLUSIVE_WEB_INTELLIGENCE`. Exclusive tool schemas are
+bound to the accepted job. A changed binding requires fresh admission.
+
+A supplied link can be read without configuring a search provider. Search
+requires an authorized search source. Search snippets guide discovery and
+never count as full documents. Public queries can reach configured search
+engines. Crawler model calls and paid readers require separate authorization.
+
+Public HTTP acquisition requires HTTPS, checks every redirect and pins public
+DNS addresses. Robots, access restrictions, response size, deadlines and
+physical request limits are enforced. The optional pdftotext executable is
+used for bounded PDF extraction. Evidence and job checkpoints use the existing
+Gateway authenticated encryption key and are bound to the principal.
+
+Fallback selection scores admitted renderers using observed reliability, quality,
+latency, cost and resource estimates. Domain circuits and observations are scoped
+to the principal. Public responses with an explicit max-age can be reused for up
+to five minutes in the same owner scope, after destination and robots checks.
+Exact and near-duplicate content is annotated while retaining each source identity.
+The GitHub Status intelligence panel summarizes retained web tool calls.
+
+## Start or recover a managed job
+
+Submit one `web_research` request with either a query or public HTTPS
+seeds. Supplying seeds skips search, even when a query is also present.
+Keep the operation and root IDs stable on retries. The server binds
+both IDs to the authenticated owner and original request. New content or
+options under a previously accepted ID return `OPERATION_CONFLICT`.
+
+```json
+{
+  "schemaVersion": 1,
+  "operation": "web_research",
+  "operationId": "example-001",
+  "rootRunId": "example-001",
+  "seeds": ["https://example.org/"],
+  "options": {
+    "background": true,
+    "level": "high",
+    "maxDepth": 0,
+    "maxSources": 1
+  }
+}
+```
+
+A background submission must have a root or operation ID. It returns a
+job receipt. To reconcile a lost response, resend the identical request or
+look up the root ID without dispatching another crawl.
+
+```json
+{
+  "schemaVersion": 1,
+  "operation": "web_job_status",
+  "rootRunId": "example-001",
+  "action": "results",
+  "cursor": 0
+}
+```
+
+Use `jobId` or `rootRunId` with `status`, `pause`, `resume`, `cancel` or
+`results`. Pause takes effect between batches. Follow `nextCursor` until
+absent to read up to four documents per page. A running job can outlive
+a disconnected phone. A Gateway restart requires resuming the checkpoint
+within its original deadline. Unconfirmed I/O remains charged and is
+reported as unknown. A cancellation never restores budget or restarts work.
+
+| Mode | level | Sources | Pages | Requests | Depth | Seconds |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Instant | instant | 2 | 4 | 12 | 0 | 15 |
+| Fast | medium | 5 | 10 | 35 | 1 | 40 |
+| Balanced | high | 10 | 20 | 85 | 1 | 90 |
+| Deep | extra_high | 20 | 50 | 220 | 2 | 300 |
+| PRO | pro | 40 | 100 | 500 | 3 | 900 |
+
+Select a level to apply these ceilings. Older seed-only callers without a
+level keep their original page and time defaults. Explicit options can
+narrow the limits with `maxSources`, `maxPages`, `maxPhysicalRequests`,
+`maxDepth`, `timeSeconds` and `maxBytes`. The body limit is 2 MiB per
+document and at most 128 MiB of metered downloads per job. Retries,
+robots requests and redirects share the root allowance. Public web
+requests are spaced at least one second apart per host with no more
+than two simultaneous requests to that host.
+
+Count `uniqueSources` after examining `duplicateOf` and `nearDuplicateOf`.
+The source receipts retain provider attribution, backend, cache use,
+completion, identity and content hash. Only an actual worker result
+carries its image identity. Read the evidence text by `evidenceId`.
+`web_evidence` and `web_verify` accept code-point ranges and return
+the matching `startUtf16` and `endUtf16` offsets for Android.
+
+## Local worker profiles
+
+The Gateway can route a captured HTML or PDF body to a prepared,
+network-isolated Docker worker. The PC operator must approve preparation.
+The core, browser and document profiles can be installed separately.
+If a worker is missing or unavailable, supported native reads remain
+available. The offline browser can process supplied HTML only. It cannot
+load missing external scripts, and its results are partial. Do not rely
+on container uptime as proof of execution.
+
+## Optional rendering
+
+Crawl4AI and Crawlee rendering are available for script shells when the Gateway operator
+sets WEB_INTELLIGENCE_ISOLATED_LAUNCHER to an absolute executable path.
+The executable must launch the supplied Python interpreter and worker inside
+an OS-enforced sandbox with external networking disabled, restricted filesystem
+access and resource limits. Crawlee uses a loopback-only server inside that
+sandbox. Install the selected SDKs and browsers using the operator's reviewed
+dependency process. Set `WEB_INTELLIGENCE_RENDERER_BACKENDS` to a
+comma-separated list of `crawl4ai_offline` and `crawlee_offline` to
+enable installed renderers. Set `WEB_INTELLIGENCE_PYTHON` to the absolute
+interpreter path of the reviewed renderer environment if it differs from the
+Gateway interpreter. The optional Windows installer
+`install_web_intelligence.ps1` accepts a hash-locked requirements file and
+creates a new environment. Chromium download requires the explicit
+`-InstallChromium` switch. The installer does not configure OS isolation. The worker
+receives already retrieved HTML and cannot load external scripts in this
+configuration. This alternative rendering path requires the isolated launcher.
+The application does not install or enable paid services automatically.
+
+A Firecrawl-compatible endpoint can be configured through
+`WEB_INTELLIGENCE_FIRECRAWL_CONFIG` as private JSON with `endpoint`,
+`tokenEnvironment`, `maxCostMicrousd` and
+`egressPolicy: "public-robots-redirects-v1"`. The operator must verify the
+provider enforces public DNS, redirects and robots for every subrequest and
+that the configured per-call ceiling is valid. The credential is read from
+the named environment variable. A request must explicitly opt into
+`allowRemote` and `allowPaid` and supply `maxCostMicrousd` in its options.
+Reservations persist across restart, including uncertain outcomes.
+Hosted provider subrequests are outside the Gateway's physical request count.
+
+## Qualification
+
+Run `python3 -m unittest discover -s tests -p 'test_web_*.py'` from
+the gateway directory. The controlled cases cover fixture variations,
+including owner isolation, recovery, citation matching and resource limits.
+They do not establish live website performance, live provider quality,
+browser sandbox qualification or Android device behavior.
+
+The Docker worker profiles, external readers and search providers require
+separate qualification. Existing configured MCP search and Android reader
+connections remain subject to their current permissions.
+
+## Managed reader setup and lifecycle
+
+Use the Windows AI center to prepare each optional Docker reader once. See
+[crawler worker settings](crawler_worker/NOTICE.md) for the pinned dependencies,
+commands and isolation requirements. An unprepared or unhealthy reader leaves
+the built-in reader available. A URL never triggers an image download.
+
+Use WEB_INTELLIGENCE_SEARXNG with a loopback base such as
+`http://127.0.0.1:8787` for a local JSON-enabled search service. The Gateway
+only searches through configured providers. The searchConfigured flag is a
+configuration hint. Each tool binding is checked again before use.
+
+Optional offline services require explicit operator configuration. Only use
+these services in an isolated environment without outbound access, proxies or
+credentials. WEB_INTELLIGENCE_LOCAL_ADAPTERS accepts a JSON object such as
+`{"egress":"isolated-local-only-v1","jina":8081,"firecrawl":3002,"scrapegraph":8766}`.
+Omit unused keys. Jina Reader receives inert HTML by POST and self-hosted
+Firecrawl receives an HTML file at /v2/parse. No fetch-by-URL fallback is made.
+For local field extraction, follow the isolated Ollama setup described in
+[v14/web_local_adapters.py](v14/web_local_adapters.py). A field must have a
+matching passage. The separate hosted reader remains opt-in and metered.
+
+New managed records expire seven days after creation. Set options.temporary
+to true for one-hour records without the capture cache. Expired records are
+unavailable on read, and subsequent writes remove them in bounded batches.
+An opaque operation marker remains for seven more days to prevent a stale
+retry from initiating new network requests. Saving to the Android Research
+library creates a separate copy under the user's control.

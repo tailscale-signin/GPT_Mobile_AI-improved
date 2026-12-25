@@ -36,6 +36,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -55,6 +56,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
+import dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode
 import dev.chungjungsoo.gptmobile.data.github.GatewayConversationAttachment
 import dev.chungjungsoo.gptmobile.data.github.GatewayConversationSnapshot
 import dev.chungjungsoo.gptmobile.data.github.GatewayJobGroup
@@ -64,11 +66,13 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailability
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus
 import dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedChatState
 import dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedState
+import dev.chungjungsoo.gptmobile.presentation.common.GatewayQueueUi
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.common.diagnosticFrameTiming
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.GatewayTranscriptDialog
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.delay
 
 /** The same home navigation, toolbar, chat rows and compose button, scoped to saved gateway work. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,6 +81,7 @@ internal fun GatewayConversationsScreen(
     onBack: () -> Unit,
     onOpenChat: (GatewayConversationAttachment) -> Unit,
     onOpenLocalChat: (ChatRoomV2) -> Unit,
+    onStartChat: (ChatRoomV2) -> Unit,
     onFavorites: () -> Unit,
     onSettings: () -> Unit,
     onManageProfiles: () -> Unit,
@@ -84,18 +89,44 @@ internal fun GatewayConversationsScreen(
 ) {
     val connections by viewModel.connections.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val gatewayOnline = connections.any { it.canShowGatewayTab }
+    LaunchedEffect(gatewayOnline) {
+        if (!gatewayOnline) onBack()
+    }
+    if (!gatewayOnline) return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val selected = connections.firstOrNull { it.profileUid == state.connectionUid }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var details by rememberSaveable { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-    val localChats = remember(state.localChats, query) {
-        state.localChats.filter { query.isBlank() || it.title.contains(query.trim(), ignoreCase = true) }
+    val attachedIds = remember(state.localConversationChats) { state.localConversationChats.values.toSet() }
+    val localChats = remember(state.localChats, attachedIds, state.queuedCounts, state.activeChatIds, state.gatewayStates, query) {
+        state.localChats.filter { chat ->
+            val visible = chat.conversationMode != ConversationMode.GATEWAY ||
+                GatewayQueueUi.showRoom(
+                    attached = chat.id in attachedIds,
+                    pending = state.queuedCounts[chat.id] ?: 0,
+                    active = chat.id in state.activeChatIds,
+                    queue = state.gatewayStates[chat.id]
+                )
+            visible && (query.isBlank() || chat.title.contains(query.trim(), ignoreCase = true))
+        }
     }
     val remoteChats = remember(state.page, state.localChats, state.localConversationChats, query) {
         state.unmirroredConversations.filter {
             query.isBlank() || listOf(it.title, it.model, it.repository.orEmpty()).any { text -> text.contains(query.trim(), ignoreCase = true) }
+        }
+    }
+    val remoteLocalStates = remember(state.page, state.localConversationChats, state.remoteQueueStates, state.cachedInventory) {
+        if (state.cachedInventory) {
+            emptyMap()
+        } else {
+            state.page?.let { page ->
+                state.remoteQueueStates.mapNotNull { (conversationId, queued) ->
+                    state.localConversationChats[gatewayIdentityKey(page.gatewayId, page.principalId, conversationId)]?.let { it to queued }
+                }.toMap()
+            }.orEmpty()
         }
     }
     val listState = HomeViewModel.ChatListState(chats = localChats, isSearchMode = searching)
@@ -132,13 +163,14 @@ internal fun GatewayConversationsScreen(
             )
         },
         floatingActionButton = {
-            if (!searching) NewChatButton { if (!state.creatingChat) viewModel.newChat(onOpenLocalChat) }
+            if (!searching) NewChatButton { if (!state.creatingChat) viewModel.newChat(onStartChat) }
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (!searching) {
                 HomeNavigationTabs(
                     selected = HomeDestination.GATEWAY,
+                    gatewayOnline = gatewayOnline,
                     onChats = onBack,
                     onGateway = {},
                     onFavorites = onFavorites
@@ -189,7 +221,8 @@ internal fun GatewayConversationsScreen(
                 }
                 itemsIndexed(localChats, key = { _, chat -> "local:${chat.id}" }) { index, chat ->
                     val profile = state.profileChoices.firstOrNull { it.profileUid in chat.activePlatform }
-                    val queue = state.gatewayStates[chat.id]
+                    val queue = state.gatewayStates[chat.id] ?: remoteLocalStates[chat.id]
+                    val localOnly = chat.conversationMode == ConversationMode.GATEWAY && chat.id !in attachedIds
                     val serverWorking = !state.cachedInventory &&
                         state.page?.let { page ->
                             page.items.any { conversation ->
@@ -201,7 +234,7 @@ internal fun GatewayConversationsScreen(
                             chatRoom = chat,
                             idx = index,
                             chatListState = listState,
-                            isGenerating = chat.id in state.activeChatIds || queue?.state == GatewayQueuedState.RUNNING || serverWorking,
+                            isGenerating = GatewayQueueUi.isGenerating(chat.id in state.activeChatIds, queue, serverWorking),
                             hasUnreadResponse = chat.id in state.unreadChatIds,
                             usingPlatform = profile?.name ?: stringResource(R.string.gateway_menu_title),
                             profileLabels = emptyList(),
@@ -213,9 +246,11 @@ internal fun GatewayConversationsScreen(
                             onItemLongClick = { viewModel.openLocalChat(chat, onOpenLocalChat) }
                         )
                         val queued = state.queuedCounts[chat.id] ?: 0
-                        if (queue != null || queued > 0) {
+                        if (localOnly || queue != null || queued > 0) {
+                            val status = queue?.let { gatewayQueuedLabel(it) }
+                                ?: if (queued > 0) stringResource(R.string.gateway_home_chat_queued, queued) else null
                             Text(
-                                queue?.let { gatewayQueuedLabel(it) } ?: stringResource(R.string.gateway_home_chat_queued, queued),
+                                listOfNotNull(GatewayQueueUi.SAVED_LOCALLY.takeIf { localOnly }, status).joinToString(" · "),
                                 Modifier.padding(start = 72.dp, end = 16.dp, bottom = 10.dp),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (queue?.state == GatewayQueuedState.BLOCKED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
@@ -231,7 +266,7 @@ internal fun GatewayConversationsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             if (!searching) {
-                                Button(onClick = { viewModel.newChat(onOpenLocalChat) }, enabled = !state.creatingChat) {
+                                Button(onClick = { viewModel.newChat(onStartChat) }, enabled = !state.creatingChat) {
                                     Text("New Gateway chat")
                                 }
                             }
@@ -244,6 +279,7 @@ internal fun GatewayConversationsScreen(
                     } == true
                     GatewayHistoryRow(
                         conversation,
+                        queue = state.remoteQueueStates[conversation.conversationId],
                         opening = state.openingId == conversation.conversationId,
                         live = !state.cachedInventory,
                         enabled = state.openingId == null,
@@ -302,7 +338,7 @@ internal fun GatewayConversationsScreen(
                             it.profileUid == profile.profileUid && it.model == profile.model && it.configurationRevision == profile.configurationRevision
                         }?.availability
                         ListItem(
-                            modifier = Modifier.fillMaxWidth().testTag("gateway_profile_${profile.profileUid}").clickable(enabled = !state.creatingChat) { viewModel.chooseProfile(profile.profileUid, onOpenLocalChat) },
+                            modifier = Modifier.fillMaxWidth().testTag("gateway_profile_${profile.profileUid}").clickable(enabled = !state.creatingChat) { viewModel.chooseProfile(profile.profileUid, onStartChat) },
                             headlineContent = { Text(profile.name) },
                             supportingContent = {
                                 Column {
@@ -331,18 +367,25 @@ internal fun GatewaySelectedConnectionHeader(name: String, availability: Gateway
 }
 
 @Composable
-private fun gatewayQueuedLabel(value: GatewayQueuedChatState): String = stringResource(
-    when (value.state) {
-        GatewayQueuedState.QUEUED -> R.string.gateway_home_queue_waiting_turn
-        GatewayQueuedState.WAITING_FOR_GATEWAY -> R.string.gateway_home_queue_waiting_connection
-        GatewayQueuedState.RUNNING -> R.string.gateway_home_queue_running
-        GatewayQueuedState.RECONCILING -> R.string.gateway_home_queue_reconciling
-        GatewayQueuedState.BLOCKED -> R.string.gateway_home_queue_blocked
+private fun gatewayQueuedLabel(value: GatewayQueuedChatState): String {
+    var now by remember(value.position) { mutableLongStateOf(System.currentTimeMillis()) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(value.position, lifecycle) {
+        if (value.position != null) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                do {
+                    now = System.currentTimeMillis()
+                    if (value.position.label(now) == null) break
+                    delay(1_000)
+                } while (true)
+            }
+        }
     }
-)
+    return value.queuePositionLabel(now)?.let { "${value.label} · $it" } ?: value.label
+}
 
 @Composable
-private fun GatewayHistoryRow(conversation: GatewayConversationSnapshot, opening: Boolean, live: Boolean, enabled: Boolean, canOpen: Boolean, onOpen: () -> Unit, onTranscript: () -> Unit) {
+private fun GatewayHistoryRow(conversation: GatewayConversationSnapshot, queue: GatewayQueuedChatState?, opening: Boolean, live: Boolean, enabled: Boolean, canOpen: Boolean, onOpen: () -> Unit, onTranscript: () -> Unit) {
     ListItem(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("gateway_conversation_${conversation.conversationId}")
@@ -351,7 +394,7 @@ private fun GatewayHistoryRow(conversation: GatewayConversationSnapshot, opening
         leadingContent = {
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 GatewayConversationIcon(
-                    working = live && conversation.isWorking(),
+                    working = live && (queue?.state?.let { it == GatewayQueuedState.RUNNING } ?: conversation.isWorking()),
                     unread = false,
                     conversationType = if (conversation.repository != null) dev.chungjungsoo.gptmobile.data.model.NewChatType.GITHUB else dev.chungjungsoo.gptmobile.data.model.NewChatType.SINGLE
                 )
@@ -361,7 +404,8 @@ private fun GatewayHistoryRow(conversation: GatewayConversationSnapshot, opening
             val jobGroup = conversation.jobState?.takeIf { live && conversation.activeJobId != null }?.let(::gatewayJobGroup)
             val label = when {
                 opening -> stringResource(R.string.gateway_browser_opening)
-                jobGroup == GatewayJobGroup.QUEUED -> "Queued"
+                live && queue != null -> gatewayQueuedLabel(queue)
+                jobGroup == GatewayJobGroup.QUEUED -> "Queued · Position unavailable"
                 jobGroup == GatewayJobGroup.RUNNING -> "Running"
                 jobGroup == GatewayJobGroup.NEEDS_ATTENTION -> "Needs attention"
                 !conversation.transcriptAvailable -> stringResource(R.string.gateway_browser_transcript_unavailable)

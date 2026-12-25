@@ -1,0 +1,37 @@
+[
+  {
+    "path": "docs/repairs/evidence/azorean-android-speech-2026-11-28/app-routing/backend/junit.log",
+    "original_sha256": "e909ab49fc39b3ed692a5d1217be828839d718a0c9f70221288595101980c987",
+    "normalized_sha256": "eb0dccf7676c6a89440889d0f2c444511ee97b8d52b79a97d5e65aa23a9663fe",
+    "removed_bytes": 1,
+    "change": "Remove one terminal blank line; retain every result and timing line verbatim."
+  },
+  {
+    "path": "docs/repairs/evidence/azorean-android-speech-2026-11-28/app-routing/compose-ui/junit.log",
+    "original_sha256": "de89e44bf0d83d001e31d1ff47f3a105be042a745990b917f8e19245eb6fd2fc",
+    "normalized_sha256": "c95602c0bc00e86a160a96e86e0fde6ad009e7f9fd357bc05d30e007f384e9f0",
+    "removed_bytes": 1,
+    "change": "Remove one terminal blank line; retain every result and timing line verbatim."
+  },
+  {
+    "path": "docs/repairs/evidence/azorean-android-speech-2026-11-28/app-routing/main-metadata/junit.log",
+    "original_sha256": "415e71a7f78d8b61849ea2ffad3e1f362aaf4b1f8ce260435dfdfacd54419954",
+    "normalized_sha256": "96b639f056b1428b8f260675f5cf18117680e8c180bda918cfea23d688ab6219",
+    "removed_bytes": 1,
+    "change": "Remove one terminal blank line; retain every result and timing line verbatim."
+  },
+  {
+    "path": "docs/repairs/evidence/azorean-android-speech-2026-11-28/app-routing/persistence/junit.log",
+    "original_sha256": "ae0e369787b5c1a6425c03e2e5ed0d19a91edcdee38d46728b6b5ca7f36a1d1a",
+    "normalized_sha256": "e1a1b206cfa6f4b0fdf7faf85423462086a8376aaeb78895489b4da333e541bc",
+    "removed_bytes": 1,
+    "change": "Remove one terminal blank line; retain every result and timing line verbatim."
+  },
+  {
+    "path": "docs/repairs/evidence/azorean-android-speech-2026-11-28/app-routing/playback/junit.log",
+    "original_sha256": "47661edc74062b8142f72abfaa41b924392dbeedbec32c23ad1c2f87bf10e3cb",
+    "normalized_sha256": "845baf62d43521f3ce80714e1e50544c3a94489da6ebb7e5508c63065df23d3d",
+    "removed_bytes": 1,
+    "change": "Remove one terminal blank line; retain every result and timing line verbatim."
+  }
+]

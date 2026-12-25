@@ -1,0 +1,825 @@
+{
+  "schema": "portuguese-app-adapter-host-validation-v2",
+  "scope": "Production frontend, factory, verified installer, engine, model durations, Sonic tempo and stream validation compiled from repository sources; actual JNI/ONNX in native cases.",
+  "junit": {
+    "tests": 48,
+    "failures": 0
+  },
+  "androidIcuRegex": {
+    "passed": true,
+    "summary": "Android regex check: 2838 literal patterns, 187 dynamic patterns skipped, 0 errors."
+  },
+  "frontendParity": [],
+  "hostPorts": [
+    "android.content.Context (all methods throw)",
+    "android.app.ActivityManager (getMemoryInfo throws; injected production memory guard tested separately)"
+  ],
+  "sourceExcerpts": [
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SpeechLanguages.kt",
+      "sourceSha256": "9bc6cab17657b6158e13ac83268a7192dde8ef9f26c15828e39f3a2fc89f0fb6",
+      "compiledPrefixEndsBefore": "/** Voice IDs",
+      "compiledSha256": "2db970636d51a9635f4190b74cc6c05cb3b0b265de322fa36bc18a1f5d125c49"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechExecutionEvidence.kt",
+      "sourceSha256": "8eccd5ecf6437fa9ddeb0cab9e6c83bffba62903b3d3a315eb8c7b651c005f6c",
+      "compiledPrefixEndsBefore": "/** Never reads",
+      "compiledSha256": "0dedf16b7b885a09612bc43b31259fa26230cfb1907bf76845f97dc997cad266"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamingPhrasePlan.kt",
+      "sourceSha256": "fb1383dd2b6739f58a877b22aad753c2cc4e9502c176a69f40beae62072c5df7",
+      "compiledPrefixEndsBefore": "/** Natural SDK",
+      "compiledSha256": "15b43a9eee816d1157cbdc3f7e2a8bd996d2d69ad86916bcb16d324d38b507ab"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceLanguageIdentity.kt",
+      "sourceSha256": "c145e8dda6416f64bc156771a80b5a6f9816a24054f4a20b9d552cc2ea1f5163",
+      "compiledPrefixEndsBefore": "/** Catalog availability",
+      "compiledSha256": "f7ac9f3ca5df391281ab0c0be27a49c4b1d3df38672d271a14758a41ea98e50b"
+    }
+  ],
+  "sources": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechFrontend.kt",
+      "sha256": "4ea57e68e9f50e2e821b36b25b056c57e1978c8f74e7d1043dd6a9fe0ba50f88"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechPhonology.kt",
+      "sha256": "14dea6ba6e943f052e0880c2cfc8683be94915a23a167b033a5990eed2f6c69c"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechText.kt",
+      "sha256": "249872b2f028102f29598e4ea8af7304baa50b3f052ef3d0a14dc7cc269980a8"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechLexicon.kt",
+      "sha256": "e8d25bd2ba142eb3d57fe7a6900fb068743bf8fa3124162ec52646b867357dd5"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortugueseProfile.kt",
+      "sha256": "bc1b68dbe23d304552cd4b4aedee92b31cf6150ecb40f98b3e7a44491a5551dc"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechCatalog.kt",
+      "sha256": "a4911e92cefca25dae09e0980eef93a05468bd4dab57001d320fa128ae35d358"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechPhonologyV2.kt",
+      "sha256": "2446071101d71a0fb248907a5b99ad195f1d2258bb31962dce80fe25b14a1105"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechV2Context.kt",
+      "sha256": "44b22a984cab5e7fd408cc74f965c9d78c961adc77372f125e90efacd8a06906"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechV2Lexicon.kt",
+      "sha256": "720a84bf9604b2ec8949102f57f32d69d5324c3871211f9be93a5639eeec7cdd"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechModelStore.kt",
+      "sha256": "35b727b2a15908066c3c3df86e807ef4f9d1c205805ff889045a935f3020d645"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechSession.kt",
+      "sha256": "7190341e2ee58fc4eb94caec24f3b066cf769910f8506d56bad0480c8bc98e89"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechDurations.kt",
+      "sha256": "1eac6fdd26a3d1401213cdb790a5c8a35e9af5308d0f1985f9cb9dca0ca875ff"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseVoicePhraseEngine.kt",
+      "sha256": "83927c65fd14695a7624adbf387620c3051cbb1a4641a1badb644fb88e040158"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseVoicePhraseEngineFactory.kt",
+      "sha256": "2263717f33a47c1ad08c3d4cd8f9aa69648d5a79ef6eb6fb6a29dc144e5178d0"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePhraseEngine.kt",
+      "sha256": "bf0f1a8b377088fe6a9f0739bcf5ef2fa06f2366a0435f3a3abd6b274c0cd066"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTempoProcessor.kt",
+      "sha256": "782833fa67cb451a087ba58a13fdcbbca5933ddbe578edb606b116c8336b6e4b"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTimelineTransform.kt",
+      "sha256": "ad221ac36a0b95c60bfe0e11862b25bf43a6da24574f71a85e81a773e9b06732"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamFrames.kt",
+      "sha256": "77d631d225d3d49c200fed021053bbb53c1bd7f8383d8ea1ac868a5061a1be48"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceIncrementalTextMap.kt",
+      "sha256": "35db58110b0bde95b2de176518fb0cc6ad7a65f21b3e23b2dfec5b9870dd6cb2"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeKokoroBucket.kt",
+      "sha256": "ee5d75d6b0c31211b2b60171b7bf595901f64d221a327763c760afe1df633866"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechBackend.kt",
+      "sha256": "b8f6c0e34dd69d05798cc91272ebb2332261689c442405f5b797860d0d328a66"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/LocalVoiceModelStore.kt",
+      "sha256": "510e4f93f08f86ff57e119ff6c30b11fc7e4dfee80ae9f1f5505f59a92d2f4c4"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInstallObservation.kt",
+      "sha256": "4546840e36c10b8790e7152297b0b68adcb466183abef1f1c97a39baf38733e8"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroModelPack.kt",
+      "sha256": "58dbf4b8895485e57b1b198ea634a0c0d572374d43fa76a15b59de658dc3f358"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroModelVariant.kt",
+      "sha256": "38f375f0ebcd31a3069ca611704e188a25b138b4b363dc7ee991d217f6321fb4"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSilentWarmup.kt",
+      "sha256": "b4b28a19e9229f10646a0a369d1982aafb26957bc8bcb149cc4b9883d97f0a6e"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionWorkState.kt",
+      "sha256": "4f8f12f09a8e7a5f2b2bfc0add65550a77ea48a5f5f14491b10f8e35108ddca4"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePronunciationOverrides.kt",
+      "sha256": "780e1a223e9c22a68241681c4a58480ef5f1debe21e3cc3cc234e0115deb75d8"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePronunciationLocales.kt",
+      "sha256": "fcbe22be51e2b260d8df714015b6d0a67a119fcc6a4cf85b20db88b4b2cb543d"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/LocalizedVoiceReadings.kt",
+      "sha256": "ca0f2409c6b2258c6f07baa6453058c78532c6e38cd5686636e003baf85ef319"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechFrontendTest.kt",
+      "sha256": "9d4bffd091e1b862ec07310ac162a486d1d8dae68edebcc0c311f151eecb5577"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechGoldenVectors.kt",
+      "sha256": "89a5e665ad77c92b5fce6b20e0fee522a8948420ef5babd6302577edfa1bd425"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechModelStoreTest.kt",
+      "sha256": "daed37e3e02ab3b02a6b751915f7b6e6c3ed2090cc32fac52d01bcd929013940"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseVoicePhraseEngineTest.kt",
+      "sha256": "91d825b98fc14a38affe85e44c742028c187b686e6d6c1dab36fdb1afb7a4690"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseVoicePhraseEngineFactoryTest.kt",
+      "sha256": "a07655c80ef099ddfb9c7bea3162a881ab0aca32b56241b10ffd4e4f39ca85e8"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechFrontendV2Test.kt",
+      "sha256": "b0948d0824cfceb231e7e0459b14bce37d5a9a25ce05eecb832609570328617b"
+    },
+    {
+      "path": "app/src/main/java/dev/chungjungsoo/gptmobile/data/voice/Sonic.java",
+      "sha256": "6a034abae8ceb1d372daab776cfd153f84f8e2e8a2002453677fcfcfff6ae529"
+    },
+    {
+      "path": "local-kokoro-runtime/src/main/java/dev/melo/kokoro/TinyVocaPortuguese.java",
+      "sha256": "7c1a1ed3bdd51a220b5dc08826090d455debcc068c3f274003b447c649d9e7f2"
+    },
+    {
+      "path": "local-kokoro-runtime/src/main/java/dev/melo/kokoro/TimedKokoro.java",
+      "sha256": "3c02a73463815def49f10b7aa8e6763a527770ebb1afa19e4bdc5bdc36067a13"
+    },
+    {
+      "path": "local-kokoro-runtime/src/main/java/dev/melo/kokoro/KokoroFrontend.java",
+      "sha256": "f44c3df7c556cc23488309b1ea276f941dd853903374d0b787e8510e3971b9f5"
+    },
+    {
+      "path": "scripts/validation/PortugueseAppAdapterHostIntegration.kt",
+      "sha256": "24f1c12124834a0f46f3bfe83e95994b7f51c4d5e6105ae1ec63218e237f4d11"
+    },
+    {
+      "path": "scripts/validation/PortugueseFrontendParity.kt",
+      "sha256": "6648399369895c561f8601ecdae4c4fbde6c6f62b97a29be95befc41d56225ec"
+    },
+    {
+      "path": "app/src/main/resources/voice/portuguese-v2/abertas.txt",
+      "sha256": "2c838f303a36af7a49972fc02553bcb9a385186d03b036af5960dbaf46dd37d6"
+    },
+    {
+      "path": "app/src/main/resources/voice/portuguese-v2/ao90-acentos.tsv",
+      "sha256": "ac7fe0989e6a516d2b619a0712f6aafa697ee3e6dcd4add7e2b46312e606090a"
+    },
+    {
+      "path": "app/src/main/resources/voice/portuguese-v2/ao90.tsv",
+      "sha256": "8324ca2457bfa3d519299a403d0eec65697de079cbc15850b508ab9d8ab905cb"
+    },
+    {
+      "path": "app/src/main/resources/voice/portuguese-v2/br-pt.tsv",
+      "sha256": "840afd60fc8c3b91edf624db9d13699be011840ca6cf8519288d299b7c9e3cef"
+    },
+    {
+      "path": "app/src/main/resources/voice/portuguese-v2/pronunciadas.txt",
+      "sha256": "cd47136d89837ebd02739c9e5852f2090d8eeb95a99e0932488fa824acf01ddc"
+    },
+    {
+      "path": "app/src/main/resources/voice/portuguese-v2/trema.tsv",
+      "sha256": "c2ece9e53011841fd658f2924c39b46f5d55381984a57233fa0349c91419eacf"
+    },
+    {
+      "path": "app/src/test/resources/voice/portuguese-v2-publisher-vectors.tsv",
+      "sha256": "097ab27726571232653c70ae62de442f117b1f03e529e4f28c17feb89c04dec3"
+    },
+    {
+      "path": "scripts/validation/validate_portuguese_app_adapter.py",
+      "sha256": "f10644dd661ea2949d8b7b2d11d54a74cddd103f90df02d4b7451b842c84106c"
+    }
+  ],
+  "dependencies": [
+    {
+      "artifact": "org.jetbrains.kotlin:kotlin-stdlib:2.4.20",
+      "sha256": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f"
+    },
+    {
+      "artifact": "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.11.0",
+      "sha256": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d"
+    },
+    {
+      "artifact": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0",
+      "sha256": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa"
+    },
+    {
+      "artifact": "junit:junit:4.13.2",
+      "sha256": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3"
+    },
+    {
+      "artifact": "org.hamcrest:hamcrest-core:1.3",
+      "sha256": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
+    },
+    {
+      "artifact": "org.jetbrains:annotations:23.0.0",
+      "sha256": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05"
+    },
+    {
+      "artifact": "org.apache.commons:commons-compress:1.28.0",
+      "sha256": "e1522945218456f3649a39bc4afd70ce4bd466221519dba7d378f2141a4642ca"
+    }
+  ],
+  "kotlinCompilerVersion": "2.4.20",
+  "serializationCompilerPluginSha256": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52",
+  "nativeLibrarySha256": "b61567365e19f181ba5757e62458d912371f05c0e69cc391b0f7db7559590d32",
+  "modelSha256": "bf12f20419b6485d986063348c497ad99bc0bf3d64339c8429e3c078ed0abf88",
+  "enhancedModelSha256": "5e535a01cd7690cd7525e408257f6e304b9f0506705ba201f92c4331f584209a",
+  "enhancedNativeIntegrationRun": true,
+  "cases": [
+    {
+      "id": "mainland-male",
+      "voice": "portuguese-m1",
+      "speed": 1.0,
+      "sourceSha256": "884ed6d577954e8af3a096633ed5ce17e88b56b45f9c0f9e169987fe098932d4",
+      "tokenSha256": "32b0f92441f06446cfce0429ec38f3ca9df2fa58090ab9f0601f8f5199e6d61b",
+      "pcmSha256": "466109d948197be5e9af3be5d3640beb2967a9ea370aab4f99ac77509944d56d",
+      "wavFile": "audio/mainland-male.wav",
+      "wavSha256": "215900021808ca5da6de8973b4392966b767cc70b845326bcdd8de16aa70390c",
+      "modelChunks": 1,
+      "modelTokens": 40,
+      "modelFrames": 61440,
+      "playbackFrames": 61440,
+      "words": 9,
+      "callbacks": 13,
+      "rms": 0.11306880673732948,
+      "peak": 0.5083754658699036,
+      "minimumGain": 1.0,
+      "elapsedMs": 142,
+      "appliedRules": []
+    },
+    {
+      "id": "mainland-female",
+      "voice": "portuguese-f3",
+      "speed": 1.0,
+      "sourceSha256": "884ed6d577954e8af3a096633ed5ce17e88b56b45f9c0f9e169987fe098932d4",
+      "tokenSha256": "32b0f92441f06446cfce0429ec38f3ca9df2fa58090ab9f0601f8f5199e6d61b",
+      "pcmSha256": "3d40a5bfbcc68964d424590d5cd4f6084479d777d8571a8f722db2c71db96dab",
+      "wavFile": "audio/mainland-female.wav",
+      "wavSha256": "81c6447020db9e9c449920933664b4478499a3f7e5e91f37b195cc52e60f824d",
+      "modelChunks": 1,
+      "modelTokens": 40,
+      "modelFrames": 61184,
+      "playbackFrames": 61184,
+      "words": 9,
+      "callbacks": 13,
+      "rms": 0.1585717538428134,
+      "peak": 0.6543846130371094,
+      "minimumGain": 1.0,
+      "elapsedMs": 118,
+      "appliedRules": []
+    },
+    {
+      "id": "mainland-male-speed150",
+      "voice": "portuguese-m1",
+      "speed": 1.5,
+      "sourceSha256": "884ed6d577954e8af3a096633ed5ce17e88b56b45f9c0f9e169987fe098932d4",
+      "tokenSha256": "32b0f92441f06446cfce0429ec38f3ca9df2fa58090ab9f0601f8f5199e6d61b",
+      "pcmSha256": "32798358ecd6699d36eb9d282ccd194471aec3910e45fab96bf40201c809c5be",
+      "wavFile": "audio/mainland-male-speed150.wav",
+      "wavSha256": "22afbdabe2b334adab2058d34ce1a198069b73eb3ba26bd76e5a05604db003b2",
+      "modelChunks": 1,
+      "modelTokens": 40,
+      "modelFrames": 61440,
+      "playbackFrames": 40960,
+      "words": 9,
+      "callbacks": 117,
+      "rms": 0.11155683779929527,
+      "peak": 0.5330151319503784,
+      "minimumGain": 1.0,
+      "elapsedMs": 145,
+      "appliedRules": []
+    },
+    {
+      "id": "mainland-male-speed075",
+      "voice": "portuguese-m1",
+      "speed": 0.75,
+      "sourceSha256": "884ed6d577954e8af3a096633ed5ce17e88b56b45f9c0f9e169987fe098932d4",
+      "tokenSha256": "32b0f92441f06446cfce0429ec38f3ca9df2fa58090ab9f0601f8f5199e6d61b",
+      "pcmSha256": "5b7de67b2f4c22c6f0945d6c9a4b5cbd86a85edf056b977a17b0d3950eff3958",
+      "wavFile": "audio/mainland-male-speed075.wav",
+      "wavSha256": "f34ba4c94a35381d59e9598690e0ad0d97f25fb44837bf83c6a46f1e077d24cb",
+      "modelChunks": 1,
+      "modelTokens": 40,
+      "modelFrames": 61440,
+      "playbackFrames": 81920,
+      "words": 9,
+      "callbacks": 121,
+      "rms": 0.11199683551147686,
+      "peak": 0.533327579498291,
+      "minimumGain": 1.0,
+      "elapsedMs": 116,
+      "appliedRules": []
+    },
+    {
+      "id": "reset-after-cancel",
+      "voice": "portuguese-m1",
+      "speed": 1.0,
+      "sourceSha256": "e5f95fd7da36518e4bbd8bf1d6b82a9771f4fe58e3b5d7d3317489ecafaf9427",
+      "tokenSha256": "ce9a810d3604c685faa013637cebbd0d07aec59934ebba2e011a8a03f21f67ef",
+      "pcmSha256": "8e01291960ca286df942419f81bea105a29db2eb6763a8f3badf3d70966ae106",
+      "wavFile": "audio/reset-after-cancel.wav",
+      "wavSha256": "6453f06bd7047544cfd41e575f4e2643aebef3eade67bf97eec545de9cda74cd",
+      "modelChunks": 1,
+      "modelTokens": 6,
+      "modelFrames": 12032,
+      "playbackFrames": 12032,
+      "words": 1,
+      "callbacks": 3,
+      "rms": 0.23991441183213455,
+      "peak": 0.8199999928474426,
+      "minimumGain": 0.947665,
+      "elapsedMs": 11,
+      "appliedRules": []
+    },
+    {
+      "id": "light-male",
+      "voice": "portuguese-m1",
+      "speed": 1.0,
+      "sourceSha256": "884ed6d577954e8af3a096633ed5ce17e88b56b45f9c0f9e169987fe098932d4",
+      "tokenSha256": "13b3243b86e6b257ef728d01bed2217cf09f5d57eab16b4cc5d3cbcaa73e2a95",
+      "pcmSha256": "bc480c9c02b4b48a7a4b8a1e42e10c4c0d26ac7b6e3058b3592d8f3fde7ed12f",
+      "wavFile": "audio/light-male.wav",
+      "wavSha256": "6bc24188d9a101f7b0979c619e5d0688ad31d0011b2f24b7f933a4900727b53a",
+      "modelChunks": 1,
+      "modelTokens": 38,
+      "modelFrames": 53760,
+      "playbackFrames": 53760,
+      "words": 9,
+      "callbacks": 12,
+      "rms": 0.13611422108079407,
+      "peak": 0.6231816411018372,
+      "minimumGain": 1.0,
+      "elapsedMs": 55,
+      "appliedRules": [
+        "azores.final-r.examples.v1"
+      ]
+    },
+    {
+      "id": "light-female",
+      "voice": "portuguese-f3",
+      "speed": 1.0,
+      "sourceSha256": "884ed6d577954e8af3a096633ed5ce17e88b56b45f9c0f9e169987fe098932d4",
+      "tokenSha256": "13b3243b86e6b257ef728d01bed2217cf09f5d57eab16b4cc5d3cbcaa73e2a95",
+      "pcmSha256": "825bfa7053fcecf3183edc892f560a0810322a9971a90600843e009da2e26d01",
+      "wavFile": "audio/light-female.wav",
+      "wavSha256": "4785cfd5f6994423e754ac1c6d6545c46a49b98bb3eb1ed367874e987b4afe00",
+      "modelChunks": 1,
+      "modelTokens": 38,
+      "modelFrames": 56320,
+      "playbackFrames": 56320,
+      "words": 9,
+      "callbacks": 12,
+      "rms": 0.19070229982268244,
+      "peak": 0.715397298336029,
+      "minimumGain": 1.0,
+      "elapsedMs": 46,
+      "appliedRules": [
+        "azores.final-r.examples.v1"
+      ]
+    },
+    {
+      "id": "expanded-male",
+      "voice": "portuguese-m1",
+      "speed": 1.0,
+      "sourceSha256": "884ed6d577954e8af3a096633ed5ce17e88b56b45f9c0f9e169987fe098932d4",
+      "tokenSha256": "a58a0ac821e516130d86d7d5b5c38bb24510a81b7f980ed5ece6fc48f18b5f5a",
+      "pcmSha256": "f1c5a766d0834b74f7db447fbb93f31f728af75a0193ebfed2157a771b005259",
+      "wavFile": "audio/expanded-male.wav",
+      "wavSha256": "1ac0c155427f6c0f85de85a7dcc30cf30b7bef9380f89a5173653613c534e84d",
+      "modelChunks": 1,
+      "modelTokens": 35,
+      "modelFrames": 50944,
+      "playbackFrames": 50944,
+      "words": 9,
+      "callbacks": 11,
+      "rms": 0.15006092363703685,
+      "peak": 0.632941484451294,
+      "minimumGain": 1.0,
+      "elapsedMs": 87,
+      "appliedRules": [
+        "azores.final-r.oxytone.v1"
+      ]
+    },
+    {
+      "id": "expanded-female",
+      "voice": "portuguese-f3",
+      "speed": 1.0,
+      "sourceSha256": "884ed6d577954e8af3a096633ed5ce17e88b56b45f9c0f9e169987fe098932d4",
+      "tokenSha256": "a58a0ac821e516130d86d7d5b5c38bb24510a81b7f980ed5ece6fc48f18b5f5a",
+      "pcmSha256": "0c949d3c9eb7597a9ff28ad3e8fc6cda47a3127bb583f7c6205e78a781f9d4e4",
+      "wavFile": "audio/expanded-female.wav",
+      "wavSha256": "b6e13b59fed581123a93566dcab86f20eabcc4c0f4ad2d21076d66ff6bf43b57",
+      "modelChunks": 1,
+      "modelTokens": 35,
+      "modelFrames": 53504,
+      "playbackFrames": 53504,
+      "words": 9,
+      "callbacks": 12,
+      "rms": 0.2000509904688826,
+      "peak": 0.7765761613845825,
+      "minimumGain": 1.0,
+      "elapsedMs": 67,
+      "appliedRules": [
+        "azores.final-r.oxytone.v1"
+      ]
+    },
+    {
+      "id": "expanded-unpunctuated-female",
+      "voice": "portuguese-f3",
+      "speed": 1.0,
+      "sourceSha256": "10ebdcb7d6e99e2354cc285dd503a28b12c1eb871eeaa4f9013d3c224e6ee89e",
+      "tokenSha256": "3c96045caa779c401024994efa9f1db3c9c15b81989871d6b0699eae64151ddb",
+      "pcmSha256": "bef60fb15a8db6b3596f5224ec715b8e8aef099a0aa1fd44d300ff5d64ba475f",
+      "wavFile": "audio/expanded-unpunctuated-female.wav",
+      "wavSha256": "6e9b4ee1dd7780535ce24b6db5861a81a3c7a718d9a5c7953779774f1daed716",
+      "modelChunks": 1,
+      "modelTokens": 21,
+      "modelFrames": 33536,
+      "playbackFrames": 33536,
+      "words": 4,
+      "callbacks": 7,
+      "rms": 0.18705723275088504,
+      "peak": 0.8199999928474426,
+      "minimumGain": 1.0,
+      "elapsedMs": 54,
+      "appliedRules": []
+    },
+    {
+      "id": "expanded-question-female",
+      "voice": "portuguese-f3",
+      "speed": 1.0,
+      "sourceSha256": "feff9a0f0d47a5e5b15a95343f5a7a82221876371db31019e299ace6e1759062",
+      "tokenSha256": "05ab7b49fc7ddfbfb0067e52510addce2e4a4da48545882fcddf17360a4ac926",
+      "pcmSha256": "91c2398992b1272d55afc02640888d62d0db756aea839fdc223f06b8b7a42416",
+      "wavFile": "audio/expanded-question-female.wav",
+      "wavSha256": "cba0d207c1aa20acb5ef28488db51a5d4798f9b76b1ff28e516b1374653faf1c",
+      "modelChunks": 1,
+      "modelTokens": 24,
+      "modelFrames": 36864,
+      "playbackFrames": 36864,
+      "words": 4,
+      "callbacks": 8,
+      "rms": 0.16612489471135286,
+      "peak": 0.8199999928474426,
+      "minimumGain": 0.93690616,
+      "elapsedMs": 72,
+      "appliedRules": [
+        "azores.final-r.oxytone.v1"
+      ]
+    },
+    {
+      "id": "expanded-unpunctuated-male",
+      "voice": "portuguese-m1",
+      "speed": 1.0,
+      "sourceSha256": "10ebdcb7d6e99e2354cc285dd503a28b12c1eb871eeaa4f9013d3c224e6ee89e",
+      "tokenSha256": "3c96045caa779c401024994efa9f1db3c9c15b81989871d6b0699eae64151ddb",
+      "pcmSha256": "492bda9861d1756a443270b2dc8d4fbb20936d1ebdec5bc9bf04dc4bf3a709fa",
+      "wavFile": "audio/expanded-unpunctuated-male.wav",
+      "wavSha256": "6981454a8d14c0a469527108d4c0c32273af831c8700ad360a8ee053e45e5cb4",
+      "modelChunks": 1,
+      "modelTokens": 21,
+      "modelFrames": 34048,
+      "playbackFrames": 34048,
+      "words": 4,
+      "callbacks": 8,
+      "rms": 0.1852479463421435,
+      "peak": 0.7600541710853577,
+      "minimumGain": 1.0,
+      "elapsedMs": 27,
+      "appliedRules": []
+    },
+    {
+      "id": "expanded-question-male",
+      "voice": "portuguese-m1",
+      "speed": 1.0,
+      "sourceSha256": "feff9a0f0d47a5e5b15a95343f5a7a82221876371db31019e299ace6e1759062",
+      "tokenSha256": "05ab7b49fc7ddfbfb0067e52510addce2e4a4da48545882fcddf17360a4ac926",
+      "pcmSha256": "b4a33007bda506bcb69155ec0e6835c59753126fa1d315b166cf7d03374663f8",
+      "wavFile": "audio/expanded-question-male.wav",
+      "wavSha256": "e0d00a9b09b12b0851a4282bf6f053e8dcfb2f0be2496d938504dafe361207ba",
+      "modelChunks": 1,
+      "modelTokens": 24,
+      "modelFrames": 34560,
+      "playbackFrames": 34560,
+      "words": 4,
+      "callbacks": 8,
+      "rms": 0.16086467230652374,
+      "peak": 0.8199999928474426,
+      "minimumGain": 1.0,
+      "elapsedMs": 74,
+      "appliedRules": [
+        "azores.final-r.oxytone.v1"
+      ]
+    },
+    {
+      "id": "sao-miguel-zero",
+      "voice": "portuguese-m1",
+      "speed": 1.0,
+      "sourceSha256": "884ed6d577954e8af3a096633ed5ce17e88b56b45f9c0f9e169987fe098932d4",
+      "tokenSha256": "32b0f92441f06446cfce0429ec38f3ca9df2fa58090ab9f0601f8f5199e6d61b",
+      "pcmSha256": "466109d948197be5e9af3be5d3640beb2967a9ea370aab4f99ac77509944d56d",
+      "wavFile": "audio/sao-miguel-zero.wav",
+      "wavSha256": "215900021808ca5da6de8973b4392966b767cc70b845326bcdd8de16aa70390c",
+      "modelChunks": 1,
+      "modelTokens": 40,
+      "modelFrames": 61440,
+      "playbackFrames": 61440,
+      "words": 9,
+      "callbacks": 13,
+      "rms": 0.11306880673732948,
+      "peak": 0.5083754658699036,
+      "minimumGain": 1.0,
+      "elapsedMs": 68,
+      "appliedRules": []
+    },
+    {
+      "id": "terceira-control",
+      "voice": "portuguese-m1",
+      "speed": 1.0,
+      "sourceSha256": "884ed6d577954e8af3a096633ed5ce17e88b56b45f9c0f9e169987fe098932d4",
+      "tokenSha256": "32b0f92441f06446cfce0429ec38f3ca9df2fa58090ab9f0601f8f5199e6d61b",
+      "pcmSha256": "466109d948197be5e9af3be5d3640beb2967a9ea370aab4f99ac77509944d56d",
+      "wavFile": "audio/terceira-control.wav",
+      "wavSha256": "215900021808ca5da6de8973b4392966b767cc70b845326bcdd8de16aa70390c",
+      "modelChunks": 1,
+      "modelTokens": 40,
+      "modelFrames": 61440,
+      "playbackFrames": 61440,
+      "words": 9,
+      "callbacks": 13,
+      "rms": 0.11306880673732948,
+      "peak": 0.5083754658699036,
+      "minimumGain": 1.0,
+      "elapsedMs": 77,
+      "appliedRules": []
+    },
+    {
+      "id": "unicode-numbers-male",
+      "voice": "portuguese-m1",
+      "speed": 1.0,
+      "sourceSha256": "be6c2db0431ede814da9e3573980fef21d7f4232dd0480f0c5e3962c77f65eb5",
+      "tokenSha256": "f02b74b9b210af3054e1247809ac71f075b524ebb5394149b30b08b0a0103e50",
+      "pcmSha256": "d949e55b423a99c5b445b9c2bac73389c32b4333fa4f2d5b9599732dae8a6ba7",
+      "wavFile": "audio/unicode-numbers-male.wav",
+      "wavSha256": "619ecd1ba1b04717f90f50a8d392f85a94903cbac5cfddeb87a19081affb0776",
+      "modelChunks": 1,
+      "modelTokens": 50,
+      "modelFrames": 85248,
+      "playbackFrames": 85248,
+      "words": 4,
+      "callbacks": 18,
+      "rms": 0.1197710915500565,
+      "peak": 0.7214124202728271,
+      "minimumGain": 1.0,
+      "elapsedMs": 84,
+      "appliedRules": []
+    },
+    {
+      "id": "unicode-numbers-female",
+      "voice": "portuguese-f3",
+      "speed": 1.25,
+      "sourceSha256": "be6c2db0431ede814da9e3573980fef21d7f4232dd0480f0c5e3962c77f65eb5",
+      "tokenSha256": "f02b74b9b210af3054e1247809ac71f075b524ebb5394149b30b08b0a0103e50",
+      "pcmSha256": "2f81148468572adc4a139bea03306128d0167124d5aade2b41aaa4d6387c8466",
+      "wavFile": "audio/unicode-numbers-female.wav",
+      "wavSha256": "0a721090319de3e4470da8e2e0a44c9b5153f3e02479d92e5f6edfda4102bae2",
+      "modelChunks": 1,
+      "modelTokens": 50,
+      "modelFrames": 85248,
+      "playbackFrames": 68198,
+      "words": 4,
+      "callbacks": 159,
+      "rms": 0.14694806780119815,
+      "peak": 0.8199999928474426,
+      "minimumGain": 0.99140775,
+      "elapsedMs": 86,
+      "appliedRules": []
+    },
+    {
+      "id": "multiple-model-chunks",
+      "voice": "portuguese-m1",
+      "speed": 1.0,
+      "sourceSha256": "0268c2d6af4e778b896cb08cb8c79f54f00072bfb58428862a437a2ea729ce91",
+      "tokenSha256": "9202aca32a941e74ee0be51156f3dde5773b19299a48e25cd6cdad37c713fc94",
+      "pcmSha256": "38f7c1859ccbd4ca43cf19645da12f5d64b64cbb8bf22563cd1a7bf52a3b3eab",
+      "wavFile": "audio/multiple-model-chunks.wav",
+      "wavSha256": "15d8881ff4be4a6df33c4a05cee57707bc8b8ead9d5257b4bfc32de6de64cd5f",
+      "modelChunks": 3,
+      "modelTokens": 165,
+      "modelFrames": 243968,
+      "playbackFrames": 243968,
+      "words": 32,
+      "callbacks": 53,
+      "rms": 0.12537026370094542,
+      "peak": 0.7333846092224121,
+      "minimumGain": 1.0,
+      "elapsedMs": 318,
+      "appliedRules": [
+        "azores.final-r.oxytone.v1"
+      ]
+    },
+    {
+      "id": "v2-mainland-female",
+      "voice": "portuguese-f07",
+      "speed": 1.0,
+      "sourceSha256": "884ed6d577954e8af3a096633ed5ce17e88b56b45f9c0f9e169987fe098932d4",
+      "tokenSha256": "32b0f92441f06446cfce0429ec38f3ca9df2fa58090ab9f0601f8f5199e6d61b",
+      "pcmSha256": "11277bbb47c037e4588ea6a6fcb6172e49c5fe7632120c01b67af42b230754f3",
+      "wavFile": "audio/v2-mainland-female.wav",
+      "wavSha256": "1490977e43372e6a675d8657b65e08873a77eca855b701deadb207e79cc08b34",
+      "modelChunks": 1,
+      "modelTokens": 40,
+      "modelFrames": 68608,
+      "playbackFrames": 68608,
+      "words": 9,
+      "callbacks": 15,
+      "rms": 0.14590334272644853,
+      "peak": 0.8199999928474426,
+      "minimumGain": 1.0,
+      "elapsedMs": 84,
+      "appliedRules": []
+    },
+    {
+      "id": "v2-mainland-male",
+      "voice": "portuguese-m02",
+      "speed": 1.0,
+      "sourceSha256": "884ed6d577954e8af3a096633ed5ce17e88b56b45f9c0f9e169987fe098932d4",
+      "tokenSha256": "32b0f92441f06446cfce0429ec38f3ca9df2fa58090ab9f0601f8f5199e6d61b",
+      "pcmSha256": "234ddbc4f74aa5353f9b85189d7ef6a21c07f003130476f2fa3430e4deb48ad7",
+      "wavFile": "audio/v2-mainland-male.wav",
+      "wavSha256": "b054de316be1c708f92e38dc888868140394e7f95b8bbaa5a201ebb1452e1e02",
+      "modelChunks": 1,
+      "modelTokens": 40,
+      "modelFrames": 65280,
+      "playbackFrames": 65280,
+      "words": 9,
+      "callbacks": 14,
+      "rms": 0.12117253371622744,
+      "peak": 0.8199999928474426,
+      "minimumGain": 1.0,
+      "elapsedMs": 73,
+      "appliedRules": []
+    },
+    {
+      "id": "v2-mainland-male-speed150",
+      "voice": "portuguese-m02",
+      "speed": 1.5,
+      "sourceSha256": "884ed6d577954e8af3a096633ed5ce17e88b56b45f9c0f9e169987fe098932d4",
+      "tokenSha256": "32b0f92441f06446cfce0429ec38f3ca9df2fa58090ab9f0601f8f5199e6d61b",
+      "pcmSha256": "0b7f02371bd2a95cb4a6fdb6ea430d8a18e8693f953edd695821e750325236dc",
+      "wavFile": "audio/v2-mainland-male-speed150.wav",
+      "wavSha256": "020ded202db80c107e18588906980509fdffd49f1886346d008039732524f0b3",
+      "modelChunks": 1,
+      "modelTokens": 40,
+      "modelFrames": 65280,
+      "playbackFrames": 43520,
+      "words": 9,
+      "callbacks": 125,
+      "rms": 0.12099249438565886,
+      "peak": 0.8199999928474426,
+      "minimumGain": 1.0,
+      "elapsedMs": 80,
+      "appliedRules": []
+    },
+    {
+      "id": "v2-unicode-numbers-male",
+      "voice": "portuguese-m02",
+      "speed": 1.0,
+      "sourceSha256": "be6c2db0431ede814da9e3573980fef21d7f4232dd0480f0c5e3962c77f65eb5",
+      "tokenSha256": "2f3769b92d25efc6e1ddb9a759df3fe3b70124c2232c820a0e692bea0f2b0706",
+      "pcmSha256": "d0512285a9c4055e197ef86b7cff7abc011234942edb91838b0b9575d5fb34bc",
+      "wavFile": "audio/v2-unicode-numbers-male.wav",
+      "wavSha256": "d216524a1bb8fd75bf3697fa7b224298222b142e12a8d8d38d972ca13c655b8d",
+      "modelChunks": 1,
+      "modelTokens": 51,
+      "modelFrames": 85504,
+      "playbackFrames": 85504,
+      "words": 4,
+      "callbacks": 18,
+      "rms": 0.11605802572148079,
+      "peak": 0.8199999928474426,
+      "minimumGain": 1.0,
+      "elapsedMs": 91,
+      "appliedRules": []
+    },
+    {
+      "id": "v2-experimental-sao-miguel-female",
+      "voice": "portuguese-f07",
+      "speed": 1.0,
+      "sourceSha256": "884ed6d577954e8af3a096633ed5ce17e88b56b45f9c0f9e169987fe098932d4",
+      "tokenSha256": "a58a0ac821e516130d86d7d5b5c38bb24510a81b7f980ed5ece6fc48f18b5f5a",
+      "pcmSha256": "040b178282d23520573614a1ed8852048a2942d1cbec4d365c43a389a1753395",
+      "wavFile": "audio/v2-experimental-sao-miguel-female.wav",
+      "wavSha256": "2556f9a2f99f7e29176d9d43b3cb71a0aecc839be84686db1cfa39a40abf8278",
+      "modelChunks": 1,
+      "modelTokens": 35,
+      "modelFrames": 58112,
+      "playbackFrames": 58112,
+      "words": 9,
+      "callbacks": 13,
+      "rms": 0.14415418015303444,
+      "peak": 0.8199999928474426,
+      "minimumGain": 1.0,
+      "elapsedMs": 78,
+      "appliedRules": [
+        "azores.final-r.oxytone.v1"
+      ]
+    },
+    {
+      "id": "v2-pronunciation-female",
+      "voice": "portuguese-f07",
+      "speed": 1.0,
+      "sourceSha256": "080435729c1aa776bc04aba27aca775cd0040e7c2e165d2b15be391764be8a07",
+      "tokenSha256": "a8dc0fa8f6134fac54a9efed18c1dab6c0367531b7f1528c396f35a13429b818",
+      "pcmSha256": "4d20c0c169f02d920ab085896f41084e5f7a1e591c4d4872c253d8b67c0ba721",
+      "wavFile": "audio/v2-pronunciation-female.wav",
+      "wavSha256": "5b8e72a9e08d8bdd41432e7354578872c1fced23cb0baef99926e556654917c0",
+      "modelChunks": 1,
+      "modelTokens": 45,
+      "modelFrames": 59136,
+      "playbackFrames": 59136,
+      "words": 9,
+      "callbacks": 13,
+      "rms": 0.14660061813591121,
+      "peak": 0.8199999928474426,
+      "minimumGain": 1.0,
+      "elapsedMs": 67,
+      "appliedRules": []
+    },
+    {
+      "summary": true,
+      "renderCases": 24,
+      "assertions": 2539,
+      "failures": 0,
+      "kind": "host-production-app-adapter-jni",
+      "androidDevicePlaybackTested": false,
+      "nativeAccentListeningValidated": false
+    }
+  ],
+  "listeningArtifacts": {
+    "source": "Validated emitted fixed-public-fixture PCM",
+    "format": "WAV PCM16 little-endian",
+    "sampleRate": 24000,
+    "channels": 1
+  },
+  "limits": [
+    "Host x86_64 execution is not an installed Android app test or device latency/memory benchmark.",
+    "Model assets enter through the production injectable file source; Android networking and download scheduling are not exercised.",
+    "PCM and duration consistency do not validate listener-rated accent authenticity.",
+    "Vocoder noise is stochastic; unchanged pronunciation is verified by exact token/stress identity rather than byte-identical audio.",
+    "The model has no rounded front-vowel token; the regional profile is an experimental final-r pronunciation bridge."
+  ]
+}

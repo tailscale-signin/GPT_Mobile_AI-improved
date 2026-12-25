@@ -1,0 +1,110 @@
+{
+  "scope": "Whole canonical normalization/streaming/privacy projection owners with the complete normalized export test class; exact complete helpers and real bounded diagnostic redactor. Explicit healthy-host heap boundary; no Android or provider qualification.",
+  "sourceHashes": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkNormalizedExport.kt": "4e3c3c8c6e1efdf11aeaf1a735b5a3d2cf055921efbed2e5b168c9068eb630b7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkStreamingExport.kt": "5fa5198ad887d7fee161f934c47cfca07858daf6db1d49c2f53d43124387a992",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPricingExport.kt": "3d24300d4f20891cd4ea1178da35d6b4591e4d9331f88605966b75d0429d24f1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticProcessingBudget.kt": "b0f505b1b8a39320bb0f6c77f6bcccc60708b93fc6978287b2b808b9097e5b72",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCaptureMemoryPolicy.kt": "98ebfe1484e74303f64387723864725ae8150a8b2e2ff8f367b38846871df99f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ClientType.kt": "fc83ec0094968843a954d7306a9b3992b2d0d81b0e353a37ee9769b7ee63a114",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkNormalizedExportTest.kt": "3403b09dac0ce89f8c40cd4fbf00b43d7384bd502df47e5736ac9f7e8bc45ccb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExport.kt": "b319e02b0bf5e2bc035c91892ab3f36a9810cd39382d56668a076198d9c33985",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchModels.kt": "a5be1f316ca8ac63efa8ffae8c78809a04c80e83c9ab2cfd7279f63f3982e83b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/pricing/ModelPrice.kt": "18da0b4f90ccb71e2acace697d5b81d64b9e2f4b9a1bbd9fcaafa710f1f1ee23",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/EndpointSecrets.kt": "8c03fb367568f4bb62a0e64f0e6e459eba796868170c233555b4d18692bedf93"
+  },
+  "slices": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExport.kt": [
+      {
+        "start": "internal val benchmarkExportJson =",
+        "end": "\ninternal val benchmarkExportMetadata",
+        "sha256": "1546d9473994ae30fec92364d9b488e7c9dcd3a211404bfe256245ba37d468a8"
+      },
+      {
+        "start": "internal fun benchmarkPublicProfileLabel(",
+        "end": "\n/** Each deferred array",
+        "sha256": "20e4f2ad8848e2138586c54a14d01dfb8182182ec18e6227bdd49e9e25235236"
+      }
+    ],
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchModels.kt": [
+      {
+        "start": "internal fun benchmarkHash(",
+        "end": "\n",
+        "sha256": "633c57d3b8ddc2ffd384911851ecfe2c5c38bd47901436f001c1eaa8ec99206a"
+      }
+    ],
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/pricing/ModelPrice.kt": [
+      {
+        "start": "enum class PriceSource",
+        "end": "\n",
+        "sha256": "8238f20462393271d4b0f939263957a7cde8da44855c17278e9e538c1c4101f6"
+      }
+    ],
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/EndpointSecrets.kt": [
+      {
+        "start": "object DiagnosticRedactor {",
+        "end": null,
+        "sha256": "b5b53db0ba225bff902e71081168bfff99d05ddb1b12ccb64b8b504d4ef24e5c"
+      }
+    ]
+  },
+  "ports": {
+    "MemoryObservationPort.kt": {
+      "sha256": "bc8ca34b2343a923c0e63a8f32477a7ce96e51a34e39a5046df689cdfd680853",
+      "scope": "Healthy host heap observation only; real production diagnostic budgets and redaction remain in use. No Android heap qualification."
+    }
+  },
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-2.4.10.jar": "25a1aef7454d46548ecaaf51021b0e52e38141a62ed75af124da109b7324c4e5",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
+  },
+  "compileCommand": [
+    "java",
+    "-Xmx384m",
+    "-XX:ActiveProcessorCount=2",
+    "-cp",
+    "/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-reflect-2.4.10.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/annotations-23.0.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/junit-4.13.2.jar:/workspace/scratch/b15f1110260e/kotlin-deps/hamcrest-core-1.3.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "21",
+    "-classpath",
+    "/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-reflect-2.4.10.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/annotations-23.0.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/junit-4.13.2.jar:/workspace/scratch/b15f1110260e/kotlin-deps/hamcrest-core-1.3.jar",
+    "-d",
+    "/workspace/scratch/7c85990fc278/ci-audit/normalized-export-host/tests.jar",
+    "/workspace/scratch/7c85990fc278/ci-audit/normalized-export-host/source/BenchmarkExportProjection.kt",
+    "/workspace/scratch/7c85990fc278/ci-audit/normalized-export-host/source/BenchmarkHash.kt",
+    "/workspace/scratch/7c85990fc278/ci-audit/normalized-export-host/source/BenchmarkNormalizedExport.kt",
+    "/workspace/scratch/7c85990fc278/ci-audit/normalized-export-host/source/BenchmarkNormalizedExportTest.kt",
+    "/workspace/scratch/7c85990fc278/ci-audit/normalized-export-host/source/BenchmarkPricingExport.kt",
+    "/workspace/scratch/7c85990fc278/ci-audit/normalized-export-host/source/BenchmarkStreamingExport.kt",
+    "/workspace/scratch/7c85990fc278/ci-audit/normalized-export-host/source/ClientType.kt",
+    "/workspace/scratch/7c85990fc278/ci-audit/normalized-export-host/source/DiagnosticCaptureMemoryPolicy.kt",
+    "/workspace/scratch/7c85990fc278/ci-audit/normalized-export-host/source/DiagnosticProcessingBudget.kt",
+    "/workspace/scratch/7c85990fc278/ci-audit/normalized-export-host/source/DiagnosticRedactor.kt",
+    "/workspace/scratch/7c85990fc278/ci-audit/normalized-export-host/source/MemoryObservationPort.kt",
+    "/workspace/scratch/7c85990fc278/ci-audit/normalized-export-host/source/PriceSource.kt"
+  ],
+  "testCommand": [
+    "java",
+    "-Xmx256m",
+    "-XX:ActiveProcessorCount=2",
+    "-cp",
+    "/workspace/scratch/7c85990fc278/ci-audit/normalized-export-host/tests.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-reflect-2.4.10.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/annotations-23.0.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/junit-4.13.2.jar:/workspace/scratch/b15f1110260e/kotlin-deps/hamcrest-core-1.3.jar",
+    "org.junit.runner.JUnitCore",
+    "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkNormalizedExportTest"
+  ],
+  "compileExit": 0,
+  "testExit": 0,
+  "sourceMismatches": [],
+  "stdout": "JUnit version 4.13.2\n........\nTime: 1.728\n\nOK (8 tests)\n\n"
+}

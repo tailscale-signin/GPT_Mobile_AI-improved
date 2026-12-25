@@ -1,0 +1,23 @@
+{
+  "schema": "gateway20.host-qualification.v1",
+  "source_revision": "9645e931d62ed9ce4e9d047ffcf2b83c72bfaff7",
+  "qualified_at": "2026-12-12",
+  "environment": "Linux host, CPython 3.12 and persistent SQLite engineering store",
+  "scope": "The production profile-check request observer retains physical request start and finish receipts under the real paired owner and stable profile-check request identity. Duplicate starts, duplicate finishes, missing admissions, deleted owners and cross-observer adoption fail closed without inventing an engineering job identity.",
+  "observed_outcomes": {
+    "profile_check_cases": {
+      "passed": 5,
+      "failed": 0
+    }
+  },
+  "source_sha256": {
+    "gateway/v14/profile_checks.py": "754c6e1861527c9fedac31c7007277e420633c587c6f66ac6e581eb8bde417ec",
+    "gateway/tests/test_gateway_profile_checks.py": "77468dea1174cb8e8ae5fb9b42e71502bce3a5916a13f08ad81e78cfb2ddc08f"
+  },
+  "limitations": [
+    "This host execution uses bounded fake GitHub responses; no live profile-check request was dispatched.",
+    "Catalog-only probes and other non-job GitHub adapters remain outside complete accounting.",
+    "The receipt grants no task, mutation, completion, merge or publication authority."
+  ],
+  "status": "PASSED"
+}

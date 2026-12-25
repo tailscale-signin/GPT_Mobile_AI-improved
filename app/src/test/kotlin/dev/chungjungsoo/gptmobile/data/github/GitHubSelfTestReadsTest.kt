@@ -9,6 +9,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubSelfTestReadsTest {
+    @Test fun incompleteInventoryRowsCannotHideAnObservedIssueOrReleasePrerequisite() {
+        val tools = listOf("github_issue", "github_release").map { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition(it) }
+        val issues = json("""{"trusted":true,"success":true,"tool":"github_issue","arguments":{"action":"list"},"result":{"items":[{"number":0},{"number":8,"pull_request":{}},{"number":27}]}}""")
+        val releases = json("""{"trusted":true,"success":true,"tool":"github_release","arguments":{"action":"list"},"result":{"items":[{},{"id":81,"tag_name":"v1"}]}}""")
+        val tags = json("""{"trusted":true,"success":true,"tool":"github_release","arguments":{"action":"tags"},"result":{"items":[{},{"name":"v1"}]}}""")
+        val calls = GitHubSelfTestReads.available(tools, listOf(issues, releases, tags))
+        fun arguments(action: String) = calls.single { it.arguments["action"] == JsonPrimitive(action) }.arguments
+        assertEquals(JsonPrimitive(27), arguments("context")["issue_number"])
+        assertEquals(JsonPrimitive(81), arguments("detail")["release_id"])
+        assertEquals(JsonPrimitive("v1"), arguments("tag")["tag_name"])
+        val foreign = JsonObject(issues + ("repository_role" to JsonPrimitive("READ_SOURCE")))
+        assertTrue(GitHubSelfTestReads.available(tools, listOf(foreign)).none { "issue_number" in it.arguments })
+    }
+
     @Test fun compactPullInventoryKeepsTheOpenPullAndItsObservedRevision() {
         val head = "a".repeat(40)
         val original = json("""{"pull_requests":[{"number":2014,"state":"closed"},{"number":1970,"state":"open","head":{"sha":"$head"}}]}""")
@@ -105,7 +119,7 @@ class GitHubSelfTestReadsTest {
         val runs = json("""{"trusted":true,"success":true,"tool":"github_ci","arguments":{"action":"runs"},"result":{"workflow_runs":[{"id":72,"head_sha":"$sha","status":"completed","conclusion":"success"}]}}""")
         assertEquals(null, GitHubSelfTestReads.next(listOf(watch), listOf(source)))
         val call = requireNotNull(GitHubSelfTestReads.next(listOf(watch), listOf(source, runs)))
-        assertEquals(json("""{"run_id":72,"commit_sha":"$sha","wait_timeout_seconds":1}"""), call.arguments)
+        assertEquals(json("""{"run_id":72,"commit_sha":"$sha","wait_timeout_seconds":5}"""), call.arguments)
         val observed = json("""{"trusted":true,"success":true,"tool":"github_watch_checks","arguments":${call.arguments},"result":{"status":"completed"}}""")
         assertEquals(null, GitHubSelfTestReads.next(listOf(watch), listOf(source, runs, observed)))
     }
@@ -115,7 +129,7 @@ class GitHubSelfTestReadsTest {
         val watch = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_watch_checks")
         val status = json("""{"trusted":true,"success":true,"tool":"github_context","arguments":{"action":"status"},"result":{"commit_sha":"$head"}}""")
         val recipe = requireNotNull(GitHubSelfTestReads.next(listOf(watch), listOf(status)))
-        assertEquals(json("""{"all_checks":true,"commit_sha":"$head","wait_timeout_seconds":1}"""), recipe.arguments)
+        assertEquals(json("""{"all_checks":true,"commit_sha":"$head","wait_timeout_seconds":5}"""), recipe.arguments)
         assertEquals(null, GitHubSelfTestReads.next(listOf(watch), listOf(json("""{"trusted":false,"success":true,"tool":"github_context","arguments":{"action":"status"},"result":{"commit_sha":"$head"}}"""))))
     }
 
@@ -242,6 +256,34 @@ class GitHubSelfTestReadsTest {
         assertEquals(null, GitHubSelfTestReads.next(listOf(definition), emptyList()))
         val receipt = json("""{"trusted":true,"success":true,"tool":"github_release","arguments":{"action":"tags"},"result":{"items":[{"name":"v1"}]}}""")
         assertEquals(JsonPrimitive("v1"), GitHubSelfTestReads.next(listOf(definition), listOf(receipt))?.arguments?.get("tag_name"))
+    }
+
+    @Test fun everyReadDependencyAndCompletedActionBelongsToTheSelectedTaskAndRepository() {
+        val head = "a".repeat(40)
+        fun record(name: String, action: String, result: String, binding: String = "task", repository: String = "owner/repo") =
+            json("""{"binding":"$binding","repository":"$repository","trusted":true,"success":true,"tool":"$name","arguments":{"action":"$action"},"result":$result}""")
+        val status = record("github_context", "status", """{"commit_sha":"$head"}""")
+        val issue = record("github_issue", "list", """{"items":[{"number":42}]}""")
+        val tag = record("github_release", "tags", """{"items":[{"name":"selected-tag"}]}""")
+        val source = record("github_search", "search", """{"items":[{"path":"src/Selected.kt","sha":"${"b".repeat(40)}"}],"commit_sha":"$head"}""")
+        val tools = listOf(tool("github_issue", "headers"), tool("github_release", "tag"), tool("github_read", "ranges"))
+        for ((binding, repository) in listOf("other-task" to "owner/repo", "task" to "other/repo")) {
+            val foreign = listOf(
+                record("github_issue", "list", """{"items":[{"number":99}]}""", binding, repository),
+                record("github_release", "tags", """{"items":[{"name":"foreign-tag"}]}""", binding, repository),
+                record("github_search", "search", """{"items":[{"path":"src/Foreign.kt","sha":"${"c".repeat(40)}"}],"commit_sha":"$head"}""", binding, repository)
+            )
+            val selected = GitHubSelfTestReads.available(tools, listOf(status, issue, tag, source) + foreign)
+            assertEquals(JsonPrimitive(42), selected.single { it.name == "github_issue" }.arguments["issue_number"])
+            assertEquals(JsonPrimitive("selected-tag"), selected.single { it.name == "github_release" }.arguments["tag_name"])
+            val ranges = selected.single { it.name == "github_read" }.arguments["ranges"] as kotlinx.serialization.json.JsonArray
+            assertEquals(JsonPrimitive("src/Selected.kt"), (ranges.single() as JsonObject)["path"])
+            val foreignCompletions = selected.map { call ->
+                JsonObject(record(call.name, (call.arguments.getValue("action") as JsonPrimitive).content, "{}", binding, repository) + ("arguments" to call.arguments))
+            }
+            assertEquals(selected, GitHubSelfTestReads.available(tools, listOf(status, issue, tag, source) + foreignCompletions))
+            assertTrue(GitHubSelfTestReads.available(tools, listOf(status) + foreign).isEmpty())
+        }
     }
 
     @Test fun logReadsSkipJobsThatDidNotExecute() {
@@ -389,9 +431,10 @@ class GitHubSelfTestReadsTest {
     }
 
     @Test fun readyReadMatrixCoversAllFourteenAndUnlocksObservedResources() {
-        val head = "a".repeat(40)
-        val status = json("""{"binding":"task","repository":"owner/repo","trusted":true,"success":true,"tool":"github_context","arguments":{"action":"status"},"result":{"commit_sha":"$head","branch":"main"}}""")
-        val pr = json("""{"binding":"task","repository":"owner/repo","trusted":true,"success":true,"tool":"github_pr","arguments":{"action":"list"},"result":{"pull_requests":[{"number":1534}]}}""")
+        val base = "a".repeat(40)
+        val head = "b".repeat(40)
+        val status = json("""{"binding":"task","repository":"owner/repo","trusted":true,"success":true,"tool":"github_context","arguments":{"action":"status"},"result":{"commit_sha":"$base","branch":"main"}}""")
+        val pr = json("""{"binding":"task","repository":"owner/repo","trusted":true,"success":true,"tool":"github_pr","arguments":{"action":"list"},"result":{"pull_requests":[{"number":1534,"state":"open","head":{"sha":"$head"},"base":{"sha":"$base"}}]}}""")
         val requested = listOf(
             "github_context" to "index",
             "github_context" to "changes",
@@ -426,7 +469,7 @@ class GitHubSelfTestReadsTest {
         assertEquals(requested.toSet(), ready)
         val changes = GitHubSelfTestReads.available(definitions, listOf(status, pr))
             .single { it.name == "github_context" && it.arguments["action"] == JsonPrimitive("changes") }
-        assertEquals(JsonPrimitive(head), changes.arguments["base_sha"])
+        assertEquals(JsonPrimitive(base), changes.arguments["base_sha"])
         assertEquals(JsonPrimitive(head), changes.arguments["commit_sha"])
         val prReads = GitHubSelfTestReads.available(definitions, listOf(status, pr))
             .filter { it.name == "github_pr" }

@@ -20,6 +20,7 @@ import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
+import dev.chungjungsoo.gptmobile.util.runSuspendCatching
 import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
@@ -134,7 +135,7 @@ class ToolConnectionsViewModel @Inject constructor(
                 else -> pluginId
             }
             listOf(dev.chungjungsoo.gptmobile.data.permissions.ToolGrantPersistence.preparePersonalToolRevocation(freeToolConsent, "", "null:$toolName")) +
-                _uiState.value.connections.filter { pluginId == "github" && it.type == "GITHUB" || pluginId == "amazon_search" && it.type == ToolConnectionType.AMAZON_SERPAPI }
+                _uiState.value.connections.filter { pluginId == "github" && dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.applies(it) || pluginId == "amazon_search" && it.type == ToolConnectionType.AMAZON_SERPAPI }
                     .map { dev.chungjungsoo.gptmobile.data.permissions.ToolGrantPersistence.prepareConnectionRevocation(toolTrust, freeToolConsent, it.connectionUid) }
         }
         return viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
@@ -151,6 +152,9 @@ class ToolConnectionsViewModel @Inject constructor(
     }
 
     val features = settingRepository.observeFeatureSettings().stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings())
+    val retrievalProfiles: StateFlow<List<dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2>> by lazy {
+        settingRepository.observePlatformV2s().stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), emptyList())
+    }
     private val pluginMutex = dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceMutations.mutex
     fun configurePlugin(id: String, config: dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings) {
         viewModelScope.launch {
@@ -360,7 +364,7 @@ class ToolConnectionsViewModel @Inject constructor(
         val replacesCredential = actualAuthType in setOf(ToolConnectionAuthType.BEARER, ToolConnectionAuthType.API_KEY) && credential.isNotBlank()
         val revocation = existing?.takeIf { metadataChanged || clearCredential || replacesCredential || actualAuthType == ToolConnectionAuthType.NONE && it.secretRef != null }?.let {
             // Deny before dispatch; keep the fence until all replacement credential writes finish.
-            dev.chungjungsoo.gptmobile.data.permissions.ToolGrantPersistence.prepareConnectionRevocation(toolTrust, freeToolConsent, it.connectionUid)
+            dev.chungjungsoo.gptmobile.data.permissions.ToolGrantPersistence.prepareCredentialActivation(toolTrust, freeToolConsent, it.connectionUid)
         }
         viewModelScope.launch {
             val now = System.currentTimeMillis() / 1000
@@ -388,7 +392,7 @@ class ToolConnectionsViewModel @Inject constructor(
                 null
             }
             var probeTarget: Result<ToolConnection?>? = null
-            runCatching {
+            runSuspendCatching {
                 val shouldClearCredential = shouldClearCredential(
                     existingType = existing?.type,
                     providerType = provider.type,
@@ -412,7 +416,7 @@ class ToolConnectionsViewModel @Inject constructor(
                     if (probeAfterSave) {
                         // Bind auto-check permission before releasing the save mutex. A later
                         // edit must not inherit this save's permission to contact a server.
-                        probeTarget = runCatching {
+                        probeTarget = runSuspendCatching {
                             toolConnectionRepository.getConnection(connection.connectionUid)?.also { saved ->
                                 if (saved.type == ToolConnectionType.MCP) {
                                     val snapshot = SavedMcpConnection(saved, mcpConfigurationRevision(saved, secretVault))
@@ -436,7 +440,7 @@ class ToolConnectionsViewModel @Inject constructor(
         val revocation = dev.chungjungsoo.gptmobile.data.permissions.ToolGrantPersistence.prepareConnectionRevocation(toolTrust, freeToolConsent, connectionUid)
         if (_uiState.value.gitHubSignIn?.connectionUid == connectionUid) cancelGitHubSignIn()
         viewModelScope.launch {
-            runCatching {
+            runSuspendCatching {
                 invalidateConnectionHealth(connectionUid)
                 mcpClientManager.close(connectionUid)
                 commitGrantRevocation(revocation)
@@ -522,7 +526,7 @@ class ToolConnectionsViewModel @Inject constructor(
                             discardMcpProbe(probe)
                             return@launch
                         }
-                        val health = runCatching {
+                        val health = runSuspendCatching {
                             val trigger = if (force) dev.chungjungsoo.gptmobile.data.agent.tool.McpDiscoveryTrigger.USER_RECONNECT else dev.chungjungsoo.gptmobile.data.agent.tool.McpDiscoveryTrigger.AUTOMATIC_HEALTH
                             kotlinx.coroutines.withContext(dev.chungjungsoo.gptmobile.data.agent.tool.McpDiscoveryContext(trigger)) {
                                 resolver.discoverMcpTools(connection, forceRefresh = force, awaitCompletion = true)
@@ -713,7 +717,7 @@ class ToolConnectionsViewModel @Inject constructor(
         }
         oauthStartJob = viewModelScope.launch {
             _uiState.update { it.copy(isOAuthBusy = true, errorMessage = null) }
-            runCatching {
+            runSuspendCatching {
                 check(gitHubPublicAuth?.pendingConnectionUid() == null) { "Complete or cancel the pending GitHub sign-in first." }
                 if (expectedConnection != null) {
                     check(expectedConnection.connectionUid == connectionUid && toolConnectionDao.getConnection(connectionUid) == expectedConnection) {
@@ -801,7 +805,7 @@ class ToolConnectionsViewModel @Inject constructor(
                     dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceMutations.mutex.withLock {
                         val current = requireNotNull(toolConnectionRepository.getConnection(connectionUid)) { "The GitHub connection was removed." }
                         check(current == connection) { "The GitHub connection changed. Start sign-in again." }
-                        dev.chungjungsoo.gptmobile.data.permissions.ToolGrantPersistence.prepareConnectionRevocation(toolTrust, freeToolConsent, connectionUid).activate {
+                        dev.chungjungsoo.gptmobile.data.permissions.ToolGrantPersistence.prepareCredentialActivation(toolTrust, freeToolConsent, connectionUid).activate {
                             toolConnectionRepository.upsertConnection(current.copy(updatedAt = System.currentTimeMillis() / 1000), credential = token)
                         }
                     }

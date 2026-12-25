@@ -18,6 +18,8 @@ from gateway_security import current_device
 from v14.actions import current_gateway_job_id, canonical_json
 from v14.capability_inventory import register_local_tool
 from v14.contracts import validate_arguments
+from v14.engineering_secret_scan import connected_credentials, tool_projection
+from v14.github_credential_use import mcp_credential_guard
 from v14.operations import MUTATION, operation_class
 from v14.results import bound_result
 
@@ -117,9 +119,9 @@ class BatchJournal:
 
 
 def deferred_read(result):
-    """Only confirmed rate-limit receipts are eligible for timed read replay."""
+    """Only typed read cooldowns are eligible for timed replay."""
     return (isinstance(result, dict) and isinstance(result.get('error'), dict)
-            and result['error'].get('code') == 'BATCH_READ_DEFERRED')
+            and result['error'].get('code') in {'BATCH_READ_DEFERRED', 'BATCH_READ_TRANSPORT_DEFERRED'})
 
 
 def is_rate_limit_response(status, headers):
@@ -144,6 +146,40 @@ def deferred_receipt(error, attempt):
         'code': 'BATCH_READ_DEFERRED', 'http_status': 429,
         'original_status': status, 'retry_at': round(now + wait, 3),
         'retry_source': source}, 'dispatched': getattr(error, 'dispatched', True)}
+
+
+class BatchTransportWait(TimeoutError):
+    """A retained read cooldown, not a newly observed HTTP response."""
+    def __init__(self, receipt, retry_after_seconds):
+        from types import SimpleNamespace
+        super().__init__('GitHub source batch is awaiting transport recovery')
+        self.retry_after_seconds = retry_after_seconds
+        status = receipt.get('http_status')
+        self.response = (SimpleNamespace(status_code=status, headers={'Retry-After': str(retry_after_seconds)})
+                         if type(status) is int and status in {500, 502, 503, 504} else None)
+
+
+def transport_deferred_receipt(error, attempt):
+    """Retain only eligible read failures, including long valid Retry-After hints."""
+    import requests
+    response = getattr(error, 'response', None)
+    status = getattr(response, 'status_code', None)
+    if status not in {500, 502, 503, 504} and (status is not None or not isinstance(
+            error, (TimeoutError, requests.Timeout, requests.ConnectionError, requests.exceptions.ChunkedEncodingError))):
+        return None
+    delay = retry_delay(error, attempt, max_retry_after=None)
+    if delay is None:
+        return None
+    result = {'isError': True, 'error': {'code': 'BATCH_READ_TRANSPORT_DEFERRED',
+              'type': type(error).__name__, 'attempts': attempt + 1,
+              'retry_at': time.time() + max(5, delay), 'retry_source': 'TRANSIENT_TRANSPORT'}}
+    if status is not None:
+        result['error']['http_status'] = status
+    # No synthetic response status or positive dispatch claim on a timeout.
+    dispatched = getattr(error, 'dispatched', None)
+    if type(dispatched) is bool:
+        result['dispatched'] = dispatched
+    return result
 
 
 def failed(result):
@@ -188,7 +224,7 @@ def retry_delay(error, attempt, *, max_retry_after=120, now=None):
     current, seen = error, set()
     while current is not None and id(current) not in seen and len(seen) < 16:
         seen.add(id(current))
-        if isinstance(current, (ssl.SSLError, requests.exceptions.SSLError,
+        if isinstance(current, (ssl.SSLError, requests.exceptions.SSLError, requests.exceptions.ProxyError,
                                 PermissionError, InterruptedError)):
             return None
         current = current.__cause__ or current.__context__
@@ -196,7 +232,8 @@ def retry_delay(error, attempt, *, max_retry_after=120, now=None):
     status = getattr(response, 'status_code', None)
     if status is not None and status not in {429, 500, 502, 503, 504}:
         return None
-    if status is None and not isinstance(error, (TimeoutError, requests.Timeout, requests.ConnectionError)):
+    if status is None and not isinstance(error, (TimeoutError, requests.Timeout, requests.ConnectionError,
+                                                  requests.exceptions.ChunkedEncodingError)):
         return None
     headers = getattr(response, 'headers', {}) or {}
     value = next((value for key, value in headers.items() if str(key).lower() == 'retry-after'), None)
@@ -214,6 +251,10 @@ def retry_delay(error, attempt, *, max_retry_after=120, now=None):
         if not math.isfinite(retry_after) or max_retry_after is not None and retry_after > max_retry_after:
             return None
         retry_after = max(0.0, retry_after)
+    if isinstance(error, BatchTransportWait):
+        retry_after = max(retry_after, error.retry_after_seconds)
+        if max_retry_after is not None and retry_after > max_retry_after:
+            return None
     return max(retry_after, min(8, .5 * 2 ** min(4, max(0, attempt))) + random.uniform(0, .25))
 
 
@@ -223,7 +264,7 @@ class BatchExecutor:
         self.admission = threading.BoundedSemaphore(2)
 
     def execute(self, nodes, invoke, receipts=None, checkpoint=lambda results: None,
-                progress=lambda value: None, cancel_event=None):
+                progress=lambda value: None, cancel_event=None, *, defer_transient_reads=False):
         if not self.admission.acquire(blocking=False):
             raise TimeoutError('Batch capacity occupied')
         cancel = cancel_event if cancel_event is not None else threading.Event()
@@ -234,6 +275,7 @@ class BatchExecutor:
             raise ValueError('Batch receipts do not match the plan')
         # Only timed, read-only deferrals may be removed from completed receipts.
         # Previously successful sibling reads are never redispatched on resume.
+        # Transport deferral is explicitly enabled by the durable engineering owner.
         for node_id, receipt in list(results.items()):
             if deferred_read(receipt):
                 retry_at = receipt['error'].get('retry_at')
@@ -275,9 +317,17 @@ class BatchExecutor:
                     if deferred is not None:
                         return deferred, (time.monotonic() - before) * 1000, attempt
                     delay = retry_delay(error, attempt)
-                    if delay is None or attempt == 2:
+                    if delay is None or attempt == 2 or (defer_transient_reads and isinstance(error, BatchTransportWait)):
+                        if defer_transient_reads:
+                            deferred = transport_deferred_receipt(error, attempt)
+                            if deferred is not None:
+                                return deferred, (time.monotonic() - before) * 1000, attempt
                         # No source, arguments, credentials or exception text in telemetry.
-                        return {'isError': True, 'error': {'code': 'BATCH_READ_FAILED', 'type': type(error).__name__}}, (time.monotonic() - before) * 1000, attempt
+                        detail = {'code': 'BATCH_READ_FAILED', 'type': type(error).__name__, 'attempts': attempt + 1}
+                        status = getattr(getattr(error, 'response', None), 'status_code', None)
+                        if type(status) is int and 100 <= status <= 599:
+                            detail['http_status'] = status
+                        return {'isError': True, 'error': detail}, (time.monotonic() - before) * 1000, attempt
                     if wait_backoff(delay):
                         raise InterruptedError('Batch canceled during retry backoff')
         try:
@@ -401,10 +451,18 @@ def install_batch(runtime):
             raise ValueError('Batch execution requires a trusted principal, job and call ID')
         definitions = {item['function']['name']: item for item in catalog()}
         nodes = validate_plan(arguments, definitions, runtime.mcp_tool_metadata)
-        binding = digest([runtime.load_mcp_config(), definitions])
+        configs = runtime.load_mcp_config()
+        binding = digest([configs, definitions])
         batch_id = digest(str(call_id))
-        receipts = journal.open(principal, job_id, batch_id, nodes, binding)
+        servers = {node['id']: runtime.mcp_tool_metadata[node['tool']]['server'] for node in nodes}
+        check_policy = mcp_credential_guard((name, configs[name]) for name in set(servers.values()))
+        saved = journal.open(principal, job_id, batch_id, nodes, binding)
+        # Re-project each older result under its own binding. Keep dependency
+        # keys intact and never truncate an unfiltered result into a text preview.
+        credentials = {key: connected_credentials(configs, name) for key, name in servers.items()}
+        receipts = {key: tool_projection(value, credentials[key]) for key, value in saved.items() if key in credentials}
         def invoke(node):
+            check_policy()
             if digest([runtime.load_mcp_config(), {item['function']['name']: item for item in catalog()}]) != binding:
                 raise ValueError('Batch connection revision changed')
             return runtime._execute_mcp_tool_single(node['tool'], node['arguments'], cancel_event=cancel_event,
@@ -415,6 +473,10 @@ def install_batch(runtime):
                 'complete': not any(failed(value) for value in results.values()),
                 'results': [{'id': node['id'], 'result': json.loads(bound_result(results.get(node['id'],
                     {'isError': True, 'error': {'code': 'BATCH_DEPENDENCY_DEFERRED'}, 'dispatched': False}), 16000))} for node in nodes]}
+        check_policy()
+        if digest([runtime.load_mcp_config(), {item['function']['name']: item for item in catalog()}]) != binding:
+            raise ValueError('Batch connection revision changed while reading')
+        check_policy()
         return {'content': [{'type': 'text', 'text': json.dumps(body, ensure_ascii=False)}],
                 'isError': not body['complete'], 'gateway_engine_calls': len(nodes)}
 

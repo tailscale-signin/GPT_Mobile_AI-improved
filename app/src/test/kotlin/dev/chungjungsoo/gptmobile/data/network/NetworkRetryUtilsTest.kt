@@ -5,6 +5,8 @@ import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -68,6 +70,20 @@ class NetworkRetryUtilsTest {
             attempts++
             throw SocketTimeoutException("continuous timeout")
         }
+    }
+
+    @Test fun cancelledCallerNeverDispatchesEvenForNonSuspendingBlocks() = runTest {
+        var attempts = 0
+        val job = launch {
+            cancel()
+            NetworkRetryUtils.withRetry { attempts++ }
+        }
+        job.join()
+        assertEquals(0, attempts)
+    }
+
+    @Test fun fatalErrorsAreNeverRetriedThroughTheirCauses() {
+        assertFalse(NetworkRetryUtils.isTransientNetworkError(AssertionError(UnknownHostException("dns"))))
     }
 
     @Test fun wrappedTransportFailuresUseTheRootCauseWithoutRetryingCancellation() {

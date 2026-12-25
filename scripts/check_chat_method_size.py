@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure packaged chat/voice/coordinator/OpenAI DEX against ART's fixed code-unit limit.
+"""Measure packaged chat/voice/coordinator/tool-budget/OpenAI DEX against ART's fixed code-unit limit.
 
 Like check_research_dispatch_size.py, read code_item.insns_size, which counts
 16-bit code units including instruction payloads, not decoded opcodes. ART warns
@@ -18,12 +18,18 @@ import zipfile
 
 
 ART_CODE_UNIT_LIMIT = 65535 // 4
+TARGET_CODE_UNITS = 12_000
+HEADROOM_WARNING_CODE_UNITS = 14_000
 CHAT = 'Ldev/chungjungsoo/gptmobile/presentation/ui/chat/'
 VOICE = 'Ldev/chungjungsoo/gptmobile/presentation/ui/voice/'
 SCREEN = CHAT + 'ChatScreenKt;'
 GATEWAY_COORDINATOR = 'Ldev/chungjungsoo/gptmobile/data/agent/AgentRunCoordinator'
+AGENT_RUNNER = 'Ldev/chungjungsoo/gptmobile/data/agent/AgentRunner'
+TOOL_EXECUTION_BUDGET = 'Ldev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget'
 PROVIDER_TRANSPORT = 'Ldev/chungjungsoo/gptmobile/data/network/OpenAI'
 PROVIDER_API = PROVIDER_TRANSPORT + 'APIImpl;'
+MEASURED_PREFIXES = (CHAT, VOICE, GATEWAY_COORDINATOR, AGENT_RUNNER,
+                     TOOL_EXECUTION_BUDGET, PROVIDER_TRANSPORT)
 GATEWAY_RECOVERY_METHODS = (
     'recoverInterruptedGatewayRuns', 'recoverSavedGatewayRuns', 'recoverSavedGatewayRun',
     'parkUnavailableGatewayResult', 'inspectSavedGatewayResult', 'savedGatewayRecoveryError',
@@ -31,11 +37,44 @@ GATEWAY_RECOVERY_METHODS = (
 )
 
 
+def headroom_tier(units):
+    if units >= ART_CODE_UNIT_LIMIT:
+        return 'oversized'
+    if units >= HEADROOM_WARNING_CODE_UNITS:
+        return 'critical'
+    if units >= TARGET_CODE_UNITS:
+        return 'refactor'
+    return 'healthy'
+
+
+def annotate_headroom(row):
+    units = row['code_units']
+    row.update(
+        headroom_tier=headroom_tier(units),
+        code_units_before_target=TARGET_CODE_UNITS - units,
+        code_units_before_warning=HEADROOM_WARNING_CODE_UNITS - units,
+        code_units_before_rejection=ART_CODE_UNIT_LIMIT - units,
+    )
+    # Descriptors suggest the Kotlin source owner, not an executed source map.
+    # Top-level facade and coroutine names are lowered by the Kotlin compiler.
+    owner = row['class']
+    prefix = 'Ldev/chungjungsoo/gptmobile/'
+    if owner.startswith(prefix) and owner.endswith(';'):
+        stem = owner[1:-1].split('$', 1)[0]
+        row['source_file_candidate'] = 'app/src/main/kotlin/' + stem.removesuffix('Kt') + '.kt'
+    return row
+
+
+def headroom_counts(rows):
+    return {tier: sum(row['headroom_tier'] == tier for row in rows)
+            for tier in ('healthy', 'refactor', 'critical', 'oversized')}
+
+
 def measured_method(owner, method):
     # Capture every execution phase and generated continuation, even when a
     # refactor renames it. The original oversized execute body was outside the
     # narrower Gateway-recovery allowlist.
-    return owner.startswith((CHAT, VOICE, GATEWAY_COORDINATOR, PROVIDER_TRANSPORT))
+    return owner.startswith(MEASURED_PREFIXES)
 
 
 def gateway_recovery_method(owner, method):
@@ -49,6 +88,10 @@ MAX_TOTAL_DEX_BYTES = 1024 * 1024 * 1024
 MAX_DEX_FILES = 128
 MAX_NAME_BYTES = 65536
 MAX_MEASURED_METHODS = 100000
+MAX_ALL_METHODS = 1000000
+# Mapping is scanned once, not loaded into memory. Bound total I/O and each line independently.
+MAX_R8_MAPPING_BYTES = 1024 * 1024 * 1024
+MAX_R8_MAPPING_LINE_BYTES = 1024 * 1024
 
 
 def sha256(path):
@@ -59,7 +102,46 @@ def sha256(path):
     return digest.hexdigest()
 
 
-def dex_methods(data, dex_name):
+def r8_class_mapping(path, wanted):
+    """Scan bounded R8 mapping bytes and retain only reported class identities."""
+    if path.stat().st_size > MAX_R8_MAPPING_BYTES:
+        raise ValueError('R8 mapping exceeds the bounded audit size')
+    classes = {}
+    digest = hashlib.sha256()
+    total = 0
+    found = False
+    with path.open('rb') as source:
+        while raw := source.readline(MAX_R8_MAPPING_LINE_BYTES + 1):
+            total += len(raw)
+            if total > MAX_R8_MAPPING_BYTES:
+                raise ValueError('R8 mapping exceeds the bounded audit size')
+            if len(raw) > MAX_R8_MAPPING_LINE_BYTES:
+                raise ValueError('R8 mapping line exceeds the bounded audit size')
+            digest.update(raw)
+            line = raw.decode('utf-8', errors='strict')
+            if line[:1].isspace() or line.startswith('#'):
+                continue
+            original, separator, obfuscated = line.rstrip('\r\n').partition(' -> ')
+            if separator and original and obfuscated.endswith(':') and obfuscated[:-1] and ':' not in obfuscated[:-1]:
+                found = True
+                owner = 'L' + obfuscated[:-1].replace('.', '/') + ';'
+                if owner in wanted:
+                    classes[owner] = original
+    if not found:
+        raise ValueError('R8 mapping contains no class mappings')
+    return classes, digest.hexdigest()
+
+
+def attribute_r8_classes(rows, mapping_path):
+    classes, digest = r8_class_mapping(mapping_path, {row['class'] for row in rows})
+    for row in rows:
+        original = classes.get(row['class'])
+        if original is not None:
+            row['original_class'] = original
+    return digest
+
+
+def dex_methods(data, dex_name, all_methods=False):
     """Read definitions, rejecting malformed tables and truncated code items."""
     if len(data) < 112 or data[:8] not in {
         b'dex\n035\0', b'dex\n037\0', b'dex\n038\0', b'dex\n039\0', b'dex\n040\0',
@@ -123,11 +205,37 @@ def dex_methods(data, dex_name):
             raise ValueError('Invalid DEX type index')
         return string(word(word(68) + index * 4))
 
+    @lru_cache(maxsize=8192)
+    def prototype(index):
+        if index >= word(72):
+            raise ValueError('Invalid DEX prototype index')
+        entry = word(76) + index * 12
+        result = type_name(word(entry + 4))
+        parameters = word(entry + 8)
+        arguments = []
+        length = len(result) + 2
+        if length > MAX_NAME_BYTES:
+            raise ValueError('DEX method signature exceeds the bounded audit size')
+        if parameters:
+            if parameters < 112 or parameters % 4:
+                raise ValueError('Invalid DEX prototype parameter offset')
+            count = word(parameters)
+            if count > 65535:
+                raise ValueError('DEX prototype parameter count exceeds the bounded audit size')
+            region(parameters + 4, count * 2)
+            for position in range(count):
+                argument = type_name(short(parameters + 4 + position * 2))
+                length += len(argument)
+                if length > MAX_NAME_BYTES:
+                    raise ValueError('DEX method signature exceeds the bounded audit size')
+                arguments.append(argument)
+        return '(' + ''.join(arguments) + ')' + result
+
     rows, owners = [], set()
     for index in range(word(96)):
         entry = word(100) + index * 32
         owner = type_name(word(entry))
-        if not owner.startswith((CHAT, VOICE, GATEWAY_COORDINATOR, PROVIDER_TRANSPORT)):
+        if not all_methods and not owner.startswith(MEASURED_PREFIXES):
             continue
         if owner in owners:
             raise ValueError('Duplicate chat/voice class definition')
@@ -168,11 +276,11 @@ def dex_methods(data, dex_name):
                     raise ValueError('Executable DEX definition has an empty code item')
                 region(code_offset + 16, units * 2)
                 method_name = string(word(method + 4))
-                if not measured_method(owner, method_name):
+                if not all_methods and not measured_method(owner, method_name):
                     continue
                 rows.append({
                     'dex': dex_name, 'class': owner,
-                    'method': method_name,
+                    'method': method_name, 'signature': prototype(short(method + 2)),
                     'code_units': units, 'dex_instruction_bytes': units * 2,
                 })
     return rows, owners
@@ -186,11 +294,24 @@ def primary_method(row, name):
     )
 
 
-def inspect_apk(apk):
+def inspect_apk(apk, all_methods=False):
     rows, owners, dex_names = [], set(), []
     with zipfile.ZipFile(apk) as archive:
-        entries = [entry for entry in archive.infolist()
-                   if re.fullmatch(r'classes(?:[0-9]+)?\.dex', entry.filename)]
+        is_bundle = all_methods and apk.suffix.lower() == '.aab'
+        pattern = r'[^/]+/dex/classes(?:[0-9]+)?\.dex' if is_bundle else r'classes(?:[0-9]+)?\.dex'
+        entries = [entry for entry in archive.infolist() if re.fullmatch(pattern, entry.filename)]
+        if all_methods:
+            groups = {}
+            for entry in entries:
+                parent, _, name = entry.filename.rpartition('/')
+                groups.setdefault(parent, set()).add(name)
+            root = 'base/dex' if is_bundle else ''
+            if root not in groups:
+                raise ValueError('Missing base packaged DEX')
+            for names in groups.values():
+                expected = {'classes.dex'} | {f'classes{i}.dex' for i in range(2, len(names) + 1)}
+                if names != expected:
+                    raise ValueError('Noncanonical or incomplete multidex inventory')
         if not entries or len(entries) > MAX_DEX_FILES:
             raise ValueError('Missing or unexpectedly numerous packaged DEX files')
         if len({entry.filename for entry in entries}) != len(entries):
@@ -204,12 +325,12 @@ def inspect_apk(apk):
                 data = stream.read(MAX_DEX_BYTES + 1)
             if len(data) != entry.file_size or len(data) > MAX_DEX_BYTES:
                 raise ValueError('Packaged DEX length differs from its bounded ZIP entry')
-            found, definitions = dex_methods(data, entry.filename)
+            found, definitions = dex_methods(data, entry.filename, all_methods=all_methods)
             if owners & definitions:
                 raise ValueError('Duplicate chat/voice class across DEX files')
             owners.update(definitions)
-            if len(rows) + len(found) > MAX_MEASURED_METHODS:
-                raise ValueError('Measured chat/voice definitions exceed the bounded audit size')
+            if len(rows) + len(found) > (MAX_ALL_METHODS if all_methods else MAX_MEASURED_METHODS):
+                raise ValueError('Measured definitions exceed the bounded audit size')
             rows.extend(found)
             dex_names.append(entry.filename)
     rows.sort(key=lambda row: (-row['code_units'], row['class'], row['method']))
@@ -217,15 +338,17 @@ def inspect_apk(apk):
 
 
 def report_apk(apk, source_commit=None, require_gateway_recovery=False, require_agent_execution=False,
-               require_provider_transport=False):
+               require_provider_transport=False, require_agent_runner=False):
     report = {
         'schema_version': 1, 'apk': apk.name, 'status': 'ERROR',
         'source_commit': source_commit,
         'source_commit_provenance': 'CI GITHUB_SHA or explicit caller argument; APK bytes are independently hashed',
         'exclusive_max_code_units': ART_CODE_UNIT_LIMIT,
+        'target_code_units': TARGET_CODE_UNITS,
+        'headroom_warning_code_units': HEADROOM_WARNING_CODE_UNITS,
         'art_warning_condition': 'code_item.insns_size >= UINT16_MAX / 4',
         'measurement': '16-bit DEX code units, including variable-width instructions and payloads',
-        'scope': ['chat UI and generated classes', 'voice UI and generated classes', 'Agent coordinator, execution, Gateway recovery and generated classes', 'OpenAI provider transport, extracted phases and generated classes'],
+        'scope': ['chat UI and generated classes', 'voice UI and generated classes', 'Agent coordinator, execution, Gateway recovery and generated classes', 'Agent runner, tool batch phases and generated classes', 'Tool execution budget, prepared-call phases and generated classes', 'OpenAI provider transport, extracted phases and generated classes'],
         'limitation': 'Static packaged size; not evidence of device ART compilation or frame-time performance',
     }
     try:
@@ -239,7 +362,7 @@ def report_apk(apk, source_commit=None, require_gateway_recovery=False, require_
         primary = {name: [row for row in rows if primary_method(row, name)]
                    for name in ('ChatScreen', 'ChatScreenContent')}
         for row in rows:
-            row['code_units_before_warning'] = ART_CODE_UNIT_LIMIT - row['code_units']
+            annotate_headroom(row)
         oversized = [row for row in rows if row['code_units'] >= ART_CODE_UNIT_LIMIT]
         errors = [f'Expected one actual {name} definition, found {len(found)}; wrappers are insufficient'
                   for name, found in primary.items() if len(found) != 1]
@@ -257,6 +380,12 @@ def report_apk(apk, source_commit=None, require_gateway_recovery=False, require_
             errors.append('Missing actual Agent execution entry point; wrappers are insufficient')
         report['agent_coordinator_methods'] = coordinator
         report['gateway_recovery_methods'] = gateway_recovery
+        runner = [row for row in rows if row['class'].startswith(AGENT_RUNNER)]
+        if require_agent_runner:
+            for method in ('executeLoop', 'processToolCalls'):
+                if not any(row['class'] == AGENT_RUNNER + ';' and row['method'] == method for row in runner):
+                    errors.append(f'Missing actual AgentRunner {method} definition; wrappers are insufficient')
+        report['agent_runner_methods'] = runner
         provider = [row for row in rows if row['class'].startswith(PROVIDER_TRANSPORT)]
         if require_provider_transport:
             for method in ('streamChatCompletion', 'streamResponses'):
@@ -267,8 +396,56 @@ def report_apk(apk, source_commit=None, require_gateway_recovery=False, require_
             'dex_files': dex_names, 'method_count': len(rows),
             'primary_methods': primary, 'oversized_methods': oversized,
             'largest_methods': rows[:25], 'errors': errors,
+            'headroom_counts': headroom_counts(rows),
             'status': 'FAIL' if errors or oversized else 'PASS',
         })
+    except (OSError, ValueError, IndexError, struct.error, zipfile.BadZipFile, RuntimeError) as error:
+        report['errors'] = [str(error)]
+    return report
+
+
+def report_all_apk(apk, source_commit=None, mapping_path=None):
+    """Audit every executable packaged method, including obfuscated R8 names."""
+    report = {
+        'schema_version': 1, 'apk': apk.name, 'status': 'ERROR',
+        'source_commit': source_commit,
+        'source_commit_provenance': 'CI checkout revision; package independently hashed',
+        'exclusive_max_code_units': ART_CODE_UNIT_LIMIT,
+        'target_code_units': TARGET_CODE_UNITS,
+        'headroom_warning_code_units': HEADROOM_WARNING_CODE_UNITS,
+        'measurement': '16-bit DEX code units (code_item.insns_size)',
+        'scope': ['all executable packaged methods, including dependencies and R8-generated code'],
+        'limitation': 'Static DEX measurement; not evidence of device ART performance or source attribution',
+    }
+    try:
+        if source_commit is None or not re.fullmatch(r'[0-9a-fA-F]{40}', source_commit):
+            raise ValueError('All-method audit requires a complete source commit SHA')
+        report['apk_bytes'] = apk.stat().st_size
+        if report['apk_bytes'] > MAX_APK_BYTES:
+            raise ValueError('Package exceeds the bounded audit size')
+        report['apk_sha256'] = sha256(apk)
+        rows, dex_names = inspect_apk(apk, all_methods=True)
+        if not rows:
+            raise ValueError('No executable methods found')
+        for row in rows:
+            annotate_headroom(row)
+        oversized = [row for row in rows if row['code_units'] >= ART_CODE_UNIT_LIMIT]
+        report.update({
+            'dex_files': dex_names, 'method_count': len(rows),
+            'oversized_methods': oversized, 'largest_methods': rows[:25],
+            'headroom_counts': headroom_counts(rows),
+            'errors': [], 'status': 'FAIL' if oversized else 'PASS',
+        })
+        if mapping_path is not None:
+            # Preserve the actual DEX measurement even if attribution fails.
+            # The outer exception handler still fails the required audit closed.
+            status = report['status']
+            report['dex_measurement_status'] = status
+            report['status'] = 'ERROR'
+            report['r8_mapping_status'] = 'ERROR'
+            report['r8_mapping_sha256'] = attribute_r8_classes(oversized + rows[:25], mapping_path)
+            report['r8_mapping_status'] = 'PARSED'
+            report['status'] = status
     except (OSError, ValueError, IndexError, struct.error, zipfile.BadZipFile, RuntimeError) as error:
         report['errors'] = [str(error)]
     return report
@@ -281,10 +458,20 @@ def main(argv=None):
     arguments.add_argument('--source-commit', default=os.environ.get('GITHUB_SHA'))
     arguments.add_argument('--require-gateway-recovery', action='store_true')
     arguments.add_argument('--require-agent-execution', action='store_true')
+    arguments.add_argument('--require-agent-runner', action='store_true')
     arguments.add_argument('--require-provider-transport', action='store_true')
+    arguments.add_argument('--all-methods', action='store_true', help='Audit all packaged APK or AAB methods, including obfuscated code')
+    arguments.add_argument('--mapping', type=Path, help='R8 mapping used only to attribute obfuscated all-method findings')
     args = arguments.parse_args(argv)
-    report = report_apk(args.apk, args.source_commit, args.require_gateway_recovery, args.require_agent_execution,
-                        args.require_provider_transport)
+    if args.all_methods and (args.require_gateway_recovery or args.require_agent_execution or args.require_provider_transport or args.require_agent_runner):
+        arguments.error('Original-name requirements cannot be combined with --all-methods')
+    if args.mapping is not None and not args.all_methods:
+        arguments.error('--mapping requires --all-methods')
+    if args.all_methods:
+        report = report_all_apk(args.apk, args.source_commit, args.mapping)
+    else:
+        report = report_apk(args.apk, args.source_commit, args.require_gateway_recovery, args.require_agent_execution,
+                            args.require_provider_transport, args.require_agent_runner)
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps({key: report.get(key) for key in (

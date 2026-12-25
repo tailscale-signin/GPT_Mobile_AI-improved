@@ -47,17 +47,12 @@ def conclusions(runs, sha, required, *, main_push=()):
 def fetch_runs(repository, sha, token, *, opener=urllib.request.urlopen):
     """Finish every server-issued page; incomplete inventory never satisfies CI."""
     root = f"/repos/{repository}/actions/runs"
-    url = f"https://api.github.com{root}?head_sha={sha}&per_page=100"
-    seen, runs = set(), []
+    first_url = f"https://api.github.com{root}?head_sha={sha}&per_page=100"
+    url, page_number = first_url, 1
+    runs = []
     run_ids = set()
     expected_total = None
     while url:
-        parts = urlsplit(url)
-        query = parse_qs(parts.query)
-        if (parts.scheme != "https" or parts.netloc != "api.github.com" or parts.path != root
-                or query.get("head_sha") != [sha] or url in seen or len(seen) >= 10):
-            raise ValueError("Untrusted or incomplete workflow continuation")
-        seen.add(url)
         request = urllib.request.Request(url, headers={"Authorization": "Bearer " + token,
                                                       "Accept": "application/vnd.github+json"})
         with opener(request, timeout=30) as response:
@@ -85,7 +80,21 @@ def fetch_runs(repository, sha, token, *, opener=urllib.request.urlopen):
             matches = re.findall(r'<([^>]+)>;\s*rel="next"', response.headers.get("Link", ""))
             if len(matches) > 1:
                 raise ValueError("Ambiguous workflow pagination")
-            url = matches[0] if matches else None
+            url = None
+            if matches:
+                continuation = urlsplit(matches[0])
+                next_page = page_number + 1
+                # GitHub may advertise its numeric repository route. Use the
+                # link only as a page marker and keep the outbound route unchanged.
+                if (continuation.scheme != "https" or continuation.netloc != "api.github.com"
+                        or (continuation.path != root and not re.fullmatch(
+                            r"/repositories/[1-9][0-9]*/actions/runs", continuation.path))
+                        or continuation.fragment or next_page > 10
+                        or parse_qs(continuation.query, keep_blank_values=True) != {
+                            "head_sha": [sha], "per_page": ["100"], "page": [str(next_page)]}):
+                    raise ValueError("Untrusted or incomplete workflow continuation")
+                page_number = next_page
+                url = f"{first_url}&page={page_number}"
             if not url and len(run_ids) != expected_total:
                 raise IncompleteWorkflowInventory("Workflow inventory differs from its reported total")
     return runs

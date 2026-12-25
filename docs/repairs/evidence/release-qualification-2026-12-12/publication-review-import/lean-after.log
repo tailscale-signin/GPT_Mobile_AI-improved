@@ -1,0 +1,9 @@
+test_decision_retires_only_the_exact_reviewed_hold_and_never_a_second_attempt (test_gateway_publication_review.LocalPublicationReviewTests.test_decision_retires_only_the_exact_reviewed_hold_and_never_a_second_attempt) ... ok
+test_late_or_unknown_review_keeps_the_hold (test_gateway_publication_review.LocalPublicationReviewTests.test_late_or_unknown_review_keeps_the_hold) ... ok
+test_missing_runtime_dependency_fails_before_mutation_or_job_projection (test_gateway_publication_review.LocalPublicationReviewTests.test_missing_runtime_dependency_fails_before_mutation_or_job_projection) ... ok
+test_review_import_keeps_server_dependencies_out_of_the_lean_stage (test_gateway_publication_review.LocalPublicationReviewTests.test_review_import_keeps_server_dependencies_out_of_the_lean_stage) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.222s
+
+OK

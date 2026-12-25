@@ -5,8 +5,18 @@ on:
     paths:
       - 'scripts/gradle_retry.py'
       - 'scripts/tests/test_gradle_retry.py'
+      - 'scripts/check_android_compile_memory.py'
+      - 'scripts/tests/test_delivery_pipeline.py'
       - 'scripts/check_chat_method_size.py'
       - 'scripts/tests/test_chat_method_size.py'
+      - 'scripts/check_project_dex.py'
+      - 'scripts/tests/test_project_dex.py'
+      - 'scripts/check_research_dispatch_size.py'
+      - 'scripts/tests/test_combined_dispatch_size.py'
+      - 'scripts/tests/test_build_stability.py'
+      - 'scripts/build_metrics.py'
+      - 'local-gguf-runtime/**'
+      - 'local-kokoro-runtime/**'
       - 'app/**'
       - '.github/workflows/ui-review-apk.yml'
       - 'macrobenchmark/**'
@@ -25,7 +35,7 @@ jobs:
   apk:
     name: Build draft review APK
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     env:
       OBX_DISABLE_ANALYTICS: 'true'
     steps:
@@ -36,7 +46,9 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
         with:
-          cache-read-only: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
+          # Same-repository PRs can reuse their isolated merge-ref cache. Forks
+          # remain read-only; GitHub does not restore a PR cache into main.
+          cache-read-only: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository }}
           validate-wrappers: true
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
         with:
@@ -53,22 +65,47 @@ jobs:
         run: python3 scripts/gradle_retry.py --timeout-seconds 540 -- :app:kspDebugKotlin --no-daemon --stacktrace --console=plain --max-workers=1
       - name: Generate review annotation sources
         timeout-minutes: 10
-        run: >-
-          python3 scripts/gradle_retry.py --timeout-seconds 540 -- :app:kaptDebugKotlin --no-daemon --stacktrace --console=plain --max-workers=1
-          '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 scripts/check_android_compile_memory.py | tee ui-review-apk-kapt-memory.log
+          python3 scripts/gradle_retry.py --timeout-seconds 540 -- :app:kaptDebugKotlin --no-daemon --stacktrace --console=plain --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/ui-review-apk-kapt-gc.log:time,level,tags:filecount=2,filesize=8M"
       - name: Compile review application
         timeout-minutes: 20
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/check_android_compile_memory.py | tee review-production-memory.log
+          # KAPT's single-use JVM can still be retiring after its launcher exits.
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee review-production-memory.log
           python3 scripts/gradle_retry.py --timeout-seconds 1140 -- :app:compileDebugKotlin :app:compileDebugJavaWithJavac --no-daemon --stacktrace --console=plain --max-workers=1 \
             "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/review-production-gc.log:time,level,tags:filecount=2,filesize=8M"
+      - name: Prepare review DEX before native compilation
+        timeout-minutes: 15
+        run: >-
+          python3 scripts/build_metrics.py --label review-dex --output build/reports/pipeline/review-dex.json --
+          python3 scripts/gradle_retry.py --timeout-seconds 840 --
+          :app:mergeProjectDexDebug :app:mergeLibDexDebug :app:mergeExtDexDebug
+          --no-daemon --stacktrace --console=plain --max-workers=1 --profile
+          '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
+      - name: Reject oversized project DEX before native compilation
+        timeout-minutes: 5
+        run: >-
+          python3 scripts/check_project_dex.py app/build/intermediates/dex/debug/mergeProjectDexDebug
+          --source-commit "$GITHUB_SHA" --report build/reports/project-dex/review.json
+      - name: Build review native runtimes in a separate process
+        timeout-minutes: 20
+        run: >-
+          python3 scripts/build_metrics.py --label review-native --output build/reports/pipeline/review-native.json --
+          python3 scripts/gradle_retry.py --timeout-seconds 1140 --
+          :local-gguf-runtime:externalNativeBuildDebug :local-kokoro-runtime:externalNativeBuildDebug
+          --no-daemon --stacktrace --console=plain --max-workers=1 --profile
+          '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
       - name: Build review APK
         timeout-minutes: 30
         # Zipflinger's compression pool is separate from Gradle's worker limit.
         # Match the bounded full-APK packaging settings in PR validation.
         run: >-
+          python3 scripts/build_metrics.py --label review-package --output build/reports/pipeline/review-package.json --
           python3 scripts/gradle_retry.py --timeout-seconds 1740 -- :app:assembleDebug --no-daemon --stacktrace --console=plain --max-workers=1
           '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -Djava.util.concurrent.ForkJoinPool.common.parallelism=2 -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
       - name: Verify packaged chat and voice method sizes
@@ -76,14 +113,16 @@ jobs:
         shell: bash
         run: |
           for apk in app/build/outputs/apk/debug/*.apk; do
-            python3 scripts/check_chat_method_size.py "$apk" --require-gateway-recovery --require-agent-execution --require-provider-transport --source-commit "$GITHUB_SHA" --report "build/reports/chat-method-size/${apk##*/}.json"
+            python3 scripts/check_chat_method_size.py "$apk" --require-gateway-recovery --require-agent-execution --require-agent-runner --require-provider-transport --source-commit "$GITHUB_SHA" --report "build/reports/chat-method-size/${apk##*/}.json"
           done
       - name: Retain packaged chat and voice method sizes
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: chat-method-sizes-review-${{ github.sha }}
-          path: build/reports/chat-method-size/*.json
+          path: |
+            build/reports/chat-method-size/*.json
+            build/reports/project-dex/*.json
           if-no-files-found: warn
           retention-days: 14
       - name: Compile device regressions
@@ -95,7 +134,11 @@ jobs:
       - name: Generate benchmark annotation sources
         timeout-minutes: 15
         # Release Room's compiler heap before generating KAPT stubs for this variant.
-        run: python3 scripts/gradle_retry.py -- :app:kaptBenchmarkKotlin --no-daemon --stacktrace --console=plain --max-workers=1 '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 scripts/check_android_compile_memory.py | tee ui-review-apk-benchmark-kapt-memory.log
+          python3 scripts/gradle_retry.py -- :app:kaptBenchmarkKotlin --no-daemon --stacktrace --console=plain --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/ui-review-apk-benchmark-kapt-gc.log:time,level,tags:filecount=2,filesize=8M"
       - name: Compile benchmark app
         timeout-minutes: 30
         shell: bash
@@ -103,7 +146,7 @@ jobs:
         # Use the same isolated production heap; generation/tests stay separate.
         run: |
           set -o pipefail
-          python3 scripts/check_android_compile_memory.py | tee review-benchmark-production-memory.log
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee review-benchmark-production-memory.log
           python3 scripts/gradle_retry.py -- :app:compileBenchmarkKotlin --no-daemon --stacktrace --console=plain --max-workers=1 \
             "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/review-benchmark-production-gc.log:time,level,tags:filecount=2,filesize=8M"
       - name: Compile benchmark regressions
@@ -136,5 +179,15 @@ jobs:
             review-benchmark-production-memory.log
             ${{ runner.temp }}/review-production-gc.log*
             ${{ runner.temp }}/review-benchmark-production-gc.log*
+            build/reports/pipeline/
+            build/reports/profile/
           if-no-files-found: warn
           retention-days: 14
+      - name: Retain unqualified review APKs after a failed gate
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: unqualified-review-apk-${{ github.sha }}-${{ github.run_attempt }}
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: ignore
+          retention-days: 7

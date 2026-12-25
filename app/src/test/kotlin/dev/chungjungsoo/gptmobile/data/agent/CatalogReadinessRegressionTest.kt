@@ -69,6 +69,24 @@ class CatalogReadinessRegressionTest {
         assertNull(catalog.acquisitionReadinessCode())
     }
 
+    @Test fun readyRequiredToolsDoNotConsultUnrelatedEndpointReadiness() {
+        var optionalObservations = 0
+        val ready = tool("github_context__selected")
+        val optional = ProgressiveToolCatalog(
+            emptyList(),
+            "optional connection",
+            acquisitionState = {
+                optionalObservations++
+                error("Unrelated connection is unavailable")
+            }
+        )
+        assertEquals(listOf(ready.tool.definition), requiredToolSchemas(setOf(ready.modelToolName), listOf(ready, directory(optional))))
+        assertEquals(0, optionalObservations)
+        val unapprovedWrite = tool("github_commit__selected", authenticated = false)
+        assertEquals("AUTHORIZATION_REQUIRED", failure(unapprovedWrite.modelToolName, listOf(unapprovedWrite, directory(optional))).reasonCode)
+        assertEquals(0, optionalObservations)
+    }
+
     @Test fun completedEmptyCatalogAndDisabledAmbiguousAndUnauthenticatedToolsAreDistinct() = runTest {
         val name = "github_ci__github_api"
         val catalog = ProgressiveToolCatalog(emptyList(), name, acquireCold = { _, _ -> emptyList() })
@@ -124,5 +142,27 @@ class CatalogReadinessRegressionTest {
         assertEquals(JsonPrimitive(false), repeated["restart_offered"])
         assertFalse("correction_call" in repeated)
         assertEquals("INVALID_ARGUMENTS", catalog.execute("bad-cursor", buildJsonObject { put("inventory_cursor", "12") }).errorCode)
+    }
+
+    @Test fun echoedInventoryVersionSelectsOnlyAlreadyListedLocalNames() = runTest {
+        val operation = tool("github_read__selected")
+        var acquisitions = 0
+        val catalog = ProgressiveToolCatalog(listOf(operation.tool.definition), "list tools", acquireCold = { _, _ ->
+            acquisitions++
+            error("An inventory name selection must remain local")
+        })
+        val inventory = (catalog.execute("inventory", buildJsonObject { put("catalog_only", true) }).content as ToolResultContent.Json).value.jsonObject
+        val selected = buildJsonObject {
+            put("inventory_version", inventory.getValue("inventory_version"))
+            put("names", kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive(operation.modelToolName))))
+        }
+        assertFalse(catalog.execute("selection", selected).isError)
+        assertEquals(0, acquisitions)
+        assertEquals(JsonPrimitive(true), catalog.canonicalArguments(selected)["catalog_only"])
+        assertFalse("inventory_version" in catalog.canonicalArguments(selected))
+        val stale = JsonObject(selected + ("inventory_version" to JsonPrimitive("older")))
+        assertEquals(stale, catalog.canonicalArguments(stale))
+        assertEquals("INVALID_ARGUMENTS", catalog.execute("stale-selection", stale).errorCode)
+        assertEquals(0, acquisitions)
     }
 }

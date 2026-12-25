@@ -91,12 +91,16 @@ internal fun planToolBatch(
     return ToolBatchPlan(executable, deferred, suppressed, hostSuppressed, disabled, accepted, unavailable, repeatLimitSnapshots = repeatLimitSnapshots.toMap(), reusedReadIds = reusedReads)
 }
 
-/** Reading independent pages is useful research, not a repeated invocation loop. */
+/** Independent source pages and native web queries retain separate bounded repeat histories. */
 internal fun toolRepeatKey(call: ProviderEvent.ToolCall): String {
     val name = call.name.substringAfterLast("__")
     val github = call.name == "github" || call.name.startsWith("github_") || call.name.substringBefore("__") in setOf("repository_graph", "repository_workspace") || name in setOf("get_file_contents", "read_code", "search_code", "search_repository", "read_ranges", "get_pull_request", "pull_request_read")
     val pageRead = name in setOf("read_recovery_context", "read_url", "firecrawl_scrape", "tavily_extract", "web_fetch_exa", "fetch", "read_doc", "browse", "browse_url", "web_fetch", "fetch_url", "read_webpage") || name.endsWith("_read_url") || name.endsWith("_web_fetch")
-    if (!github && !pageRead) return call.name
+    // AgentToolResolver names the native search facade web_search or
+    // web_search_<connectionUid>. A new query must not inherit another query's
+    // repeat exhaustion; the root call/cost/deadline bounds still apply.
+    val webQuery = call.name == "web_search" || call.name.startsWith("web_search_")
+    if (!github && !pageRead && !webQuery) return call.name
     fun canonical(value: kotlinx.serialization.json.JsonElement): String = when (value) {
         is kotlinx.serialization.json.JsonObject -> value.entries.sortedBy { it.key }.joinToString(",", "{", "}") { kotlinx.serialization.json.JsonPrimitive(it.key).toString() + ":" + canonical(it.value) }
         is kotlinx.serialization.json.JsonArray -> value.joinToString(",", "[", "]") { canonical(it) }
@@ -109,7 +113,19 @@ internal fun toolRepeatKey(call: ProviderEvent.ToolCall): String {
     } else {
         call.arguments
     }
-    val hash = java.security.MessageDigest.getInstance("SHA-256").digest(canonical(arguments).toByteArray())
+    // Local, verified directory progress belongs to repeat accounting only. A
+    // provider call ID or a field inside its JSON must never confer this identity.
+    val checkpoint = call.localReadReason?.takeIf {
+        call.name.substringBefore("__") == "github_context" &&
+            arguments["action"] == kotlinx.serialization.json.JsonPrimitive("changes") &&
+            arguments["verify_live"] == kotlinx.serialization.json.JsonPrimitive(true) &&
+            arguments["include_patches"] == kotlinx.serialization.json.JsonPrimitive(false) &&
+            "view_cursor" !in arguments &&
+            it.startsWith("PINNED_TREE_ADVANCE:") &&
+            it.substringAfter(':').toIntOrNull()?.let { n -> n in 1..20_000 } == true
+    }
+    val identity = canonical(arguments) + checkpoint.orEmpty()
+    val hash = java.security.MessageDigest.getInstance("SHA-256").digest(identity.toByteArray())
     return call.name + (if (github) "|operation=" else ":") + hash.joinToString("") { "%02x".format(it) }
 }
 

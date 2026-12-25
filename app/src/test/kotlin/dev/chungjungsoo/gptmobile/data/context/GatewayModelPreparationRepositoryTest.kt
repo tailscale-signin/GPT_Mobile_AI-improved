@@ -64,6 +64,42 @@ class GatewayModelPreparationRepositoryTest {
         assertEquals(ReasoningMode.OFF, result?.observation?.requested)
     }
 
+    @Test fun transientMetadataFailureRecoversWithoutDispatchingAnUnverifiedLoad() = runTest {
+        var reads = 0
+        val repository = GatewayModelPreparationRepository(
+            { capabilities },
+            { selected, mode ->
+                reads++
+                if (reads == 1) {
+                    observation(selected, mode, "REASONING_CAPABILITY_TIMEOUT")
+                } else {
+                    observation(selected, mode, reason = null, ready = true)
+                }
+            },
+            { _, _ -> error("A transient metadata failure cannot authorize a load") },
+            { testScheduler.currentTime },
+            pause = {}
+        )
+        assertEquals(GatewayModelPreparationPhase.READY, repository.prepareSelected(profile, ReasoningMode.OFF)?.phase)
+        assertEquals(2, reads)
+    }
+
+    @Test fun persistentMetadataFailureStopsAfterBoundedReads() = runTest {
+        var reads = 0
+        val repository = GatewayModelPreparationRepository(
+            { capabilities },
+            { selected, mode ->
+                reads++
+                observation(selected, mode, "REASONING_CAPABILITY_UNAVAILABLE")
+            },
+            { _, _ -> error("An unavailable probe cannot authorize a load") },
+            { testScheduler.currentTime },
+            pause = {}
+        )
+        assertEquals(GatewayModelPreparationPhase.BLOCKED, repository.prepareSelected(profile, ReasoningMode.OFF)?.phase)
+        assertEquals(3, reads)
+    }
+
     @Test fun alreadyLoadedAndAlreadyLoadingModelsNeverSendALoad() = runTest {
         for (initiallyReady in listOf(true, false)) {
             var reads = 0
@@ -318,12 +354,38 @@ class GatewayModelPreparationRepositoryTest {
         assertEquals(1, ids.distinct().size)
     }
 
+    @Test fun aReadOnlyObservationCannotSuppressASelectedWakeOrAcceptAnotherModel() = runTest {
+        var loads = 0
+        var wrongTarget = false
+        val preparation = GatewayModelPreparationRepository(
+            { capabilities },
+            { p, m -> observation(if (wrongTarget) p.copy(model = "other") else p, m, ready = loads > 0) },
+            { p, id ->
+                loads++
+                receipt(p, id, "METADATA_QUALIFIED", "LOADED")
+            },
+            { 0L },
+            pause = {}
+        )
+        val read = preparation.prepareSelectedWhile(profile, ReasoningMode.OFF, false, {}, allowLoad = false)
+        assertEquals(GatewayModelPreparationPhase.BLOCKED, read?.phase)
+        assertEquals(0, loads)
+        assertEquals(GatewayModelPreparationPhase.READY, preparation.prepareSelected(profile, ReasoningMode.OFF)?.phase)
+        wrongTarget = true
+        assertEquals(GatewayModelPreparationPhase.BLOCKED, preparation.prepareSelected(profile, ReasoningMode.OFF, forceRefresh = true)?.phase)
+        assertEquals(1, loads)
+    }
+
     @Test fun concurrentSelectionRequestsCoalesceOneLoad() = runTest {
         val finishLoad = CompletableDeferred<Unit>()
         var loads = 0
         var ready = false
+        var discoveries = 0
         val repository = GatewayModelPreparationRepository(
-            { capabilities },
+            {
+                discoveries++
+                capabilities
+            },
             { p, m -> observation(p, m, ready = ready) },
             { selected, id ->
                 loads++
@@ -335,12 +397,13 @@ class GatewayModelPreparationRepositoryTest {
             pause = {}
         )
         val first = async { repository.prepareSelected(profile, ReasoningMode.OFF) }
-        val second = async { repository.prepareSelected(profile, ReasoningMode.OFF) }
+        val second = async { repository.prepareSelected(profile, ReasoningMode.OFF, forceRefresh = true) }
         runCurrent()
         assertEquals(1, loads)
         finishLoad.complete(Unit)
         assertEquals(GatewayModelPreparationPhase.READY, first.await()?.phase)
         assertEquals(GatewayModelPreparationPhase.READY, second.await()?.phase)
+        assertEquals(1, discoveries)
         assertEquals(1, loads)
     }
 

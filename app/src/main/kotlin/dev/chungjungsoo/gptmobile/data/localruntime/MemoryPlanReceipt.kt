@@ -30,7 +30,9 @@ data class MemoryPlanReceipt(
     val observedAtMillis: Long,
     val observedAtElapsedMs: Long,
     val freshnessPolicy: String = "fresh_before_allocation;auto_descending_context;32MiB_hysteresis",
-    val schemaVersion: Int = 1
+    val schemaVersion: Int = 1,
+    val javaReservedBytes: Long = 0,
+    val effectiveAvailableBytes: Long? = unreservedLocalMemoryBytes(availableBytes, javaReservedBytes)
 )
 
 /** Only initial allocation admission can request a bounded complete prompt replan. */

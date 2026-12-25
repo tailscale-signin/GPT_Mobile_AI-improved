@@ -371,7 +371,7 @@ class LocalSemanticMemory @Inject constructor(@ApplicationContext private val co
         }
     }
 
-    private fun retryDeferred() = android.os.SystemClock.elapsedRealtime() < retryAfter
+    private fun retryDeferred() = !dev.chungjungsoo.gptmobile.RuntimePlugin.MEMORY.available || android.os.SystemClock.elapsedRealtime() < retryAfter
 
     private fun text(fact: VaultFact): String {
         val meaning = fact.meaning ?: return "${fact.fact.entity.name} ${fact.fact.relation.relationType.lowercase().replace('_', ' ')} ${fact.fact.target.name}"

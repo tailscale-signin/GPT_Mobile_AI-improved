@@ -1,0 +1,28 @@
+{
+  "compile_exit": 0,
+  "junit_exit": 0,
+  "selected_tests": [
+    "dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceSetupPreferencesTest",
+    "dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceRecognitionPreferenceTest",
+    "dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceRecognitionTranslationPreferenceTest",
+    "dev.chungjungsoo.gptmobile.presentation.ui.voice.VoicePreferenceStoreTest",
+    "dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceRecognitionPreferenceDefaultsTest",
+    "dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceSetupPlanTest",
+    "dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceSetupPlanPreferencesTest",
+    "dev.chungjungsoo.gptmobile.data.voice.SpeechLanguagesTest",
+    "dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionDefaultsTest",
+    "dev.chungjungsoo.gptmobile.data.voice.VoiceInstallPlanTest",
+    "dev.chungjungsoo.gptmobile.data.voice.VoicePluginInstallSelectionTest",
+    "dev.chungjungsoo.gptmobile.data.voice.VoiceInstallSequenceTest",
+    "dev.chungjungsoo.gptmobile.data.voice.VoiceInstallObservationTest",
+    "dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechVolumeTest",
+    "dev.chungjungsoo.gptmobile.data.voice.AndroidVoiceAudioTest",
+    "dev.chungjungsoo.gptmobile.data.voice.AndroidVoicePrivacyTest",
+    "dev.chungjungsoo.gptmobile.data.voice.AndroidSpeechCatalogRecoveryTest",
+    "dev.chungjungsoo.gptmobile.data.voice.VoicePluginAudioTest#speechVolumeReachesSystemAndDeferredLocalPlaybackWithoutRestartingEither",
+    "dev.chungjungsoo.gptmobile.data.voice.VoicePluginAudioTest#playbackMeterFollowsTheActualRouteAcrossSilenceFallbackAndRetiredCallbacks"
+  ],
+  "manifest_sha256": "f00be606d23f2792ee16c06089f99914932b290c62b2b0e8a915a6f98ed96ae8",
+  "full_android_qualification": false,
+  "physical_qualification": false
+}

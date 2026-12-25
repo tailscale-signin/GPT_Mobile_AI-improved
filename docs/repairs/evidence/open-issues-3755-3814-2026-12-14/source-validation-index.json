@@ -1,0 +1,22 @@
+{
+  "implementation_commit": "e57ddbcd17ab30759af30275f2b19e5739efe1ab",
+  "working_tree": "clean",
+  "peer_review": "github_execution approved final production/test diff, no remaining material findings",
+  "receipts": {
+    "source-search-reviewed": "/workspace/scratch/2afac79dda80/source-search-reviewed/receipt.json",
+    "source-recovery-tests": "/workspace/scratch/2afac79dda80/source-recovery-tests/receipt.json",
+    "source-retrieval-tests": "/workspace/scratch/2afac79dda80/source-retrieval-tests/receipt.json",
+    "source-dispatch-tests": "/workspace/scratch/2afac79dda80/source-dispatch-tests/receipt.json",
+    "source-diagnostic-tests": "/workspace/scratch/2afac79dda80/source-diagnostic-tests/receipt.json"
+  },
+  "test_counts": {
+    "search_acquisition_and_intelligence": 53,
+    "tool_recovery": 101,
+    "retrieval_factory_and_intelligence": 152,
+    "app_search_dispatch_methods": 8,
+    "context_reservation": 8,
+    "diagnostic_and_batch": 14
+  },
+  "retrieval_signature_unchanged_sha256": "2e71e1411adccdad356d093917a934a824c9c6f32d2c8c0f7df7df9ab4a33683",
+  "scope_limit": "No device or live-provider qualification; original recovery and permission boundaries remain."
+}

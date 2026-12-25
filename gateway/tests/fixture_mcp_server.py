@@ -26,7 +26,10 @@ for line in sys.stdin:
             'protocolVersion': '2026-07-28' if mode == 'modern' else '2024-11-05',
             'capabilities': {'tools': {}}, 'serverInfo': {'name': 'fixture', 'version': '1'}}})
     elif method == 'tools/list':
-        send({'jsonrpc': '2.0', 'id': request['id'], 'result': {'tools': []}})
+        tools = []
+        if mode == 'manifest':
+            tools.append({'name': 'echo', 'inputSchema': {'type': 'object'}})
+        send({'jsonrpc': '2.0', 'id': request['id'], 'result': {'tools': tools}})
     elif method == 'tools/call':
         if mode.startswith('modern_v2'):
             assert request['params']['_meta']['io.modelcontextprotocol/protocolVersion'] == '2026-07-28'

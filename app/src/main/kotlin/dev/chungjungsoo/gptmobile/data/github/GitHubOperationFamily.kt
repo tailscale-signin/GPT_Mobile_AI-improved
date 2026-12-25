@@ -17,6 +17,11 @@ internal fun String.githubReadFacadeMatches(other: String): Boolean = this == ot
     githubOperationFamily() == other.githubOperationFamily() &&
     substringAfter("__", "") == other.substringAfter("__", "")
 
+/** One name for both facades of a connection, so that a page read through either belongs to the same list. */
+internal fun String.githubReadFacade(): String = githubOperationFamily().let { family ->
+    if (family in setOf("github_context", "github_pr")) this.replaceFirst(substringBefore("__"), family) else this
+}
+
 /** Consider only supplied schemas, retaining the selected connection when a facade changes. */
 internal fun githubFamilyTools(tools: List<AgentToolDefinition>, family: String): List<AgentToolDefinition> {
     val candidates = tools.filter { it.modelVisible && it.name.githubOperationFamily() == family }

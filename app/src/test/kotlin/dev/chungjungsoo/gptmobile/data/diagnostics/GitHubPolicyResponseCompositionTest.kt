@@ -53,7 +53,8 @@ class GitHubPolicyResponseCompositionTest {
         try {
             val policy = GitHubWorkspaceClient("private-token-sentinel", http, persistentState = false)
                 .execute("branch_context", json("""{"owner":"private-owner","repo":"private-repo","branch":"private-main"}""")) as JsonObject
-            assertEquals(3, requests)
+            // Branch, protection and rules, then the branch again to prove its head did not move.
+            assertEquals(4, requests)
             assertEquals(JsonPrimitive(false), policy.getValue("policy").jsonObject["required_checks_complete"])
             val records = linkedMapOf(
                 "status" to receipt("status", json("""{"repository":{"full_name":"private-owner/private-repo"},"branch":"private-main","commit_sha":"$head","latest_workflow":{"head_sha":"$head","head_branch":"private-main","status":"completed"}}""")),
@@ -101,7 +102,7 @@ class GitHubPolicyResponseCompositionTest {
             for ((key, value) in samples) assertEquals(key, value, serialized.getValue("values").jsonObject[key])
             assertFalse(approved.contains("private-"))
             assertEquals(approved, IssueReport.json.decodeFromString(IssueReport.serializer(), approved).approvedPayload())
-            assertEquals(3, requests)
+            assertEquals(4, requests)
         } finally {
             http.close()
         }
@@ -146,6 +147,7 @@ class GitHubPolicyResponseCompositionTest {
             "arguments",
             buildJsonObject {
                 put("action", action)
+                if (action == "list") put("state", "open")
                 put("branch", "private-main")
                 additionalArguments.forEach { (key, value) -> put(key, value) }
             }

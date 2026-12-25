@@ -44,12 +44,26 @@ data class GatewayEngineeringCapabilities(
     @SerialName("duration_hours") val durationHours: List<Int> = listOf(3, 6, 12, 0),
     @SerialName("execution_budget_limits") val executionBudgetLimits: GatewayEngineeringBudget? = null,
     @SerialName("execution_batch") val executionBatch: GatewayIntegrationBatchCapability? = null,
-    @SerialName("next_action_policy_protocol") val nextActionPolicyProtocol: Int = 0
+    @SerialName("next_action_policy_protocol") val nextActionPolicyProtocol: Int = 0,
+    @SerialName("typed_acceptance_protocol") val typedAcceptanceProtocol: Int = 0,
+    @SerialName("acceptance_dependencies_protocol") val acceptanceDependenciesProtocol: Int = 0
 ) {
     val supportsFullBatch: Boolean get() = executionBatch?.let {
         it.protocolVersion == 1 && it.fullEnabled && "full" in it.modes
     } == true
     val supportsDurableChat: Boolean get() = taskScopeProtocol == 1 && taskScopes.containsAll(listOf("read", "plan", "implement")) && conversationSync && durableDetach
+
+    internal fun requireGitHubHost(selected: String?): String? = GatewayGitHubHostPolicy.requireMatch(
+        selected,
+        readiness?.githubHost,
+        readiness?.githubHostProtocol ?: 0
+    )
+
+    internal fun requireAcceptanceProtocol(acceptance: List<GatewayEngineeringAcceptance>) {
+        check(acceptance.none { it.dependsOn.isNotEmpty() } || acceptanceDependenciesProtocol == 1) {
+            "Update the selected Gateway to preserve accepted requirement prerequisites before starting this job."
+        }
+    }
 
     /** A valid capability HTTP response is not evidence that a dependent job was admitted. */
     fun requireJobReadiness(savedResultsOnly: Boolean = false) {
@@ -134,7 +148,9 @@ data class GatewayGraphCapability(
     @SerialName("schema_version") val schemaVersion: Int = 0,
     val enabled: Boolean = false,
     @SerialName("durable_index_jobs") val durableIndexJobs: Boolean = false,
-    @SerialName("sync_index_receipts") val syncIndexReceipts: Boolean = false
+    @SerialName("sync_index_receipts") val syncIndexReceipts: Boolean = false,
+    @SerialName("repository_sync") val repositorySync: Int = 0,
+    @SerialName("automatic_branch_maintenance") val automaticBranchMaintenance: Boolean = false
 )
 
 @Serializable
@@ -143,7 +159,9 @@ data class GatewayEngineeringReadiness(
     val ready: Boolean = false,
     @SerialName("graph_ready") val graphReady: Boolean = false,
     @SerialName("saved_results") val savedResults: Boolean = false,
-    val checks: GatewayEngineeringChecks = GatewayEngineeringChecks()
+    val checks: GatewayEngineeringChecks = GatewayEngineeringChecks(),
+    @SerialName("github_host") val githubHost: String? = null,
+    @SerialName("github_host_protocol") val githubHostProtocol: Int = 0
 )
 
 @Serializable
@@ -162,18 +180,57 @@ data class GatewayEngineeringChecks(
 data class GatewayEngineeringSettings(@EncodeDefault val durationHours: Int = 24, val repairAttempts: Int = 5, val acceptance: List<GatewayEngineeringAcceptance> = emptyList(), val executionBudget: GatewayEngineeringBudget? = null) {
     init {
         require(durationHours in setOf(0, 3, 6, 12, 24) && repairAttempts in 1..5)
-        require(acceptance.size <= 32 && acceptance.map { it.id }.distinct().size == acceptance.size)
+        require(acceptance.size <= 32)
+        requireGatewayAcceptanceDependencies(acceptance)
     }
 }
 
 @Serializable
-data class GatewayEngineeringAcceptance(val id: String, val paths: List<String>, val checks: List<String>, val evidence: List<GatewayRequirementEvidence> = emptyList()) {
+data class GatewayEngineeringAcceptance(
+    val id: String,
+    val paths: List<String>,
+    val checks: List<String>,
+    val evidence: List<GatewayRequirementEvidence> = emptyList(),
+    val type: String = "SOURCE_CHANGE",
+    val phase: String = "PRE_MERGE",
+    @SerialName("depends_on") val dependsOn: List<String> = emptyList()
+) {
     init {
         require(id.matches(Regex("[A-Za-z0-9_-]{1,80}")))
-        require(paths.size in 1..32 && checks.size in 1..32)
+        require(dependsOn.size <= 32 && dependsOn.distinct().size == dependsOn.size)
+        require(dependsOn.all { it != id && it.matches(Regex("[A-Za-z0-9_-]{1,80}")) })
+        require(type in setOf("SOURCE_CHANGE", "BEHAVIOR_VERIFICATION", "REMOTE_ACTION", "DEVICE_QUALIFICATION", "RELEASE_PUBLICATION"))
+        require(phase in setOf("PRE_MERGE", "POST_MERGE") && (phase != "POST_MERGE" || type !in setOf("SOURCE_CHANGE", "BEHAVIOR_VERIFICATION")))
+        require(paths.size in (if (type == "SOURCE_CHANGE") 1 else 0)..32 && checks.size in 1..32)
         require((paths + checks).all { it.isNotBlank() && it.length <= 400 })
         require(paths.all { !it.startsWith('/') && '\\' !in it && it.split('/').none { part -> part in setOf("", ".", "..", ".git") } })
         require(evidence.size <= 32)
+        if (type !in setOf("SOURCE_CHANGE", "BEHAVIOR_VERIFICATION")) {
+            val kind = when (type) {
+                "REMOTE_ACTION" -> "api_receipt"
+                "DEVICE_QUALIFICATION" -> "device_trace"
+                else -> "artifact"
+            }
+            require(evidence.isNotEmpty() && evidence.all { it.kind == kind })
+        }
+    }
+}
+
+internal fun requireGatewayAcceptanceDependencies(requirements: List<GatewayEngineeringAcceptance>) {
+    require(requirements.size <= 256)
+    val byId = requirements.associateBy { it.id }
+    require(byId.size == requirements.size)
+    for (requirement in requirements) {
+        require(requirement.dependsOn.all { it in byId })
+        require(requirement.phase != "PRE_MERGE" || requirement.dependsOn.none { byId.getValue(it).phase == "POST_MERGE" })
+    }
+    val pending = byId.toMutableMap()
+    val observed = mutableSetOf<String>()
+    while (pending.isNotEmpty()) {
+        val ready = pending.filterValues { observed.containsAll(it.dependsOn) }.keys
+        require(ready.isNotEmpty()) { "Acceptance dependencies must be acyclic" }
+        observed.addAll(ready)
+        ready.forEach { pending.remove(it) }
     }
 }
 
@@ -215,8 +272,44 @@ data class GatewayEngineeringRequest(
     @SerialName("batch_policy_version") val batchPolicyVersion: Int? = null,
     // Retained pre-feature requests keep their exact omitted wire field on replay.
     @SerialName("context_variant") val contextVariant: GitHubContextVariant? = null,
-    @SerialName("next_action_policy") val nextActionPolicy: GitHubNextActionMode? = null
-)
+    @SerialName("next_action_policy") val nextActionPolicy: GitHubNextActionMode? = null,
+    @SerialName("adopt_pr") val adoptPr: GatewayPullRequestAdoption? = null,
+    @SerialName("github_host") val githubHost: String? = null
+) {
+    init {
+        require(githubHost == null || GatewayGitHubHostPolicy.identity(githubHost) == githubHost) { "Retain one canonical GitHub host." }
+        requireGatewayAcceptanceDependencies(acceptance)
+    }
+}
+
+/** Exact observed PR identity; it never authorizes a merge or a branch change. */
+@Serializable
+data class GatewayPullRequestAdoption(
+    val number: Long,
+    @SerialName("head_sha") val headSha: String,
+    @SerialName("base_sha") val baseSha: String
+) {
+    init {
+        require(number > 0 && listOf(headSha, baseSha).all { it.matches(Regex("[a-f0-9]{40}")) && it.any { char -> char != '0' } })
+    }
+
+    internal fun requireSource(request: GatewayEngineeringRequest) {
+        require(request.taskScope == "implement" && request.draftRepair == null && request.branch == request.sourceBranch && request.branch != request.base && headSha == request.sourceSha) { "The selected pull request does not match the exact source branch and revision." }
+        require(request.adoptPr == null || request.adoptPr == this) { "The selected pull request changed during preflight." }
+    }
+}
+
+internal fun GatewayEngineeringRequest.withPreflight(result: GatewayEngineeringPreflight): GatewayEngineeringRequest {
+    require(GatewayGitHubHostPolicy.identity(result.githubHost) == GatewayGitHubHostPolicy.identity(githubHost)) { "The Gateway preflight belongs to a different GitHub host." }
+    require(result.ready && result.sourceSha == sourceSha && result.objectiveSha256 == GitHubRepositoryStateStore.digest(objective))
+    require(result.intentContract == null || result.intentContract == GitHubTaskIntent.compile(objective)) { "The Gateway intent contract differs from this exact request." }
+    val adopted = result.adoptPr ?: adoptPr
+    adopted?.requireSource(this)
+    val existingRevision = result.acceptance.isNotEmpty() && result.acceptance.none { it.type == "SOURCE_CHANGE" }
+    require(adopted == null || adoptPr != null || existingRevision) { "Only explicit verification criteria may select an existing pull request during preflight." }
+    require(!existingRevision || adopted != null) { "Verification requires an exact selected pull request." }
+    return copy(acceptance = result.acceptance, adoptPr = adopted)
+}
 
 @Serializable
 data class GatewayEngineeringUpdate(val revision: Int, val state: String, val message: String, @SerialName("created_at") val createdAt: Double)
@@ -250,6 +343,7 @@ data class GatewayEngineeringJob(
     @SerialName("has_more_updates") val hasMoreUpdates: Boolean = false,
     @SerialName("finished_at") val finishedAt: Double? = null,
     @SerialName("completion_verification") val completionVerification: JsonObject? = null,
+    @SerialName("intent_contract") val intentContract: JsonObject? = null,
     @SerialName("latest_evidence") val latestEvidence: JsonObject? = null,
     @SerialName("execution_binding_id") val executionBindingId: String? = null,
     @SerialName("execution_binding") val executionBinding: JsonObject? = null,
@@ -289,11 +383,39 @@ data class GatewayEngineeringJob(
     @SerialName("workspace_workers") val workspaceWorkers: List<JsonObject> = emptyList(),
     @SerialName("workspace_outputs") val workspaceOutputs: List<JsonObject> = emptyList(),
     @SerialName("workspace_tests") val workspaceTests: List<JsonObject> = emptyList(),
-    @SerialName("workspace_steps") val workspaceSteps: List<JsonObject> = emptyList()
+    @SerialName("workspace_steps") val workspaceSteps: List<JsonObject> = emptyList(),
+    @SerialName("task_scope") val taskScope: String? = null,
+    @SerialName("pause_supported") val pauseSupported: Boolean = false,
+    val pause: GatewayEngineeringPause? = null,
+    @SerialName("pending_agent_decisions") val pendingAgentDecisions: GatewayAgentDecisionObservation? = null,
+    @kotlinx.serialization.Transient val controlObservation: GatewayEngineeringControlObservation? = null,
+    @SerialName("github_host") val githubHost: String? = null
 ) {
+    val agentDecisions: GatewayEngineeringDecisions.AgentView
+        get() = GatewayEngineeringDecisions.agents(pendingAgentDecisions, id, revision, headSha)
+    val controls: GatewayEngineeringControlPolicy.Presentation
+        get() = GatewayEngineeringControlPolicy.present(controlSnapshot(controlObservationAge))
+
+    internal fun controlSnapshot(age: Long? = null) =
+        GatewayEngineeringControlPolicy.Snapshot(
+            id, commandId, repository, branch, taskScope, state, revision, headSha,
+            detachSafe && acceptedAt != null && id.isNotBlank(), pauseSupported, deadline, serverNow, pause, age
+        )
+
+    private val controlObservationAge: Long?
+        get() = controlObservation?.ageMillis(System.nanoTime() / 1_000_000, dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkEpoch)
+
+    val controlRefreshAfterMillis: Long?
+        get() = GatewayEngineeringControlPolicy.refreshAfterMillis(controlSnapshot(controlObservationAge))
+    val progressMessage: String get() = controls.progressLabel ?: message
+    val progressActive: Boolean get() = !terminal && controls.progressActive
+    val progressFinishedAt: Double? get() = if (controls.status == GatewayEngineeringControlPolicy.Status.PAUSED) pause?.confirmedAt else finishedAt
     val ownershipLabel: String get() = if (detachSafe && acceptedAt != null && id.isNotBlank()) {
         when {
             terminal -> "Saved on Gateway"
+            controls.status == GatewayEngineeringControlPolicy.Status.PAUSED -> if (controls.isCurrent) "Saved on Gateway · paused" else "Saved on Gateway · last observed paused"
+            controls.status == GatewayEngineeringControlPolicy.Status.PAUSE_PENDING -> if (controls.isCurrent) "Saved on Gateway · pause pending" else "Saved on Gateway · last observed pause pending"
+            controls.status == GatewayEngineeringControlPolicy.Status.UNCONFIRMED -> "Saved on Gateway · control status unconfirmed"
             providerRetryAt != null -> "Saved on Gateway · waiting to retry"
             state in setOf("MERGE_READY", "NEEDS_INPUT") -> "Saved on Gateway · waiting for your input"
             else -> "Saved and running on Gateway"
@@ -327,16 +449,21 @@ data class GatewayEngineeringBinding(
     val originalContext: GitHubConversationContext? = null,
     val budgetSelection: GatewayEngineeringBudgetSelection? = null,
     val workspaceCommand: GatewayWorkspacePendingCommand? = null,
-    val workspaceUnresolvedCommands: List<GatewayWorkspacePendingCommand> = emptyList()
+    val workspaceUnresolvedCommands: List<GatewayWorkspacePendingCommand> = emptyList(),
+    val readRouteHandoffs: List<dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadRouteHandoff> = emptyList(),
+    @kotlinx.serialization.Transient val retainedUpdateCount: Int? = null,
+    @kotlinx.serialization.Transient val unreadUpdateCount: Int? = null
 ) {
     /** Remote request identity stays immutable when a backup maps local conversation IDs. */
     val chatId: Int get() = localChatId ?: request.chatId
 }
 
 /** The implement workflow commits changes; an explicit prohibition cannot be silently discarded. */
-internal fun requireGatewayCommitPermission(objective: String, taskScope: String) {
-    val denied = Regex("\\b(?:(?:do not|don't|never)\\s+(?:commit|push)|without\\s+(?:commit(?:s|ting)?|push(?:es|ing)?))\\b", RegexOption.IGNORE_CASE)
-    check(taskScope != "implement" || !denied.containsMatchIn(objective)) { "Gateway implementation jobs include commits. This request explicitly forbids them; revise the task or use a read/planning request." }
+internal fun requireGatewayCommitPermission(objective: String, taskScope: String, acceptance: List<GatewayEngineeringAcceptance> = emptyList()) {
+    val verificationOnly = acceptance.isNotEmpty() && acceptance.all { it.type == "BEHAVIOR_VERIFICATION" }
+    val contract = GitHubTaskIntent.compile(objective)
+    check(taskScope != "implement" || (contract["contradictions"] as? kotlinx.serialization.json.JsonArray).orEmpty().isEmpty()) { "The request contains contradictory operations on the same target. Its original wording must be resolved before admission." }
+    check(taskScope != "implement" || verificationOnly || listOf("COMMIT", "PUSH", "CREATE_PR").none { GitHubTaskIntent.rejection(contract, it) != null }) { "Gateway implementation jobs publish a working branch and draft PR. The original request restricts that operation; use a compatible task scope." }
 }
 
 /** A server-owned branch is authorized only from this exact pinned implement request. */
@@ -362,7 +489,11 @@ data class GatewayEngineeringPreflight(
     @SerialName("objective_sha256") val objectiveSha256: String = "",
     @SerialName("source_sha") val sourceSha: String? = null,
     @SerialName("validation_policy_state") val validationPolicyState: String? = null,
-    @SerialName("acceptance_preparation") val acceptancePreparation: JsonObject? = null
+    @SerialName("acceptance_preparation") val acceptancePreparation: JsonObject? = null,
+    @SerialName("intent_contract") val intentContract: JsonObject? = null,
+    @SerialName("resolved_intent_contract") val resolvedIntentContract: JsonObject? = null,
+    @SerialName("adopt_pr") val adoptPr: GatewayPullRequestAdoption? = null,
+    @SerialName("github_host") val githubHost: String? = null
 )
 
 @Serializable

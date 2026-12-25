@@ -1,0 +1,116 @@
+{
+  "current_revision": "917e7a4719227ddca93b246a250b83f974ff2822",
+  "receipt_comparisons": {
+    "progress-focused-final": {
+      "checked_sources": 15,
+      "changed": {},
+      "all_match": true
+    },
+    "raw-api-final": {
+      "checked_sources": 20,
+      "changed": {},
+      "all_match": true
+    },
+    "progress-wiring-final": {
+      "checked_sources": 11,
+      "changed": {},
+      "all_match": true
+    }
+  },
+  "fixture_inputs": {
+    "docs/architecture/gateway-20-intelligence-10.json": {
+      "sha256": "83b721f9a3caf1df47a3e6af07f890c66fe00857321f475a905d51db03271015",
+      "bytes": 3086387
+    },
+    "docs/architecture/qualification/gateway-20-disconnect-a2cab9bd8.json": {
+      "sha256": "678df52421c4d578eeaf2ba61f689e25950ee613533e5dc8c68736ecee3d3041",
+      "bytes": 1053
+    },
+    "docs/architecture/qualification/gateway-20-windows-restart.json": {
+      "sha256": "eba6d35976a5b4a1457c0a038ba40b8d168d01adcec17cf5619a8035eed98b8f",
+      "bytes": 2366
+    },
+    "docs/architecture/qualification/gateway-20-inference-cf0eb85b.json": {
+      "sha256": "df045772a1a3391d1d28d0cf99901e3f404382a7cd781b52b7eebc392942b212",
+      "bytes": 1913
+    },
+    "docs/architecture/qualification/gateway-20-live-index-a2cab9bd8.json": {
+      "sha256": "49b6f9dad2099a4439922e246d2eab94d190d0c8b7700721283cd42a2bb0e0d8",
+      "bytes": 1538
+    },
+    "docs/architecture/qualification/gateway-20-pull-inventory-a2cab9bd8.json": {
+      "sha256": "fc6253e3679a0dded23de21bd82e6481226cd477a3ddfd0470545b62a644b1cc",
+      "bytes": 2691
+    },
+    "docs/architecture/qualification/gateway-20-december-11-ci-attempt.json": {
+      "sha256": "599ce4aa5249b46ad39efdc94e19664190b9cf8662f3a397faf0d10633edc6db",
+      "bytes": 1369
+    },
+    "docs/architecture/qualification/gateway-20-ci-freshness.json": {
+      "sha256": "504d5df60f1d434a3226e080e09fc21762ac229ec361d2346f1f82719a0b0b63",
+      "bytes": 3404
+    },
+    "docs/architecture/qualification/gateway-20-live-branch-policy.json": {
+      "sha256": "7d35facaf691f6b477df8fdc7ed453f9feb28be881b057c445c0dc8031901442",
+      "bytes": 1223
+    },
+    "docs/architecture/qualification/gateway-20-release-signer.json": {
+      "sha256": "888dcca38195c4bf9b725ce53089ff0e88ce06e671e497e377d3cee55708c71e",
+      "bytes": 1594
+    },
+    "docs/architecture/qualification/gateway-20-context-173597d7.json": {
+      "sha256": "35c45499d7660c3dfb104210483a428722094a4f7f2a42b88068643bd8b061a3",
+      "bytes": 1284
+    },
+    "docs/architecture/qualification/gateway-20-output-paging-a2cab9bd8.json": {
+      "sha256": "02baa83418b4ed0e18865132206bc20f3f1b92b90a32fca4ad3d97b16cb33075",
+      "bytes": 1454
+    }
+  },
+  "fixtures_changed_from_recorded_source_commit": {
+    "docs/architecture/gateway-20-intelligence-10.json": {
+      "old_source_revision": "47bee201cef430fcd9c578525ccbd239595ebe90",
+      "old_sha256": "34871411ea019cb6b8320806e0628b033f2d942ec9667f824c1a9c680729d387",
+      "current_sha256": "83b721f9a3caf1df47a3e6af07f890c66fe00857321f475a905d51db03271015"
+    }
+  },
+  "fixture_comparison_note": "Prior receipt binds exact production/test code but does not record live-checkout fixture hashes; fixture comparison here uses its recorded source commit, not an assumed previous uncommitted fixture state.",
+  "fixture_inputs_unchanged_after_run": true,
+  "artifact_dependency_comparisons": {
+    "progress-focused-final": {
+      "count": 33,
+      "all_match": true,
+      "changed": {}
+    },
+    "raw-api-final": {
+      "count": 19,
+      "all_match": true,
+      "changed": {}
+    },
+    "progress-wiring-final": {
+      "count": 40,
+      "all_match": true,
+      "changed": {}
+    }
+  },
+  "integrated_test_result": {
+    "source_revision": "917e7a4719227ddca93b246a250b83f974ff2822",
+    "commands": [
+      {
+        "label": "compile",
+        "exit_code": 0,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "label": "junit",
+        "exit_code": 0,
+        "original_log_sha256": "53ab6b8952ddec09432e119a0d8eeaded0ca0501d192d6271f0c311af9f24bf7",
+        "log_normalization": "Removed one empty line at EOF. Appending one LF recovers the original log.",
+        "log_sha256": "ad0b2f8556cc0a23956efd932ef2fe1516cfaa8ca48d0a53866d7fa9a11a43d3"
+      }
+    ],
+    "inputs_unchanged": true,
+    "status": "PASSED",
+    "test_count": 38
+  }
+}

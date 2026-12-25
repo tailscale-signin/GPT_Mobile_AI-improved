@@ -223,22 +223,47 @@
     "source": "https://raw.githubusercontent.com/jonigl/mcp-client-for-ollama/main/misc/ollmcp-logo-512.png",
     "brandSource": "https://github.com/jonigl/mcp-client-for-ollama",
     "license": "Upstream project branding; see the linked repository license. Trademarks remain with their owners.",
-    "file": "app/src/main/res/drawable/mcp_brand_mcp_client_for_ollama.png",
-    "sha256": "6ce973136b6e791d3fe10cc1056d8342c1a8f47f368808bde49b09f0c18f574c"
+    "file": "app/src/main/res/drawable/mcp_brand_mcp_client_for_ollama.webp",
+    "sha256": "4d4da1628f7eb98733448ca0a54ca62f9bb3bc32d08ecd2397782be9762897b6",
+    "encoding": {
+      "format": "lossless WebP",
+      "originalSha256": "6ce973136b6e791d3fe10cc1056d8342c1a8f47f368808bde49b09f0c18f574c",
+      "width": 512,
+      "height": 512,
+      "decodedRgbaSha256": "b3acb9f17d8409c6d15a3fc40e10a92c5c6a99f1fcf2b064f3494b4673ff9ee0"
+    }
   },
   "houtini-lm": {
     "source": "https://raw.githubusercontent.com/houtini-ai/houtini-lm/main/assets/logo.png",
     "brandSource": "https://github.com/houtini-ai/houtini-lm",
     "license": "Upstream project branding; see the linked repository license. Trademarks remain with their owners.",
-    "file": "app/src/main/res/drawable/mcp_brand_houtini_lm.png",
-    "sha256": "7e988381f8288ee44fd92e4e69e83feffb8b5ba557c463177a3ddf721b6fa84f"
+    "file": "app/src/main/res/drawable/mcp_brand_houtini_lm.webp",
+    "sha256": "2ebfb15e38002f275a0f01ae0e24c29b8720cafb4b78f4aaa37a20e7060aab60",
+    "encoding": {
+      "format": "WebP quality 95",
+      "originalSha256": "7e988381f8288ee44fd92e4e69e83feffb8b5ba557c463177a3ddf721b6fa84f",
+      "originalWidth": 512,
+      "originalHeight": 512,
+      "width": 512,
+      "height": 512,
+      "decodedRgbaSha256": "75b91047108d3a065b3dba6f69b3225514da6a8fe091e497cd7aa81d544f150f"
+    }
   },
   "marm-memory": {
     "source": "https://raw.githubusercontent.com/Lyellr88/marm-memory/MARM-main/assets/marm-logo.png",
     "brandSource": "https://github.com/Lyellr88/marm-memory",
     "license": "Upstream project branding; see the linked repository license. Trademarks remain with their owners.",
-    "file": "app/src/main/res/drawable/mcp_brand_marm_memory.png",
-    "sha256": "78f545d62ff5cda0eb275bd1726466c922eae916fec2817b00eb904725383702"
+    "file": "app/src/main/res/drawable/mcp_brand_marm_memory.webp",
+    "sha256": "b5b934b0ec61bc26c3ed1cea8a31302ba9cbef66d56199606ca186fa67d91da0",
+    "encoding": {
+      "format": "WebP quality 95",
+      "originalSha256": "78f545d62ff5cda0eb275bd1726466c922eae916fec2817b00eb904725383702",
+      "originalWidth": 2172,
+      "originalHeight": 724,
+      "width": 512,
+      "height": 171,
+      "decodedRgbaSha256": "404580cd9ccff1f9305ed3588a376f141dfcf2dbe27cb90438be4f4cb94c7cbf"
+    }
   },
   "agentset": {
     "source": "https://github.com/user-attachments/assets/2dd23f69-c0f0-4c73-91df-db529f709f2c",
@@ -272,15 +297,31 @@
     "source": "https://raw.githubusercontent.com/xpf0000/FlyEnv/master/build/256x256.png",
     "brandSource": "https://github.com/xpf0000/FlyEnv",
     "license": "Upstream project branding; see the linked repository license. Trademarks remain with their owners.",
-    "file": "app/src/main/res/drawable/mcp_brand_flyenv.png",
-    "sha256": "bb379c90a11ef5ee55513cc2b58e47bada44551e0a9933421d80aafd917d38c4"
+    "file": "app/src/main/res/drawable/mcp_brand_flyenv.webp",
+    "sha256": "e967b2c0ab7b3f2942206d8196e878d2758fae0c8790fe53029dbfb5985008aa",
+    "encoding": {
+      "format": "lossless WebP",
+      "originalSha256": "bb379c90a11ef5ee55513cc2b58e47bada44551e0a9933421d80aafd917d38c4",
+      "width": 256,
+      "height": 256,
+      "decodedRgbaSha256": "e517250252816066003963f57c62f83ed860b5f7f3421c6039aa48443a65dcf8"
+    }
   },
   "code-memory": {
     "source": "https://raw.githubusercontent.com/kapillamba4/code-memory/main/assets/logo.png",
     "brandSource": "https://github.com/kapillamba4/code-memory",
     "license": "Upstream project branding; see the linked repository license. Trademarks remain with their owners.",
-    "file": "app/src/main/res/drawable/mcp_brand_code_memory.png",
-    "sha256": "4dd96ea94cbe2c9f86c08532e2e8a9cefdbc47c3b89ed9035d33da516e9c0cb6"
+    "file": "app/src/main/res/drawable/mcp_brand_code_memory.webp",
+    "sha256": "1e8f743eb69eed2bc4aaa6d33f62dad77a3b0f5610e437c38566ab84baa75780",
+    "encoding": {
+      "format": "WebP quality 95",
+      "originalSha256": "4dd96ea94cbe2c9f86c08532e2e8a9cefdbc47c3b89ed9035d33da516e9c0cb6",
+      "originalWidth": 1017,
+      "originalHeight": 391,
+      "width": 512,
+      "height": 197,
+      "decodedRgbaSha256": "ed482f2db5bd42cbd2ac05a31b649893dd5b20a8bd0583155422f142b7f07e7b"
+    }
   },
   "unreal-mcp": {
     "source": "https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/unrealengine.svg",

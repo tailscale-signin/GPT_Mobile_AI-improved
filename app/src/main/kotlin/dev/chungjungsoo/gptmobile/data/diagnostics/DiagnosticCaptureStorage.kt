@@ -13,6 +13,11 @@ internal object DiagnosticCaptureStorage {
 
     fun directory(context: Context, chatId: Int): File = File(File(context.noBackupFilesDir, "diagnostic-captures"), "chat-$chatId")
 
+    /** Keep disposable handoff files separate from user-requested text exports. */
+    fun shareDirectory(context: Context, chatId: Int): File = File(context.cacheDir, "chat-exports/diagnostics/chat-$chatId")
+
+    fun transientDirectory(context: Context, chatId: Int): File = File(context.cacheDir, "private-diagnostic-work/chat-$chatId")
+
     fun guard(chatId: Int): () -> Unit {
         val global = epoch.get()
         val local = chatEpochs.computeIfAbsent(chatId) { AtomicLong() }
@@ -25,10 +30,14 @@ internal object DiagnosticCaptureStorage {
     fun clear(context: Context) {
         epoch.incrementAndGet()
         File(context.noBackupFilesDir, "diagnostic-captures").deleteRecursively()
+        File(context.cacheDir, "chat-exports/diagnostics").deleteRecursively()
+        File(context.cacheDir, "private-diagnostic-work").deleteRecursively()
     }
 
     fun deleteChat(context: Context, chatId: Int) {
         chatEpochs.computeIfAbsent(chatId) { AtomicLong() }.incrementAndGet()
         directory(context, chatId).deleteRecursively()
+        shareDirectory(context, chatId).deleteRecursively()
+        transientDirectory(context, chatId).deleteRecursively()
     }
 }

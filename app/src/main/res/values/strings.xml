@@ -1,8 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="play_feature_images">Image Studio</string>
+    <string name="play_feature_local">Local AI Engine</string>
+    <string name="play_feature_compute">Shared AI runtime</string>
+    <string name="play_feature_voice">Voice Engine</string>
+    <string name="play_feature_speech">Shared speech runtime</string>
+    <string name="play_feature_memory">Offline Memory</string>
+    <string name="play_feature_documents">Document Studio</string>
+    <string name="play_feature_maps">Maps Engine</string>
     <string name="preparing_message">Preparing message…</string>
-    <string name="app_name">GPT Mobile</string>
-    <string name="quick_settings_tile_name">GPT Assistant</string>
+    <string name="app_name" translatable="false">Nexus AI</string>
+    <string name="quick_settings_tile_name" translatable="false">@string/app_name</string>
+    <string name="unlock_app">Unlock %1$s</string>
     <string name="user">User</string>
     <string name="assistant">Assistant</string>
     <string name="send">Send</string>
@@ -15,6 +24,9 @@
     <string name="edit">Edit</string>
     <string name="delete">Delete</string>
     <string name="retry">Retry</string>
+    <string name="feature_preparation_waiting">%1$s are preparing. Other features are ready.</string>
+    <string name="feature_preparation_failed">%1$s need preparation. Retry to use this feature.</string>
+    <string name="feature_download_preparation">Model downloads</string>
     <string name="go_back">Go back</string>
     <string name="back">Back</string>
     <string name="next">Next</string>
@@ -216,8 +228,8 @@
     <string name="openrouter_load_error">Failed to load OpenRouter models</string>
     <string name="openrouter_context_length">Context: %1$d tokens</string>
     <string name="get_started">Get Started</string>
-    <string name="gpt_mobile_introduction_logo">GPT Mobile Introduction Logo</string>
-    <string name="welcome_title">Welcome to GPT Mobile</string>
+    <string name="gpt_mobile_introduction_logo">Nexus AI Introduction Logo</string>
+    <string name="welcome_title">Welcome to Nexus AI</string>
     <string name="welcome_description">Chat with OpenAI, Anthropic, Gemini, Groq, Ollama, OpenRouter, and local on-device models all in one place.</string>
 
     <!-- Provider Names and Descriptions -->
@@ -346,6 +358,7 @@
     <string name="tool_trace_call_singular">tool call</string>
     <string name="tool_trace_call_plural">tool calls</string>
     <string name="tool_trace_status_running">Running</string>
+    <string name="tool_trace_status_waiting_for_choice">Waiting for your choice</string>
     <string name="tool_trace_status_failed">Failed</string>
     <string name="tool_trace_status_completed_with_errors">Completed with errors</string>
     <string name="tool_trace_status_canceled">Canceled</string>
@@ -715,6 +728,15 @@
     <string name="tool_policy_reads">Trusted read tools, one exact name per line</string>
     <string name="tool_policy_note">Read only blocks unlisted tools. Ask before writes requests approval for unlisted tools. Trusted allows all actions. Server labels alone never grant read access.</string>
     <string name="message_actions">Message actions</string>
+    <string name="response_hide_actions">Hide message actions</string>
+    <string name="response_highlight">Highlight</string>
+    <string name="response_highlight_help">Touch and hold a word, then adjust the selection. Highlights stay on this device.</string>
+    <string name="response_highlight_temporary">Touch and hold a word, then adjust the selection. Highlights are temporary in this chat.</string>
+    <string name="response_erase_highlight">Erase</string>
+    <string name="response_clear_highlights">Clear highlights</string>
+    <string name="response_highlights_load_failed">Could not load saved highlights. Reopen the chat to try again.</string>
+    <string name="response_highlights_save_failed">Could not save this change. Reopen the chat to reload your highlights.</string>
+    <string name="response_highlights_limit">This reply has reached its highlight limit. Erase a highlight to add another.</string>
     <string name="expanded_state">Expanded</string>
     <string name="collapsed_state">Collapsed</string>
     <string name="mcp_input_dialog_label_1">MCP server requests information</string>
@@ -780,7 +802,7 @@
     <string name="free_ai_model">Model: %1$s</string>
     <string name="free_ai_memory_off">Memory is always off</string>
     <string name="free_ai_memory_description">Free profiles do not capture or recall saved facts, workspace knowledge, or connected memory.</string>
-    <string name="free_ai_public_prompts">Use public, non-sensitive prompts. Personal files, location, connected tools, and model delegation stay off. Free availability and limits can change.</string>
+    <string name="free_ai_public_prompts">Use public, non-sensitive prompts. Personal files, location, connected tools, and ULTRA stay off. Free availability and limits can change.</string>
     <string name="free_ai_kilo_description">Automatic free model · up to 200 requests per hour per IP. Public web tools supported.</string>
     <string name="free_ai_pollinations_description">Legacy text chat · replies arrive when complete. One request at a time; availability may change.</string>
     <string name="free_ai_ovh_description">Text chat and public web tools · 2 requests per minute per IP and model.</string>
@@ -803,6 +825,9 @@
     <string name="chat_sources_open">View all sources · %1$s</string>
     <string name="chat_sources_close">Close sources</string>
     <string name="chat_sources_none">No source links were returned by these engines.</string>
+    <string name="chat_sources_summary">%1$s · %2$d opened</string>
+    <string name="chat_source_opened">Page opened</string>
+    <string name="chat_source_preview">Search preview or link</string>
     <string name="chat_sources_link_error">Unable to open this source.</string>
     <plurals name="chat_source_count">
         <item quantity="one">%d source</item>
@@ -827,7 +852,7 @@
     <string name="settings_category_experience">Experience</string>
     <string name="settings_category_data">Diagnostics &amp; Data</string>
     <string name="settings_profiles">AI Profiles</string>
-    <string name="settings_delegation">Model Delegation</string>
+    <string name="settings_delegation">Ultra mode</string>
     <string name="settings_memory">Memory</string>
     <string name="settings_workspace">GitHub Workspace</string>
     <string name="settings_advanced">Advanced Settings</string>
@@ -1176,7 +1201,7 @@
     <string name="audit_remove_profile_effect">Profiles using this model remain saved and will need a model before running.</string>
     <string name="combined_profile_paused">Paused: provider limit</string>
     <string name="openrouter_fallback_models">Fallback models</string>
-    <string name="openrouter_fallback_models_help">Up to three exact model IDs, in order, separated by commas. Compatible models use this profile’s routing, privacy, and pricing settings.</string>
+    <string name="openrouter_fallback_models_help">Up to three exact model IDs, separated by commas. Instant and Pro skip these alternatives and keep the selected model. Provider restrictions still apply.</string>
     <string name="provider_wait_retry_at">Waiting for provider · work saved · retry after %1$s</string>
     <string name="provider_wait_saved">Paused: provider limit. Your work is saved and eligibility will be checked again after the cooldown.</string>
     <string name="github_approval_wait_saved">Waiting for your decision on the existing GitHub approval card. Use Approve &amp; Commit or Reject there; generic Continue is paused until you choose.</string>
@@ -1279,4 +1304,14 @@
     <string name="issue_report_github_confirmation_queued">Your report is saved. Confirmation will be checked when a connection is available. This check will not create another issue.</string>
     <string name="issue_report_build_unavailable">This development build has no reporting destination enabled. Save the report here, then install a build with native GitHub reporting or a configured reporting service.</string>
     <string name="privacy_managed_approvals">Verified provider account approvals</string>
+    <string name="ultra_slider_title">Ultra mode</string>
+    <string name="ultra_slider_summary">PRO with extra agents using your selected model.</string>
+    <string name="ultra_slider_enable">Enable Ultra mode</string>
+    <string name="ultra_slider_enable_hint">Adds Ultra mode after PRO on intelligence sliders.</string>
+    <string name="ultra_slider_cost">Additional agents may use more tokens and take longer.</string>
+    <string name="ultra_slider_advanced">Advanced agent settings</string>
+    <string name="maps_companion_open">Open in Maps companion</string>
+    <string name="maps_companion_open_failed">Could not open the Maps companion.</string>
+    <string name="ultra_slider_preview">Intelligence slider preview</string>
+    <string name="ultra_preview_instant">Instant</string>
 </resources>

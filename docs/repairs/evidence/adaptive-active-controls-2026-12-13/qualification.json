@@ -1,0 +1,76 @@
+{
+  "implementation_commit": "7660bfba6e18da98f437c58fec591f4ce594dcf6",
+  "base_commit": "2ea5869e93bef085a0e321c9971ed03ab6f1f36d",
+  "results": {
+    "wrappers-final": {
+      "compiler_returncode": 0,
+      "test_returncode": 0,
+      "tests": 22,
+      "failures": 0
+    },
+    "runner-positive": {
+      "compiler_returncode": 0,
+      "test_returncode": 0,
+      "tests": 12,
+      "failures": 0
+    },
+    "wrappers-negative-ignore_owner": {
+      "compiler_returncode": 0,
+      "test_returncode": 1,
+      "tests": 22,
+      "failures": 1
+    },
+    "wrappers-negative-bypass_control_round": {
+      "compiler_returncode": 0,
+      "test_returncode": 1,
+      "tests": 22,
+      "failures": 1
+    },
+    "runner-negative-ignore_pending_pages": {
+      "compiler_returncode": 0,
+      "test_returncode": 1,
+      "tests": 12,
+      "failures": 2
+    },
+    "runner-negative-automatic_preparation": {
+      "compiler_returncode": 0,
+      "test_returncode": 1,
+      "tests": 12,
+      "failures": 9
+    }
+  },
+  "peer_case_overlap": 12,
+  "full_android_status": "UNQUALIFIED",
+  "full_runner_room_ledger_tests_added_not_executed": 15,
+  "publication_status": "NO_PUSH_BY_THIS_AGENT",
+  "files": {
+    "REPORT.md": "6f7ea0e9a75cc24be757233b822ac22b7ea351ebd386d6c568bcb487856c2739",
+    "diff-check.json": "15da4c06c990d5d67b04a373f3596c7c6249fb74774edc47c51db5ae840fdc62",
+    "intent.json": "1e6b2353179b9f3aec2f66478afbf5bbd119dd6f94bcafe8a858ca45ea8afbb7",
+    "ktlint.log": "3c3ef053e072bc8ad3578a952b67a464904125ba77abe9d0aff19a5b01d4c5ae",
+    "peer/independent-review.json": "fa202d7a69e2c39608f46c70e04d7975486cdcf6c8ce3008b404ce737f5370ea",
+    "peer/receipt.json": "028b7758174e311890bf57380d7982b284681544b3596f633b073085ed160863",
+    "peer/tests.log": "15f23a3423c0bfd5be94f88edf5474d66bd58c4416552f2c52394d42d1ba7e40",
+    "qualify.py": "6ac99ec62897fb85377c6778a4da427b79f21b4c9881ba675ecda9d228e8f234",
+    "qualify_runner.py": "cd75d0ec9225e0a02985a9cf35d3523eedc9dd45a30a81f3799b53d33f30ba2c",
+    "runner-negative-automatic_preparation/compile.log": "6037ff79a1f7b80dab6280417f62cc3b750b1ae8a09ab66033cdbbe9566b504f",
+    "runner-negative-automatic_preparation/receipt.json": "a19faa7ac7096902bed09a8b53334adfb8154394122cef272236e5a1ab4b41de",
+    "runner-negative-automatic_preparation/tests.log": "12564f4c0825661fee5442292919a0520023b9ed1ea885c498e32f12d3b10d15",
+    "runner-negative-ignore_pending_pages/compile.log": "e5276dd065801996e3ae7fb0131bdccee90240773a101d629a01e73a73fadc1f",
+    "runner-negative-ignore_pending_pages/receipt.json": "2b44bcb0dbe2baffe0b2f7ff0ca5c41587e679b44283f7325c510b92c93915ad",
+    "runner-negative-ignore_pending_pages/tests.log": "6fa440b22a6af470a553c0bc9d718839c5d6fc080ad16e093adc1ce125b3ac0e",
+    "runner-positive/compile.log": "d2d414c5adfefbf675ecb9068bcbdec62cadd7d987fda9ea2998dbcc397cb00c",
+    "runner-positive/receipt.json": "a71e63a974ad42ce2fc5f6fde496691e47926a41c4a32f6eb1b6aad6a434aade",
+    "runner-positive/tests.log": "89c00071fce40f6d81bc73649bc7f0fcbe74aec1095dbe0eb774436c9b9b74c0",
+    "source-manifest.json": "8b2d9af6d947bb3e6f0dc6cb9d9d235efcd608ae0379473be729f2dbf8319623",
+    "wrappers-final/compile.log": "961e89fe74a2cd7afc61b6920ee2a00ec657159c98ea93d4e80642390def1baf",
+    "wrappers-final/receipt.json": "d7233369092c954bb2f56c3db48f1fae107cc7e5c7e3e2c4c4da19e1b1d63302",
+    "wrappers-final/tests.log": "e4a3bca92dc82afbd116c7a2fa75c339efae3120c0e5a066f34120bed25c18ff",
+    "wrappers-negative-bypass_control_round/compile.log": "8699c39c842bd7a68e4ac8b4503fc303971b0e1c20468f220e656fd8d3cc96fd",
+    "wrappers-negative-bypass_control_round/receipt.json": "69f08ee2b781eb2371f87cb6f9efe09f3ec100296a746079ae06240dfb2a057c",
+    "wrappers-negative-bypass_control_round/tests.log": "9ab6c1338f973ccedc2b3a2877f9c60ba638935998440b71126681795ce336b4",
+    "wrappers-negative-ignore_owner/compile.log": "e022511bfd6107590b77df2149f5b4deab03c4cd360ac54bc9226d9b5026bc12",
+    "wrappers-negative-ignore_owner/receipt.json": "2d9b3c96b6c2ec9c065b03057a300fbbf7194cbae6e8705ffbda0d099931200c",
+    "wrappers-negative-ignore_owner/tests.log": "829e2ca63216faa052286eb78e5d939f41c1ea8afba649133b2335b642c9cc93"
+  }
+}

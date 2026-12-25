@@ -1,0 +1,44 @@
+{
+  "scope": "Execute the source-request, readiness, probe-receipt, policy-redaction and progress contracts.\n\nOwners, the actual shared-read broker/retention policy and JUnit tests are compiled\nwhole. Unused Android/tool DTO and telemetry boundaries are shape-only ports. This\nsuite does not replace Android repository/session integration, live connector discovery,\nor device UI validation.\n",
+  "source_revision": "c4a0bc99ff4f8fb1664566762ea2ec352a669daa",
+  "source_state": "Exact working-tree hashes identify compiled owners; revision is the starting commit.",
+  "whole_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SourceAcquisitionIntent.kt": "97169d3bbcdb64d1eb36bc1787cafbe1819ade95b6b54ffec4482ee2817dea32",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedSourceCatalog.kt": "fa7217f11071a05ac52eb5fd92eae17d34a7ff4a224fd0e2df01fe491f08188a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SourceDiagnosticObservation.kt": "fa1be89a83f690e647efedbd9359e262f409a89a3de06c77496962cc188ee259",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SourceRetrievalProgress.kt": "a87c7bce26c6ec37369c1c6ffc8e1371fa85bffaf2ad34704fb9de0159978e2d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/EffectiveSourcePolicy.kt": "06fb398beab85d1099c793727e3877e7951c7666035d4e07c45d2ac167814429",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SourceToolPolicyIdentity.kt": "bf69748893105fefe832aa4543f8cc49ada1dfeb7192e7978b523e8490670802",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/RetrievalProgressPresentation.kt": "bcd8f73a5f7d71c8f6d4b4fcff479eb8bc1eb6948deb8ade7922173ca2df2033",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SharedToolCallBroker.kt": "215786f34b671ef07f835df344ac86bd098c3426312c6daf5b459d54c8533ce8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SharedToolRetention.kt": "7babd84b49327546510d8f4d9192521d0e1537a7aa05d4a24f5f95f5e0b4a8ff",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SourceSharedSearchPolicyTest.kt": "087f34c3afc9b9e98e26655a25e1af42d1bd970351258c9c7958fb1c7edb815b",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SourceDiagnosticsRegressionTest.kt": "6e8e91b10ecd223b1456f194b558f98ecc81ec33dfafb1283d61ce8285c0a312",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/RetrievalProgressPresentationTest.kt": "96ffb6df34e03ed9d6e3de5067f287ebd7fc8794dd87c172a485c1177f06cf58"
+  },
+  "ports": {
+    "ToolPorts.kt": "56d2c5b8aa74ebaaee4c87940a8d590061d4f9b0badc7977e52846ef103b3f2f",
+    "ToolGitHubPort.kt": "8cb109bff50f9646cda84ff7d2bf54d675c6d0faa37effb859d00085fccb5ea5",
+    "MemoryPort.kt": "127196a03c25dcff89943341847f85a431ff2edb4327eb57070447d20ea091ea",
+    "StatisticsPort.kt": "1b155ea9e6012a69aaf8468d4bdb44665faecc6b4fbdb62d5dcf573d72e72f49"
+  },
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
+  },
+  "runner_sha256": "8437fe28936e87ca68dbc096c79430ac2612066477ced49b8b849405c6bc08b4",
+  "passed": 29,
+  "skipped": 0,
+  "limitations": [
+    "ChatRepository and ProgressiveToolCatalog Android integration not compiled here",
+    "No live search/crawler provider or device UI claim"
+  ]
+}

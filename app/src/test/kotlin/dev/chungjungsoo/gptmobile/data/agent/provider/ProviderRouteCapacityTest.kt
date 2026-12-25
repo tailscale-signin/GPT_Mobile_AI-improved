@@ -4,14 +4,19 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.context.CapacityProvenance
 import dev.chungjungsoo.gptmobile.data.context.ContextBudgetService
 import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
+import dev.chungjungsoo.gptmobile.data.context.EngineeringAdaptivePolicy
 import dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityObservation
 import dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityStatus
 import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
+import dev.chungjungsoo.gptmobile.data.context.ReplayAllowance
+import dev.chungjungsoo.gptmobile.data.context.RequestCapacityException
 import dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings
 import dev.chungjungsoo.gptmobile.data.context.ToolOmissionReason
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ClientType
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterModelItem
 import kotlinx.serialization.json.buildJsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -81,5 +86,65 @@ class ProviderRouteCapacityTest {
         val unknown = ProviderRouteCapacity.primaryContextDecision(profile, TokenBudgetSettings(), null, githubMode = false)
         assertEquals(Int.MAX_VALUE, unknown.tokens)
         assertEquals(CapacityProvenance.UNKNOWN, unknown.provenance)
+    }
+
+    @Test fun gitHubWorkOnAnUnlistedHostedModelGetsAWindowItCanStartIn() {
+        for (type in listOf(ClientType.OPENROUTER, ClientType.OPENAI, ClientType.ANTHROPIC, ClientType.GOOGLE, ClientType.GROQ, ClientType.NVIDIA, ClientType.CUSTOM)) {
+            val hosted = profile.copy(compatibleType = type, model = "fixture/unlisted-model")
+            val decision = ProviderRouteCapacity.primaryContextDecision(hosted, TokenBudgetSettings(), null, githubMode = true)
+            assertEquals(type.name, 32_768, decision.tokens)
+            assertEquals("An assumption is never reported as a measured limit", CapacityProvenance.CONSERVATIVE_POLICY, decision.provenance)
+            assertEquals(null, decision.catalogTokens)
+            val chosen = TokenBudgetSettings(contextTokens = 8192)
+            assertEquals("The user's own limit still wins", 8192, ProviderRouteCapacity.primaryContext(hosted, chosen, null, githubMode = true))
+            assertEquals(Int.MAX_VALUE, ProviderRouteCapacity.primaryContext(hosted, TokenBudgetSettings(), null, githubMode = false))
+        }
+        for (type in listOf(ClientType.LITERT_LM, ClientType.OLLAMA)) {
+            assertEquals(type.name, Int.MAX_VALUE, ProviderRouteCapacity.primaryContext(profile.copy(compatibleType = type), TokenBudgetSettings(), null, githubMode = true))
+        }
+    }
+
+    /** #4195: 4,557 tokens of instructions and a 23-token question were refused before anything was sent. */
+    @Test fun anOrdinaryChatThatNeedsAToolStartsOnAHostedModelOfUnknownSize() {
+        val hosted = profile.copy(compatibleType = ClientType.OPENROUTER, apiUrl = "https://openrouter.ai/api/v1", model = "fixture/unlisted-model")
+        val configured = TokenBudgetSettings(outputTokens = 12_000)
+        val question = ConversationTurn(MessageV2(content = "q".repeat(20), platformType = null), null, true)
+        val search = AgentToolDefinition("web_search", "Search the web.", buildJsonObject {})
+        fun plan(budget: TokenBudgetSettings) = ContextBudgetService.plan(listOf(question), "s".repeat(4_557 * 3), listOf(search), budget)
+
+        val decision = ProviderRouteCapacity.primaryContextDecision(hosted, configured, null, githubMode = false)
+        assertEquals("A chat without tools keeps its unknown size", Int.MAX_VALUE, decision.tokens)
+        assertEquals(32_768, decision.unknownToolWindow)
+        assertTrue(runCatching { plan(ReplayAllowance.conservativeToolPlanningBudget(configured, true)) }.exceptionOrNull() is RequestCapacityException)
+
+        val budget = ReplayAllowance.conservativeToolPlanningBudget(configured, true, decision.unknownToolWindow)
+        assertEquals("The requested reply length is kept", 12_000, budget.outputTokens)
+        assertEquals(CapacityProvenance.CONSERVATIVE_POLICY, decision.toolPlanningProvenance(Int.MAX_VALUE, budget.contextTokens))
+        assertEquals(listOf(search), plan(budget).tools)
+        assertEquals(budget, EngineeringAdaptivePolicy.forResolvedTools(null, "question", configured, decision.tokens, false, true, 1, decision.unknownToolWindow))
+        assertEquals("Without a callable tool nothing is assumed", configured, ReplayAllowance.conservativeToolPlanningBudget(configured, false, decision.unknownToolWindow))
+        for (type in listOf(ClientType.LITERT_LM, ClientType.OLLAMA, ClientType.LLAMA)) {
+            val local = ProviderRouteCapacity.primaryContextDecision(profile.copy(compatibleType = type), configured, null, githubMode = false)
+            assertEquals(type.name, ReplayAllowance.UNKNOWN_TOOL_CONTEXT, local.unknownToolWindow)
+        }
+    }
+
+    @Test fun anExpiredCatalogStillInformsPlanningWithoutBecomingALimit() {
+        val now = System.currentTimeMillis()
+        val hosted = profile.copy(compatibleType = ClientType.OPENROUTER, apiUrl = "https://openrouter.ai/api/v1", model = "~fixture/flash-latest")
+        fun plan(context: Int, age: Long): ProviderRouteCapacity.PrimaryContextDecision {
+            OpenRouterCatalogLimits.remember(emptyList())
+            OpenRouterCatalogLimits.rememberContexts(listOf(OpenRouterModelItem(hosted.model, contextLength = context)), now - age, now)
+            return ProviderRouteCapacity.primaryContextDecision(hosted, TokenBudgetSettings(), null, githubMode = true)
+        }
+        try {
+            val day = 24 * 3_600_000L
+            assertEquals(65_536, plan(1_048_576, day).tokens)
+            assertEquals(CapacityProvenance.CONSERVATIVE_POLICY, plan(1_048_576, day).provenance)
+            assertEquals(16_384, plan(16_384, day).tokens)
+            assertEquals("After 30 days the record is no longer used", 32_768, plan(16_384, 31 * day).tokens)
+        } finally {
+            OpenRouterCatalogLimits.remember(emptyList())
+        }
     }
 }

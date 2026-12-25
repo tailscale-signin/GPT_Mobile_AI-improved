@@ -63,7 +63,7 @@ data class MarkdownSourceMap(
             start >= 0 && fullAnswer.indexOf(original, start + 1) < 0
         }
         val validPassages = if (fullAnswerOffset == null) emptyList() else passages.filter { it.matches(fullAnswer) }
-        if (fullAnswerOffset != null && validPassages.any { it.origin.startsWith("LOCAL_CLAIM_MAPPING_V") }) {
+        if (fullAnswerOffset != null && sources.any { it.content.isNotBlank() } && validPassages.any { it.origin.startsWith("LOCAL_CLAIM_MAPPING_V") }) {
             // Current revisions use the identical map as the inspector/export. Old stored
             // revisions retain their compatibility path below; model labels cannot opt in.
             val mapping = dev.chungjungsoo.gptmobile.data.agent.CombinedAnswerMappings.get(fullAnswer, sources)

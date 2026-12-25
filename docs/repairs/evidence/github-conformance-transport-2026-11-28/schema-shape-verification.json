@@ -1,0 +1,17 @@
+{
+  "parent": "35d7dc5d24267f711437a7f69d6d4256b9d5c221",
+  "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
+  "source_sha256": "662a5113a2fa84114a952bbebfbdfeed3111976086c258f8752ed8e6373c0094",
+  "same_validation_schema_ignoring_descriptions": true,
+  "before_bytes": 5093,
+  "after_bytes": 4776,
+  "before_ordinary_estimated_tokens": 1698,
+  "after_ordinary_estimated_tokens": 1592,
+  "before_discovery_estimated_tokens": 2074,
+  "after_discovery_estimated_tokens": 1968,
+  "limits": {
+    "ordinary_strict_less_than": 1600,
+    "including_discovery_lte": 2000
+  },
+  "scope": "Actual three native schema outputs; descriptions excluded recursively to compare validation shape, including enums, required fields, numeric ranges, additionalProperties, oneOf and anyOf. Two narrow budget assertions only; full ProgressiveToolCatalog selection and full test classes not executed."
+}

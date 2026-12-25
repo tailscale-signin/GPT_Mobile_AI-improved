@@ -2,13 +2,20 @@ package dev.chungjungsoo.gptmobile.data.network
 
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.provider.OpenAICompatibleAdapter
+import dev.chungjungsoo.gptmobile.data.agent.provider.OpenAIResponsesEventAssembler
 import dev.chungjungsoo.gptmobile.data.agent.provider.ProviderAttachmentEncoder
 import dev.chungjungsoo.gptmobile.data.agent.provider.RequestConstraints
 import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
+import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
+import dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.diagnostics.AmpleDiagnosticMemory
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ChatCompletionRequest
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ChatMessage
+import dev.chungjungsoo.gptmobile.data.dto.openai.request.ReasoningConfig
+import dev.chungjungsoo.gptmobile.data.dto.openai.request.ResponseInputContent
+import dev.chungjungsoo.gptmobile.data.dto.openai.request.ResponseInputMessage
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ResponsesRequest
 import dev.chungjungsoo.gptmobile.data.dto.openai.response.ChatCompletionChunk
 import dev.chungjungsoo.gptmobile.data.dto.openai.response.ErrorDetail
@@ -41,9 +48,112 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class OpenAIRecoveryTransportTest {
+    @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
+
+    @Test fun customCapRepairPreservesAnAdmittedLimitThatStillFits() = runBlocking {
+        val (first, changed) = repairedCustomCaps(768)
+        assertEquals(768, first)
+        assertEquals(first, changed)
+    }
+
+    @Test fun customCapRepairRechecksAdmissionAndOnlyChangesTheRejectedField() = runBlocking {
+        val (first, changed) = repairedCustomCaps(4096)
+        assertTrue(first in 1..2048)
+        // The longer field name consumes a few more prompt tokens at a tight ceiling.
+        assertTrue(changed in 1 until first)
+    }
+
+    private suspend fun repairedCustomCaps(requested: Int): Pair<Int, Int> {
+        val attempts = mutableListOf<kotlinx.serialization.json.JsonObject>()
+        val rejected = """{"error":{"message":"Unsupported parameter: 'max_tokens'. Use 'max_completion_tokens' instead.","type":"invalid_request_error","param":"max_tokens","code":"unsupported_parameter"}}"""
+        withApi(
+            MockEngine { wire ->
+                attempts += kotlinx.serialization.json.Json.parseToJsonElement((wire.body as TextContent).text).jsonObject
+                respond(rejected, HttpStatusCode.BadRequest)
+            }
+        ) { api ->
+            val result = api.streamChatCompletion(request.copy(maxTokens = requested), 30, config.copy(providerType = "CUSTOM", contextCeiling = 2048, queuePersistent = true, gatewayConversationKey = "local-only")).toList()
+            assertEquals("unsupported_parameter", result.last().error?.code)
+        }
+        assertEquals(2, attempts.size)
+        val first = attempts.first()
+        val changed = attempts.last()
+        assertEquals(first - "max_tokens", changed - "max_completion_tokens")
+        return first.getValue("max_tokens").jsonPrimitive.content.toInt() to changed.getValue("max_completion_tokens").jsonPrimitive.content.toInt()
+    }
+
+    @Test fun customOutputRepairRequiresAnExplicitUnboundRejectionAndNeverReplaysGatewayWork() = runBlocking {
+        val rejected = """{"error":{"message":"Use 'max_completion_tokens' instead.","type":"invalid_request_error","param":"max_tokens","code":"unsupported_parameter"}}"""
+        val direct = config.copy(providerType = "CUSTOM")
+        for ((route, body) in listOf(
+            direct to """{"error":{"message":"Bad Request"}}""",
+            direct to rejected.replace("max_tokens", "tools"),
+            direct to rejected.replace("unsupported_parameter", "invalid_value"),
+            direct to rejected.replaceFirst("{", """{"job_id":"pending","""),
+            direct.copy(gatewayConversationId = "stored") to rejected,
+            direct.copy(extraHeaders = mapOf("X-Gateway-Allow-Local-Tools" to "true")) to rejected,
+            config.copy(providerType = "OPENROUTER") to rejected
+        )) {
+            var attempts = 0
+            withApi(
+                MockEngine {
+                    attempts++
+                    respond(body, HttpStatusCode.BadRequest)
+                }
+            ) { api ->
+                val result = api.streamChatCompletion(request.copy(maxTokens = 768), 30, route).toList()
+                assertEquals(1, attempts)
+                assertTrue(result.last().error != null)
+                if ("Bad Request" in body) assertTrue(result.last().error!!.message.contains("custom endpoint"))
+            }
+        }
+    }
+
+    @Test fun retiredNvidiaEndpointRequiresAConfigurationChangeWithoutCredentialRetry() = runBlocking {
+        var attempts = 0
+        withApi(
+            MockEngine {
+                attempts++
+                respond("""{"error":{"message":"Gone"}}""", HttpStatusCode.Gone)
+            }
+        ) { api ->
+            val result = api.streamChatCompletion(request.copy(maxTokens = 768), 30, config.copy(providerType = "NVIDIA")).toList()
+            val failure = requireNotNull(result.last().error)
+            assertEquals(1, attempts)
+            assertEquals(false, failure.retryable)
+            assertTrue(failure.message.contains("NVIDIA"))
+            assertTrue(failure.message.contains("HTTP 410"))
+            assertEquals("RETRY_AFTER_CONFIGURATION_CHANGE", failure.failureDetails?.get("recovery_action")?.jsonPrimitive?.content)
+        }
+    }
+
+    @Test fun firstStreamFrameWithOutputUsageAndAnUnclassifiedTransientErrorRetainsThePayload() = runBlocking {
+        var attempts = 0
+        withApi(
+            MockEngine {
+                attempts++
+                respond(
+                    """data: {"choices":[{"delta":{"content":"Retained text"}}],"usage":{"prompt_tokens":11,"completion_tokens":7,"total_tokens":18},"error":{"message":"connection closed","retryable":true}}
+
+                    """.trimIndent(),
+                    headers = headersOf(HttpHeaders.ContentType, "text/event-stream")
+                )
+            }
+        ) { api ->
+            val result = api.streamChatCompletion(request, 30, config.copy(providerType = "OPENROUTER")).toList()
+            val failed = result.single { it.error != null }
+            assertEquals(1, attempts)
+            assertEquals("Retained text", failed.choices?.single()?.effectiveDelta?.content)
+            assertEquals(7, failed.usage?.completionTokens)
+            assertEquals(false, failed.error?.retryable)
+            assertFalse(result.any { it.streamFinished })
+        }
+    }
+
     @Test fun failed429EndsBothActualAdaptersWithoutReadingAHeldOpenOrFailingTail() = runBlocking {
         for (responses in listOf(false, true)) {
             for (failTail in listOf(false, true)) {
@@ -467,6 +577,21 @@ class OpenAIRecoveryTransportTest {
         }
     }
 
+    @Test fun responsesCanRecoverFromATransientDnsFailureWithinTheSameOperation() = runTest {
+        var attempts = 0
+        withApi(
+            MockEngine {
+                if (++attempts == 1) throw UnknownHostException("Temporary DNS failure")
+                respond("data: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"status\":\"completed\"}}\n\n", headers = headersOf(HttpHeaders.ContentType, "text/event-stream"))
+            }
+        ) { api ->
+            val input = listOf(ResponseInputMessage("user", ResponseInputContent.text("Transport fixture request.")))
+            val events = api.streamResponses(ResponsesRequest(model = "fixture", input = input, maxOutputTokens = 128), 5, config).toList()
+            assertEquals(2, attempts)
+            assertTrue(events.last() is ResponseCompletedEvent)
+        }
+    }
+
     @Test
     fun `permanent DNS outage stops after three attempts`() = runTest {
         var attempts = 0
@@ -482,6 +607,13 @@ class OpenAIRecoveryTransportTest {
             assertEquals(1, chunks.count { it.error != null })
             assertEquals(listOf(1, 2), chunks.mapNotNull { it.retryAttempts })
             assertTrue(chunks.none { it.choices != null })
+            assertEquals(3, attempts)
+
+            // Exhaustion publishes the host cooldown before another operation can dispatch.
+            val blocked = requireNotNull(api.streamChatCompletion(request, 5, config).toList().last().error)
+            assertEquals("DNS_RESOLUTION_FAILED", blocked.code)
+            assertEquals("provider_admission", blocked.failureDetails?.get("failed_stage")?.jsonPrimitive?.content)
+            assertEquals("false", blocked.failureDetails?.get("dispatched")?.jsonPrimitive?.content)
             assertEquals(3, attempts)
         }
     }
@@ -1469,7 +1601,7 @@ class OpenAIRecoveryTransportTest {
                 assertFalse(events.any { it is ProviderEvent.Completed || it is ProviderEvent.TextDelta || it is ProviderEvent.ToolCall })
                 val timingUsage = events.filterIsInstance<ProviderEvent.Usage>().single { it.providerResponseTiming != null }
                 assertEquals(status, timingUsage.providerResponseTiming?.httpStatus)
-                assertEquals(if (responses) dev.chungjungsoo.gptmobile.data.agent.ProviderUsagePhase.INITIAL else dev.chungjungsoo.gptmobile.data.agent.ProviderUsagePhase.INTERIM, timingUsage.phase)
+                assertEquals(dev.chungjungsoo.gptmobile.data.agent.ProviderUsagePhase.INITIAL, timingUsage.phase)
                 events.filterIsInstance<ProviderEvent.Usage>().forEach {
                     assertNull(it.inputTokens)
                     assertNull(it.outputTokens)
@@ -1501,6 +1633,61 @@ class OpenAIRecoveryTransportTest {
         }
     }
 
+    @Test fun responsesTransportBindsAdmittedControlsAndProviderEffortToTerminalUsage() = runTest {
+        val variants = listOf(
+            Triple("resp_owned", """{"effort":"high","summary":"private detail"}""", "high"),
+            Triple("resp_owned", """{"effort":"private value"}""", null),
+            Triple("resp_other", """{"effort":"none"}""", null)
+        )
+        for ((terminalId, responseReasoning, acknowledged) in variants) {
+            withApi(
+                MockEngine { incoming ->
+                    val body = NetworkClient.openAIJson.parseToJsonElement((incoming.body as TextContent).text).jsonObject
+                    assertEquals("none", body.getValue("reasoning").jsonObject.getValue("effort").jsonPrimitive.content)
+                    assertEquals("1024", body.getValue("max_output_tokens").jsonPrimitive.content)
+                    respond(
+                        """
+                        data: {"type":"response.created","response":{"id":"resp_owned"}}
+
+                        data: {"type":"response.completed","response":{"id":"$terminalId","reasoning":$responseReasoning,"usage":{"input_tokens":4,"output_tokens":12,"total_tokens":16,"output_tokens_details":{"reasoning_tokens":9}}}}
+
+                        """.trimIndent() + "\n",
+                        headers = headersOf(HttpHeaders.ContentType to listOf("text/event-stream"), "X-Request-ID" to listOf("req_owned"))
+                    )
+                }
+            ) { api ->
+                val dispatch = RequestDispatchContext(emptySet(), invocationId = "fixture-invocation")
+                val request = ResponsesRequest(
+                    model = "gpt-5.6",
+                    input = listOf(ResponseInputMessage("user", ResponseInputContent.text("Fixture."))),
+                    maxOutputTokens = 1024,
+                    reasoning = ReasoningConfig(effort = "none")
+                )
+                val events = withContext(dispatch) {
+                    api.streamResponses(request, 5, config.copy(reasoningMode = ReasoningMode.OFF)).toList()
+                }.flatMap(OpenAIResponsesEventAssembler()::accept)
+                val attempt = requireNotNull(dispatch.receipts.single().physicalAttemptId)
+                val admitted = events.filterIsInstance<ProviderEvent.Usage>().first()
+                assertEquals(attempt, admitted.reasoningControlReceipt?.physicalAttemptId)
+                assertTrue(admitted.reasoningControlReceipt?.transmitsDisable == true)
+                assertNull(admitted.reasoningControlReceipt?.acknowledgedEffort)
+                assertTrue(events.filterIsInstance<ProviderEvent.RequestConfigured>().any { it.effectiveOutputTokens == 1024 })
+                val terminal = events.filterIsInstance<ProviderEvent.Usage>().single { it.finishReason == "response.completed" }
+                assertEquals(9, terminal.reasoningTokens)
+                if (terminalId == "resp_owned") {
+                    val receipt = requireNotNull(terminal.reasoningControlReceipt)
+                    assertEquals(attempt, receipt.physicalAttemptId)
+                    assertEquals(acknowledged, receipt.acknowledgedEffort)
+                    assertEquals("req_owned", terminal.providerResponseTiming?.serverRequestId)
+                    assertEquals("resp_owned", terminal.providerResponseTiming?.generationId)
+                    assertEquals("NOT_MEASURED", receipt.evidence().getValue("effective_settings_source").jsonPrimitive.content)
+                } else {
+                    assertNull(terminal.reasoningControlReceipt)
+                }
+            }
+        }
+    }
+
     @Test
     fun `responses capability rejection removes only unsupported sampling and retries`() = runTest {
         val bodies = mutableListOf<String>()
@@ -1515,14 +1702,22 @@ class OpenAIRecoveryTransportTest {
             }
         ) { api ->
             val events = api.streamResponses(ResponsesRequest(model = "fixture", input = listOf(dev.chungjungsoo.gptmobile.data.dto.openai.request.ResponseInputMessage("user", dev.chungjungsoo.gptmobile.data.dto.openai.request.ResponseInputContent.text("Transport fixture request."))), temperature = .4f, maxOutputTokens = 128), 5, config).toList()
-            assertEquals(4, events.size)
+            assertEquals(5, events.size)
             assertInitialResponsesHeaders(events, 400)
             assertInitialResponsesHeaders(events.drop(1), 200)
             val observed = events.filterIsInstance<ResponseGatewayMetadataEvent>()
-            assertEquals(listOf(400, 200), observed.mapNotNull { it.providerResponseTiming?.httpStatus })
+            assertEquals(listOf(400, 200, 200), observed.mapNotNull { it.providerResponseTiming?.httpStatus })
             val route = observed.single { it.metadata != null }
             assertEquals(2, events.indexOf(route))
             assertFalse(requireNotNull(route.metadata).transportVerified)
+            // The terminal SSE frame is a parsed event, not assistant payload or another HTTP attempt.
+            val admitted = requireNotNull(observed[1].providerResponseTiming)
+            val parsed = requireNotNull(observed[3].providerResponseTiming)
+            assertEquals(3, events.indexOf(observed[3]))
+            assertNull(admitted.firstParsedEventMs)
+            assertEquals(admitted.responseHeadersMs, parsed.responseHeadersMs)
+            assertTrue(requireNotNull(parsed.firstParsedEventMs) >= requireNotNull(admitted.responseHeadersMs))
+            assertNull(parsed.firstParsedPayloadMs)
             assertTrue(events.last() is ResponseCompletedEvent)
             assertEquals(2, bodies.size)
             val second = NetworkClient.openAIJson.parseToJsonElement(bodies.last()).jsonObject
@@ -1830,7 +2025,9 @@ class OpenAIRecoveryTransportTest {
                 val isolated = config.copy(extraHeaders = mapOf("X-Gateway-Delegated-Worker" to "true", "X-Gateway-Allow-Local-Tools" to "false"))
                 val chunks = api.streamChatCompletion(request, 5, isolated).toList()
                 assertTrue(chunks.last().error?.message.orEmpty().contains("GATEWAY_CAPABILITY_UNAVAILABLE"))
-                assertEquals(listOf("/v1/gateway/capabilities"), paths)
+                // Only an unavailable Gateway earns one metadata recheck; a refusal is final.
+                val probes = if (status == HttpStatusCode.ServiceUnavailable) 2 else 1
+                assertEquals(List(probes) { "/v1/gateway/capabilities" }, paths)
             }
         }
     }

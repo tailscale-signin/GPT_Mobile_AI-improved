@@ -1,0 +1,30 @@
+{
+  "scope": "Real Gateway repository-index synchronization and inherited graph-service tests with local fixture storage; no live server/device qualification.",
+  "exit_code": 0,
+  "tests": 46,
+  "command": [
+    "python",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "gateway/tests",
+    "-p",
+    "test_gateway_repository_index_sync.py",
+    "-q"
+  ],
+  "sources": [
+    {
+      "path": "gateway/v14/code_graph/sync.py",
+      "sha256": "c8945f8eedbfdb3932873dfafcf59d6d2980ec46d5545c5884ee6d4596fef906"
+    },
+    {
+      "path": "gateway/tests/test_gateway_repository_index_sync.py",
+      "sha256": "6fe57195a4f72bc51bf93dc9a3fd98c1e562151303d59f174065ac7000b053c9"
+    },
+    {
+      "path": "gateway/tests/test_gateway_v14_code_graph.py",
+      "sha256": "4c2e22375e42c7817157b3f5ca7f1cb7c403bcc7299caa65faa0b9df5c77a2d3"
+    }
+  ]
+}

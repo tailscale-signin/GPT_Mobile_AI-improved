@@ -1,0 +1,20 @@
+{
+  "source_before": {
+    "/workspace/scratch/6605646682f6/melo-adaptive-controls/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt": "eb07281d1a1a0ef12026ccb438d40c809d4baf7d20e84796f0909e2880676161",
+    "/workspace/scratch/6605646682f6/melo-adaptive-controls/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt": "7e29b7fc41d7e2563ee07731aaa2f9a1cd198928e0ff35b8364333418e681d0d",
+    "/workspace/scratch/6605646682f6/melo-adaptive-controls/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRunControl.kt": "e1380aa680b4bdc82e678b39f05e2328b52b796db0f8c7a33572dd6065064938",
+    "/workspace/scratch/6605646682f6/melo-adaptive-controls/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/WorkerRequestBudget.kt": "a2cf18ccca16d43fa078bb53d454163ebe249b951dd6e05f3485ca93c0a4a19e",
+    "/workspace/scratch/6605646682f6/melo-adaptive-controls/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestDeadlineReceipt.kt": "a3d3ffb1a3084318dba8b85b4f61f72f73625650d1eea22cfa18696a14226d1a",
+    "/tmp/melo-adaptive-controls-evidence/qualify_runner.py": "cd75d0ec9225e0a02985a9cf35d3523eedc9dd45a30a81f3799b53d33f30ba2c"
+  },
+  "source_after": {
+    "/workspace/scratch/6605646682f6/melo-adaptive-controls/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt": "eb07281d1a1a0ef12026ccb438d40c809d4baf7d20e84796f0909e2880676161",
+    "/workspace/scratch/6605646682f6/melo-adaptive-controls/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt": "7e29b7fc41d7e2563ee07731aaa2f9a1cd198928e0ff35b8364333418e681d0d",
+    "/workspace/scratch/6605646682f6/melo-adaptive-controls/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRunControl.kt": "e1380aa680b4bdc82e678b39f05e2328b52b796db0f8c7a33572dd6065064938",
+    "/workspace/scratch/6605646682f6/melo-adaptive-controls/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/WorkerRequestBudget.kt": "a2cf18ccca16d43fa078bb53d454163ebe249b951dd6e05f3485ca93c0a4a19e",
+    "/workspace/scratch/6605646682f6/melo-adaptive-controls/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestDeadlineReceipt.kt": "a3d3ffb1a3084318dba8b85b4f61f72f73625650d1eea22cfa18696a14226d1a",
+    "/tmp/melo-adaptive-controls-evidence/qualify_runner.py": "cd75d0ec9225e0a02985a9cf35d3523eedc9dd45a30a81f3799b53d33f30ba2c"
+  },
+  "stable": true,
+  "returncode": 0
+}

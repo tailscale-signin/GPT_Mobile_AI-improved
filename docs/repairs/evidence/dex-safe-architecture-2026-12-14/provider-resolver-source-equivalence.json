@@ -1,0 +1,17 @@
+{
+  "source_parent": "ce9c5ffb868d2e48cd9b7515d3d74db983a9defa",
+  "status": "PASS",
+  "validation": "Source extraction equivalence, not compiled DEX or Android execution",
+  "moved_bodies": {
+    "MCP acquisition": "unchanged",
+    "catalog assembly": "unchanged",
+    "LiteRT media input": "unchanged except local early-return adaptation",
+    "LiteRT context capacity": "unchanged except local early-return and initial immutable value",
+    "LiteRT tool registration": "unchanged except local early-return adaptation"
+  },
+  "untouched_remainder": "identical except formatting blank line",
+  "files_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt": "62603681d8d06fc00933645af6bb556fef980ce197527ac3726c845e9dedb0ff",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LiteRtLmAdapter.kt": "34a628b74a5a17bd2b2f38cf117333d94842702006330e0e8270fc7996678752"
+  }
+}

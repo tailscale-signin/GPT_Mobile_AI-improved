@@ -30,6 +30,18 @@ data class SourceIdentity(
             else -> ""
         }
 
+    /** All observed aliases join a logical work; a capture's version/hash remains a separate identity. */
+    val workAliases: Set<String>
+        get() = buildSet {
+            normalizeDoi(doi).takeIf(String::isNotBlank)?.let { add("doi:$it") }
+            pmid.takeIf { it.matches(Regex("[0-9]{1,12}")) }?.let { add("pmid:$it") }
+            pmcid.takeIf { it.matches(Regex("PMC[0-9]{1,12}")) }?.let { add("pmcid:$it") }
+            canonicalUrl.takeIf(String::isNotBlank)?.let { add("url:$it") }
+            scholarlyVersionKey.takeIf(String::isNotBlank)?.let { key ->
+                add(if (key.startsWith("arxiv:")) key.replace(Regex("v[0-9]+$"), "") else key)
+            }
+        }
+
     companion object {
         fun create(
             url: String,
@@ -81,8 +93,10 @@ data class SourceIdentity(
             val query = uri.rawQuery.orEmpty().split('&').asSequence()
                 .filter(String::isNotBlank)
                 .filterNot { pair ->
-                    val key = URLDecoder.decode(pair.substringBefore('='), StandardCharsets.UTF_8.name()).lowercase(Locale.ROOT)
-                    key.startsWith("utm_") || key in setOf("fbclid", "gclid", "mc_cid", "mc_eid", "ref", "source")
+                    val key = runCatching { URLDecoder.decode(pair.substringBefore('='), StandardCharsets.UTF_8.name()).lowercase(Locale.ROOT) }.getOrDefault("")
+                    // ref/source commonly select a revision or representation. Their meaning is
+                    // host-specific; removing them globally can cite a different document.
+                    key.startsWith("utm_") || key in setOf("fbclid", "gclid", "mc_cid", "mc_eid")
                 }
                 .sorted()
                 .toList()
@@ -104,7 +118,17 @@ data class SourceIdentity(
 
         private fun doiFromUrl(url: String): String {
             val uri = runCatching { URI(url) }.getOrNull() ?: return ""
-            return if (uri.host.equals("doi.org", ignoreCase = true) || uri.host.equals("dx.doi.org", ignoreCase = true)) uri.path.orEmpty().removePrefix("/") else Regex("(?i)/(?:doi/(?:full/|abs/|pdf/|epdf/)?|articles?/)(10\\.[0-9]{4,9}/[^?#]+)").find(uri.path.orEmpty())?.groupValues?.get(1).orEmpty()
+            val host = uri.host?.lowercase(Locale.ROOT)?.removePrefix("www.").orEmpty()
+            val path = uri.path.orEmpty()
+            if (host in setOf("doi.org", "dx.doi.org")) return path.removePrefix("/")
+            val candidate = Regex("(?i)/(?:doi/(?:full/|abs/|pdf/|epdf/)?|articles?/)(10\\.[0-9]{4,9}/[^?#]+)").find(path)?.groupValues?.get(1).orEmpty()
+            // This publisher puts a representation after the DOI. Never strip that
+            // segment from resolver URLs or arbitrary DOI values, which may contain slashes.
+            return if (host == "frontiersin.org" || host.endsWith(".frontiersin.org")) {
+                candidate.replace(Regex("(?i)/(?:full|abstract|pdf|epub|xml)/?$"), "")
+            } else {
+                candidate
+            }
         }
 
         private fun normalizeFingerprint(text: String): String = text

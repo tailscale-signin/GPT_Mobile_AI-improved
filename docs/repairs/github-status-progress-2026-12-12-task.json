@@ -1,0 +1,93 @@
+{
+  "task": "GitHub integration Status progress report",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "starting_head": "47bee201cef430fcd9c578525ccbd239595ebe90",
+  "pull_request": 2651,
+  "intent": "Implement the user's live architecture, evidence, qualification, CI, performance and repository progress report in the existing Android GitHub Status tab, with retained comparisons and source links.",
+  "state": "IMPLEMENTED_HOST_VALIDATED",
+  "validation": [
+    {
+      "check": "Progress parser/history/loader/link JVM behavior",
+      "result": "PASSED",
+      "cases": 38,
+      "receipt": "docs/repairs/evidence/github-status-progress-2026-12-12/progress-receipt.json"
+    },
+    {
+      "check": "Raw-file API JVM behavior",
+      "result": "PASSED",
+      "cases": 4,
+      "receipt": "docs/repairs/evidence/github-status-progress-2026-12-12/raw-api-receipt.json"
+    },
+    {
+      "check": "Production Compose dashboard compilation",
+      "result": "PASSED",
+      "receipt": "docs/repairs/evidence/github-status-progress-2026-12-12/progress-receipt.json"
+    },
+    {
+      "check": "Whole progress ViewModel and exact Status wiring compilation",
+      "result": "PASSED_SCOPED_PORTS",
+      "receipt": "docs/repairs/evidence/github-status-progress-2026-12-12/wiring-receipt.json"
+    },
+    {
+      "check": "Canonical fast host gate",
+      "result": "PASSED",
+      "tests_run": 1512,
+      "tests_passed": 1504,
+      "tests_skipped": 8,
+      "receipt": "docs/repairs/evidence/github-status-progress-2026-12-12/canonical-fast.json"
+    },
+    {
+      "check": "Integrated architecture ledger and receipt regression; same 38 cases",
+      "result": "PASSED",
+      "cases": 38,
+      "receipt": "docs/repairs/evidence/github-status-progress-2026-12-12/integrated-progress-receipt.json",
+      "fixture_binding": "docs/repairs/evidence/github-status-progress-2026-12-12/integration-source-comparison.json"
+    },
+    {
+      "check": "Integrated canonical fast host gate through incoming4de0dd0a",
+      "result": "PASSED",
+      "tests_run": 1512,
+      "tests_passed": 1504,
+      "tests_skipped": 8,
+      "receipt": "docs/repairs/evidence/github-status-progress-2026-12-12/canonical-integrated-fast.json"
+    },
+    {
+      "check": "Actual ledger regression after incoming e33b1566",
+      "result": "PASSED",
+      "cases": 1,
+      "receipt": "docs/repairs/evidence/github-status-progress-2026-12-12/actual-ledger-receipt.json"
+    },
+    {
+      "check": "Incoming Gateway publication ownership and engineering integration",
+      "result": "PASSED",
+      "cases": 71,
+      "receipt": "docs/repairs/evidence/github-status-progress-2026-12-12/gateway-publication-receipt.json"
+    },
+    {
+      "check": "Latest integrated ledger and all11 qualification receipt inputs",
+      "result": "PASSED",
+      "cases": 1,
+      "receipt": "docs/repairs/evidence/github-status-progress-2026-12-12/latest-ledger-receipt.json"
+    }
+  ],
+  "qualification_limits": [
+    "No full Android compilation/Hilt generation or Android encrypted persistence/lifecycle execution.",
+    "Three added Compose/Robolectric render tests remain unexecuted locally.",
+    "No physical-device, live-account runtime, signed APK or release qualification."
+  ],
+  "incoming_commits_preserved": [
+    "bed3f5e11f8be502178f6a5d70d6aab20ca1138e",
+    "74a20b22fdb33543a4ac7fa756490d3cb7e5b33a",
+    "6e6f6e99901dd88167d95a76d01ce1884fdf0069",
+    "46205446d3263ea3437f526fcbc9d385d5f34151",
+    "4de0dd0a09d537b2f50a9f353d5f51af5861cd4c",
+    "e33b1566ef19aff850b1f45d5ac45b2e99a4025b",
+    "685bbd0dfed41a32ec6372865f2e647700d6821b",
+    "befe994d6ee4b1a21b026fd685980b47e35197a1"
+  ],
+  "delivery_target": "Existing draft PR #2651; hosted Android and device qualification remain pending.",
+  "validation_scope_note": "The canonical host gate is bound to the recorded integration snapshot through 4de0dd0a. Later publication changes have targeted 71-case validation. All Status runtime/test source bindings are retained across subsequent unrelated branch updates; refreshed ledger receipts are checked separately."
+}

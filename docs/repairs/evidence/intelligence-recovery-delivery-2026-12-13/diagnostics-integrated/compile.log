@@ -1,0 +1,6 @@
+/workspace/scratch/44a978eebf96/diag-merged-host/source/ConversationPrivacyContext.kt:115:62: warning: 'class ThreadDeath : Error' is deprecated. Deprecated in Java.
+            if (failure is VirtualMachineError || failure is ThreadDeath) throw failure
+                                                             ^^^^^^^^^^^
+/workspace/scratch/44a978eebf96/diag-merged-host/source/DiagnosticFatalFailureHandler.kt:51:68: warning: 'class ThreadDeath : Error' is deprecated. Deprecated in Java.
+                if (observed is VirtualMachineError || observed is ThreadDeath) return true
+                                                                   ^^^^^^^^^^^

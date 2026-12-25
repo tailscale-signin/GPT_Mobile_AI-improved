@@ -1,0 +1,11 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "head_sha": "646a92bfb4f73d3f3abd0027cbded269ea48c1c3",
+  "run_id": 48811817205,
+  "attempt": 1,
+  "job_id": 150076963216,
+  "step_number": 7,
+  "step_name": "Run python gateway/check_gateway.py",
+  "category": "test",
+  "evidence_line": "FAIL: test_whitespace_and_hidden_only_attempts_remain_repairable_before_publication (test_gateway_incremental_delivery.IncrementalRuntimeTests.test_whitespace_and_hidden_only_attempts_remain_repairable_before_publication)"
+}

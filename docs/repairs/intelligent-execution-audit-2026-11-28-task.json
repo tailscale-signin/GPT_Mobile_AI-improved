@@ -1,0 +1,480 @@
+{
+  "schema_version": 1,
+  "task_id": "intelligent-execution-audit-2026-11-28",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pr": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "implementation_parent": "08a32dd915e0db0a3da59e03ad7224f04dc2a71a",
+  "intent": "Implement the complete diagnostic audit and intelligent execution design; preserve concurrent changes; qualify the latest draft PR, merge only after green checks, qualify main and verify release publication.",
+  "status": "PAGINATION_AND_LIVE_CONTEXT_INTEGRATED_PENDING_HOSTED_QUALIFICATION",
+  "source_diagnostic_sha256": "814ec59f5c02ae697e615a1c0cb5d74f17fd3402cef3d7eac475d0200eaeb5b5",
+  "authorization": {
+    "implementation": true,
+    "existing_draft_pr": true,
+    "merge_after_green": true,
+    "publish_after_green_main": true,
+    "preserve_concurrent_commits": true
+  },
+  "work_packages": {
+    "budget_repair_qualification": "Preserve 10a7 and 08a32 repairs; run meaningful boundary and integration gates.",
+    "prepared_turn_and_evidence_planning": "Production-wired immutable turn admission, task-directed authorized schema selection and progress-aware recovery.",
+    "gateway_and_maps": "Shared passive observations, mutation freshness, original-job reconciliation, typed sync failures, bounded fair synchronization and explicit coverage.",
+    "typed_outcomes_and_acceptance": "Separate transport, handler, domain and criterion evidence; support source, verification, remote, device and publication criteria.",
+    "voice_lifecycle_and_diagnostics": "Phase-aware recognition, microphone owner/prerequisite evidence, single cancellation outcome and actual backend identity.",
+    "rendering_and_diagnostic_volume": "Compact network exchanges, bounded incremental rendering and controlled release benchmark coverage.",
+    "memory_and_delegation": "Retain scoped repository knowledge, task receipts and recovery hints; preserve explicit local/delegate/privacy selections.",
+    "device_qualification": "Retain engine/device/acoustic evidence boundaries and real-device acceptance routes.",
+    "integration_and_publication": "Regenerate references, validate the combined tree, recheck live revisions, push without force, verify required PR/main checks and actual release artifacts."
+  },
+  "validation": [
+    {
+      "scope": "Prepared turn, final admission, serving tokenizer and schema reuse",
+      "result": "PASSED",
+      "tests": 36,
+      "boundary": "29 source-bound JVM tests plus7 actual Ktor MockEngine/output/admission tests; unrelated Android/Gateway ports substituted as recorded in the package receipts."
+    },
+    {
+      "scope": "Voice ownership, phase diagnostics and cancellation; report contract/readiness",
+      "result": "PASSED",
+      "tests": 409,
+      "boundary": "Scoped production-source host harnesses and actual Python contract tests; not physical device qualification."
+    },
+    {
+      "scope": "Compact network and header observations; actual Markdown parser, sampling and conflation",
+      "result": "PASSED",
+      "tests": 22,
+      "boundary": "Actual Ktor MockEngine and Markdown parser; unrelated global store ports substituted; full recorder and UI await Android CI."
+    },
+    {
+      "scope": "Retained conversation HTTP, transaction and recovery suite",
+      "result": "PASSED",
+      "tests": 42,
+      "boundary": "Actual SQLite/ASGI production suite on Linux."
+    },
+    {
+      "scope": "Windows saved-read CI fixture attribution negative control",
+      "result": "REPRODUCED_AND_REPAIRED",
+      "baseline": "Delayed reads reproduce false failure from repository-index, copilot and engineering supervisor writes. Requested reads returned200.",
+      "current": "Global write denial remains; request ContextVar attributes no-write assertion; deterministic background write denied; delayed-read fixture passes.",
+      "failed_upstream_job": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/46177249001/job/141078658469"
+    },
+    {
+      "scope": "Independent review",
+      "result": "FIXES_INTEGRATED",
+      "details": [
+        "Delayed optional header capture was replaced with original-exchange ownership.",
+        "Recorder mirrors now preserve original epoch across tracking/private transitions and serialize boundary checks with publication.",
+        "Typed publication/device proof hashes actual build-member bytes; pinned workflow/runner/run/attempt identity retained.",
+        "No additional concrete blocker found in changed Markdown or typed acceptance paths."
+      ]
+    },
+    {
+      "scope": "Local whole Android compile admission",
+      "result": "NOT_ADMITTED",
+      "reason": "Unchanged memory guard could not verify required8960MiB headroom; full Android qualification uses hosted exact-head gates."
+    },
+    {
+      "scope": "Independent runtime drift negative controls",
+      "result": "REPRODUCED_AND_REPAIRED",
+      "tests": 2,
+      "baseline": "Fresh replaced model and already-observed different runtime admitted stale UTF8 estimates.",
+      "current": "Both original reproductions now refuse admission before inference; source-bound counter/output/admission chain executed with actual Ktor MockEngine."
+    },
+    {
+      "scope": "Complete combined authentication/reporting suite",
+      "result": "PASSED",
+      "tests": 258,
+      "boundary": "Actual production Python suite after voice, typed Gateway and concurrent forced-alignment reporting contract integration. Legacy readiness remains1022bytes; extended readiness stays within4096bytes.",
+      "previous_passed_tests": 257
+    },
+    {
+      "scope": "Complete canonical Gateway host suite",
+      "result": "PASSED",
+      "tests_run": 2345,
+      "skipped": 44,
+      "browser_bridge_tests": 7,
+      "diagnostic_stress_events": 50000,
+      "boundary": "Actual Python/SQLite/ASGI production suites on Linux. Environment-specific skips remain visible; Windows packaging and physical-device qualification require their own hosted producers."
+    },
+    {
+      "scope": "Bounded feature-map integration",
+      "result": "PASSED",
+      "tests": 13,
+      "unchanged_byte_limit": 524288,
+      "archived_unchanged_auxiliary_refs": 167,
+      "boundary": "Archived unchanged auxiliary references retain immutable source identity; final 67-feature navigation generation preserves active changed paths, routing and positive/negative fixtures. Executed source coverage is not inferred from navigation.",
+      "previous_generated_bytes": 511186,
+      "generated_bytes": 515688,
+      "features": 67
+    },
+    {
+      "scope": "Android HTTP fixture isolation",
+      "result": "CORRECTED",
+      "details": "Direct-runtime drift fixture uses a unique authenticated route identity, avoiding the existing Gateway admission test global-observation registration. Original assertions retained; real Android suite remains required."
+    },
+    {
+      "scope": "Physical attempt and latest retained acceptance dependency accounting",
+      "result": "PASSED",
+      "tests": 45,
+      "receipt": "docs/repairs/evidence/intelligent-execution-counts-2026-11-28/receipt.json",
+      "boundary": "Source-bound host production counter/projection/structured-export execution. Full Android and complete acceptance integration case remain hosted gates."
+    },
+    {
+      "scope": "Concurrent multilingual alignment integration",
+      "result": "PASSED_SCOPED",
+      "tests": 12,
+      "boundary": "Actual merged KokoroVoiceOutput, preparation outcomes and final-caption failure regression compiled in explicit Android/native playback ports. Full Android/native qualification remains hosted.",
+      "repair": "Reproduced POCKET_FORCED_ALIGNMENT rejection by server closed diagnostics; added matching enum and conditional VOICE_ALIGNMENT_INSTALL_V1 negotiation. Missing service capability blocks before dispatch and preserves approved report bytes."
+    },
+    {
+      "scope": "Map recovery observation and local retained checkpoints",
+      "result": "PASSED_SCOPED",
+      "tests": 28,
+      "boundary": "Actual file-backed store, checkpoint and mapper production paths; full GatewayGraphRepository cancellation and authority regressions remain Android CI gates."
+    },
+    {
+      "scope": "Validated metadata coalescing and original-capture rejection",
+      "result": "PASSED_SCOPED",
+      "tests": 23,
+      "boundary": "Actual Ktor metadata repository, whole parser/coalescer and extracted production epoch sink. Recorder lifecycle and final issue sinks are declared host ports; real-object Robolectric cases remain Android CI gates. Delayed rejected props baseline fails, fixed candidate passes."
+    },
+    {
+      "scope": "Retained Gateway job observation and bounded event replay",
+      "result": "PASSED_SCOPED",
+      "tests": 20,
+      "receipt": "docs/repairs/evidence/gateway-job-observer-2026-11-28/receipt.json",
+      "boundary": "12 coordinator and 8 actual Ktor host tests. Full AgentRunCoordinator recovery and three delayed capture ownership Robolectric regressions remain Android CI gates."
+    },
+    {
+      "scope": "Physical transport capture ownership",
+      "result": "IMPLEMENTED_PENDING_ANDROID_CI",
+      "boundary": "Original epoch captured before physical dispatch and used by transport receipt callbacks; two real RequestDispatchContext/AppLogRecorder Robolectric regressions committed."
+    },
+    {
+      "scope": "Final combined canonical fast and Kotlin formatting",
+      "result": "PASSED",
+      "kotlin_files": 123,
+      "boundary": "bash scripts/validate-local.sh fast completed with exit0 after final capture fixes and generated references. Host contracts, script regressions, metadata, dependency catalog, secrets, regex and resource gates passed. Hosted full Android and current-revision PR/main qualification remain mandatory."
+    },
+    {
+      "scope": "Inherited Android test fixture corrections",
+      "result": "REPRODUCED_AND_REPAIRED_SCOPED",
+      "original_revision": "0808822b653368279a587bc9bd2d167080777a81",
+      "original_run": 46180534115,
+      "original_job": 141090952225,
+      "original_tests": 16237,
+      "original_failures": 9,
+      "original_skipped": 6,
+      "boundary": "Three replay/selection expectations, two extension stubs and four startup scenarios share confirmed fixture defects. Source-bound controls pass (58 replay/selection tests, one actual MockK route-boundary control, four startup admission/queue controls). Full original AgentRunner, Room and ViewModel scenarios remain mandatory current-head Android gates. Production behavior and original scenario assertions are preserved."
+    },
+    {
+      "scope": "Early inherited Android regression selection",
+      "result": "IMPLEMENTED_PENDING_CI",
+      "selected_methods": 9,
+      "boundary": "The nine observed failed methods run in the existing early Android step; its timeout and separate result handling are unchanged. The complete unit suite still reruns afterward and remains required."
+    },
+    {
+      "scope": "Current hosted source before fixture follow-up",
+      "result": "PARTIAL_CURRENT_HEAD_EVIDENCE",
+      "revision": "8e186559ce69b4c57fdd7a8bc53722111feb8f85",
+      "passed": [
+        "Diagnostic whitespace/resource preflight",
+        "Speech engine model smoke",
+        "GGUF CPU native smoke",
+        "Gateway Windows installer",
+        "Changed Kotlin formatting",
+        "Scoped release boundary"
+      ],
+      "boundary": "These results belong to this observed head. Full PR verification and the follow-up candidate require their own complete gates."
+    },
+    {
+      "scope": "Reachable Git history credential scan",
+      "result": "VERIFIED_NON_SECRET_DECLARATIONS_CORRECTED",
+      "revision": "8e186559ce69b4c57fdd7a8bc53722111feb8f85",
+      "run_id": 46186267692,
+      "job_id": 141110597657,
+      "boundary": "Three exact complete-line/path/field/value exceptions cover an independently hashed public vocabulary and an implementation commit identifier. The old policy reproduces the three unique false positives. All 200 actual-scanner controls and three synthetic-history integrity cases pass; the full remote-history CI gate remains required. Local historical object omissions are not a passing full-history result.",
+      "controls": 200,
+      "history_integrity_cases": 3
+    },
+    {
+      "scope": "Actual speech qualification regression correction",
+      "result": "PASSED",
+      "tests": 15,
+      "boundary": "Complete AndroidSpeechQualificationTest and AndroidRecognitionFailureTest execute under actual Robolectric/Mockito with unchanged production implementations. Baseline reproduces two failures; restoring only old overconfident message/code choices fails both strengthened uncertainty assertions. No test exclusion; full application and physical service qualification remain separate."
+    },
+    {
+      "scope": "Windows maintenance overlap fixture correction",
+      "result": "REPRODUCED_AND_REPAIRED",
+      "tests_run": 55,
+      "passed": 53,
+      "skipped": 2,
+      "boundary": "A deterministic barrier in the existing real index worker reproduces a valid409 with one physical batch. The corrected fixture retries only explicit work_in_progress within the original preparation budget and requires accepted plus draining before shutdown. Three rejection/budget controls pass; full desktop module passes with two existing Windows-only skips on Linux. This does not claim the original Windows scheduling was directly observed."
+    },
+    {
+      "scope": "Early regression workflow contract",
+      "result": "PASSED",
+      "tests": 22,
+      "boundary": "Actual shell-contract checks validate all nine unique method selectors, fail-closed exit handling, the unchanged timeout and separate early reports. Full-suite qualification and downstream coverage gates remain unchanged."
+    },
+    {
+      "scope": "Combined CI repair canonical validation",
+      "result": "PASSED",
+      "kotlin_files": 6,
+      "boundary": "Canonical fast, all changed Kotlin formatting, complete branch whitespace checks and regenerated Gateway manifest pass. The isolated early-workflow check passed22 cases with the repository script import path. Full remote-history, Android, Windows, PR and main gates remain mandatory on the published follow-up."
+    },
+    {
+      "scope": "Exact engineering prerequisite classification and complete failure contracts",
+      "result": "PASSED_SCOPED",
+      "tests": 43,
+      "receipt": "docs/repairs/prerequisite-code-identity-2026-11-28-task.json",
+      "negative_control": "Immutable 01d0bb07 classifier with identical assertions fails three cases; fixed production classifier passes all 43.",
+      "boundary": "Whole classifier and whole failure-contract test class with actual Kotlin serialization and source-bound supporting declarations. All 40 manifest source hashes match the integrated tree. Full Android integration remains hosted.",
+      "concurrent_integration_revalidation": {
+        "parent": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+        "local_commit": "7f90db1574ca22251c257aa76c75e5bf26b6a4d1",
+        "result": "PASSED_SCOPED",
+        "tests": 43,
+        "source_manifest_sha256": "7e9d5c113d5eced89843243ab5e083b4dfea880a7540630180c79d82807c7d51",
+        "junit_sha256": "bfd71d1209a623bce54bede163eaeeaf60073ca75c2794bf1ebb1812e6773424",
+        "source_files_verified": 40,
+        "changed_supporting_source": "GitHubFailurePolicy.kt",
+        "boundary": "Same full test class and explicit host ports; new concurrent policy source included."
+      }
+    },
+    {
+      "scope": "Native speech original-sample-domain projection",
+      "result": "PASSED_SCOPED",
+      "receipt": "docs/repairs/pocket-resampling-projection-2026-11-28-task.json",
+      "publisher_references": 14,
+      "projected_tokens": 72,
+      "projected_displayed_words": 11,
+      "python_cmake_cases": 29,
+      "cpp_exhaustive_paths": 42,
+      "negative_controls": "Three mutated Java result controls and two copied-header C++ mutations are rejected.",
+      "boundary": "Actual production JNI with current test sources, cached source-matched alignment library and a current pinned host fixture. All 10 source identities match the integrated tree. Full current native rebuild, generated 28-reference invocation, Android/minified gates and physical device measurements remain separate."
+    },
+    {
+      "scope": "Combined classifier, native projection and concurrent conformance validation",
+      "result": "PASSED",
+      "canonical_fast_tests": 967,
+      "environment_skips": 7,
+      "kotlin_files": 3,
+      "concurrent_parent": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+      "boundary": "Final canonical fast, generated references, changed Kotlin formatting and complete branch whitespace checks pass. The unchanged full Android memory admission guard remains enforced. Current published-head PR, history scan, native rebuild, independent main and publication gates remain required."
+    },
+    {
+      "scope": "Concurrent review-material and bounded-claim-repair reconciliation",
+      "result": "PASSED_SCOPED_WITH_CONFIRMED_REPAIR",
+      "source_parent": "1991085651433826b9df64bed71ec140d6c566bc",
+      "failure_and_terminal_tests": 57,
+      "authentication_tests": 260,
+      "canonical_fast_tests": 967,
+      "environment_skips": 7,
+      "changed_kotlin_files": 40,
+      "scanner_delta_findings": 0,
+      "boundary": "Exact concurrent source preserved; native repair and all 78 checked native-related paths are unchanged. Failure/terminal host tests and complete receiver tests pass. Full current-head Android, native and history gates remain required."
+    },
+    {
+      "scope": "Output-reduced extraction ownership across interruption",
+      "result": "PASSED_SCOPED",
+      "receipt": "docs/repairs/evidence/github-output-repair-ownership-2026-11-28/receipt.json",
+      "tests": 71,
+      "baseline_tests": 69,
+      "baseline_expected_failures": 1,
+      "source_files_verified": 49,
+      "boundary": "Actual production extraction/repair classes and source-bound supporting declarations. Restored unsettled output-reduced requests cannot reopen a provider; original failure, known-rejection recovery, single consumed wait and schema allowance remain intact. Full Android and provider-network integration remain hosted gates."
+    },
+    {
+      "scope": "Final output-repair integration validation",
+      "result": "PASSED",
+      "source_parent": "1991085651433826b9df64bed71ec140d6c566bc",
+      "canonical_fast_tests": 967,
+      "environment_skips": 7,
+      "kotlin_files": 3,
+      "boundary": "Canonical fast, regenerated references, all changed Kotlin formatting and full base-to-candidate whitespace pass. The 49-file repair and 41-file failure-contract source manifests still match after generation. Existing full Android, required native, current-head history, independent main and release publication gates remain required."
+    },
+    {
+      "scope": "Concurrent full-inventory scope and retained smoke pagination fixtures",
+      "result": "PASSED_SCOPED",
+      "source_parent": "cc491a3b43ff1ff4d8bcec2cbd75b1d2bacf546f",
+      "observed_revision": "5fd92a6753acc24c44a4d9a8168f85bd25d63f78",
+      "run_id": 46193613383,
+      "job_id": 141131799427,
+      "early_tests": 526,
+      "early_failures": 2,
+      "intent": "Make the two intended bounded smoke inputs explicit after the concurrent full-inventory contract change; preserve every pagination, scope, authority and budget assertion and add full-mode and retained-v2 comparison controls. Production and test bytes relevant to the failure are unchanged between the observed revision and source parent.",
+      "boundary": "Production/test compilation passed and 524 early tests passed on the observed predecessor. Full unit/coverage and current-head PR/main/native/publication gates remain mandatory.",
+      "receipt": "docs/repairs/pagination-scope-fixtures-2026-11-28-task.json",
+      "integrated_source_commit": "461c5acb4b2c3203166c285983c73f1b09cfc889",
+      "final_tests": 76,
+      "final_failures": 0,
+      "baseline_tests": 70,
+      "baseline_failures": 26,
+      "matched_old_conformance_control_tests": 76,
+      "matched_old_conformance_control_failures": 1
+    },
+    {
+      "scope": "Bounded intent fixture reconciliation and explicit pagination limits",
+      "result": "PASSED_SCOPED",
+      "source_parent": "cc491a3b43ff1ff4d8bcec2cbd75b1d2bacf546f",
+      "root_owned_test_files": [
+        "GitHubWorkflowPresetTest.kt",
+        "GitHubAcceptanceReportDiagnosticsTest.kt",
+        "GitHubIntegrationAcceptanceTest.kt"
+      ],
+      "root_baseline_tests": 76,
+      "root_baseline_expected_failures": 3,
+      "intent": "Preserve the new full-inventory preset, explicitly label sampled fixtures, add default-full and retained-v2 comparisons, and qualify the separate explicit-negation production correction without weakening authority or budgets.",
+      "boundary": "Baseline executes the complete preset class and 71 existing request/repair cases plus two declared scope-only probes using exact diagnostic case inputs and the shared acceptance request. Full diagnostic persistence and IntegrationAcceptance test classes still require the hosted Android suite.",
+      "receipt": "docs/repairs/evidence/github-pagination-fixtures-root-2026-11-28/receipt.json",
+      "integrated_source_commit": "461c5acb4b2c3203166c285983c73f1b09cfc889",
+      "final_tests": 76,
+      "final_failures": 0,
+      "source_files_verified": 52,
+      "repository_tests": 74,
+      "scope_only_probes": 2
+    },
+    {
+      "scope": "Selected-source preconditions in saved-page and incident planner fixtures",
+      "result": "PASSED_SCOPED",
+      "source_parent": "cc491a3b43ff1ff4d8bcec2cbd75b1d2bacf546f",
+      "baseline_named_methods": 5,
+      "baseline_failures": 5,
+      "intent": "Supply explicit same-task live repository/branch/SHA status for positive planner cases, keep malformed recipe and missing-tool/budget guards exercised after source admission, and add cached/missing-source negative controls. Production source-pinning and saved-view behavior stay authoritative.",
+      "boundary": "Five exact existing method slices execute against the whole production Checklist, Report, IntegrationAcceptance and run-context/dependency code. Complete saved-view storage/transport and full Android classes remain hosted gates.",
+      "receipt": "docs/repairs/evidence/github-selected-context-fixtures-2026-11-28/receipt.json",
+      "integrated_source_commit": "461c5acb4b2c3203166c285983c73f1b09cfc889",
+      "final_named_methods": 8,
+      "final_failures": 0,
+      "source_files_verified": 99
+    },
+    {
+      "scope": "Explicit pending-pagination opt-out",
+      "result": "PASSED_SCOPED",
+      "tests": 5,
+      "baseline_failures": 2,
+      "receipt": "docs/repairs/evidence/github-pagination-opt-out-2026-11-28/receipt.json",
+      "boundary": "Explicit negative pending-pagination clauses retain bounded scope even under a full preset. Unrelated negative clauses cannot cancel an affirmative pagination request. Call and time budgets are unchanged."
+    },
+    {
+      "scope": "Qualified bounded operation conformance with retained optional remote pages",
+      "result": "PASSED_SCOPED",
+      "tests": 24,
+      "baseline_failures": 2,
+      "receipt": "docs/repairs/evidence/github-scoped-conformance-2026-11-28/receipt.json",
+      "boundary": "Whole conformance class passes. Separate integrated 76-case run and matched old-code failure prove sampled completion after live context, operation identities and catalog completion. Inventory remains PARTIAL; full traversal, writes, local fragments and explicitly incomplete rows remain blocking."
+    },
+    {
+      "scope": "Checklist and graph live-context fixture integration",
+      "result": "PASSED_SCOPED",
+      "tests": 27,
+      "baseline_tests": 26,
+      "baseline_failures": 8,
+      "receipt": "docs/repairs/github-live-source-test-fixtures-2026-11-28-task.json",
+      "integrated_source_commit": "461c5acb4b2c3203166c285983c73f1b09cfc889",
+      "integrated_manifest_sha256": "be5b02ec705bbb20293fcdf2c2991c885ea9423a853fb9947465d7626fcbf5fe",
+      "boundary": "Nineteen whole graph cases and eight exact reliability methods. Missing/cached context and task/repository/SHA/authority drift still prevent execution; fixture creation still requires verified private fixture isolation. Complete Android classes remain hosted gates."
+    },
+    {
+      "scope": "Current hosted test compile failure and expanded early regressions",
+      "result": "REPAIRED_PENDING_CURRENT_HEAD_CI",
+      "source_parent": "cc491a3b43ff1ff4d8bcec2cbd75b1d2bacf546f",
+      "observed_failed_job_ids": [
+        141137144962,
+        141137151251,
+        141137146323,
+        141137416649
+      ],
+      "repair": "One missing kotlinx.serialization.json.jsonPrimitive import in GitHubVerifiedSessionTest. All four observed build failures report the same two unresolved references.",
+      "workflow_contract_tests": 22,
+      "new_complete_class_selectors": 12,
+      "boundary": "Original assertions, nine method selectors, existing classes, 10-minute step and 540-second inner budget are retained. Separate early result handling and the full unit/coverage rerun remain mandatory."
+    },
+    {
+      "scope": "Hosted actual native speech evidence and unchanged integrated native source",
+      "result": "PASSED_ON_OBSERVED_PARENT_SOURCE_IDENTICAL",
+      "execution_revision": "cc491a3b43ff1ff4d8bcec2cbd75b1d2bacf546f",
+      "run_id": 46195954990,
+      "run_attempt": 1,
+      "jni_job_id": 141137159312,
+      "artifact_id": 15284103826,
+      "artifact_sha256": "d5cc7ce60f3a0bdb4377109ef51380f1a0efb6d1f9d43907facb9fe05dcefbf9",
+      "reference_invocations": [
+        14,
+        28
+      ],
+      "integrated_revision": "461c5acb4b2c3203166c285983c73f1b09cfc889",
+      "unchanged_native_source_paths": 78,
+      "boundary": "All six hosted speech jobs passed, including current native rebuild and fourteen publisher plus fourteen generated references. Actual paired PCM projection has 72 tokens, 11 words and three rejected negative controls. This execution belongs to cc; the new candidate still requires its own current hosted gates. No physical-device or annotated acoustic claim."
+    },
+    {
+      "scope": "Final pagination and live-context integration validation",
+      "result": "PASSED",
+      "source_parent": "cc491a3b43ff1ff4d8bcec2cbd75b1d2bacf546f",
+      "frozen_kotlin_source_commit": "461c5acb4b2c3203166c285983c73f1b09cfc889",
+      "canonical_fast_tests": 967,
+      "environment_skips": 7,
+      "changed_kotlin_files": 17,
+      "verified_source_manifests": {
+        "pagination_acceptance": 98,
+        "root_request_repair_preset": 52,
+        "failure_terminal": 41,
+        "saved_page_incident": 99
+      },
+      "boundary": "Canonical fast, generated references, all changed Kotlin formatting and complete main-to-candidate whitespace pass. Independent review confirms the added twelve early selectors are the only workflow changes. The existing Android memory guard, full current-head Android/native/history checks, independent main gates and actual release verification remain mandatory."
+    }
+  ],
+  "publication": {
+    "merged": false,
+    "published": false,
+    "confirmation_location": "This source checkpoint records pre-publication state. Final lifecycle evidence is retained in PR2651 and exact-merge release workflow receipts."
+  },
+  "concurrent_commits_preserved": [
+    "527521ef05326079b02498a1b40ac012303ee5e8",
+    "0808822b653368279a587bc9bd2d167080777a81",
+    "b535016b5f387005f45de56277a96a7c75bce64f",
+    "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+    "1991085651433826b9df64bed71ec140d6c566bc"
+  ],
+  "implementation_documents": [
+    "docs/architecture/intelligent-execution-2026-11-28.md",
+    "docs/repairs/prepared-turn-intelligence-2026-11-28-task.json",
+    "docs/repairs/voice-diagnostic-contracts-2026-11-28-task.json",
+    "docs/repairs/intelligent-execution-observability-2026-11-28.json",
+    "docs/repairs/prepared-turn-runtime-revalidation-2026-11-28-task.json",
+    "docs/repairs/evidence/gateway-typed-acceptance-coordination-2026-11-28/receipt.json",
+    "docs/architecture/feature-map-navigation-archive.json",
+    "docs/repairs/evidence/intelligent-execution-counts-2026-11-28/receipt.json",
+    "docs/repairs/evidence/gateway-job-observer-2026-11-28/receipt.json",
+    "docs/repairs/evidence/gateway-job-observer-2026-11-28/capture-epoch-receipt.json",
+    "docs/repairs/agent-replay-ci-fixtures-2026-11-28-task.json",
+    "docs/repairs/chat-startup-gateway-fixture-2026-11-28-task.json",
+    "docs/repairs/evidence/gateway-conversation-fixture-2026-11-28/receipt.json",
+    "docs/repairs/speech-qualification-ci-fixtures-2026-11-28-task.json",
+    "docs/repairs/gateway-maintenance-idle-fixture-2026-11-28-task.json",
+    "docs/repairs/evidence/gateway-alignment-history-declarations-2026-11-28/receipt.json",
+    "docs/repairs/gateway-alignment-history-declaration-provenance-2026-11-28.json",
+    "docs/repairs/prerequisite-code-identity-2026-11-28-task.json",
+    "docs/repairs/pocket-resampling-projection-2026-11-28-task.json",
+    "docs/repairs/evidence/github-output-repair-ownership-2026-11-28/receipt.json",
+    "docs/architecture/github-review-report-recovery.md",
+    "docs/repairs/github-review-report-recovery-2026-11-28-task.json",
+    "docs/repairs/pagination-scope-fixtures-2026-11-28-task.json",
+    "docs/repairs/evidence/github-pagination-fixtures-root-2026-11-28/receipt.json",
+    "docs/repairs/evidence/github-selected-context-fixtures-2026-11-28/receipt.json",
+    "docs/repairs/evidence/github-pagination-opt-out-2026-11-28/receipt.json",
+    "docs/repairs/evidence/github-scoped-conformance-2026-11-28/receipt.json",
+    "docs/repairs/github-live-source-test-fixtures-2026-11-28-task.json"
+  ],
+  "qualification_limits": [
+    "The audit latency/request-reduction targets remain proposed matched-scenario goals.",
+    "Physical handset capture, acoustic alignment, accelerator execution and sustained thermal/power results are not established by host tests.",
+    "Runtime metadata revalidation is not an atomic server-side compare-and-generate transaction.",
+    "PR and independent main checks and actual signed release publication remain mandatory before task completion."
+  ],
+  "last_observed_remote_head": "cc491a3b43ff1ff4d8bcec2cbd75b1d2bacf546f",
+  "next_gate": "Push the exact validated tree only after the final immutable delta scan and a fresh remote-head lease. Require every applicable current PR check, recheck current head/base/rules, merge only that expected head, require independent main verification and verify actual Android 0.9.66.19/153 plus Gateway 18.1.6 publication."
+}

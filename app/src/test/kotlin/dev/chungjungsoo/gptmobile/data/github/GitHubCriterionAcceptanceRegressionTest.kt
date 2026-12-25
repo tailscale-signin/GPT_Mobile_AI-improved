@@ -412,6 +412,15 @@ class GitHubCriterionAcceptanceRegressionTest {
         assertNotPassed("Add a behavior regression", records - "regression-source", regressionAcceptance)
         assertNotPassed("Add a behavior regression", records + ("regression-source" to source(testPath, regressionSource, revision = parent)), regressionAcceptance)
         assertNotPassed("Add a behavior regression", records + ("unit-tests" to testJobs(parent)), regressionAcceptance)
+        val retained = records.getValue("regression-source")
+        for (field in listOf(
+            "binding" to JsonPrimitive("another-task"),
+            "repository" to JsonPrimitive("someone/fork"),
+            "tool" to JsonPrimitive("github_read__foreign"),
+            "requires_reconciliation" to JsonPrimitive(true)
+        )) {
+            assertNotPassed("Add a behavior regression", records + ("regression-source" to JsonObject(retained + field)), regressionAcceptance)
+        }
     }
 
     @Test fun regressionSourceCannotBeSynthesizedFromACommitFileNameOrEmptyReadResult() {
@@ -438,6 +447,21 @@ class GitHubCriterionAcceptanceRegressionTest {
         assertEquals(GitHubAcceptanceLedger.State.PASS, assess("Add a behavior regression", records, regressionAcceptance)?.state)
         for (mismatch in listOf("path" to JsonPrimitive("test/UnrelatedTest.kt"), "expected_blob_sha" to JsonPrimitive(parent), "after" to JsonPrimitive(""))) {
             assertNotPassed("Add a behavior regression", records + ("implementation" to withPreview(JsonObject(preview + mismatch))), regressionAcceptance)
+        }
+    }
+
+    @Test fun compoundInspectionRequiresOneSourceScopeEvenForNonExhaustiveCriteria() {
+        val instructions = source("AGENTS.md", instructionSource)
+        val tests = source(testPath, regressionSource)
+        val task = "Inspect repository instructions and relevant tests"
+        for (unrelated in listOf(
+            JsonObject(tests + ("tool" to JsonPrimitive("github_read__another"))),
+            JsonObject(tests + ("binding" to JsonPrimitive("another-task"))),
+            JsonObject(tests + ("repository" to JsonPrimitive("owner/other"))),
+            source(testPath, regressionSource, parent),
+            JsonObject(tests + ("arguments" to JsonObject(tests.getValue("arguments").jsonObject + ("commit_sha" to JsonPrimitive(parent)))))
+        )) {
+            assertNotPassed(task, linkedMapOf("instructions" to instructions, "test" to unrelated))
         }
     }
 }

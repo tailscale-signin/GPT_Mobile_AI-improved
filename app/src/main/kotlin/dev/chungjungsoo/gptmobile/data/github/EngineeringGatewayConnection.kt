@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.github
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
+import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -38,31 +39,49 @@ class GatewayEngineeringDefaults @Inject constructor(
 ) {
     suspend fun discover(profile: PlatformV2) {
         if (!GitHubAutonomousEngineeringPolicy.supportsSavedJobs(profile) || profile.disableAllTools || profile.disableRemoteTools) return
-        val saved = settings.getFeatureSettings().githubProfileOverrides[profile.uid]
+        val features = settings.getFeatureSettings()
+        if (!features.gatewayAutomatic ||
+            gatewayExclusiveConnectionKey(profile.uid, profile.apiUrl) !in features.gatewayVerifiedConnections
+        ) {
+            return
+        }
+        val saved = features.githubProfileOverrides[profile.uid]
         if (saved?.engineeringGatewayProfileUid != null || saved?.githubTools == false) return
         val capability = try {
-            client.capabilities(profile.engineeringConfig())
+            client.capabilities(profile.engineeringConfig(), forceRefresh = true)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             // A direct inference endpoint can still serve phone-owned GitHub work.
             return
         }
-        if (capability.enabled && capability.supportsDurableChat && !capability.gatewayId.isNullOrBlank() && capability.principalId != "network:shared") {
-            settings.selectVerifiedEngineeringGateway(profile)
+        if (capability.enabled &&
+            capability.supportsDurableChat &&
+            features.verifiedAutomaticGateway(profile, capability.gatewayId, capability.principalId)
+        ) {
+            settings.selectVerifiedEngineeringGateway(profile) { current ->
+                current.verifiedAutomaticGateway(profile, capability.gatewayId, capability.principalId)
+            }
         }
     }
 }
 
 /** The proof belongs to this exact saved connection. A concurrent explicit route wins. */
 internal suspend fun SettingRepository.selectVerifiedEngineeringGateway(profile: PlatformV2) {
+    if (profile.disableAllTools || profile.disableRemoteTools || !GitHubAutonomousEngineeringPolicy.supportsSavedJobs(profile)) return
+    val key = gatewayExclusiveConnectionKey(profile.uid, profile.apiUrl)
+    val owner = getFeatureSettings().gatewayVerifiedConnections[key] ?: return
+    selectVerifiedEngineeringGateway(profile) { current -> current.gatewayVerifiedConnections[key] == owner }
+}
+
+private suspend fun SettingRepository.selectVerifiedEngineeringGateway(profile: PlatformV2, stillVerified: (AppFeatureSettings) -> Boolean) {
     if (getFeatureSettings().githubProfileOverrides[profile.uid]?.engineeringGatewayProfileUid != null) return
     if (fetchPlatformV2s().singleOrNull { it.uid == profile.uid } != profile) return
-    mutateFeatureSettings { it.withVerifiedEngineeringGateway(profile.uid) }
+    mutateFeatureSettings { if (stillVerified(it)) it.withVerifiedEngineeringGateway(profile.uid) else it }
 }
 
 internal fun AppFeatureSettings.withVerifiedEngineeringGateway(uid: String): AppFeatureSettings {
     val saved = githubProfileOverrides[uid] ?: GitHubChatProfileOverride.newProfile
-    if (!saved.githubTools || saved.engineeringGatewayProfileUid != null) return this
+    if (!gatewayAutomatic || !saved.githubTools || saved.engineeringGatewayProfileUid != null) return this
     return copy(githubProfileOverrides = githubProfileOverrides + (uid to saved.copy(engineeringGatewayProfileUid = uid, engineeringGatewayDefaultApplied = true)))
 }

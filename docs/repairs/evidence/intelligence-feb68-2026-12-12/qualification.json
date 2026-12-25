@@ -1,0 +1,171 @@
+{
+  "schema": "gptmobile.intelligence-repair-qualification.v1",
+  "starting_revision": "124313d34166f34986b551b5c84bfe904957978f",
+  "integrated_parent": "17cf8a4acb94cf2bacd31db069490fd68070a18e",
+  "focused_jvm_test_executions": 184,
+  "suites": [
+    {
+      "name": "action-projection",
+      "passed": 31,
+      "failed": 0,
+      "receipt": "action-projection.json",
+      "receipt_sha256": "381e9485ca6e6d2e4c9c908272ac57f929b429489db5a222bc079cf9d200f0d4",
+      "current_source_bindings_verified": 28
+    },
+    {
+      "name": "diagnostic-capture",
+      "passed": 71,
+      "failed": 0,
+      "receipt": "diagnostic-capture.json",
+      "receipt_sha256": "0d2585d03628e758a45a9b3c6f8aa8c1514ce418563296a4a89e47a55e6a3430",
+      "current_source_bindings_verified": 19
+    },
+    {
+      "name": "graph-scheduler",
+      "passed": 10,
+      "failed": 0,
+      "receipt": "graph-scheduler.json",
+      "receipt_sha256": "402b5e11c65baf38a7c86985ee470caa697d90cc9c09e4b6fc32bd5e26df464e",
+      "current_source_bindings_verified": 7
+    },
+    {
+      "name": "read-dependencies",
+      "passed": 20,
+      "failed": 0,
+      "receipt": "read-dependencies.json",
+      "receipt_sha256": "4129b1fd7f3b4cc3ed7f3b5041506c5b0caa7bb85c8af201aeb09710540d9c82",
+      "current_source_bindings_verified": 43
+    },
+    {
+      "name": "memory-and-incidents",
+      "passed": 12,
+      "failed": 0,
+      "receipt": "memory-and-incidents.json",
+      "receipt_sha256": "61371a3a6c5a7857e6ebdb0257aff0b6f58dd5fbf5404b2c2d045c44871a1d58",
+      "current_source_bindings_verified": 11
+    },
+    {
+      "name": "terminal-and-checkpoints",
+      "passed": 28,
+      "failed": 0,
+      "receipt": "terminal-and-checkpoints.json",
+      "receipt_sha256": "a31b7ed87d0dae6c297725ce99a73f7f47989b9e5922ca93c68a5eb83538a740",
+      "current_source_bindings_verified": 25
+    },
+    {
+      "name": "pagination-restart",
+      "passed": 4,
+      "failed": 0,
+      "receipt": "pagination-restart.json",
+      "receipt_sha256": "2154ab1eaa1c0de8eea52368cc2592f49d9e5dd86d72934556c6dd26705cb9e8",
+      "current_source_bindings_verified": 15
+    },
+    {
+      "name": "app-search-reservation",
+      "passed": 8,
+      "failed": 0,
+      "receipt": "app-search-reservation.json",
+      "receipt_sha256": "3d6237843c2ddd72da26c9fbfcc2411679c9fad12a02921ca68d944d18fdf4bd",
+      "current_source_bindings_verified": 10
+    }
+  ],
+  "canonical_fast": {
+    "status": "PASS",
+    "command": "bash scripts/validate-local.sh fast",
+    "exit": 0,
+    "python_tests_run": 1540,
+    "python_skipped": 9,
+    "python_failed": 0,
+    "python_duration_seconds": 97.121,
+    "resource_xml_checked": 39,
+    "android_literal_regex_checked": 2965,
+    "dynamic_regex_skipped": 199,
+    "source_tree_revision_before_evidence": "714ef49ba06e856cf1c9a1078f7abeee1462456d",
+    "log_sha256": "48252054a0e018963f48a855379f648389d5c0751ddb603547c5a61dfb1b4c19"
+  },
+  "hosted_android": "NOT_EXECUTED",
+  "device": "NOT_EXECUTED",
+  "private_gateway": "NOT_EXECUTED",
+  "qualification_note": "Executed source hashes bind the focused tests. Whole-app, excluded and guarded boundaries remain explicit in the receipts.",
+  "negative_controls": [
+    {
+      "owner": "diagnostics",
+      "baseline_revision": "124313d34166f34986b551b5c84bfe904957978f",
+      "expected_failures": 6,
+      "receipt": "baseline-diagnostics.json"
+    },
+    {
+      "owner": "graph",
+      "baseline_revision": "124313d34166f34986b551b5c84bfe904957978f",
+      "expected_failures": 3,
+      "receipt": "baseline-graph.json"
+    },
+    {
+      "owner": "read-dependencies",
+      "baseline_revision": "124313d34166f34986b551b5c84bfe904957978f",
+      "expected_failures": 5,
+      "receipt": "baseline-read-dependencies.json"
+    },
+    {
+      "owner": "incident",
+      "baseline_revision": "124313d34166f34986b551b5c84bfe904957978f",
+      "expected_failures": 6,
+      "receipt": "baseline-incident.json"
+    },
+    {
+      "owner": "projection",
+      "baseline_revision": "124313d34166f34986b551b5c84bfe904957978f",
+      "expected_failures": 4,
+      "receipt": "baseline-projection.json"
+    },
+    {
+      "owner": "archive-inspector",
+      "new_test_methods_failing_on_baseline": 4,
+      "failure_or_error_records": 5,
+      "note": "One method yields two unittest records; all 20 preexisting methods pass."
+    }
+  ],
+  "archive_inspector": {
+    "passed": 24,
+    "failed": 0,
+    "part_of_canonical_python_suite": true,
+    "receipt": "archive-inspector.json"
+  },
+  "ktlint": {
+    "files": 32,
+    "exit": 0,
+    "version": "1.3.1"
+  },
+  "not_executed_tests": [
+    "ProviderWaitRecoveryTest full Room/journal/wake integration",
+    "ProgressiveToolCatalogTest full catalog integration",
+    "GitHubSelfTestReadDependenciesTest full checklist blocker rendering",
+    "AppAssistedSearchBudgetTest cache and bound-tool integration",
+    "4 provider-classifier-dependent AgentRunTerminalDiagnosticsTest methods"
+  ],
+  "changed_runtime_source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunTerminalDiagnostics.kt": "35a04e7957ced8dd7a7bec05ca9ad6a4d36ba1516dc555f5a9508ed9085b7b80",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt": "9eead9fe2f6583ac66c7792bbede2f497ba78a4286ccfe04fd21e0a847408d28",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/LocalMemoryWaitDiagnostics.kt": "cb39f4e7d8ae88a870af674a966dc0cbecf89b9e11855600c465714156e80128",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/LocalMemoryWaitOwnership.kt": "6fad90ebbf4291b1ee452b05a4c1e3ee5a5b03b6588b87de468f2bfccd86488d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderWaitStore.kt": "b2b9a234a4b5c4a2231a8812baf64f970b20b7498a7ad34b9d1759ba32e4f39a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt": "195441d0d5cb290fc487f81972be22c5468a119b70eacfcb1a6896e53f5a6865",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/AppSearchResultReservation.kt": "bbc2a5ee46d85fccafaec689572aac4927da42e05566d1c423a7cf0eea144d04",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt": "5412d9e9d4a487b9d369f2d27d307594b1c252a1b22e6bea68de8e9989dfd573",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCapture.kt": "c350a1661f4335eea24375c03f93b620668a63dd9c352d7b74925c80d8ecdcc2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistSchedule.kt": "0a108a2e5415a06ab042fe56904ad464c052db55d64d71b7bb88ab852350d154",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConformanceAdmissionDiagnostics.kt": "f0e059858461f6c37167ad8c5bb8204c1bf53e33dac0e5af270b72c3b84c0e6d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionBlocker.kt": "6bc11d407b2dcef62199a79ab83c30b466b755137d567e9f90475c4760f14ca3",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRunIncident.kt": "3669999da56a98cfbdda781234e0fc572eac87064d0f6c7f48d63b6b81fcac52",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestPullReads.kt": "d4ad93006414aaff04932a2b128671c14e292226f18cc2674adfc562fca97b88",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestReads.kt": "6a7038d2be906f71b88babb7ba7ceb40c24240207f113dddf14b88a85817482e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "af9722ee1e63f22c920c502f78040e30acb6d233a02393877003207c78ccbf69",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt": "925e283d6647db23c1fd5d8cbe0409cf69b88e218911e050524a6fffeccbde08",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "55050eab7bd9475eba7349e6ae75a96cd411fbadfbe87a0c52d061dd6962854b",
+    "scripts/replay_conversation_debug.py": "caf863ae164764c8d750d95a5024372d2c50cd0699d69ac9460f1abe2c139409"
+  },
+  "concurrent_integration_history": [
+    "f4bf9f8937e3ac3b06e342fb984895645916b7aa",
+    "17cf8a4acb94cf2bacd31db069490fd68070a18e"
+  ]
+}

@@ -6,8 +6,7 @@
     <string name="api_url">பநிஇ முகவரி</string>
     <string name="ollama_setting">ஓலாமா அமைப்புகள்</string>
     <string name="enter_api_address">பநிஇ முகவரியை உள்ளிடவும்</string>
-    <string name="app_name">Gptmobile</string>
-    <string name="gpt_mobile_introduction_logo">சிபிடி மொபைல் அறிமுகம் லோகோ</string>
+    <string name="gpt_mobile_introduction_logo">Nexus AI அறிமுகம் லோகோ</string>
     <string name="welcome_title">சிறந்த AI உதவியாளர்\n நீங்கள் பெறலாம்\n ச்மார்ட்போன்.</string>
     <string name="get_started">தொடங்கவும்</string>
     <string name="platform_select_description">நீங்கள் பயன்படுத்த விரும்பும் தளத்தைத் தேர்வுசெய்க. இதை நீங்கள் பின்னர் அமைப்புகளில் மாற்றலாம். ஆதரிக்கப்பட வேண்டிய கூடுதல் தளங்கள்.</string>
@@ -44,7 +43,7 @@
     <string name="gemini_1_5_flash_description">பல்வேறு வகையான பணிகளில் வேகமான மற்றும் பல்துறை செயல்திறன்.</string>
     <string name="setup_complete">நீங்கள் அனைவரும் அமைக்கப்பட்டிருக்கிறீர்கள்!</string>
     <string name="done">முடிந்தது</string>
-    <string name="setup_complete_description">சிபிடி மொபைலைப் பயன்படுத்த ஆரம்பிக்கலாம்!</string>
+    <string name="setup_complete_description">Nexus AI பயன்படுத்த ஆரம்பிக்கலாம்!</string>
     <string name="setup_complete_logo">முழுமையான லோகோவை அமைக்கவும்</string>
     <string name="settings">அமைப்புகள்</string>
     <string name="new_chat">புதிய அரட்டை</string>

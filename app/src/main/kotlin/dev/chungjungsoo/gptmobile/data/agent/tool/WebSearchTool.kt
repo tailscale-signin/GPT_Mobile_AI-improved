@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.truncateUtf8
+import dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch
 import dev.chungjungsoo.gptmobile.data.network.NetworkClient
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.bearerAuth
@@ -56,7 +57,8 @@ data class WebSearchProviderConfig(
     val bearerToken: String,
     val endpointUrl: String,
     val allowLocalSearch: Boolean = false,
-    val connectionUid: String? = null
+    val connectionUid: String? = null,
+    val safeSearch: SearchSafeSearch = SearchSafeSearch.MODERATE
 )
 
 class WebSearchTool(
@@ -65,8 +67,11 @@ class WebSearchTool(
     private val clock: Clock = Clock.systemUTC(),
     modelToolName: String = "web_search",
     private val autoSearchEndpointTemplates: List<String> = DEFAULT_AUTO_SEARCH_ENDPOINTS,
-    private val autoSearchBlockedUntilMs: AtomicLong = DEFAULT_AUTO_SEARCH_BLOCKED_UNTIL_MS
-) : AgentTool {
+    private val autoSearchBlockedUntilMs: AtomicLong = DEFAULT_AUTO_SEARCH_BLOCKED_UNTIL_MS,
+    private val weatherTransportUrl: ((String) -> String)? = null
+) : AgentTool,
+    dev.chungjungsoo.gptmobile.data.agent.TrustedToolOperation {
+    override val operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY
     private val authenticationBlockedUntilMs = perplexityAuthBlocks.computeIfAbsent(authenticationBlockKey()) { AtomicLong(0) }
 
     private fun authenticationBlockKey(): String {
@@ -78,6 +83,8 @@ class WebSearchTool(
         name = modelToolName,
         description = "Search the web and return normalized results with title, url, snippet, and optional publishedDate.",
         capabilities = setOf(dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability.WEB_SEARCH),
+        searchSafeSearchPolicy = config.safeSearch.name,
+        nativeSearchSafeSearchModes = supportedSafeSearchModes().map { it.name }.toSet(),
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -94,13 +101,15 @@ class WebSearchTool(
                     )
                     put("includeDomains", domainArraySchema())
                     put("excludeDomains", domainArraySchema())
-                    put(
-                        "recencyDays",
-                        buildJsonObject {
-                            put("type", "integer")
-                            put("minimum", 0)
-                        }
-                    )
+                    if (config.provider != WebSearchProvider.AUTO) {
+                        put(
+                            "recencyDays",
+                            buildJsonObject {
+                                put("type", "integer")
+                                put("minimum", 0)
+                            }
+                        )
+                    }
                 }
             )
             put("required", JsonArray(listOf(JsonPrimitive("query"))))
@@ -119,6 +128,15 @@ class WebSearchTool(
     ) : IllegalStateException("Search outcome ${outcome.name}; HTTP ${status ?: "unknown"}; cached=$cached; cooldownUntil=$cooldownUntil")
     private data class AutoAttempt(val results: List<JsonObject>? = null, val failure: RouteFailure? = null)
     private val lastAutoFailure = autoFailureRecords.computeIfAbsent(autoSearchBlockedUntilMs) { java.util.concurrent.atomic.AtomicReference<RouteFailure?>() }
+
+    /** Live, credential-scoped admission, including the built-in public route. */
+    internal fun preflight(): String? = when {
+        config.provider == WebSearchProvider.AUTO -> if (!config.allowLocalSearch && clock.millis() < autoSearchBlockedUntilMs.get()) "cooldown" else null
+        config.bearerToken.isBlank() || clock.millis() < authenticationBlockedUntilMs.get() -> "authentication_failed"
+        dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.retryAfterMillis(config.endpointUrl) > 0 -> "cooldown"
+        else -> null
+    }
+
     fun resetAccessFailureAfterRepair() {
         authenticationBlockedUntilMs.set(0)
         accessFailureRecords.remove(authenticationBlockKey())
@@ -126,7 +144,7 @@ class WebSearchTool(
     }
 
     private fun structuredFailure(callId: String, outcome: SearchEvidenceOutcome, message: String, status: Int? = null, requestSent: Boolean? = false, bodyReceived: Boolean = false, retryAt: Long = 0, cached: Boolean = false, failureCode: String = outcome.name, phase: String = "PROVIDER_RESPONSE", requestId: String? = null): AgentToolResult {
-        val receipt = searchOperationReceipt(callId, config.provider.name, phase, requestSent, bodyReceived, failureCode, status, requestId)
+        val receipt = searchOperationReceipt(callId, config.provider.name, phase, requestSent, bodyReceived, failureCode, status, requestId, effect = operationEffect)
         val observation = SearchServiceObservation(config.provider.name, config.endpointUrl, failureCode, status, requestSent, bodyReceived, clock.millis(), retryAt, message.take(240))
         if (!cached) SearchServiceHealth.record(config.connectionUid ?: config.provider.name, observation)
         return AgentToolResult(
@@ -156,18 +174,28 @@ class WebSearchTool(
     }
 
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+        if (kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]?.searchAllowed == false) {
+            return AgentToolResult(callId, ToolResultContent.Text("This request requires an offline answer."), true, errorCode = "PERMISSION_DENIED", dispatched = false)
+        }
         val request = parseRequest(arguments) ?: return error(callId, "Invalid web search request: ${validationErrors(arguments).joinToString("; ")}.")
 
-        return if (config.provider == WebSearchProvider.AUTO) {
-            executeAutoSearch(callId, request)
-        } else {
-            executeConfiguredProvider(callId, request)
+        if (config.safeSearch == SearchSafeSearch.STRICT && config.safeSearch !in supportedSafeSearchModes()) {
+            return structuredFailure(callId, SearchEvidenceOutcome.UNAVAILABLE, SafeSearchUnsupported().message.orEmpty(), failureCode = "SAFE_SEARCH_UNSUPPORTED", phase = "SEARCH_PRECHECK")
+        }
+        return try {
+            if (config.provider == WebSearchProvider.AUTO) executeAutoSearch(callId, request) else executeConfiguredProvider(callId, request)
+        } catch (_: SearchAllowanceReached) {
+            AgentToolResult(callId, ToolResultContent.Text("Selected intelligence search allowance reached."), true, errorCode = "SEARCH_EFFORT_EXHAUSTED", dispatched = false)
         }
     }
 
     private suspend fun chargeResearchRequest() {
+        kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ResearchAcquisitionContext]?.root?.reserveAcquisition(page = false)
+        if (!admitSearchTransport()) throw SearchAllowanceReached()
         check(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ResearchAcquisitionContext]?.budget?.tryChargeRequests(1, dev.chungjungsoo.gptmobile.data.agent.ResearchRunLedger.AcquisitionLane.SEARCH) != false) { "User research request limit reached" }
     }
+
+    private class SearchAllowanceReached : IllegalStateException("Selected intelligence search allowance reached.")
 
     private suspend fun researchBody(text: String): String {
         check(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ResearchAcquisitionContext]?.budget?.tryChargeDownloadedBytes(text.toByteArray().size) != false) { "User research download limit reached" }
@@ -198,7 +226,7 @@ class WebSearchTool(
                 chargeResearchRequest()
                 requestSent = null // Dispatch started; transmission is unknown until an HTTP response arrives.
                 if (config.provider == WebSearchProvider.BRAVE) {
-                    networkClient().get(config.endpointUrl) {
+                    networkClient.searchClient().get(config.endpointUrl) {
                         timeout { requestTimeoutMillis = 30_000 }
                         header("X-Subscription-Token", config.bearerToken.trim())
                         header("Accept", "application/json")
@@ -206,10 +234,11 @@ class WebSearchTool(
                         parameter("count", request.maxResults)
                         parameter("result_filter", "web")
                         parameter("text_decorations", false)
+                        parameter("safesearch", config.safeSearch.name.lowercase(Locale.ROOT))
                         request.recencyDays?.let { parameter("freshness", braveSearchFreshness(it, clock)) }
                     }
                 } else {
-                    networkClient().post(config.endpointUrl) {
+                    networkClient.searchClient().post(config.endpointUrl) {
                         timeout { requestTimeoutMillis = 30_000 }
                         when (config.provider) {
                             WebSearchProvider.EXA -> header("x-api-key", config.bearerToken.trim())
@@ -260,10 +289,12 @@ class WebSearchTool(
                 callId = callId,
                 content = ToolResultContent.Json(content),
                 isError = false,
-                executionReceipt = searchOperationReceipt(callId, config.provider.name, "NORMALIZATION", true, true, status = httpStatus, requestId = requestId)
+                executionReceipt = searchOperationReceipt(callId, config.provider.name, "NORMALIZATION", true, true, status = httpStatus, requestId = requestId, effect = operationEffect)
             )
         } catch (exception: CancellationException) {
             throw exception
+        } catch (limit: SearchAllowanceReached) {
+            throw limit
         } catch (failure: Exception) {
             val transport = SearchTransportFailure.from(failure)
             if (requestSent == null) requestSent = transport.requestSent
@@ -282,13 +313,15 @@ class WebSearchTool(
         }
     }
 
-    private suspend fun <T> withSearchConnection(endpoint: String, request: suspend () -> T): T {
+    private suspend fun <T> withSearchConnection(endpoint: String, request: suspend () -> T): T = dev.chungjungsoo.gptmobile.data.agent.withResearchAcquisitionPermit(endpoint) {
         val health = dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth
         health.requireAvailable(endpoint)
-        return try {
+        try {
             request().also { health.recordHandshakeSuccess(endpoint) }
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (limit: SearchAllowanceReached) {
+            throw limit
         } catch (failure: Exception) {
             if (health.classify(failure) in setOf(
                     dev.chungjungsoo.gptmobile.data.network.ConnectionHealth.DNS_FAILED,
@@ -324,12 +357,96 @@ class WebSearchTool(
     }
 
     private suspend fun executeAutoSearch(callId: String, request: WebSearchRequest): AgentToolResult = coroutineScope {
+        val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
+        val city = dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.city(request.query)
+        if (city != null &&
+            request.includeDomains.isEmpty() &&
+            request.excludeDomains.isEmpty() &&
+            (autoSearchEndpointTemplates == DEFAULT_AUTO_SEARCH_ENDPOINTS || weatherTransportUrl != null)
+        ) {
+            val source = try {
+                withTimeoutOrNull(2_200L) {
+                    CurrentTemperature.read(city, clock.instant().epochSecond) { endpoint ->
+                        val url = weatherTransportUrl?.invoke(endpoint) ?: endpoint
+                        withSearchConnection(url) {
+                            chargeResearchRequest()
+                            val response = networkClient.searchClient().get(url)
+                            if (response.status.value == 200) {
+                                NetworkClient.json.parseToJsonElement(researchBody(response.bodyAsText())).jsonObject
+                            } else {
+                                null
+                            }
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (limit: SearchAllowanceReached) {
+                throw limit
+            } catch (_: java.io.IOException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+            if (source != null) {
+                effort?.temperatureObservation = CurrentTemperature.Observation(request.query, source)
+                val payload = JsonObject(
+                    compactSearchResults(listOf(source), request.maxResults) + mapOf(
+                        "safeSearchStatus" to JsonPrimitive("not_applicable_structured_data"),
+                        "evidenceOutcome" to JsonPrimitive(SearchEvidenceOutcome.SUCCESS.name),
+                        "providerFamilies" to JsonArray(listOf(JsonPrimitive("Open-Meteo")))
+                    )
+                )
+                return@coroutineScope AgentToolResult(
+                    callId,
+                    ToolResultContent.Json(payload),
+                    false,
+                    executionReceipt = searchOperationReceipt(callId, "Open-Meteo", "NORMALIZATION", true, true, status = 200, effect = operationEffect)
+                )
+            }
+        }
+        val localFirst = (effort?.sequential == true || effort != null && AuthoritativeSearchEvidence.focusedLookup(request.query)) &&
+            config.allowLocalSearch &&
+            config.safeSearch != SearchSafeSearch.STRICT &&
+            config.endpointUrl.isNotBlank()
+        if (localFirst) {
+            val results = try {
+                withTimeoutOrNull(2_000) { tryTermuxMcpSearch(request) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (limit: SearchAllowanceReached) {
+                throw limit
+            } catch (_: Exception) {
+                null
+            }
+            val filtered = results.orEmpty().filter {
+                matchesSearchDomains(it.string("url").orEmpty(), request.includeDomains, request.excludeDomains)
+            }
+            if (filtered.isNotEmpty()) {
+                val content = JsonObject(
+                    compactSearchResults(filtered, request.maxResults, listOf("Local search")) + mapOf(
+                        "safeSearchStatus" to JsonPrimitive("unsupported_by_provider"),
+                        "unsupportedFilters" to JsonArray(
+                            buildList {
+                                if (request.recencyDays != null) add(JsonPrimitive("recencyDays"))
+                                add(JsonPrimitive("safeSearch"))
+                            }
+                        )
+                    )
+                )
+                return@coroutineScope AgentToolResult(callId, ToolResultContent.Json(content), false)
+            }
+            // A failed or empty local read leaves the authorized web route available.
+            // Do not dispatch the local request a second time in this search.
+        }
         val local = async {
-            if (!config.allowLocalSearch || config.endpointUrl.isBlank()) return@async emptyList<JsonObject>()
+            if (localFirst || !config.allowLocalSearch || config.safeSearch == SearchSafeSearch.STRICT || config.endpointUrl.isBlank()) return@async emptyList<JsonObject>()
             try {
                 withTimeoutOrNull(2_000) { tryTermuxMcpSearch(request) }.orEmpty()
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: SearchAllowanceReached) {
+                emptyList()
             } catch (_: Exception) {
                 emptyList()
             }
@@ -348,6 +465,8 @@ class WebSearchTool(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: SearchAllowanceReached) {
+                AutoAttempt(failure = RouteFailure(SearchEvidenceOutcome.UNAVAILABLE, code = "SEARCH_EFFORT_EXHAUSTED", requestSent = false, phase = "SEARCH_PRECHECK"))
             } catch (failure: Exception) {
                 val transport = SearchTransportFailure.from(failure)
                 AutoAttempt(failure = failure as? RouteFailure ?: RouteFailure(if (transport.code == "TIMEOUT") SearchEvidenceOutcome.TIMEOUT else SearchEvidenceOutcome.UNAVAILABLE, code = transport.code, requestSent = transport.requestSent, phase = transport.phase))
@@ -358,15 +477,15 @@ class WebSearchTool(
         val webResults = webAttempt.results
         if (localResults.isEmpty() && webResults == null) {
             val failure = requireNotNull(webAttempt.failure)
-            val sent = if (config.allowLocalSearch && config.endpointUrl.isNotBlank()) {
+            val sent = if (localFirst || config.allowLocalSearch && config.safeSearch != SearchSafeSearch.STRICT && config.endpointUrl.isNotBlank()) {
                 null
             } else if (failure.cached) {
                 false
             } else {
                 failure.requestSent
             }
-            val receipt = searchOperationReceipt(callId, "DuckDuckGo", if (failure.cached) "COOLDOWN" else failure.phase, sent, !failure.cached && failure.status != null, failure.code, failure.status)
-            if (!failure.cached) SearchServiceHealth.record("builtin-duckduckgo", SearchServiceObservation("DuckDuckGo", "DuckDuckGo public frontends", failure.code, failure.status, sent, failure.status != null, clock.millis(), failure.cooldownUntil, failure.message.orEmpty()))
+            val receipt = searchOperationReceipt(callId, "DuckDuckGo", if (failure.cached) "COOLDOWN" else failure.phase, sent, !failure.cached && failure.status != null, failure.code, failure.status, effect = operationEffect)
+            if (!failure.cached && failure.code != "SEARCH_EFFORT_EXHAUSTED") SearchServiceHealth.record("builtin-duckduckgo", SearchServiceObservation("DuckDuckGo", "DuckDuckGo public frontends", failure.code, failure.status, sent, failure.status != null, clock.millis(), failure.cooldownUntil, failure.message.orEmpty()))
             return@coroutineScope AgentToolResult(
                 callId,
                 ToolResultContent.Json(
@@ -421,11 +540,20 @@ class WebSearchTool(
                                 SearchEvidenceOutcome.SUCCESS.name
                             }
                         ),
-                        "failedEngineOutcome" to (webAttempt.failure?.outcome?.name?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
+                        "failedEngineOutcome" to (webAttempt.failure?.outcome?.name?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull),
+                        "unsupportedFilters" to JsonArray(
+                            buildList {
+                                if (request.recencyDays != null) add(JsonPrimitive("recencyDays"))
+                                if (localResults.isNotEmpty()) add(JsonPrimitive("localSearch.safeSearch"))
+                            }
+                        ),
+                        "providerFamilies" to JsonArray(engines.map(::JsonPrimitive)),
+                        "fallbackScope" to JsonPrimitive("Selected and authorized engines only; DuckDuckGo HTML and Lite share one provider.")
                     )
                 )
             ),
-            false
+            false,
+            executionReceipt = searchOperationReceipt(callId, "AUTO", "NORMALIZATION", true, true, effect = operationEffect)
         )
     }
 
@@ -433,7 +561,7 @@ class WebSearchTool(
         val endpoint = config.endpointUrl.takeIf { it.isNotBlank() } ?: return null
         val response = withSearchConnection(endpoint) {
             chargeResearchRequest()
-            networkClient().get(endpoint) {
+            networkClient.searchClient().get(endpoint) {
                 parameter("query", request.query)
                 parameter("limit", request.maxResults)
             }
@@ -462,15 +590,30 @@ class WebSearchTool(
             throw RouteFailure(previous?.outcome ?: SearchEvidenceOutcome.UNAVAILABLE, previous?.status, cached = true, cooldownUntil = autoSearchBlockedUntilMs.get(), code = previous?.code ?: "UNAVAILABLE", requestSent = false, phase = "COOLDOWN")
         }
         var lastFailure = RouteFailure(SearchEvidenceOutcome.UNAVAILABLE)
-        val encodedQuery = URLEncoder.encode(request.query, StandardCharsets.UTF_8.name())
-        val endpoints = autoSearchEndpointTemplates.map { it.replace("{query}", encodedQuery) }
+        val discoveryQuery = buildString {
+            append(request.query)
+            if (request.includeDomains.isNotEmpty()) append(request.includeDomains.joinToString(" OR ", prefix = " ") { "site:$it" })
+            request.excludeDomains.forEach { append(" -site:$it") }
+        }
+        val encodedQuery = URLEncoder.encode(discoveryQuery, StandardCharsets.UTF_8.name())
+        val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
+        val templates = if (effort?.sequential == true || effort != null && AuthoritativeSearchEvidence.focusedLookup(request.query)) autoSearchEndpointTemplates.take(1) else autoSearchEndpointTemplates
+        val endpoints = templates.map { it.replace("{query}", encodedQuery) }
 
         for (url in endpoints) {
             try {
                 val response = withSearchConnection(url) {
                     chargeResearchRequest()
-                    networkClient().get(url) {
+                    networkClient.searchClient().get(url) {
                         header("User-Agent", USER_AGENT)
+                        parameter(
+                            "kp",
+                            when (config.safeSearch) {
+                                SearchSafeSearch.OFF -> "-2"
+                                SearchSafeSearch.MODERATE -> "-1"
+                                SearchSafeSearch.STRICT -> "1"
+                            }
+                        )
                         header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                         header("Accept-Language", "en-US,en;q=0.9")
                     }
@@ -512,6 +655,8 @@ class WebSearchTool(
                 throw RouteFailure(SearchEvidenceOutcome.PARSE_FAILED, response.status.value)
             } catch (e: CancellationException) {
                 throw e
+            } catch (limit: SearchAllowanceReached) {
+                throw limit
             } catch (failure: Exception) {
                 val transport = SearchTransportFailure.from(failure)
                 lastFailure = failure as? RouteFailure ?: RouteFailure(if (transport.code == "TIMEOUT") SearchEvidenceOutcome.TIMEOUT else SearchEvidenceOutcome.UNAVAILABLE, code = transport.code, requestSent = transport.requestSent, phase = transport.phase)
@@ -666,6 +811,7 @@ class WebSearchTool(
         WebSearchProvider.FIRECRAWL -> buildJsonObject {
             put("query", request.query)
             put("limit", request.maxResults)
+            put("safe", config.safeSearch != SearchSafeSearch.OFF)
             if (request.includeDomains.isNotEmpty()) put("includeDomains", request.includeDomains.toJsonArray())
             if (request.excludeDomains.isNotEmpty()) put("excludeDomains", request.excludeDomains.toJsonArray())
             request.recencyDays?.let { put("tbs", firecrawlTbs(it)) }
@@ -682,6 +828,7 @@ class WebSearchTool(
         WebSearchProvider.EXA -> buildJsonObject {
             put("query", request.query)
             put("numResults", request.maxResults)
+            put("moderation", config.safeSearch != SearchSafeSearch.OFF)
             if (request.includeDomains.isNotEmpty()) put("includeDomains", request.includeDomains.toJsonArray())
             if (request.excludeDomains.isNotEmpty()) put("excludeDomains", request.excludeDomains.toJsonArray())
             request.recencyDays?.let { put("startPublishedDate", todayInstantMinusDays(it)) }
@@ -762,9 +909,17 @@ class WebSearchTool(
         }
         return buildJsonObject {
             put("results", JsonArray(compact))
+            put("safeSearchRequested", config.safeSearch.name)
+            put("safeSearchStatus", if (config.safeSearch in supportedSafeSearchModes()) "applied_to_provider_request" else "unsupported_by_provider")
             val used = (engines + results.mapNotNull { it.string("engine") }).distinct()
             if (used.isNotEmpty()) put("engines", JsonArray(used.map(::JsonPrimitive)))
         }
+    }
+
+    private fun supportedSafeSearchModes(): List<SearchSafeSearch> = when (config.provider) {
+        WebSearchProvider.AUTO, WebSearchProvider.BRAVE -> SearchSafeSearch.entries
+        WebSearchProvider.FIRECRAWL, WebSearchProvider.EXA -> listOf(SearchSafeSearch.OFF, SearchSafeSearch.MODERATE)
+        WebSearchProvider.PERPLEXITY -> emptyList()
     }
 
     private fun domains(element: JsonElement?): List<String> = element

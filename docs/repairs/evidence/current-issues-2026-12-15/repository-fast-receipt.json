@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "command": "bash scripts/validate-local.sh fast",
+  "status": "PASSED",
+  "exitCode": 0,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "branch": "feature/windows-native-benchmark-kit",
+  "integratedParent": "f1f5572915d09a52a883c67fdf4b5f925b971d4b",
+  "unittestSummary": {
+    "testsRun": 1700,
+    "skipped": 10,
+    "failures": 0,
+    "errors": 0,
+    "durationSeconds": 103.972
+  },
+  "log": "repository-fast-final.log",
+  "logSha256": "215815b1d2b675263337cc34de8c03f988871a456f2d61d3a44d9f260a940243",
+  "scope": "Canonical fast host checks only. Unit-test fixture output includes simulated device, network and admission outcomes; it is not live Android, provider or device qualification.",
+  "fixturePreparation": "historical-object-hydration.json"
+}

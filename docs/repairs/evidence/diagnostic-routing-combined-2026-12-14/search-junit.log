@@ -1,0 +1,10 @@
+overlappingAndRepeatedInstantTurnsReuseOnlyFreshAuthorizedEvidence: tests=1, failures=0
+initialDispatchReservesResultsBeforeAnAlreadyBoundSearchClosesAdmission: tests=1, failures=0
+dispatchPreparationCannotOverrideCapacityClosedAdmissionOrSpentBudgets: tests=1, failures=0
+deniedSearchPermissionRetainsUnsentContractWithoutSpendingAllowance: tests=1, failures=0
+retainedAcquisitionDoesNotSpendTheNextRequestsProjectionAllowance: tests=1, failures=0
+evidenceProjectionModeCannotInventInitialCapacityOrRenewSpentCalls: tests=1, failures=0
+laterDiscoveredSourceGetsBoundedProjectionsWithoutRecreatingTheBudget: tests=1, failures=0
+sourcePresenceDoesNotRemoveOrdinaryToolsCumulativeByteLimit: tests=1, failures=0
+Executed 8 original methods; failures=0
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended

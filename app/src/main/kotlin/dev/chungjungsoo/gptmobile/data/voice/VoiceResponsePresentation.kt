@@ -7,11 +7,11 @@ import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 
 /** Typed metadata in the existing timeline JSON survives queues, retries, exports and process death. */
 internal object VoiceResponsePresentation {
-    fun attach(message: MessageV2, policy: VoiceResponsePolicy?): MessageV2 {
+    fun attach(message: MessageV2, policy: VoiceResponsePolicy?, portuguesePlayback: VoicePortuguesePlayback? = null): MessageV2 {
         if (policy == null || message.platformType != null) return message
         return message.copy(
-            timeline = message.timeline.filterNot { it.voiceResponsePolicy != null } +
-                AssistantTimelineItem(AssistantTimelineItemType.NOTICE, voiceResponsePolicy = policy)
+            timeline = message.timeline.filterNot { it.voiceResponsePolicy != null || it.voicePortuguesePlayback != null } +
+                AssistantTimelineItem(AssistantTimelineItemType.NOTICE, voiceResponsePolicy = policy, voicePortuguesePlayback = portuguesePlayback?.validated(policy))
         )
     }
 
@@ -23,11 +23,24 @@ internal object VoiceResponsePresentation {
         // new text request must never acquire voice mode from an earlier conversation turn.
         val recovery = resolveTaskRecovery(messages) ?: return null
         return messages.lastOrNull { it.id == recovery.sourceMessageId && it.chatId == latest.chatId && it.platformType == null }
-            ?.timeline?.lastOrNull { it.voiceResponsePolicy != null }?.voiceResponsePolicy
+            ?.timeline?.lastOrNull { it.voiceResponsePolicy != null }?.voiceResponsePolicy?.takeUnless { it.translationOnly }
+    }
+
+    fun resolvePortuguesePlayback(messages: List<MessageV2>, requestedPolicy: VoiceResponsePolicy? = null, requested: VoicePortuguesePlayback? = null): VoicePortuguesePlayback? {
+        val policy = resolve(messages, requestedPolicy) ?: return null
+        val latest = messages.lastOrNull()?.takeIf { it.platformType == null } ?: return requested?.validated(policy)
+        latest.timeline.lastOrNull { it.voiceResponsePolicy != null }?.let { notice ->
+            return notice.voicePortuguesePlayback?.validated(policy)
+        }
+        requested?.validated(policy)?.let { return it }
+        val recovery = resolveTaskRecovery(messages) ?: return null
+        return messages.lastOrNull { it.id == recovery.sourceMessageId && it.chatId == latest.chatId && it.platformType == null }
+            ?.timeline?.lastOrNull { it.voiceResponsePolicy != null }?.voicePortuguesePlayback?.validated(policy)?.takeUnless { policy.translationOnly }
     }
 
     fun compose(systemPrompt: String?, policy: VoiceResponsePolicy?): String? {
         if (policy == null) return systemPrompt
+        if (policy.translationOnly) return policy.instruction()
         return listOfNotNull(systemPrompt?.takeIf(String::isNotBlank), policy.instruction()).joinToString("\n\n")
     }
 }

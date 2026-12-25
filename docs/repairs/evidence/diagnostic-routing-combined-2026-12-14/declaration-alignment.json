@@ -1,0 +1,43 @@
+{
+  "schema": "gptmobile.source-declaration-alignment.v1",
+  "method": "Source inspection and reconstruction of exact compilation units from current source with recorded runner boundaries; no new runtime execution claimed.",
+  "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+  "historical_enclosing_sha256": "44749411fa6b6742d11f09cebd5e03e32341a4725d65d62f27b0c7c0a104bffa",
+  "current_enclosing_sha256": "1d85790f22a66822e1737697781d0dbad82be63d453e7359957d6431f35508fa",
+  "scope": "Added result aggregation helper is outside these previously executed declaration slices. Whole-file or runtime integration qualification is not inferred.",
+  "unchanged_compiled_units": [
+    {
+      "suite": "context",
+      "runner": "scripts/validation/app_search_reservation_host.py",
+      "start": "data class AgentToolWorkflowLink(",
+      "exclusive_end": "data class AgentToolResult(",
+      "compiled_sha256": "cd00931b2fda3deb7ed9d98dfeec07b26fee7410e819dad371ba28c57298279c"
+    },
+    {
+      "suite": "scheduling-native",
+      "runner": "scripts/validation/github_self_test_dependencies_host.py",
+      "boundaries": "WorkflowLink to exclusive AgentToolResult plus ProviderEvent.ToolCall to exclusive ProviderEvent.ToolResult; recorded package/import wrappers.",
+      "compiled_sha256": "a48e9757d06f2410cd07a9d3fdaba440fc388280009ae5f8bb09c9c755e2aba0"
+    },
+    {
+      "suite": "scheduling-final",
+      "runner": "scripts/validation/diagnostic_scheduling_host.py",
+      "boundaries": "Native unit plus exact source declaration line containing data class Failed(.",
+      "compiled_sha256": "0197e5561ae82b1c1edb9ee2ecb8518bef2b4346e4f821f01f759a72b7ac82e3"
+    }
+  ],
+  "other_scopes": "Criterion, checkpoint, evidence, public diagnosis, artifact SQL, refreshed Gateway and profile inputs remain unchanged. Budget/recovery and search are rerun because their compiled inputs changed.",
+  "post_format_inventory_alignment": {
+    "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt",
+    "historical_enclosing_sha256": "a3a2df572624d9e60799483e2d1e087dc681852f0ff9b2a785ca05841de36789",
+    "current_enclosing_sha256": "03553f001d8a17d6d99b544651acf39859f408110dd5f1f1ab604758242f1b8d",
+    "compiled_sha256": "f0230d417f9d305a5edf255b36ec8035078763cb351a17f0f032afb680ffc0b5",
+    "runner": "scripts/validation/app_search_dispatch_host.py",
+    "boundary": "Unique const val VALIDATOR_SOURCE_DIGEST line with recorded package/import/object wrapper.",
+    "new_execution_claimed": false,
+    "previous_enclosing_sha256": [
+      "456196c3f20bdc6785e6ac253c76a8b4c6006ee9b9100c156c8656c89190fc0e",
+      "2502fe618842a0538eab25db101b3f2acd0e6b20d8e561a0e2d4afe59ed53747"
+    ]
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "target_branch": "feature/windows-native-benchmark-kit",
+  "target_pr": 2651,
+  "starting_head": "63d8e7312bc5ff8c14c513546b1a7098c91671ee",
+  "working_branch": "fix/build-stability-2026-12-14",
+  "intent": "Repair observed Android CI regressions, oversized AgentRunner DEX, packaging timeouts and universal APK size while preserving runtime features and qualification gates.",
+  "state": "IMPLEMENTED_HOST_VALIDATED_PENDING_CI",
+  "ownership": {
+    "root": [
+      "CI staging",
+      "early DEX gate",
+      "generated references",
+      "scope reconciliation",
+      "integration"
+    ],
+    "dex_repair": [
+      "AgentRunner",
+      "runner terminal fixtures",
+      "packaged DEX scope"
+    ],
+    "ci_regressions": [
+      "diagnostics",
+      "remaining failing JVM/UI fixtures",
+      "formatting"
+    ],
+    "apk_packaging": [
+      "lossless package optimization"
+    ]
+  },
+  "qualification": {
+    "local_full_android": "NOT_ADMITTED: unchanged 8960 MiB memory guard reports UNKNOWN cgroup; SDK is unavailable",
+    "host_tests": {
+      "canonical_command": "bash scripts/validate-local.sh fast",
+      "result": "PASS",
+      "tests": 1660,
+      "skipped": 10,
+      "focused_jvm_tests": 55,
+      "runner_boundary_tests_per_variant": 14,
+      "runner_variants": [
+        "original",
+        "refactored"
+      ],
+      "note": "Original/refactored runs and pre/post-reconciliation canonical runs overlap; do not add their counts."
+    },
+    "hosted_exact_candidate": "REQUIRED_AFTER_PUSH: full Android/Robolectric suites, merged/final DEX, complete APK budgets, native runtimes and existing PR gates",
+    "release_scope": "PASS: python3 scripts/check_release_scope.py --staged against exact combined staged tree"
+  },
+  "publication": "NOT_PUBLISHED",
+  "schema": "github.engineering-task.v1",
+  "integration": {
+    "reconciled_head": "2783894dcf3799999bc65a6829de1ab574455a53",
+    "preserved_concurrent_commits": [
+      "2c29973e2dcd3b784c38e6cd1b64191da2650a61",
+      "2783894dcf3799999bc65a6829de1ab574455a53"
+    ],
+    "method": "Fast-forward upstream, apply local changes, regenerate both conflicting source inventories; preserve the identical upstream lint repair and correct new incoming argument wrapping.",
+    "push_policy": "Fast-forward only; re-read remote head before publication.",
+    "candidate": "Commit containing this checkpoint; source hashes are recorded in the adjacent evidence receipts."
+  },
+  "measured_resource_saving_bytes": 353211,
+  "projected_historical_apk_headroom_bytes": 213480,
+  "projected_apk_size_is_qualification": false
+}

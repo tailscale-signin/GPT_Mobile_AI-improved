@@ -6,6 +6,54 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProfileFailureRecordTest {
+    @Test fun providerReadinessFailuresRemainDistinctFromPrivacyRejections() {
+        for (reason in dev.chungjungsoo.gptmobile.data.repository.ProviderReadinessFailure.entries) {
+            val failure = ProfileFailureRecord.fromProvider(reason.guidance, reason.name)
+            assertEquals(reason.name, failure.category)
+            assertFalse(failure.retryAllowed)
+        }
+    }
+
+    @Test fun answerValidationFailureSurvivesStorageWithoutGrantingRetryOrBorrowingProviderText() {
+        for (code in listOf("ANSWER_REQUEST_UNSATISFIED", "ANSWER_REWRITE_UNAVAILABLE", "ANSWER_REWRITE_REQUESTED_TOOLS")) {
+            val details = kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"answer_review","failure_origin":"APPLICATION","retryable":false,"logical_continuation_allowed":false}""") as kotlinx.serialization.json.JsonObject
+            val failure = ProfileFailureRecord.fromProvider("Review failed; quoted HTTP 429 and timeout text is not provider evidence.", code, details)
+            val saved = kotlinx.serialization.json.Json.decodeFromString<ProfileFailureRecord>(kotlinx.serialization.json.Json.encodeToString(ProfileFailureRecord.serializer(), failure))
+            assertEquals(code, saved.category)
+            assertEquals("answer_review", saved.phase)
+            assertFalse(saved.retryAllowed)
+            assertEquals(false, saved.requestReplayAllowed)
+            assertEquals(null, saved.retryAfterMillis)
+            assertEquals(code, dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportCodes.known(code))
+            val legacy = ProfileFailureRecord.classify(code)
+            assertEquals(code, legacy.category)
+            assertFalse(legacy.retryAllowed)
+        }
+    }
+
+    @Test fun missingConversationRequiresSourceCorrectionWithoutAutomaticReplay() {
+        val details = kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"planning","attempt_dispatch_state":"NOT_DISPATCHED","retryable":false,"request_replay_allowed":false,"recovery_action":"RESTORE_REQUESTED_CONVERSATION"}""") as kotlinx.serialization.json.JsonObject
+        val observed = ProfileFailureRecord.fromProvider("The requested conversation is absent from the prepared input.", "CONTEXT_SUBJECT_INCOMPLETE", details)
+        val restored = kotlinx.serialization.json.Json.decodeFromString<ProfileFailureRecord>(kotlinx.serialization.json.Json.encodeToString(ProfileFailureRecord.serializer(), observed))
+        assertEquals("CONTEXT_SUBJECT_INCOMPLETE", restored.category)
+        assertEquals("planning", restored.phase)
+        assertEquals(listOf("RESTORE_REQUESTED_CONVERSATION"), restored.recoveryActions)
+        assertFalse(restored.retryAllowed)
+        assertEquals(false, restored.requestReplayAllowed)
+        assertEquals(null, restored.dispatched)
+        assertFalse(ProfileFailureRecord.classify("CONTEXT_SUBJECT_INCOMPLETE").retryAllowed)
+    }
+
+    @Test fun providerPayloadRejectionIsTypedAndDoesNotAuthorizeRetry() {
+        val details = kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"response_stream","provider_tool_rejection":"TOOL_USE_FAILED","remote_acceptance":"YES","generation_completed":false,"retryable":true,"request_replay_allowed":false}""") as kotlinx.serialization.json.JsonObject
+        val failure = ProfileFailureRecord.fromProvider("Tool use failed", "PROVIDER_PAYLOAD_ERROR", details)
+        assertEquals("PROVIDER_PAYLOAD_ERROR", failure.category)
+        assertEquals("response_stream", failure.phase)
+        assertFalse(failure.retryAllowed)
+        assertEquals(false, failure.requestReplayAllowed)
+        assertFalse(ProfileFailureRecord.classify("PROVIDER_PAYLOAD_ERROR").retryAllowed)
+    }
+
     @Test fun ownedClaimCheckpointRetainsItsRecoveryWithoutAuthorizingPrimaryReplay() {
         val details = kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"claim_extraction","review_stage":"claim_extraction","http_status":429,"remote_acceptance":"NO","request_replay_allowed":true,"retry_at_ms":2103,"recovery_action":"RESUME_UNFINISHED_EXTRACTION_BATCHES_AFTER_RETRY_AT","provider_wait_no_wait_reason":"CLAIM_EXTRACTION_CHECKPOINT_REQUIRED","provider_wait_decision_state":"NOT_SCHEDULED","provider_wait_scheduler_state":"NOT_SCHEDULED","provider_wait_persisted":false,"private_data":"discard"}""") as kotlinx.serialization.json.JsonObject
         val record = ProfileFailureRecord.fromProvider("Provider rate limit", "429", details)
@@ -81,6 +129,17 @@ class ProfileFailureRecordTest {
         assertEquals(false, restored.requestReplayAllowed)
         assertFalse(restored.copy(dispatched = null).isUserInputRequired)
         assertFalse(restored.copy(category = "PROVIDER_INVOCATION_FAILED").isUserInputRequired)
+    }
+
+    @Test fun durableChoicePauseRetainsItsInputStageWithoutOfferingGenericRetry() {
+        val details = kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"user_decision","dispatched":false,"request_replay_allowed":false,"recovery_action":"ANSWER_SAVED_CHOICE"}""") as kotlinx.serialization.json.JsonObject
+        val failure = ProfileFailureRecord.fromProvider("The choice is saved", "GITHUB_CHOICE_PENDING", details)
+        val restored = kotlinx.serialization.json.Json.decodeFromString(ProfileFailureRecord.serializer(), kotlinx.serialization.json.Json.encodeToString(ProfileFailureRecord.serializer(), failure))
+        assertTrue(restored.isUserInputRequired)
+        assertEquals("user_decision", restored.phase)
+        assertFalse(restored.retryAllowed)
+        assertEquals(false, restored.requestReplayAllowed)
+        assertTrue(ProfileFailureRecord.reviewRetryBlock("GITHUB_CHOICE_PENDING").orEmpty().contains("saved choice"))
     }
 
     @Test fun typedReviewPrerequisitesKeepTheirCategoryWithoutDependingOnErrorProse() {
@@ -210,7 +269,7 @@ class ProfileFailureRecordTest {
     }
 
     @Test fun laterVerificationCodesAreMatchedAgainstTheActualFailureBeforeChoosingAStopReason() {
-        for (code in listOf("GITHUB_EXTRACTION_OUTPUT_LIMIT", "GITHUB_EXTRACTION_INVALID_RESPONSE", "GITHUB_TOOL_BUDGET_EXHAUSTED", "VERIFICATION_RESERVE_REACHED", "SAVED_VIEW_CURSOR_ALTERED", "DEPENDENCY_DEFERRED")) {
+        for (code in listOf("GITHUB_EXTRACTION_OUTPUT_LIMIT", "GITHUB_EXTRACTION_INVALID_RESPONSE", "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", "GITHUB_EXTRACTION_REPAIR_STATE_INVALID", "GITHUB_EXTRACTION_INPUT_LIMIT", "GITHUB_TOOL_BUDGET_EXHAUSTED", "VERIFICATION_RESERVE_REACHED", "SAVED_VIEW_CURSOR_ALTERED", "DEPENDENCY_DEFERRED")) {
             assertEquals(code, ProfileFailureRecord.classify("$code: retained verification work").category)
         }
     }
@@ -232,11 +291,70 @@ class ProfileFailureRecordTest {
     }
 
     @Test fun engineeringPreflightRetainsItsReasonAndRequiresChangedPrerequisites() {
-        val failure = ProfileFailureRecord.fromProvider("Configure the approved test mapping", "ACCEPTANCE_PRODUCER_REQUIRED")
-        assertEquals("ACCEPTANCE_PRODUCER_REQUIRED", failure.category)
-        assertEquals("admission", failure.phase)
-        assertFalse(failure.retryAllowed)
-        assertFalse(failure.isTaskVerification)
+        for (code in listOf("ACCEPTANCE_PRODUCER_REQUIRED", "TYPED_ACCEPTANCE_PRODUCER_REQUIRED", "VERIFICATION_PR_REQUIRED")) {
+            val failure = ProfileFailureRecord.fromProvider("Configure the approved evidence mapping", code)
+            assertEquals(code, failure.category)
+            assertEquals("admission", failure.phase)
+            assertTrue(failure.isEngineeringSetup)
+            assertFalse(failure.retryAllowed)
+            assertFalse(failure.isTaskVerification)
+        }
+    }
+
+    @Test fun exactEngineeringPrerequisiteOverridesIncidentalDiagnosticCodesAfterPersistence() {
+        for (code in dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringPrerequisites.codes) {
+            val action = dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringPrerequisites.recoveryAction(code)
+            val details = kotlinx.serialization.json.buildJsonObject {
+                put("failed_stage", kotlinx.serialization.json.JsonPrimitive("admission"))
+                put("dispatched", kotlinx.serialization.json.JsonPrimitive(false))
+                put("remote_acceptance", kotlinx.serialization.json.JsonPrimitive("NO"))
+                put("request_replay_allowed", kotlinx.serialization.json.JsonPrimitive(false))
+                put("recovery_action", kotlinx.serialization.json.JsonPrimitive(action))
+            }
+            val failure = ProfileFailureRecord.fromProvider("Earlier ACCEPTANCE_PRODUCER_REQUIRED; TYPED_ACCEPTANCE_PRODUCER_REQUIRED; HTTP 429", code, details)
+            val restored = kotlinx.serialization.json.Json.decodeFromString(ProfileFailureRecord.serializer(), kotlinx.serialization.json.Json.encodeToString(ProfileFailureRecord.serializer(), failure))
+            assertEquals(code, restored.category)
+            assertEquals("admission", restored.phase)
+            assertTrue(restored.isEngineeringSetup)
+            assertTrue(restored.isUnsentSetup)
+            assertFalse(restored.isTaskVerification)
+            assertFalse(restored.retryAllowed)
+            assertEquals(false, restored.requestReplayAllowed)
+            assertEquals(listOf(action), restored.recoveryActions)
+        }
+    }
+
+    @Test fun prerequisiteTextMatchesCompleteCodesWithoutAcceptingUnknownExtensions() {
+        for (code in dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringPrerequisites.codes) {
+            for (text in listOf("[$code]: prerequisites missing", "(${code.lowercase(java.util.Locale.ROOT)}); prerequisites missing")) {
+                val failure = ProfileFailureRecord.classify(text)
+                assertEquals(code, failure.category)
+                assertEquals("admission", failure.phase)
+                assertFalse(failure.retryAllowed)
+            }
+            for (unknown in listOf("FUTURE_$code", "${code}_FUTURE", "X$code", "${code}9", "é$code", "${code}字")) {
+                assertFalse(ProfileFailureRecord.classify("[$unknown]").isEngineeringSetup)
+                assertFalse(ProfileFailureRecord.fromProvider("Unrecognized prerequisite", unknown).isEngineeringSetup)
+                assertEquals(code, ProfileFailureRecord.classify("$unknown; $code").category)
+            }
+        }
+    }
+
+    @Test fun exactEngineeringPrerequisiteCannotEraseAnEarlierUnknownOperation() {
+        val details = kotlinx.serialization.json.buildJsonObject {
+            put("failed_stage", kotlinx.serialization.json.JsonPrimitive("admission"))
+            put("dispatched", kotlinx.serialization.json.JsonPrimitive(false))
+            put("remote_acceptance", kotlinx.serialization.json.JsonPrimitive("NO"))
+            put("request_replay_allowed", kotlinx.serialization.json.JsonPrimitive(false))
+        }
+        for (unknown in listOf("GATEWAY_OUTCOME_UNKNOWN", "TOOL_OUTCOME_UNKNOWN")) {
+            val failure = ProfileFailureRecord.fromProvider("$unknown: reconcile the original operation", "TYPED_ACCEPTANCE_PRODUCER_REQUIRED", details)
+            assertEquals(unknown, failure.category)
+            assertEquals(RemoteRequestAcceptance.UNKNOWN, failure.remoteAcceptance)
+            assertFalse(failure.isUnsentSetup)
+            assertFalse(failure.retryAllowed)
+            assertEquals(false, failure.requestReplayAllowed)
+        }
     }
 
     @Test fun taskVerificationNeverCreatesProviderRetryOrCooldownEligibility() {
@@ -314,6 +432,24 @@ class ProfileFailureRecordTest {
             assertFalse(failure.retryAllowed)
             assertEquals(null, failure.dispatched)
             assertEquals(RemoteRequestAcceptance.UNKNOWN, failure.remoteAcceptance)
+        }
+    }
+
+    @Test fun unboundExecutorAndMissingSchemaKeepTheExactLocalPrecheckAfterPersistence() {
+        for (code in listOf("REQUIRED_TOOL_EXECUTOR_UNAVAILABLE", "REQUIRED_TOOL_SCHEMA_UNAVAILABLE")) {
+            val details = kotlinx.serialization.json.buildJsonObject {
+                put("failed_stage", kotlinx.serialization.json.JsonPrimitive("tool_readiness"))
+                put("dispatched", kotlinx.serialization.json.JsonPrimitive(false))
+                put("recovery_action", kotlinx.serialization.json.JsonPrimitive("REFRESH_TOOL_CATALOG"))
+            }
+            val record = ProfileFailureRecord.fromProvider("Tool unavailable", code, details)
+            val restored = kotlinx.serialization.json.Json.decodeFromString<ProfileFailureRecord>(kotlinx.serialization.json.Json.encodeToString(ProfileFailureRecord.serializer(), record))
+            assertEquals(code, restored.category)
+            assertEquals("tool_readiness", restored.phase)
+            assertEquals(false, restored.dispatched)
+            assertEquals(RemoteRequestAcceptance.NO, restored.remoteAcceptance)
+            assertFalse(restored.retryAllowed)
+            assertEquals(listOf("REFRESH_TOOL_CATALOG"), restored.recoveryActions)
         }
     }
 
@@ -507,5 +643,77 @@ class ProfileFailureRecordTest {
     @Test fun ambiguousToolOutcomeAndTlsFailureRequireRecoveryBeforeRetry() {
         assertFalse(ProfileFailureRecord.fromProvider("Request timed out", "DISPATCH_OUTCOME_UNKNOWN").retryAllowed)
         assertFalse(ProfileFailureRecord.fromProvider("Secure connection rejected", "TLS_FAILURE").retryAllowed)
+    }
+
+    @Test fun genericProviderHttpFailuresRetainConfigurationRecovery() {
+        for ((status, category) in listOf(403 to "ACCESS_FORBIDDEN", 410 to "ENDPOINT_RETIRED")) {
+            val details = kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"model_invocation","http_status":$status,"dispatched":true,"remote_acceptance":"UNKNOWN","retryable":true,"request_replay_allowed":true}""") as kotlinx.serialization.json.JsonObject
+            val code = if (status == 403) "SOURCE_ACCESS_BLOCKED" else "SOURCE_UNAVAILABLE"
+            val failure = ProfileFailureRecord.fromProvider("Provider request rejected", code, details)
+            assertEquals(category, failure.category)
+            assertEquals("model_invocation", failure.phase)
+            assertEquals(true, failure.dispatched)
+            assertFalse(failure.retryAllowed)
+            assertEquals(false, failure.requestReplayAllowed)
+            assertEquals(null, failure.retryAfterMillis)
+            assertEquals(listOf("RETRY_AFTER_CONFIGURATION_CHANGE"), failure.recoveryActions)
+        }
+    }
+
+    /** #4198 and #4203: the same missing model was reported and retried in every turn. */
+    @Test fun aModelThatTheProviderDoesNotOfferIsNamedInsteadOfAnIncompleteReply() {
+        fun record(fields: String, message: String = "Provider request rejected", code: String? = "404") = ProfileFailureRecord.fromProvider(
+            message,
+            code,
+            kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"model_invocation","http_status":404,"dispatched":true,"remote_acceptance":"NO"$fields}""") as kotlinx.serialization.json.JsonObject
+        )
+        val missing = record(""","payload_contract":"CHAT_COMPLETIONS","provider_rejection_category":"NOT_FOUND"""")
+        assertEquals("MODEL_UNAVAILABLE", missing.category)
+        assertTrue("The person can retry after changing a setting at the provider", missing.retryAllowed)
+        assertEquals(RemoteRequestAcceptance.NO, missing.remoteAcceptance)
+        val restricted = record(""","payload_contract":"CHAT_COMPLETIONS","provider_rejection_category":"PERMISSION"""", "POLICY_RESTRICTED: Your account settings exclude every provider of this model (HTTP 404).")
+        assertEquals("PRIVACY_CONFIGURATION", restricted.category)
+        assertFalse(record(""","payload_contract":"GATEWAY_GENERATION"""").category == "MODEL_UNAVAILABLE")
+        assertEquals("MODEL_UNAVAILABLE", ProfileFailureRecord.classify("OpenRouter returned HTTP 404 for chat generation. Check this profile’s model ID and provider routing.").category)
+        assertFalse(ProfileFailureRecord.classify("EXECUTION_MODEL_UNAVAILABLE").category == "MODEL_UNAVAILABLE")
+        assertFalse(ProfileFailureRecord.classify("The page returned HTTP 404.").category == "MODEL_UNAVAILABLE")
+    }
+
+    @Test fun localAccessRefusalStaysUndispatchedAndRequiresConfigurationChange() {
+        val details = kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"provider_admission","dispatched":false,"remote_acceptance":"NO","request_replay_allowed":true}""") as kotlinx.serialization.json.JsonObject
+        val failure = ProfileFailureRecord.fromProvider("Access rejected", "ACCESS_FORBIDDEN", details)
+        assertEquals("ACCESS_FORBIDDEN", failure.category)
+        assertEquals("provider_admission", failure.phase)
+        assertEquals(false, failure.dispatched)
+        assertFalse(failure.retryAllowed)
+        assertEquals(false, failure.requestReplayAllowed)
+        assertEquals(listOf("RETRY_AFTER_CONFIGURATION_CHANGE"), failure.recoveryActions)
+    }
+
+    @Test fun upstreamOutageRetainsTheOriginalDeadlineWithoutGrantingReplay() {
+        val deadline = System.currentTimeMillis() + 5000
+        fun record(stage: String, status: Int) = ProfileFailureRecord.fromProvider(
+            "Unexpected response",
+            status.toString(),
+            kotlinx.serialization.json.Json.parseToJsonElement(
+                """{"failed_stage":"$stage","http_status":$status,"dispatched":true,"remote_acceptance":"UNKNOWN","retry_after_ms":5000,"retry_at_ms":$deadline,"retryable":false,"request_replay_allowed":false}"""
+            ) as kotlinx.serialization.json.JsonObject
+        )
+        for (status in listOf(502, 503, 504)) {
+            val outage = record("model_invocation", status)
+            assertEquals("UPSTREAM_UNAVAILABLE", outage.category)
+            assertEquals(deadline, outage.retryAfterMillis)
+            assertEquals(RemoteRequestAcceptance.UNKNOWN, outage.remoteAcceptance)
+            assertFalse(outage.retryAllowed)
+            assertEquals(false, outage.requestReplayAllowed)
+        }
+        assertEquals(null, record("tool_precheck", 503).retryAfterMillis)
+        assertEquals(null, record("model_invocation", 400).retryAfterMillis)
+    }
+
+    @Test fun unrelatedToolStatusCannotBecomeAProviderEndpointFailure() {
+        val details = kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"tool_precheck","http_status":410,"dispatched":false}""") as kotlinx.serialization.json.JsonObject
+        val failure = ProfileFailureRecord.fromProvider("Tool prerequisite missing", "GITHUB_PAGINATION_INCOMPLETE", details)
+        assertFalse(failure.category == "ENDPOINT_RETIRED")
     }
 }

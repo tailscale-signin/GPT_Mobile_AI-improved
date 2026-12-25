@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.network.GitHubProviderCheckpoint
+import dev.chungjungsoo.gptmobile.data.network.GitHubTransportCheckpoint
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -10,6 +11,15 @@ import kotlinx.serialization.json.contentOrNull
 internal object GitHubProviderTerminalCheckpoint {
     fun reconcile(checkpoint: JsonObject, expected: GitHubProviderCheckpoint, status: String, terminalError: String?, recoveryFailure: JsonObject? = null, correlation: JsonObject = JsonObject(emptyMap())): JsonObject? {
         if (status !in terminalStatuses || !expected.matches(checkpoint)) return null
+        return reconcileOwned(checkpoint, status, terminalError, recoveryFailure, correlation)
+    }
+
+    fun reconcile(checkpoint: JsonObject, expected: GitHubTransportCheckpoint, status: String, terminalError: String?, recoveryFailure: JsonObject? = null, correlation: JsonObject = JsonObject(emptyMap())): JsonObject? {
+        if (status !in terminalStatuses || !expected.matches(checkpoint)) return null
+        return reconcileOwned(checkpoint, status, terminalError, recoveryFailure, correlation)
+    }
+
+    private fun reconcileOwned(checkpoint: JsonObject, status: String, terminalError: String?, recoveryFailure: JsonObject?, correlation: JsonObject): JsonObject {
         val requiresReview = status !in setOf("COMPLETED", "CANCELED")
         val code = (recoveryFailure?.get("recovery_code") as? JsonPrimitive)?.contentOrNull?.takeIf { it in ProviderRecoveryFailure.CODES }
             ?: terminalError?.trim()?.let { recoveryGuard.find(it)?.groupValues?.get(1) }

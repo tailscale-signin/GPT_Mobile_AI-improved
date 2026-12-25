@@ -20,7 +20,6 @@ import dev.chungjungsoo.gptmobile.data.github.GatewayAgentWorkspace
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringBinding
 import dev.chungjungsoo.gptmobile.data.github.workspaceCount
 import dev.chungjungsoo.gptmobile.data.github.workspaceFlag
-import dev.chungjungsoo.gptmobile.data.github.workspaceStrings
 import dev.chungjungsoo.gptmobile.data.github.workspaceText
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -40,17 +39,8 @@ internal fun GatewayWorkspaceEnvironment(board: GatewayAgentWorkspace, binding: 
         GatewayWorkspaceReceipt("Environment checks and coverage", board.environment.toString())
     }
     if (board.canRun("environment_qualify")) TextButton(onClick = { model.workspaceCommand(binding, "environment_qualify") }, enabled = enabled) { Text("Qualify configured environment") }
-    Text("Requirements and evidence", style = MaterialTheme.typography.titleMedium)
-    if (board.requirements.isEmpty()) Text("No requirement evidence is included in this observation.")
-    board.requirements.forEach { requirement ->
-        GatewayWorkspaceItem(requirement.workspaceText("id") ?: requirement.workspaceText("requirement_id") ?: "Accepted requirement") {
-            requirement.workspaceText("status")?.let { Text(it) }
-            requirement.workspaceText("state")?.let { Text(it) }
-            val checks = requirement.workspaceStrings("checks")
-            if (checks.isNotEmpty()) Text(checks.joinToString(" · "))
-            GatewayWorkspaceReceipt("Requirement mapping and receipts", requirement.toString())
-        }
-    }
+    GatewayWorkspaceAcceptance(board, binding.job?.headSha.orEmpty())
+    GatewayWorkspaceCi(board, binding, enabled, model)
     val accepted = binding.job?.acceptance?.takeIf { it.isNotEmpty() } ?: binding.request.acceptance
     if (board.taskPlan.workspaceText("state") in setOf(null, "NOT_PLANNED") && accepted.isNotEmpty() && board.canRun("task_plan")) {
         TextButton(
@@ -78,31 +68,7 @@ internal fun GatewayWorkspaceEnvironment(board: GatewayAgentWorkspace, binding: 
             }
         ) { Text("Build task plan from accepted requirements") }
     }
-    if (board.taskPlan.isNotEmpty()) GatewayWorkspaceReceipt("Executable task plan", board.taskPlan.toString())
-    (board.taskPlan["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.forEach { item ->
-        val id = item.workspaceText("id").orEmpty()
-        GatewayWorkspaceItem("$id · ${item.workspaceText("state") ?: "Unknown"}") {
-            Text("Requirements · ${item.workspaceStrings("requirement_ids").joinToString()}", style = MaterialTheme.typography.bodySmall)
-            val dependencies = item.workspaceStrings("depends_on")
-            if (dependencies.isNotEmpty()) Text("Depends on · ${dependencies.joinToString()}", style = MaterialTheme.typography.bodySmall)
-            if (item.workspaceFlag("ready") && board.canRun("task_plan_complete")) {
-                var hashes by remember(board.jobId, board.headSha, id) { mutableStateOf("") }
-                val receipts = hashes.lineSequence().map(String::trim).filter(String::isNotEmpty).distinct().toList()
-                OutlinedTextField(hashes, { hashes = it.take(1040) }, label = { Text("Passing receipt hashes, one per line") }, modifier = Modifier.fillMaxWidth())
-                TextButton(enabled = enabled && receipts.size in 1..16 && receipts.all { it.matches(Regex("[a-f0-9]{64}")) }, onClick = {
-                    model.workspaceCommand(
-                        binding,
-                        "task_plan_complete",
-                        buildJsonObject {
-                            put("id", id)
-                            put("receipt_sha256", JsonArray(receipts.map(::JsonPrimitive)))
-                        }
-                    )
-                }) { Text("Verify mapped task evidence") }
-                Text("The Gateway verifies named behavior cases against this source, candidate and approved policy. Overall completion still requires the final checks.", style = MaterialTheme.typography.bodySmall)
-            }
-        }
-    }
+    GatewayWorkspaceTaskGraph(board, binding, enabled, model)
     if (board.canRun("task_plan_status")) TextButton(onClick = { model.workspaceCommand(binding, "task_plan_status") }, enabled = enabled) { Text("Check task evidence") }
     Text("Active instructions", style = MaterialTheme.typography.titleMedium)
     if (board.instructions.isEmpty()) Text("No active instruction files reported.")

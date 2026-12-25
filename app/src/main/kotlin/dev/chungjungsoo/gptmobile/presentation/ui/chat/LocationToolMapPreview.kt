@@ -50,6 +50,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.chungjungsoo.gptmobile.R
+import dev.chungjungsoo.gptmobile.RuntimePlugin
 import dev.chungjungsoo.gptmobile.data.agent.recoveryResult
 import dev.chungjungsoo.gptmobile.data.agent.tool.MapCoordinate
 import dev.chungjungsoo.gptmobile.data.agent.tool.NearbyPlace
@@ -160,8 +162,24 @@ internal fun EmbeddedLocationMap(
     viewModel: LocationMapViewModel? = null,
     onOpenPlace: ((NearbyPlace) -> Unit)? = null
 ) {
-    val mapViewModel = viewModel ?: hiltViewModel<LocationMapViewModel>()
     val context = LocalContext.current
+    if (!RuntimePlugin.MAPS.available) {
+        val companion = MapsCompanion.endpoint(context)
+        var launchFailed by remember(data) { mutableStateOf(false) }
+        Column(modifier) {
+            Text((listOf(data.title) + data.places.map { it.name }).joinToString("\n"))
+            if (companion == null) {
+                Text(RuntimePlugin.MAPS.guidance)
+            } else {
+                TextButton(onClick = { launchFailed = !MapsCompanion.open(context, companion, data) }) {
+                    Text(stringResource(R.string.maps_companion_open))
+                }
+                if (launchFailed) Text(stringResource(R.string.maps_companion_open_failed))
+            }
+        }
+        return
+    }
+    val mapViewModel = viewModel ?: hiltViewModel<LocationMapViewModel>()
     val owner = LocalLifecycleOwner.current
     val origin = data.origin
     var expanded by rememberSaveable { mutableStateOf(false) }

@@ -11,6 +11,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,6 +28,25 @@ class GitHubEngineeringMemoryPreparationTest {
         nativeGitHub = native,
         nativeGitHubAuthenticated = authenticated
     )
+
+    @Test fun optionalRecoveryPlaybooksRequireSelectedNativeToolsAndColdStartOnUnavailableHistory() = runTest {
+        var loads = 0
+        for (catalog in listOf(emptyList(), listOf(tool(null, false, name = "github_decide")), listOf(tool("other-account", true)), listOf(tool("selected", false)))) {
+            val absent = GitHubEngineeringMemoryPreparation.prepareOptional(context, catalog, load = {
+                loads++
+                Any()
+            }, unavailable = { error("No history load should be attempted") })
+            assertNull(absent)
+        }
+        assertEquals(0, loads)
+        val unavailable = GitHubEngineeringMemoryAccessRejected(GitHubEngineeringMemoryAccessRejected.Phase.PREPARE_CONNECTION, GitHubEngineeringMemoryAccessRejected.Reason.CONNECTION_MISSING)
+        var notices = 0
+        val absent = GitHubEngineeringMemoryPreparation.prepareOptional<Any>(context, listOf(tool("selected", true)), load = { throw unavailable }, unavailable = { notices++ })
+        assertNull(absent)
+        assertEquals(1, notices)
+        val revoked = DispatchPolicyChangedException(listOf("profile"))
+        assertSame(revoked, runCatching { GitHubEngineeringMemoryPreparation.prepareOptional<Any>(context, listOf(tool("selected", true)), load = { throw revoked }, unavailable = { error("Live authority revocation must propagate") }) }.exceptionOrNull())
+    }
 
     @Test fun localDecisionOnlyDoesNotAttemptHistoryOrAbortTheChat() = runTest {
         val decision = tool(null, native = false, name = "github_decide")

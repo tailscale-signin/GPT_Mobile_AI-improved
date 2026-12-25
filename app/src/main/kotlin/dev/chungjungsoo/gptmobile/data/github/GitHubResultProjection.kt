@@ -16,6 +16,45 @@ internal object GitHubResultProjection {
         "github_pr" to setOf("list")
     )
 
+    // Large check pages often repeat the same 40-character revision 100 times.
+    // Preserve all projected fields, including absent values and null conclusions.
+    private const val CHECK_COLUMNS = "captured_check_columns"
+
+    private fun packCheckRows(page: JsonObject): JsonObject {
+        val details = page["check_details"] as? JsonObject ?: return page
+        val rows = details["check_runs"] as? JsonArray ?: return page
+        if (rows.size !in 2..100 || CHECK_COLUMNS in page || page.toString().encodeToByteArray().size < 8192) return page
+        val first = rows.first() as? JsonObject ?: return page
+        if ("id" !in first || rows.any { it !is JsonObject || it.keys != first.keys || it.values.any { field -> field is JsonArray } }) return page
+        if (rows.map { (it as JsonObject)["id"] }.distinct().size < 2) return page
+        val columns = buildJsonObject {
+            first.keys.forEach { field ->
+                val values = rows.map { (it as JsonObject).getValue(field) }
+                put(field, if (values.all { it == values.first() }) values.first() else JsonArray(values))
+            }
+        }
+        val packed = buildJsonObject {
+            details["total_count"]?.let { put("total_count", it) }
+            put("row_count", rows.size)
+            put("columns", columns)
+        }
+        return JsonObject(page - "check_details" + (CHECK_COLUMNS to packed))
+    }
+
+    /** Expand only a complete set of columns before normal identity and pagination checks. */
+    fun checkDetails(page: JsonObject): JsonObject? {
+        if (CHECK_COLUMNS !in page) return page["check_details"] as? JsonObject
+        if ("check_details" in page || (page["projection"] as? JsonObject)?.get("kind") != JsonPrimitive("CAPTURED_STATUS_COUNTS")) return null
+        val packed = page[CHECK_COLUMNS] as? JsonObject ?: return null
+        val count = (packed["row_count"] as? JsonPrimitive)?.content?.toIntOrNull()?.takeIf { it in 2..100 } ?: return null
+        val columns = packed["columns"] as? JsonObject ?: return null
+        if (columns["id"] !is JsonArray || columns.values.any { it is JsonArray && it.size != count }) return null
+        return buildJsonObject {
+            packed["total_count"]?.let { put("total_count", it) }
+            put("check_runs", JsonArray(List(count) { index -> JsonObject(columns.mapValues { (_, value) -> if (value is JsonArray) value[index] else value }) }))
+        }
+    }
+
     fun project(operation: String, request: JsonObject, source: JsonObject, retainedSource: JsonElement = source): JsonObject {
         if (operation == "github_release" && request["response_detail"] != JsonPrimitive("full") && request["action"] in setOf(JsonPrimitive("list"), JsonPrimitive("status"))) {
             var notes = 0
@@ -65,8 +104,43 @@ internal object GitHubResultProjection {
         if (operation == "github_context" && request["action"] == JsonPrimitive("checks") && request["response_detail"] == JsonPrimitive("compact")) {
             val data = GitHubSemanticSummary.data(source)
             val summary = GitHubSemanticSummary.from(operation, request, source)
+
+            // Status verification needs the identities and states of every captured row.
+            // Keep those fields while removing repeated REST metadata and large output bodies.
+            fun details(key: String, rowsKey: String, fields: Set<String>): JsonObject? {
+                val details = data[key] as? JsonObject ?: return null
+                val rows = details[rowsKey] as? JsonArray
+                return buildJsonObject {
+                    details["total_count"]?.let { put("total_count", it) }
+                    if (rows != null) {
+                        put(
+                            rowsKey,
+                            JsonArray(
+                                rows.map { row ->
+                                    if (row is JsonObject) {
+                                        // GitHub check rows do not state branch policy. Keep a requirement only
+                                        // after the policy reader has verified it.
+                                        val verified = row["required_verified"] == JsonPrimitive(true)
+                                        val projected = JsonObject(row.filterKeys { it in fields && (verified || it !in setOf("required", "required_verified")) })
+                                        val app = row["app"] as? JsonObject
+                                        if (app != null) {
+                                            JsonObject(projected + ("app" to JsonObject(app.filterKeys { it == "id" })))
+                                        } else {
+                                            projected
+                                        }
+                                    } else {
+                                        row
+                                    }
+                                }
+                            )
+                        )
+                    }
+                }
+            }
             val compact = JsonObject(
                 data.filterKeys { it !in setOf("check_details", "status_details") } + buildJsonObject {
+                    details("check_details", "check_runs", setOf("id", "name", "head_sha", "status", "conclusion", "html_url", "details_url", "app", "required", "required_verified"))?.let { put("check_details", it) }
+                    details("status_details", "statuses", setOf("id", "context", "state", "target_url", "description", "created_at", "updated_at"))?.let { put("status_details", it) }
                     summary["observed_checks"]?.let { put("observed_checks", it) }
                     summary["observed_statuses"]?.let { put("observed_statuses", it) }
                     summary["check_counts"]?.let { put("captured_check_counts", it) }
@@ -76,12 +150,13 @@ internal object GitHubResultProjection {
                         buildJsonObject {
                             put("kind", "CAPTURED_STATUS_COUNTS")
                             put("source_result_sha256", GitHubEvidenceBook.digest(retainedSource.toString()))
-                            put("detail", "Counts describe this captured remote page. Exact check rows remain in the immutable source receipt; follow remote pagination for complete inventory or request response_detail=full for row detail.")
+                            put("detail", "Rows retain identity and state for this captured page. Full metadata remains in the immutable source receipt; follow remote pagination for complete inventory or request response_detail=full for row detail.")
                         }
                     )
                 }
             )
-            return if (data === source) compact else JsonObject(source + ("data" to compact))
+            val page = packCheckRows(compact)
+            return if (data === source) page else JsonObject(source + ("data" to page))
         }
         if (operation == "github_ci" && request["action"] == JsonPrimitive("workflows")) {
             val data = GitHubSemanticSummary.data(source)

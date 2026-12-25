@@ -6,13 +6,13 @@ object LocalMcpPresets {
         McpPreset(
             id = "builtin-crawlers", name = "Crawlers", description = "Managed multi-page acquisition with native document reading, optional Jina Reader and selected connected readers.",
             category = McpCategory.SEARCH, commandOrUrl = "builtin://crawlers", transportType = McpTransportType.STDIO,
-            author = "GPT Mobile", integratedTool = "crawlers", isPreinstalled = true,
+            author = "Nexus AI", integratedTool = "crawlers", isPreinstalled = true,
             toolCapabilities = listOf("Multiple seeds and bounded same-host deep crawl", "Saved jobs, explicit resume and cancellation", "Shared captured evidence and Research archive import"),
             setupInstructions = "Enable Crawlers in Tool connections and for each profile. Choose readers, page and depth limits. Jina receives selected public URLs only when enabled. Browser rendering and OCR depend on the selected reader."
         ),
         McpPreset(
             id = "crawler-companion", name = "Crawler Companion", description = "Optional self-hosted crawler with SQLite evidence, Trafilatura, Scrapling and PDF extraction.",
-            category = McpCategory.SEARCH, commandOrUrl = "", alias = "crawler_companion", suggestedAuthType = "BEARER", author = "GPT Mobile",
+            category = McpCategory.SEARCH, commandOrUrl = "", alias = "crawler_companion", suggestedAuthType = "BEARER", author = "Nexus AI",
             requiredFields = listOf("Reachable HTTPS /mcp endpoint", "HTTP bearer token", "Separate 32-byte grant key in Crawlers settings"),
             toolCapabilities = listOf("Persistent deep crawling", "Robots-aware bounded acquisition", "Authenticated work grants"),
             setupInstructions = "Run mcp/crawler on your computer. Configure TLS, an HTTP token and a separate private grant-key file. Install its reachable /mcp endpoint, retain the crawler_companion alias, then add the grant key as hexadecimal in Crawlers settings. Select its fetch tool as a reader or enable its start/status/results/cancel operations."
@@ -22,18 +22,18 @@ object LocalMcpPresets {
             description = "Encrypted on-device memory. Capture supported facts from your messages and recall relevant facts across conversations.",
             category = McpCategory.MEMORY, commandOrUrl = "builtin://memory",
             transportType = McpTransportType.STDIO, iconName = "memory",
-            author = "GPT Mobile", isPreinstalled = true, integratedTool = "memory",
+            author = "Nexus AI", isPreinstalled = true, integratedTool = "memory",
             toolCapabilities = listOf("Capture user preferences and relationships", "Recall matching facts", "Review, disable and delete saved facts"),
             setupInstructions = "Enabled for a new Memory. Existing saved choices are preserved. Configure or disable in Settings → Tool connections. Cloud recall, chat scope, review and retention are configurable."
         ),
         McpPreset(
-            id = "builtin-model-delegation", name = "Built-in Model Delegation",
+            id = "builtin-model-delegation", name = "Built-in ULTRA 1.0",
             description = "Let a local helper research, read pages and process tool results before handing compact, cited evidence to your main model.",
             category = McpCategory.DEVELOPMENT, commandOrUrl = "builtin://delegation",
             transportType = McpTransportType.STDIO, iconName = "delegation",
-            author = "GPT Mobile", isPreinstalled = true, integratedTool = "delegation",
+            author = "Nexus AI", isPreinstalled = true, integratedTool = "delegation",
             toolCapabilities = listOf("Local search planning and bounded page crawling", "Compact cited evidence and tool-result processing", "Control coverage, concurrency, input, output and duration"),
-            setupInstructions = "Configure in Settings → Local models → Delegation. Enable it and choose an enabled on-device or private-server helper. Uses the main profile's selected tools and chat permissions. This is a native implementation; the separate Houtini LM card connects to that package."
+            setupInstructions = "Enable ULTRA 1.0 in Settings, then open AI Profiles and select ULTRA on a profile to set up a team or keep the saved helper. Uses the main profile's selected tools and chat permissions. This is a native implementation; the separate Houtini LM card connects to that package."
         ),
         McpPreset(
             id = "ollama-mcp-bridge", name = "Ollama MCP Bridge", description = "Desktop orchestration bridge for Ollama and MCP servers.",
@@ -44,7 +44,7 @@ object LocalMcpPresets {
             toolCapabilities = listOf("Desktop orchestration bridge for Ollama and MCP servers."),
             websiteUrl = "https://github.com/patruff/ollama-mcp-bridge",
             documentationOnly = true,
-            setupInstructions = "This is an MCP client/orchestrator, not an endpoint for GPT Mobile. The app already connects directly to Ollama. Follow the project guide for a separate desktop client."
+            setupInstructions = "This is an MCP client/orchestrator, not an endpoint for Nexus AI. The app already connects directly to Ollama. Follow the project guide for a separate desktop client."
         ),
         McpPreset(
             id = "mcp-client-for-ollama", name = "MCP Client for Ollama", description = "Terminal MCP client for Ollama.",
@@ -66,7 +66,7 @@ object LocalMcpPresets {
             toolCapabilities = listOf("Delegate bounded tasks to models served by LM Studio, Ollama, llama.cpp or cloud APIs."),
             websiteUrl = "https://github.com/houtini-ai/houtini-lm",
             documentationOnly = false,
-            setupInstructions = "Optional external Houtini server. Install @houtini/lm on your computer and set HOUTINI_LM_ENDPOINT_URL to the inference server base URL. Its standard launch uses STDIO; expose it through the HTTP MCP Gateway described in its Docker guide, then paste that Streamable HTTP URL here. Do not enter the llama /v1 API URL as an MCP endpoint. For a phone-native alternative, configure Built-in Model Delegation."
+            setupInstructions = "Optional external Houtini server. Install @houtini/lm on your computer and set HOUTINI_LM_ENDPOINT_URL to the inference server base URL. Its standard launch uses STDIO; expose it through the HTTP MCP Gateway described in its Docker guide, then paste that Streamable HTTP URL here. Do not enter the llama /v1 API URL as an MCP endpoint. For a phone-native alternative, configure Built-in ULTRA 1.0."
         ),
         McpPreset(
             id = "claude-lmstudio-bridge", name = "LM Studio Bridge", description = "Use an LM Studio model through an external MCP bridge.",
@@ -110,7 +110,7 @@ object LocalMcpPresets {
             toolCapabilities = listOf("External automatic capture and recall backed by local SQLite."),
             websiteUrl = "https://github.com/buildingjoshbetter/TrueMemory",
             documentationOnly = false,
-            setupInstructions = "Install and configure TrueMemory on the host computer. Expose its MCP server through Streamable HTTP. Desktop client hooks do not automatically capture GPT Mobile conversations; enable the discovered tools explicitly. External memory does not share the phone Memory."
+            setupInstructions = "Install and configure TrueMemory on the host computer. Expose its MCP server through Streamable HTTP. Desktop client hooks do not automatically capture Nexus AI conversations; enable the discovered tools explicitly. External memory does not share the phone Memory."
         ),
         McpPreset(
             id = "clawmem", name = "ClawMem", description = "Hybrid search and memory for desktop AI agents.",
@@ -198,7 +198,7 @@ object LocalMcpPresets {
             toolCapabilities = listOf("Inspect and query a SQLite file on your computer."),
             websiteUrl = "https://github.com/jparkerweb/mcp-sqlite",
             documentationOnly = false,
-            setupInstructions = "Run mcp-sqlite on the host with access to the chosen database file. Expose its STDIO server through a Streamable HTTP adapter. Use a read-only database or restricted copy unless writes are intended. This does not grant access to GPT Mobile internal databases."
+            setupInstructions = "Run mcp-sqlite on the host with access to the chosen database file. Expose its STDIO server through a Streamable HTTP adapter. Use a read-only database or restricted copy unless writes are intended. This does not grant access to Nexus AI internal databases."
         ),
         McpPreset(
             id = "mcp-alchemy", name = "MCP Alchemy", description = "SQLAlchemy-based access to databases on a host computer.",
@@ -341,7 +341,7 @@ object LocalMcpPresets {
             toolCapabilities = listOf("Standalone local-first CLI agent."),
             websiteUrl = "https://github.com/QodeXcli/QodeX",
             documentationOnly = true,
-            setupInstructions = "This is a separate CLI agent. Use its desktop setup guide; a CLI agent is not automatically a callable MCP server. GPT Mobile already supplies its own chat and agent runtime."
+            setupInstructions = "This is a separate CLI agent. Use its desktop setup guide; a CLI agent is not automatically a callable MCP server. Nexus AI already supplies its own chat and agent runtime."
         ),
         McpPreset(
             id = "deskdrop", name = "Deskdrop", description = "Android AI keyboard with local-server and cloud integrations.",

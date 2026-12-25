@@ -18,7 +18,15 @@ internal object AnswerSegmentChain {
         }
     }
 
-    fun append(segments: List<AnswerSegment>, runId: String, fence: Long, draft: String, timeline: List<AssistantTimelineItem> = emptyList()): List<AnswerSegment> {
+    fun append(
+        segments: List<AnswerSegment>,
+        runId: String,
+        fence: Long,
+        draft: String,
+        timeline: List<AssistantTimelineItem> = emptyList(),
+        documentAware: Boolean = false,
+        final: Boolean = true
+    ): List<AnswerSegment> {
         val prefix = text(segments, runId, fence)
         require(draft.startsWith(prefix)) { "A continuation cannot replace a committed answer prefix." }
         val appended = mutableListOf<AnswerSegment>()
@@ -30,6 +38,10 @@ internal object AnswerSegmentChain {
             while (sourceIndex < ranges.lastIndex && ranges[sourceIndex].end <= offset) sourceIndex++
             val source = ranges.getOrNull(sourceIndex)
             var end = minOf(draft.length, offset + 8192, source?.end ?: draft.length)
+            if (documentAware) {
+                end = dev.chungjungsoo.gptmobile.data.model.AnswerDocumentV2.commitEnd(draft, offset, end, final)
+                if (end == offset) break
+            }
             if (end < draft.length && Character.isHighSurrogate(draft[end - 1]) && Character.isLowSurrogate(draft[end])) {
                 if (end - offset > 1) end-- else end++
             }

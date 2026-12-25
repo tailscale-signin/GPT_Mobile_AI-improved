@@ -13,7 +13,7 @@ import kotlinx.serialization.json.put
 internal object ResearchReportRepair {
     data class Block(val id: String, val start: Int, val end: Int, val text: String, val digest: String, val issues: List<String>)
     private val globalIssues = listOf("MISSING_SECTION:", "OMITTED_LEADING_STUDY:", "OMITTED_UNREAD_LEAD:", "DIRECT_REFERENCE_MISSING:", "PARTIAL_COVERAGE_NOT_DISCLOSED", "REVIEW_STATUS_NOT_DISCLOSED", "QUESTION_EVIDENCE_NOT_CITED:", "QUESTION_EVIDENCE_METADATA_REQUIRED:", "QUESTION_EVIDENCE_UNCOVERED:", "EVIDENCE_CLAIM_NOT_COVERED:", "COUNTEREVIDENCE_NOT_DISCLOSED")
-    fun sectionIssues(body: String, packet: ResearchDeliveryPacket): List<String> = ResearchDeliveryValidator.validate(body, packet).issues.filter { issue -> globalIssues.none(issue::startsWith) }
+    fun sectionIssues(body: String, packet: ResearchDeliveryPacket): List<String> = ResearchDeliveryValidator.sectionIssues(body, packet).filter { issue -> globalIssues.none(issue::startsWith) }
 
     fun blocks(text: String, packet: ResearchDeliveryPacket): List<Block> {
         val ranges = mutableListOf<Pair<Int, Int>>()
@@ -30,11 +30,12 @@ internal object ResearchReportRepair {
             Block("B${index + 1}-${digest.take(10)}", from, to, body, digest, issues)
         }
     }
-    fun instruction(text: String, packet: ResearchDeliveryPacket, issues: List<String>): String {
-        val rejected = blocks(text, packet).filter { it.issues.isNotEmpty() }
+    fun instruction(text: String, packet: ResearchDeliveryPacket, issues: List<String>, hints: List<String> = ResearchDeliveryValidator.validate(text, packet).repairHints): String {
+        val inspected = blocks(text, packet)
+        val rejected = inspected.filter { it.issues.isNotEmpty() }
         val plan = buildJsonObject {
             put("issues", JsonArray(issues.map(::JsonPrimitive)))
-            put("repairHints", JsonArray(ResearchDeliveryValidator.validate(text, packet).repairHints.map(::JsonPrimitive)))
+            put("repairHints", JsonArray(hints.map(::JsonPrimitive)))
             put(
                 "replaceable",
                 JsonArray(
@@ -48,7 +49,7 @@ internal object ResearchReportRepair {
                     }
                 )
             )
-            put("preserved_block_ids", JsonArray(blocks(text, packet).filter { it.issues.isEmpty() }.map { JsonPrimitive(it.id) }))
+            put("preserved_block_ids", JsonArray(inspected.filter { it.issues.isEmpty() }.map { JsonPrimitive(it.id) }))
         }
         return "Correct only the rejected blocks. Return one JSON object with replacements:[{block_id,previous_sha256,text}] and append:string. " +
             "Use exact IDs and hashes. Do not return an entire rewritten report. Put any missing sections, disclosures, findings or registered references in append. " +

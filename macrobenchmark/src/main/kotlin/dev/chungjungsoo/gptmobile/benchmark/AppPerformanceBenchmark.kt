@@ -18,7 +18,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-private const val PACKAGE = "dev.melo.gptmobile.improved"
+private val PACKAGE get() = benchmarkTargetPackage()
 private fun fixture(stream: Boolean = false) = Intent().setComponent(ComponentName(PACKAGE, "dev.chungjungsoo.gptmobile.presentation.ui.benchmark.ChatBenchmarkActivity")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("stream", stream)
 
 @RunWith(AndroidJUnit4::class)
@@ -87,6 +87,27 @@ class AppPerformanceBenchmark {
             device.findObject(By.res("benchmark_input")).text = "Continue the saved task"
             device.pressBack()
             device.waitForIdle()
+        }
+    }
+
+    @Test fun richMarkdownStreamingWhileTypingAndChangingLayout() = benchmark.measureRepeated(
+        PACKAGE,
+        listOf(FrameTimingMetric()),
+        CompilationMode.Partial(BaselineProfileMode.Disable, warmupIterations = 3),
+        iterations = 8,
+        setupBlock = { pressHome() }
+    ) {
+        startActivityAndWait(fixture().addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK).putExtra("screen", "streaming-markdown"))
+        check(device.wait(Until.hasObject(By.res("streaming_markdown_input")), 10_000))
+        repeat(3) {
+            device.findObject(By.res("streaming_markdown_input")).click()
+            device.findObject(By.res("streaming_markdown_input")).text = "Continue the current evidence review $it"
+            device.pressBack()
+            device.findObject(By.res("settled_font")).click()
+            device.findObject(By.res("settled_theme")).click()
+            val document = device.findObject(By.res("settled_document"))
+            document.setGestureMargin(device.displayWidth / 5)
+            document.scroll(Direction.DOWN, 0.6f)
         }
     }
 
@@ -265,9 +286,13 @@ class AppPerformanceBenchmark {
 class BaselineProfileGenerator {
     @get:Rule val profile = BaselineProfileRule()
 
-    @Test fun generate() = profile.collect(PACKAGE, includeInStartupProfile = true) {
+    @Test fun startup() = profile.collect(PACKAGE, includeInStartupProfile = true) {
         pressHome()
         startActivityAndWait()
+    }
+
+    @Test fun criticalJourneys() = profile.collect(PACKAGE, includeInStartupProfile = false) {
+        pressHome()
         startActivityAndWait(fixture())
         check(device.wait(Until.hasObject(By.res("benchmark_chat")), 10000))
         val list = device.findObject(By.res("benchmark_chat"))
@@ -277,6 +302,9 @@ class BaselineProfileGenerator {
             device.waitForIdle()
         }
         startActivityAndWait(voiceFixture())
-        voiceRenderingJourney()
+        // Uncompiled collection must observe every reply update, whose main-thread
+        // rendering can extend the nominal 25 ms schedule. This is a bounded
+        // completion wait, not a change to the separate performance measurements.
+        voiceRenderingJourney(completionTimeoutMillis = 30_000)
     }
 }

@@ -1,0 +1,64 @@
+{
+  "source_revision": "e33b1566ef19aff850b1f45d5ac45b2e99a4025b",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "branch": "feature/windows-native-benchmark-kit",
+  "environment": "Linux, real Gateway HTTP client, persistent SQLite, live anonymous GitHub",
+  "qualifier_sha256": "cf238b0df34efa0332663b96b93c65fba5c6a189ae0cf81595b4c29c1b647637",
+  "harness_sha256": "bd936c805c8389160800fbd6381cfe2d37aeb087e5ba5c314803545cb1238204",
+  "input_revisions": [
+    "4de0dd0a09d537b2f50a9f353d5f51af5861cd4c",
+    "e33b1566ef19aff850b1f45d5ac45b2e99a4025b"
+  ],
+  "scenario": "Index thousands of source files",
+  "end_to_end_status": "PASSED",
+  "git_manifest_files": [
+    10170,
+    10174
+  ],
+  "cold_index": {
+    "batches": [
+      1024,
+      2048,
+      3072,
+      4096,
+      5120,
+      6144,
+      7168,
+      8192,
+      9216,
+      10170
+    ],
+    "files": 10170,
+    "states": {
+      "indexed": 9939,
+      "partial": 228,
+      "unsupported": 3
+    },
+    "coverage_complete": false,
+    "metrics": {
+      "cache_hits": 0,
+      "parsed_files": 10170,
+      "read_bytes": 151816072,
+      "index_ms": 202651.39
+    }
+  },
+  "incremental_index": {
+    "batches": [
+      10174
+    ],
+    "files": 10174,
+    "states": {
+      "indexed": 9943,
+      "partial": 228,
+      "unsupported": 3
+    },
+    "coverage_complete": false,
+    "metrics": {
+      "cache_hits": 10162,
+      "parsed_files": 12,
+      "read_bytes": 2739816,
+      "index_ms": 10780.81
+    }
+  },
+  "shared_path_and_blob_pairs": 10162
+}

@@ -1,0 +1,72 @@
+{
+  "schema": "gateway-index-cursor-repair.v1",
+  "implementation_commit": "2967ac893a3226ea221a287c421358f39ab5c883",
+  "base_source_revision": "5e6ee27dfe0abd425fb9b200299ebb63449d5f67",
+  "live_failure": {
+    "candidate_sha": "42aec14f5b24277463490b40c4347a298992ecb7",
+    "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49414809421/job/152099445698",
+    "first_cursor_failure_utc": "2026-12-14T23:02:04Z",
+    "first_reported_rate_wait_utc": "2026-12-14T23:02:19Z",
+    "completed_files": 1024,
+    "total_files": 3165
+  },
+  "confirmed_mechanism": "The stored same-revision cursor was validated only after opportunistic reuse hydrated matching blobs from another revision. That changed the transient pending set while the saved status continued to return the old cursor.",
+  "repair": "Load the persisted selected revision, validate its issued cursor under the existing authorization and index lock, then reuse matching immutable fragments. Context preparation retains its existing reuse step. Explicit failed-source retry retains its source-read behavior.",
+  "before": {
+    "new_tests": 4,
+    "errors": 2,
+    "passed_controls": 2,
+    "error_code": "INDEX_CURSOR_CHANGED"
+  },
+  "after": {
+    "new_tests_passed": 4,
+    "adjacent_tests_passed": 181,
+    "all_exit_codes_zero": true
+  },
+  "controls": [
+    "same-revision stale cursor rejects before source reads",
+    "same accepted durable job and generation survive observed test-port rate wait and service/SQLite reopen",
+    "no worker authorization before durable retry deadline",
+    "partial parsing remains visible despite complete file processing",
+    "explicit failed-source retry rereads its source despite healthy older cache",
+    "existing stale observer/generation, expired lease, late quota and namespace controls passed"
+  ],
+  "verification_scope": "Actual production GraphService, GraphStore, GraphIndexJobs, encrypted SQLite and parsers, with deterministic GitHub source ports and an injected HTTP429 for the regression. These host tests are not live release qualification and do not establish K07/D09 end-to-end acceptance.",
+  "source_binding": {
+    "gateway/v14/code_graph/service.py": {
+      "tested_working_tree_sha256": "6ba275a4124e8453b7b75c1337a6e3cf035910e2aa06489ab395774ce5dcf155",
+      "implementation_commit_sha256": "6ba275a4124e8453b7b75c1337a6e3cf035910e2aa06489ab395774ce5dcf155",
+      "match": true
+    },
+    "gateway/tests/test_gateway_graph_cursor_continuation.py": {
+      "tested_working_tree_sha256": "893dd9edc49bca926563e7405520bff9adb8a175a3b70da177e0dd357e93bbbc",
+      "implementation_commit_sha256": "893dd9edc49bca926563e7405520bff9adb8a175a3b70da177e0dd357e93bbbc",
+      "match": true
+    }
+  },
+  "source_binding_method": "Compared the executed working-tree input SHA256 hashes with the implementation commit blobs; original execution receipts are retained unchanged.",
+  "command": {
+    "new_suite": [
+      "/workspace/scratch/332f52a7820b/analysis/gateway-qualification-venv/bin/python",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "gateway/tests",
+      "-p",
+      "test_gateway_graph_cursor_continuation.py",
+      "-v"
+    ],
+    "adjacent_suites": [
+      "test_gateway_graph_fragments.py",
+      "test_gateway_graph_recovery.py",
+      "test_gateway_graph_context.py",
+      "test_gateway_graph_effectiveness.py",
+      "test_gateway_v14_code_graph.py",
+      "test_gateway_graph_index_jobs.py",
+      "test_gateway_intelligence_evidence.py"
+    ],
+    "adjacent_runner": "gateway/check_gateway.py equivalent isolated unittest discovery with gateway import root and finite120-second per-suite deadline"
+  },
+  "remaining_verification": "Regenerate package/inventory manifests in integrated source and rerun original source-bound live qualification on the final pushed candidate."
+}

@@ -9,6 +9,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class GatewayRunDiagnosticInventoryTest {
+    @Test fun localMemoryWaitIsAnActiveOwnerWithoutATerminalFailureReceipt() {
+        val result = gatewayRunDiagnosticInventory(listOf(GatewayRunDiagnosticState("a".repeat(32), "WAITING_MEMORY", null, -1, 3, null)))
+        val row = (result["runs"] as JsonArray).single() as JsonObject
+        assertEquals(JsonPrimitive("WAITING_MEMORY"), row["status"])
+        assertEquals(JsonPrimitive(true), row["active"])
+        assertFalse(row.containsKey("terminal_receipt"))
+    }
+
     @Test fun activeRunHasCheckpointAndCompletedRunDoesNotInventAcceptanceOrFailure() {
         val active = GatewayRunDiagnosticState("a".repeat(32), "WAITING_REMOTE_JOB", "eng_" + "b".repeat(32), 42, 3, null)
         val completed = active.copy(runId = "c".repeat(32), status = "COMPLETED")

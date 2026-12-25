@@ -1,0 +1,42 @@
+package dev.chungjungsoo.gptmobile.data.repository
+
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.ResponseDetail
+
+/**
+ * How the final writer should shape an answer from collected sources. This text is for
+ * the writer only: helpers that check or map the evidence receive the packet without it.
+ */
+internal object SearchAnswerGuidance {
+    // The app shows how each source was read. Repeating that in prose displaced the answer itself.
+    private const val SOURCES = "The app already shows how many sources were found, which pages were opened and which are previews. " +
+        "Do not describe previews, page reads, publisher counts or shared ownership of sources in the answer. " +
+        "State a limitation only when the sources conflict on, or cannot support, something the user asked. " +
+        "Never call a claim independently verified unless the passages establish it.\n"
+
+    private const val SHORT = "Answer directly in one to three sentences. Link the strongest supporting sources inline. " +
+        "Omit unrelated details, technical codes and generic confidence labels. "
+
+    private const val HIGH = "Lead with the direct answer. Then add one or two short paragraphs with the most relevant supported context, " +
+        "such as dates, causes, earlier events and later findings. Cite each distinct finding. Leave out trivia and repetition. "
+
+    private const val DEEP = "Lead with the direct answer. Then include the relevant background, chronology, later findings and disagreements " +
+        "supported by the collected passages. Give specific dates and quantities, and cite distinct findings from different publishers where available. "
+
+    private const val COMPREHENSIVE = "Give a comprehensive, relevant answer from the collected sources. After the direct answer, explain documented background, " +
+        "earlier events, chronology, contributing factors, later findings and uncertainties when supported. Include specific dates, quantities and source attribution. " +
+        "Distinguish reported history from established causes. Cite each distinct finding, using different publishers where available, and respect explicit requests for brevity. " +
+        "Preserve already supported material facts while adding genuinely new findings; do not replace relevant history with repetitive coverage. " +
+        "Distinguish documented facts from reported allegations or theories, identify their sources, and use a table or timeline only when supported and useful. "
+
+    fun forAnswer(focusedFact: Boolean, effort: IntelligenceEffort?, detail: ResponseDetail? = null): String {
+        val shape = when {
+            focusedFact || detail == ResponseDetail.CONCISE -> SHORT
+            effort?.isProOrUltra == true -> COMPREHENSIVE
+            effort == IntelligenceEffort.DEEP -> DEEP
+            effort == IntelligenceEffort.BALANCED -> HIGH
+            else -> return ""
+        }
+        return shape + SOURCES
+    }
+}

@@ -250,9 +250,23 @@ def document(root=ROOT):
             'commands_are_authority': False, 'features': rows, 'file_blobs': dict(sorted(files.items()))}
 
 
+def serialize_manifest(manifest):
+    # Both native readers already accept the exact Git-blob string form. Keep
+    # full byte/SHA-256 metadata in the validated source projection, but avoid
+    # transporting unused duplicate metadata for every referenced file. The
+    # revision binding, feature coverage and existing reader byte cap stay intact.
+    wire = {key: value for key, value in manifest.items() if key != 'file_blobs'}
+    # Keep each public source declaration on its own short line. Scanner chunks
+    # can otherwise begin midway through a field on the large compact JSON line,
+    # defeating an exact match-scoped exception for its verified public digest.
+    bindings = ',\n'.join(json.dumps(path, ensure_ascii=False) + ':' + json.dumps(row['blob_sha'])
+                          for path, row in manifest['file_blobs'].items())
+    return json.dumps(wire, separators=(',', ':'), ensure_ascii=False)[:-1] + ',"file_blobs":{\n' + bindings + '\n}}\n'
+
+
 def synchronize(root=ROOT, check=False):
     manifest = document(root)
-    serialized = json.dumps(manifest, indent=2, ensure_ascii=False) + '\n'
+    serialized = serialize_manifest(manifest)
     if len(serialized.encode('utf-8')) > MAX_MANIFEST_BYTES:
         raise ValueError('Feature map exceeds the bounded runtime reader')
     changed = False

@@ -15,6 +15,13 @@ class CalculatorToolTest {
     private val tool = CalculatorTool()
 
     @Test
+    fun exponentsBindBeforeUnarySignsAndAssociateFromTheRight() {
+        for ((expression, expected) in mapOf("-2^2" to -4.0, "(-2)^2" to 4.0, "2^-2" to 0.25, "2^3^2" to 512.0, "-2^-2" to -0.25, "3*-2^2" to -12.0)) {
+            assertEquals(expression, expected, CalculatorTool.evaluate(expression), 0.0)
+        }
+    }
+
+    @Test
     fun evaluatesAdvertisedDigitBearingLogarithmInActualToolCalls() = runTest {
         for ((expression, expected) in listOf("log2(8)" to "3", "LOG2 (32)" to "5", "log2(pow(2, 6)) + log(100)" to "8")) {
             val result = tool.execute("logarithm", buildJsonObject { put("expression", expression) })

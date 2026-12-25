@@ -1,0 +1,44 @@
+{
+  "schema": "github.routing-replay.v2",
+  "revision": "461c0ac333f2687df169421c8a012a07c50b1f85",
+  "task": "6ddfa1263f9f9fbb6173791362db5ed9df4c6ee906125ebfc90927e534cbd1a2",
+  "runs": [
+    {
+      "policy": "recorded",
+      "calls": [
+        {
+          "key": 1,
+          "route": "lookup",
+          "elapsedMs": 4,
+          "result": "d1d5cb3227e6314d89908176f7fcea55d92d0dd63a505b03dd5916cb28b12ab2"
+        }
+      ],
+      "requirements": [
+        {
+          "key": "c9038b866084f5176635e2d8868d5025fc07659b06edc1dd76b81af4d3dd7e16",
+          "witnesses": [
+            0
+          ]
+        },
+        {
+          "key": "6a6bd68782278399629870a5ae6b2cf801330b549f28ea897502996308a9a18c",
+          "witnesses": []
+        }
+      ],
+      "failures": [
+        {
+          "key": "09da63ee45f1ad391c5293590b8c1510e488accd03164b89c2298c7fe5bff698",
+          "category": "quota",
+          "stage": "verification",
+          "outcome": "partial",
+          "receipt": "e60b0d669695b7c2fc248d1d06e21a8aed1d19c46ffaffd44a1dae40fc704395",
+          "replayAllowed": false,
+          "nextAction": "resume-checkpoint"
+        }
+      ],
+      "tokens": 7122,
+      "elapsedMs": 168000,
+      "completionVerified": false
+    }
+  ]
+}

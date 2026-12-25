@@ -217,8 +217,9 @@ class DelegationBenchmarkRunnerTest {
         assertEquals(1, result.delegation!!.pagesRead)
         assertEquals(100L, result.delegation!!.primaryInputTokens)
         assertEquals(20L, result.delegation!!.primaryOutputTokens)
-        assertEquals(2, result.delegation!!.fixtureCalls)
-        assertEquals(2, result.delegation!!.successfulFixtureCalls)
+        // The task names its page, so research opens it directly instead of searching first.
+        assertEquals(1, result.delegation!!.fixtureCalls)
+        assertEquals(1, result.delegation!!.successfulFixtureCalls)
     }
 
     @Test fun `tool test uses an isolated random fixture and detects invalid arguments`() = runTest {

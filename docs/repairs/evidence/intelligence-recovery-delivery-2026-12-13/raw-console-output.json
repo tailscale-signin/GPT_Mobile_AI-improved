@@ -1,0 +1,106 @@
+{
+  "schema": "gptmobile.retained-console-bytes.v1",
+  "scope": "Encode utf8 field as UTF-8 to verify the exact original console SHA-256 named by source-bound receipts.",
+  "outputs": [
+    {
+      "path": "docs/repairs/evidence/intelligence-gateway-answer-2026-12-13/gateway-answer-compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "utf8": ""
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-gateway-answer-2026-12-13/provider-dispatch-junit.log",
+      "sha256": "78481509b20f8e081711c455568eaa71795b8eb0b020053a5543a00a6b735f9a",
+      "utf8": "JUnit version 4.13.2\n..........................................................\nTime: 0.424\n\nOK (58 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-gateway-answer-2026-12-13/workflow-wrappers-junit.log",
+      "sha256": "a030b3a9aa31067d80108d3e10df377d01da08170364811027f30d0ee53d4c8a",
+      "utf8": "JUnit version 4.13.2\n........................................................\nTime: 0.64\n\nOK (56 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/diagnostics-merge-controls/compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "utf8": ""
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/round-answer-integrated/compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "utf8": ""
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/round-answer-integrated/junit.log",
+      "sha256": "9c5cf0fe6c78ae5541ef03982c1e709888dd1f2165de3f0a56b43e029c639f9c",
+      "utf8": "JUnit version 4.13.2\n...........\nTime: 0.091\n\nOK (11 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/search-integrated/junit.log",
+      "sha256": "afaad36abd9cff8d43a6c9153e245507e944ead17d95605155be35e64f988fc5",
+      "utf8": "JUnit version 4.13.2\n..............................\nTime: 0.572\n\nOK (30 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/tools-integrated/junit.log",
+      "sha256": "c6c0dcb8ad50cb5e058f72f91f1122a580edd937e389309cac19e735599f4e62",
+      "utf8": "JUnit version 4.13.2\n...................................................\nTime: 1.544\n\nOK (51 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/tools-receipt-veto-integrated/junit.log",
+      "sha256": "76065ff706c8380f3abe25565f79df7b91ab2bf205386a60ff6e3d4d86ead26c",
+      "utf8": "JUnit version 4.13.2\n....................................................\nTime: 1.066\n\nOK (52 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/voice-capture-integrated/junit.log",
+      "sha256": "5a9f951d158865dd02aba2db66a2c0b20bbf8e1719bad9a92c0ee200310afa96",
+      "utf8": "JUnit version 4.13.2\n..............................................................................\nTime: 2.837\n\nOK (78 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/voice-capture/junit.log",
+      "sha256": "73d0c7175720e90428ad34b283f1a8427b451b26519d6a508a609fa9be5d01a6",
+      "utf8": "JUnit version 4.13.2\n.............................................................................\nTime: 1.656\n\nOK (77 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/voice-session/junit.log",
+      "sha256": "04ea2cfff4115fd3a499a50d4b42a026d23b289b40fda12e52a6f0b9a4901fdc",
+      "utf8": "JUnit version 4.13.2\n....................................................................................................................................\nTime: 0.962\n\nOK (132 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/workflow-integrated/junit.log",
+      "sha256": "a5e31f91301df0199fd537ce251a13cf1be7bfab3c612283d16603a9c6b1f408",
+      "utf8": "JUnit version 4.13.2\n.........................................................\nTime: 0.764\n\nOK (57 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-diagnostics-2026-12-13/processing-host/ktlint-format.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "utf8": ""
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-diagnostics-2026-12-13/processing-peer-host/ktlint-format.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "utf8": ""
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-tools-2026-12-13/host-junit.log",
+      "sha256": "ab69e51bc220a5237ff6e9897c62b2c0c5873f18d6e170ba8a28352032eef969",
+      "utf8": "JUnit version 4.13.2\n..............................................\nTime: 1.348\n\nOK (46 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-tools-2026-12-13/instant-pro-search-junit.log",
+      "sha256": "295950ff236d12652ce7348ebe37cacc4e7cd8a6a843fde516cb8c5e588fe8eb",
+      "utf8": "JUnit version 4.13.2\n..............................\nTime: 1.394\n\nOK (30 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/diagnostics-merge-controls/concurrent-and-prefix-junit.log",
+      "sha256": "fc4027b66af8aea18802d65a8545fb0d07d7931bca6fea08348ee5299ef76daa",
+      "utf8": "JUnit version 4.13.2\n..........\nTime: 0.143\n\nOK (10 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/diagnostics-merge-controls/isolated-fatal-junit.log",
+      "sha256": "db8d7c6e08ec0bef9bb0bc568f32577e6868fc891f2125606440b49ff37dfc45",
+      "utf8": "JUnit version 4.13.2\n.\nTime: 0.015\n\nOK (1 test)\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/tools-final-reconciliation/junit.log",
+      "sha256": "c5bd6068ff443af2403341e1581c498f3fa14e954e985f321565313ce4366466",
+      "utf8": "JUnit version 4.13.2\n............................................................\nTime: 4.045\n\nOK (60 tests)\n\n"
+    }
+  ]
+}

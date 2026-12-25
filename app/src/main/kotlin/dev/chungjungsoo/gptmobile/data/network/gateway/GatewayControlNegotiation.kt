@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
@@ -17,28 +18,57 @@ internal class GatewayControlNegotiation(
     private data class CapabilityAttempt(val capabilities: GatewayCapabilities? = null, val failure: GatewayCapabilityDiscoveryException? = null)
     private val cache = RouteCapabilityCache<CapabilityAttempt>(now, negativeTtl = 15_000, valueTtl = { if (it.failure != null) 15_000 else 300_000 })
     suspend fun prepare(config: ProviderRequestConfig): ProviderRequestConfig = try {
+        currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext]?.observePreparedRoute(config)
         prepareVerified(config)
     } catch (failure: GatewayCapabilityDiscoveryException) {
         val reason = if (failure.code == "GATEWAY_ISOLATION_UNAVAILABLE") dev.chungjungsoo.gptmobile.data.context.InferencePreflightReason.GATEWAY_ISOLATION_UNAVAILABLE else dev.chungjungsoo.gptmobile.data.context.InferencePreflightReason.GATEWAY_CAPABILITY_UNAVAILABLE
         currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext]?.rejectedBeforeInference(reason)
-        throw failure
+        // A shared capability cache can contain a probe made for another profile.
+        // Rebind only the requester; the originating probe and cooldown remain unchanged.
+        throw GatewayCapabilityDiscoveryException(
+            failure.message.orEmpty(),
+            failure,
+            failure.decodeReason,
+            failure.fieldPath,
+            failure.code,
+            failure.httpStatus,
+            dev.chungjungsoo.gptmobile.data.network.ProviderInvocationIdentity.capture(config)
+        )
     }
 
     private suspend fun prepareVerified(config: ProviderRequestConfig): ProviderRequestConfig {
+        val resume = currentCoroutineContext()[GatewayCapabilityResumeContext]
+        resume?.validate(config)
+        if (currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.MaskedProviderCall.Key] != null &&
+            config.providerType in setOf("LLAMA", "OLLAMA")
+        ) {
+            if (resume != null) throw GatewayTurnRejected(GatewayTurnRejected.Reason.PRIVACY)
+            return prepareMaskedDirectModel(
+                config,
+                knownGateway = { GatewayClientDiagnostics.runtimeEpoch(it) != "unobserved" },
+                offersGateway = { api.getCapabilities(it, forceRefresh = true) != null }
+            )
+        }
+        val selection = currentCoroutineContext()[GatewayExclusiveTurn]?.selection?.takeIf { config.gatewayExclusiveLevel != null }
+        val pinned = selection?.gatewayId != null
+        val networkEpoch = LocalServiceHealth.networkEpoch
         // Captured display metadata and retention cannot bypass negotiation.
         val requestedHeaders = GatewayClientDiagnostics.preparationHeaders(config)
         val permittedHeaders = requestedHeaders.filterKeys { it.lowercase() !in profileHeaders }
-        val permitted = config.copy(extraHeaders = permittedHeaders, gatewayConversationSync = false)
+        val permitted = config.copy(extraHeaders = permittedHeaders, gatewayConversationSync = false, gatewayQueuedModelLifecycle = false)
         val requested = permittedHeaders.filterKeys { it.startsWith("X-Gateway-", true) }
         val knownGateway = GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved"
         val discoverLocalHistory = config.providerType in setOf("LLAMA", "OLLAMA")
         // A gateway remains a gateway when diagnostics and optional request controls are disabled.
-        if (requested.isEmpty() && !knownGateway && !discoverLocalHistory) return permitted
-        val identity = researchHash("${GatewayClientDiagnostics.routeIdentity(config)}|${LocalServiceHealth.networkEpoch}|${GatewayClientDiagnostics.capabilityEpoch(config)}")
+        if (requested.isEmpty() && !knownGateway && !discoverLocalHistory && resume == null && config.gatewayExclusiveLevel == null) return permitted
+        val route = GatewayClientDiagnostics.routeIdentity(config)
+        // Rechecking the same running Gateway must supersede a cached timeout or
+        // withdrawn control set, even when another API instance owns that check.
+        val identity = researchHash("$route|${selection?.gatewayId}|${selection?.principalId}|$networkEpoch|${GatewayClientDiagnostics.capabilityEpoch(config)}|${GatewayCapabilityReadRevisions.current(route)}")
         val capability = try {
-            val attempt = cache.getOrLoad(identity) {
+            val attempt = cache.getOrLoad(identity, forceRefresh = resume != null || pinned) {
                 try {
-                    api.getCapabilities(permitted.copy(extraHeaders = permittedHeaders - requested.keys))?.also {
+                    readCapabilitiesWithRecovery(route, permitted.copy(extraHeaders = permittedHeaders - requested.keys).withExclusiveOwner(selection), pinned)?.also {
                         GatewayClientDiagnostics.observeInstance(config, it.instanceId)
                     }?.let { CapabilityAttempt(capabilities = it) }
                 } catch (failure: GatewayCapabilityDiscoveryException) {
@@ -49,13 +79,27 @@ internal class GatewayControlNegotiation(
             attempt?.capabilities
         } catch (failure: GatewayCapabilityDiscoveryException) {
             // Optional debug metadata must not introduce a new availability gate for an ordinary inference route.
-            if (discoverLocalHistory || knownGateway || GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved" || requested.keys.any { !it.equals(GatewayClientDiagnostics.CLIENT_HEADER, true) }) throw failure
+            if (config.gatewayExclusiveLevel != null || resume != null || discoverLocalHistory || knownGateway || GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved" || requested.keys.any { !it.equals(GatewayClientDiagnostics.CLIENT_HEADER, true) }) throw failure
             return permitted.copy(extraHeaders = permittedHeaders - requested.keys)
         }
         // Discovery can observe gateway identity even when its capability endpoint rejects the request.
-        if (capability == null && (knownGateway || GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved")) {
+        if (capability == null && (config.gatewayExclusiveLevel != null || resume != null || knownGateway || GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved")) {
             throw GatewayCapabilityDiscoveryException("GATEWAY_CAPABILITY_UNAVAILABLE: The selected gateway no longer confirms its capabilities. Reconnect to the gateway software and retry; no model request was sent.")
         }
+        if (config.gatewayExclusiveLevel != null &&
+            (
+                capability?.supportsContract("exclusiveTools", GATEWAY_EXCLUSIVE_TOOLS_CONTRACT) != true ||
+                    capability?.supportsFeature("conversation_sync_v1") != true
+                )
+        ) {
+            throw GatewayCapabilityDiscoveryException(
+                "GATEWAY_EXCLUSIVE_UNSUPPORTED: This Gateway cannot accept exclusive tool tasks. Update the original Gateway or disable exclusive mode."
+            )
+        }
+        if (selection?.gatewayId != null && (capability?.gatewayId != selection.gatewayId || capability?.principalId != selection.principalId)) {
+            throw GatewayCapabilityDiscoveryException("GATEWAY_ACCOUNT_CHANGED: The saved Gateway installation or account could not be verified. Your message is kept.")
+        }
+        resume?.observedFresh(config, networkEpoch)
         val isolation = requested.filterKeys {
             it.lowercase() in setOf("x-gateway-allow-local-tools", "x-gateway-delegated-worker", "x-gateway-request-role")
         }
@@ -75,8 +119,25 @@ internal class GatewayControlNegotiation(
         diagnostic("CONTROL_NEGOTIATION · route=$identity · contract=$contract · requested=${requestedHeaders.keys.filter { it.startsWith("X-Gateway-", true) }.sorted()} · clientAllowed=${requested.keys.sorted()} · preparedForDispatch=${transmitted.keys.sorted()} · transmitted=Not measured · serverAdvertised=${capability?.acceptedRequestHeaders.orEmpty().distinct().sorted()} · serverAcknowledged=Not measured · serverCommit=${sourceCommit ?: "Not measured"} · effective=Not measured · gatewayVersion=${capability?.gatewayVersion ?: capability?.version ?: "unavailable"}")
         return permitted.copy(
             extraHeaders = permittedHeaders - requested.keys + transmitted,
-            gatewayConversationSync = capability?.supportsFeature("conversation_sync_v1") == true
-        )
+            gatewayConversationSync = capability?.supportsFeature("conversation_sync_v1") == true,
+            gatewayQueuedModelLifecycle = capability?.supportsFeature("queued_model_lifecycle_v1") == true &&
+                capability?.supportsFeature("conversation_sync_v1") == true
+        ).withExclusiveOwner(selection)
+    }
+
+    private suspend fun readCapabilitiesWithRecovery(route: String, config: ProviderRequestConfig, pinned: Boolean): GatewayCapabilities? {
+        // Only the metadata GET is retried here. No inference has been dispatched.
+        val observed = GatewayCapabilityReadRevisions.current(route)
+        return try {
+            api.getCapabilities(config, forceRefresh = pinned)
+        } catch (failure: GatewayCapabilityDiscoveryException) {
+            // A failure replayed from the shared cache or a cooldown is not new
+            // evidence. Probing again for each caller would defeat that backoff.
+            val replayed = observed != 0L && GatewayCapabilityReadRevisions.current(route) == observed
+            if (replayed || GatewayCapabilityFailureEvidence.coolingDown(failure) || !GatewayCapabilityFailureEvidence.eligibleForWait(failure)) throw failure
+            delay(1_000L)
+            api.getCapabilities(config, forceRefresh = true)
+        }
     }
 
     private fun profileDisplayHeaders(config: ProviderRequestConfig, accepted: Set<String>): Map<String, String> = buildMap {

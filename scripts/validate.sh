@@ -23,7 +23,7 @@ esac
 case "$TASK" in
     all)
         run_resources
-        "${GRADLE[@]}" :core-domain:jvmTest :app:testDebugUnitTest :app:lintDebug assembleDebug
+        "${GRADLE[@]}" :core-domain:jvmTest :caption-core:jvmTest :app:testDebugUnitTest :app:lintDebug assembleDebug
         python3 scripts/check_local_runtime_apk.py app/build/outputs/apk/debug/*.apk
         python3 scripts/check_no_telemetry.py app/build/outputs/apk/debug/*.apk
         ;;
@@ -31,7 +31,7 @@ case "$TASK" in
         run_resources
         ;;
     test)
-        "${GRADLE[@]}" :core-domain:jvmTest :app:testDebugUnitTest
+        "${GRADLE[@]}" :core-domain:jvmTest :caption-core:jvmTest :app:testDebugUnitTest
         ;;
     lint)
         "${GRADLE[@]}" :app:lintDebug

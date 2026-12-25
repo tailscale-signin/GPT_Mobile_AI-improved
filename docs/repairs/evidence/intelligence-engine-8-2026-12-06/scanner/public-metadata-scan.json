@@ -1,0 +1,20 @@
+{
+  "scope": "Exact changed public metadata files scanned with Gitleaks 8.30.1 using current repository configuration and 100 percent report redaction. No new allowances or rule suppressions.",
+  "files_scanned": 3,
+  "findings": 0,
+  "exit_code": 0,
+  "source_files": [
+    {
+      "path": "scripts/architecture_public_pins.py",
+      "sha256": "d797fbac5165818da5ee6d15570a0e3f92b3c338718d084ab224d4918c2093d8"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/source-recovery/receipt.json",
+      "sha256": "841bf788eea7717513650d2d0418f2c8a7db4ad48527415b06956654807ee4f0"
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/source-recovery/build.py",
+      "sha256": "041a25187b583bc24a785b98d877d5817293b2e119cc410967323067b409ebc0"
+    }
+  ]
+}

@@ -32,8 +32,8 @@ import kotlinx.coroutines.launch
 // Start interactive presentation at a bounded 33ms cadence on every refresh rate.
 // A faster display is not evidence that rebuilding text at 120Hz improves latency.
 // Low-memory or background power-saving tiers may explicitly select 250ms.
-const val HIGH_REFRESH_FRAME_INTERVAL_MILLIS = 33L
-const val STANDARD_STREAM_PUBLISH_INTERVAL_MILLIS = 33L
+const val HIGH_REFRESH_FRAME_INTERVAL_MILLIS = 16L
+const val STANDARD_STREAM_PUBLISH_INTERVAL_MILLIS = 24L
 const val LOW_POWER_STREAM_PUBLISH_INTERVAL_MILLIS = 250L
 
 sealed interface ApiStateFlowOutcome {
@@ -113,6 +113,12 @@ internal suspend fun Flow<ApiState>.collectApiStateUpdates(
         buffer.replaceCombinedAnswer(chunk.text, chunk.report)
         buffer.publishNow(onUpdate)
     }
+    val drafts = CombinedDraftPacer(nanoTimeProvider)
+    suspend fun publishDraft(force: Boolean) {
+        val draft = drafts.take(force) ?: return
+        publishCombined(draft)
+        drafts.published()
+    }
     var terminalError: String? = null
     var providerLimit: dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision? = null
     var errorCode: String? = null
@@ -120,10 +126,20 @@ internal suspend fun Flow<ApiState>.collectApiStateUpdates(
 
     try {
         withPublicationTicks(publishIntervalMillis).takeWhile { pulse ->
-            pulse.error?.let { throw it }
+            pulse.error?.let { error ->
+                try {
+                    publishDraft(force = true)
+                } catch (publicationError: Exception) {
+                    if (publicationError !== error) error.addSuppressed(publicationError)
+                }
+                throw error
+            }
             pulse.state?.let(deliveryObservation::observe)
             when (val chunk = pulse.state) {
-                null -> buffer.publishIfDue(onUpdate)
+                null -> {
+                    publishDraft(force = false)
+                    buffer.publishIfDue(onUpdate)
+                }
                 is ApiState.ResearchReplacement -> {
                     var accepted = false
                     try {
@@ -158,7 +174,14 @@ internal suspend fun Flow<ApiState>.collectApiStateUpdates(
                     dev.chungjungsoo.gptmobile.data.agent.CombinedAnswerPublication.validate(chunk.text, chunk.report, chunk.formatVersion)
                     // A checked final is staged until the producer confirms its terminal
                     // outcome. Committed draft passages can still appear while writing.
-                    if (chunk.report.complete) pendingCombinedAnswer = chunk else publishCombined(chunk)
+                    if (CombinedDraftPacer.isDraft(chunk)) {
+                        drafts.offer(chunk)
+                        publishDraft(force = false)
+                    } else {
+                        // The checked answer contains every earlier draft paragraph.
+                        drafts.clear()
+                        if (chunk.report.complete) pendingCombinedAnswer = chunk else publishCombined(chunk)
+                    }
                 }
 
                 is ApiState.TokenUsage -> {
@@ -177,7 +200,7 @@ internal suspend fun Flow<ApiState>.collectApiStateUpdates(
 
                 is ApiState.ProgressCheckpoint -> {
                     buffer.observeProgress(chunk.text, chunk.invocationId)
-                    buffer.appendProgress(chunk.text, chunk.modelAuthored)
+                    if (chunk.progressId == null) buffer.appendProgress(chunk.text, chunk.modelAuthored) else buffer.appendPreviewNote(chunk.text, chunk.modelAuthored, chunk.progressId)
                     if (chunk.modelAuthored) buffer.publishIfDue(onUpdate) else buffer.publishNow(onUpdate)
                 }
 
@@ -218,12 +241,12 @@ internal suspend fun Flow<ApiState>.collectApiStateUpdates(
                 }
 
                 is ApiState.Notice -> {
-                    if (chunk.persistent || chunk.researchDelivery != null || chunk.personalData.isNotEmpty()) {
-                        buffer.observeProgress(chunk.message)
-                        buffer.appendNotice(chunk.message, chunk.researchDelivery, chunk.personalData)
+                    if (chunk.persistent || chunk.researchDelivery != null || chunk.personalData.isNotEmpty() || chunk.executionRequest != null || chunk.answerDelivery != null) {
+                        if (chunk.message.isNotBlank()) buffer.observeProgress(chunk.message)
+                        buffer.appendNotice(chunk.message, chunk.researchDelivery, chunk.personalData, chunk.executionRequest, chunk.answerDelivery)
                     }
                     if (chunk.message.isNotBlank()) onNotice(chunk.message, chunk.persistent)
-                    if (chunk.persistent || chunk.researchDelivery != null || chunk.personalData.isNotEmpty()) {
+                    if (chunk.persistent || chunk.researchDelivery != null || chunk.personalData.isNotEmpty() || chunk.executionRequest != null || chunk.answerDelivery != null) {
                         buffer.publishNow(onUpdate)
                     }
                 }
@@ -242,12 +265,14 @@ internal suspend fun Flow<ApiState>.collectApiStateUpdates(
                 }
 
                 ApiState.Done -> {
+                    if (pendingCombinedAnswer == null) publishDraft(force = true)
                     pendingCombinedAnswer?.let { publishCombined(it) }
                     pendingCombinedAnswer = null
                     isCompletedSuccessfully = true
                 }
 
                 is ApiState.Error -> {
+                    publishDraft(force = true)
                     buffer.observeSystemError(chunk.message, chunk.invocationId)
                     pendingCombinedAnswer = null
                     providerLimit = chunk.providerLimit
@@ -273,6 +298,7 @@ internal suspend fun Flow<ApiState>.collectApiStateUpdates(
             // flow open. Stop upstream now; finally still publishes buffered text.
             !isCompletedSuccessfully && terminalError == null
         }.collect {}
+        publishDraft(force = true)
     } finally {
         if (isCompletedSuccessfully && terminalError == null && buffer.hasResponse) {
             buffer.finishGitHubProgress()
@@ -295,10 +321,52 @@ internal suspend fun Flow<ApiState>.collectApiStateUpdates(
                     fields = buffer.emptyAnswerFields(deliveryObservation, diagnosticRunId, diagnosticProvider)
                 )
             }
-            ApiStateFlowOutcome.Failed("The model finished without a visible answer. Please retry or choose another model.")
+            ApiStateFlowOutcome.Failed("The model finished without a visible answer. Please retry or choose another model.", errorCode = "NO_VISIBLE_ANSWER")
         }
         isCompletedSuccessfully -> ApiStateFlowOutcome.Completed
         else -> ApiStateFlowOutcome.Incomplete
+    }
+}
+
+/**
+ * Every draft of a Combined answer contains all paragraphs so far, so only the newest one matters. Saving
+ * a long draft can take longer than writing the next paragraph. Without pacing, old drafts queue up and
+ * the finished answer waits behind them.
+ */
+internal class CombinedDraftPacer(private val nanoTime: () -> Long) {
+    private var pending: ApiState.CombinedAnswer? = null
+    private var startedAt = 0L
+    private var dueAt = Long.MIN_VALUE
+
+    fun offer(draft: ApiState.CombinedAnswer) {
+        pending = draft
+    }
+
+    fun clear() {
+        pending = null
+    }
+
+    /** The newest draft, or null while the previous save still sets the pace. */
+    fun take(force: Boolean): ApiState.CombinedAnswer? {
+        val draft = pending ?: return null
+        val now = nanoTime()
+        if (!force && dueAt != Long.MIN_VALUE && now - dueAt < 0) return null
+        pending = null
+        startedAt = now
+        return draft
+    }
+
+    fun published() {
+        val now = nanoTime()
+        dueAt = now + maxOf(MINIMUM_PAUSE_NANOS, (now - startedAt) * 2)
+    }
+
+    companion object {
+        private const val MINIMUM_PAUSE_NANOS = 400_000_000L
+
+        fun isDraft(answer: ApiState.CombinedAnswer): Boolean = !answer.report.complete &&
+            answer.report.status == "WRITING" &&
+            answer.report.assessmentStage == dev.chungjungsoo.gptmobile.data.agent.CombinedCommittedDraft.STAGE
     }
 }
 
@@ -308,7 +376,7 @@ private data class PublicationPulse(val state: ApiState? = null, val error: Thro
 private fun Flow<ApiState>.withPublicationTicks(intervalMillis: Long): Flow<PublicationPulse> = channelFlow {
     val timer = launch {
         while (isActive) {
-            delay(intervalMillis.coerceIn(33L, 250L))
+            delay(intervalMillis.coerceIn(16L, 250L))
             send(PublicationPulse())
         }
     }
@@ -328,6 +396,9 @@ private fun Flow<ApiState>.withPublicationTicks(intervalMillis: Long): Flow<Publ
     }
 }
 
+/** Enough for a long repository task without letting stage notices outgrow the answer. */
+private const val MAX_SETTLED_NOTICES = 240
+
 private class StreamingMessageBuffer(
     private val nanoTimeProvider: () -> Long,
     private val publishIntervalMillis: Long,
@@ -339,7 +410,7 @@ private class StreamingMessageBuffer(
     private val contentLineage = OutputLineageAccumulator()
     private val githubPrefixLineage = OutputLineageAccumulator()
     private val outputPublications = OutputPublicationTracker()
-    private val timeline = mutableListOf<AssistantTimelineItem>()
+    private val timeline = restoredTimeline.filter { it.gatewayRoute != null }.toMutableList()
     private val privacyRanges = mutableListOf<dev.chungjungsoo.gptmobile.data.privacy.PrivacyProtectedRange>()
     private var hasPrivacyReceipt = false
     private var githubProgress = false
@@ -429,13 +500,17 @@ private class StreamingMessageBuffer(
                 previous != null && previous.content == item.content.take(1200) && previous.modelAuthored == item.modelAuthored && previous.outputLineage == item.outputLineage
             }
             if (!duplicate) {
-                timeline += item.copy(content = item.content.take(1200), progressCheckpoint = true, progressSequence = ++progressSequence)
+                timeline += item.copy(
+                    content = item.content.take(1200),
+                    progressCheckpoint = true,
+                    progressId = item.progressId ?: java.util.UUID.randomUUID().toString(),
+                    progressSequence = ++progressSequence
+                )
                 timelineVersion++
             }
             chunk.preview?.takeIf(String::isNotBlank)?.let { preview ->
                 appendProgress(preview, modelAuthored = false)
             }
-            boundGitHubProgress()
         } else {
             val existing = timeline.indexOfFirst { it.statusSummary }
             if (existing < 0) {
@@ -464,7 +539,13 @@ private class StreamingMessageBuffer(
         for (index in timeline.indices) {
             val item = timeline[index]
             if (item.type == AssistantTimelineItemType.TEXT) {
-                timeline[index] = item.copy(type = AssistantTimelineItemType.NOTICE, content = item.content.take(4000), progressCheckpoint = true, modelAuthored = true)
+                timeline[index] = item.copy(
+                    type = AssistantTimelineItemType.NOTICE,
+                    content = item.content.take(4000),
+                    progressCheckpoint = true,
+                    progressId = item.progressId ?: java.util.UUID.randomUUID().toString(),
+                    modelAuthored = true
+                )
             }
         }
         contentSnapshot = null
@@ -473,42 +554,44 @@ private class StreamingMessageBuffer(
         hasPrivacyReceipt = false
         contentLineage.reset()
         githubRoundAwaitingAnswer = false
-        boundGitHubProgress()
         timelineVersion++
     }
 
     fun finishGitHubProgress() {
         if (!githubProgress) return
         flushTimelineText()
-        timeline.removeAll { it.progressCheckpoint || it.statusSummary }
+        // The final answer replaces earlier drafts and stage notices. Published findings and step
+        // observations stay with the saved run: its finished tasks, their timelines and summaries
+        // are rebuilt from them after a restart.
+        timeline.removeAll { (it.progressCheckpoint || it.statusSummary) && !isSettledProgress(it) }
+        val retained = timeline.count { it.progressCheckpoint || it.statusSummary }
+        var excess = retained - MAX_SETTLED_NOTICES
+        if (excess > 0) {
+            timeline.removeAll { item ->
+                (excess > 0 && item.progressCheckpoint && !item.statusSummary).also { if (it) excess-- }
+            }
+        }
         timelineVersion++
+    }
+
+    private fun isSettledProgress(item: AssistantTimelineItem): Boolean {
+        // Text that a later round replaced was a draft answer, not a published finding.
+        if (item.modelAuthored && !item.statusSummary) return false
+        val presentation = dev.chungjungsoo.gptmobile.data.github.GitHubProgressPresentation
+        return !presentation.isTransientActivity(item.content) &&
+            !presentation.isGenericProgress(item.content) &&
+            !presentation.isPresentationChrome(item.content)
     }
 
     fun retireGitHubActivity() {
         if (!githubProgress) return
         flushTimelineText()
-        if (timeline.removeAll {
-                it.progressCheckpoint &&
-                    !it.statusSummary &&
-                    !it.modelAuthored &&
-                    dev.chungjungsoo.gptmobile.data.github.GitHubProgressPresentation.isTransientActivity(it.content)
-            }
-        ) {
-            timelineVersion++
+        timeline.removeAll {
+            it.progressCheckpoint &&
+                !it.modelAuthored &&
+                dev.chungjungsoo.gptmobile.data.github.GitHubProgressPresentation.isTransientActivity(it.content)
         }
-    }
-
-    private fun boundGitHubProgress() {
-        if (!githubProgress) return
-        var excess = timeline.count { it.progressCheckpoint } - 48
-        if (excess > 0) timeline.removeAll { it.progressCheckpoint && dev.chungjungsoo.gptmobile.data.github.GitHubProgressPresentation.liveKey(it.content) == null && excess-- > 0 }
-        // Retained rows keep their identity when the bounded history shifts.
-        for (index in timeline.indices) {
-            val item = timeline[index]
-            if (item.progressCheckpoint && item.progressId == null) {
-                timeline[index] = item.copy(progressId = java.util.UUID.randomUUID().toString())
-            }
-        }
+        timelineVersion++
     }
 
     fun appendDelegation(chunk: ApiState.DelegationText) {
@@ -573,7 +656,7 @@ private class StreamingMessageBuffer(
                 val restored = chunk.substring(offset, offset + length)
                 val retainedOwner = OutputLineage(OutputOrigin.RETAINED_CONTENT)
                 observeOutput(restored, retainedOwner)
-                appendTimelineText(AssistantTimelineItemType.TEXT, restored, prior.responseSource, retainedOwner)
+                appendTimelineText(AssistantTimelineItemType.TEXT, restored, prior.responseSource, retainedOwner, prior.retainedOutputLineage ?: prior.outputLineage)
                 offset += length
                 restoredOffset += length
                 if (restoredOffset == prior.content.length) {
@@ -628,6 +711,14 @@ private class StreamingMessageBuffer(
             dev.chungjungsoo.gptmobile.data.github.GitHubProgressPresentation.lineKey(text.take(4000))
     }
 
+    /** Saved once under its own identity, so later progress never rewrites or extends it. */
+    fun appendPreviewNote(text: String, modelAuthored: Boolean, progressId: String) {
+        flushTimelineText()
+        if (timeline.any { it.progressId == progressId }) return
+        timeline += AssistantTimelineItem(AssistantTimelineItemType.NOTICE, content = text.take(1200), progressCheckpoint = true, modelAuthored = modelAuthored, progressId = progressId)
+        timelineVersion++
+    }
+
     fun appendProgress(text: String, modelAuthored: Boolean) {
         flushTimelineText()
         val liveKey = if (githubProgress && !modelAuthored) dev.chungjungsoo.gptmobile.data.github.GitHubProgressPresentation.liveKey(text) else null
@@ -638,7 +729,6 @@ private class StreamingMessageBuffer(
             if (previous?.content == current && previous.progressSequence == progressSequence) return
             val item = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, content = current, progressCheckpoint = true, progressId = liveKey, progressSequence = ++progressSequence)
             if (index < 0) timeline += item else timeline[index] = item
-            boundGitHubProgress()
             timelineVersion++
             return
         }
@@ -647,7 +737,7 @@ private class StreamingMessageBuffer(
         // update. It must not split the user's explanation into separate tails.
         val lastIndex = if (githubProgress && modelAuthored) timeline.indexOfLast { !it.statusSummary || it.modelAuthored } else timeline.lastIndex
         val last = timeline.getOrNull(lastIndex)
-        if (modelAuthored && last?.progressCheckpoint == true && (!githubProgress || last.modelAuthored) && !last.statusSummary) {
+        if (modelAuthored && last?.progressCheckpoint == true && (!githubProgress || last.modelAuthored) && !last.statusSummary && !dev.chungjungsoo.gptmobile.data.preview.PreviewNotes.isNote(last.progressId)) {
             val combined = (if (last.modelAuthored) last.content else "") + text
             timeline[lastIndex] = last.copy(content = if (githubProgress) combined.takeLast(4000) else combined, modelAuthored = true, progressSequence = if (githubProgress) ++progressSequence else null)
         } else {
@@ -656,10 +746,10 @@ private class StreamingMessageBuffer(
                 content = if (githubProgress) text.take(4000) else text,
                 progressCheckpoint = true,
                 modelAuthored = modelAuthored,
+                progressId = if (githubProgress) java.util.UUID.randomUUID().toString() else null,
                 progressSequence = if (githubProgress) ++progressSequence else null
             )
         }
-        boundGitHubProgress()
         timelineVersion += 1
     }
 
@@ -776,10 +866,17 @@ private class StreamingMessageBuffer(
         timelineVersion++
     }
 
-    fun appendNotice(message: String, receipt: dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt? = null, personalData: List<dev.chungjungsoo.gptmobile.data.permissions.PersonalDataProvenance> = emptyList()) {
+    fun appendNotice(message: String, receipt: dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt? = null, personalData: List<dev.chungjungsoo.gptmobile.data.permissions.PersonalDataProvenance> = emptyList(), executionRequest: dev.chungjungsoo.gptmobile.data.context.ExecutionRequestDetails? = null, answerDelivery: dev.chungjungsoo.gptmobile.data.agent.AnswerDeliveryReceipt? = null) {
         flushTimelineText()
-        if (message.isBlank() && receipt == null && personalData.isEmpty()) return
-        timeline += AssistantTimelineItem(type = AssistantTimelineItemType.NOTICE, content = message, researchDeliveryReceipt = receipt, personalData = personalData)
+        if (message.isBlank() && receipt == null && personalData.isEmpty() && executionRequest == null && answerDelivery == null) return
+        if (executionRequest != null) {
+            // One latest physical observation per invocation, with a bounded retained history.
+            timeline.removeAll { it.executionRequest?.invocationId == executionRequest.invocationId }
+            val old = timeline.filter { it.executionRequest != null }.dropLast(15).toSet()
+            timeline.removeAll(old)
+        }
+        if (answerDelivery != null) timeline.removeAll { it.answerDelivery?.runId == answerDelivery.runId && it.answerDelivery.version == 1 }
+        timeline += AssistantTimelineItem(type = AssistantTimelineItemType.NOTICE, content = message, researchDeliveryReceipt = receipt, personalData = personalData, executionRequest = executionRequest, answerDelivery = answerDelivery)
         timelineVersion += 1
     }
 
@@ -837,11 +934,11 @@ private class StreamingMessageBuffer(
         lastPublishedAtNanos = publishedAtNanos
     }
 
-    private fun appendTimelineText(type: AssistantTimelineItemType, chunk: String, source: dev.chungjungsoo.gptmobile.data.database.entity.ResponseSource? = null, lineage: OutputLineage? = null) {
+    private fun appendTimelineText(type: AssistantTimelineItemType, chunk: String, source: dev.chungjungsoo.gptmobile.data.database.entity.ResponseSource? = null, lineage: OutputLineage? = null, retainedLineage: OutputLineage? = null) {
         val last = timeline.lastOrNull()
-        if (last?.type != type || last.toolSequence != null || last.responseSource != source) {
+        if (last?.type != type || last.toolSequence != null || last.responseSource != source || type == AssistantTimelineItemType.TEXT && (last.outputLineage != lineage || last.retainedOutputLineage != retainedLineage)) {
             flushTimelineText()
-            timeline += AssistantTimelineItem(type = type, content = "", responseSource = source)
+            timeline += AssistantTimelineItem(type = type, content = "", responseSource = source, retainedOutputLineage = retainedLineage)
         }
         if (pendingTimelineIndex != timeline.lastIndex) {
             flushTimelineText()

@@ -1,5 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
+import dev.chungjungsoo.gptmobile.caption.CaptionClockQuality
+import dev.chungjungsoo.gptmobile.caption.CaptionDiagnostics
+import dev.chungjungsoo.gptmobile.caption.CaptionPrecision
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -7,6 +10,85 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceSpeechPlaybackMeasurementTest {
+    @Test fun pluginPrecisionDowngradesCannotClaimWordsAndTypedClockRecoveryIsNotAnUnexpectedRegression() {
+        val receipt = VoiceSpeechPlaybackMeasurement(VoiceSpeechBackend.POCKET_CPU, 0) { 0 }
+        receipt.captionsPrepared(0, listOf(0..2, 4..6))
+        val word = VoiceCaptionTiming(
+            "playback", 100, 300, 200, 1_000, 1, true,
+            bufferedEndFrame = 1_000, cueProvenance = VoiceWordCueProvenance.FORCED_ALIGNMENT, captionSyncPrecision = CaptionPrecision.WORD_ALIGNED
+        )
+        receipt.caption(word, 0, 4..6)
+        receipt.caption(
+            word.copy(
+                presentedFrame = 110,
+                observedAtNanos = 2,
+                captionSyncClockEpoch = 1,
+                captionSyncPrecision = CaptionPrecision.REACQUIRING
+            ),
+            0,
+            IntRange.EMPTY
+        )
+        receipt.caption(word.copy(presentedFrame = 150, observedAtNanos = 3, captionSyncClockEpoch = 1), 0, 0..2)
+        receipt.caption(
+            word.copy(
+                observedAtNanos = 4,
+                captionSyncClockEpoch = 1,
+                captionSyncPrecision = CaptionPrecision.PHRASE_ONLY,
+                captionSyncPhraseRange = 0..12
+            ),
+            0,
+            0..12
+        )
+        val result = receipt.result(VoiceSpeechPlaybackState.COMPLETE, 0)
+        assertEquals(2, result.captionWordsObserved)
+        assertEquals(0, result.captionClockRegressions)
+        assertEquals(0, result.captionTimingViolations)
+    }
+
+    @Test fun pluginCountersCannotArriveAfterTerminalOrClaimMorePresentedThanWrittenFrames() {
+        val receipt = VoiceSpeechPlaybackMeasurement(VoiceSpeechBackend.POCKET_CPU, 0) { 0 }
+        val valid = VoiceCaptionSyncMetrics(
+            1,
+            CaptionPrecision.TEXT_ONLY,
+            CaptionClockQuality.HEAD_APPROXIMATE,
+            12_000,
+            8_000,
+            4_000,
+            CaptionDiagnostics(acceptedWords = 2, preOnsetWords = 1)
+        )
+        receipt.captionSyncObserved(valid.copy(presentedFrames = 9_000))
+        assertNull(receipt.result(VoiceSpeechPlaybackState.COMPLETE, 0).captionSync)
+        receipt.captionSyncObserved(valid)
+        receipt.terminal(0, 0, 0, "playback_head", "speaker")
+        receipt.captionSyncObserved(valid.copy(diagnostics = CaptionDiagnostics()))
+        assertEquals(valid, receipt.result(VoiceSpeechPlaybackState.COMPLETE, 0).captionSync)
+    }
+
+    @Test fun portuguesePcmDoesNotInheritAnUnexposedSdkDelegateReceipt() {
+        val result = VoiceSpeechPlaybackResult(
+            requestedBackend = VoiceSpeechBackend.PORTUGUESE_CPU,
+            state = VoiceSpeechPlaybackState.COMPLETE,
+            chunks = 1,
+            totalAudioMs = 1000,
+            streamedAudioValidated = true,
+            requestedDelegate = "UNSUPPORTED",
+            observedProviderStatus = "NOT_EXPOSED_BY_SDK",
+            engineStreamCalls = 1
+        )
+        assertTrue(VoiceSpeechBackend.PORTUGUESE_CPU.isStreamingLocal)
+        assertFalse(result.streamingStructureVerified)
+        assertFalse(result.copy(requestedDelegate = "CPU").streamingStructureVerified)
+        assertTrue(result.copy(requestedBackend = VoiceSpeechBackend.POCKET_CPU, requestedDelegate = "CPU").streamingStructureVerified)
+    }
+
+    @Test fun portugueseNativeProgressAdmitsInferenceCancellationWithoutAnSdkStreamCall() {
+        val measurement = VoiceSpeechPlaybackMeasurement(VoiceSpeechBackend.PORTUGUESE_CPU, 0) { 0 }
+        val progress = VoiceSpeechProgress(VoiceSpeechStage.SYNTHESIS, 1, 1, 20, 30, false, true)
+        assertTrue(measurement.reached(VoiceSpeechCancellationTarget.INFERENCE, progress))
+        assertFalse(measurement.reached(VoiceSpeechCancellationTarget.SDK_STREAM_CALL, progress))
+        assertFalse(measurement.reached(VoiceSpeechCancellationTarget.INFERENCE, progress.copy(active = false)))
+    }
+
     @Test fun productionStagesRetainTheirDistinctClockAndSumEveryChunk() {
         var now = 1_000_000_000L
         val receipt = VoiceSpeechPlaybackMeasurement(VoiceSpeechBackend.CPU, 0) { now }

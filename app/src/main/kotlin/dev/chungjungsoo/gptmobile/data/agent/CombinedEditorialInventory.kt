@@ -25,9 +25,11 @@ internal object CombinedEditorialInventory {
         val task = policy.task ?: CombinedTaskContract.from(request)
         val focused = policy.singleExample || policy.maximumWords != null || policy.targetWords != null
         val terms = CombinedClaimMatcher.fingerprint(request).terms - requestNoise
+        val periodsByText = HashMap<String, Set<Int>>()
+        fun periods(text: String) = periodsByText.getOrPut(text) { CombinedHistoryOutline.periods(text) }
         fun relevance(claim: CombinedClaimRecord): Int {
             val substantive = CombinedHistoryOutline.substantive(claim.proposition)
-            val periods = if (task.historicalSurvey) CombinedHistoryOutline.periods(claim.proposition).size else 0
+            val periods = if (task.historicalSurvey) periods(claim.proposition).size else 0
             return (if (substantive) 12 else -12) + periods * 6 +
                 fingerprint(claim.proposition).terms.intersect(terms).size * 2 +
                 (if (claim.qualifiers.uncertainty.isNotEmpty()) 3 else 0)
@@ -40,7 +42,9 @@ internal object CombinedEditorialInventory {
         val aligned = if (ranking) groups.filter { fingerprint(it.proposition).terms.intersect(terms).isNotEmpty() } else emptyList()
         val domainTerms = aligned.flatMap { fingerprint(it.proposition).terms }.toSet() - requestNoise
         val relevant = if (aligned.isEmpty()) groups else groups.filter { it in aligned || fingerprint(it.proposition).terms.intersect(domainTerms).size >= 2 }
-        val ranked = relevant.sortedWith(compareByDescending<CombinedClaimRecord> { relevance(it) }.thenBy { it.semanticId })
+        // A sort asks for the same value many times, and reading the periods of a sentence is slow.
+        val scores = relevant.associate { it.id to relevance(it) }
+        val ranked = relevant.sortedWith(compareByDescending<CombinedClaimRecord> { scores.getValue(it.id) }.thenBy { it.semanticId })
         val limit = when {
             policy.singleExample -> 12
             focused -> ((policy.targetWords ?: policy.maximumWords ?: 500) / 20).coerceIn(12, 72)
@@ -52,7 +56,7 @@ internal object CombinedEditorialInventory {
             // Cover every supported period before giving any period a second slot.
             repeat(2) {
                 CombinedHistoryOutline.labels.indices.forEach { period ->
-                    if (selected.size < expandedLimit) ranked.firstOrNull { it !in selected && CombinedHistoryOutline.substantive(it.proposition) && CombinedHistoryOutline.periods(it.proposition).minOrNull() == period }?.let(selected::add)
+                    if (selected.size < expandedLimit) ranked.firstOrNull { it !in selected && CombinedHistoryOutline.substantive(it.proposition) && periods(it.proposition).minOrNull() == period }?.let(selected::add)
                 }
             }
         }
@@ -66,6 +70,6 @@ internal object CombinedEditorialInventory {
             val cautionTerms = fingerprint(caution.proposition).terms
             if (selectedTerms.any { it.intersect(cautionTerms).size >= 3 }) selected += caution
         }
-        return if (task.historicalSurvey) selected.sortedBy { CombinedHistoryOutline.periods(it.proposition).minOrNull() ?: Int.MAX_VALUE } else selected.toList()
+        return if (task.historicalSurvey) selected.sortedBy { periods(it.proposition).minOrNull() ?: Int.MAX_VALUE } else selected.toList()
     }
 }

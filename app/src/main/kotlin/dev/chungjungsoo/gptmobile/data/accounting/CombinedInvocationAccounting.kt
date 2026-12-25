@@ -27,18 +27,37 @@ internal class CombinedInvocationAccounting(
     private val dao: InvocationDao,
     private val logical: ModelInvocation,
     private val totalLimit: Int,
-    private val spend: SpendBudgetSettings
+    private val spend: SpendBudgetSettings,
+    private val monotonicNanos: () -> Long = System::nanoTime,
+    private val wallClockMillis: () -> Long = System::currentTimeMillis
 ) : AbstractCoroutineContextElement(Key) {
     private val attempts = CopyOnWriteArrayList<String>()
     private val physical = ConcurrentHashMap<String, ModelInvocation>()
+    private val physicalStartedNanos = ConcurrentHashMap<String, Long>()
+
+    @Volatile private var logicalStartedNanos: Long? = null
+    private var settlementNanos: Long? = null
+    private var settled = false
     private var admittedBudget: CombinedTurnBudget? = null
     private val mutex = Mutex()
 
+    /** The logical observer owns this clock; physical reservations must not reset it. */
+    fun bindLogicalClock(startedNanos: Long) {
+        check(logicalStartedNanos == null || logicalStartedNanos == startedNanos)
+        logicalStartedNanos = startedNanos
+    }
+
     suspend fun reserve(attemptId: String, receipt: RequestAdmissionReceipt?) = mutex.withLock {
+        check(!settled) { "A settled invocation cannot admit another physical request." }
+        val actual = receipt ?: throw CombinedBudgetExceeded("Compiled request receipt is missing; no Combined inference was sent.")
+        val admission = Json.encodeToString(listOf(actual.copy(physicalAttemptId = attemptId)))
+        physical[attemptId]?.let { existing ->
+            require(existing.requestAdmissionReceipts == admission) { "A physical attempt cannot change its admitted request." }
+            return@withLock
+        }
         if (context.requested.singlePass && attempts.isNotEmpty()) {
             throw CombinedBudgetExceeded("COMBINED_EXPLICIT_RETRY_REQUIRED: A failed provider request cannot be resubmitted automatically.")
         }
-        val actual = receipt ?: throw CombinedBudgetExceeded("Compiled request receipt is missing; no Combined inference was sent.")
         val output = actual.outputTokens ?: throw CombinedBudgetExceeded("This transport cannot enforce an output bound; Combined dispatch requires a bounded provider request.")
         require(output > 0) { "No output capacity remains; no Combined inference was sent." }
         val request = CombinedResourceQuota(Math.addExact(actual.promptTokens, actual.safetyTokens), output)
@@ -51,20 +70,22 @@ internal class CombinedInvocationAccounting(
         }
         // Replace the first provisional estimate, then create a distinct row for every retry.
         // reserve() excludes the old row atomically, so an updated quote is never charged twice.
+        val reservedNanos = monotonicNanos()
         val row = logical.copy(
             id = if (attempts.isEmpty()) logical.id else attemptId,
             inputTokens = request.inputTokens.toInt(),
             outputTokens = output.toInt(),
             costMicros = cost,
             kind = if (attempts.isEmpty()) logical.kind else "${logical.kind}-physical-retry",
-            startedAt = System.currentTimeMillis(),
+            startedAt = wallClockMillis(),
             inputTokenSource = "compiled_request_reservation",
             outputTokenSource = "transmitted_output_reservation",
-            requestAdmissionReceipts = Json.encodeToString(listOf(actual.copy(physicalAttemptId = attemptId)))
+            requestAdmissionReceipts = admission
         )
         try {
             dao.reserve(row, totalLimit, spend)
             physical[attemptId] = row
+            physicalStartedNanos[attemptId] = reservedNanos
             attempts += attemptId
         } catch (error: Throwable) {
             withContext(NonCancellable) {
@@ -79,12 +100,15 @@ internal class CombinedInvocationAccounting(
         if (attempts.remove(attemptId)) {
             admittedBudget?.releaseNotDispatched(attemptId)
             physical.remove(attemptId)?.let { dao.save(it.copy(inputTokens = 0, outputTokens = 0, costMicros = 0, status = "NOT_DISPATCHED")) }
+            physicalStartedNanos.remove(attemptId)
         }
     }
 
-    suspend fun finish(observation: ModelInvocation, reasoning: Int?) = mutex.withLock {
+    suspend fun finish(observation: ModelInvocation, reasoning: Int?, completedAtNanos: Long? = null) = mutex.withLock {
+        if (settled) return@withLock
         if (attempts.isEmpty()) {
             dao.save(observation.copy(inputTokens = 0, outputTokens = 0, observedInputTokens = null, observedOutputTokens = null, costMicros = 0, status = "NOT_DISPATCHED"))
+            settled = true
             return@withLock
         }
         val budget = admittedBudget ?: return@withLock
@@ -92,6 +116,7 @@ internal class CombinedInvocationAccounting(
         val output = observation.observedOutputTokens
         val measured = input != null && output != null && observation.inputTokenSource in MEASURED && observation.outputTokenSource in MEASURED
         val separable = attempts.size == 1 && measured
+        val finishedNanos = settlementNanos ?: (completedAtNanos ?: monotonicNanos()).also { settlementNanos = it }
         for (attemptId in attempts) {
             val row = physical[attemptId] ?: continue
             val result = if (separable) {
@@ -104,11 +129,20 @@ internal class CombinedInvocationAccounting(
                 budget.unknown(attemptId, if (attempts.size > 1) "Physical usage cannot be separated from aggregated retry/continuation events; upper bound retained." else "Completion or measured usage unavailable (${observation.status}); upper bound retained.")
                 row.copy(inputTokenSource = "reserved_unknown", outputTokenSource = "reserved_unknown", observedInputTokens = null, observedOutputTokens = null, estimated = true)
             }
+            val timing = combinedInvocationTiming(
+                logicalStartedNanos,
+                physicalStartedNanos[attemptId],
+                finishedNanos,
+                observation.durationMs,
+                observation.firstTokenMs,
+                attempts.size == 1
+            )
             dao.save(
                 result.copy(
                     status = observation.status,
-                    durationMs = (System.currentTimeMillis() - row.startedAt).coerceAtLeast(0),
-                    firstTokenMs = if (row.id == logical.id) observation.firstTokenMs else null,
+                    durationMs = timing.physicalDurationMillis ?: 0,
+                    firstTokenMs = timing.physicalFirstTextMillis,
+                    usageEvidenceJson = combinedInvocationUsageEvidence(observation, result, attemptId, attempts.size, separable, timing, row),
                     actualRuntime = observation.actualRuntime,
                     finishReason = observation.finishReason,
                     consumedAssistInvocationIds = if (row.id == logical.id) observation.consumedAssistInvocationIds else null,
@@ -116,6 +150,7 @@ internal class CombinedInvocationAccounting(
                 )
             )
         }
+        settled = true
     }
 
     companion object Key : CoroutineContext.Key<CombinedInvocationAccounting> {

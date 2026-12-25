@@ -1,0 +1,14 @@
+JUnit version 4.13.2
+......E......................
+Time: 1.664
+There was 1 failure:
+1) suite16LeadersCompareDistinctModelsAndRoutesWithoutPoolingTheirRuns(dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkComparisonAnchorTest)
+java.lang.AssertionError: expected:<10.0> but was:<100.0>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:555)
+	at org.junit.Assert.assertEquals(Assert.java:685)
+	at dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkComparisonAnchorTest.suite16LeadersCompareDistinctModelsAndRoutesWithoutPoolingTheirRuns(BenchmarkComparisonAnchorTest.kt:79)
+
+FAILURES!!!
+Tests run: 28,  Failures: 1

@@ -1,0 +1,26 @@
+{
+  "schema": "immutable.test-log-text-archive.v1",
+  "scope": "Original unmodified log text and bytes SHA256 from the ranking execution; original receipt and summary remain unchanged.",
+  "files": {
+    "current-production-compile.log": {
+      "original_path": "/workspace/scratch/1c5a67bcb746/validation/objective-ranking-87755fe64/current-production-compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "text": ""
+    },
+    "current-production-junit.log": {
+      "original_path": "/workspace/scratch/1c5a67bcb746/validation/objective-ranking-87755fe64/current-production-junit.log",
+      "sha256": "e562480df1d7023b0b09e380a08b2f2fde32e8a38c2499acff45cc7441f3ebf6",
+      "text": "JUnit version 4.13.2\n.....\nTime: 0.063\n\nOK (5 tests)\n\n"
+    },
+    "prior-owner-negative-control-compile.log": {
+      "original_path": "/workspace/scratch/1c5a67bcb746/validation/objective-ranking-87755fe64/prior-owner-negative-control-compile.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "text": ""
+    },
+    "prior-owner-negative-control-junit.log": {
+      "original_path": "/workspace/scratch/1c5a67bcb746/validation/objective-ranking-87755fe64/prior-owner-negative-control-junit.log",
+      "sha256": "81002d6a0118e597204c4c44b5dccf169f0576d8629ef12c599bd5adafac60d2",
+      "text": "JUnit version 4.13.2\n.E...E.\nTime: 0.088\nThere were 2 failures:\n1) contradictoryOrOrphanReceiptsAcrossExchangesDoNotDeprioritizeLookups(dev.chungjungsoo.gptmobile.data.agent.ObjectiveToolRankingTest)\njava.lang.AssertionError: expected:<AgentToolDefinition(name=check_status, description=Inspect the active revision and test status., inputSchema={}, capabilities=[], modelVisible=true, dependsOn=[], workflowLinks=[], contractVersion=1.0, schemaProjection=null, discoveryPresetId=null, githubSelectedRepository=null, githubSelectedRef=null, normalizeMcpScalars=false, schedulesChildBatches=false)> but was:<AgentToolDefinition(name=check_status_again, description=Inspect the active revision and test status., inputSchema={}, capabilities=[], modelVisible=true, dependsOn=[], workflowLinks=[], contractVersion=1.0, schemaProjection=null, discoveryPresetId=null, githubSelectedRepository=null, githubSelectedRef=null, normalizeMcpScalars=false, schedulesChildBatches=false)>\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat org.junit.Assert.failNotEquals(Assert.java:835)\n\tat org.junit.Assert.assertEquals(Assert.java:120)\n\tat org.junit.Assert.assertEquals(Assert.java:146)\n\tat dev.chungjungsoo.gptmobile.data.agent.ObjectiveToolRankingTest.contradictoryOrOrphanReceiptsAcrossExchangesDoNotDeprioritizeLookups(ObjectiveToolRankingTest.kt:57)\n2) malformedActionDoesNotSatisfyDefaultPrerequisiteSelection(dev.chungjungsoo.gptmobile.data.agent.ObjectiveToolRankingTest)\njava.lang.AssertionError: expected:<AgentToolDefinition(name=read_context, description=Inspect the active revision and test status., inputSchema={}, capabilities=[], modelVisible=true, dependsOn=[], workflowLinks=[], contractVersion=1.0, schemaProjection=null, discoveryPresetId=null, githubSelectedRepository=null, githubSelectedRef=null, normalizeMcpScalars=false, schedulesChildBatches=false)> but was:<AgentToolDefinition(name=commit_change, description=Commit requested change, inputSchema={}, capabilities=[], modelVisible=true, dependsOn=[], workflowLinks=[AgentToolWorkflowLink(action=commit, sourceTool=read_context, sourceAction=default, purpose=Read the current context)], contractVersion=1.0, schemaProjection=null, discoveryPresetId=null, githubSelectedRepository=null, githubSelectedRef=null, normalizeMcpScalars=false, schedulesChildBatches=false)>\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat org.junit.Assert.failNotEquals(Assert.java:835)\n\tat org.junit.Assert.assertEquals(Assert.java:120)\n\tat org.junit.Assert.assertEquals(Assert.java:146)\n\tat dev.chungjungsoo.gptmobile.data.agent.ObjectiveToolRankingTest.malformedActionDoesNotSatisfyDefaultPrerequisiteSelection(ObjectiveToolRankingTest.kt:80)\n\nFAILURES!!!\nTests run: 5,  Failures: 2\n\n"
+    }
+  }
+}

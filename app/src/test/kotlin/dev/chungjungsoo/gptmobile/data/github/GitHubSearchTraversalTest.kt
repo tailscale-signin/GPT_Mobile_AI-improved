@@ -213,11 +213,12 @@ class GitHubSearchTraversalTest {
         assertEquals(1, fast.get())
     }
 
-    private class Fixture(val session: GitHubRepositorySession, val blobs: AtomicInteger)
+    private class Fixture(val session: GitHubRepositorySession, val blobs: AtomicInteger, val store: GitHubRepositoryStateStore)
 
-    private fun fixture(count: Int, source: String = "fun needle() = 1", truncated: Boolean = false): Fixture {
+    private fun fixture(count: Int, source: String = "fun needle() = 1", truncated: Boolean = false, contents: (Int) -> String = { source }): Fixture {
         val blobs = AtomicInteger()
-        val session = GitHubRepositorySession("account", "connection", "chat", "task", GitHubRepositoryStateStore(), { path ->
+        val store = GitHubRepositoryStateStore()
+        val session = GitHubRepositorySession("account", "connection", "chat", "task", store, { path ->
             when {
                 "/commits/" in path -> buildJsonObject {
                     put("sha", head)
@@ -234,7 +235,7 @@ class GitHubSearchTraversalTest {
                                     put("sha", "%040x".format(index))
                                     put("type", "blob")
                                     put("mode", "100644")
-                                    put("size", source.toByteArray().size)
+                                    put("size", contents(index).toByteArray().size)
                                 }
                             }
                         )
@@ -244,13 +245,13 @@ class GitHubSearchTraversalTest {
                     blobs.incrementAndGet()
                     buildJsonObject {
                         put("encoding", "base64")
-                        put("content", Base64.getEncoder().encodeToString(source.toByteArray()))
+                        put("content", Base64.getEncoder().encodeToString(contents(path.substringAfterLast('/').toInt(16)).toByteArray()))
                     }
                 }
                 else -> error("Unexpected request $path")
             }
         }, { _, _ -> error("Search must never mutate") })
-        return Fixture(session, blobs)
+        return Fixture(session, blobs, store)
     }
 
     private fun args(mode: String, maxBlobs: Int = 2) = buildJsonObject {
@@ -259,6 +260,36 @@ class GitHubSearchTraversalTest {
         put("query", if (mode == "paths") "*" else "needle")
         put("mode", mode)
         put("max_new_blobs", maxBlobs)
+    }
+
+    @Test fun narrowPathMissProvidesPinnedOutsideScopeHintsWithoutBroadeningOrDownloadingSource() = runBlocking {
+        val fixture = fixture(10)
+        val narrow = JsonObject(
+            args("paths") + mapOf(
+                "query" to JsonPrimitive("File001.kt"),
+                "path_prefix" to JsonPrimitive("app/src/main/java")
+            )
+        )
+        val first = fixture.session.execute("search_repository", "owner", "repo", narrow).jsonObject
+        assertEquals(JsonPrimitive(0), first["returned"])
+        assertEquals(JsonPrimitive(true), first["complete"])
+        assertTrue(first.getValue("items").jsonArray.isEmpty())
+        assertEquals(listOf(JsonPrimitive("src/File001.kt")), first.getValue("outside_scope_path_hints").jsonArray.toList())
+        assertTrue(first.getValue("path_scope_note").jsonPrimitive.content.contains("does not establish absence"))
+        val cached = fixture.session.execute("search_repository", "owner", "repo", narrow).jsonObject
+        assertEquals(first["outside_scope_path_hints"], cached["outside_scope_path_hints"])
+        assertEquals(JsonPrimitive(true), cached["cache_hit"])
+        val filtered = fixture.session.execute("search_repository", "owner", "repo", JsonObject(narrow + ("file_extension" to JsonPrimitive("java")))).jsonObject
+        assertFalse("outside_scope_path_hints" in filtered)
+        assertEquals(0, fixture.blobs.get())
+
+        val incomplete = fixture(10, truncated = true)
+        repeat(2) {
+            val partial = incomplete.session.execute("search_repository", "owner", "repo", narrow).jsonObject
+            assertEquals(JsonPrimitive(false), partial["complete"])
+            assertEquals(JsonPrimitive(false), partial["cache_hit"])
+        }
+        assertEquals(0, incomplete.blobs.get())
     }
 
     @Test fun pathPagesTraverseOnceWithoutDownloadingBlobs() = runBlocking {
@@ -305,6 +336,53 @@ class GitHubSearchTraversalTest {
         assertEquals(JsonPrimitive(true), cached["cache_hit"])
         assertEquals(JsonPrimitive(0), cached["new_blobs"])
         assertEquals(5, fixture.blobs.get())
+    }
+
+    @Test fun warmedLiteralFiltersExcludeEvictedNonmatchesWithoutDownloadingThemAgain() = runBlocking {
+        val fixture = fixture(12)
+        var continuation = args("literal", 12)
+        do {
+            val response = fixture.session.execute("search_repository", "owner", "repo", continuation).jsonObject
+            continuation = response["continuation"] as? JsonObject ?: break
+        } while (true)
+        assertEquals(12, fixture.blobs.get())
+        for (index in 1..12) fixture.store.remove("account:owner/repo", "blob:${"%040x".format(index)}")
+        val absent = fixture.session.execute("search_repository", "owner", "repo", JsonObject(args("literal", 1) + ("query" to JsonPrimitive("entirelyAbsentToken12345")))).jsonObject
+        assertEquals(JsonPrimitive(true), absent["matches_complete"])
+        assertEquals(JsonPrimitive(12), absent["index_excluded_files"])
+        assertEquals(JsonPrimitive(0), absent["source_files_scanned"])
+        assertEquals(JsonPrimitive(0), absent["new_blobs"])
+        assertEquals(12, fixture.blobs.get())
+    }
+
+    @Test fun partialCandidateIndexStillReadsUnindexedFilesAndVerifiesPositiveSource() = runBlocking {
+        val fixture = fixture(5, contents = { if (it == 1) "fun other() = 1" else "fun needle() = 1" })
+        val excluded = GitHubLiteralCandidateIndex.build("%040x".format(1), "fun other() = 1", null)
+        val possible = GitHubLiteralCandidateIndex.build("%040x".format(2), "fun needle() = 1", null)
+        fixture.store.write("account:owner/repo", GitHubLiteralCandidateIndex.key("%040x".format(1)), excluded)
+        fixture.store.write("account:owner/repo", GitHubLiteralCandidateIndex.key("%040x".format(2)), possible)
+        val page = fixture.session.execute("search_repository", "owner", "repo", args("literal", 1)).jsonObject
+        assertEquals(JsonPrimitive(1), page["new_blobs"])
+        assertEquals(JsonPrimitive(1), page["index_excluded_files"])
+        assertEquals(JsonPrimitive(1), page["source_files_scanned"])
+        assertEquals(JsonPrimitive(false), page["complete"])
+        assertEquals(JsonPrimitive("src/File002.kt"), page.getValue("items").jsonArray.single().jsonObject["path"])
+        assertEquals(JsonPrimitive(2), page.getValue("continuation").jsonObject["index_cursor"])
+        val next = fixture.session.execute("search_repository", "owner", "repo", JsonObject(page.getValue("continuation").jsonObject + ("max_new_blobs" to JsonPrimitive(3)))).jsonObject
+        assertEquals(page["search_id"], next["search_id"])
+        assertEquals(JsonPrimitive(true), next["complete"])
+        assertEquals(4, fixture.blobs.get())
+    }
+
+    @Test fun caseFoldedCandidatesCannotBecomeHitsWithoutExactSourceVerification() = runBlocking {
+        val fixture = fixture(1)
+        val sha = "%040x".format(1)
+        fixture.store.write("account:owner/repo", GitHubLiteralCandidateIndex.key(sha), GitHubLiteralCandidateIndex.build(sha, "fun needle() = 1", null))
+        val result = fixture.session.execute("search_repository", "owner", "repo", JsonObject(args("literal") + mapOf("query" to JsonPrimitive("NEEDLE"), "case_sensitive" to JsonPrimitive(true)))).jsonObject
+        assertEquals(JsonPrimitive(1), result["source_files_scanned"])
+        assertEquals(JsonPrimitive(0), result["returned"])
+        assertEquals(JsonPrimitive(true), result["matches_complete"])
+        assertEquals(1, fixture.blobs.get())
     }
 
     @Test fun truncatedMatchesAndTreesNeverClaimExhaustiveSearch() = runBlocking {

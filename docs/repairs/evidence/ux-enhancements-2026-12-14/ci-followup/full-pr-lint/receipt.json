@@ -1,0 +1,524 @@
+{
+  "schema": "kotlin.full-pr-lint.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "source_head": "c8b891c14eda2cc9c920ba43858f9ee30d5300ba",
+  "starting_head": "c8b891c14eda2cc9c920ba43858f9ee30d5300ba",
+  "merge_base": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "merge_base_evidence": {
+    "source": "GitHub compare_commits connector",
+    "base": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+    "head": "c8b891c14eda2cc9c920ba43858f9ee30d5300ba",
+    "status": "ahead",
+    "ahead_by": 2104,
+    "behind_by": 0,
+    "total_commits": 2104,
+    "merge_base": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+    "returned_file_count": 300,
+    "file_list_used": false
+  },
+  "selection": "git diff --name-only --diff-filter=ACMR -z BASE HEAD; equivalent to CI BASE...HEAD because independently verified merge base equals BASE; local checkout is shallow",
+  "canonical_gate": "scripts/check_changed_kotlin.py",
+  "canonical_gate_sha256": "2160553415756a0e6d6c7878a07392a9ef10a7a3751be31010cf1a8a056451ed",
+  "canonical_selector_sha256": "029ddb0b41a4955a232f219b6282f6a12805abd810acb90246ebd6c33ca798b4",
+  "workflow_sha256": "d101bffef9d8fc2f51c64f97f8872b347f33aac63e602676a89f38869b4d08af",
+  "file_count": 3081,
+  "app_src_kt_count": 2971,
+  "other_kotlin_count": 110,
+  "source_hash_manifest": "source-hashes.json",
+  "source_hash_manifest_sha256": "c0c24914c57da599a600392a1699b0529c917ae560bb45bfccbed858f2af8a18",
+  "file_list_sha256": "e707bfc3f80daea1ccbf32d532a796c215cf812f4c586bde692f0c2a1aa9c321",
+  "format_config_sha256": {
+    ".editorconfig": "1261d28b411ff8e0de2c2283dabe801075079b663a5d0ba3b848fe9dce8052b5"
+  },
+  "tool": {
+    "name": "ktlint",
+    "version": "1.3.1",
+    "path": "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+    "sha256": "a9f923be58fbd32670a17f0b729b1df804af882fa57402165741cb26e5440ca1",
+    "verified_against": "CI pinned publisher hash"
+  },
+  "java": "openjdk 21.0.13.1 2026-11-17\nOpenJDK Runtime Environment (build 21.0.13.1+2-1-deb13u1-Debian)\nOpenJDK 64-Bit Server VM (build 21.0.13.1+2-1-deb13u1-Debian, mixed mode, sharing)",
+  "heap": "768MiB",
+  "mode": "READ_ONLY_NO_FORMAT",
+  "batch_size": 100,
+  "scope": "All canonical PR Kotlin inputs, including every changed app/src/**/*.kt; no Android compilation or tests.",
+  "started_at_utc": "2026-12-15T01:04:07.016159+00:00",
+  "batches": [
+    {
+      "batch": 1,
+      "file_offset": 0,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 4.764,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 1..100>"
+      ]
+    },
+    {
+      "batch": 2,
+      "file_offset": 100,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 4.353,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 101..200>"
+      ]
+    },
+    {
+      "batch": 3,
+      "file_offset": 200,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 4.99,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 201..300>"
+      ]
+    },
+    {
+      "batch": 4,
+      "file_offset": 300,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 4.076,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 301..400>"
+      ]
+    },
+    {
+      "batch": 5,
+      "file_offset": 400,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 3.5,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 401..500>"
+      ]
+    },
+    {
+      "batch": 6,
+      "file_offset": 500,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 3.874,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 501..600>"
+      ]
+    },
+    {
+      "batch": 7,
+      "file_offset": 600,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 4.234,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 601..700>"
+      ]
+    },
+    {
+      "batch": 8,
+      "file_offset": 700,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 5.112,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 701..800>"
+      ]
+    },
+    {
+      "batch": 9,
+      "file_offset": 800,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 4.774,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 801..900>"
+      ]
+    },
+    {
+      "batch": 10,
+      "file_offset": 900,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 3.803,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 901..1000>"
+      ]
+    },
+    {
+      "batch": 11,
+      "file_offset": 1000,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 9.035,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 1001..1100>"
+      ]
+    },
+    {
+      "batch": 12,
+      "file_offset": 1100,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 5.226,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 1101..1200>"
+      ]
+    },
+    {
+      "batch": 13,
+      "file_offset": 1200,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 5.295,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 1201..1300>"
+      ]
+    },
+    {
+      "batch": 14,
+      "file_offset": 1300,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 6.989,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 1301..1400>"
+      ]
+    },
+    {
+      "batch": 15,
+      "file_offset": 1400,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 5.878,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 1401..1500>"
+      ]
+    },
+    {
+      "batch": 16,
+      "file_offset": 1500,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 5.134,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 1501..1600>"
+      ]
+    },
+    {
+      "batch": 17,
+      "file_offset": 1600,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 4.543,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 1601..1700>"
+      ]
+    },
+    {
+      "batch": 18,
+      "file_offset": 1700,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 4.264,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 1701..1800>"
+      ]
+    },
+    {
+      "batch": 19,
+      "file_offset": 1800,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 5.807,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 1801..1900>"
+      ]
+    },
+    {
+      "batch": 20,
+      "file_offset": 1900,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 4.56,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 1901..2000>"
+      ]
+    },
+    {
+      "batch": 21,
+      "file_offset": 2000,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 4.182,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 2001..2100>"
+      ]
+    },
+    {
+      "batch": 22,
+      "file_offset": 2100,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 5.191,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 2101..2200>"
+      ]
+    },
+    {
+      "batch": 23,
+      "file_offset": 2200,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 3.902,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 2201..2300>"
+      ]
+    },
+    {
+      "batch": 24,
+      "file_offset": 2300,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 4.026,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 2301..2400>"
+      ]
+    },
+    {
+      "batch": 25,
+      "file_offset": 2400,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 5.008,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 2401..2500>"
+      ]
+    },
+    {
+      "batch": 26,
+      "file_offset": 2500,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 4.607,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 2501..2600>"
+      ]
+    },
+    {
+      "batch": 27,
+      "file_offset": 2600,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 3.989,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 2601..2700>"
+      ]
+    },
+    {
+      "batch": 28,
+      "file_offset": 2700,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 3.221,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 2701..2800>"
+      ]
+    },
+    {
+      "batch": 29,
+      "file_offset": 2800,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 4.053,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 2801..2900>"
+      ]
+    },
+    {
+      "batch": 30,
+      "file_offset": 2900,
+      "file_count": 100,
+      "exit_code": 0,
+      "elapsed_seconds": 3.751,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 2901..3000>"
+      ]
+    },
+    {
+      "batch": 31,
+      "file_offset": 3000,
+      "file_count": 81,
+      "exit_code": 0,
+      "elapsed_seconds": 1.987,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-jar",
+        "/workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar",
+        "<files.txt entries 3001..3081>"
+      ]
+    }
+  ],
+  "status": "PASSED",
+  "source_mismatches": [],
+  "format_config_mismatches": [],
+  "inputs_unchanged": true,
+  "exit_code": 0,
+  "finished_at_utc": "2026-12-15T01:06:31.249478+00:00",
+  "ending_head": "c8b891c14eda2cc9c920ba43858f9ee30d5300ba",
+  "runner_sha256": "f14eab668abf853834900cd1b2adc2738748e6e39caaa0fecb6253fe89116eb7",
+  "log": "ktlint.log",
+  "log_sha256": "680f1907d7e2382c9ff02dac4157c92fe86936d2c384852a4dbba3aa3ca838e1"
+}

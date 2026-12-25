@@ -1,0 +1,78 @@
+{
+  "scope": "Run production Research profile aggregation against actual retained trace/ledger models.\n\nReuses verified accounting and evidence host graphs. Article-job decoding, Android UI,\nprovider/network execution and latency benchmarking are outside this focused proof.\nAll fixtures have zero article jobs; the unused checkpoint boundary throws if accessed.\n",
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05"
+  },
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchProfileStatistics.kt": "8b88954b5ae4c5ca17d8a42aa2222c7df94263e43151d8c05524155f13f7e224",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchStageTrace.kt": "a3f7930599f1e799de5a98c0b30ef4d088f030d466cc7e18985e1b39f062dc77",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchProfileStatisticsTest.kt": "6c523ab5938aa0f4578dd32c24e9bf01ce0f68b042f4ceb6099f96274baef2ee"
+  },
+  "slices": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchModelCoordinator.kt": {
+      "source_sha256": "2741d469d393807e6c3a6c7324c8d967a20f6d7b6b6b1076b16723652350237b",
+      "compiled_sha256": "5b70a7d7ecad2b397f9dcf7693e600eb76f63ce6585afd680c04ce40394d4bc3",
+      "start": "@Serializable\ninternal enum class ResearchModelStage",
+      "end": "internal enum class ResearchAdmission"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderUsageAccounting.kt": {
+      "source_sha256": "d3dcdae9635aba4ce299fe2ae43779268c5a73193ebc59333909275d2787246a",
+      "compiled_sha256": "f2b94d359c959b7b4e25adf3421d676dd651e9a71d80fe36162fca256a336f3f",
+      "start": "/** A partial usage frame",
+      "end": "internal fun usageSourceAtPhase"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": {
+      "source_sha256": "c3a3953d9d7856d6ce31e85c9fcd32e534d7ecb7e38889dfb5209b075ed8c3d6",
+      "declaration_sha256": "4f2fe127b9e957ca20913b0929f02dbbaa5703c99192e6dc1f0026e276857fe6"
+    }
+  },
+  "unexercised_article_boundary_sha256": "28fa687390b55968865ff65540324fff45ce6dd1b4e6437fc73571ad23a9f100",
+  "upstream_accounting_receipt_sha256": "d19bcaeddc2332168ab76b0d4103845e0843c1d704b88b7889e7c918e19106bd",
+  "upstream_evidence_receipt_sha256": "30143b80dd44dad940aa793908271af364d05afb7da8fcb9ae95d6b10a00fbde",
+  "compile_command": [
+    "java",
+    "-Xmx450m",
+    "-cp",
+    "/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-1.6.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/junit-4.13.2.jar:/tmp/melo-dex-merge-evidence/dependencies/hamcrest-core-1.3.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "17",
+    "-Xfriend-paths=/workspace/scratch/a6029a9df6b5/implementation-verification/profile-statistics-host/accounting.jar,/workspace/scratch/a6029a9df6b5/implementation-verification/profile-statistics-host/evidence",
+    "-Xplugin=/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+    "-classpath",
+    "/workspace/scratch/a6029a9df6b5/implementation-verification/profile-statistics-host/accounting.jar:/workspace/scratch/a6029a9df6b5/implementation-verification/profile-statistics-host/evidence:/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-1.6.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/junit-4.13.2.jar:/tmp/melo-dex-merge-evidence/dependencies/hamcrest-core-1.3.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar",
+    "-d",
+    "/workspace/scratch/a6029a9df6b5/implementation-verification/profile-statistics-host/tests.jar",
+    "/workspace/scratch/a6029a9df6b5/implementation/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchProfileStatistics.kt",
+    "/workspace/scratch/a6029a9df6b5/implementation/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchStageTrace.kt",
+    "/workspace/scratch/a6029a9df6b5/implementation/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchProfileStatisticsTest.kt",
+    "/workspace/scratch/a6029a9df6b5/implementation-verification/profile-statistics-host/ProviderUsage.kt",
+    "/workspace/scratch/a6029a9df6b5/implementation-verification/profile-statistics-host/ResearchEvent.kt",
+    "/workspace/scratch/a6029a9df6b5/implementation-verification/profile-statistics-host/UnusedArticleJobBoundary.kt",
+    "/workspace/scratch/a6029a9df6b5/implementation-verification/profile-statistics-host/UsagePhase.kt"
+  ],
+  "compile_exit": 0,
+  "test_command": [
+    "java",
+    "-ea",
+    "-Xmx256m",
+    "-cp",
+    "/workspace/scratch/a6029a9df6b5/implementation-verification/profile-statistics-host/tests.jar:/workspace/scratch/a6029a9df6b5/implementation-verification/profile-statistics-host/accounting.jar:/workspace/scratch/a6029a9df6b5/implementation-verification/profile-statistics-host/evidence:/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-1.6.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/junit-4.13.2.jar:/tmp/melo-dex-merge-evidence/dependencies/hamcrest-core-1.3.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar",
+    "org.junit.runner.JUnitCore",
+    "dev.chungjungsoo.gptmobile.data.research.ResearchProfileStatisticsTest"
+  ],
+  "test_exit": 0,
+  "runner_sha256": "1094d51033d832961c67dd3659edaf914adb97c6bf9091800ca80731e774aaa1"
+}

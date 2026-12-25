@@ -1,0 +1,19 @@
+{
+  "head_sha": "a55cedeaccaecaee49dff6c6c5951d7543e5c845",
+  "job_id": 146134778643,
+  "workflow_run_id": 47666246080,
+  "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47666246080/job/146134778643",
+  "production_compilation": "succeeded",
+  "unit_test_compilation": "failed",
+  "failure": [
+    "2026-12-06T15:33:13.6189229Z e: file:///home/runner/work/GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClientTest.kt:50:32 Unresolved reference 'getValue' on receiver of type 'JsonElement'.",
+    "2026-12-06T15:33:13.6235509Z e: file:///home/runner/work/GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClientTest.kt:53:54 No 'get' operator method providing array access.",
+    "2026-12-06T15:33:13.6295378Z > Task :app:compileDebugUnitTestKotlin FAILED",
+    "2026-12-06T15:33:13.7480138Z          Unresolved reference 'getValue' on receiver of type 'JsonElement'.",
+    "2026-12-06T15:33:13.7481306Z          Location: /home/runner/work/GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClientTest.kt:50",
+    "2026-12-06T15:33:13.7699503Z Caused by: org.jetbrains.kotlin.gradle.tasks.CompilationErrorException: Unresolved reference 'getValue' on receiver of type 'JsonElement'.",
+    "2026-12-06T15:33:13.7732008Z BUILD FAILED in 2m 4s"
+  ],
+  "repair": "Convert the actual JsonElement execute result through jsonObject before object-key assertions; preserve the client signature and test assertions.",
+  "verification": "Exact test projection/signature host control and subsequent Android CI; no whole Ktor integration claimed by the host fixture."
+}

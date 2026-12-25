@@ -38,6 +38,10 @@ class ChatBenchmarkActivity : ComponentActivity() {
         val streaming = intent.getBooleanExtra("stream", false)
         setContent {
             MaterialTheme {
+                if (intent.getStringExtra("screen") == "startup-chat") {
+                    StartupChatBenchmarkFixture()
+                    return@MaterialTheme
+                }
                 if (intent.getStringExtra("screen") == "voice") {
                     VoiceRenderingBenchmarkFixture()
                     return@MaterialTheme
@@ -48,6 +52,10 @@ class ChatBenchmarkActivity : ComponentActivity() {
                 }
                 if (intent.getStringExtra("screen") == "settled-markdown") {
                     SettledMarkdownBenchmarkFixture()
+                    return@MaterialTheme
+                }
+                if (intent.getStringExtra("screen") == "streaming-markdown") {
+                    SettledMarkdownBenchmarkFixture(streaming = true)
                     return@MaterialTheme
                 }
                 if (intent.getStringExtra("screen") == "saved-combined") {

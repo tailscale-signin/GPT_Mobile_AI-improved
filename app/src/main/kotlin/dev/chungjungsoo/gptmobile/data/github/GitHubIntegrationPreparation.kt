@@ -16,6 +16,11 @@ internal object GitHubIntegrationPreparation {
     fun preflightSummary(task: String, approval: JsonObject?): String {
         val scope = "Qualification scope: ${GitHubQualificationSummary.scopeLabel(task)}."
         if (GitHubChecklistScope.readOnly(task)) return "$scope Existing-fixture inspection is read-only; mutation coverage stays out of scope."
+        when ((approval?.get("exact_fixture_consent") as? JsonObject)?.text("state")) {
+            "APPROVED" -> return "$scope The exact disposable fixture plan is approved for this saved task. Current repository permissions and each native file-patch approval still apply; cleanup remains required."
+            "DECLINED" -> return "$scope You kept this run read-only. Completed reads are retained and write capabilities are excluded from active coverage."
+        }
+        if (!GitHubIntegrationTestMode.automaticFixturePolicyAllowed(task)) return "$scope Prepare the exact repository, branch, operations, side effects and cleanup plan for approval. Protected-resource operations require a separate approval. Independent authorized reads can proceed; selecting a mode does not authorize changes."
         val fixture = when (approval?.text("state")) {
             "READY" -> "The saved fixture approval applies only to the task-owned disposable fixture; creation still needs current repository authorization and a verified cleanup plan."
             "CONDITIONAL" -> "Fixture writes need this task's existing exact approval interaction when its concrete fixture plan is ready. Continue preserves the saved approval decision; general tool auto-approval does not grant fixture authority."
@@ -37,16 +42,37 @@ internal object GitHubIntegrationPreparation {
         val budget = stageBudget ?: GitHubChecklistBudget.checkpoint(receipts, remainingToolCalls, GitHubSelfTestFixtures.minimumCalls(tools), acceptedContract)
         val remaining = (budget["remaining_calls"] as? JsonPrimitive)?.intOrNull ?: GitHubChecklistBudget.remaining(receipts, remainingToolCalls)
         val deadlineReached = budget["stop_reason"] == JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED")
-        val acquisitionAllowed = !deadlineReached && GitHubChecklistBudget.acquisitionAllowed(receipts, remaining)
-        val minimum = GitHubSelfTestFixtures.minimumCalls(tools) + GitHubChecklistBudget.VERIFICATION_RESERVE
-        val readCalls = if (acquisitionAllowed) GitHubSelfTestReads.available(tools, receipts.values.toList()) else emptyList()
-        val canCreate = acquisitionAllowed && !GitHubChecklistScope.readOnly(task) && approval?.get("state") == JsonPrimitive("READY") && (remaining == null || remaining >= minimum)
+        val revision = GitHubIntegrationRunContext.snapshot(receipts)
+        val revisionInvalidated = revision["state"] == JsonPrimitive("INVALIDATED")
+        val pinned = revision["context"] as? JsonObject
+        val source = receipts.values.firstOrNull { it["receipt_id"] == pinned?.get("source_receipt_id") }
+            ?: receipts.values.firstOrNull { it.text("tool").githubOperationFamily() == "github_context" && (it["arguments"] as? JsonObject)?.text("action") == "status" && it["success"] == JsonPrimitive(true) }
+        val isolation = GitHubFixtureRepositoryPolicy.snapshot(source)
+        val verificationReserve = (budget["verification_reserve"] as? JsonPrimitive)?.intOrNull ?: 0
+        val acquisitionAllowed = !deadlineReached && !revisionInvalidated && GitHubChecklistBudget.acquisitionAllowed(receipts, remaining, verificationReserve)
+        val minimum = GitHubSelfTestFixtures.minimumCalls(tools) + verificationReserve
+        val readCalls = if (acquisitionAllowed) {
+            val dependent = if (pinned != null) GitHubSelfTestReads.available(tools, receipts.values.toList(), task) else emptyList()
+            val initial = capabilities.filterIsInstance<JsonObject>().filter { it["required"] == JsonPrimitive(true) && it.text("fixture_state") == "NOT_APPLICABLE" }.mapNotNull { row ->
+                val recipe = row["next_call"] as? JsonObject ?: return@mapNotNull null
+                val arguments = recipe["arguments"] as? JsonObject ?: return@mapNotNull null
+                if (pinned == null && row.text("id") != "github_context:status") return@mapNotNull null
+                ProviderEvent.ToolCall("preflight-" + GitHubEvidenceBook.digest(recipe.toString()).take(24), recipe.text("tool"), arguments)
+            }
+            (dependent + initial).distinctBy { it.name to it.arguments }
+        } else {
+            emptyList()
+        }
+        val readOnly = GitHubChecklistScope.readOnly(task)
+        val taskApproved = !readOnly && GitHubIntegrationPreflight.fixtureCreationApproved(task, receipts, tools, approval)
+        val canCreate = acquisitionAllowed && isolation["allow_create"] == JsonPrimitive(true) && taskApproved && (remaining == null || remaining >= minimum)
         val fixtureCall = if (deadlineReached) null else GitHubSelfTestFixtures.next(task, tools, receipts, allowCreate = canCreate, cleanupOnly = !acquisitionAllowed, abortIncomplete = !acquisitionAllowed)
         val reviewPlan = if (fixtureCall == null &&
             acquisitionAllowed &&
-            approval?.get("state") == JsonPrimitive("CONDITIONAL") &&
-            remaining != null &&
-            remaining >= minimum
+            isolation["allow_create"] == JsonPrimitive(true) &&
+            !readOnly &&
+            (approval?.get("state") == JsonPrimitive("CONDITIONAL") || !GitHubIntegrationTestMode.automaticFixturePolicyAllowed(task)) &&
+            (remaining == null || remaining >= minimum)
         ) {
             GitHubSelfTestFixtures.next(task, tools, receipts, allowCreate = true)?.takeIf { it.arguments["action"] == JsonPrimitive("branch") }
         } else {
@@ -55,6 +81,8 @@ internal object GitHubIntegrationPreparation {
         val pending = capabilities.filterIsInstance<JsonObject>().filter { it.text("status") !in setOf("PASSED", "RECOVERED", "OUT_OF_SCOPE", "NOT_REQUESTED") }
         val blockers = pending.groupBy { it.text("blocker_code").ifBlank { "BLOCKER_DETAIL_NOT_RECORDED" } }
         val fixtureActive = GitHubChecklistBudget.cleanupReserve(receipts) > 0
+        val dependencyPlan = GitHubIntegrationPreflight.snapshot(task, capabilities, revision, acquisitionAllowed, fixtureCall, receipts)
+        val creationAdmissible = canCreate && fixtureCall?.arguments?.get("action") == JsonPrimitive("branch")
         fun call(value: ProviderEvent.ToolCall) = buildJsonObject {
             put("tool", value.name)
             put("arguments", value.arguments)
@@ -69,6 +97,7 @@ internal object GitHubIntegrationPreparation {
             put(
                 "status",
                 when {
+                    revisionInvalidated -> "REVISION_INVALIDATED"
                     deadlineReached -> "TIME_WINDOW_EXPIRED"
                     fixtureActive && !acquisitionAllowed -> "CLEANUP_RESERVE_ACTIVE"
                     fixtureCall != null -> "OWNED_FIXTURE_STEP_PREPARED"
@@ -78,6 +107,41 @@ internal object GitHubIntegrationPreparation {
                 }
             )
             put("automatic_permission_changes", false)
+            put("revision_state", revision)
+            put("fixture_repository_preflight", isolation)
+            put(
+                "fixture_mutation_authority",
+                buildJsonObject {
+                    put("schema", "github.fixture-mutation-authority.v1")
+                    put("task_authentication_binding", if (pinned?.text("authentication_identity_sha256")?.matches(Regex("[a-f0-9]{64}")) == true) "BOUND" else "UNVERIFIED")
+                    put("repository_actor_write", isolation.getValue("repository_actor_write"))
+                    put("credential_endpoint_write", "REQUIRES_LIVE_CHECK")
+                    put("branch_policy", "REQUIRES_LIVE_CHECK")
+                    put(
+                        "task_approval",
+                        when {
+                            readOnly -> "READ_ONLY"
+                            taskApproved -> "APPROVED"
+                            else -> "NOT_APPROVED"
+                        }
+                    )
+                    put("fixture_isolation_verified", isolation.getValue("isolated_repository"))
+                    put(
+                        "cleanup_and_verification_allowance",
+                        when {
+                            !acquisitionAllowed -> "BLOCKED"
+                            remaining == null -> "UNKNOWN"
+                            remaining >= minimum -> "SUFFICIENT"
+                            else -> "INSUFFICIENT"
+                        }
+                    )
+                    put("creation_plan_admissible", canCreate && fixtureCall?.arguments?.get("action") == JsonPrimitive("branch"))
+                    put("mutation_authorized", false)
+                    put("live_execution_authority_required", true)
+                }
+            )
+            put("dependency_plan", dependencyPlan)
+            put("feasibility", GitHubConformanceFeasibility.snapshot(dependencyPlan, budget, remaining, readCalls.size, minimum, creationAdmissible, GitHubSelfTestWorkflowJobs.dependencyObservation(tools, receipts.values.toList()), fixtureStepPrepared = fixtureCall != null))
             put("automatic_budget_increase", false)
             put("scope", "Prepare exact authorized reads and the supported task-owned content fixture. Missing IDs, approval or cleanup recipes remain explicit prerequisites.")
             put("budget", if (deadlineReached) GitHubChecklistBudget.afterDeadline(budget) else budget)
@@ -89,6 +153,9 @@ internal object GitHubIntegrationPreparation {
             put("owned_fixture_creation_admissible", canCreate && fixtureCall?.arguments?.get("action") == JsonPrimitive("branch"))
             fixtureCall?.let { put("next_owned_fixture_call", call(it)) }
             reviewPlan?.let { put("fixture_approval_proposal", call(it)) }
+            (reviewPlan ?: fixtureCall?.takeIf { it.arguments["action"] == JsonPrimitive("branch") })?.let { proposal ->
+                source?.let { put("fixture_approval_plan", GitHubIntegrationPreflight.fixtureApprovalPlan(task, it, proposal, approval)) }
+            }
             approval?.let { put("fixture_approval_preflight", it) }
             put("resume_policy", "Revalidate the current catalog and leases, reuse completed receipts, and resume the next missing step. Reconcile uncertain mutations before continuing. Verify owned-resource absence before releasing cleanup reserve.")
             put(

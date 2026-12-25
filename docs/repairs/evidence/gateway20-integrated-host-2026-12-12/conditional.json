@@ -1,0 +1,147 @@
+{
+  "schema": "gateway.host-evidence.v1",
+  "source_revision": "d767fb4626a65439517f74568b376f817d749131",
+  "ending_source_revision": "d767fb4626a65439517f74568b376f817d749131",
+  "environment": "Linux OpenJDK 21 / Kotlin 2.4.20 / JUnit 4.13.2",
+  "scope": "Individual JVM cases using exact production sources and the declaration slices or ports named in the host record. No Android device, Windows service or live provider qualification.",
+  "outcome": "PASSED",
+  "source_hashes": {
+    "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
+    "scripts/validation/gateway_artifact_conditionals_host.py": "f6e275b9f0c3cc6739c47d6fcd14a4fcc326deba5619e56b8b36eec237544c4c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayArtifactReadCache.kt": "051b3ededcf2bd7c18490531d4253e95a9f88ba4d3dbc4ec60c597880dd5e18c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayArtifactReadCacheTest.kt": "89f7f73cfabcc3fc38ccdd5cb8c8581f8e5b37dbdef6ecee040e5c50139f5a17",
+    "gateway/v14/engineering_routes.py": "de09e965b56c22ffbe68474d4e2375279013f81ef99f125085b47bba058fc203",
+    "gateway/v14/engineering.py": "62ef8ee308f7af468ff4b1a983c1e23039a16c02fafd32947b80a9faac2dce43",
+    "gateway/v14/engineering_artifacts.py": "61e5f2e15159db49eddbf2c3327e10087e33b6da4af486b586c5fa6e2143b56b",
+    "gateway/v14/engineering_crypto.py": "dd9ecc4032632a28beda2260462638a134eda26c95349a3abdbbedaf0bba8cb0",
+    "gateway/tests/test_gateway_artifact_conditionals.py": "0f1fb6bb0ae81d96ae0ef3158976dfc111ba4e67b9e30e5633a8d3bbe3aebc88",
+    "gateway/tests/test_gateway_artifact_resume.py": "4aecc6a0911c8ffaee2c09da1253940d5d8b184bab498894b6a12bf6859e73f6"
+  },
+  "runner": {
+    "path": "scripts/validation/GatewayLedgerCases.java",
+    "sha256": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b"
+  },
+  "log": {
+    "path": "docs/repairs/evidence/gateway20-integrated-host-2026-12-12/conditional.log",
+    "sha256": "21f31473256e4f718e399faa27e6bad79999ae1acec76461a520325c16c68e8e"
+  },
+  "tests_run": 9,
+  "cases": {
+    "artifact-reuse-1b0ab3e686e8bb5c": {
+      "case": "unchangedPageStillRequiresAuthorizedNetworkRevalidation",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayArtifactReadCacheTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayArtifactReadCacheTest.unchangedPageStillRequiresAuthorizedNetworkRevalidation",
+      "outcome": "PASSED"
+    },
+    "artifact-reuse-93990a7665692e3c": {
+      "case": "missingBodyRetriesUnconditionallyOnceAndRepeated304Fails",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayArtifactReadCacheTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayArtifactReadCacheTest.missingBodyRetriesUnconditionallyOnceAndRepeated304Fails",
+      "outcome": "PASSED"
+    },
+    "artifact-reuse-0aa044b508992f40": {
+      "case": "evictionDuringConditionalRequestCannotReturnDiscardedBody",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayArtifactReadCacheTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayArtifactReadCacheTest.evictionDuringConditionalRequestCannotReturnDiscardedBody",
+      "outcome": "PASSED"
+    },
+    "artifact-reuse-4b88c2dc1ce503cc": {
+      "case": "authorityChangeWhileResponseArrivesRejectsOldBody",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayArtifactReadCacheTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayArtifactReadCacheTest.authorityChangeWhileResponseArrivesRejectsOldBody",
+      "outcome": "PASSED"
+    },
+    "artifact-reuse-222461c5b09dce02": {
+      "case": "authorityChangeAfter304RejectsPreviouslyEligibleBody",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayArtifactReadCacheTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayArtifactReadCacheTest.authorityChangeAfter304RejectsPreviouslyEligibleBody",
+      "outcome": "PASSED"
+    },
+    "artifact-reuse-105ebcb79587c9d8": {
+      "case": "revokedAuthorityAndHttpFailureClearReusablePrivatePages",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayArtifactReadCacheTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayArtifactReadCacheTest.revokedAuthorityAndHttpFailureClearReusablePrivatePages",
+      "outcome": "PASSED"
+    },
+    "artifact-reuse-93a43a7efbe4a423": {
+      "case": "digestRangeExpiryAndByteBoundsKeepValidatorsScoped",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayArtifactReadCacheTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayArtifactReadCacheTest.digestRangeExpiryAndByteBoundsKeepValidatorsScoped",
+      "outcome": "PASSED"
+    },
+    "artifact-reuse-c4a66c9505a3d012": {
+      "case": "foreignValidatorCannotValidateAnEarlierBody",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayArtifactReadCacheTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayArtifactReadCacheTest.foreignValidatorCannotValidateAnEarlierBody",
+      "outcome": "PASSED"
+    },
+    "artifact-reuse-8f59623c61f3d6c7": {
+      "case": "cancellationNeverFallsBackToCachedSuccess",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayArtifactReadCacheTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayArtifactReadCacheTest.cancellationNeverFallsBackToCachedSuccess",
+      "outcome": "PASSED"
+    }
+  },
+  "changed_inputs": [],
+  "discovery_error": null,
+  "host_suite": {
+    "scope": "Execute the complete portable artifact cache plus actual authorized Gateway HTTP routes.\n\nThe Android EngineeringClient/Ktor caller tests are retained as integration inputs,\nnot compiled or counted as passing by this host runner. No device is qualified.\n",
+    "source_binding": "EXACT_WORKING_TREE_HASHES",
+    "base_commit": "d767fb4626a65439517f74568b376f817d749131",
+    "whole_files": {
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayArtifactReadCache.kt": "051b3ededcf2bd7c18490531d4253e95a9f88ba4d3dbc4ec60c597880dd5e18c",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayArtifactReadCacheTest.kt": "89f7f73cfabcc3fc38ccdd5cb8c8581f8e5b37dbdef6ecee040e5c50139f5a17",
+      "gateway/v14/engineering_routes.py": "de09e965b56c22ffbe68474d4e2375279013f81ef99f125085b47bba058fc203",
+      "gateway/v14/engineering.py": "62ef8ee308f7af468ff4b1a983c1e23039a16c02fafd32947b80a9faac2dce43",
+      "gateway/v14/engineering_artifacts.py": "61e5f2e15159db49eddbf2c3327e10087e33b6da4af486b586c5fa6e2143b56b",
+      "gateway/v14/engineering_crypto.py": "dd9ecc4032632a28beda2260462638a134eda26c95349a3abdbbedaf0bba8cb0",
+      "gateway/tests/test_gateway_artifact_conditionals.py": "0f1fb6bb0ae81d96ae0ef3158976dfc111ba4e67b9e30e5633a8d3bbe3aebc88",
+      "gateway/tests/test_gateway_artifact_resume.py": "4aecc6a0911c8ffaee2c09da1253940d5d8b184bab498894b6a12bf6859e73f6"
+    },
+    "integration_not_compiled": {
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringClient.kt": "56f6ddc35dcf6a283696495fdb873dc49539469ea1bce5e5ae8560e92cf37165",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceClientTest.kt": "962547226934c35ad636c3ad35e809a1e89c2e0bc9ecb98a12ddf397c891499c"
+    },
+    "dependencies": {
+      "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+      "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+      "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+      "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+      "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+      "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+      "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+      "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
+    },
+    "runner_sha256": "f6e275b9f0c3cc6739c47d6fcd14a4fcc326deba5619e56b8b36eec237544c4c",
+    "commands": [
+      {
+        "label": "compile",
+        "exit_code": 0,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "label": "junit",
+        "exit_code": 0,
+        "log_sha256": "1ed6ee82bc647e2ceb781ea13647f45f81992510b0310798e2971ba0c61bad44"
+      },
+      {
+        "label": "http",
+        "exit_code": 0,
+        "log_sha256": "9573388d58e4d663ee262c641643127d925a506b5ea8d01494c25819750a3026"
+      }
+    ],
+    "not_run": [
+      "Full Android compilation",
+      "EngineeringClient/Ktor caller tests",
+      "Room/Hilt/device runtime",
+      "Physical network reconnection",
+      "Release qualification"
+    ],
+    "inputs_unchanged": true,
+    "status": "PASSED"
+  },
+  "host_suite_receipt_sha256": "dd356392e88bbed3a2dfcd3453528f426aa114419cbe1316abd58b4fee9d1ce1",
+  "omitted_local_command_paths": [],
+  "host_runner": "scripts/validation/gateway_artifact_conditionals_host.py",
+  "class_output_sha256": "a6a68cf35ce0d6443814ed95eef9cbcad42150097478db5d8200ce72f2863b15"
+}

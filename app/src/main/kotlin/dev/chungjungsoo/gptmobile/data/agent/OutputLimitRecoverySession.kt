@@ -5,6 +5,9 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.transformWhile
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 internal enum class ContinuationTrigger { PROVIDER_OUTPUT_LIMIT, REQUESTED_LENGTH, STREAM_INTERRUPTED, RESTORED_DRAFT, NO_PROGRESS, REPETITIVE_OUTPUT }
 
@@ -24,8 +27,11 @@ internal class OutputLimitRecoverySession(
     private val requestedRepetitionCharacters: Int = 0,
     private val saveProgress: suspend (draft: String, index: Int, outputCap: Int?, reason: String) -> Unit = { _, _, _, _ -> },
     private val onContinuationTrigger: (ContinuationTrigger) -> Unit = {},
+    private val activeControlOwner: Boolean = true,
     private val continuation: suspend (String, List<AgentToolExchange>) -> AgentProviderSession
 ) : AgentProviderSession {
+    private val initialControlSession = active
+    private val controlEligibleAtEntry = initialDraft.isBlank() && combined == null && targetWords == null
     private var continuations = 0
     private var transientRetries = 0
     private var noProgressRetries = 0
@@ -42,10 +48,47 @@ internal class OutputLimitRecoverySession(
         require(initialDraft.length <= retainedCharacterLimit) { "Saved answer exceeds the configured retention allowance; it was not truncated." }
     }
 
-    private var resumePending = initialDraft.isNotBlank()
+    private val restoredDraft = initialDraft.isNotBlank()
+    private var resumePending = restoredDraft
     override val handlesToolsInternally: Boolean get() = active.handlesToolsInternally
+    override val supportsIntelligenceRunControl: Boolean get() = controlEligibleAtEntry && initialControlSession.supportsIntelligenceRunControl && !handlesToolsInternally
+    override val supportsAnswerOnlySynthesis: Boolean get() = controlEligibleAtEntry && initialControlSession.supportsAnswerOnlySynthesis && !handlesToolsInternally
+    override val allowsControlJsonText: Boolean get() = active.allowsControlJsonText
+    override val hasPreparedSearchEvidence: Boolean get() = active.hasPreparedSearchEvidence
+    override val isSourceTranslation: Boolean get() = active.isSourceTranslation
 
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
+        if (kotlinx.coroutines.currentCoroutineContext()[AnswerOnlySynthesisScope] != null) {
+            check(supportsAnswerOnlySynthesis && tools.isEmpty()) { "ANSWER_ONLY_SYNTHESIS_NOT_SUPPORTED" }
+            emitAll(initialControlSession.streamRound(emptyList(), exchanges))
+            return@flow
+        }
+        val control = kotlinx.coroutines.currentCoroutineContext()[IntelligenceRunRequestScope]
+        if (activeControlOwner && control != null) {
+            check(supportsIntelligenceRunControl && tools.isEmpty()) { "Active finalization requires the original supported no-tools route." }
+            val prefix = answer.toString() + control.separator
+            val remaining = retainedCharacterLimit - prefix.length
+            if (remaining <= 0) {
+                emit(ProviderEvent.Failed("The retained answer already occupies the accepted response buffer.", errorCode = "INTELLIGENCE_REVIEW_CAPACITY"))
+                return@flow
+            }
+            // Reuse production continuation guards with zero further continuations.
+            // The original primary session still owns accounting, authorization and transport.
+            val bounded = OutputLimitRecoverySession(
+                initialControlSession,
+                maxContinuations = 0,
+                recoverTransientFailures = false,
+                continueEmptyOutput = false,
+                effectiveOutputCap = effectiveOutputCap,
+                maxAnswerCharacters = remaining,
+                requestedRepetitionCharacters = requestedRepetitionCharacters,
+                // The outer answer validator owns this revision's checkpoint. A failed
+                // optional review cannot downgrade or overwrite the earlier valid answer.
+                activeControlOwner = false
+            ) { _, _ -> error("An active review cannot open an optional continuation.") }
+            emitAll(bounded.streamRound(emptyList(), exchanges))
+            return@flow
+        }
         if (handlesToolsInternally && !allowInternalToolRecovery) {
             emitAll(guardInternalToolStream(tools, exchanges))
             return@flow
@@ -78,6 +121,7 @@ internal class OutputLimitRecoverySession(
             }
             continuations = 1
         }
+        var repairingSilentClose = false
         while (true) {
             val continuing = continuations > 0 || transientRetries > 0
             var failure: ProviderEvent.Failed? = null
@@ -111,7 +155,7 @@ internal class OutputLimitRecoverySession(
                     }.withSummedRequestUsage().collect { event ->
                         when (event) {
                             is ProviderEvent.ToolCall -> {
-                                if (!admission.admit(event)) throw ToolBatchOversizeException()
+                                if (!admission.admit(event)) throw requireNotNull(admission.rejection)
                                 if (continuing) failure = ProviderEvent.Failed("The continuation requested a tool despite tools being disabled. No action was repeated.") else pendingCalls += event
                             }
                             is ProviderEvent.ToolResult -> if (continuing) {
@@ -184,22 +228,69 @@ internal class OutputLimitRecoverySession(
                 val retained = if (earlierComplete) original.copy(transportComplete = true, errorCode = original.errorCode ?: "CONTINUATION_REQUIREMENT_UNMET") else original
                 emit(if (recovering) OutputContinuationFailure.annotate(retained, answer.length, continuations + transientRetries, effectiveOutputCap) else retained)
             }
+            // A length signal cannot override an explicit transport or authorization veto.
+            val denied = failure?.takeIf {
+                it.taskOutcome in setOf("BLOCKED", "WAITING_FOR_APPROVAL", "CONFIGURATION_INVALIDATED") ||
+                    it.failureDetails?.get("requires_reconciliation") == JsonPrimitive(true) ||
+                    it.failureDetails?.get("logical_continuation_allowed") == JsonPrimitive(false) ||
+                    it.failureDetails?.get("request_replay_allowed") == JsonPrimitive(false)
+            }
+            if (limitFailure && denied != null) {
+                saveProgress(answer.toString(), continuations, effectiveOutputCap, if (answer.isNotEmpty()) "PARTIAL" else "FAILED")
+                retainedFailure(denied)
+                return@flow
+            }
             if (limitFailure && answer.isBlank() && !continueEmptyOutput) {
                 saveProgress(answer.toString(), continuations, effectiveOutputCap, "FAILED")
                 emit(failure ?: ProviderEvent.Failed("The model reached its output limit without a visible answer. Check reasoning and output settings before retrying."))
+                return@flow
+            }
+            // A restored draft has already spent its first continuation request.
+            // Stop if it produced no visible text instead of retrying the same draft.
+            if (restoredDraft && continuations == 1 && novel.isBlank() && limitFailure) {
+                saveProgress(answer.toString(), continuations, effectiveOutputCap, "PARTIAL")
+                retainedFailure(ProviderEvent.Failed("OUTPUT_CONTINUATION_NO_PROGRESS: The saved answer received no new text.", errorCode = "OUTPUT_CONTINUATION_NO_PROGRESS"))
                 return@flow
             }
             // Providers can omit usage on length-limited responses. The known request
             // cap still establishes the budget; absent usage must not disable the
             // visible-progress guard and fund repeated reasoning-only requests.
             val outputBudget = reportedOutputTokens ?: effectiveOutputCap ?: 0
-            lowYieldLimitRounds = if (limitFailure && outputBudget >= 1024 && novel.toByteArray(Charsets.UTF_8).size <= 256) lowYieldLimitRounds + 1 else 0
+            lowYieldLimitRounds = if (limitFailure && (outputBudget >= 1024 || answer.isBlank()) && ReplayUtf8.byteCount(novel) <= 256) lowYieldLimitRounds + 1 else 0
             if (lowYieldLimitRounds >= 2) {
                 saveProgress(answer.toString(), continuations, effectiveOutputCap, "PARTIAL")
                 retainedFailure(ProviderEvent.Failed("OUTPUT_CONTINUATION_NO_VISIBLE_PROGRESS: Two output-limited requests produced negligible visible output. The partial answer and evidence are saved. Check the profile's reasoning and output settings before explicitly retrying."))
                 return@flow
             }
-            val transientFailure = failure != null &&
+            // A transport can close normally at the Flow boundary while omitting
+            // both protocol terminals. Continue only a visible, tool-free prefix
+            // once. Never hand provisional tool frames to the execution loop.
+            var continueSilentClose = false
+            if (!completed && failure == null && !limitFailure && !progress.stopped) {
+                continueSilentClose = !continuing &&
+                    recoverTransientFailures &&
+                    continuationLimit > 0 &&
+                    tools.isEmpty() &&
+                    pendingCalls.isEmpty() &&
+                    reportedFinishReason == null &&
+                    combined == null &&
+                    !handlesToolsInternally &&
+                    !isSourceTranslation &&
+                    initialControlSession.supportsAnswerOnlySynthesis &&
+                    resumableAnswerPrefix(novel)
+                failure = ProviderEvent.Failed(
+                    "The provider closed the response without a completion marker. Any partial answer is saved.",
+                    errorCode = "INCOMPLETE_PROVIDER_STREAM",
+                    failureDetails = buildJsonObject {
+                        put("failed_stage", "response_stream")
+                        put("request_replay_allowed", false)
+                        put("logical_continuation_allowed", continueSilentClose)
+                    }
+                )
+            }
+            val failedEvent = failure
+            val transientProviderFailure = failedEvent != null &&
+                !repairingSilentClose &&
                 !limitFailure &&
                 recoverTransientFailures &&
                 // A watchdog expiry with no saved answer or evidence cannot resume anything.
@@ -207,8 +298,19 @@ internal class OutputLimitRecoverySession(
                 (failure?.progressDeadline == null || answer.isNotBlank() || evidence.isNotEmpty()) &&
                 (tools.isEmpty() || continuing) &&
                 pendingCalls.isEmpty() &&
-                (isRecoverableStreamFailure(requireNotNull(failure).message) || failure?.progressDeadline?.deadline == "GENERATION_STALLED") &&
+                failedEvent.providerLimit == null &&
+                failedEvent.taskOutcome !in setOf("BLOCKED", "WAITING_FOR_APPROVAL", "CONFIGURATION_INVALIDATED") &&
+                failedEvent.failureDetails?.get("requires_reconciliation") != JsonPrimitive(true) &&
+                failedEvent.failureDetails?.get("logical_continuation_allowed") != JsonPrimitive(false) &&
+                failedEvent.failureDetails?.get("request_replay_allowed") != JsonPrimitive(false) &&
+                (
+                    isRecoverableStreamFailure(failedEvent.message) ||
+                        failedEvent.errorCode in setOf("INCOMPLETE_PROVIDER_STREAM", "STREAM_INTERRUPTED") &&
+                        (answer.isNotBlank() || evidence.isNotEmpty()) ||
+                        failedEvent.progressDeadline?.deadline == "GENERATION_STALLED"
+                    ) &&
                 transientRetries < 2
+            val transientFailure = continueSilentClose || transientProviderFailure
             if (failure != null && !limitFailure && !transientFailure) {
                 saveProgress(answer.toString(), continuations, effectiveOutputCap, if (answer.isNotEmpty()) "PARTIAL" else "FAILED")
                 retainedFailure(requireNotNull(failure))
@@ -220,7 +322,7 @@ internal class OutputLimitRecoverySession(
             // A successful but repeated/empty packet gets one text-only regeneration
             // within the existing request allowance. Provider failures retain their own
             // recovery policy; a second repetition cannot become an unbounded loop.
-            val regenerateNoProgress = noProgress && (completed || progress.stopped) && failure == null && pendingCalls.isEmpty() && noProgressRetries == 0 && continuations < continuationLimit && answer.length < retainedCharacterLimit
+            val regenerateNoProgress = noProgress && !repairingSilentClose && (completed || progress.stopped || limitFailure) && (failure == null || limitFailure) && pendingCalls.isEmpty() && noProgressRetries == 0 && continuations < continuationLimit && answer.length < retainedCharacterLimit
             if (noProgress && !regenerateNoProgress) {
                 saveProgress(answer.toString(), continuations, effectiveOutputCap, "PARTIAL")
                 retainedFailure(
@@ -281,6 +383,9 @@ internal class OutputLimitRecoverySession(
                 limitFailure -> ContinuationTrigger.PROVIDER_OUTPUT_LIMIT
                 else -> ContinuationTrigger.REQUESTED_LENGTH
             }
+            // Recovery attempts do not create another attempt when their
+            // provider immediately fails or returns no new answer.
+            repairingSilentClose = continueSilentClose
             onContinuationTrigger(trigger)
             saveProgress(answer.toString(), continuations, effectiveOutputCap, trigger.name)
             active = try {
@@ -300,6 +405,13 @@ internal class OutputLimitRecoverySession(
                 return@flow
             }
         }
+    }
+
+    private fun resumableAnswerPrefix(text: String): Boolean {
+        val presence = RoundAnswerPresence()
+        presence.accept(text)
+        // A pending marker or open progress tag would hide the continuation.
+        return presence.hasAnswer && !presence.finish()
     }
 
     /** Guard model text without changing the internal session's live tool protocol or replaying it. */

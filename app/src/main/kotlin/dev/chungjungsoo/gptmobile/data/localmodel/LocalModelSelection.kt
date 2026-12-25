@@ -19,15 +19,11 @@ internal suspend fun LocalModelRepository.resolveLocalModelSelection(modelId: St
         path = resolveDownloadedPath(id)
         record = getById(id)
     }
-    check(path != null) {
-        if (!wantsNpu && installedNpu) {
-            "This download is an NPU package. Download its GPU / CPU edition in Local models, or select NPU in this profile."
-        } else {
-            "This Local Model is not downloaded. Download it from Settings → Local Models."
-        }
+    val installedPath = path ?: throw LocalModelSelectionException(
+        if (!wantsNpu && installedNpu) LocalModelSelectionException.Reason.INCOMPATIBLE_ACCELERATOR else LocalModelSelectionException.Reason.MISSING_DOWNLOAD
+    )
+    if (!wantsNpu && LocalModelPackages.isCompiledNpuPackage(installedPath)) {
+        throw LocalModelSelectionException(LocalModelSelectionException.Reason.INCOMPATIBLE_ACCELERATOR)
     }
-    check(wantsNpu || !LocalModelPackages.isCompiledNpuPackage(path)) {
-        "The selected download is an NPU package. Download its GPU / CPU edition to use this accelerator."
-    }
-    LocalModelSelection(id, record, path)
+    LocalModelSelection(id, record, installedPath)
 }

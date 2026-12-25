@@ -1,0 +1,3 @@
+/tmp/gateway-answer-delivery-20261213-schema3-final/sources/WaitCheckpoint.kt:75:42: warning: unnecessary safe call on a non-null receiver of type 'Long'.
+        val elapsed = waitStartedAtMillis?.let { start -> runCatching { Math.subtractExact(nowMillis, start) }.getOrNull()?.takeIf { it >= 0 } }
+                                         ^^

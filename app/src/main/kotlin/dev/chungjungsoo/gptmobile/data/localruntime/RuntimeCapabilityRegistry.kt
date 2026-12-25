@@ -11,7 +11,7 @@ internal object RuntimeCapabilityRegistry {
     const val GGUF_REVISION = "620d2225cc436ab0b001e3200e590e3b286ef9ab"
     fun gguf(
         abis: List<String>,
-        enabled: Boolean = BuildConfig.GGUF_ENABLED,
+        enabled: Boolean = BuildConfig.GGUF_ENABLED && dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.available,
         vulkanEnabled: Boolean = BuildConfig.GGUF_VULKAN_ENABLED,
         openclEnabled: Boolean = BuildConfig.GGUF_OPENCL_ENABLED
     ): RuntimeCapability = when {

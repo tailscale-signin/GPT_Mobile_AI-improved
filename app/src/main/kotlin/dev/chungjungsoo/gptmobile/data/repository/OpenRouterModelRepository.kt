@@ -35,12 +35,13 @@ class OpenRouterModelRepository internal constructor(
                 if (!restoredSnapshot) {
                     restoredSnapshot = true
                     val now = System.currentTimeMillis()
+                    snapshotStore?.readContexts(now)?.let { OpenRouterCatalogLimits.rememberContexts(it.models, it.observedAtMillis, now) }
                     snapshotStore?.read(now)?.let { OpenRouterCatalogLimits.restore(it.models, it.observedAtMillis, now) }
                 }
             }
         }
-        OpenRouterCatalogLimits.forRequest(provider, endpoint, model, routing)?.let { return it }
-        if (allowRefresh) fetchModels()
+        OpenRouterCatalogLimits.forRequest(provider, endpoint, model, routing)?.takeIf { it.context != null }?.let { return it }
+        if (allowRefresh) fetchModels(forceRefresh = true)
         return OpenRouterCatalogLimits.forRequest(provider, endpoint, model, routing)
     }
 

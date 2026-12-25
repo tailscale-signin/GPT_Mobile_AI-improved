@@ -1,0 +1,17 @@
+{
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginAudio.kt": "0a96a025f1aec1f9be19f1cf6ec3eae58fc8d7813b3badc223f68d32172d77f5",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginAudioTest.kt": "3eae5d361ed061a2c6e07b705054937606b2bdce9051b80e60675026d64dc677"
+  },
+  "support_sha256": "170d02cf9e8625d385fd1fcc22d642348a1bcb80ad122361bbb7bb32bff94b21",
+  "support_manifest_sha256": "64842f8e88adff26da786c3ee4a968212c620244bd71036e144ff5dd803a4020",
+  "scope": "Whole current VoicePluginAudio with actual selected routing/fallback/volume tests. Other current source-bound voice classes are supplied by passing voice-options final production jar; its explicit unrelated native and reporting ports remain excluded from execution. No native/audio/device qualification.",
+  "compile_exit": 0,
+  "junit_exit": 0,
+  "selected_methods": [
+    "playbackMeterFollowsTheActualRouteAcrossSilenceFallbackAndRetiredCallbacks",
+    "speechVolumeReachesSystemAndDeferredLocalPlaybackWithoutRestartingEither",
+    "streamingFallbackStartsOnceAndRetiredProducerCannotFinishOrReplaceItsFailure",
+    "stoppedStreamingFallbackRejectsBothProducersAndTheDeferredFinish"
+  ]
+}

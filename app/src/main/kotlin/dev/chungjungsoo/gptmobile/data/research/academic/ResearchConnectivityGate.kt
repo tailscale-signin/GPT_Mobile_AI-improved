@@ -13,50 +13,66 @@ internal class ResearchConnectivityGate(private val now: () -> Long = { System.n
 
     private val failedHosts = linkedMapOf<String, Long>()
     private val healthyHosts = linkedMapOf<String, Long>()
+    private val hostCooldowns = linkedMapOf<String, Long>()
     private var blockedUntil = 0L
     private var backoff = WINDOW
     private var leaseSequence = 0L
     private var probeLease: Long? = null
+    private var probeHost: String? = null
     private var probeStarted = 0L
 
     @Synchronized fun available(host: String? = null): Boolean {
         expire()
         if (dnsIndependent(host) || healthy(host)) return true
+        if (cooling(host)) return false
         return now() >= blockedUntil && probeLease == null
     }
 
     /** Zero means an ordinary request; a positive token owns the single recovery probe. */
     @Synchronized fun acquire(host: String? = null): Long? {
         expire()
+        if (!dnsIndependent(host) && !healthy(host) && cooling(host)) return null
         if (dnsIndependent(host) || healthy(host) || failedHosts.size < 2 && blockedUntil == 0L) return 0L
         if (now() < blockedUntil || probeLease != null) return null
         return (++leaseSequence).also {
             probeLease = it
+            probeHost = host?.lowercase()?.trim()?.removeSuffix(".")
             probeStarted = now()
         }
     }
 
     @Synchronized fun release(lease: Long) {
-        if (lease != 0L && probeLease == lease) probeLease = null
+        if (lease != 0L && probeLease == lease) {
+            probeLease = null
+            probeHost = null
+        }
     }
 
     @Synchronized fun recoveryDelayMillis(host: String? = null): Long {
         expire()
         if (dnsIndependent(host) || healthy(host)) return 0
-        return maxOf((blockedUntil - now()).coerceAtLeast(0), if (probeLease == null) 0 else (120_000L - (now() - probeStarted)).coerceAtLeast(0))
+        val hostDelay = host?.lowercase()?.trim()?.removeSuffix(".")?.let { hostCooldowns[it] }?.minus(now())?.coerceAtLeast(0) ?: 0
+        return maxOf(hostDelay, (blockedUntil - now()).coerceAtLeast(0), if (probeLease == null) 0 else (120_000L - (now() - probeStarted)).coerceAtLeast(0))
     }
 
     @Synchronized fun success(host: String) {
         val key = host.lowercase().trim().removeSuffix(".")
         if (key.isEmpty()) return
         failedHosts.remove(key)
+        hostCooldowns.remove(key)
         healthyHosts[key] = now()
         trim(healthyHosts)
-        if (failedHosts.isEmpty()) {
+        if (probeLease != null && probeHost == key) {
+            // A successful recovery probe establishes connectivity for new hosts.
+            // Keep the previously failing hosts on their own bounded cooldown.
+            failedHosts.keys.forEach { hostCooldowns[it] = now() + WINDOW }
+            trim(hostCooldowns)
+            failedHosts.clear()
             blockedUntil = 0L
             backoff = WINDOW
-        } else if (probeLease != null) {
-            blockedUntil = maxOf(blockedUntil, now() + WINDOW)
+        } else if (failedHosts.isEmpty()) {
+            blockedUntil = 0L
+            backoff = WINDOW
         }
     }
 
@@ -66,9 +82,11 @@ internal class ResearchConnectivityGate(private val now: () -> Long = { System.n
     @Synchronized fun reset() {
         failedHosts.clear()
         healthyHosts.clear()
+        hostCooldowns.clear()
         blockedUntil = 0L
         backoff = WINDOW
         probeLease = null
+        probeHost = null
     }
 
     @Synchronized fun failed(host: String, error: Throwable) {
@@ -80,8 +98,15 @@ internal class ResearchConnectivityGate(private val now: () -> Long = { System.n
         healthyHosts.remove(key)
         if (blockedUntil == 0L) failedHosts.entries.removeAll { time - it.value > WINDOW }
         failedHosts[key] = time
+        // A single failed publisher should not be retried on every search round.
+        // In-flight failures do not extend an existing host cooldown.
+        if ((hostCooldowns[key] ?: 0L) <= time) hostCooldowns[key] = time + WINDOW
+        trim(hostCooldowns)
         trim(failedHosts)
-        if (failedHosts.size >= 2) {
+        // Requests already in flight can fail after the circuit opens. Do not
+        // extend the recovery window for each of those failures.
+        if (probeLease != null && probeHost != key) return
+        if (failedHosts.size >= 2 && (time >= blockedUntil || probeLease != null)) {
             blockedUntil = time + backoff
             backoff = (backoff * 2).coerceAtMost(120_000L)
         }
@@ -100,9 +125,17 @@ internal class ResearchConnectivityGate(private val now: () -> Long = { System.n
         key !in failedHosts && healthyHosts[key]?.let { now() - it < HEALTHY_WINDOW } == true
     } == true
 
+    private fun cooling(host: String?): Boolean = host?.lowercase()?.trim()?.removeSuffix(".")?.let { key ->
+        hostCooldowns[key]?.let { it > now() }
+    } == true
+
     private fun expire() {
         healthyHosts.entries.removeAll { now() - it.value >= HEALTHY_WINDOW }
-        if (probeLease != null && now() - probeStarted >= 120_000L) probeLease = null
+        hostCooldowns.entries.removeAll { it.value <= now() }
+        if (probeLease != null && now() - probeStarted >= 120_000L) {
+            probeLease = null
+            probeHost = null
+        }
     }
 
     private fun trim(values: MutableMap<String, Long>) {

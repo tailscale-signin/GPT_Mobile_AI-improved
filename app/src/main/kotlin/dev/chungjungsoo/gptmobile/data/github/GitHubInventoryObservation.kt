@@ -12,15 +12,25 @@ import kotlinx.serialization.json.put
 
 /** Count the canonical returned set before model/display projection can omit records. */
 internal object GitHubInventoryObservation {
-    private val fields = listOf("workflows", "items", "pull_requests", "workflow_runs", "jobs", "tags", "recent_commits", "commits", "issues", "releases", "branches")
+    private val fields = listOf("workflows", "items", "pull_requests", "workflow_runs", "jobs", "tags", "recent_commits", "commits", "issues", "releases", "branches", "tasks")
 
     fun capture(source: JsonElement, visible: JsonElement? = source): JsonObject? {
         fun root(value: JsonElement?) = (value as? JsonObject)?.let { (it["data"] as? JsonObject) ?: it }
         val value = root(source) ?: return null
-        val field = fields.firstOrNull { value[it] is JsonArray } ?: return null
+        val field = fields.firstOrNull { value[it] is JsonArray } ?: return pullFiles(value)
+        val taskKey = if (field == "tasks") {
+            when (value["schema"]) {
+                JsonPrimitive("github.copilot-task.v1") -> "id"
+                JsonPrimitive("github.copilot-tasks.v1") -> "gateway_job_id"
+                else -> return null
+            }
+        } else {
+            null
+        }
         val records = value[field] as JsonArray
         val identities = records.mapNotNull { row ->
             val item = row as? JsonObject ?: return@mapNotNull null
+            if (taskKey != null) return@mapNotNull item.taskSelector(taskKey)
             listOf("id", "number", "name", "sha").firstNotNullOfOrNull { key -> (item[key] as? JsonPrimitive)?.takeUnless { it == JsonNull } }
         }
         val display = root(visible)?.get(field) as? JsonArray
@@ -31,7 +41,14 @@ internal object GitHubInventoryObservation {
             put("fetched", records.size)
             put("record_keys", JsonArray(identities))
             put("record_keys_complete", identities.size == records.size && identities.distinct().size == records.size)
-            if (field in setOf("workflow_runs", "jobs", "pull_requests", "issues", "releases", "tags", "items", "recent_commits", "commits")) {
+            if (taskKey != null) {
+                // Retain only the selector for the existing controller. A task
+                // name, prompt or artifact cannot reconstruct an operation ID.
+                val selectors = records.filterIsInstance<JsonObject>().take(100).map { task ->
+                    buildJsonObject { task.taskSelector(taskKey)?.let { put(taskKey, it) } }
+                }
+                put("planning_records", JsonArray(selectors))
+            } else if (field in setOf("workflow_runs", "jobs", "pull_requests", "issues", "releases", "tags", "items", "recent_commits", "commits")) {
                 put(
                     "planning_records",
                     JsonArray(
@@ -78,6 +95,50 @@ internal object GitHubInventoryObservation {
             (value["pagination_progress"] as? JsonObject)?.get("upstream_changed_during_traversal")?.let { put("upstream_changed_during_traversal", it) }
             put("scope", "CANONICAL_RETURNED_PAGE_BEFORE_PROJECTION")
         }
+    }
+
+    /** The PR file endpoint has no generic pagination_progress. Keep page identities
+     * before display projection, without copying private paths or patch contents. */
+    private fun pullFiles(value: JsonObject): JsonObject? {
+        val coverage = value["changed_file_coverage"] as? JsonObject ?: return null
+        val files = value["files"] as? JsonArray ?: return null
+        val page = (value["page"] as? JsonPrimitive)?.takeUnless(JsonPrimitive::isString)?.longOrNull ?: return null
+        val size = (value["effective_per_page"] as? JsonPrimitive)?.takeUnless(JsonPrimitive::isString)?.longOrNull ?: return null
+        val total = (coverage["expected"] as? JsonPrimitive)?.takeUnless(JsonPrimitive::isString)?.longOrNull ?: return null
+        if (coverage["source"] != JsonPrimitive("GITHUB_PR_FILES") ||
+            page !in 1L..3000L ||
+            size !in 1L..100L ||
+            total < 0 ||
+            files.size.toLong() != (total - (page - 1) * size).coerceIn(0L, size) ||
+            coverage["has_more"] != value["has_more"] ||
+            coverage["reason"] == JsonPrimitive("INCONSISTENT_PR_FILE_PAGE") ||
+            listOf("head_sha", "base_sha").any { GitHubInventoryQuery.commitSha(value[it]) == null || coverage[it] != value[it] }
+        ) {
+            return null
+        }
+        val keys = files.map { row ->
+            val path = ((row as? JsonObject)?.get("filename") as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotEmpty() } ?: return null
+            JsonPrimitive(GitHubEvidenceBook.digest(path.content))
+        }
+        if (keys.distinct().size != keys.size) return null
+        return buildJsonObject {
+            put("schema", "github.inventory-observation.v1")
+            put("field", "files")
+            put("head_sha", coverage.getValue("head_sha"))
+            put("base_sha", coverage.getValue("base_sha"))
+            put("total_count", total)
+            put("page", page)
+            put("per_page", size)
+            put("fetched", files.size)
+            put("record_keys", JsonArray(keys))
+            put("record_keys_complete", true)
+            put("scope", "CANONICAL_RETURNED_PAGE_BEFORE_PROJECTION")
+            for (field in listOf("complete", "has_more")) coverage[field]?.let { put(field, it) }
+        }
+    }
+
+    private fun JsonObject.taskSelector(key: String) = (get(key) as? JsonPrimitive)?.takeIf {
+        it.isString && it.content.length in 1..256 && it.content.isNotBlank() && it.content.none(Char::isISOControl)
     }
 
     fun of(receipt: JsonObject): JsonObject? =

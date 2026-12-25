@@ -4,6 +4,8 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore
+import java.io.ByteArrayOutputStream
+import java.util.zip.GZIPOutputStream
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -96,6 +98,39 @@ class GitHubResultViewsStressTest {
             page = data(restored.read("scope", "github_context", "github_context", cursor(page), "next-$pages"))
         }
         assertTrue(delivered.contains("Commit 30"))
+    }
+
+    @Test fun compressedTextPagesAndRestoredCursorPreserveExactUnicodeOffsets() {
+        val original = JsonPrimitive("x".repeat(46) + "🚀" + "界".repeat(360_000))
+        val serialized = original.toString()
+        val hash = GitHubRepositoryStateStore.digest(serialized)
+        val views = GitHubResultViews(pageBytes = 4096)
+        val result = views.present("scope", "github_context", "github_context", AgentToolResult("source", ToolResultContent.Json(original), false))
+        assertEquals(JsonPrimitive("GZIP_JSON_UTF8"), result.executionReceipt?.get("saved_result_encoding"))
+        val first = data(result)
+        val next = cursor(first)
+        val snapshot = requireNotNull(views.checkpoint("scope", result)).second
+        val restored = GitHubResultViews(pageBytes = 4096)
+        assertTrue(restored.restore("scope", "github_context", "github_context", next, snapshot))
+        val reopened = restored.read("scope", "github_context", "github_context", next, "next")
+        assertFalse(reopened.isError)
+        assertFalse(reopened.dispatched)
+        var end = 0
+        for (page in listOf(first, data(reopened))) {
+            assertTrue(page.toString().encodeToByteArray().size <= 4096)
+            assertEquals(JsonPrimitive(hash), page["source_sha256"])
+            for (raw in page.getValue("fragments").jsonArray) {
+                val row = raw.jsonObject
+                val value = row.getValue("value").jsonPrimitive.content
+                assertEquals(JsonPrimitive("json_text"), row["kind"])
+                assertEquals(JsonPrimitive(end), row["offset"])
+                assertEquals(JsonPrimitive(serialized.length), row["total_characters"])
+                assertEquals(serialized.substring(end, end + value.length), value)
+                assertEquals(JsonPrimitive(GitHubRepositoryStateStore.digest(value)), row["sha256"])
+                end += value.length
+            }
+        }
+        assertTrue(end > 96)
     }
 
     @Test fun savedSearchWithALongConnectionNameStillAdvancesWithinTheRequestedBudget() {
@@ -455,6 +490,54 @@ class GitHubResultViewsStressTest {
         val result = views.present("scope", "github_read", "github_read", upstream)
         assertFalse(result.isError)
         assertTrue("Presentation must traverse the upstream JSON", traversals > before)
+    }
+
+    @Test fun fullSavedEvidenceReadsRejectMalformedUtf8EvenWithAReplacementTextHash() {
+        fun gzip(bytes: ByteArray): ByteArray {
+            val output = ByteArrayOutputStream()
+            GZIPOutputStream(output).use { it.write(bytes) }
+            return output.toByteArray()
+        }
+        val text = "source 🚀 界"
+        val valid = text.encodeToByteArray()
+        val hash = GitHubRepositoryStateStore.digest(text)
+        assertEquals(text, SavedJsonTextWindow.readAll(gzip(valid), text.length, hash, valid.size))
+        assertTrue(runCatching { SavedJsonTextWindow.readAll(gzip(valid), text.length, hash, valid.size - 1) }.isFailure)
+        assertTrue(runCatching { SavedJsonTextWindow.readAll(gzip(valid), text.length, "0".repeat(64), valid.size) }.isFailure)
+        val malformed = byteArrayOf(0xC3.toByte(), 0x28)
+        val replaced = malformed.decodeToString()
+        assertTrue(
+            runCatching {
+                SavedJsonTextWindow.readAll(gzip(malformed), replaced.length, GitHubRepositoryStateStore.digest(replaced), 16)
+            }.isFailure
+        )
+    }
+
+    @Test fun oversizedMultibyteSourceKeepsItsExactUpstreamReceiptWithoutIssuingAPage() {
+        val value = buildJsonObject {
+            put("sha", "a".repeat(40))
+            put("receipt", "confirmed")
+            put("content", "界".repeat(1_400_000))
+        }
+        val original = AgentToolResult(
+            "write",
+            ToolResultContent.Json(value),
+            false,
+            executionReceipt = buildJsonObject { put("accepted_mutations", 1) }
+        )
+        val result = GitHubResultViews().present("scope", "github_commit", "github_commit", original)
+        assertFalse(result.isError)
+        assertEquals(original.dispatched, result.dispatched)
+        assertEquals(original.content, result.retainedContent)
+        assertEquals(JsonPrimitive(1), result.executionReceipt?.get("accepted_mutations"))
+        assertEquals(JsonPrimitive("CAPACITY_REJECTED"), result.executionReceipt?.get("presentation_state"))
+        assertEquals(
+            JsonPrimitive("unavailable_" + GitHubRepositoryStateStore.digest(value.toString()).take(24)),
+            result.executionReceipt?.get("saved_view_id")
+        )
+        assertEquals(JsonPrimitive("confirmed"), data(result).getValue("receipt").jsonObject["receipt"])
+        assertFalse(data(result).containsKey("continuation_call"))
+        assertTrue(data(result).toString().encodeToByteArray().size < 2048)
     }
 
     @Test fun presentationCapacityRetainsBoundedOriginalAndSeparateUpstreamOutcome() {

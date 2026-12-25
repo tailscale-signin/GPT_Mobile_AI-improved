@@ -42,6 +42,7 @@ class AgentRunExecutionTest {
 
         init {
             coEvery { settings.getFeatureSettings() } returns AppFeatureSettings(backgroundGeneration = false)
+            coEvery { chats.fetchChatRoom(any()) } returns null
             coEvery { chats.markAgentRunRunning(any(), any()) } returns true
             coEvery { chats.updateAgentMessage(any()) } returns Unit
             coEvery { chats.waitingRemoteAgentRuns() } returns emptyList()
@@ -165,14 +166,14 @@ class AgentRunExecutionTest {
     @Test fun acceptedGatewayHandoffRetainsRemoteWaitWithoutStartingLocalGeneration() = runBlocking {
         val gateway = mockk<GatewayChatSubmission>()
         val fixture = Fixture(gateway)
-        coEvery { gateway.submitIfSupported(any()) } returns GatewayChatHandoff(accepted = true)
+        coEvery { gateway.submitIfSupported(any(), any()) } returns GatewayChatHandoff(accepted = true)
         coEvery { gateway.refresh(1) } returns Unit
         fixture.coordinator.resumeProviderRequests(listOf(fixture.request("remote", 2)))
         val (_, status, reason) = fixture.terminal("remote")
         fixture.idle()
         assertEquals(AgentRunStatus.WAITING_REMOTE_JOB, status)
         assertEquals(null, reason)
-        coVerify(exactly = 1) { gateway.submitIfSupported(any()) }
+        coVerify(exactly = 1) { gateway.submitIfSupported(any(), any()) }
         coVerify(exactly = 1) { gateway.refresh(1) }
         coVerify(exactly = 0) { fixture.chats.completeChat(any(), any(), any(), any(), any(), any()) }
         coVerify(exactly = 0) { fixture.completions.record(any(), any(), any(), any()) }

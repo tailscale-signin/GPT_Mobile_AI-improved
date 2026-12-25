@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "command": "bash scripts/validate-local.sh fast",
+  "exit_code": 0,
+  "tests_run": 1670,
+  "skipped": 10,
+  "failed": 0,
+  "duration_seconds": 94.416,
+  "local_source_commit": "0b1c945e8f0b1bbecb88cf3de85dd545d8fb64fa",
+  "remote_parent_preserved": "b9a89d797ce74aa326a93278f1bdc1b39f9ca25a",
+  "source_hashes": {
+    "gateway/v14/code_graph/service.py": "6ba275a4124e8453b7b75c1337a6e3cf035910e2aa06489ab395774ce5dcf155",
+    "gateway/tests/test_gateway_graph_cursor_continuation.py": "893dd9edc49bca926563e7405520bff9adb8a175a3b70da177e0dd357e93bbbc",
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceObservationProbeTest.kt": "a2d515cc90c0d9989f8cf14ef9c2765d57784d4d51d7b493cbd2c9436dddc945",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/GPTMobileApp.kt": "c90ef72251e9336c60ca8225b6797bc504e8675f76c7d7cd46043ccb405e27e2",
+    "scripts/validation/qualify_android_engineering_restart.py": "d92f801d5e928cd7e86785c1bedfd7cf92fe9b8f8867c9cd3545c09564cce98c",
+    "scripts/tests/test_android_engineering_restart.py": "23d81ec770d3aee3d2a856daa2a8ecd7a1acc2391752944e92dc992365f7e4db"
+  },
+  "log": "docs/repairs/evidence/execution-intelligence-2026-12-14/canonical-fast-followup-20261214.log",
+  "log_sha256": "947d504c1d74fe7806df8202797c5aaa8539a5f697973e1d16cc53afb1b24ce9",
+  "scope": "Canonical fast host validation. This does not qualify a full Android binary, physical device, matched provider quality, or the future Gateway20 generation. Counts overlap focused suites."
+}

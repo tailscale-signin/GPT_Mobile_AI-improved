@@ -1,0 +1,479 @@
+{
+  "schemaVersion": 1,
+  "sourceParent": "ce9c5ffb868d2e48cd9b7515d3d74db983a9defa",
+  "canonicalFast": {
+    "command": "bash scripts/validate-local.sh fast",
+    "exitCode": 0,
+    "testsRun": 1691,
+    "passed": 1681,
+    "skipped": 10,
+    "failures": 0,
+    "logSha256": "7e3b31ef1bfd0f64f2f8ed6129e8f3c7796a2f82cb1243335d6899298c762bf2"
+  },
+  "initialCanonicalAttempt": {
+    "testsRun": 1691,
+    "skipped": 10,
+    "failures": 1,
+    "failure": "stale expected retained-route-runtime-observation-v3 versus production version4; corrected only expected label, preserving stronger paired ownership controls"
+  },
+  "focusedDexTests": 56,
+  "benchmarkQualificationTests": 127,
+  "chatPendingInteractionTests": 2,
+  "countsOverlap": "The focused Python suites are included in the canonical count; do not add them.",
+  "localAndroid": "Not admitted by unchanged 8960 MiB memory/cgroup guard; no production compilation or DEX measurement claimed.",
+  "sourceSha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner.kt": "012f227893911dfc9e9027e71f6de5d7feaa95b5be862800071b5d7c7b86d5d0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LiteRtLmAdapter.kt": "34a628b74a5a17bd2b2f38cf117333d94842702006330e0e8270fc7996678752",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt": "62603681d8d06fc00933645af6bb556fef980ce197527ac3726c845e9dedb0ff",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt": "17853ba3f67aedccb4c2e4c364e45f842c7eaf40afe50e6075885e2e1e6996c2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "2cac07c9c1f5cc67e7f4914ba23b7426f0d40b7a66ec667663c40db2cad4e37a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatPendingInteractions.kt": "754c1596586594c6c690e709b5619a6bfa6255cb87a735e07a63f6beb1a83690",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt": "afd67bbc2c5c0428e70195c38d82df89a1c8907ce15a3d1fb29c853c51daf2e0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenObservations.kt": "bb7a666884531368b48d79c840816fcc80f7f044ca8b1d445ca665dc785e498c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatLifecycleEffects.kt": "3f76b3a39b0b29b8a95cc4f69ea47437336b55c856c8b076cf70d636f6d4562a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatPreferenceEffects.kt": "1a089107057ec4e7786b0afe7723a38b7b5ad0d7b37da5b42f5aab724e18e30e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatReplyPlaybackEffect.kt": "3df330b506e06bcae8664570ecc6f11935ba0d278bdaa0421a37b0f0977c6e79",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt": "64448c5c81640151361b22e0fbd601dc5f446efed4b96eb361cf44fcf8f80689",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatSessionObservations.kt": "a6aee7db915a16bb3469daf9af5c564dee1cb4818789b784294140e4a4ae171b",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatPendingInteractionsTest.kt": "b1b312a4d2678185c38c1ff3ae921bfe84faa6ba33adef836bca00805718a743",
+    "docs/architecture/feature-map.json": "44788367f853b007d6f1349870dea3430626da71dafcc55e757279eae53a0f6a",
+    "docs/architecture/feature-map.source.json": "f96ecb5a74bfbbb9466fc7a8c0a6e34413959dc757d5d886f2838ef18ee61c64",
+    "scripts/check_chat_method_size.py": "b0ad2e0465c02153be2aff91c778fb1313161b0e433cb8c397c62aa074e4a55f",
+    "scripts/check_project_dex.py": "de9b7bc63c23dd7fb1fe612b70362423fb2206d1447eb3e88266847cb1e8ed91",
+    "scripts/check_research_dispatch_size.py": "96aef95cfb2d06e7b018e700e3eb6a9084059b134da8403d7f5c525077be75d0",
+    "scripts/tests/test_benchmark_export_qualification.py": "7a4acf096280f91fff038e97f5b1ba5336c75e3184ffe0226212edd98737ca35",
+    "scripts/tests/test_build_stability.py": "715efc95af4d073eaa86fd2f75ce4378b5278dd7657dd90507c11218096cbff1",
+    "scripts/tests/test_chat_method_size.py": "e1897c5e92d43c99f73afc385cedccfe642ea242c3b6d9c3ccd299017af06317",
+    "scripts/tests/test_combined_dispatch_size.py": "f0e7f7eab982db44bcbe97d44c1fb8547ceb955a5330f58a7fbe89d3d10628aa",
+    "scripts/tests/test_project_dex.py": "82a2a899b9d63a619e61e394c28685132d3f3898495186cdc4232ad77b18b812"
+  },
+  "followupCanonicalFast": {
+    "sourceParent": "445d2f18ac40d9489a966c6530d4710bc30712e5",
+    "command": "bash scripts/validate-local.sh fast",
+    "exitCode": 0,
+    "testsRun": 1691,
+    "passed": 1681,
+    "skipped": 10,
+    "failures": 0,
+    "durationSeconds": 95.564,
+    "logSha256": "5c12999cada8290f49008df711a952f35b439560951ec7acfb308f5b73e7d662",
+    "sourceSha256": {
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt": "655937eba10d1dbb046d52e6c653b2b91a84964aa159a2ecf3711352fd774caf",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenObservations.kt": "6447068a9988a865a878eb36362d301d7e6ad2888bb1cb11001f5d84ad364a1b"
+    },
+    "initialAttempt": "Stopped by stale generated repository reference; regenerated reference and reran the complete fast gate."
+  },
+  "concurrentIntegrationFast": {
+    "sourceParent": "b571f34a7a81b36d30a02437b6b9bab9db23090c",
+    "command": "bash scripts/validate-local.sh fast",
+    "exitCode": 0,
+    "testsRun": 1692,
+    "passed": 1682,
+    "skipped": 10,
+    "failures": 0,
+    "durationSeconds": 93.459,
+    "logSha256": "0a05808dae7b32a5b01b3c90608546c5ddf14b5bf9d805fb4eb7f22a27fd9624",
+    "benchmarkQualificationTests": 128,
+    "sourceSha256": {
+      "scripts/qualify_benchmark_exports.py": "970986ebb435b76f413fcf0229372c6093903bed487ea442f26fc9cb784cbadd",
+      "scripts/tests/test_benchmark_export_qualification.py": "b3091eabd3477c73c483f39edadeb041a9fd63851206f4fb6f203fb7b6343736",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/IntelligenceEffortChip.kt": "4c83a2b8e08f729a6f5180dc2123dd741cf3362424965f29bea4f36f793d4501",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/TaskProgressPresentationTest.kt": "2c19b2e3b05e3936ccef2e4641061e474a7ab57379d71c66c75eefceb6756542"
+    },
+    "concurrency": "Preserve native context policy v5 and exact-run tool-ownership ETA suppression. Repair stale v4 test assertion and regenerate repository reference."
+  },
+  "fullPrKotlinFormatting": {
+    "head": "c1a89ae45431fb1caeadc8a8ce4749e6aa5f5063",
+    "base": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+    "sourceFiles": 3097,
+    "batches": 31,
+    "exitCode": 0,
+    "ktlintVersion": "1.3.1",
+    "jarSha256": "a9f923be58fbd32670a17f0b729b1df804af882fa57402165741cb26e5440ca1",
+    "additionalDeltaHead": "b571f34a7a81b36d30a02437b6b9bab9db23090c",
+    "additionalDeltaExitCode": 0
+  },
+  "hostedIntermediateCheckpoint": {
+    "head": "c1a89ae45431fb1caeadc8a8ce4749e6aa5f5063",
+    "runId": 49466090202,
+    "jobId": 152277598120,
+    "productionCompilation": "PASS",
+    "projectDexBeforeNativeCompilation": "PASS",
+    "nativeAndPackagedDex": "pending at this checkpoint",
+    "limitation": "This is not qualification of later concurrent branch revisions or a packaged APK pass."
+  },
+  "hostedPackagedCheckpoint": {
+    "head": "c1a89ae45431fb1caeadc8a8ce4749e6aa5f5063",
+    "mergeCheckout": "815e8b1cdd83c405d0be843ed31e43cef935f1de",
+    "runId": 49466090202,
+    "jobId": 152277598120,
+    "artifactId": 16846138476,
+    "artifactSha256": "82752954f4668530188dcfa3c27dc001c3681d8c397dbccab5cf1fb221ca62e4",
+    "conclusion": "success",
+    "projectMethodCount": 32766,
+    "projectHeadroom": {
+      "healthy": 32753,
+      "refactor": 13,
+      "critical": 0,
+      "oversized": 0
+    },
+    "targetMethods": [
+      {
+        "class": "Ldev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner;",
+        "method": "freezeAndPersist",
+        "signature": "(Ldev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner$SynthesisHandoff;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+        "code_units": 8470
+      },
+      {
+        "class": "Ldev/chungjungsoo/gptmobile/data/agent/provider/LiteRtLmAdapter$openSession$3$streamPlannedRound$1;",
+        "method": "invokeSuspend",
+        "signature": "(Ljava/lang/Object;)Ljava/lang/Object;",
+        "code_units": 8524
+      },
+      {
+        "class": "Ldev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver;",
+        "method": "resolve",
+        "signature": "(Ljava/lang/String;Ldev/chungjungsoo/gptmobile/data/model/ChatMcpToolConfig;Ldev/chungjungsoo/gptmobile/data/database/entity/MessageV2;Lkotlin/jvm/functions/Function4;Lkotlin/jvm/functions/Function1;Ljava/lang/String;ZLjava/lang/String;ZZLkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+        "code_units": 12074
+      },
+      {
+        "class": "Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl$streamPrimaryAnswer$4;",
+        "method": "invokeSuspend$openPrimarySession",
+        "signature": "(Ljava/lang/String;Ldev/chungjungsoo/gptmobile/data/context/ContextPlan;Ldev/chungjungsoo/gptmobile/data/model/ChatMcpToolConfig;Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;Ldev/chungjungsoo/gptmobile/data/rag/FactRecall;Ldev/chungjungsoo/gptmobile/data/database/entity/MessageV2;Ldev/chungjungsoo/gptmobile/data/database/entity/PlatformV2;Lkotlinx/coroutines/channels/ProducerScope;Ldev/chungjungsoo/gptmobile/data/agent/provider/RequestConstraints;Ldev/chungjungsoo/gptmobile/data/agent/TaskObjectiveScope;Ljava/lang/String;ZLjava/util/List;Ldev/chungjungsoo/gptmobile/data/context/RequestAuthorizationGuard;Ldev/chungjungsoo/gptmobile/data/agent/ProgressDeadlineSettings;Ljava/lang/String;Ldev/chungjungsoo/gptmobile/data/context/TokenBudgetSettings;ZLjava/util/Set;Ljava/lang/String;Ldev/chungjungsoo/gptmobile/data/database/entity/PlatformV2;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/functions/Function0;Ldev/chungjungsoo/gptmobile/data/agent/TaskObjectiveLineage;Ldev/chungjungsoo/gptmobile/data/agent/GitHubTaskScope;Ldev/chungjungsoo/gptmobile/data/github/GitHubRepositoryContext;Ljava/lang/String;Ldev/chungjungsoo/gptmobile/data/github/GitHubReadReference;Ljava/lang/String;Lkotlin/jvm/internal/Ref$ObjectRef;ILjava/util/concurrent/atomic/AtomicReference;Ljava/util/concurrent/atomic/AtomicReference;Lkotlin/jvm/functions/Function1;Ljava/util/List;Ljava/lang/String;ZLjava/lang/Integer;Ldev/chungjungsoo/gptmobile/data/agent/CombinedExecutionContext;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl$RestoredGatewayHandoff;Ldev/chungjungsoo/gptmobile/data/context/ContextPlan;Ljava/util/List;Ldev/chungjungsoo/gptmobile/data/database/entity/PlatformV2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+        "code_units": 12058
+      },
+      {
+        "class": "Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;",
+        "method": "delegateToProfile",
+        "signature": "(Ldev/chungjungsoo/gptmobile/data/database/entity/PlatformV2;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;ILkotlin/jvm/functions/Function1;ZLjava/util/List;Ldev/chungjungsoo/gptmobile/data/model/ChatMcpToolConfig;Ljava/util/concurrent/atomic/AtomicInteger;Lkotlin/jvm/functions/Function2;Ljava/util/List;ZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+        "code_units": 8632
+      },
+      {
+        "class": "Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;",
+        "method": "prepareGitHubTaskEvidence",
+        "signature": "(Ldev/chungjungsoo/gptmobile/data/database/entity/PlatformV2;Ldev/chungjungsoo/gptmobile/data/database/entity/MessageV2;Ljava/lang/String;Ljava/lang/String;Ldev/chungjungsoo/gptmobile/data/github/GitHubConversationContext;Ljava/util/List;Ldev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog;Ldev/chungjungsoo/gptmobile/data/context/RequestAuthorizationGuard;Ljava/lang/String;Ljava/lang/String;Ldev/chungjungsoo/gptmobile/data/agent/GitHubTaskScope;Ldev/chungjungsoo/gptmobile/data/github/GitHubNextActionMode;Ljava/lang/Integer;IIZLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+        "code_units": 12346
+      },
+      {
+        "class": "Ldev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenKt;",
+        "method": "ChatScreenContent-AVZxkVM",
+        "signature": "(Ldev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;ZFFZLjava/lang/Integer;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;FFLandroidx/compose/runtime/Composer;III)V",
+        "code_units": 13333
+      },
+      {
+        "class": "Ldev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreenKt;",
+        "method": "VoiceChatSessionScreen",
+        "signature": "(Lkotlin/jvm/functions/Function0;Ldev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel;Ldev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePreferencesViewModel;Ldev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceModelStores;ZLdev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatDestinations;Lkotlin/jvm/functions/Function2;Ldev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRuntimeViewModel;Ldev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendViewModel;Ldev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSpeechBenchmarkViewModel;Landroidx/compose/runtime/Composer;I)V",
+        "code_units": 13970
+      }
+    ],
+    "packagedAudits": [
+      {
+        "apk": "app-arm64-v8a-debug.apk",
+        "status": "PASS",
+        "source_commit": "815e8b1cdd83c405d0be843ed31e43cef935f1de",
+        "apk_bytes": 264611776,
+        "apk_sha256": "6dcb49de9ef3d99c4c117dec3e79f387a27fff78013e850acf3266e988b46ddd",
+        "method_count": 28576,
+        "headroom_counts": {
+          "healthy": 28574,
+          "refactor": 2,
+          "critical": 0,
+          "oversized": 0
+        }
+      },
+      {
+        "apk": "app-universal-debug.apk",
+        "status": "PASS",
+        "source_commit": "815e8b1cdd83c405d0be843ed31e43cef935f1de",
+        "apk_bytes": 339793965,
+        "apk_sha256": "ce8cf5368a5a67f1525c69a816cf819d3fc54761fc90d3793839cbc5fb623bcc",
+        "method_count": 28576,
+        "headroom_counts": {
+          "healthy": 28574,
+          "refactor": 2,
+          "critical": 0,
+          "oversized": 0
+        }
+      },
+      {
+        "apk": "app-x86_64-debug.apk",
+        "status": "PASS",
+        "source_commit": "815e8b1cdd83c405d0be843ed31e43cef935f1de",
+        "apk_bytes": 183741164,
+        "apk_sha256": "5641150e2845afb31a197f9bf3a82a2a6d61edfa81f4f668897e938519ad0dd3",
+        "method_count": 28576,
+        "headroom_counts": {
+          "healthy": 28574,
+          "refactor": 2,
+          "critical": 0,
+          "oversized": 0
+        }
+      }
+    ],
+    "baselineComparison": {
+      "status": "NOT_SUPPLIED",
+      "reason": "No pinned qualified baseline supplied; method growth is unknown"
+    },
+    "qualificationBoundary": "Named Android build only; subsequent branch revisions require their own checks. Static DEX audit is not a device-performance measurement."
+  },
+  "credentialHistoryRepair": {
+    "schemaVersion": 1,
+    "sourceHead": "941d5948bdc70e86541a37b689b1c0a0035d0e82",
+    "sourceFailure": {
+      "workflowRun": 49466090129,
+      "job": 152281719178,
+      "head": "c1a89ae45431fb1caeadc8a8ce4749e6aa5f5063",
+      "rule": "generic-api-key",
+      "findingCount": 84,
+      "distinctCompleteSourceLines": 42,
+      "identityReportComplete": true
+    },
+    "classification": {
+      "approvedDependencyChecksumFindings": 64,
+      "matchingSourceGitBlobFindings": 2,
+      "producerBoundCompiledClassChecksumFindings": 16,
+      "publicArtifactFilenameListFindings": 2
+    },
+    "scope": {
+      "exactPathAndCompleteLinePairs": 42,
+      "newScannerControls": 420,
+      "historyOptionsUnchanged": true,
+      "defaultRulesEnabled": true,
+      "unknownFindingsRemainFailures": true
+    },
+    "proofLimits": {
+      "compiledClassBytesReproduced": false,
+      "compiledClassMetadataRole": "immutable receipt bytes and checksum-matching historical producer",
+      "completeReachableHistoryLocallyQualified": false,
+      "historyQualificationReason": "Full wrapper interrupted during patch-stream preflight in blob:none promisor checkout; no local complete-history pass is claimed. Hosted exact-head gate remains required."
+    },
+    "verification": {
+      "scannerVersion": "8.30.1",
+      "scannerArchiveSha256": "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb",
+      "pinnedControlBatchPassed": true,
+      "pinnedControlCount": 4415,
+      "retainedUnprovenControlsDetected": 2,
+      "directUnitTests": {
+        "passed": 21,
+        "failed": 0
+      },
+      "newChangedSourceScan": {
+        "passed": true,
+        "findings": 0
+      },
+      "historyIntegrityPassed": true,
+      "historyIntegrityCases": [
+        {
+          "case": "intact_history",
+          "exitCode": 0,
+          "gitFatalObserved": false,
+          "pinControls": 4415,
+          "pinControlsPassed": true,
+          "scannerCompleted": true,
+          "passed": true
+        },
+        {
+          "case": "missing_historical_blob",
+          "exitCode": 128,
+          "gitFatalObserved": true,
+          "pinControls": 0,
+          "pinControlsPassed": false,
+          "scannerCompleted": false,
+          "passed": true,
+          "filenamePreflightExitCode": 0
+        },
+        {
+          "case": "restored_historical_blob",
+          "exitCode": 0,
+          "gitFatalObserved": false,
+          "pinControls": 4415,
+          "pinControlsPassed": true,
+          "scannerCompleted": true,
+          "passed": true
+        }
+      ],
+      "gitDiffCheckPassed": true
+    },
+    "changedFileSha256": {
+      ".gitleaks.toml": "d66541e226654c5ad78afecad772e2d26e4ac52995a3b0e822665a5059e070f7",
+      "scripts/test_gitleaks_model_pin.py": "75b8704573ec441a235721b7bcf78d87be7460f8945da79ab83ad175abc11464",
+      "scripts/tests/test_gitleaks_method_label.py": "7ab4ac1ce7e7f0bb18f72b698f3afd40f2c65eaf4788c7b4b1eeff4995b1ed11"
+    }
+  },
+  "credentialRepairCanonicalFast": {
+    "sourceParent": "941d5948bdc70e86541a37b689b1c0a0035d0e82",
+    "command": "bash scripts/validate-local.sh fast",
+    "exitCode": 0,
+    "testsRun": 1700,
+    "passed": 1690,
+    "skipped": 10,
+    "failures": 0,
+    "durationSeconds": 100.522,
+    "logSha256": "4d4e27a36d2d2379331dd25a671742959ef1a7602d19b0dbea5f0b36a6d38e79"
+  },
+  "instrumentationFollowup": {
+    "sourceParent": "890d21a537e685ca3411d284ef46a50d919bfe3f",
+    "failureHead": "c1a89ae45431fb1caeadc8a8ce4749e6aa5f5063",
+    "workflowRun": 49466090135,
+    "android14Job": 152274960673,
+    "android16Job": 152274960947,
+    "glassFailuresPerAndroidVersion": 4,
+    "glassTestsPerAndroidVersion": 5,
+    "observedTransmission": [
+      0.08453128138568294,
+      0.08451675705743318
+    ],
+    "expectedTransmission": 0.15,
+    "instrumentationArtifactSha256": "47bc762f973c1d60e5e3ce2741479a3701ceb631c1406f4014da3bb6540d710a",
+    "glassRepair": "One tint owner while glass is active; matching requested opacity in the no-blur fallback. Existing instrumented assertions unchanged.",
+    "gestureRepair": "Wait for observed window focus before a physical editor tap. Start the real slider drag inside the physical track before moving to its endpoint. Exact selection sequence, focus, no-send and draft assertions retained.",
+    "productionSliderChanged": false,
+    "windowTimingCause": "Inference from Android 14 panel-opening timeout; requires hosted rerun.",
+    "freshInstrumentation": "NOT_RUN_LOCALLY",
+    "sourceSha256": {
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt": "d526c7abe35a4798c8cd689b578faf2e88f8d497123baa153c2e4176399f24a9",
+      "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerControlsInstrumentedTest.kt": "3b725d553429d24f802276091797c77a3456b6a79af721cd5023290e5ee5be7e"
+    },
+    "composerBoundedApiTypecheck": {
+      "scope": "Typecheck the verbatim changed instrumentation method and its layout helper against checksum-verified Compose 1.12.1 test APIs and Material3 1.4.0. App composables are compile-only ports; no rendering, gesture, IME, emulator or Android production build is executed.",
+      "instrumentation_source_sha256": "3b725d553429d24f802276091797c77a3456b6a79af721cd5023290e5ee5be7e",
+      "probe_sha256": "ca7287d215bf94cca548cf6a2c32b18e42a50763900ec0d11fb008f78ec44f14",
+      "app_composable_ports_sha256": "0a2efcf2238e506d7744bc993f707d1049f239d994fbf8b31422d3e545674529",
+      "exit_code": 0,
+      "compile_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "new_test_dependencies": {
+        "ui-test-android": {
+          "url": "https://dl.google.com/dl/android/maven2/androidx/compose/ui/ui-test-android/1.12.1/ui-test-android-1.12.1.aar",
+          "sha256": "2beafe8ba6c4ac2335159a7bdc08ac3eaac205f183d5d6b29b2eb87a2458b7ff",
+          "verified_against_existing_repository_metadata": true
+        },
+        "ui-test-junit4-android": {
+          "url": "https://dl.google.com/dl/android/maven2/androidx/compose/ui/ui-test-junit4-android/1.12.1/ui-test-junit4-android-1.12.1.aar",
+          "sha256": "bc01fda8b36dd259055e2768f7ba753f9ee9d95e9ce6feda284c913ad7bd8a4d",
+          "verified_against_existing_repository_metadata": true
+        }
+      }
+    },
+    "changedKotlinFormatting": {
+      "ktlintVersion": "1.3.1",
+      "sourceFiles": 3,
+      "exitCode": 0
+    },
+    "canonicalFast": {
+      "command": "bash scripts/validate-local.sh fast",
+      "exitCode": 0,
+      "testsRun": 1700,
+      "passed": 1690,
+      "skipped": 10,
+      "failures": 0,
+      "durationSeconds": 102.076,
+      "logSha256": "d4e917947b7a08e2b2ecbbcf6fd2f01a3491316e565f750e0285c9c5ebfcb7e7"
+    }
+  },
+  "composerWindowHostFollowup": {
+    "scope": "Typecheck both changed instrumentation methods, production-equivalent activity setup, and observed-state timeout diagnostics against verified Compose 1.12.1 APIs. App composables are compile-only ports; this does not execute Android or qualify runtime behavior.",
+    "instrumentation_source_sha256": "f0044da981b6ec634a026460f51288b5bfc97ed7288f01a91a6079a43ca182f0",
+    "probe_sha256": "9a67beced95ce1ab000da81d01693d839d6e3b59e02ff91955b8549b91897af8",
+    "app_composable_ports_sha256": "27bc3ecf21359f9c195ae29efc2436b9e599ebe70f0db03112674259b60247a4",
+    "exit_code": 0,
+    "compile_log_sha256": "c0ef93f26c8058f34dd878e3dd5acac30c7970f12b8fae103687f16ceb67d5cc",
+    "new_test_dependencies": {
+      "ui-test-android": {
+        "url": "https://dl.google.com/dl/android/maven2/androidx/compose/ui/ui-test-android/1.12.1/ui-test-android-1.12.1.aar",
+        "sha256": "2beafe8ba6c4ac2335159a7bdc08ac3eaac205f183d5d6b29b2eb87a2458b7ff",
+        "verified_against_existing_repository_metadata": true
+      },
+      "ui-test-junit4-android": {
+        "url": "https://dl.google.com/dl/android/maven2/androidx/compose/ui/ui-test-junit4-android/1.12.1/ui-test-junit4-android-1.12.1.aar",
+        "sha256": "bc01fda8b36dd259055e2768f7ba753f9ee9d95e9ce6feda284c913ad7bd8a4d",
+        "verified_against_existing_repository_metadata": true
+      }
+    },
+    "base_commit": "cae935a12c51d0e0d4c2c0ef8de8826e027a6875",
+    "test_git_blob": "4427a9bf8a8536a0dd5902d45ffb79abb76dc02a",
+    "preserved_assertion_lines": 64,
+    "all_preexisting_assertion_lines_exactly_preserved": true,
+    "physical_slider_drag_preserved": true,
+    "lint": "ktlint 1.3.1 PASS",
+    "whitespace": "git diff --check PASS",
+    "artifact": {
+      "run_id": 49475583341,
+      "job_id": 152307414121,
+      "artifact_id": 16852102216,
+      "head_sha": "ba6881a73dc57a547095f487916935d97e8951e9",
+      "sha256": "124b83dfc61155723167aa2318ad658447d467452c24db40ec7ea05557ad9666"
+    },
+    "ime_evidence": [
+      {
+        "test": "editingIntelligenceRangeCommitsGestureAndPreservesTheDraft",
+        "onShown": "06:37:56.986",
+        "failure": "06:38:01.859"
+      },
+      {
+        "test": "narrowLargeFontComposerKeepsEffortStopAndSendReachable",
+        "onShown": "06:38:13.772",
+        "failure": "06:38:19.162"
+      }
+    ],
+    "production_host": "MainActivity enables edge-to-edge and SOFT_INPUT_ADJUST_RESIZE; Compose 1.12.1 test-manifest bare ComponentActivity has neither setting. Test fixture now mirrors both settings. Gate diagnostics capture real window/editor/editing/IME/foreground state without extra UI waits after the existing 5000ms timeout.",
+    "current_assertion_lines": 65,
+    "additional_assertion": "The narrow large-font case now confirms editor focus after a guarded physical editor tap, as the draft case already did.",
+    "both_cases_use_guarded_physical_focus": true,
+    "api36_historical_outcome": {
+      "head_sha": "ba6881a73dc57a547095f487916935d97e8951e9",
+      "run_id": 49475583341,
+      "job_id": 152307414468,
+      "conclusion": "success",
+      "terminal_packets": 169,
+      "passed": 169,
+      "composer_passed": 9,
+      "conversation_glass_passed": 5,
+      "nonpassing": []
+    },
+    "api34_historical_outcome": {
+      "terminal_packets": 169,
+      "passed": 166,
+      "failures": [
+        "editingIntelligenceRangeCommitsGestureAndPreservesTheDraft: panel wait timeout",
+        "narrowLargeFontComposerKeepsEffortStopAndSendReachable: panel wait timeout"
+      ],
+      "assumption_skips": [
+        "kokoroDelegateFallsBackToRealAndroidTextToSpeechWhenModelIsMissing: no English TTS voice"
+      ]
+    },
+    "replay": {
+      "android14": {
+        "job": 152307414121,
+        "glassTestsPassed": 5,
+        "terminalPackets": 169,
+        "passed": 166,
+        "failures": 2,
+        "assumptionSkips": 1,
+        "remainingFailures": "Both composer editing-panel waits on the prior test host"
+      },
+      "android16": {
+        "job": 152307414468,
+        "terminalPackets": 169,
+        "passed": 169,
+        "failures": 0,
+        "assumptionSkips": 0,
+        "composerTestsPassed": 9,
+        "glassTestsPassed": 5
+      },
+      "head": "ba6881a73dc57a547095f487916935d97e8951e9",
+      "freshDeviceQualification": "PENDING"
+    },
+    "integratedSourceParent": "cae935a12c51d0e0d4c2c0ef8de8826e027a6875",
+    "canonicalFast": {
+      "command": "bash scripts/validate-local.sh fast",
+      "exitCode": 0,
+      "testsRun": 1700,
+      "passed": 1690,
+      "skipped": 10,
+      "failures": 0,
+      "durationSeconds": 100.139,
+      "logSha256": "38887371d8ab65e356a521c4a6cb5265c1e735b957400a1dbfd31d6bc213ccb1"
+    }
+  }
+}

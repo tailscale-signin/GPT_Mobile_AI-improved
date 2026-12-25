@@ -1,9 +1,11 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
+import dev.chungjungsoo.gptmobile.data.github.GitHubReadRetry
 import dev.chungjungsoo.gptmobile.data.network.ProviderRetryPolicy
-import java.io.IOException
 
-internal class EngineeringApiException(val status: Int, val retryAtEpochMs: Long?, val category: String = "GITHUB_HTTP_ERROR") : IOException("GitHub API unavailable (HTTP $status; $category)")
+internal class EngineeringApiException(status: Int, val retryAtEpochMs: Long?, val category: String = "GITHUB_HTTP_ERROR") : GitHubReadRetry.HttpFailure(status, null) {
+    override val message: String = "GitHub API unavailable (HTTP $status; $category)"
+}
 
 internal fun engineeringApiFailure(status: Int, retryAfter: String?, resetSeconds: String?, remaining: String?, sso: String?, message: String, now: Long): EngineeringApiException {
     val category = dev.chungjungsoo.gptmobile.data.github.GitHubFailurePolicy.classify(status, message, remaining, retryAfter, sso)

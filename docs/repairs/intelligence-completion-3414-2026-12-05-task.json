@@ -1,0 +1,171 @@
+{
+  "schema_version": 1,
+  "task": "Complete diagnostic3414 intelligence improvements and verified publication",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "base_branch": "main",
+  "base_sha_observed": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "source_sha": "8e49f5cf9e09f39162f2dfc7b9d1917a053a686d",
+  "intent": "Implement all remaining audit features, preserve concurrent commits, submit draft, verify exact PR head, merge after green, verify exact merged main, publish and verify signed release assets.",
+  "authorization": "Explicit user follow-up: every feature; draft then all-green merge then all-green publish; finish after published.",
+  "state": "FOLLOW_UP_LOCAL_QUALIFICATION_COMPLETE",
+  "prior_repair_commit": "8e49f5cf9e09f39162f2dfc7b9d1917a053a686d",
+  "workstreams": [
+    {
+      "id": "pr_scope_acceptance",
+      "owner": "evidence_progress_repair",
+      "items": [
+        "Explicit task-scoped latest-PR resolution for mixed execution requests",
+        "Subordinate diagnosis/change/validation/conditional-resolution proof plan with original request preserved"
+      ]
+    },
+    {
+      "id": "source_saved_reading",
+      "owner": "tool_contract_repair",
+      "items": [
+        "Use exact pending source search frontier and targeted source queue",
+        "Bounded deterministic recovery of known saved-result notes with provenance"
+      ]
+    },
+    {
+      "id": "presentation_freshness",
+      "owner": "diagnostic_audit",
+      "items": [
+        "Separate progress and typed presentation text from substantive claims",
+        "Preserve time-qualified historical findings; refresh needed mutable claims",
+        "Separate provider-output lifecycle from task acceptance and recovery"
+      ]
+    },
+    {
+      "id": "runtime_release",
+      "owner": "root",
+      "items": [
+        "Improve interruption, capability, schema-budget and microphone diagnostics with existing protections",
+        "Wire production call sites and regression CI",
+        "Integrate concurrent heads without overwriting",
+        "Verify exact PR and main gates; publish with existing signing identity and verify assets"
+      ]
+    }
+  ],
+  "qualification_limits": [
+    "Never infer current runtime success from historical reports or unit-source presence.",
+    "Preserve memory admission, required workflows, freshness, authorization and signed-publication checks.",
+    "Physical-device or live-provider proof must be observed, not synthesized."
+  ],
+  "publication": {
+    "requested": true,
+    "state": "NOT_STARTED",
+    "version_expected": "0.9.66.19",
+    "release_published": false,
+    "gateway_version_expected": "18.1.6"
+  },
+  "integrated_remote_head": "cefd285e79890eb9a969f341b05cc946e3e32e83",
+  "preserved_concurrent_commits": [
+    "fcefc84e400abb5aabe622b7502ef05a83260a6f",
+    "d6259e4acee530b5fd3f3d6bc023642f5373334a",
+    "9b023902d3caedc874ddd4235f80bb31acf740fb"
+  ],
+  "local_qualification": {
+    "acceptance_binding": {
+      "reported": 31,
+      "passed": 31,
+      "scope": "100 effective compiled inputs: 43 whole,48 exact slices,9 declared ports; includes actual native task resolver and proof reserve"
+    },
+    "presentation_recovery": {
+      "reported": 26,
+      "passed": 26,
+      "scope": "Declared actual whole helpers and exact lineage/event declarations"
+    },
+    "runtime_observation": {
+      "reported": 16,
+      "passed": 16,
+      "scope": "Whole production files and tests, no replacement dependencies"
+    },
+    "receiver_contracts": {
+      "reported": 252,
+      "passed": 252,
+      "scope": "Authentication, incident contract, deployment-readiness and generated schema tests"
+    },
+    "aggregation": "Scopes overlap; counts are not summed",
+    "hosted_android": "PENDING_CURRENT_HEAD",
+    "physical_device": "NOT_ESTABLISHED",
+    "focused_source_and_saved_reading": {
+      "reported": 29,
+      "passed": 29,
+      "scope": "26 whole sources/tests,45 exact slices and declared boundary ports"
+    },
+    "repository_wrapper": {
+      "reported": 12,
+      "passed": 12,
+      "scope": "Whole wrapper and whole tests with actual security/admission declarations"
+    },
+    "changed_kotlin_formatting": {
+      "files": 65,
+      "exit_code": 0
+    },
+    "canonical_fast_before_concurrent_ci_change": {
+      "reported": 1255,
+      "passed": 1248,
+      "skipped": 7,
+      "exit_code": 0
+    },
+    "canonical_fast": {
+      "reported": 1256,
+      "passed": 1249,
+      "skipped": 7,
+      "exit_code": 0
+    },
+    "concurrent_compiler_memory": {
+      "reported": 31,
+      "passed": 31,
+      "scope": "Actual memory observer/CLI/retry/metrics and five workflow step bodies; only proc reads/compiler process substituted; full Android compilation remains hosted"
+    },
+    "follow_up_acceptance_ledger": {
+      "reported": 81,
+      "passed": 81,
+      "scope": "115 compiled inputs: 59 whole files,47 exact declarations,9 declared ports; actual evaluate/attach/JSON restoration/work/reserve round trip and six whole legacy acceptance classes",
+      "baseline": {
+        "revision": "cefd285e79890eb9a969f341b05cc946e3e32e83",
+        "reported": 79,
+        "passed": 78,
+        "expected_failures": 1,
+        "failure": "New real round-trip test reproduces dropped evaluated proof_obligations"
+      }
+    },
+    "follow_up_receiver_contracts": {
+      "reported": 255,
+      "passed": 255,
+      "scope": "Python report receiver, closed contract parity, deployment readiness and schema generation; native capture/HTTP integration remains hosted"
+    },
+    "published_source_compatibility": {
+      "reported": 8,
+      "passed": 8,
+      "scope": "Whole existing saved-page capacity and search frontier classes; all70 source-parent hashes match the existing passing compilation and prior published head"
+    },
+    "follow_up_canonical_fast": {
+      "reported": 1256,
+      "passed": 1249,
+      "skipped": 7,
+      "exit_code": 0
+    },
+    "follow_up_kotlin_formatting": {
+      "files": 9,
+      "exit_code": 0
+    }
+  },
+  "checkpoint_scope": "DRAFT_FOLLOW_UP_SOURCE_CANDIDATE",
+  "submission": {
+    "state": "PREPARED_FOR_DRAFT_FOLLOW_UP",
+    "expected_remote_head": "cefd285e79890eb9a969f341b05cc946e3e32e83",
+    "non_force_update": true,
+    "required_after_upload": [
+      "Current complete PR-head checks",
+      "Current merge policy and expected-head merge",
+      "Independent merged-main checks",
+      "Exact-source Android/Gateway publication and asset verification"
+    ],
+    "prior_draft_commit": "cefd285e79890eb9a969f341b05cc946e3e32e83"
+  },
+  "gateway_package_source": "2f5e6fea584e686a18b2c493cb3ec2c657f98d1c; all609 payload hashes verified against its exact tree; follow-up does not change Gateway payloads."
+}

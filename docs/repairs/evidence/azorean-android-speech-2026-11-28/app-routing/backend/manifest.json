@@ -1,0 +1,63 @@
+{
+  "head": "89110a52b680c3dcd9c869ddb310c9c35741cae0",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendViewModel.kt": "2a4d2062cd2dcda38000476e9c2912d6824956d4539ac9678cc5b52d18247e9f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendPreferenceStore.kt": "016fd44b73097a5fecd900cbf1c6e41f35ed7cf3245ea37510d3d63985824d74",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/QualcommVoicePhraseEngineFactory.kt": "e864c0d98f68fb130818ded26fa5960477467498e9339fdeea9f71f9ee374b2d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBackendCapabilityStore.kt": "36ac60b6f0a6df5dd24596f49247c87518b0f15bf05d09b93c2e1676a2d4ef3d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceFailoverPhraseEngine.kt": "9951076d4573112c922e349ae0f671f73f3bcd4c64d918497411577c0329370a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceNativePreparationRetirement.kt": "0fa89647e716917b3d63ed445d63d26207cde31acce63cbb246fe27db2409cb6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCompiledContextDirectory.kt": "418bcad01d08e8857e8692e66f26999b4f372109552b51e62fa2a616fdce338d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/ProviderConnection.kt": "9095165d3f7533cbf6ee4f4b05b0f4bc24b7c2b9dc1270e584f20b9f36e5781f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ClientType.kt": "fc83ec0094968843a954d7306a9b3992b2d0d81b0e353a37ee9769b7ee63a114",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechLexicon.kt": "e8d25bd2ba142eb3d57fe7a6900fb068743bf8fa3124162ec52646b867357dd5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechModelStore.kt": "b3c32ec69e9106085123ba2f3bd9c28827db08db028bc15f5d2d508b6c69ad05",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechSession.kt": "7190341e2ee58fc4eb94caec24f3b066cf769910f8506d56bad0480c8bc98e89",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechPhonology.kt": "6cf0a3e4d883db6f90003806e7a58d80db3eae0ab27e5f7cdeb6cf9c129d08e7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechDurations.kt": "1eac6fdd26a3d1401213cdb790a5c8a35e9af5308d0f1985f9cb9dca0ca875ff",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechText.kt": "249872b2f028102f29598e4ea8af7304baa50b3f052ef3d0a14dc7cc269980a8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechFrontend.kt": "46bb17887e557400d60fec88799a21d69ac2ebbbd8fb69dba99cc64b0f422dea",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechCatalog.kt": "2930a6aad9cb1f52a8cff2aa0ff0f50c80589de88abd236786eddfeb0f06c3a0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseVoicePhraseEngine.kt": "a7ff06717b24a0ce495cba30053f99ee6d3c50679aad29bb1fa8bdb1aad8635c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseVoicePhraseEngineFactory.kt": "48ca8ff8f1154aeee7e1aeef37b992d0bf596586d6664e20754776ca9eb588d4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeVoicePhraseEngineFactory.kt": "a5f4016e5a81151db7c5471144c16e5d21ab1e253f6055c9f3a3676c0837804a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTempoProcessor.kt": "782833fa67cb451a087ba58a13fdcbbca5933ddbe578edb606b116c8336b6e4b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTimelineTransform.kt": "ad221ac36a0b95c60bfe0e11862b25bf43a6da24574f71a85e81a773e9b06732",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceLanguageIdentity.kt": "13ccf2aad3c7594ef26b842a3ba43c8a6cc4608f1a9cae6966d2a0794cddcba9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortugueseProfile.kt": "bc1b68dbe23d304552cd4b4aedee92b31cf6150ecb40f98b3e7a44491a5551dc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechBackend.kt": "b8f6c0e34dd69d05798cc91272ebb2332261689c442405f5b797860d0d328a66",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTranslationPair.kt": "32bc0dbf29a1d7341dcdefe9022ad50018ce81e92ad34f5eac9a8c407e4c421c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceResponsePolicy.kt": "69c3b8f6760a3b2521cad42b53c4403c65107023f1b08005fba92524d22adc51",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTranslationSource.kt": "cc91ba1f89b5da1fd9a915e38ce9d46d2ae0e4076651979994cb6796da526563",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendViewModelTest.kt": "927eb381c3725e55442bb93ae0ca10b353abcbd079eb4f05499adb22d69e31d1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/GatewayVoicePhraseEngineFactory.kt": "10f511b8efbc64107c2494e5445666f6d7035858aa491698be2356f69db281eb"
+  },
+  "ports_sha256": {
+    "SettingRepositoryPort.kt": "a82f236d4b551f27ca2f40585829ce7e5ab88286342f02c76fbdb3be45fed75d",
+    "GatewayEnginePort.kt": "e88a3ee99e95c50a8456db6e23accbfd7371d4c30760be20ba6374f2c79bd258",
+    "GatewayFactory.kt": "7086f8082a4ae3839cd98a8b2245b6bf7bf70ce54266f61db2487dbcbb150efa"
+  },
+  "extractions": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/GatewayVoicePhraseEngineFactory.kt",
+      "declaration": "whole GatewayVoicePhraseEngineFactory class",
+      "sha256": "7086f8082a4ae3839cd98a8b2245b6bf7bf70ce54266f61db2487dbcbb150efa"
+    }
+  ],
+  "dependencies": {
+    "/workspace/scratch/c2fba99f511e/validation/app-routing/backend/dependencies/factory.jar": "8843ff581311bcb4e5fd38fc277154158fc3bf6e4814e32ec216684a28e3dbf5",
+    "/workspace/scratch/c2fba99f511e/validation/app-routing/backend/dependencies/metrics.jar": "8be3f9d56b86bcb79b393b1b7bc1378d3449c15da790756f036b413f3df4822a",
+    "/workspace/scratch/c2fba99f511e/validation/app-routing/backend/dependencies/caption.jar": "95cb92309c5238b9460f8692828e23f8f1f3446276f2718f6a242801afcbea4f",
+    "/workspace/scratch/c2fba99f511e/validation/app-routing/backend/dependencies/setup.jar": "b36a15fffe01f9c0c27dc3ef518994137e4c5bac35fa9cd34fe5f2e646f7d915",
+    "/workspace/scratch/c2fba99f511e/validation/app-routing/backend/dependencies/core.jar": "3bbaf4754360b1bb334931156bf87a9673c9824ec036a1b31321b5c76f1a0266"
+  },
+  "scope": "Whole current VoiceBackendViewModel, Portuguese frontend/model store/engine/factory, profile/catalog and preference store plus complete test family (including dedicated Portuguese model/selection regressions), linked to actual current MediaPipe/compiled Pocket factories and actual caption/voice/model stores from independently manifested jars. Actual native Kokoro factory/capability policy compiled; construction/identity only, no native speech execution. Exact whole Gateway factory class extracted; unrelated network engine and settings repository interface are explicit ports. Robolectric supplies Android application/SharedPreferences, repository test cases inject controlled stores/install jobs. No real download, physical Android, native caption timing, GPU/NPU or full Android build qualification.",
+  "android_resources": {
+    "/workspace/scratch/69634ea7e93f/validation/voice-setup-ui/resources.apk": "7b5bd4ac3ceda99c25995734ac3d67015f7ee25d4d82ec8084617173e9798b59",
+    "/workspace/scratch/69634ea7e93f/validation/voice-setup-ui/AndroidManifest.xml": "2fd676eef3d6f15dacaaee54df00290103014704e33f90f096b1da68a0307426",
+    "/workspace/scratch/69634ea7e93f/validation/voice-setup-ui/test-config/com/android/tools/test_config.properties": "c03ebba61b2c28fbfb2c3a0334992b832fd1ed8f75925340086ee2076e8ac359"
+  },
+  "production_compile_exit": 0,
+  "tests_compile_exit": 0,
+  "junit_exit": 0
+}

@@ -48,6 +48,50 @@ class AssistantDebugVisibilityTest {
         assertMultipartAnswerSurvivesDebugChanges(filterTimelineAtCaller = true)
     }
 
+    @Test fun gatewayClientRouteDoesNotCreatePersistentPublicBannerOrActivityButton() {
+        val route = dev.chungjungsoo.gptmobile.data.github.GatewayRouteDecision(
+            runId = "run",
+            profileUid = "profile",
+            modelId = "model",
+            policy = dev.chungjungsoo.gptmobile.data.github.GatewayExecutionPolicy.SELECTED_PROFILE,
+            scope = "chat",
+            owner = "CLIENT",
+            reason = "PROFILE_UNSUPPORTED"
+        )
+        var debug by mutableStateOf(false)
+        compose.setContent {
+            MaterialTheme {
+                AssistantChronologicalContent(
+                    timeline = listOf(
+                        AssistantTimelineItem(AssistantTimelineItemType.NOTICE, gatewayRoute = route),
+                        AssistantTimelineItem(AssistantTimelineItemType.TEXT, "The requested answer.")
+                    ),
+                    toolEvents = emptyList(),
+                    fallbackText = "The requested answer.",
+                    fallbackThoughts = "",
+                    contentIdentity = "gateway-route",
+                    isLoading = false,
+                    debugMode = debug,
+                    responseIcon = { Text("AI icon") },
+                    activityToggleTag = "chat_diagnostics_toggle",
+                    showReasoning = false,
+                    expanded = true,
+                    onExpandedChange = {}
+                )
+            }
+        }
+        compose.onNodeWithText(route.summary()).assertDoesNotExist()
+        compose.onNodeWithText("Execution details").assertDoesNotExist()
+        compose.onNodeWithText("Show activity").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Show diagnostics").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Hide diagnostics").assertDoesNotExist()
+        compose.onNodeWithText(route.explanation()).assertDoesNotExist()
+        compose.runOnIdle { debug = true }
+        compose.onNodeWithText(route.explanation()).assertExists()
+        compose.onNodeWithText("Execution details").assertDoesNotExist()
+        compose.onNodeWithText("Show activity").assertDoesNotExist()
+    }
+
     private fun assertProcessVisibilityPreservesPreparedAnswer(isError: Boolean, includeChronologicalText: Boolean = true) {
         var debug by mutableStateOf(true)
         compose.setContent {
@@ -73,11 +117,11 @@ class AssistantDebugVisibilityTest {
                 )
             }
         }
-        compose.onNodeWithContentDescription("Collapse activity").assertExists()
+        compose.onNodeWithContentDescription("Hide diagnostics").assertExists()
         compose.onNodeWithText("Private reasoning").assertExists()
         compose.onNodeWithText("Internal execution resource").assertExists()
         val icon = compose.onNodeWithText("AI icon").fetchSemanticsNode()
-        val toggle = compose.onNodeWithContentDescription("Collapse activity").fetchSemanticsNode()
+        val toggle = compose.onNodeWithContentDescription("Hide diagnostics").fetchSemanticsNode()
         assertTrue(icon.boundsInRoot.center.y in toggle.boundsInRoot.top..toggle.boundsInRoot.bottom)
         // Initial parsing runs on Dispatchers.Default. Once displayed, toggling
         // diagnostics must preserve the answer without another preparation gap.
@@ -86,8 +130,8 @@ class AssistantDebugVisibilityTest {
         val answerNodeId = compose.onNodeWithText("Repository answer").fetchSemanticsNode().id
 
         compose.runOnIdle { debug = false }
-        compose.onNodeWithContentDescription("Collapse activity").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Expand activity").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Hide diagnostics").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Show diagnostics").assertDoesNotExist()
         compose.onNodeWithText("Private reasoning").assertDoesNotExist()
         compose.onNodeWithText("Internal execution resource").assertDoesNotExist()
         compose.onNodeWithText("AI icon").assertExists()
@@ -95,7 +139,7 @@ class AssistantDebugVisibilityTest {
         assertEquals("Hiding process entries must not remount the prepared answer", answerNodeId, compose.onNodeWithText("Repository answer").fetchSemanticsNode().id)
 
         compose.runOnIdle { debug = true }
-        compose.onNodeWithContentDescription("Collapse activity").assertExists()
+        compose.onNodeWithContentDescription("Hide diagnostics").assertExists()
         compose.onNodeWithText("Private reasoning").assertExists()
         compose.onNodeWithText("Internal execution resource").assertExists()
         compose.onNodeWithText("AI icon").assertExists()
@@ -148,7 +192,7 @@ class AssistantDebugVisibilityTest {
             }
         }
 
-        compose.onNodeWithContentDescription("Collapse activity").assertExists()
+        compose.onNodeWithContentDescription("Hide diagnostics").assertExists()
         compose.onNodeWithText("Private reasoning").assertExists()
         compose.onNodeWithText("Internal execution resource").assertExists()
         compose.onNodeWithContentDescription("inspect_repository · Completed. Expand tool details").assertExists()
@@ -156,8 +200,8 @@ class AssistantDebugVisibilityTest {
         assertAnswersRemainMounted()
 
         compose.runOnIdle { debug = false }
-        compose.onNodeWithContentDescription("Collapse activity").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Expand activity").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Hide diagnostics").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Show diagnostics").assertDoesNotExist()
         compose.onNodeWithText("Private reasoning").assertDoesNotExist()
         compose.onNodeWithText("Internal execution resource").assertDoesNotExist()
         compose.onNodeWithContentDescription("inspect_repository · Completed. Expand tool details").assertDoesNotExist()
@@ -166,7 +210,7 @@ class AssistantDebugVisibilityTest {
         assertAnswersRemainMounted()
 
         compose.runOnIdle { debug = true }
-        compose.onNodeWithContentDescription("Collapse activity").assertExists()
+        compose.onNodeWithContentDescription("Hide diagnostics").assertExists()
         compose.onNodeWithText("Private reasoning").assertExists()
         compose.onNodeWithText("Internal execution resource").assertExists()
         compose.onNodeWithContentDescription("inspect_repository · Completed. Expand tool details").assertExists()

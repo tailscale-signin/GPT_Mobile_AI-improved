@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nexus_themes_gallery">Gallery</string>
+    <string name="nexus_themes_customize">Customize</string>
+    <string name="nexus_themes_display">Display</string>
+    <string name="nexus_themes_saved">My themes</string>
+    <string name="nexus_themes_collection">Nexus</string>
+    <string name="nexus_themes_classic">Classic</string>
+    <string name="nexus_themes_custom">Custom</string>
+    <string name="nexus_themes_previewing">Previewing %1$s · %2$s active</string>
+    <string name="nexus_themes_reset">Restore %1$s and keep your saved themes?</string>
+    <string name="nexus_themes_sample_prompt">What is a blue moon?</string>
+    <string name="nexus_themes_sample_answer">The second full moon in a calendar month is called a blue moon.</string>
+    <string name="nexus_themes_sample_input">Ask a follow-up</string>
+    <string name="nexus_themes_mode_default">System switches between %1$s and %2$s with your phone.</string>
+</resources>

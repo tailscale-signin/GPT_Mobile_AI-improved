@@ -135,7 +135,7 @@ object OpenRouterPolicy {
         if (cache) put("X-OpenRouter-Cache-TTL", settings.responseCacheTtlSeconds.coerceIn(1, 86400).toString())
         if (settings.attributionEnabled) {
             put("HTTP-Referer", "https://github.com/tailscale-signin/GPT_Mobile_AI-improved")
-            put("X-Title", "GPT Mobile AI Improved")
+            put("X-Title", "Nexus AI")
         }
     }
     fun session(connection: String, chat: Long, profile: String, lane: String): String = OpenRouterIdentity.digest("$connection|$chat|$profile|$lane")

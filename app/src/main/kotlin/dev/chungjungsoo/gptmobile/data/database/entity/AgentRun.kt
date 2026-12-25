@@ -112,7 +112,8 @@ data class AgentRunDraft(
     val createdAt: Long = System.currentTimeMillis() / 1000,
     val synthesisKey: String? = null,
     val synthesisSnapshot: String? = null,
-    val displayRole: String? = null
+    val displayRole: String? = null,
+    val acceptedIntelligenceSettings: dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings? = null
 )
 
 data class PersistAgentTurnRequest(
@@ -151,6 +152,7 @@ data class PersistAgentRetryResult(
 object AgentRunStatus {
     const val QUEUED = "QUEUED"
     const val WAITING_PROVIDER_LIMIT = "WAITING_PROVIDER_LIMIT"
+    const val WAITING_MEMORY = "WAITING_MEMORY"
     const val WAITING_REMOTE_JOB = "WAITING_REMOTE_JOB"
     const val WAITING_FOR_APPROVAL = "WAITING_FOR_APPROVAL"
     const val RUNNING = "RUNNING"

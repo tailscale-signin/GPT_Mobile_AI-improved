@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PrivacyEndpointObservationTest {
@@ -31,5 +32,23 @@ class PrivacyEndpointObservationTest {
         val malformed = Json.parseToJsonElement("""[{"model_id":false,"tag":"one"}]""") as JsonArray
         assertNull(PrivacyEndpointObservation.evaluate(malformed, "missing/model", OpenRouterProviderRouting(zdr = true)))
         assertNull(PrivacyEndpointObservation.evaluate(rows, "openrouter/auto", OpenRouterProviderRouting(zdr = true)))
+    }
+
+    @Test fun missingModelDefersToProviderWhileObservedPolicyExclusionsStillBlock() {
+        val missing = PrivacyEndpointObservation.evaluate(rows, "missing/model", OpenRouterProviderRouting(zdr = true))
+        val excluded = PrivacyEndpointObservation.evaluate(rows, "private/model", OpenRouterProviderRouting(zdr = true, only = listOf("other")))
+        val eligible = PrivacyEndpointObservation.evaluate(rows, "private/model", OpenRouterProviderRouting(zdr = true))
+        assertFalse(OpenRouterPrivacyPreflight.blocksAdmission(missing))
+        assertFalse(OpenRouterPrivacyPreflight.blocksAdmission(null))
+        assertTrue(OpenRouterPrivacyPreflight.blocksAdmission(excluded))
+        assertFalse(OpenRouterPrivacyPreflight.blocksAdmission(eligible))
+    }
+
+    @Test fun emptyCatalogIsUnknownAndStaleNegativeIsRefreshedAtMostOncePerInterval() {
+        assertNull(PrivacyEndpointObservation.evaluate(JsonArray(emptyList()), "private/model", OpenRouterProviderRouting(zdr = true)))
+        assertFalse(OpenRouterPrivacyPreflight.shouldRefreshNegative(false, 29_999))
+        assertTrue(OpenRouterPrivacyPreflight.shouldRefreshNegative(false, 30_000))
+        assertFalse(OpenRouterPrivacyPreflight.shouldRefreshNegative(true, 90_000))
+        assertFalse(OpenRouterPrivacyPreflight.shouldRefreshNegative(null, 90_000))
     }
 }

@@ -1,0 +1,48 @@
+{
+  "observed_at": "2026-12-14T07:11:43.252182+00:00",
+  "source_revision": "172af9a4c19420e3ac03cab9c9797375916a3996",
+  "source_binding": "Working-tree source hashes identify exact tested owners; package hash validation remained enabled.",
+  "command": [
+    "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python3",
+    "-m",
+    "unittest",
+    "test_gateway_capabilities",
+    "test_gateway_v14_github",
+    "test_retrieval_local",
+    "test_private_inference",
+    "test_gateway_v13",
+    "test_gateway_v14_http",
+    "test_gateway_v14"
+  ],
+  "pythonpath": "/workspace/scratch/7c85990fc278/repo/gateway:/workspace/scratch/7c85990fc278/repo/gateway/tests",
+  "exit_code": 0,
+  "tests_run": 92,
+  "skipped": 0,
+  "whole_files": {
+    "gateway/tests/test_gateway_capabilities.py": "f0d88a9e87bc8b2caa32f60670c5bc4054563e4553fc2cec9d1c5d511709baaf",
+    "gateway/tests/test_gateway_v14_github.py": "a0855a2e01e7e2edf3591f6a0a5774e6188c45e0a16bc3167599d81a062a64b3",
+    "gateway/contracts/v18/gateway-v18-capabilities-full.json": "2c435394620d17e57d8cbea9e74beed9835de55a566e349bde5913af8cb67fc7",
+    "app/src/test/resources/gateway-v18-capabilities-full.json": "2c435394620d17e57d8cbea9e74beed9835de55a566e349bde5913af8cb67fc7",
+    "gateway/gateway_v13.py": "eee4d662156fd91e1cb6a2bafc636b697c0d0f9c233a9b74687573af42a521b7",
+    "gateway/v14/retrieval_local.py": "fc99185a67ddee75793ea3389c7afb843a565b7f5b08a319565ba4732a1356ff",
+    "gateway/manifest-v14.json": "53f8739bb3de0641733f97eb5aeffb15eef8c02f8feed9b6ee94a49208c0daae"
+  },
+  "source_changed_during_execution": [],
+  "log_sha256": "ea01e5cf43003600363ad37f8161c058bf63702300f5c5dd32b671e071ca0a43",
+  "raw_log_sha256": "ea01e5cf43003600363ad37f8161c058bf63702300f5c5dd32b671e071ca0a43",
+  "log_normalization": "Trailing whitespace at end of file normalized to one newline; execution output otherwise unchanged.",
+  "log_path": "docs/repairs/evidence/crawler-ai-workforce-2026-12-13/gateway-ci-followup.log",
+  "limitations": [
+    "The package manifest hash identifies the exact manifest validated during this run. A later sourceCommit-only rebind must preserve the file checksum map and does not rewrite this historical measurement.",
+    "These 92 Gateway host tests do not replace current-head Android or main release qualification."
+  ],
+  "source_commit_rebind": {
+    "previous": "172af9a4c19420e3ac03cab9c9797375916a3996",
+    "published_source": "4866b59d1bb2f2334f603d6fb075697eca99a70a",
+    "manifest_sha256_at_test": "53f8739bb3de0641733f97eb5aeffb15eef8c02f8feed9b6ee94a49208c0daae",
+    "manifest_sha256_after_rebind": "f99609dab1c4636b40cbde5ea418a796ac11435de1e96e3e29f0168b41bc8289",
+    "only_changed_field": "sourceCommit",
+    "package_file_checksum_map_unchanged": true,
+    "qualification": "Tested package file bytes are unchanged; package validation is repeated after this metadata-only binding to the uploaded identical source tree."
+  }
+}

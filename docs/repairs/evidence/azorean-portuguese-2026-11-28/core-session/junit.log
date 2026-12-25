@@ -1,0 +1,98 @@
+Running dev.chungjungsoo.gptmobile.presentation.ui.voice.VoicePreferenceStoreTest
+..........................OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+
+Time: 6.399
+
+OK (26 tests)
+
+Running dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceRecognitionTranslationPreferenceTest
+.....
+Time: 0.021
+
+OK (5 tests)
+
+Running dev.chungjungsoo.gptmobile.presentation.ui.voice.VoicePortuguesePreferenceTest
+.......
+Time: 0.103
+
+OK (7 tests)
+
+Running dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceTuningPreferencesTest
+.....
+Time: 0.017
+
+OK (5 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceConversationListeningTest
+............
+Time: 0.068
+
+OK (12 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceDraftPreparationTest
+...................
+Time: 0.017
+
+OK (19 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceContinuousListeningTest
+.....
+Time: 0.003
+
+OK (5 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceSessionAdmissionRecoveryTest
+...
+Time: 0.001
+
+OK (3 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceSessionTest
+.............................................
+Time: 0.063
+
+OK (45 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceMessagePlaybackTest
+...............
+Time: 0.004
+
+OK (15 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPairTest
+............
+Time: 0.023
+
+OK (12 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPlaybackPolicyTest
+............
+Time: 0.003
+
+OK (12 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationSourceTest
+....
+Time: 0.006
+
+OK (4 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseProfileTest
+...
+Time: 0.001
+
+OK (3 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.VoicePronunciationTransferTest
+......
+Time: 0.025
+
+OK (6 tests)
+
+Running dev.chungjungsoo.gptmobile.data.voice.SpeechLanguagesTest
+......
+Time: 0.003
+
+OK (6 tests)
+
+TOTAL tests=185 failures=0

@@ -21,16 +21,22 @@ internal suspend fun <T> gatewayClientExchange(
     val diagnosticHeaders = GatewayClientDiagnostics.requestHeaders(config, route = route, method = method, metadataReadId = read?.readId, metadataReadAttempt = read?.ordinal, knownGateway = knownGateway, logicalOperationId = operationId)
     val headers = if (observedReadAttempt == null) diagnosticHeaders else diagnosticHeaders.filterKeys { !it.equals("X-Gateway-Retry-Attempt", true) } + ("X-Gateway-Retry-Attempt" to observedReadAttempt.toString())
     if (!safeRead && method == "POST") GatewayJobPollCoordinator.continuing(config)
+    val probe = dev.chungjungsoo.gptmobile.data.network.LocalServiceProbeIdentity(
+        GatewayClientDiagnostics.routeIdentity(config),
+        config.profileUid?.let { dev.chungjungsoo.gptmobile.data.research.researchHash(it) },
+        read?.readId ?: java.util.UUID.randomUUID().toString(),
+        route.takeIf { it.matches(Regex("[a-zA-Z0-9_-]{1,100}")) } ?: "metadata"
+    )
     return try {
         // A bounded read retry owns its second attempt. Other surfaces share the
         // service's TCP/DNS cooldown instead of independently probing a down host.
-        if (safeRead && read?.ordinal != 1) dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.requireLocalAvailable(config.apiUrl)
+        if (safeRead && read?.ordinal != 1) dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.requireLocalAvailable(config.apiUrl, probe)
         block(headers).also {
-            if (safeRead) dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.recordLocalHandshakeSuccess(config.apiUrl)
+            if (safeRead && probe.networkEpoch == dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkEpoch) dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.recordLocalHandshakeSuccess(config.apiUrl)
             if (it != null) GatewayClientDiagnostics.metadataReadCompleted(config, headers)
         }
     } catch (failure: Throwable) {
-        if (safeRead) dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.recordLocalFailure(config.apiUrl, failure)
+        if (safeRead) dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.recordLocalFailure(config.apiUrl, failure, probe)
         val origin = when (context[DelegationCancellationContext]?.record?.origin) {
             CancellationOrigin.USER_WHOLE_RUN, CancellationOrigin.USER_STOP_RESEARCH_AND_SUMMARIZE, CancellationOrigin.USER_PRIMARY_ONLY -> "user"
             CancellationOrigin.SUPERSEDED_GENERATION -> "superseded"

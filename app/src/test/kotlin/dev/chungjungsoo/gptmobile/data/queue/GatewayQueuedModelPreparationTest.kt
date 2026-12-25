@@ -54,7 +54,7 @@ class GatewayQueuedModelPreparationTest {
             val preparation = GatewayQueuedModelPreparation(repository, backgroundScope) { testScheduler.currentTime }
             val request = GatewayQueuedModelPreparation.Request(owner, profile, ReasoningMode.OFF, "original-vault-record")
             val sleeping = availability(testScheduler.currentTime)
-            assertEquals(GatewayQueuedState.WAITING_FOR_GATEWAY, preparation.admission(request, sleeping) { true }?.state)
+            assertEquals(GatewayQueuedState.PREPARING, preparation.admission(request, sleeping) { true }?.state)
             runCurrent()
             repeat(3) { assertNotNull(preparation.admission(request, sleeping) { true }) }
             assertEquals(1, prepares)
@@ -104,8 +104,9 @@ class GatewayQueuedModelPreparationTest {
             assertEquals(GatewayQueuedState.BLOCKED, preparation.admission(request, availability(testScheduler.currentTime)) { true }?.state)
             assertEquals("A newer route observation only permits a read-only exact-model recheck", 1, operations.size)
             if (unknown) {
-                // An explicit pause/resume can reconcile, but uses the retained operation ID.
-                preparation.retain(emptySet())
+                // Explicit retry may reconcile, but must reuse the retained operation ID.
+                assertTrue(preparation.retryBlocked(request.owner))
+                assertTrue(!preparation.retryBlocked(request.owner))
                 preparation.admission(request, availability(testScheduler.currentTime)) { true }
                 runCurrent()
                 assertEquals(2, operations.size)
@@ -139,7 +140,7 @@ class GatewayQueuedModelPreparationTest {
         val preparation = GatewayQueuedModelPreparation(repository, backgroundScope) { testScheduler.currentTime }
         val request = GatewayQueuedModelPreparation.Request("lease:accepted-online", profile, ReasoningMode.OFF, "original-vault-record", checkReadyModel = true)
         val online = availability(testScheduler.currentTime, ready = true)
-        assertEquals(GatewayQueuedState.WAITING_FOR_GATEWAY, preparation.admission(request, online, onRejected = { persistedStops++ }) { true }?.state)
+        assertEquals(GatewayQueuedState.PREPARING, preparation.admission(request, online, onRejected = { persistedStops++ }) { true }?.state)
         assertEquals(0, loads)
         runCurrent()
         repeat(3) { assertEquals(GatewayQueuedState.BLOCKED, preparation.admission(request, online, onRejected = { persistedStops++ }) { true }?.state) }

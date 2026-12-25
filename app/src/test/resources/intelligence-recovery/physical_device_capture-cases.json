@@ -1,0 +1,21 @@
+{
+  "schema": "gptmobile.recovery-case-manifest.v1",
+  "observation_kind": "PHYSICAL_DEVICE_CAPTURE",
+  "case_ids": [
+    "voice-first-capture",
+    "voice-policy-silence-explicit-retry",
+    "voice-route-change",
+    "voice-process-restart",
+    "privacy-protected-chat-restart",
+    "answer-background-and-reopen",
+    "diagnostic-memory-pressure"
+  ],
+  "execution_status": "NOT_A_RESULT",
+  "invariants": [
+    "no private diagnostic leakage",
+    "no unsafe duplicate mutation",
+    "no original-deadline reset",
+    "no stale owner release",
+    "no blank successful completion"
+  ]
+}

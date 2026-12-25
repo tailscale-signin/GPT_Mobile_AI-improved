@@ -13,10 +13,25 @@ import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14.code_graph.engine import GraphStore
-from v14.code_graph.index_jobs import GraphIndexJobs
+from v14.code_graph.index_jobs import GraphIndexJobs, GraphRequestObserver
+from v14.code_graph.index_errors import IndexFailure
+from v14.code_graph.service import validate
+from v14.code_graph.sync_receipts import SynchronousGraphReceipts, owner_identity, public_owner_identity
 from v14.engineering import EngineeringStore
 from v14.engineering_crypto import EngineeringCipher
+from v14.engineering_memory import EngineeringMemory
 from v14.github_api_governor import GitHubApiRateWait
+
+
+class GraphIndexRunnerBudgetTests(unittest.TestCase):
+    def test_windows_graph_index_suite_keeps_a_finite_platform_specific_deadline(self):
+        from check_gateway import suite_timeout
+        name = 'test_gateway_graph_index_jobs.py'
+        self.assertEqual(300, suite_timeout(name, platform='win32'))
+        self.assertEqual(120, suite_timeout(name, platform='linux'))
+        self.assertEqual(120, suite_timeout('test_gateway_graph_context.py', platform='win32'))
+        self.assertEqual(480, suite_timeout('test_gateway_v14_engineering.py', platform='win32'))
+        self.assertEqual(600, suite_timeout('test_gateway_diagnostic_stress.py', platform='win32'))
 
 
 class IndexJobTests(unittest.TestCase):
@@ -68,6 +83,123 @@ class IndexJobTests(unittest.TestCase):
         self.assertIsNotNone(job)
         self.jobs._step(job)
         return self.jobs.status('principal', self.request)
+
+    def test_physical_request_receipts_are_encrypted_owner_bound_and_restart_safe(self):
+        self.enqueue()
+        claimed = self.jobs._take()
+        observer = GraphRequestObserver(self.jobs, claimed)
+        request_id = 'ghr_' + '1' * 32
+        private_path = '/repos/private-owner/private-repository/git/blobs/' + 'b' * 40
+        observer.started(request_id, method='GET', path=private_path, request_role='GRAPH_API',
+                         preparation_ms=2, queue_wait_ms=3, dispatch_preparation_ms=4)
+        observer.finished(request_id, status=200, success=True,
+                          response_headers_ms=5, transport_and_decode_ms=6)
+
+        page_request = dict(self.request, action='status', request_receipt_after=0, request_receipt_limit=1)
+        page = self.jobs.status('principal', page_request)['physical_requests']
+        self.assertEqual('github.graph-index-requests.v1', page['schema'])
+        self.assertEqual(claimed['id'], page['graph_job_id'])
+        self.assertEqual(request_id, page['requests'][0]['started']['physical_request_id'])
+        self.assertEqual(private_path, page['requests'][0]['started']['path'])
+        self.assertTrue(page['requests'][0]['finished']['success'])
+        self.assertFalse(page['requests'][0]['completion_authority'])
+
+        def raw(db):
+            return db.execute('SELECT started,finished FROM code_graph_request_receipts WHERE request_id=?',
+                              (request_id,)).fetchone()
+        started, finished = self.storage.tx(raw)
+        self.assertNotIn(private_path, started)
+        self.assertNotIn('principal', started)
+        self.assertNotIn(request_id, started)
+        self.assertNotIn(request_id, finished)
+
+        restored = GraphIndexJobs(self.service, now=lambda: self.clock)
+        try:
+            restored_page = restored.status('principal', page_request)['physical_requests']
+            self.assertEqual(page, restored_page)
+        finally:
+            restored.close()
+
+        self.jobs._finish(claimed, state='CANCELLED')
+        with self.assertRaises(PermissionError):
+            observer.started('ghr_' + '2' * 32, method='GET', path='/user')
+
+
+    def test_physical_request_receipt_page_is_status_only_and_bounded(self):
+        base = dict(self.request)
+        for request in (
+                dict(base, request_receipt_limit=1),
+                dict(base, action='status', request_receipt_after=0),
+                dict(base, action='status', request_receipt_after=-1, request_receipt_limit=1),
+                dict(base, action='status', request_receipt_limit=0),
+                dict(base, action='status', request_receipt_limit=101)):
+            with self.subTest(request=request), self.assertRaises(ValueError):
+                validate(request)
+        valid = dict(base, action='status', request_receipt_after=0, request_receipt_limit=100)
+        self.assertIs(valid, validate(valid))
+
+    def test_durable_priority_paths_survive_restart_and_are_identity_bound(self):
+        self.enqueue(paths=['gateway/v14/health.py'])
+        self.enqueue(request_id='second-focus', paths=['gateway/v14/jobs.py'])
+        with self.assertRaises(ValueError):
+            self.enqueue(paths=['different.py'])
+        restored = GraphIndexJobs(self.service, now=lambda: self.clock)
+        claimed = restored._take()
+        self.assertEqual(['gateway/v14/jobs.py', 'gateway/v14/health.py'], claimed['request']['paths'])
+        original = self.service.execute
+        observed = []
+        def execute(principal, request, **kwargs):
+            observed.append(request.get('paths'))
+            return original(principal, request, **kwargs)
+        self.service.execute = execute
+        restored._step(claimed)
+        self.assertEqual([claimed['request']['paths']] * 2, observed)
+        restored.close()
+
+    def test_memory_pressure_parks_and_rechecks_headroom_before_another_source_batch(self):
+        self.enqueue()
+        self.jobs._failure(self.jobs._take(), IndexFailure('INDEX_MEMORY_PRESSURE', needed_bytes=32000))
+        saved = self.jobs.status('principal', self.request)
+        self.assertEqual('QUEUED', saved['state'])
+        self.assertEqual('WAIT_FOR_HOST_MEMORY', saved['failure']['recovery_action'])
+        self.assertIsNone(self.jobs._take())
+        self.clock += 61
+        restored = GraphIndexJobs(self.service, now=lambda: self.clock)
+        try:
+            job = restored._take()
+            with patch('v14.inference_resources.host_memory', return_value=None), self.assertRaises(IndexFailure) as wait:
+                restored._step(job)
+            self.assertEqual(0, self.batches)
+            restored._failure(job, wait.exception)
+            self.clock += 61
+            with patch('v14.inference_resources.host_memory', return_value={'available_bytes': 64000, 'reserve_bytes': 8000}):
+                restored._step(restored._take())
+            self.assertEqual(1, self.batches)
+        finally:
+            restored.close()
+
+    def test_changed_cursor_reconciles_without_reset_and_repeated_stall_is_bounded(self):
+        self.enqueue()
+        for attempt in range(1, 5):
+            claimed = self.jobs._take()
+            self.jobs._failure(claimed, IndexFailure('INDEX_CURSOR_CHANGED', cursor='private-cursor'))
+            saved = self.jobs.status('principal', self.request)
+            self.assertEqual('QUEUED' if attempt <= 3 else 'FAILED', saved['state'])
+            self.assertEqual('INDEX_CURSOR_CHANGED', saved['failure']['code'])
+            self.assertEqual('a' * 40, saved['failure']['commit_sha'])
+            self.assertNotIn('private-cursor', json.dumps(saved))
+            self.clock += 6
+        self.assertEqual(0, self.batches)
+        self.assertIsNone(self.jobs._take())
+
+    def test_storage_capacity_failure_is_typed_and_never_blindly_retried(self):
+        self.enqueue()
+        self.jobs._failure(self.jobs._take(), IndexFailure('INDEX_STORAGE_CAPACITY'))
+        saved = self.jobs.status('principal', self.request)
+        self.assertEqual('FAILED', saved['state'])
+        self.assertEqual('index_storage', saved['failure']['stage'])
+        self.assertFalse(saved['failure']['retryable'])
+        self.assertIsNone(self.jobs._take())
 
     def test_saved_acceptance_and_continuation_survive_observer_disconnection(self):
         ack = self.enqueue()
@@ -145,6 +277,31 @@ class IndexJobTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'observed index job generation'):
             self.enqueue(job_action='cancel', job_id=new['id'], request_id='missing-generation')
 
+    def test_lease_renewal_stops_at_authorized_horizon_and_fences_late_completion(self):
+        from v14.code_graph.index_jobs import LEASE_SECONDS
+        self.enqueue()
+        self.clock += 24 * 3600 - 60
+        job = self.jobs._take()
+        deadline = job['deadline']
+        self.assertEqual(deadline, job['lease_until'])
+        self.clock += 30
+        self.jobs._finish(job, state='RUNNING', lease_until=self.clock + LEASE_SECONDS)
+        current = self.jobs._transaction(lambda db: self.jobs._read(db, job['id']))
+        self.assertEqual(deadline, current['lease_until'])
+        self.assertTrue(self.jobs._owned(job))
+        self.clock = deadline
+        self.assertFalse(self.jobs._owned(job))
+        self.jobs._finish(job, state='COMPLETED', processing_complete=True)
+        paused = self.jobs.status('principal', self.request)
+        self.assertEqual(('PAUSED', 'INDEX_BUDGET_REACHED'), (paused['state'], paused['error_code']))
+        self.assertFalse(paused['processing_complete'])
+        resumed = self.enqueue(job_action='resume', job_id=paused['id'], job_generation=paused['generation'],
+                              request_id='renew-at-horizon')['index_job']
+        replacement = self.jobs._take()
+        self.assertEqual(resumed['generation'], replacement['generation'])
+        self.assertTrue(self.jobs._owned(replacement))
+        self.assertFalse(self.jobs._owned(job))
+
     def test_resume_refreshes_exhausted_batch_budget_and_reconciles_repeated_request(self):
         from v14.code_graph.index_jobs import MAX_BATCHES
         self.enqueue()
@@ -184,6 +341,36 @@ class IndexJobTests(unittest.TestCase):
         self.assertEqual('INDEX_CONNECTION_UNAVAILABLE', result['error_code'])
         self.assertNotIn('private source', json.dumps(result))
         self.assertIsNone(self.jobs._take())
+
+    def test_anonymous_quota_preserves_the_accepted_index_across_restart(self):
+        from v14.code_graph.public_github import PublicGitHubRateLimited, require_ok
+
+        self.clock = 1_800_000_000
+        self.enqueue()
+        self.step()
+        upstream = requests.Response()
+        upstream.status_code = 403
+        upstream.headers.update({'X-RateLimit-Remaining': '0', 'X-RateLimit-Reset': str(self.clock + 300)})
+        with self.assertRaises(PublicGitHubRateLimited) as raised:
+            require_ok(upstream)
+        self.jobs._failure(self.jobs._take(), raised.exception)
+        replacement = GraphIndexJobs(self.service, now=lambda: self.clock)
+        try:
+            waiting = replacement.status('principal', self.request)
+            self.assertEqual(('QUEUED', self.clock + 300, 1), (waiting['state'], waiting['retry_at'], waiting['completed_files']))
+            self.clock += 299
+            self.assertIsNone(replacement._take())
+            self.clock += 1
+            resumed = replacement._take()
+            self.assertEqual(0, resumed['attempts'])
+            active = replacement.status('principal', self.request)
+            self.assertEqual(('RUNNING', None, None, None),
+                             (active['state'], active['error_code'], active['retry_at'], active['failure']))
+            replacement._step(resumed)
+            complete = replacement.status('principal', self.request)
+            self.assertEqual((waiting['id'], 'COMPLETED', ['request-1']), (complete['id'], complete['state'], complete['accepted_request_ids']))
+        finally:
+            replacement.close()
 
     def test_rate_wait_survives_restart_and_reconciles_progress_at_the_reset(self):
         self.enqueue()
@@ -497,6 +684,48 @@ class IndexJobTests(unittest.TestCase):
         # pretending that the original key or job content was recovered.
         self.storage.tx(lambda db: db.execute('DELETE FROM code_graph_index_jobs'))
 
+    def test_receipt_only_missing_key_blocks_another_subsystem_without_losing_receipts(self):
+        self.enqueue()
+        claimed = self.jobs._take()
+        observer = GraphRequestObserver(self.jobs, claimed)
+        request_id = 'ghr_' + '3' * 32
+        observer.started(request_id, method='GET', path='/repos/private-owner/private-repository/git/trees/' + 'a' * 40)
+        observer.finished(request_id, status=200, success=True, transport_and_decode_ms=5)
+        expected_page = self.jobs._transaction(lambda db: self.jobs._request_page(db, claimed, 0, 1))
+        self.jobs._finish(claimed, state='COMPLETED')
+        # Model independently retained receipts after removal of their job. There
+        # is no production graph-job cleanup owner to invoke for this state.
+        self.storage.tx(lambda db: db.execute('DELETE FROM code_graph_index_jobs'))
+        self.assertEqual(0, self.storage.tx(lambda db: db.execute('SELECT COUNT(*) FROM code_graph_index_jobs').fetchone()[0]))
+
+        def retained_receipt(db):
+            return tuple(db.execute('SELECT started,finished FROM code_graph_request_receipts WHERE request_id=?',
+                                    (request_id,)).fetchone())
+
+        original_receipt = self.storage.tx(retained_receipt)
+        self.assertTrue(all(original_receipt))
+        memory = EngineeringMemory(self.storage, self.storage.runtime)
+        memory_job = {'id': 'memory-job', 'revision': 1, 'principal': 'principal',
+                      'request': {'repository': self.request['repository'], 'branch': 'feature', 'model': 'local'},
+                      'data': {'actor_id': self.actor, 'head_sha': self.request['commit_sha']}}
+        self.storage.tx(EngineeringMemory.schema)
+        key = self.storage.tx(EngineeringCipher.key_path)
+        original_key = key.read_bytes()
+        key.unlink()
+        try:
+            with self.assertRaisesRegex(ValueError, 'Engineering key is missing'):
+                memory.remember(memory_job, 'requirements', {'objective': 'private retained requirement'})
+            self.assertFalse(key.exists())
+            self.assertEqual(original_receipt, self.storage.tx(retained_receipt))
+            self.assertEqual(0, self.storage.tx(lambda db: db.execute('SELECT COUNT(*) FROM engineering_memory').fetchone()[0]))
+        finally:
+            key.touch(mode=0o600)
+            key.write_bytes(original_key)
+
+        memory.remember(memory_job, 'requirements', {'objective': 'private retained requirement'})
+        self.assertEqual(1, self.storage.tx(lambda db: db.execute('SELECT COUNT(*) FROM engineering_memory').fetchone()[0]))
+        self.assertEqual(expected_page, self.jobs._transaction(lambda db: self.jobs._request_page(db, claimed, 0, 1)))
+
     def test_explicit_retry_creates_new_generation_and_no_reset_replay(self):
         self.enqueue()
         self.step()
@@ -630,6 +859,40 @@ class GraphIndexIntegrationTests(unittest.TestCase):
         self.assertEqual('FOUND', self.fixture.call('query', query='symbol_29')['status'])
         self.assertEqual(30, self.fixture.blob_reads)
 
+    def test_network_outage_keeps_partial_index_and_resumes_without_reset(self):
+        from v14.engineering_backend import blob_sha
+        original = self.fixture.api
+        retry_path = '/git/blobs/' + blob_sha(self.fixture.files['b.py'])
+        def offline(path):
+            if path.endswith(retry_path):
+                raise requests.ConnectionError('temporary read failure')
+            return original(path)
+        with patch.object(self.service.backend, 'api', side_effect=offline):
+            with self.assertRaises(requests.ConnectionError):
+                self.fixture.call('index')
+        state = self.fixture.call('status')['graph']
+        self.assertEqual(1, state['processed_files'])
+        self.assertEqual(0, state['file_statuses'].get('failed', 0))
+        reads = self.fixture.blob_reads
+        self.enqueue()
+        complete = self.finish()['index_job']
+        self.assertTrue(complete['coverage_complete'])
+        self.assertEqual(1, self.fixture.blob_reads - reads)
+
+    def test_index_outage_dispatches_at_most_one_worker_window(self):
+        self.fixture.files = {f'm{i}.py': f'x = {i}' for i in range(24)}
+        original = self.fixture.api
+        calls = []
+        def offline(path):
+            if '/git/blobs/' in path:
+                calls.append(path)
+                raise requests.Timeout()
+            return original(path)
+        with patch.object(self.service.backend, 'api', side_effect=offline), self.assertRaises(requests.Timeout):
+            self.fixture.call('index')
+        self.assertGreater(len(calls), 0)
+        self.assertLessEqual(len(calls), 4)
+
     def test_real_source_failure_and_unsupported_file_remain_visible_after_processing(self):
         self.fixture.files = {'broken.py': 'def broken(', 'huge.py': '#' * (2 * 1024 * 1024 + 1)}
         self.enqueue()
@@ -709,6 +972,152 @@ class GraphIndexIntegrationTests(unittest.TestCase):
         config = Config(mode='open_network', remote_engineering=False)
         self.assertTrue(principal_can_graph(config, 'network:shared', devices))
         self.assertFalse(principal_can_graph(config, 'local:single-user', devices))
+
+
+class SynchronousGraphReceiptTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.database = Path(self.temp.name) / 'sync.db'
+        self.clock = 1000.0
+        runtime = SimpleNamespace(GATEWAY_DURABLE_JOBS=True, durable_job_initialized=True,
+                                  durable_job_lock=threading.RLock(),
+                                  _durable_connect=lambda: sqlite3.connect(self.database))
+        self.storage = EngineeringStore(runtime)
+        self.receipts = SynchronousGraphReceipts(self.storage, now=lambda: self.clock)
+        self.request = {'repository': 'Private-Owner/Private-Repository', 'branch': 'feature',
+                        'commit_sha': 'a' * 40,
+                        'sync_index_request_id': 'b9f76ca6-419d-4aa4-98ba-c7acd5019db6'}
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_encrypted_owner_bound_receipts_survive_restart_and_reclaim_expired_owner(self):
+        observer = self.receipts.begin('principal', self.request)
+        physical = 'ghr_' + '1' * 32
+        path = '/repos/private-owner/private-repository/git/blobs/' + 'b' * 40
+        observer.started(physical, method='GET', path=path, request_role='GRAPH_SOURCE',
+                         preparation_ms=2, queue_wait_ms=3, dispatch_preparation_ms=4)
+        observer.finished(physical, status=200, success=True,
+                          response_headers_ms=5, transport_and_decode_ms=6)
+        observer.end()
+
+        page = self.receipts.page(owner_identity('principal', self.request), 0, 1)
+        self.assertEqual('github.graph-sync-requests.v1', page['schema'])
+        self.assertEqual(physical, page['requests'][0]['started']['physical_request_id'])
+        self.assertEqual(path, page['requests'][0]['started']['path'])
+        self.assertTrue(page['requests'][0]['finished']['success'])
+        self.assertFalse(page['completion_authority'])
+
+        def raw(db):
+            return db.execute('SELECT payload FROM code_graph_sync_request_owners').fetchone()[0], \
+                db.execute('SELECT started,finished FROM code_graph_sync_request_receipts').fetchone()
+        owner, (started, finished) = self.storage.tx(raw)
+        for value in (owner, started, finished):
+            self.assertNotIn(path, value)
+            self.assertNotIn('principal', value)
+            self.assertNotIn(physical, value)
+
+        restored = SynchronousGraphReceipts(self.storage, now=lambda: self.clock)
+        self.assertEqual(page, restored.page(owner_identity('principal', self.request), 0, 1))
+        with self.assertRaises(PermissionError):
+            restored.page(owner_identity('another-principal', self.request), 0, 1)
+
+        abandoned = restored.begin('principal', self.request)
+        with self.assertRaises(PermissionError):
+            self.receipts.begin('principal', self.request)
+        self.clock += 301
+        replacement = self.receipts.begin('principal', self.request)
+        with self.assertRaises(PermissionError):
+            abandoned.end()
+        replacement.end()
+
+    def test_public_provider_owner_and_selector_survive_restart_without_job_identity(self):
+        request = {'provider': 'gitlab', 'repository': 'Org/Sub/Repository',
+                   'commit_sha': 'c' * 40, 'action': 'public_source', 'path': 'code.py',
+                   'offset': 0, 'public_request_id': 'c9f76ca6-419d-4aa4-98ba-c7acd5019db6'}
+        observer = self.receipts.begin_public('principal', request)
+        physical = 'ghr_' + '2' * 32
+        observer.started(physical, method='GET', path='/api/v4/projects/org/repository/files/code.py',
+                         request_role='PUBLIC_PROVIDER_API')
+        observer.finished(physical, status=200, success=True)
+        observer.end()
+
+        identity = public_owner_identity('principal', request)
+        restored = SynchronousGraphReceipts(self.storage, now=lambda: self.clock)
+        page = restored.page(identity, 0, 10)
+        self.assertEqual('gateway.public-provider-requests.v1', page['schema'])
+        self.assertEqual(request['public_request_id'], page['public_request_id'])
+        self.assertEqual('PUBLIC_PROVIDER_API', page['requests'][0]['started']['request_role'])
+        self.assertNotIn('job_id', json.dumps(page))
+        with self.assertRaises(PermissionError):
+            restored.begin_public('principal', dict(request, path='other.py'))
+
+    def test_expired_same_instance_lease_fences_old_observer(self):
+        abandoned = self.receipts.begin('principal', self.request)
+        physical = 'ghr_' + '3' * 32
+        abandoned.started(physical, method='GET', path='/old')
+        self.clock += 301
+        replacement = self.receipts.begin('principal', self.request)
+        with self.assertRaises(PermissionError):
+            abandoned.started('ghr_' + '4' * 32, method='GET', path='/late')
+        with self.assertRaises(PermissionError):
+            abandoned.finished(physical, status=200, success=True)
+        with self.assertRaises(PermissionError):
+            abandoned.end()
+        # The replacement also cannot adopt the abandoned physical request.
+        with self.assertRaises(PermissionError):
+            replacement.finished(physical, status=200, success=True)
+        current = 'ghr_' + '5' * 32
+        replacement.started(current, method='GET', path='/new')
+        replacement.finished(current, status=200, success=True)
+        replacement.end()
+        page = self.receipts.page(replacement.identity, 0, 10)
+        self.assertEqual(2, len(page['requests']))
+        self.assertIsNone(page['requests'][0]['finished'])
+        self.assertTrue(page['requests'][1]['finished']['success'])
+        self.assertNotIn('_lease_owner', page['requests'][1]['started'])
+        self.assertFalse(page['completion_authority'])
+
+    def test_legacy_unfinished_receipt_cannot_gain_completion_authority(self):
+        observer = self.receipts.begin('principal', self.request)
+        physical = 'ghr_' + '7' * 32
+        observer.started(physical, method='GET', path='/legacy')
+
+        def legacy(db):
+            cipher = EngineeringCipher.records(db)
+            key = 'graph-sync-request:' + physical + ':started'
+            encoded = db.execute('SELECT started FROM code_graph_sync_request_receipts '
+                                 'WHERE physical_id=?', (physical,)).fetchone()[0]
+            admission = json.loads(cipher.decrypt(key, encoded))
+            admission.pop('_lease_owner', None)
+            db.execute('UPDATE code_graph_sync_request_receipts SET started=? WHERE physical_id=?',
+                       (cipher.encrypt(key, json.dumps(admission)), physical))
+
+        self.storage.tx(legacy)
+        with self.assertRaises(PermissionError):
+            observer.finished(physical, status=200, success=True)
+        observer.end()
+        page = self.receipts.page(observer.identity, 0, 10)
+        self.assertIsNone(page['requests'][0]['finished'])
+        self.assertFalse(page['completion_authority'])
+
+    def test_completed_same_instance_lease_cannot_end_later_admission(self):
+        previous = self.receipts.begin('principal', self.request)
+        previous.end()
+        replacement = self.receipts.begin('principal', self.request)
+        with self.assertRaises(PermissionError):
+            previous.end()
+        replacement.started('ghr_' + '6' * 32, method='GET', path='/new')
+        replacement.end()
+
+    def test_validation_requires_exact_confirmation_for_sync_receipt_pages(self):
+        base = {key: value for key, value in self.request.items() if key != 'sync_index_request_id'}
+        base.update(action='status', budget_bytes=4096)
+        with self.assertRaises(ValueError):
+            validate(dict(base, sync_request_receipt_limit=10))
+        confirmed = validate(dict(base, confirm_sync_index_request_id=self.request['sync_index_request_id'],
+                                  sync_request_receipt_after=0, sync_request_receipt_limit=10))
+        self.assertEqual(10, confirmed['sync_request_receipt_limit'])
 
 
 if __name__ == '__main__':

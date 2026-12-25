@@ -1,0 +1,79 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.chat
+
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
+import dev.chungjungsoo.gptmobile.data.model.ResearchContentScope
+import dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings
+import dev.chungjungsoo.gptmobile.data.model.RetrievalProfileMode
+import dev.chungjungsoo.gptmobile.data.model.RetrievalProfileSelection
+import dev.chungjungsoo.gptmobile.data.research.AcceptedResearchTask
+import dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState
+import dev.chungjungsoo.gptmobile.data.research.ResearchExecutionRecord
+import dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy
+import dev.chungjungsoo.gptmobile.data.research.ResearchNextAction
+import dev.chungjungsoo.gptmobile.data.research.researchHash
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ResearchDraftTest {
+    @Test fun stoppedOrExpiredAcquisitionUsesAFreshDraftWithoutBypassingReview() {
+        val profile = PlatformV2(uid = "a", name = "A", model = "model", apiUrl = "https://example.org/v1")
+        val policy = ResearchIntelligencePolicy.freeze(ResearchIntelligenceSettings(enabled = true), profile, listOf(profile), emptySet(), 1000, "permission", 300)
+        val task = AcceptedResearchTask(
+            taskId = researchHash("task:root"), rootWorkId = "root", chatId = 1, originatingUserMessageId = 1,
+            taskText = "Research sources", intent = "REQUIRED", participantUids = listOf("a"), primaryUid = "a",
+            settingsRevision = "settings", sourceAuthorityRevision = "scope", acceptedAt = 1000, targetSources = 10,
+            researchIntelligencePolicyJson = policy.serializedJson()
+        )
+        val active = ResearchExecutionRecord.accept(task)
+        val stopped = active.transition(active.attempt.attemptId, 0, ResearchAttemptState.CANCELLED, 2000)
+        assertTrue(stopped.requiresFreshDraft(3000))
+        val retry = stopped.copy(attempt = stopped.attempt.copy(state = ResearchAttemptState.FAILED_NO_EVIDENCE, nextAction = ResearchNextAction.RETRY_ACQUISITION))
+        assertFalse(retry.requiresFreshDraft(policy.deadlineAtMillis - 1))
+        assertTrue(retry.requiresFreshDraft(policy.deadlineAtMillis))
+        listOf(ResearchNextAction.RETRY_DELIVERY, ResearchNextAction.RECONCILE_REQUESTS).forEach { action ->
+            assertFalse(retry.copy(attempt = retry.attempt.copy(nextAction = action)).requiresFreshDraft(policy.deadlineAtMillis))
+        }
+    }
+
+    @Test fun oldDepthSnapsToTheClosestStopWithoutOverridingOtherOptions() {
+        val policy = ResearchIntelligenceSettings(wallDeadlineSeconds = 1800)
+        val selection = MultiSearchResearchSelection(researchToggle = true, scope = ResearchContentScope.WEB_ONLY, intelligence = policy)
+        listOf(1, 30, 42, 81, 99).forEachIndexed { index, depth ->
+            val original = selection.copy(depth = depth)
+            val draft = original.forResearchEditor()
+            assertEquals(IntelligenceEffort.entries[index], draft.effortPreset)
+            assertEquals(listOf(2, 5, 10, 30, 100)[index], draft.presetSourceTarget)
+            assertEquals(ResearchContentScope.WEB_ONLY, draft.scope)
+            assertEquals(policy, draft.intelligence)
+            assertEquals(depth, original.depth)
+            assertNull(original.effortPreset)
+        }
+    }
+
+    @Test fun explicitResearchEffortWinsAndViewingTheDraftCannotTurnResearchOn() {
+        val draft = MultiSearchResearchSelection().withEffortPreset(IntelligenceEffort.INSTANT).copy(researchToggle = false)
+        val displayed = draft.forResearchEditor(IntelligenceEffort.PRO)
+        assertFalse(displayed.researchToggle)
+        assertEquals(IntelligenceEffort.INSTANT, displayed.effortPreset)
+        assertEquals(2, displayed.presetSourceTarget)
+        assertEquals(1, displayed.depth)
+    }
+
+    @Test fun processingRouteUsesTheSavedUidAndRejectsMissingDisabledOrAmbiguousProfiles() {
+        val first = PlatformV2(uid = "first", name = "Shared name")
+        val second = first.copy(uid = "second")
+        val policy = ResearchIntelligenceSettings(defaultProfile = RetrievalProfileSelection(RetrievalProfileMode.SAVED_PROFILE, first.uid))
+        assertNull(policy.researchRouteIssue(listOf(first, second)))
+        assertNotNull(policy.researchRouteIssue(listOf(second)))
+        assertNotNull(policy.researchRouteIssue(listOf(first.copy(enabled = false), second)))
+        assertNotNull(policy.researchRouteIssue(listOf(first, first)))
+        assertNotNull(policy.copy(schemaVersion = Int.MAX_VALUE).researchRouteIssue(listOf(first)))
+        assertNull(ResearchIntelligenceSettings().researchRouteIssue(emptyList()))
+    }
+}

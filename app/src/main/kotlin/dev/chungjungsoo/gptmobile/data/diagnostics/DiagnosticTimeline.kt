@@ -91,6 +91,7 @@ internal object DiagnosticTimeline {
         event.fence?.let { put("ownershipFence", it) }
         event.outputPartId?.let { put("outputPartId", it) }
         put("outputOrigin", event.outputOrigin.name)
+        event.taskProgress?.takeIf { it.matches(event.kind) }?.let { progressScope(it) }
         drawScope(event.kind.name, event.measured, event.invocationId, event.outputOrigin.name)
     }
 
@@ -121,8 +122,18 @@ internal object DiagnosticTimeline {
             text("outputPartId")?.let { put("outputPartId", it) }
             val origin = text("outputOrigin")?.takeIf { name -> OutputOrigin.entries.any { it.name == name } } ?: OutputOrigin.UNKNOWN.name
             put("outputOrigin", origin)
+            val progressKind = RunDiagnosticKind.entries.firstOrNull { it.name == kind }
+            (row["taskProgress"] as? JsonObject)?.let { value -> progressKind?.let { TaskProgressObservation.from(value, it) } }?.let { progressScope(it) }
             drawScope(kind, (row["measured"] as? JsonPrimitive)?.booleanOrNull, text("invocationId"), origin)
         }
+    }
+
+    private fun JsonObjectBuilder.progressScope(observation: TaskProgressObservation) {
+        put("taskProgress", observation.json())
+        put("measurementScope", if (observation.source == TaskProgressSource.GITHUB_SOURCE_OBSERVATION) "ADMITTED_SOURCE_OBSERVATION" else "PERSISTED_CRITERION_STATE")
+        put("clockOrigin", "processSession_monotonicNanos")
+        put("executionAuthority", false)
+        put("finalAnswerEvidence", false)
     }
 
     private fun JsonObjectBuilder.drawScope(kind: String, measured: Boolean?, invocationId: String?, origin: String) {

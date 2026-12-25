@@ -81,6 +81,18 @@ class AgentRunForegroundServiceTest {
     }
 
     @Test
+    fun researchProgressDoesNotPublishSiteNamesOrProviderMessages() {
+        val run = ActiveAgentRun(
+            runId = "run-1",
+            chatId = 1,
+            profileUid = "p1",
+            gatewayMessage = "Reading private query on example.org",
+            researchRootWorkId = "research-1"
+        )
+        assertEquals("Research in progress", resolveNotificationContentText(mock(Context::class.java), listOf(run)))
+    }
+
+    @Test
     fun `resolveNotificationContentText prefers gateway progress message`() {
         val mockContext = mock(Context::class.java)
         val runs = listOf(

@@ -90,6 +90,44 @@ class ChatPromptQueueTest {
         Dispatchers.resetMain()
     }
 
+    @Test fun choosingQueueRequiresAnExplicitTapAndCannotDispatchTwice() = runTest(dispatcher) {
+        val model = createViewModel()
+        runCurrent()
+        model.question.setTextAndPlaceCursorAtEnd("Save for later")
+        model.requestComposerSend(voice = false)
+        val choice = requireNotNull(model.promptDelivery.value)
+        assertEquals(0, model.queuedPromptCount.value)
+        assertEquals("Save for later", model.question.text.toString())
+        model.choosePromptDelivery(choice, followUp = false)
+        model.choosePromptDelivery(choice, followUp = false)
+        assertEquals(null, model.promptDelivery.value)
+        // The accepted draft is saved after its Gateway check, not inside the tap.
+        runCurrent()
+        assertEquals(1, model.queuedPromptCount.value)
+        assertTrue(model.question.text.isEmpty())
+        completePersistedRuns()
+        activeRuns.value = emptyMap()
+        runCurrent()
+        assertEquals(listOf("Save for later"), submissions.map { it.userMessage.content })
+    }
+
+    @Test fun changingOrDismissingTheChoiceKeepsTheLatestDraft() = runTest(dispatcher) {
+        val model = createViewModel()
+        runCurrent()
+        model.question.setTextAndPlaceCursorAtEnd("Draft")
+        model.requestComposerSend(voice = false)
+        val choice = requireNotNull(model.promptDelivery.value)
+        model.question.setTextAndPlaceCursorAtEnd("Updated")
+        model.choosePromptDelivery(choice, followUp = false)
+        model.requestComposerSend(voice = false)
+        val updated = requireNotNull(model.promptDelivery.value)
+        model.dismissPromptDelivery(updated)
+        model.choosePromptDelivery(updated, followUp = false)
+        assertEquals("Updated", model.question.text.toString())
+        assertEquals(0, model.queuedPromptCount.value)
+        assertTrue(submissions.isEmpty())
+    }
+
     @Test fun unavailableSavedFreeProfileKeepsTheDraftAndCreatesNoRunOrQueuedPrompt() = runTest(dispatcher) {
         val model = createViewModel(freeProvider = dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.OPENCODE)
         runCurrent()

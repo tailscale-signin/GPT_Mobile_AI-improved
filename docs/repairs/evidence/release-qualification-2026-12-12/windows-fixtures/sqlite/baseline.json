@@ -1,0 +1,41 @@
+{
+  "scope": "Linux real SQLite connection ownership probe; existing cases retain all assertions. Strong references prevent garbage collection from concealing unclosed handles; not a Windows execution.",
+  "phase": "baseline",
+  "source_sha256": {
+    "gateway/tests/test_gateway_github_credential_suspension_desktop.py": "fb480578848afc444616c7e54b121fe5495e55f508fda09957391d68eb5ac89b",
+    "gateway/tests/test_gateway_scheduled_engineering.py": "68140c87b9d5ff858856f87ebcc35cffc337939d68cc2332473f7549d4773113",
+    "gateway/tests/test_gateway_v14_evidence.py": "0f9b8ace10dd4e7748c1e2f06eb62b09cf32b874383584b9eea5a2e83ebbcfbc"
+  },
+  "cases": [
+    {
+      "case": "test_gateway_github_credential_suspension_desktop.DesktopCredentialSuspensionTests.test_connection_probe_retains_encrypted_installation_owned_physical_receipts",
+      "executed": 1,
+      "errors": [],
+      "failures": [],
+      "connections_opened": 20,
+      "live_after_case_cleanup": [
+        "jobs.sqlite3"
+      ]
+    },
+    {
+      "case": "test_gateway_scheduled_engineering.ScheduledEngineeringTests.test_operator_dispatch_binds_verified_account_repository_and_encrypted_history",
+      "executed": 1,
+      "errors": [],
+      "failures": [],
+      "connections_opened": 190,
+      "live_after_case_cleanup": [
+        "jobs.sqlite3"
+      ]
+    },
+    {
+      "case": "test_gateway_v14_evidence.EvidenceTests.test_new_evidence_yield_is_keyed_deduplicated_and_survives_restart",
+      "executed": 1,
+      "errors": [],
+      "failures": [],
+      "connections_opened": 5,
+      "live_after_case_cleanup": [
+        "jobs.db"
+      ]
+    }
+  ]
+}

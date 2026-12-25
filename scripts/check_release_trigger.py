@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Distinguish a version-changing push from an ordinary build configuration edit."""
 
+import ast
 import json
 import os
 from pathlib import Path
@@ -63,10 +64,19 @@ def coordinated_release(event: str, before: str) -> bool:
                 return False
     android, code = version_identity(Path("app/build.gradle.kts").read_text(encoding="utf-8"))
     source = Path("gateway/v14/__init__.py").read_text(encoding="utf-8")
-    version = re.search(r'^VERSION = "((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))"$', source, re.MULTILINE)
-    if not version or (manifest.get("version"), manifest.get("versionCode")) != (android, code) or request != {
-        "android": android, "versionCode": code, "gateway": version[1]
-    }:
+    module = ast.parse(source)
+    assignments = [node for node in ast.walk(module)
+                   if isinstance(node, ast.Name) and node.id == "VERSION" and isinstance(node.ctx, ast.Store)]
+    declarations = [node.value for node in module.body if isinstance(node, ast.Assign) and len(node.targets) == 1
+                    and node.targets[0] in assignments and isinstance(node.value, ast.Constant)]
+    if len(assignments) != 1 or len(declarations) != 1:
+        raise ValueError("Expected one literal Gateway VERSION declaration")
+    version = declarations[0].value
+    if (not isinstance(version, str) or not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", version)
+            or type(manifest.get("versionCode")) is not int or not isinstance(request, dict)
+            or type(request.get("versionCode")) is not int
+            or (manifest.get("version"), manifest.get("versionCode")) != (android, code)
+            or request != {"android": android, "versionCode": code, "gateway": version}):
         raise ValueError("Publication request must match the Android and Gateway versions in this checkout")
     return True
 

@@ -131,10 +131,11 @@ class GitHubMergedBranchAuditTest {
     }
 
     @Test fun exhaustiveScopeIncludesCommitsAndWorkflowHistoryInPlannerAndCompletion() {
-        for (task in listOf("test all tools and all commits", "test all tools and complete workflow history", "test all tools and all runs")) {
+        for (task in listOf("test all GitHub tools", "test all tools and all commits", "test all tools and complete workflow history", "test all tools and all runs")) {
             assertTrue(GitHubChecklistScope.exhaustive(task))
         }
-        assertFalse(GitHubChecklistScope.exhaustive("test all GitHub tools"))
+        assertFalse(GitHubChecklistScope.exhaustive("test all GitHub tools as a smoke test"))
+        assertFalse(GitHubChecklistScope.exhaustive("test all GitHub tools [github-integration-scope:v2 catalog=full pagination=sample]"))
     }
 
     @Test fun laterFailureCannotBeReportedAsRecoveredFromEarlierSuccess() {

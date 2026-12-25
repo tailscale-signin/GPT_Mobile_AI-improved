@@ -9,6 +9,9 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /** Diagnostic references only; the planner remains the sole owner of admission counts. */
 internal class ToolRepeatAdmissionHistory(private val runId: String?) {
+    /** What the counted reads answered, for a repeat that is refused after its result left the context. */
+    val answers = AnsweredReadMemory()
+
     internal enum class Outcome { UNOBSERVED, DISPATCHED_SUCCESS, DISPATCHED_FAILURE, NOT_DISPATCHED, SHARED_RESULT, UNKNOWN_OUTCOME }
     internal enum class Coverage { COMPLETE, PARTIAL, UNAVAILABLE }
 
@@ -115,6 +118,7 @@ internal class ToolRepeatAdmissionHistory(private val runId: String?) {
 
     /** Completion cannot attribute another call, connection, or argument set to an admission. */
     fun observe(call: ProviderEvent.ToolCall, result: AgentToolResult) {
+        answers.observe(call, result)
         if (runId.isNullOrBlank() || ownershipUnavailable || result.callId != call.callId) return
         val callHash = ToolDependencyDiagnostics.callHash(call.callId)
         val hash = argumentHash(call.arguments) ?: return
@@ -201,7 +205,7 @@ internal class ToolRepeatAdmissionHistory(private val runId: String?) {
         }
 
         const val LAST_UNSENT_CODE = "dependency_repeat_last_unsent_code"
-        private val knownUnsentCodes = setOf("INVALID_ARGUMENTS", "NOT_DISPATCHED", "EVIDENCE_UNAVAILABLE", "SAVED_VIEW_UNAVAILABLE", "GITHUB_REF_UNAVAILABLE", "GITHUB_REPOSITORY_UNAVAILABLE", "TOOL_UNAVAILABLE", "UNKNOWN_TOOL", "GITHUB_VALIDATION_FAILED", "GITHUB_NOT_FOUND_OR_INACCESSIBLE", "TOOL_PRECHECK_FAILED", "PRECHECK_REJECTED")
+        private val knownUnsentCodes = setOf("INVALID_ARGUMENTS", "NOT_DISPATCHED", "EVIDENCE_UNAVAILABLE", "SAVED_VIEW_UNAVAILABLE", "GITHUB_REF_UNAVAILABLE", "GITHUB_REPOSITORY_UNAVAILABLE", "TOOL_UNAVAILABLE", "UNKNOWN_TOOL", "GITHUB_VALIDATION_FAILED", "GITHUB_NOT_FOUND_OR_INACCESSIBLE", "TOOL_PRECHECK_FAILED", "PRECHECK_REJECTED", "DNS_FAILED", "DNS_RECOVERY")
 
         internal val FIELD_NAMES = setOf(
             "dependency_repeat_prior_call_id_hashes",

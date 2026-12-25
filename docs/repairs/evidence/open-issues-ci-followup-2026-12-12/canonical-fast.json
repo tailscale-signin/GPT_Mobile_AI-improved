@@ -1,0 +1,10 @@
+{
+  "state": "interrupted_incomplete",
+  "command": "bash scripts/validate-local.sh fast",
+  "source_parent": "1f6bda526b7ba2bf86af184d0c50ba2a33f50378",
+  "terminal_exit_code": null,
+  "completed_test_count": null,
+  "pass_claim": false,
+  "reason": "Session interruption ended the running attempt before a terminal unittest summary. The partial log is retained; no whole-suite success is inferred.",
+  "partial_log_sha256": "57e376ff5b893c4b5b107d264f74406da413e4ca05f01cd9a2df4d10ab91ea0d"
+}

@@ -21,12 +21,26 @@ class ProviderResponseFormatPolicyTest {
     }
 
     @Test fun openRouterUsesANamedSchemaWithoutInventingStricterConstraints() {
-        val format = format(ClientType.OPENROUTER, """{"type":"object"}""")
+        val format = format(ClientType.OPENROUTER, schema)
         assertEquals("json_schema", format.getValue("type").jsonPrimitive.content)
         val envelope = format.getValue("json_schema").jsonObject
         assertEquals("final_response", envelope.getValue("name").jsonPrimitive.content)
-        assertEquals(Json.parseToJsonElement("""{"type":"object"}"""), envelope["schema"])
+        assertEquals(Json.parseToJsonElement(schema), envelope["schema"])
         assertFalse(envelope.containsKey("strict"))
+    }
+
+    @Test fun genericObjectReadinessUsesJsonModeWithoutAnUnsupportedEmptySchema() {
+        val generic = """{"type":"object"}"""
+        assertEquals(Json.parseToJsonElement("""{"type":"json_object"}"""), format(ClientType.OPENROUTER, generic))
+        assertEquals(Json.parseToJsonElement("""{"type":"json_object","schema":$generic}"""), format(ClientType.LLAMA, generic))
+    }
+
+    @Test fun constrainedObjectsCannotSilentlyFallBackToGenericJsonMode() {
+        for (contract in listOf("""{"type":"object","maxProperties":0}""", """{"type":"object","additionalProperties":false}""")) {
+            val format = format(ClientType.OPENROUTER, contract)
+            assertEquals("json_schema", format.getValue("type").jsonPrimitive.content)
+            assertEquals(Json.parseToJsonElement(contract), format.getValue("json_schema").jsonObject["schema"])
+        }
     }
 
     @Test fun namedStrictGithubSchemasAreNotWrappedTwiceOrWeakened() {

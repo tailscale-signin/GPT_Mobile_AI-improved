@@ -1,0 +1,108 @@
+{
+  "scope": "Storage-only whitespace normalization of historical test logs; no historical source/test qualification is refreshed.",
+  "basis": "a55cedeaccaecaee49dff6c6c5951d7543e5c845",
+  "logs": [
+    {
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/caption-control-tests.log",
+      "originalSha256": "be4b7b8b61e963e1912ddeef88d3b6b731919bc02467e082d4bf867b1ff73e6d",
+      "storedSha256": "111a54ea253220cab083a0f2ff6eaf64232873d25f52d0fc8ea9f50e7c9ae234",
+      "removedTrailingNewlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/caption-host-tests.log",
+      "originalSha256": "fec661570b46b8081e7bda31694e9a3c6a6be57f36e3825b7c181a63ab8a9b5f",
+      "storedSha256": "3bd90e2babc63a6ae95e9f37b5aae3b18808571604bad8f426f5a690c1eb7735",
+      "removedTrailingNewlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/github-local-selection-current-junit.log",
+      "originalSha256": "6b967433d38c4830a20a629d0d3356d60d186f64a8de2b835bbcbefe0026a7bf",
+      "storedSha256": "12e486423c74fbf28268a2d87a5d8af506b0e829672bc0993eda7dc2f2d3f545",
+      "removedTrailingNewlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/github-projection-baseline-junit.log",
+      "originalSha256": "8ffe090376a3302ab751897709ba8c647eda56622442f8e8567f813a2627184d",
+      "storedSha256": "5e1d9f3d29bb32f9af7358008f0e5344ddb8fc4ad824d4cf97a5c5b4411a3359",
+      "removedTrailingNewlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/github-projection-current-junit.log",
+      "originalSha256": "a78611ad6352a0b0870f6277bf305ef29919e895b4fdf996741c5bdbd43fa4ff",
+      "storedSha256": "376f7997cc4341ceb73394cbd805ad765f640643113803f9691ba6eda88bbebb",
+      "removedTrailingNewlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/github-repeat-history-current-junit.log",
+      "originalSha256": "6b6a7eb4d3272090325c43928ae9bf3ad81bae172e2e67f5cd5aa874f90a3262",
+      "storedSha256": "c7534a046c5cfc78475181d5c40fdc639ad6eb2ddbc413e348bc88bcf3368a94",
+      "removedTrailingNewlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/github-revision-recovery-baseline-junit.log",
+      "originalSha256": "5b39120a767974ed96266acb5fb73675b9a1699791129dff91b2be366d65e2da",
+      "storedSha256": "9d6644a92d75fe03ab6c147bf206f263b1c93985e09e41f4f4f32fba213073fe",
+      "removedTrailingNewlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/github-revision-recovery-current-junit.log",
+      "originalSha256": "136623a33debbd68d6756a13480b8d8138372052008a674e85536e0fc8ac2dfa",
+      "storedSha256": "9de38c692cf7ec8d210e23459fc020182673bf2104c48630f7763b33d968d81b",
+      "removedTrailingNewlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/github-source-binding-baseline-junit.log",
+      "originalSha256": "8afd4a18349f0294a8b582bf770824189a4332dc904afa30b880fa1ead0b8c25",
+      "storedSha256": "60586b714a9198e888b03c8f42331d240af463d5df4dcbe367c6bdd00c960822",
+      "removedTrailingNewlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/github-source-binding-current-junit.log",
+      "originalSha256": "68b0cf5da88b0bdbd4f9ef025a7fc4ead7707f9634a6552a65a697a5f34afc31",
+      "storedSha256": "5737897020ee019a5e414d7b795868e2f20c78d034d5fd901a29d1407b616c20",
+      "removedTrailingNewlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/native-diagnostic-baseline-junit.log",
+      "originalSha256": "b78fa3fb10f70e21727f6126d4e107c2b540a44633581b6ef18fd25283d4037b",
+      "storedSha256": "7195f2427219c6599038d44de4fb789409c1f0b76b9ed5a854e510420c65b86a",
+      "removedTrailingNewlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/native-diagnostic-current-junit.log",
+      "originalSha256": "69b27e6768cc4fc40b560a4a34c6e22dea64165e61360f127449a8272070839e",
+      "storedSha256": "a2ea383b83405321f4959331ad78e7c703612179d8566aca19a48aa038601a1a",
+      "removedTrailingNewlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/planning-memory-baseline-junit.log",
+      "originalSha256": "f93eabf8c4f663040396ab4e51502f76e4b3d6e34fa8822c0057f5b7634ec011",
+      "storedSha256": "c08079690a2eaf6f015ca0b3184b04c16e5aa8c2574444320a4c12a0134fde5c",
+      "removedTrailingNewlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/planning-memory-current-junit.log",
+      "originalSha256": "bcecc78a7efb0584ea8c5a6d662669409b3f2c859a737c469d689397cd8065ef",
+      "storedSha256": "87b25e2ffa1c3418dde65c1e3a005654ee127865bd8eaf1b4da5cccae0029737",
+      "removedTrailingNewlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/recognition-baseline-junit.log",
+      "originalSha256": "5eeaa2a41690c625612038714a1f2a1ad3b1a637c0d8f625b76dcb72a285de4b",
+      "storedSha256": "2e12e268309ec331b40c8dac79047eaf05950adde1df450e3e6fb11ee64e43ed",
+      "removedTrailingNewlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/recognition-current-junit.log",
+      "originalSha256": "bc2b2202fe232331c2d7840a691e8267b096ae53ef37007e6cd2f3e8be457283",
+      "storedSha256": "045cea2ec3024a1ca81486c110c2e7ece242e9ed202acb1e0f634827648fc6e6",
+      "removedTrailingNewlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/tool-budget-current-junit.log",
+      "originalSha256": "46a5dbef2dbd2a705b5aca2e11dc7c6b903abb35a747337427fd99a6abb0c77e",
+      "storedSha256": "b87258f026808ef3c5f279e1d53cfd28378aada6322b10f03ad6c94004898c27",
+      "removedTrailingNewlines": 1
+    }
+  ]
+}

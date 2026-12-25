@@ -1,0 +1,7 @@
+{
+  "local": ["libgptmobile_gguf*", "libggml*", "libllama*", "libmtmd*", "libgeniex*", "liblitertlm*"],
+  "compute": ["libQnn*", "libqnn*", "libLiteRt*", "liblitert_jni*", "liblitert_gpu*", "libynnpack*", "libYnnpack*", "libhta_*", "libcalculator*", "libCalculator*", "libplatformvalidator*", "libPlatformValidator*", "libsnpe*", "libnpu_jni*", "libomp*"],
+  "voice": ["libtimed_kokoro*", "libkokoro*", "libmoonshine*", "libmediapipe_tasks_audio*", "libonnxruntime*"],
+  "speech": ["libmediapipe_tasks_jni*"],
+  "maps": ["libmaplibre*", "libmapbox*"]
+}

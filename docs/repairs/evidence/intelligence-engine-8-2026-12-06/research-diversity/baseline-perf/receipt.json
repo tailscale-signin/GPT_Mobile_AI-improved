@@ -1,0 +1,17 @@
+{
+  "baseline": true,
+  "scope": "Actual ResearchSourceDiversity and immutable capture class, cumulative counts from 1 through 1000 over the acquisition fixture passage. Excludes AndroidResearchWorkflow and all I/O.",
+  "source_sha256": {
+    "ResearchBibliographyIdentity.kt": "2a1b34a69f0472ef7c4ea52c11b14f4c6ac153274aa4ad09ae6f047fe80ae45c",
+    "ResearchSource.kt": "67f8016680f03306451b09d1ec2167d635e6242559c34146e665697fd0f92b41",
+    "SourceContentValidator.kt": "01bbc3f86a8b5eb490f780e93a61971cdeb7b0f35b4a32c2b23266c51c4e180a",
+    "ResearchSourceDiversity.kt": "400113b097a1d8b0ffc0d713b7af30f964e4db06682007824ed929de5cef5ff5",
+    "SourceIdentity.kt": "bd8262a9957b23cc3e40abc31bf3bf38b10b0f753067cc26711294a951b343d9",
+    "Challenge.kt": "b39b549d7bddc417ecba2e511709282bb8c7a97661b2612cfaabe25aab68836a",
+    "Benchmark.kt": "b8573d18200d346847438aeed506eda002b9824e70296c4227ec2fda5218cfe2"
+  },
+  "compile_exit": 0,
+  "test_exit": 0,
+  "wall_seconds": 61.508697792998646,
+  "output": "acquisition_counts=1000 captures=1000 passage_max=6000 elapsed_ms=60820\n"
+}

@@ -139,6 +139,27 @@ class GitHubGraphRevisionAuthorityTest {
         }
     }
 
+    @Test fun missingComparisonBaseDoesNotRefreshTheSelectedBranchOrQueryTheGraph() = runTest {
+        val requests = mutableListOf<String>()
+        client(requests::add).use { http ->
+            var queries = 0
+            val tool = GitHubTool(
+                "token", http, connectionUid = bound.connectionUid, conversationId = "invalid-comparison",
+                taskId = "current", persistentState = false, repositoryScope = bound, taskRequest = "Inspect the latest branch map",
+                graphQuery = { _, _ ->
+                    queries++
+                    error("A diff without a base must remain a local precheck")
+                }
+            )
+            val result = requireNotNull(tool.graphTool()).execute("missing-base", buildJsonObject { put("action", "diff") })
+            assertTrue(result.isError)
+            assertEquals("INVALID_ARGUMENTS", result.errorCode)
+            assertFalse(result.dispatched)
+            assertEquals(0, queries)
+            assertTrue("Missing comparison identity must be rejected before refreshing the branch", requests.isEmpty())
+        }
+    }
+
     @Test fun nativeRefreshSupersedesTheChatBindingForTheNextGraphRead() = runTest {
         client().use { http ->
             val observed = mutableListOf<GitHubConversationContext>()

@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.presentation.common
 object Route {
 
     const val GET_STARTED = "get_started"
+    const val INTRODUCTION_REPLAY = "introduction_replay"
 
     const val SETUP_ROUTE = "setup_route"
     const val SETUP_PLATFORM_LIST = "setup_platform_list"
@@ -29,7 +30,9 @@ object Route {
     const val NEW_CHAT_TYPE = "new_chat/type"
     const val NEW_CHAT_PROFILES = "new_chat/profiles"
     const val MULTI_CHAT_WORKSPACE = "multi_chat_workspace/{rootChatId}"
-    const val CHAT_ROOM = "chat_room/{chatRoomId}?enabled={enabledPlatforms}&mode={conversationMode}&targetMessageId={targetMessageId}&regenerate={regenerate}&incomingShare={incomingShare}&approvalTaskId={approvalTaskId}"
+    const val STARTUP_CHAT = "chat_room/0?startup=true"
+    const val STARTUP_PRIVATE_CHAT = STARTUP_CHAT + "&startupPrivate=true"
+    const val CHAT_ROOM = "chat_room/{chatRoomId}?enabled={enabledPlatforms}&mode={conversationMode}&targetMessageId={targetMessageId}&searchRevision={searchRevision}&searchDocument={searchDocument}&searchBlock={searchBlock}&searchSource={searchSource}&regenerate={regenerate}&incomingShare={incomingShare}&approvalTaskId={approvalTaskId}&startup={startup}&startupPrivate={startupPrivate}&researchReportId={researchReportId}&startupChatMode={startupChatMode}"
 
     const val SETTING_ROUTE = "setting_route"
     const val SETTINGS = "settings"
@@ -40,6 +43,7 @@ object Route {
     const val OPENROUTER_SETTINGS = "openrouter_settings"
     const val OPENROUTER_CONNECTION = "openrouter_settings/{connectionUid}?tab={tab}"
     const val BACKUP_RESTORE = "backup_restore"
+    const val GITHUB_SIGN_IN = "github_sign_in"
     const val WORKSPACES = "workspaces?chatId={chatId}&tab={tab}&runId={runId}"
     const val FACT_VAULT = "fact_vault"
     const val APPEARANCE = "appearance"

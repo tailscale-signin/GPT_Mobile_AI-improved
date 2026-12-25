@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "task": "Exercise first Single Gateway Send through ChatViewModel and durable acceptance",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "base_branch": "feature/windows-native-benchmark-kit",
+  "initial_base_sha": "c8b891c14eda2cc9c920ba43858f9ee30d5300ba",
+  "base_sha": "ac8ffc0cecca912f351baf69662eb24fad61a204",
+  "working_branch": "work/ux-gateway-startup-regression-20261215",
+  "requirements": [
+    "UX07.01",
+    "UX07.02",
+    "UX07.03"
+  ],
+  "status": "regressions_added_android_execution_pending",
+  "intent": "Close the recorded integration gap using the actual ChatViewModel, Room configuration and durable enqueue owners, including delayed feature observation and repeated Send while saving.",
+  "boundaries": [
+    "Tests and task evidence only; report any concrete production defect before editing production",
+    "No remote push and no shared generated-reference edits",
+    "Physical dispatcher and network execution are outside this acceptance regression",
+    "Android compilation requires the existing 8960 MiB memory admission gate"
+  ],
+  "validation": [
+    {
+      "scope": "Changed Kotlin style and parsing",
+      "result": "PASS",
+      "version": "1.3.1",
+      "receipt": "docs/repairs/evidence/ux-gateway-startup-regression-2026-12-15/ktlint-receipt.json"
+    },
+    {
+      "scope": "Android compile and two new Robolectric regression methods",
+      "result": "NOT_RUN",
+      "reason": "Mandatory 8960 MiB memory admission returned UNKNOWN; compilation and test execution were not started",
+      "receipt": "docs/repairs/evidence/ux-gateway-startup-regression-2026-12-15/android-unit-memory-gate.json"
+    },
+    {
+      "scope": "Production-source compatibility from initial c8b891c1 to ac8ffc0c",
+      "result": "REVIEWED",
+      "reason": "Startup composer preference persistence changed to the atomic saveComposerSettings owner. Constructor, startup queue acceptance, durable queue and repository APIs used by this regression retain compatible signatures. No production edit was necessary."
+    },
+    {
+      "scope": "Independent read-only regression fixture and Kotlin API review",
+      "result": "NO_CONCRETE_ISSUE_FOUND",
+      "reviewer": "onboarding_selection",
+      "reason": "Reviewed actual DAO/repository suspend APIs, held enqueue delegation, feature-flow delay, repeated-tap assertions, shared scheduler and cleanup ordering. No compilation or execution performed."
+    }
+  ],
+  "integration_dependencies": [
+    "CI must compile and execute both methods before this gap is considered runtime-qualified"
+  ],
+  "integration_completed": {
+    "selected_ci": ".github/workflows/pr-validation.yml",
+    "strict_selector_protocol": "scripts/tests/test_ci_modernization.py",
+    "references": "Shared repository references regenerated from the integrated sources.",
+    "host_validation": "Nine focused protocol/gate tests passed; complete canonical host gate passed with 1661 tests passed and 10 skipped.",
+    "checkpoint": "docs/repairs/ux-enhancements-2026-12-14-ci-followup.json"
+  }
+}

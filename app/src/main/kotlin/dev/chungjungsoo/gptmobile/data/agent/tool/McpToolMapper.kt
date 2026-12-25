@@ -46,7 +46,7 @@ internal fun namespaceMcpToolName(alias: String, toolName: String): String {
     return safe.take(MAX_MODEL_TOOL_NAME_LENGTH - suffix.length - 2).trimEnd('_') + "__" + suffix
 }
 
-internal fun mcpToolDefinition(alias: String, tool: Tool): AgentToolDefinition = reviewedMcpReader(
+internal fun mcpToolDefinition(alias: String, tool: Tool): AgentToolDefinition = reviewedMcpSourceCapabilities(
     tool.name,
     AgentToolDefinition(
         name = namespaceMcpToolName(alias, tool.name),
@@ -94,12 +94,18 @@ internal fun mcpToolDefinition(alias: String, tool: Tool): AgentToolDefinition =
         }
     )
 )
-private fun reviewedMcpReader(operation: String, definition: AgentToolDefinition): AgentToolDefinition =
-    if (dev.chungjungsoo.gptmobile.data.research.ReaderCapabilityRegistry.legacyUrlReader(operation, definition.inputSchema)) {
-        definition.copy(capabilities = definition.capabilities + dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability.PAGE_READER)
-    } else {
-        definition
+private fun reviewedMcpSourceCapabilities(operation: String, definition: AgentToolDefinition): AgentToolDefinition = definition.copy(
+    capabilities = definition.capabilities + buildSet {
+        if (dev.chungjungsoo.gptmobile.data.research.ReaderCapabilityRegistry.legacyUrlReader(operation, definition.inputSchema)) {
+            add(dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability.PAGE_READER)
+        }
+        // Use the same reviewed operation and complete schema as the search adapter;
+        // a matching alias alone never establishes a compatible source operation.
+        if (WebSearchEngineAdapter.forTool(operation, definition) != null) {
+            add(dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability.WEB_SEARCH)
+        }
     }
+)
 
 internal fun sliceTextLines(
     text: String,

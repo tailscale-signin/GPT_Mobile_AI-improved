@@ -42,6 +42,8 @@ DialogFontSize=10
 [Files]
 Source: "..\..\dist\windows\Gateway\*"; DestDir: "{app}\releases\{#GatewayVersion}"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "Start-Gateway.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "Register-GatewayService.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "Update-GatewayService.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Tasks]
@@ -201,7 +203,10 @@ begin
         ',"workers":' + IntToStr(StrToIntDef(AdvancedPage.Values[0], 0)) + ',"active_chats":' + IntToStr(StrToIntDef(AdvancedPage.Values[1], 0)) +
         ',"shutdown_seconds":' + IntToStr(StrToIntDef(AdvancedPage.Values[2], 0)) + ',"update_mode":' + J(Mode);
       BindAddress := Trim(ConnectionPage.Values[2]);
-    end else if ModePage.SelectedValueIndex = 1 then BindAddress := '127.0.0.1' else BindAddress := 'auto';
+    end else begin
+      Settings := Settings + ',"backend":"auto"';
+      if ModePage.SelectedValueIndex = 1 then BindAddress := '127.0.0.1' else BindAddress := 'auto';
+    end;
     Settings := Settings + ',"bind_host":' + J(BindAddress) + '}';
     TempFile := ExpandConstant('{tmp}\gateway-settings.json');
     SetArrayLength(Lines, 1); Lines[0] := Settings;

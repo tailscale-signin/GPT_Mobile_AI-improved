@@ -573,6 +573,7 @@ object ChatDatabaseV2Migrations {
     }
 
     val ALL_MIGRATIONS: Array<Migration> = arrayOf(
+        *ChatDatabaseV2EarlyMigrations.ALL,
         MIGRATION_10_11,
         MIGRATION_11_12,
         MIGRATION_12_13,

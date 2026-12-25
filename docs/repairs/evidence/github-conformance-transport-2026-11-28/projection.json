@@ -1,0 +1,72 @@
+{
+  "scope": "Production display projection and exact output-budget settlement bodies. No provider dispatch, authorization, native inference, Android packaging or GitHub recovery qualification.",
+  "whole_sources": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultProjection.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressTracker.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultProjectionTest.kt"
+  ],
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultProjection.kt": "b3eb4bdbd1434b1788224edcd89a83ab627d4bc57dd83956923b7b5af09bb0ba",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt": "97eba834ef14cfb0d010f6f9f5d544b81365210345b9529a284c109ecde0d7eb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressTracker.kt": "c1d9ad263438ea8701324b55ca4f987e74c3996519a86575d1e09bf19242afef",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultProjectionTest.kt": "7c60c8efbd0e6037c1dc4ef7313dbc727967acbf54e11c02d0af5d27c35898b8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "408e331d5f7384f54a636e0ef812fc60c9a7c70879b2c4dee930c3673b3feff2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolObservationRetention.kt": "3f9894c26cee6e02c2c49e1811c757e16978b93d59ca29ab0f4d42f87927f663",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRoundAdmission.kt": "f019cd9d22b057f90e0a8a9ce6181726d12bd1556e4137052c9e129cc41a8011",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt": "e5991c60c956695e56fc48720bdd65a0c4aafae91dd73affb43c760c7128358d"
+  },
+  "slices": [
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+      "compiled_file": "AgentContracts.kt",
+      "compiled_sha256": "00bdd42728afe0dd749a5992158de21cd820669a9922c12e991d7bd714ad1816",
+      "scope": "Exact result, content and link DTOs, unchanged."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolObservationRetention.kt",
+      "compiled_file": "ToolObservationRetention.kt",
+      "compiled_sha256": "1b95ed53f4190b91b7f260a68475e3945ea61f57306d8220711577117c566d98",
+      "scope": "Complete production retention object; observer context unrelated to display is omitted."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRoundAdmission.kt",
+      "compiled_file": "BoundedJsonBytes.kt",
+      "compiled_sha256": "23129b3118be06f8b00d55859dc312bf2672e11efa851648113f7e926e6c5763",
+      "scope": "Complete production JSON size counter."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+      "compiled_file": "TruncateUtf8.kt",
+      "compiled_sha256": "68ebdabb58ce8a0187501be3eba31e00957094ef857f8bfcf064cafbfc2c5dce",
+      "scope": "Complete production UTF8 truncation and native allowance context."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+      "compiled_file": "HostEvidenceBudget.kt",
+      "compiled_sha256": "719aa0d0fe2a0c3bbe8ec1db2495bd992467b503bb39b89dd8812530f9dae666",
+      "scope": "Complete unchanged production bounded(), snapshot(), UTF8 allowance and final byte settlement. Explicit host constructor fixes ordinary per-turn mode and unrelated call flags; binding, dispatch, authority and GitHub-specific replay are not exercised."
+    }
+  ],
+  "ports": {
+    "HostPorts.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.agent\nimport kotlinx.serialization.json.*\n\nclass ToolPayloadMetrics\nclass ToolRepeatAdmissionEvidence { companion object { val REPORT_FIELD_NAMES=setOf<String>() } }\nclass ToolInventoryPaginationEvidence { companion object { val REPORT_FIELD_NAMES=setOf<String>() } }\nclass GitHubSearchValidationEvidence { companion object { val REPORT_FIELD_NAMES=setOf<String>() } }\ninternal object ToolFailureMetadata {\n fun normalize(result:AgentToolResult):AgentToolResult=error(\"Unexercised error-envelope normalization\")\n fun retryable(result:AgentToolResult):Boolean=error(\"Unexercised retry classification\")\n}\ninternal object GitHubReplayRecovery {\n fun envelope(content:ToolResultContent):JsonObject?=null\n fun compact(content:ToolResultContent,maxChars:Int):ToolResultContent?=null\n}\ninternal data class HostEvidenceLimits(val maxToolOutputBytes:Int,val researchAcquisition:Boolean=false,val maxToolCalls:Int=Int.MAX_VALUE,val finalResponseToolCallReserve:Int=0)\n",
+      "scope": "Non-GitHub branch only; GitHub replay port returns no recognition/compaction, no recovery claim. Error-envelope APIs throw if accidentally exercised. DTO-only unused fields are explicit empty types."
+    },
+    "PersonalData.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.permissions\nclass PersonalDataProvenance\n",
+      "scope": "Unused result provenance type only."
+    },
+    "AppLogRecorder.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.diagnostics\nobject AppLogRecorder { fun record(tag:String,message:String,level:String) {} }\n",
+      "scope": "Host diagnostic logging sink only."
+    },
+    "HostEvidenceBudgetTest.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.agent\nimport kotlinx.serialization.json.*\n\nimport org.junit.Test\nimport org.junit.Assert.*\nimport java.util.concurrent.Executors\nclass HostEvidenceBudgetTest {\n private fun source(id:String)=AgentToolResult(id,ToolResultContent.Json(buildJsonObject {\n  put(\"path\",\"app/Useful.kt\"); put(\"start_line\",1)\n  put(\"content\",\"class Useful {\\n\"+\"// padding\\n\".repeat(1800)+\"fun recover() {}\\n}\")\n }),false)\n @Test fun exactByteSettlementKeepsRemainingAllowanceForTheNextRead() {\n  val budget=HostEvidenceBudget(24576)\n  val first=budget.admit(source(\"first\"))\n  val bytes=ToolResultEnvelope.element(first.content).toString().toByteArray().size\n  assertTrue(bytes<4096)\n  assertEquals(bytes,first.toolResultBudgetUsedBytes)\n  assertEquals(24576-bytes,budget.remainingOutputBytes())\n  assertFalse(budget.admit(source(\"second\")).outputBudgetExhausted)\n }\n @Test fun concurrentProjectionsDebitOnlyAdmittedBytesWithoutReplenishingTheCeiling() {\n  val budget=HostEvidenceBudget(24576)\n  val pool=Executors.newFixedThreadPool(4)\n  try {\n   val results=(1..4).map { id -> pool.submit<AgentToolResult> { budget.admit(source(id.toString())) } }.map { it.get() }\n   val admitted=results.filterNot { it.outputBudgetExhausted }.sumOf { ToolResultEnvelope.element(it.content).toString().toByteArray().size }\n   assertTrue(budget.remainingOutputBytes() in 0..24576)\n   assertEquals(24576-admitted,budget.remainingOutputBytes())\n  } finally { pool.shutdownNow() }\n }\n @Test fun tenthCompletionKeepsTheCheckpointAndChargesItsActualBytes() {\n  val budget=HostEvidenceBudget(24576)\n  repeat(9) { budget.admit(AgentToolResult(\"read-$it\",ToolResultContent.Text(\"observed\"),false)) }\n  val last=budget.admit(AgentToolResult(\"tenth\",ToolResultContent.Text(\"observed\"),false))\n  assertTrue((last.content as ToolResultContent.Text).text.contains(ToolProgressTracker.SUMMARY_INSTRUCTION))\n  assertEquals(9*8+(last.content as ToolResultContent.Text).text.toByteArray().size,last.toolResultBudgetUsedBytes)\n }\n @Test fun hardCapAndRedactedTraceRemainAuthoritative() {\n  val budget=HostEvidenceBudget(48)\n  val result=budget.admit(AgentToolResult(\"source\",ToolResultContent.Text(\"Kotlin documentation https://kotlinlang.org \"+\"snippet \".repeat(50)),false,traceContent=ToolResultContent.Text(\"Hidden\")))\n  assertEquals(48,result.toolResultBudgetUsedBytes)\n  assertEquals(0,budget.remainingOutputBytes())\n  assertTrue(result.outputBudgetExhausted)\n  assertTrue((result.traceContent as ToolResultContent.Text).text.startsWith(\"Hidden\"))\n  assertFalse((result.traceContent as ToolResultContent.Text).text.contains(\"https://\"))\n }\n}\n",
+      "scope": "Regression tests call exact production projection/retention/refund bodies with explicit ordinary-mode constructor. Parallel reservation, byte debit, next-read availability, hard cap and trace redaction are tested; full dispatch/Android not claimed."
+    }
+  },
+  "compile_exit": 0,
+  "junit_exit": 0,
+  "changed_after_snapshot": []
+}

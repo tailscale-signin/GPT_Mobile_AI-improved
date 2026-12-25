@@ -1,7 +1,13 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.context.LlamaReasoningOptions
+import dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference
+import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
+import dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ProviderConnection
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -69,6 +75,51 @@ class GatewayExecutionSelectionTest {
         val selected = executionSelection(profile.copy(ollamaOptions = "{\"num_ctx\":32768,\"seed\":7}"), null, "private-chat")
         assertEquals(JsonPrimitive(32768), selected.generationParameters["context_tokens"])
         assertEquals(JsonPrimitive(7), selected.generationParameters["seed"])
+    }
+
+    @Test fun selectedLlamaControlsRemainBoundWhileTheInstructionIsOnlySentOnAdmission() {
+        val message = "Conclua agora. Give the result."
+        val options = LlamaReasoningOptions("slider", budgetMessage = message, preserve = false)
+        val preference = ProfileReasoningPreference(ReasoningMode.AUTO, ReasoningPreferenceOrigin.USER, options)
+        val features = AppFeatureSettings(
+            profileReasoningPreferences = mapOf(profile.uid to preference),
+            conversationIntelligenceEffort = mapOf(8 to IntelligenceEffort.PRO, 9 to IntelligenceEffort.INSTANT)
+        )
+        val selected = executionSelection(profile, null, "private-chat", features.gatewayLlamaPolicy(profile, 8))
+        assertFalse("reasoning" in selected.generationParameters)
+        assertEquals(JsonPrimitive("xhigh"), selected.generationParameters["reasoning_effort"])
+        assertEquals(JsonPrimitive(8192), selected.generationParameters["reasoning_budget_tokens"])
+        assertEquals(JsonPrimitive(false), selected.generationParameters["preserve_reasoning"])
+        assertFalse(Json.encodeToString(selected).contains(message))
+        val admissionRequest = selected.forAdmission(message)
+        assertEquals(JsonPrimitive(message), admissionRequest.generationParameters["reasoning_budget_message"])
+        assertFalse("reasoning_budget_message_sha256" in admissionRequest.generationParameters)
+        assertThrows(IllegalStateException::class.java) { selected.forAdmission(null) }
+        assertThrows(IllegalStateException::class.java) { selected.forAdmission("different") }
+        val fast = executionSelection(profile, null, "private-chat", features.gatewayLlamaPolicy(profile, 9))
+        assertEquals(JsonPrimitive(0), fast.generationParameters["reasoning_budget_tokens"])
+        assertNotEquals(selected.profileRevision, fast.profileRevision)
+        admission(selected).verify(selected)
+        assertThrows(IllegalStateException::class.java) { admission(selected).verify(fast) }
+    }
+
+    @Test fun conversationOffSuppressesProfileThinkingAndOtherProvidersStayIsolated() {
+        val options = LlamaReasoningOptions("high", 256, "Finish", true)
+        val preference = ProfileReasoningPreference(ReasoningMode.ON, ReasoningPreferenceOrigin.USER, options)
+        val features = AppFeatureSettings(
+            profileReasoningPreferences = mapOf(profile.uid to preference),
+            conversationReasoning = mapOf(8 to false)
+        )
+        val policy = features.gatewayLlamaPolicy(profile, 8)
+        val selected = executionSelection(profile, null, "private-chat", policy)
+        assertEquals(JsonPrimitive(false), selected.generationParameters["reasoning"])
+        assertFalse("reasoning_effort" in selected.generationParameters)
+        assertFalse("reasoning_budget_message_sha256" in selected.generationParameters)
+        assertFalse("reasoning_budget_tokens" in selected.generationParameters)
+        assertEquals(null, features.gatewayLlamaPolicy(profile.copy(compatibleType = ClientType.OLLAMA), 8))
+        assertThrows(IllegalArgumentException::class.java) {
+            executionSelection(profile.copy(compatibleType = ClientType.OLLAMA), null, "private-chat", policy)
+        }
     }
 
     private fun admission(selected: GatewayExecutionSelection) = GatewayExecutionAdmission(

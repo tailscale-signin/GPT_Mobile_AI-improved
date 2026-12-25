@@ -1,0 +1,17 @@
+{
+  "schema": "instant-pro-provider-charges.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "starting_head": "6dd14732fda3368ea3b8f569d1341f8d549bce14",
+  "intent": "Preserve provider-reported ordinary-chat charge receipts under the existing invocation accounting owner, distinguish them from token-price estimates, and reject duplicated or incomplete monetary totals. Reuse the established charge identity and decimal validation contract. No inferred invoices or new multistage claim verification.",
+  "state": "implemented_scoped_host_verified",
+  "qualification": {
+    "focused_host_tests": "passed_56_jvm_cases_exact_source_bytes",
+    "android_integration": "pending_remote_ci",
+    "live_provider_billing": "not_run",
+    "publication": "pending_exact_main_checks_and_release"
+  }
+}

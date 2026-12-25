@@ -1,0 +1,333 @@
+{
+  "change": {
+    "reviewed_at_local_head": "9956ca022b39bee65d8a3db45fbe37f2751522d3",
+    "date": "2026-12-13",
+    "reason": "Keep new issue-repair source/test navigation within the unchanged 524288-byte runtime cap. Historical repair documents remain accessible through this revision-bound archive.",
+    "selection": "Historical docs/repairs documents predating this sweep; all active production paths, tests, routing, terms, commands and invariants remain identical.",
+    "reference_count": 40,
+    "unique_documents": 32
+  },
+  "preservedActiveFeatureCount": 94,
+  "archivedReferences": [
+    {
+      "feature": "github-context",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-2026-12-11.md",
+      "blob_sha": "527482beef6d8c80986abb8b512ef38f89e6bf7e",
+      "bytes": 9301,
+      "sha256": "ebd57289e9966cf0379d505b922ea317010e10ff6cc6d35f3966df49d198fe4e"
+    },
+    {
+      "feature": "github-context",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-compiler-hierarchy-2026-12-12.md",
+      "blob_sha": "552ce2752220c7d984b0e64710175cf6814b091f",
+      "bytes": 7355,
+      "sha256": "c29e3f1c664bb5f1045c93fffbac76e7e91198ae672c8904b7d94d9d5e36ab8d"
+    },
+    {
+      "feature": "github-context",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-jvm-origin-runtime-2026-12-12.md",
+      "blob_sha": "72c44869b2bec8c850a91533874173d7e861a9c5",
+      "bytes": 5899,
+      "sha256": "78953c7382c850ee59c2b5ea04c5bb2b2cf7bbdd3b24a101ce10fb6930f297e5"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-2026-12-11.md",
+      "blob_sha": "527482beef6d8c80986abb8b512ef38f89e6bf7e",
+      "bytes": 9301,
+      "sha256": "ebd57289e9966cf0379d505b922ea317010e10ff6cc6d35f3966df49d198fe4e"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-workspace-progress-2026-12-12.md",
+      "blob_sha": "c9dcf1dc9897c282f3e8192246cba56b6401720f",
+      "bytes": 4447,
+      "sha256": "0f20b83bd8166729bcd9ea07809752960ffcc2c5b9c7ab18e379d9cfcd637c6b"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-native-git-operations-2026-12-12.md",
+      "blob_sha": "1d0e6df8422920269371b8a0bbcd101cedaa2987",
+      "bytes": 6363,
+      "sha256": "fe449720d41dfbf0ff86317b3d6a4a5efb357b6244a9eb8c2694a9074ad84379"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-test-dependency-updates-2026-12-12.md",
+      "blob_sha": "96e249abc016d70bbad28958cd3a6a419ad078fa",
+      "bytes": 6267,
+      "sha256": "a11a992bd552b7d79e3b0d2121fabcf911bf2f9998413b6ebed268d4255fb984"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-native-workspace-retention-2026-12-12.md",
+      "blob_sha": "22cf15304545eeb7b6088baf12dfeb13a6df017a",
+      "bytes": 5960,
+      "sha256": "03106eb7082f0ac1ce8965a756281c215fa996e5fe663c9dca745a8d4060c31c"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-integrated-implementation-2026-12-12.md",
+      "blob_sha": "94c0c0c91850669dd02912fa0e65dfb964e19032",
+      "bytes": 12398,
+      "sha256": "4490009fa9e32f05d9988c23aa37cad19ad40023b62d55808fab186df5fa4a5a"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-android-conditional-artifacts-2026-12-12.md",
+      "blob_sha": "1a2d4c6cf51cff663172adb07952ccc232f2c49e",
+      "bytes": 5533,
+      "sha256": "642e69f05cda9cea800bf27b19ee66e8bb240751a1c294db02b119d59ba89499"
+    },
+    {
+      "feature": "gateway-desktop-presentation",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-authorized-engineering-schedules-2026-12-12.md",
+      "blob_sha": "aa8b63f9f3977b37871385958c5a1333a0469782",
+      "bytes": 8601,
+      "sha256": "58a8c45996bd14508ac86d4ef701647d73de980468646b8771c8b3897fb3722c"
+    },
+    {
+      "feature": "github-integration-evidence",
+      "field": "documents",
+      "path": "docs/repairs/diagnostic-4f89-intelligence-2026-12-12.md",
+      "blob_sha": "eb0ed53fea30e88d5e18325b0983b76fd0468712",
+      "bytes": 19089,
+      "sha256": "b0e8a41fe91dd45585a99cba0b77f0750a7a33cf9087e900eafb04eba158caa8"
+    },
+    {
+      "feature": "github-chat-workflow",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-facade-resolution-2026-12-11.md",
+      "blob_sha": "b05e5500054399a104f4f574bd160d407f1a1b1f",
+      "bytes": 2473,
+      "sha256": "600c0e1744ac7dc29a18f845d563a010c888a519db883b5569a50262d0162b7f"
+    },
+    {
+      "feature": "github-chat-workflow",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-context-decision-resolution-2026-12-12.md",
+      "blob_sha": "004be0c3d3798ca6cd1aa284b3d7076915fe9135",
+      "bytes": 5964,
+      "sha256": "e2d20c975ae67ddd95614a22bcdd3a639b02817cf87dd36179dff9a981ecf926"
+    },
+    {
+      "feature": "github-chat-workflow",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-frozen-remaining-work-2026-12-12.md",
+      "blob_sha": "e63e6d7b17d397915c4bb8f9967130c000619a7d",
+      "bytes": 7057,
+      "sha256": "5e7f8eed89a5f8e648c1eae87723b76ac707a7fcc5f598e369aaa0c7ae9d1eea"
+    },
+    {
+      "feature": "github-chat-workflow",
+      "field": "documents",
+      "path": "docs/repairs/github-status-progress-2026-12-12.md",
+      "blob_sha": "ecbc2911c4584e9f4fda2dc696c0c294459b49be",
+      "bytes": 7967,
+      "sha256": "d6a782494d2364e5e5306c783666a37118edbfae58060f779732109f8d9700cd"
+    },
+    {
+      "feature": "github-durable-recovery",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-2026-12-11.md",
+      "blob_sha": "527482beef6d8c80986abb8b512ef38f89e6bf7e",
+      "bytes": 9301,
+      "sha256": "ebd57289e9966cf0379d505b922ea317010e10ff6cc6d35f3966df49d198fe4e"
+    },
+    {
+      "feature": "github-receipt-completion",
+      "field": "documents",
+      "path": "docs/repairs/diagnostic-4f89-intelligence-2026-12-12.md",
+      "blob_sha": "eb0ed53fea30e88d5e18325b0983b76fd0468712",
+      "bytes": 19089,
+      "sha256": "b0e8a41fe91dd45585a99cba0b77f0750a7a33cf9087e900eafb04eba158caa8"
+    },
+    {
+      "feature": "progressive-repository-sync",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-passive-index-sync-2026-12-11.md",
+      "blob_sha": "5c53c6540d490e48944442a7b51eb76989921f19",
+      "bytes": 9398,
+      "sha256": "1e016484842d08f2cff9d5a0db89bbedf4cccfbeb33b972040ac77d97ee4ac56"
+    },
+    {
+      "feature": "gateway-retained-job-observation",
+      "field": "documents",
+      "path": "docs/repairs/evidence/gateway-job-observer-2026-11-28/receipt.json",
+      "blob_sha": "101963b9770525e0a8c3c6f8b67d5742dd6d2758",
+      "bytes": 5106,
+      "sha256": "391e784ad85175fc6ed663b5d3971f44de9db7d1cef1a86012d1858f3481afc4"
+    },
+    {
+      "feature": "gateway-retained-job-observation",
+      "field": "documents",
+      "path": "docs/repairs/evidence/gateway-job-observer-2026-11-28/capture-epoch-receipt.json",
+      "blob_sha": "623c8fe854e86caf3d1308dbcb28d417c4e7d95d",
+      "bytes": 1469,
+      "sha256": "82cfc0f0eba36831322361938bfe17f1a0e64b6ef52adc061f1945946d616876"
+    },
+    {
+      "feature": "gateway-retained-job-observation",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-android-observer-lifecycle-2026-12-12.md",
+      "blob_sha": "94c28030742da9c908ba3e553525b45cfd326881",
+      "bytes": 8605,
+      "sha256": "8c81c339bce681d8b6fe6be46fc9d061b715330b62739f1b5b77317fb9fd4586"
+    },
+    {
+      "feature": "gateway-retained-job-observation",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-evidence-inspection-owner-2026-12-12.md",
+      "blob_sha": "7ed29d99ee04ac5b4e8c2224664259690f7acd69",
+      "bytes": 2175,
+      "sha256": "b36f577690b98cbd2f05b45f3c23fccc45fee8a1f7b83c96d93e263405c96181"
+    },
+    {
+      "feature": "github-tool-transport-recovery",
+      "field": "documents",
+      "path": "docs/repairs/diagnostic-4f89-intelligence-2026-12-12.md",
+      "blob_sha": "eb0ed53fea30e88d5e18325b0983b76fd0468712",
+      "bytes": 19089,
+      "sha256": "b0e8a41fe91dd45585a99cba0b77f0750a7a33cf9087e900eafb04eba158caa8"
+    },
+    {
+      "feature": "gateway-durable-history",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-durable-state-2026-12-11.md",
+      "blob_sha": "cfcf48b3c4c5b3ebc81a88b50fab853d676f31da",
+      "bytes": 6330,
+      "sha256": "e71d35ef9bf160ba5a7f37eec273a1aa63770dc483aa1572339f8c3e252c6e87"
+    },
+    {
+      "feature": "gateway-durable-history",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-offline-task-graph-2026-12-12.md",
+      "blob_sha": "787f1cd19e37239aee73d6b09b2c2702d7b86e79",
+      "bytes": 9653,
+      "sha256": "6e455ac6e9b01f7225a30c511b2773ef687620362adb64a8e91b15ea8d025266"
+    },
+    {
+      "feature": "gateway-generated-secret-scan",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-credential-boundaries-2026-12-11.md",
+      "blob_sha": "a2e03da50bf15b3053de3c2be0d4760217048ca7",
+      "bytes": 9018,
+      "sha256": "578db71ca17ab3451eb265051ab0f9029260c022fc4f0a2057a91910f968c840"
+    },
+    {
+      "feature": "gateway-github-surface",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-github-surface-2026-12-11.md",
+      "blob_sha": "42ec84f8365884a868cca97e7192fb1df097ea10",
+      "bytes": 20381,
+      "sha256": "9ac4d8dbe07ed0713029ce387ef5d71a375c248510f4c2cb7508ac99356a5612"
+    },
+    {
+      "feature": "github-issue-investigation",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-intent-issues-2026-12-11.md",
+      "blob_sha": "79ec50873a837fb14400095b91e234a8a511f4d2",
+      "bytes": 14262,
+      "sha256": "c3dec29655a5506ca74432db742c49b8c18e5861951981556cf65b4da6610703"
+    },
+    {
+      "feature": "github-organization-discovery",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-github-surface-2026-12-11.md",
+      "blob_sha": "42ec84f8365884a868cca97e7192fb1df097ea10",
+      "bytes": 20381,
+      "sha256": "9ac4d8dbe07ed0713029ce387ef5d71a375c248510f4c2cb7508ac99356a5612"
+    },
+    {
+      "feature": "github-credential-format-privacy",
+      "field": "documents",
+      "path": "docs/repairs/stateless-installation-tokens-2026-12-12.md",
+      "blob_sha": "57521b0af23e96187c65e8436dafad6f921e0bdb",
+      "bytes": 7263,
+      "sha256": "c6cafeae1667413820bb60c76184991738844671f1aa02c9b6d5b8bec5185f71"
+    },
+    {
+      "feature": "github-credential-format-privacy",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-credential-boundaries-2026-12-11.md",
+      "blob_sha": "a2e03da50bf15b3053de3c2be0d4760217048ca7",
+      "bytes": 9018,
+      "sha256": "578db71ca17ab3451eb265051ab0f9029260c022fc4f0a2057a91910f968c840"
+    },
+    {
+      "feature": "github-issue-management",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-ak02-management-2026-12-12.md",
+      "blob_sha": "f808a047c239ace361345e6e768ba58f10314bbe",
+      "bytes": 9425,
+      "sha256": "1df25fab8828adadae61b1b8392b31fac0dfd45f7d13d277344874f3c335950c"
+    },
+    {
+      "feature": "gateway-credential-suspension",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-credential-suspension-2026-12-12.md",
+      "blob_sha": "60c412a767a6f6472887af3722a8b2ee4db380d6",
+      "bytes": 10806,
+      "sha256": "0562a7367bbd149ce4715e1aa0f9450b02d57b4bdfc68fca915b77cfaf41e30b"
+    },
+    {
+      "feature": "failure-recovery-guidance",
+      "field": "documents",
+      "path": "docs/repairs/open-issues-2026-12-12.md",
+      "blob_sha": "ca25f496d5ed20ad891f425248118f52f4589024",
+      "bytes": 103454,
+      "sha256": "eac527957f8e0f739593aaec42e8a52daf875cebc732889d7812fd2424e276c4"
+    },
+    {
+      "feature": "diagnostic-capture-recovery",
+      "field": "documents",
+      "path": "docs/repairs/diagnostic-4f89-intelligence-2026-12-12.md",
+      "blob_sha": "eb0ed53fea30e88d5e18325b0983b76fd0468712",
+      "bytes": 19089,
+      "sha256": "b0e8a41fe91dd45585a99cba0b77f0750a7a33cf9087e900eafb04eba158caa8"
+    },
+    {
+      "feature": "gateway-engineering-controls",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-engineering-pause-2026-12-12.md",
+      "blob_sha": "9b7a2fb39d63a6be37871f035d6b405ec425877f",
+      "bytes": 8789,
+      "sha256": "e30978a59fa7ca4eccd20b42d9b2a47febdc2c62c0038ff20ddf62ed1fda524c"
+    },
+    {
+      "feature": "gateway-engineering-schedules",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-authorized-engineering-schedules-2026-12-12.md",
+      "blob_sha": "aa8b63f9f3977b37871385958c5a1333a0469782",
+      "bytes": 8601,
+      "sha256": "58a8c45996bd14508ac86d4ef701647d73de980468646b8771c8b3897fb3722c"
+    },
+    {
+      "feature": "gateway-task-intent",
+      "field": "documents",
+      "path": "docs/repairs/gateway20-retained-task-intent-2026-12-12.md",
+      "blob_sha": "ae7360e556365a86564feddf7cb361252cac8cfe",
+      "bytes": 12650,
+      "sha256": "78e79781e7ad992b05c0d9765b1c43c5905da6379edba3095488fa6e0af6ab2a"
+    },
+    {
+      "feature": "adaptive-intelligence-controls",
+      "field": "documents",
+      "path": "docs/repairs/adaptive-intelligence-effort-2026-12-09.md",
+      "blob_sha": "68221a499f9fd189ee624a04391997de1c0e3b19",
+      "bytes": 144033,
+      "sha256": "71d5b61bc25974164304f1d4d325004ea8cee36701291284e58c2e7d61bb7391"
+    }
+  ]
+}

@@ -63,7 +63,27 @@ data class CombinedRecoveryFailure(
             return fromCode("COMBINED_REQUIREMENTS_UNMET")
         }
 
-        fun from(event: ProviderEvent.Failed): CombinedRecoveryFailure = fromCode(event.errorCode?.substringBefore(':') ?: event.message.substringBefore(':').takeIf { it.matches(Regex("[A-Z][A-Z0-9_]+")) })
+        fun from(event: ProviderEvent.Failed): CombinedRecoveryFailure {
+            if (event.failureDetails?.get("requires_reconciliation") == kotlinx.serialization.json.JsonPrimitive(true)) {
+                return CombinedRecoveryFailure(CombinedRecoveryCategory.UNKNOWN, "STOP", remoteJobStatus = "RECONCILIATION_REQUIRED")
+            }
+            if (isRetiredProvider(event)) return fromCode("ENDPOINT_RETIRED")
+            return fromCode(event.errorCode?.substringBefore(':') ?: event.message.substringBefore(':').takeIf { it.matches(Regex("[A-Z][A-Z0-9_]+")) })
+        }
+
+        /** Only a current provider response can retire a route. Unknown remote outcomes remain fenced. */
+        internal fun isRetiredProvider(event: ProviderEvent.Failed): Boolean {
+            val details = event.failureDetails ?: return false
+            if (dev.chungjungsoo.gptmobile.data.agent.GatewayOutcomeRecovery.requiresReconciliation(event.message, event.errorCode)) return false
+            if (details["requires_reconciliation"] == kotlinx.serialization.json.JsonPrimitive(true)) return false
+            return details["http_status"] == kotlinx.serialization.json.JsonPrimitive(410) &&
+                details["failed_stage"] in setOf(
+                    kotlinx.serialization.json.JsonPrimitive("model_invocation"),
+                    kotlinx.serialization.json.JsonPrimitive("provider_generation"),
+                    kotlinx.serialization.json.JsonPrimitive("response_stream")
+                )
+        }
+
         fun fromCode(code: String?): CombinedRecoveryFailure {
             val category = when (code) {
                 "COMBINED_WRITER_STALLED", "REASONING_BUDGET_EXHAUSTED", "reasoning_budget_exhausted" -> CombinedRecoveryCategory.REASONING_STALL
@@ -78,8 +98,8 @@ data class CombinedRecoveryFailure(
                 "COMBINED_FINAL_ASSEMBLY_METRICS_INVALID", "COMBINED_FINAL_ASSEMBLY_METRICS_MISMATCH",
                 "COMBINED_FINAL_SOURCE_METRICS_MISMATCH", "COMBINED_FINAL_COMPLETION_CONTRADICTORY" -> CombinedRecoveryCategory.MALFORMED_RECORD
                 "QUEUE_JOB_PENDING" -> CombinedRecoveryCategory.QUEUE_PENDING
-                "NETWORK_ERROR", "network_error", "DNS_RESOLUTION_FAILED", "QUEUE_STREAM_DISCONNECTED", "408", "500", "502", "503", "504" -> CombinedRecoveryCategory.NETWORK_TRANSIENT
-                "COMBINED_PROVIDER_UNAVAILABLE", "PROVIDER_UNAVAILABLE", "HOSTED_GENERATION_FAILED", "LOCAL_COOLDOWN_ACTIVE", "LOCAL_ALLOWANCE_EXHAUSTED", "PROVIDER_RATE_LIMITED", "429" -> CombinedRecoveryCategory.PROVIDER_UNAVAILABLE
+                "NETWORK_ERROR", "network_error", "DNS_RESOLUTION_FAILED", "TLS_FAILURE", "QUEUE_STREAM_DISCONNECTED", "408", "500", "502", "503", "504" -> CombinedRecoveryCategory.NETWORK_TRANSIENT
+                "ENDPOINT_RETIRED", "COMBINED_PROVIDER_UNAVAILABLE", "PROVIDER_UNAVAILABLE", "HOSTED_GENERATION_FAILED", "LOCAL_COOLDOWN_ACTIVE", "LOCAL_ALLOWANCE_EXHAUSTED", "PROVIDER_RATE_LIMITED", "BILLING_UNAVAILABLE", "SOURCE_PAYMENT_REQUIRED", "429" -> CombinedRecoveryCategory.PROVIDER_UNAVAILABLE
                 "COMBINED_PARTIAL", "COMBINED_RECORD_INCOMPLETE", "COMBINED_RECORD_RECOVERY_LIMIT", "COMBINED_LENGTH_REQUIREMENT_UNMET" -> CombinedRecoveryCategory.INCOMPLETE_RECORD
                 "COMBINED_REQUIREMENTS_UNMET" -> CombinedRecoveryCategory.REQUIREMENTS_UNMET
                 "AUTHENTICATION_REQUIRED", "AUTHENTICATION_REJECTED", "PROVIDER_CLIENT_RESTRICTED", "401", "403", "COMBINED_STAGE_IDENTITY_REJECTED", "COMBINED_SUCCESSOR_AUTHORITY_CHANGED", "COMBINED_SUCCESSOR_TRANSFER_DENIED", "COMBINED_SUCCESSOR_CORPUS_CHANGED" -> CombinedRecoveryCategory.AUTHORITY_REJECTED

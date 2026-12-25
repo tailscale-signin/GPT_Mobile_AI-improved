@@ -1,0 +1,25 @@
+JUnit version 4.13.2
+.........................E.E.E..
+Time: 0.441
+There were 3 failures:
+1) aSourceHintCannotInventAnAnchorOrBorrowAnotherTasksBranch(dev.chungjungsoo.gptmobile.data.github.GitHubProofObligationsTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at org.junit.Assert.assertFalse(Assert.java:75)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubProofObligationsTest.aSourceHintCannotInventAnAnchorOrBorrowAnotherTasksBranch(GitHubProofObligationsTest.kt:84)
+2) comparisonBaseSourceCannotRetirePendingCiAtTheAcceptedHead(dev.chungjungsoo.gptmobile.data.github.GitHubProofObligationsTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubProofObligationsTest.comparisonBaseSourceCannotRetirePendingCiAtTheAcceptedHead(GitHubProofObligationsTest.kt:39)
+3) foreignBranchesCachedHeadsAndInvalidObservationsCannotCancelAPendingReserve(dev.chungjungsoo.gptmobile.data.github.GitHubProofObligationsTest)
+java.lang.AssertionError: change=(shared_result, true)
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubProofObligationsTest.foreignBranchesCachedHeadsAndInvalidObservationsCannotCancelAPendingReserve(GitHubProofObligationsTest.kt:64)
+
+FAILURES!!!
+Tests run: 29,  Failures: 3

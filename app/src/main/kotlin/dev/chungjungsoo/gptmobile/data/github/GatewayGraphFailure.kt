@@ -1,5 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.network.NetworkFailureKind
+import dev.chungjungsoo.gptmobile.data.network.classifyNetworkFailure
+import java.io.IOException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -117,6 +120,33 @@ internal class GatewayGraphHttpFailure(
                 null
             }
             return GatewayGraphHttpFailure(status, retryAfterMillis, observation, internalCode, requestId?.takeIf { it.matches(Regex("[a-fA-F0-9-]{16,64}")) })
+        }
+    }
+}
+
+/** A temporary read failure is a wait hint, never authority to replay an index or note. */
+internal data class GatewayGraphReadRecovery(val kind: String, val retryAfterMillis: Long, val retryAtMillis: Long) {
+    companion object {
+        fun from(failure: Throwable, nowMillis: Long): GatewayGraphReadRecovery? {
+            val http = failure as? GatewayGraphHttpFailure
+            val unavailable = failure as? GatewayGraphUnavailableException
+            val network = classifyNetworkFailure(failure)
+            if (!network.causeChainComplete || network.kind in setOf(NetworkFailureKind.TLS, NetworkFailureKind.CANCELLED)) return null
+            val kind = when {
+                http?.httpStatus == 429 -> "WAIT_FOR_REPORTED_RATE_LIMIT"
+                http?.httpStatus in setOf(408, 500, 502, 503, 504) -> "GATEWAY_READ_TRANSPORT"
+                unavailable?.prerequisites == listOf(GatewayGraphPrerequisite.GATEWAY_DRAINING) -> "GATEWAY_READ_TRANSPORT"
+                unavailable?.prerequisites == listOf(GatewayGraphPrerequisite.TRANSPORT_UNAVAILABLE) -> "GATEWAY_READ_TRANSPORT"
+                failure is IOException -> "GATEWAY_READ_TRANSPORT"
+                else -> return null
+            }
+            val reportedDelay = http?.retryAfterMillis ?: unavailable?.retryAfterMillis
+            // A delay outside the durable scheduler's window requires an explicit
+            // later resume. Never shorten a server's Retry-After into an early replay.
+            if (reportedDelay != null && reportedDelay !in 0..86_400_000) return null
+            val delay = reportedDelay ?: 5000L
+            if (nowMillis < 0 || nowMillis > Long.MAX_VALUE - delay) return null
+            return GatewayGraphReadRecovery(kind, delay, nowMillis + delay)
         }
     }
 }

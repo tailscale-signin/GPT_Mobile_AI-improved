@@ -1,0 +1,27 @@
+{
+  "scope": "Actual workflow expression evaluation plus modeled Actions default pending-slot admission; not hosted Android execution.",
+  "tests": 4,
+  "result": "passed",
+  "source_head": "1f6bda526b7ba2bf86af184d0c50ba2a33f50378",
+  "source_sha256": {
+    ".github/workflows/development-environments.yml": "43e4a7a1fd5a103985d5961f920a8d2cdc8a5bdc28efea2f39d2fdbaa1a53da4",
+    ".github/workflows/README.md": "742dc8e1bb679547b48ec223c9bc8ecb637e47aa068f1b851002b3f35d4e38a1",
+    "scripts/tests/test_development_environment_concurrency.py": "415a898cdab5c2f826f322448d4d89c4b8fa4b5b3d2a396d24750218bfc73a10"
+  },
+  "negative_control": "baseline.json",
+  "negative_control_expected_ordering_failures": 9,
+  "focused_combined_validation": {
+    "command": "python3 -m unittest scripts.tests.test_development_environment_concurrency scripts.tests.test_release_scope -v",
+    "total_tests": 13,
+    "concurrency_tests": 4,
+    "release_scope_tests": 9,
+    "exit_code": 0,
+    "output": "test_delayed_older_recipe_cannot_cancel_current_candidate (scripts.tests.test_development_environment_concurrency.DevelopmentEnvironmentConcurrencyTest.test_delayed_older_recipe_cannot_cancel_current_candidate) ... ok\ntest_duplicate_candidate_retains_active_work_and_only_one_pending_retry (scripts.tests.test_development_environment_concurrency.DevelopmentEnvironmentConcurrencyTest.test_duplicate_candidate_retains_active_work_and_only_one_pending_retry) ... ok\ntest_profiles_and_recipes_have_independent_admission (scripts.tests.test_development_environment_concurrency.DevelopmentEnvironmentConcurrencyTest.test_profiles_and_recipes_have_independent_admission) ... ok\ntest_recipe_checkout_execution_checkout_and_artifact_keep_candidate_identity (scripts.tests.test_development_environment_concurrency.DevelopmentEnvironmentConcurrencyTest.test_recipe_checkout_execution_checkout_and_artifact_keep_candidate_identity) ... ok\ntest_canonical_validation_cannot_be_omitted_by_a_scoped_manifest (scripts.tests.test_release_scope.ReleaseScopeTests.test_canonical_validation_cannot_be_omitted_by_a_scoped_manifest) ... ok\ntest_checks_require_exact_commit_success_and_do_not_accept_skips (scripts.tests.test_release_scope.ReleaseScopeTests.test_checks_require_exact_commit_success_and_do_not_accept_skips) ... ok\ntest_design_spec_scope_is_explicit_without_general_docs_expansion (scripts.tests.test_release_scope.ReleaseScopeTests.test_design_spec_scope_is_explicit_without_general_docs_expansion) ... ok\ntest_full_release_keeps_exact_commit_checks_without_scoped_metadata (scripts.tests.test_release_scope.ReleaseScopeTests.test_full_release_keeps_exact_commit_checks_without_scoped_metadata) ... ok\ntest_git_inventory_includes_renamed_origin_and_exact_unusual_paths (scripts.tests.test_release_scope.ReleaseScopeTests.test_git_inventory_includes_renamed_origin_and_exact_unusual_paths) ... ok\ntest_mismatched_versions_missing_disclosure_and_unscoped_files_fail (scripts.tests.test_release_scope.ReleaseScopeTests.test_mismatched_versions_missing_disclosure_and_unscoped_files_fail) ... ok\ntest_pull_request_validation_does_not_qualify_the_release_commit (scripts.tests.test_release_scope.ReleaseScopeTests.test_pull_request_validation_does_not_qualify_the_release_commit) ... ok\ntest_staged_and_committed_candidates_use_their_own_manifests_notes_and_paths (scripts.tests.test_release_scope.ReleaseScopeTests.test_staged_and_committed_candidates_use_their_own_manifests_notes_and_paths) ... ok\ntest_valid_scope_does_not_claim_full_qualification (scripts.tests.test_release_scope.ReleaseScopeTests.test_valid_scope_does_not_claim_full_qualification) ... ok\n\n----------------------------------------------------------------------\nRan 13 tests in 1.048s\n\nOK\n",
+    "source_sha256": {
+      "scripts/tests/test_development_environment_concurrency.py": "415a898cdab5c2f826f322448d4d89c4b8fa4b5b3d2a396d24750218bfc73a10",
+      "scripts/tests/test_release_scope.py": "af85d175e555b0c18693aec7aa009fe66dde9be8496908513ab90bc55943107d",
+      "scripts/check_release_scope.py": "ff1e49d2dfd32cd67af914ab3f6392fd82305906e7a06abdd9228ce8ed2a9f43",
+      "release-scope.json": "133ed44e2970c1b650ba7ccb55dbc1c2c5d6435c56791e39d6ce8e703c0c4baa"
+    }
+  }
+}

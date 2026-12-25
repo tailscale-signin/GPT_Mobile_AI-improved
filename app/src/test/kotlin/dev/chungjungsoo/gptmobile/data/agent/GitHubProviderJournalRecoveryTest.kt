@@ -186,7 +186,12 @@ class GitHubProviderJournalRecoveryTest {
             val before = journal.providerWaitReceipts()
             val digest = requireNotNull(GitHubProviderReplayEvidence.journalDigest(before))
             rewriteStoredResult(directory, call.callId) { result ->
-                JsonObject(result + ("execution" to (Json.parseToJsonElement("{\"nested\":{\"a\":\"kept\",\"b\":true},\"z\":1}") as JsonObject)))
+                // Reorder every stored field, including the admission identity added by the journal.
+                val stored = result.getValue("execution") as JsonObject
+                assertEquals(execution, JsonObject(stored.filterKeys { it in execution }))
+                val reordered = JsonObject(stored.keys.reversed().associateWith { key -> if (key == "nested") Json.parseToJsonElement("{\"a\":\"kept\",\"b\":true}") else stored.getValue(key) })
+                assertFalse(stored.toString() == reordered.toString())
+                JsonObject(result + ("execution" to reordered))
             }
             val restored = ToolBatchCheckpoint.forTurn(directory, 2, originalBinding, persistent = true, expectedProviderJournalDigest = digest)
             assertEquals(before, restored.providerWaitReceipts())
@@ -521,13 +526,13 @@ class GitHubProviderJournalRecoveryTest {
 
             val ambiguousDirectory = Files.createTempDirectory("github-duplicate-journal").toFile()
             try {
-                for (key in listOf(originalBinding, "$scope:configured:another-parent")) {
-                    val duplicate = ToolBatchCheckpoint.forTurn(ambiguousDirectory, 2, key, persistent = true)
-                    duplicate.enqueue(listOf(call))
-                    duplicate.execute(call) { AgentToolResult(call.callId, ToolResultContent.Text("Retained write receipt"), false) }
-                }
-                assertNull(ToolBatchCheckpoint.legacyProviderBinding(ambiguousDirectory, 2, scope, expected, saved))
-                assertUnrestorableLegacyCheckpoint(ambiguousDirectory, saved)
+                val result = AgentToolResult(call.callId, ToolResultContent.Text("Retained write receipt"), false)
+                val unidentified = legacyCheckpoint(listOf(AgentToolExchange(listOf(call), listOf(result))))
+                legacyJournal(ambiguousDirectory, originalBinding, result)
+                assertEquals(originalBinding, ToolBatchCheckpoint.legacyProviderBinding(ambiguousDirectory, 2, scope, expected(unidentified), unidentified))
+                legacyJournal(ambiguousDirectory, "$scope:configured:another-parent", result)
+                assertNull(ToolBatchCheckpoint.legacyProviderBinding(ambiguousDirectory, 2, scope, expected(unidentified), unidentified))
+                assertUnrestorableLegacyCheckpoint(ambiguousDirectory, unidentified)
             } finally {
                 ambiguousDirectory.deleteRecursively()
             }
@@ -838,8 +843,20 @@ class GitHubProviderJournalRecoveryTest {
         }
     }
 
-    private fun rewriteStoredResult(directory: File, callId: String, field: String = "result", transform: (JsonObject) -> JsonObject) {
-        val file = File(directory, "tool-batches/2").listFiles()!!.single { it.extension == "json" }
+    /** Journals saved before engine admission have no execution identity, so equal results are indistinguishable. */
+    private suspend fun legacyJournal(directory: File, binding: String, result: AgentToolResult) {
+        val journal = ToolBatchCheckpoint.forTurn(directory, 2, binding, persistent = true)
+        journal.enqueue(listOf(call))
+        journal.execute(call) { result }
+        rewriteStoredResult(directory, call.callId, binding = binding) { JsonObject(it + ("execution" to JsonNull)) }
+    }
+
+    private suspend fun rewriteStoredResult(directory: File, callId: String, field: String = "result", binding: String = originalBinding, transform: (JsonObject) -> JsonObject) {
+        // Materialize the append-only transitions before changing retained result bytes.
+        ToolBatchCheckpoint.forTurn(directory, 2, binding, persistent = true).compact()
+        val file = File(directory, "tool-batches/2").listFiles()!!.single {
+            it.extension == "json" && (Json.parseToJsonElement(it.readText()) as JsonObject)["binding"] == JsonPrimitive(binding)
+        }
         val saved = Json.parseToJsonElement(file.readText()) as JsonObject
         val entries = saved.getValue("entries") as JsonObject
         val entry = entries.getValue(callId) as JsonObject
@@ -884,6 +901,7 @@ class GitHubProviderJournalRecoveryTest {
                             assertTrue(stopped is java.io.IOException)
                         }
                     }
+                    journal.compact()
                     return journal
                 }
                 val original = populate(directory, changed = false).recoverySnapshot().completedExchanges
@@ -897,8 +915,8 @@ class GitHubProviderJournalRecoveryTest {
                     // A retained invocation fingerprint alone does not bind the current call ID.
                     assertEquals(resolved.evidenceDigest, GitHubProviderReplayEvidence.digest(GitHubProviderReplayEvidence.receipts(changed)))
                 }
-                val fileName = File(directory, "tool-batches/2").listFiles()!!.single { it.extension == "json" }.name
-                File(replacement, "tool-batches/2/$fileName").copyTo(File(directory, "tool-batches/2/$fileName"), overwrite = true)
+                // Replace a consistent journal, including its committed transition head.
+                File(replacement, "tool-batches/2").copyRecursively(File(directory, "tool-batches/2"), overwrite = true)
                 val guarded = ToolBatchCheckpoint.forTurn(directory, 2, resolved.binding, persistent = true, expectedProviderEvidenceDigest = resolved.evidenceDigest, expectedProviderJournalDigest = resolved.journalDigest)
                 val unknownOutcome = change in setOf("unknown", "started")
                 val reason = if (unknownOutcome) "PROVIDER_WAIT_OUTCOME_UNKNOWN" else "PROVIDER_WAIT_CHECKPOINT_CHANGED"
@@ -1064,19 +1082,13 @@ class GitHubProviderJournalRecoveryTest {
             val saved = legacyCheckpoint(listOf(AgentToolExchange(listOf(call), listOf(result))))
             assertUnrestorableLegacyCheckpoint(directory, saved)
 
-            val unrelated = ToolBatchCheckpoint.forTurn(directory, 2, "2:18:profile:configured:other-parent", persistent = true)
-            unrelated.enqueue(listOf(call))
-            unrelated.execute(call) { result }
+            legacyJournal(directory, "2:18:profile:configured:other-parent", result)
             assertUnrestorableLegacyCheckpoint(directory, saved)
 
-            val changed = ToolBatchCheckpoint.forTurn(directory, 2, "$scope:configured:changed-parent", persistent = true)
-            changed.enqueue(listOf(call))
-            changed.execute(call) { result.copy(content = ToolResultContent.Text("A different receipt")) }
+            legacyJournal(directory, "$scope:configured:changed-parent", result.copy(content = ToolResultContent.Text("A different receipt")))
             assertUnrestorableLegacyCheckpoint(directory, saved)
 
-            val journal = ToolBatchCheckpoint.forTurn(directory, 2, originalBinding, persistent = true)
-            journal.enqueue(listOf(call))
-            journal.execute(call) { result }
+            legacyJournal(directory, originalBinding, result)
             assertEquals(originalBinding, GitHubProviderToolCheckpoint.resolve(directory, 2, scope, "configured:resumed-parent", expected(saved), saved, persistent = true).binding)
             assertUnrestorableLegacyCheckpoint(directory, saved, persistent = false)
         } finally {
@@ -1247,6 +1259,7 @@ class GitHubProviderJournalRecoveryTest {
             journal.execute(call) {
                 AgentToolResult(call.callId, ToolResultContent.Text(projectionBody), isError = sourceLess, errorCode = if (sourceLess) "INVALID_ARGUMENTS" else null, dispatched = !sourceLess, sharedResult = sourceLess, retainedContent = originalSource?.let { ToolResultContent.Text(it) })
             }
+            journal.compact()
             val journalFile = File(directory, "tool-batches/2/${combinedDigest(originalBinding)}.json")
             val originalState = Json.parseToJsonElement(journalFile.readText()) as JsonObject
             val entries = originalState.getValue("entries") as JsonObject

@@ -1,0 +1,79 @@
+{
+  "scope": "Source-bound pure intelligence policy and bounded prompt functions",
+  "mutation": null,
+  "sources": [
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolFailureKnowledge.kt",
+      "source_sha256": "22da68cedea751d31aca64fca036296b3c7bce47765c73836745a03f8d69cced",
+      "compiled_sha256": "22da68cedea751d31aca64fca036296b3c7bce47765c73836745a03f8d69cced",
+      "compiled_file": "ProfileToolFailureKnowledge.kt",
+      "scope": "Whole production/test source"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileOperationalQualification.kt",
+      "source_sha256": "3f9a24e5521e4365b660cdc515296f093ffc55d87e38f07784c75b323cf135a1",
+      "compiled_sha256": "3f9a24e5521e4365b660cdc515296f093ffc55d87e38f07784c75b323cf135a1",
+      "compiled_file": "ProfileOperationalQualification.kt",
+      "scope": "Whole production/test source"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubProofObligation.kt",
+      "source_sha256": "5fafa02fdb67d447a9fda71f8ce222b41e74769f4f0fa05e51e684d4468b1afd",
+      "compiled_sha256": "5fafa02fdb67d447a9fda71f8ce222b41e74769f4f0fa05e51e684d4468b1afd",
+      "compiled_file": "GitHubProofObligation.kt",
+      "scope": "Whole production/test source"
+    },
+    {
+      "source": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolFailureKnowledgeTest.kt",
+      "source_sha256": "64edc185440ba4eb7dc9c75de8f56c6d9330d986cae9bcbd004ae2d1443ada86",
+      "compiled_sha256": "64edc185440ba4eb7dc9c75de8f56c6d9330d986cae9bcbd004ae2d1443ada86",
+      "compiled_file": "ProfileToolFailureKnowledgeTest.kt",
+      "scope": "Whole production/test source"
+    },
+    {
+      "source": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubProofObligationTest.kt",
+      "source_sha256": "c0c92f85b26d7735234b11901655af932a570053fe62ded88bbfd59fe1a55b8c",
+      "compiled_sha256": "c0c92f85b26d7735234b11901655af932a570053fe62ded88bbfd59fe1a55b8c",
+      "compiled_file": "GitHubProofObligationTest.kt",
+      "scope": "Whole production/test source"
+    },
+    {
+      "source": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryContextPacketTest.kt",
+      "source_sha256": "4fc3816b9160994592cf1a6b0ac77a677edbcbff4bfe6e1104847fd37b25d510",
+      "compiled_sha256": "4fc3816b9160994592cf1a6b0ac77a677edbcbff4bfe6e1104847fd37b25d510",
+      "compiled_file": "GitHubRecoveryContextPacketTest.kt",
+      "scope": "Whole production/test source"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolInventory.kt",
+      "source_sha256": "6a88536a110b2268a51558df8d2ed10e26e09d5af678a79eb52b705dd4091282",
+      "compiled_sha256": "273b525208ccbfbcaff046cfa8669e8edaf7d9f31e36328ea62d97c53b3068c7",
+      "compiled_file": "ProfileToolHealth.kt",
+      "scope": "Exact complete health accumulator; inventory/database integration remains hosted"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceContract.kt",
+      "source_sha256": "580482daae167a175d214549cf64d985c1e224a95234f7550f43f40fdaa3848b",
+      "compiled_sha256": "dfd34157ed0efd4d0142a2d0414115c8f99db7076f10be1ee9d2e2686988ebf6",
+      "compiled_file": "GitHubAcceptanceContract.kt",
+      "scope": "Exact compiled evidence-producer vocabulary"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+      "source_sha256": "a925dc9916ccadf3744dcc5536f52da1b782e5b211cb7de4ab6d9a8e3216312d",
+      "compiled_sha256": "361e6fe119b033b9f5f938d11556b43dfc524c5e0c3212dbac8a8bf0c5ec2e64",
+      "compiled_file": "GitHubEvidenceBook.kt",
+      "scope": "Exact digest declaration; receipt verification remains hosted"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryReadSession.kt",
+      "source_sha256": "051a4af664cdabdc4f5ae1c38247369acf620c44815879f8d5677a4e3f085e9b",
+      "compiled_sha256": "fe1a41413ab8f1b7ca4da530d1999f38aa0c1197302dc7baccb6e62736a8edaf",
+      "compiled_file": "GitHubRecoveryReadSession.kt",
+      "scope": "Exact complete bounded recoveryPrompt function; actual session and dispatch remain hosted"
+    }
+  ],
+  "compile_exit": 0,
+  "android_session_database_dispatch": "HOSTED_GATE_REQUIRED",
+  "junit_exit": 0
+}

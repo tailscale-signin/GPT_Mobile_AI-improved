@@ -33,6 +33,25 @@ class RunJournalCoverageTest {
         assertEquals(5, journal.snapshot(setOf("run")).events.size)
     }
 
+    @Test fun toolCallIdentitiesAreRunScopedAndCorrelatedInTheExport() = runTest {
+        val journal = RunDiagnosticJournal(Vault(), backgroundScope, coalesceMillis = 0).apply {
+            enabled = true
+            setRunPrivacy("run", false)
+        }
+        val admitted = requireNotNull(journal.record("run", RunDiagnosticKind.TOOL_ADMITTED, toolCallId = "private-call"))
+        val result = requireNotNull(journal.record("run", RunDiagnosticKind.TOOL_RESULT, successful = true, toolCallId = "private-call"))
+        journal.setRunPrivacy("other", false)
+        val other = requireNotNull(journal.record("other", RunDiagnosticKind.TOOL_ADMITTED, toolCallId = "private-call"))
+        assertEquals(admitted.toolCallDigest, result.toolCallDigest)
+        assertTrue(admitted.toolCallDigest != other.toolCallDigest)
+        assertFalse(requireNotNull(admitted.toolCallDigest).contains("private-call"))
+        assertNull(journal.record("run", RunDiagnosticKind.FIRST_TEXT, toolCallId = "private-call")?.toolCallDigest)
+        runCurrent()
+        val coverage = requireNotNull(journal.stream("run", {}) {}.toolLifecycle)
+        assertEquals(1, coverage.pairedCalls)
+        assertEquals(1, coverage.successfulResultCalls)
+    }
+
     @Test fun durableCheckpointExposesDeletedTailAfterProcessRestart() = runTest {
         val vault = Vault()
         val first = RunDiagnosticJournal(vault, backgroundScope, coalesceMillis = 0, sessionId = "old").apply { setRunPrivacy("run", false) }

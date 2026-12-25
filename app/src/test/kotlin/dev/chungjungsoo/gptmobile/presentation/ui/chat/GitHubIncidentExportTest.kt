@@ -17,7 +17,7 @@ class GitHubIncidentExportTest {
             put("runs", JsonArray(listOf(Json.encodeToJsonElement(AgentRun.serializer(), AgentRun("run", 1, 2, 3, "profile", "provider", "model", AgentRunStatus.COMPLETED)))))
             put("toolEvents", JsonArray(emptyList()))
         }
-        val report = githubIncidentExport(records)
+        val report = githubIncidentExport(records, "capture-a", "2026-12-02T12:00:00Z", 153)
         val run = (report["runs"] as JsonArray).single() as JsonObject
         assertEquals(JsonPrimitive("NOT_TESTED"), run["acceptanceStatus"])
         assertEquals(JsonPrimitive(false), run["verificationAvailable"])
@@ -43,7 +43,7 @@ class GitHubIncidentExportTest {
                 )
             )
         }
-        val report = githubIncidentExport(records)
+        val report = githubIncidentExport(records, "capture-a", "2026-12-02T12:00:00Z", 153)
         val run = (report["runs"] as JsonArray).single() as JsonObject
         assertEquals(JsonPrimitive("GITHUB_REVIEW_CAPACITY"), run["failureCategory"])
         assertEquals(JsonPrimitive("BLOCKED"), run["acceptanceStatus"])

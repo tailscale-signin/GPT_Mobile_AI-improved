@@ -7,12 +7,108 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OutputLimitRecoverySessionTest {
+    @Test fun providerVetoSurvivesSimultaneousLengthSignal() = runTest {
+        for (flag in listOf("requires_reconciliation", "logical_continuation_allowed", "request_replay_allowed")) {
+            val veto = ProviderEvent.Failed(
+                "The response reached its output limit.",
+                failureDetails = buildJsonObject { put(flag, flag == "requires_reconciliation") }
+            )
+            val initial = session {
+                emit(ProviderEvent.TextDelta("Saved. "))
+                emit(ProviderEvent.Usage(finishReason = "length"))
+                emit(veto)
+            }
+            val wrapper = OutputLimitRecoverySession(initial, recoverTransientFailures = true) { _, _ ->
+                error("Unexpected continuation for $flag")
+            }
+            val events = wrapper.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(flag, veto, events.filterIsInstance<ProviderEvent.Failed>().single())
+            assertFalse(flag, events.contains(ProviderEvent.Completed))
+        }
+    }
+
+    @Test fun missingTerminalContinuesOnceFromVisibleTextAndNeverPublishesAFalseSuccess() = runTest {
+        for (complete in listOf(true, false)) {
+            var repairs = 0
+            val initial = object : AgentProviderSession by session({ emit(ProviderEvent.TextDelta("Start. ")) }) {
+                override val supportsAnswerOnlySynthesis = true
+            }
+            val wrapper = OutputLimitRecoverySession(initial, recoverTransientFailures = true) { draft, _ ->
+                repairs++
+                assertEquals("Start. ", draft)
+                session {
+                    emit(ProviderEvent.TextDelta("Remainder."))
+                    if (complete) emit(ProviderEvent.Completed)
+                }
+            }
+            val events = wrapper.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(1, repairs)
+            assertEquals("Start. Remainder.", events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
+            assertEquals(complete, events.contains(ProviderEvent.Completed))
+            assertEquals(!complete, events.filterIsInstance<ProviderEvent.Failed>().any { it.errorCode == "INCOMPLETE_PROVIDER_STREAM" })
+        }
+    }
+
+    @Test fun aFailedOrEmptySilentCloseRepairCannotOpenAnotherAttempt() = runTest {
+        for (outcome in listOf(ProviderEvent.Completed, ProviderEvent.Failed("connection reset"))) {
+            var attempts = 0
+            val initial = object : AgentProviderSession by session({ emit(ProviderEvent.TextDelta("Saved. ")) }) {
+                override val supportsAnswerOnlySynthesis = true
+            }
+            val wrapper = OutputLimitRecoverySession(initial, recoverTransientFailures = true, maxContinuations = 3) { _, _ ->
+                attempts++
+                session { emit(outcome) }
+            }
+            val events = wrapper.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(1, attempts)
+            assertEquals(1, events.count { it is ProviderEvent.Failed })
+            assertFalse(events.contains(ProviderEvent.Completed))
+        }
+    }
+
+    @Test fun incompleteOrForbiddenStreamCannotResumeWithoutAnEligiblePrefix() = runTest {
+        for (scenario in listOf("empty", "progress", "unclosed", "tools", "partial_call", "denied", "unknown", "unsupported", "disabled")) {
+            var repairs = 0
+            val initial = object : AgentProviderSession by session({
+                when (scenario) {
+                    "empty" -> Unit
+                    "progress" -> emit(ProviderEvent.TextDelta("<progress_update>Reading</progress_update>"))
+                    "unclosed" -> emit(ProviderEvent.TextDelta("Saved. <progress_update>Reading"))
+                    else -> emit(ProviderEvent.TextDelta("Saved. "))
+                }
+                if (scenario == "partial_call") emit(ProviderEvent.ToolCall("write", "write", buildJsonObject {}))
+                if (scenario == "denied" || scenario == "unknown") {
+                    emit(
+                        ProviderEvent.Failed(
+                            "connection reset",
+                            failureDetails = buildJsonObject {
+                                if (scenario == "denied") put("logical_continuation_allowed", false) else put("requires_reconciliation", true)
+                            }
+                        )
+                    )
+                }
+            }) {
+                override val supportsAnswerOnlySynthesis = scenario != "unsupported"
+            }
+            val wrapper = OutputLimitRecoverySession(initial, recoverTransientFailures = true, maxContinuations = if (scenario == "disabled") 0 else 2) { _, _ ->
+                repairs++
+                error("No authorized continuation")
+            }
+            val tools = if (scenario == "tools") listOf(AgentToolDefinition("write", "write", buildJsonObject {})) else emptyList()
+            val events = wrapper.streamRound(tools, emptyList()).toList()
+            assertEquals(scenario, 0, repairs)
+            assertEquals(scenario, 1, events.count { it is ProviderEvent.Failed })
+            assertFalse(scenario, events.any { it == ProviderEvent.Completed || it is ProviderEvent.ToolCall })
+        }
+    }
+
     @Test fun unknownGatewayOutcomeStopsEvenWhenLengthAndStallRecoveryWouldOtherwiseApply() = runTest {
         for (finishReason in listOf<String?>(null, "length")) {
             var requests = 0
@@ -408,6 +504,36 @@ class OutputLimitRecoverySessionTest {
         assertEquals(1, attempts)
         assertEquals("Saved paragraph. Remaining evidence.", events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
         assertTrue(events.none { it is ProviderEvent.Failed || it is ProviderEvent.ToolCall })
+    }
+
+    @Test fun incompleteProviderStreamContinuesOnlyFromRetainedText() = runTest {
+        var attempts = 0
+        val wrapper = OutputLimitRecoverySession(
+            session {
+                emit(ProviderEvent.TextDelta("Saved. "))
+                emit(ProviderEvent.Failed("The response was incomplete.", errorCode = "INCOMPLETE_PROVIDER_STREAM"))
+            },
+            recoverTransientFailures = true
+        ) { draft, _ ->
+            attempts++
+            assertEquals("Saved. ", draft)
+            session {
+                emit(ProviderEvent.TextDelta("Finished."))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = wrapper.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(1, attempts)
+        assertEquals("Saved. Finished.", events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
+        assertTrue(events.contains(ProviderEvent.Completed))
+    }
+
+    @Test fun incompleteProviderStreamWithoutProgressDoesNotReplay() = runTest {
+        val wrapper = OutputLimitRecoverySession(
+            session { emit(ProviderEvent.Failed("The response was incomplete.", errorCode = "INCOMPLETE_PROVIDER_STREAM")) },
+            recoverTransientFailures = true
+        ) { _, _ -> error("No saved progress to continue") }
+        assertEquals(1, wrapper.streamRound(emptyList(), emptyList()).toList().filterIsInstance<ProviderEvent.Failed>().size)
     }
 
     @Test fun editorialTransientRetriesAreBoundedAndNeverRetryQuota() = runTest {
@@ -1122,5 +1248,28 @@ class OutputLimitRecoverySessionTest {
         assertEquals(1, received.count { it == call })
         assertEquals("OUTPUT_CONTINUATION_NO_PROGRESS", received.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
         assertTrue(received.none { it == ProviderEvent.Completed })
+    }
+
+    @Test fun permittedEmptyOutputRecoveryStopsAfterTwoSmallReasoningOnlyPackets() = runTest {
+        var continued = 0
+        fun emptyPacket() = session {
+            emit(ProviderEvent.ThinkingDelta("Reasoning only"))
+            emit(ProviderEvent.Usage(outputTokens = 768, reasoningTokens = 768, finishReason = "length"))
+            emit(ProviderEvent.Failed("The response reached its output limit."))
+        }
+        val wrapper = OutputLimitRecoverySession(
+            emptyPacket(),
+            maxContinuations = 10,
+            continueEmptyOutput = true,
+            effectiveOutputCap = 768
+        ) { draft, _ ->
+            assertTrue(draft.isEmpty())
+            continued++
+            emptyPacket()
+        }
+        val events = wrapper.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(1, continued)
+        assertTrue(events.filterIsInstance<ProviderEvent.Failed>().single().message.contains("OUTPUT_CONTINUATION_NO_VISIBLE_PROGRESS"))
+        assertFalse(events.contains(ProviderEvent.Completed))
     }
 }

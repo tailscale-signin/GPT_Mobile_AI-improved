@@ -4,6 +4,7 @@ from copy import deepcopy
 
 from v14.engineering_workspace_checks import retained_candidate
 from v14.engineering_operations import EngineeringOperations
+from v14.engineering_pause import active as pause_active
 
 
 def history(service, principal, job_id):
@@ -20,7 +21,8 @@ def history(service, principal, job_id):
 
 def rewind(service, principal, job_id, revision, check_id):
     job = service.evidence_access(principal, job_id)
-    if job['revision'] != revision or job['state'] != 'NEEDS_INPUT':
+    if (job['revision'] != revision or job['state'] != 'NEEDS_INPUT' or pause_active(job)
+            or (job['data'].get('blocked_reason') or {}).get('requires_reconciliation') is True):
         raise ValueError('Pause at an exact reviewable checkpoint before restoring a candidate')
     service.artifacts.restore_stage(job)
     changes = retained_candidate(service.backend, job, check_id)
@@ -34,7 +36,8 @@ def rewind(service, principal, job_id, revision, check_id):
     def update(db):
         row = db.execute('SELECT data,state,revision,lease FROM engineering_jobs WHERE id=? AND principal=?', (job_id, principal)).fetchone()
         stored = service.store.decode(row)
-        if not stored or row[3] or stored['revision'] != revision or stored['state'] != 'NEEDS_INPUT':
+        if (not stored or row[3] or stored['revision'] != revision or stored['state'] != 'NEEDS_INPUT' or pause_active(stored)
+                or (stored['data'].get('blocked_reason') or {}).get('requires_reconciliation') is True):
             raise ValueError('The job changed before candidate restoration')
         data = stored['data']
         EngineeringOperations.schema(db)

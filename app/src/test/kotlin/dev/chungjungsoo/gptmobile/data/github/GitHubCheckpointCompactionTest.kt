@@ -4,6 +4,9 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
+import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -18,6 +21,129 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubCheckpointCompactionTest {
+    @Test fun integrationProgressEvaluatesRequirementsOnlyOnceForItsReceiptSnapshot() = runTest {
+        val saved = linkedMapOf<String, JsonObject>()
+        val task = "Test all GitHub tools"
+        val tools = emptyList<AgentToolDefinition>()
+        val book = GitHubEvidenceBook("binding", "owner/repo", "main", emptySet(), now = { 1_000L }, load = { saved[it] }, save = { id, value -> saved[id] = value })
+        mockkObject(GitHubIntegrationAcceptance)
+        try {
+            book.retainProgress(task, tools)
+            verify(exactly = 1) { GitHubIntegrationAcceptance.requirements(task, any(), tools, any(), any(), any()) }
+        } finally {
+            unmockkObject(GitHubIntegrationAcceptance)
+        }
+        val progress = saved.filterKeys { it.startsWith("verification_current_") }.values.single()
+        val checkpoint = progress.getValue("test_checklist").jsonObject
+        assertEquals(checkpoint["requirements"], progress["requirements"])
+        assertEquals(JsonPrimitive(false), progress["completion_verified"])
+        assertTrue((progress["requirements"] as JsonArray).isNotEmpty())
+    }
+
+    @Test fun checkpointDoesNotRebuildItsCatalogForTheConformanceProjection() {
+        val receipts = emptyMap<String, JsonObject>()
+        val tools = emptyList<AgentToolDefinition>()
+        mockkObject(GitHubAuthorizedCatalog)
+        try {
+            val checkpoint = GitHubTestChecklist.checkpoint("Test all GitHub tools", receipts, tools)
+            // Requirements make their own independent catalog assessment. The
+            // checkpoint's catalog and conformance projection share one more.
+            verify(exactly = 2) { GitHubAuthorizedCatalog.snapshot(receipts, tools) }
+            val catalog = checkpoint.getValue("authorized_catalog").jsonObject
+            val conformance = checkpoint.getValue("conformance_report").jsonObject
+            assertEquals(JsonPrimitive("NOT_OBSERVED"), catalog["status"])
+            assertEquals(catalog["denominator_final"], conformance["catalog_denominator_final"])
+            assertEquals(JsonPrimitive(false), conformance["completion_verified"])
+        } finally {
+            unmockkObject(GitHubAuthorizedCatalog)
+        }
+    }
+
+    @Test fun integrationProgressReevaluatesRequirementIdentityAndStateAfterReceiptAndAuthorizationChanges() = runTest {
+        val saved = linkedMapOf<String, JsonObject>()
+        val task = """
+            Test all authorized GitHub integration tools with sampled pagination.
+            Acceptance criteria:
+            - Discover the authorized tool catalog
+            - Keep device, live account and mocked test outcomes separate
+            [github-workflow-preset:test_integration]
+        """.trimIndent()
+        val discovery = AgentToolDefinition(GitHubAuthorizedCatalog.TOOL, "Inventory", JsonObject(emptyMap()))
+        fun operation(name: String, action: String) = AgentToolDefinition(name, name, Json.parseToJsonElement("""{"properties":{"action":{"enum":["$action"]}}}""").jsonObject)
+        val originalTools = listOf(discovery, operation("github_context", "status"))
+        val changedTools = listOf(discovery, operation("github_pr", "list"))
+        fun current() = saved.filterKeys { it.startsWith("verification_current_") }.values.single()
+        fun open(tools: List<AgentToolDefinition>, revision: String) = GitHubEvidenceBook(
+            "binding", "owner/repo", "main", tools.map { it.name }.toSet(), now = { 1_000L },
+            load = { saved[it] }, save = { id, value -> saved[id] = value },
+            retainedIds = { saved.keys.filter { it.startsWith("ev_") } },
+            latestVerdict = { saved.filterKeys { it.startsWith("verification_current_") }.values.singleOrNull() },
+            currentToolContracts = tools.associate { it.name to it.inputSchema }, authorizationRevision = revision
+        )
+        suspend fun discover(book: GitHubEvidenceBook, tools: List<AgentToolDefinition>, id: String) {
+            val call = ProviderEvent.ToolCall(id, discovery.name, JsonObject(emptyMap()))
+            book.observe(
+                call,
+                AgentToolResult(
+                    call.callId,
+                    ToolResultContent.Json(
+                        buildJsonObject {
+                            put("inventory_version", id)
+                            put("authorized_tool_count", tools.size)
+                            put("inventory_offset", 0)
+                            put("returned", tools.size)
+                            put("has_more", false)
+                            put(
+                                "authorized_inventory",
+                                JsonArray(
+                                    tools.map { tool ->
+                                        buildJsonObject {
+                                            put("name", tool.name)
+                                            put("schema_fingerprint", GitHubEvidenceBook.digest(tool.inputSchema.toString()))
+                                        }
+                                    }
+                                )
+                            )
+                        }
+                    ),
+                    false
+                )
+            )
+        }
+        val ids = GitHubRequestCompletion.requirements(task).map { JsonPrimitive(GitHubRequestCompletion.id(it)) }
+        fun assertState(catalogState: String, acceptanceState: String) {
+            val progress = current()
+            val checkpoint = progress.getValue("test_checklist").jsonObject
+            val requirements = (progress.getValue("requirements") as JsonArray).map { it.jsonObject }
+            val checkpointRequirements = (checkpoint.getValue("requirements") as JsonArray).map { it.jsonObject }
+            val fields = setOf("id", "requirement", "required", "status", "acceptance_state", "blocker_code", "evidence_receipt_ids")
+            assertEquals(ids, requirements.map { it["id"] })
+            assertEquals(checkpointRequirements.map { it.filterKeys { key -> key in fields } }, requirements.map { it.filterKeys { key -> key in fields } })
+            assertEquals(JsonPrimitive(acceptanceState), requirements.first()["acceptance_state"])
+            val catalog = checkpoint.getValue("authorized_catalog").jsonObject
+            assertEquals(JsonPrimitive(catalogState), catalog["status"])
+            assertEquals(catalog["denominator_final"], checkpoint.getValue("conformance_report").jsonObject["catalog_denominator_final"])
+            assertEquals(JsonPrimitive(false), progress["completion_verified"])
+        }
+        val original = open(originalTools, "policy-1")
+        original.retainProgress(task, originalTools)
+        assertState("NOT_OBSERVED", "NOT_TESTED")
+        discover(original, originalTools, "inventory-1")
+        original.retainProgress(task, originalTools)
+        assertState("COMPLETE", "PASS")
+        val originalReceipts = saved.filterKeys { it.startsWith("ev_") }
+
+        val changed = open(changedTools, "policy-2")
+        changed.restore()
+        changed.retainProgress(task, changedTools)
+        assertState("BLOCKED", "NOT_TESTED")
+        discover(changed, changedTools, "inventory-2")
+        changed.retainProgress(task, changedTools)
+        assertState("COMPLETE", "PASS")
+        originalReceipts.forEach { (id, receipt) -> assertEquals(receipt, saved[id]) }
+        assertEquals(2, saved.keys.count { it.startsWith("ev_") })
+    }
+
     @Test fun ordinaryProgressRetainsReceiptsAndRequirementsWithoutUnobservedCatalogRows() = runTest {
         val saved = linkedMapOf<String, JsonObject>()
         val schema = buildJsonObject {

@@ -46,6 +46,7 @@ class GatewayConversationRepositoryTest {
     private val client = mockk<GatewayJobClient>()
     private val jobs = mockk<GatewayJobRepository>()
     private val commands = mockk<GatewayConversationCommandClient>()
+    private val gateway = mockk<GatewayAPI>()
     private val config = ProviderRequestConfig("http://192.168.1.9:8090", null, profileUid = "profile").withGatewayIdentity(GatewayScopeIdentity("gateway", "owner"))
     private val route = GatewayJobRoute("profile", config.apiUrl.trimEnd('/'), config)
     private val key = gatewayIdentityKey("gateway", "owner", "conversation")
@@ -57,6 +58,7 @@ class GatewayConversationRepositoryTest {
         db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), ChatDatabaseV2::class.java).build()
         coEvery { settings.getFeatureSettings() } returns AppFeatureSettings()
         coEvery { settings.fetchPlatformV2s() } returns listOf(PlatformV2(uid = "profile", name = "Original profile", compatibleType = ClientType.LLAMA, apiUrl = route.endpoint, model = "model"))
+        // Mock the member boundary; the identity overload is a real extension over this route.
         coEvery { jobs.originalRoute("profile", route.endpoint) } returns route
         coEvery { jobs.route("profile", useEngineeringGateway = false) } returns route
         coEvery { client.scope(config) } returns GatewayScopeIdentity("gateway", "owner")
@@ -65,7 +67,7 @@ class GatewayConversationRepositoryTest {
         coEvery { client.messages(config, "conversation", any()) } answers {
             GatewayTranscriptPage(gatewayId = "gateway", principalId = "owner", conversationId = "conversation", revision = remote.maxOfOrNull { it.revision } ?: 2, messages = remote, nextCursor = "saved-cursor")
         }
-        repository = GatewayConversationRepository(db, settings, client, jobs, commands)
+        repository = GatewayConversationRepository(db, settings, client, jobs, commands, gateway)
     }
 
     @After fun close() {
@@ -76,6 +78,44 @@ class GatewayConversationRepositoryTest {
     private suspend fun turn(): PersistAgentTurnResult = db.agentPersistenceDao().persistAgentTurn(
         PersistAgentTurnRequest(ChatRoomV2(title = "Original local room", enabledPlatform = listOf("profile")), MessageV2(content = "Saved request", platformType = null), listOf(AgentRunDraft(UUID.randomUUID().toString(), "profile", "LLAMA", "model")), mapOf("profile" to "model"))
     )
+
+    @Test fun pendingOrdinaryHandoffUsesFreshJobAndOriginalLocalOwnerDespiteLaterUnboundFailure() = runBlocking {
+        val turn = turn()
+        associate(turn)
+        val original = turn.runs.single()
+        db.agentRunDao().upsert(original.copy(status = "BLOCKED", gatewayJobId = "pending-job", gatewayBaseUrl = route.endpoint))
+        db.agentRunDao().upsert(original.copy(runId = "later-unbound-failure", status = "FAILED", createdAt = original.createdAt + 1))
+        coEvery { client.conversation(config, "conversation") } returns snapshot.copy(activeJobId = "pending-job", jobState = "waiting_for_client_tool", revision = 3)
+        val handoff = requireNotNull(repository.pendingClientHandoff(turn.chatRoom.id, "profile", route.endpoint, "model"))
+        assertEquals(original.runId, handoff.runId)
+        assertEquals(turn.userMessage.id, handoff.sourceMessageId)
+        assertEquals("pending-job", handoff.jobId)
+        assertEquals(3L, handoff.conversationRevision)
+        assertTrue(handoff.canReturnResults)
+        coEvery { client.conversation(config, "conversation") } returns snapshot.copy(activeJobId = "foreign-job", jobState = "waiting_for_client_tool")
+        assertTrue(runCatching { repository.pendingClientHandoff(turn.chatRoom.id, "profile", route.endpoint, "model") }.isFailure)
+    }
+
+    @Test fun dependentInstructionNeedsExactTerminalJobProofAndCannotTrustIdleConversationAlone() = runBlocking {
+        val turn = turn()
+        associate(turn)
+        val original = turn.runs.single()
+        db.agentRunDao().upsert(original.copy(status = "BLOCKED", gatewayJobId = "pending-job", gatewayBaseUrl = route.endpoint))
+        coEvery { client.conversation(config, "conversation") } returns snapshot.copy(activeJobId = "pending-job", jobState = "waiting_for_client_tool")
+        val handoff = requireNotNull(repository.pendingClientHandoff(turn.chatRoom.id, "profile", route.endpoint, "model"))
+        fun result(status: String, job: String = "pending-job", model: String = "model") = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.network.gateway.GatewayJobResult>(
+            """{"job_id":"$job","status":"$status","job":{"job_id":"$job","model":"$model"}}"""
+        )
+        coEvery { client.conversation(config, "conversation") } returns snapshot
+        coEvery { gateway.getJobResult("pending-job", config) } returns result("waiting_for_client_tool")
+        assertFalse(repository.handoffSettled(handoff))
+        coEvery { gateway.getJobResult("pending-job", config) } returns result("completed")
+        assertTrue(repository.handoffSettled(handoff))
+        coEvery { gateway.getJobResult("pending-job", config) } returns result("completed", job = "foreign")
+        assertTrue(runCatching { repository.handoffSettled(handoff) }.isFailure)
+        coEvery { gateway.getJobResult("pending-job", config) } returns result("completed", model = "changed")
+        assertTrue(runCatching { repository.handoffSettled(handoff) }.isFailure)
+    }
 
     @Test fun privateSavedConversationBlocksAdmissionAndPollingWithoutAnInheritedContext() = runBlocking {
         val chatId = db.chatRoomDao().addChatRoom(ChatRoomV2(title = "Private", privacyModeLocked = true)).toInt()
@@ -226,6 +266,103 @@ class GatewayConversationRepositoryTest {
         coVerify(exactly = 0) { commands.instruction(any(), any(), any()) }
     }
 
+    @Test fun lostFirstSnapshotRechecksTheOriginalModelBeforeTheNextSend() = runBlocking {
+        val turn = turn()
+        val run = turn.runs.single()
+        repository.reserveOrdinaryTurn(run.chatId, "profile", route.endpoint, run.runId, run.userMessageId, run.assistantMessageId, run.runId, "model")
+        db.agentPersistenceDao().updateRunStatus(run.runId, "RUNNING", 1, null, null)
+        repository.ordinaryDispatching(run.runId, run.runId)
+        coEvery { client.conversation(config, "conversation") } throws IOException("lost transcript")
+        assertTrue(runCatching { associate(turn) }.isFailure)
+        val reopened = GatewayConversationRepository(db, settings, client, jobs, commands, gateway)
+        coEvery { client.conversation(config, "conversation") } returns snapshot.copy(model = "replacement")
+        assertTrue(requireNotNull(reopened.conversationWriteBlocker(run.chatId)).contains("original model"))
+        coEvery { client.conversation(config, "conversation") } returns snapshot.copy(principalId = "foreign")
+        assertTrue(requireNotNull(reopened.conversationWriteBlocker(run.chatId)).contains("account changed"))
+        coEvery { client.conversation(config, "conversation") } returns snapshot
+        assertNull(reopened.conversationWriteBlocker(run.chatId))
+        assertNull(reopened.conversationWriteBlocker(run.chatId))
+        coVerify(exactly = 4) { client.conversation(config, "conversation") }
+        coVerify(exactly = 0) { client.messages(any(), any(), any()) }
+    }
+
+    @Test fun restartBindsTheSettledJobBeforeReadingItsUnavailableTranscriptWithoutRepeatingWork() = runBlocking {
+        val run = turn().runs.single()
+        val dao = db.gatewayJobDao()
+        val command = "settled-before-binding"
+        repository.reserveOrdinaryTurn(run.chatId, "profile", route.endpoint, command, run.userMessageId, run.assistantMessageId, run.runId, "model")
+        val row = requireNotNull(dao.submission(command))
+        val receipt = GatewayCommandReceipt(gatewayId = "gateway", principalId = "owner", commandId = command, conversationId = "conversation", jobKind = "generation", jobId = "saved-job", profileId = "profile", model = "model")
+        val settled = row.copy(state = "SETTLED", receipt = kotlinx.serialization.json.Json.encodeToString(receipt))
+        val lease = row.copy(commandId = "local-queue:orphaned", state = "LOCAL_QUEUE_DELIVERY_PENDING", receipt = "VERIFIED_REMOTE_TERMINAL")
+        dao.saveSubmission(settled)
+        dao.saveSubmission(lease)
+        db.agentPersistenceDao().updateRunStatus(run.runId, "INTERRUPTED", 1, 2, "Process stopped")
+        val reopened = GatewayConversationRepository(db, settings, client, jobs, commands, gateway)
+        coEvery { client.conversation(config, "conversation") } throws IOException("lost transcript")
+        repeat(2) { assertTrue(runCatching { reopened.refreshChat(run.chatId) }.exceptionOrNull() is IOException) }
+        val restored = requireNotNull(db.agentRunDao().getById(run.runId))
+        assertEquals(receipt.jobId, restored.gatewayJobId)
+        assertEquals(route.endpoint, restored.gatewayBaseUrl)
+        assertEquals("INTERRUPTED", restored.status)
+        assertTrue(db.agentRunDao().getRecoverableGatewayRuns().any { it.runId == run.runId })
+        assertEquals(settled.copy(conversationKey = key), dao.submission(command))
+        assertEquals(lease, dao.queuedDeliveries(run.chatId).single())
+        assertEquals("", dao.localMessage(run.assistantMessageId)?.content)
+        coVerify(exactly = 0) { client.command(any(), any()) }
+        coVerify(exactly = 0) { commands.instruction(any(), any(), any()) }
+    }
+
+    @Test fun settledReceiptRepairRefusesChangedDestinationsSupersededRepliesAndRestoredWork() = runBlocking {
+        val run = turn().runs.single()
+        val dao = db.gatewayJobDao()
+        val command = "orphaned-command"
+        repository.reserveOrdinaryTurn(run.chatId, "profile", route.endpoint, command, run.userMessageId, run.assistantMessageId, run.runId, "model")
+        val row = requireNotNull(dao.submission(command))
+        val receipt = GatewayCommandReceipt(gatewayId = "gateway", principalId = "owner", commandId = command, conversationId = "conversation", jobKind = "generation", jobId = "saved-job", profileId = "profile", model = "model")
+        val lease = row.copy(commandId = "local-queue:orphaned", state = "LOCAL_QUEUE_DELIVERY_PENDING", receipt = "VERIFIED_REMOTE_TERMINAL")
+        val interrupted = run.copy(status = "INTERRUPTED", startedAt = 1, completedAt = 2)
+        db.agentRunDao().upsert(interrupted)
+        dao.saveSubmission(lease)
+        for (invalid in listOf(receipt.copy(principalId = "other"), receipt.copy(commandId = "another"), receipt.copy(model = "other"), receipt.copy(jobKind = "engineering"))) {
+            dao.saveSubmission(row.copy(state = "SETTLED", receipt = kotlinx.serialization.json.Json.encodeToString(invalid)))
+            repository.refreshChat(run.chatId)
+            assertNull(db.agentRunDao().getById(run.runId)?.gatewayJobId)
+        }
+        dao.saveSubmission(row.copy(state = "SETTLED", receipt = kotlinx.serialization.json.Json.encodeToString(receipt)))
+        for (changed in listOf(interrupted.copy(terminalError = "BACKUP_RESTORED"), interrupted.copy(status = "CANCELED"), interrupted.copy(ownershipFence = interrupted.ownershipFence + 1))) {
+            db.agentRunDao().upsert(changed)
+            repository.refreshChat(run.chatId)
+            assertNull(db.agentRunDao().getById(run.runId)?.gatewayJobId)
+        }
+        db.agentRunDao().upsert(interrupted)
+        dao.saveSubmission(lease.copy(receipt = "BACKUP_RESTORED"))
+        repository.refreshChat(run.chatId)
+        assertNull(db.agentRunDao().getById(run.runId)?.gatewayJobId)
+        dao.saveSubmission(lease)
+        dao.saveSubmission(row.copy(commandId = "later-command", createdAtMillis = row.createdAtMillis + 1, state = "REJECTED_NOT_DISPATCHED"))
+        repository.refreshChat(run.chatId)
+        assertNull(db.agentRunDao().getById(run.runId)?.gatewayJobId)
+        coVerify(exactly = 0) { client.conversation(any(), any()) }
+    }
+
+    @Test fun lateOrdinaryAdmissionReadCannotReopenASettledCommand() = runBlocking {
+        val run = turn().runs.single()
+        val command = "racing-acceptance"
+        repository.reserveOrdinaryTurn(run.chatId, "profile", route.endpoint, command, run.userMessageId, run.assistantMessageId, run.runId, "model")
+        db.agentPersistenceDao().updateRunStatus(run.runId, "RUNNING", 1, null, null)
+        repository.ordinaryDispatching(command, run.runId)
+        val pending = requireNotNull(db.gatewayJobDao().submission(command))
+        val receipt = GatewayCommandReceipt(gatewayId = "gateway", principalId = "owner", commandId = command, conversationId = "conversation", jobKind = "generation", jobId = "saved-job", profileId = "profile", model = "model")
+        val settled = pending.copy(state = "SETTLED", conversationKey = key, receipt = kotlinx.serialization.json.Json.encodeToString(receipt))
+        coEvery { client.observeCommand(config, command) } coAnswers {
+            db.gatewayJobDao().saveSubmission(settled)
+            receipt
+        }
+        repository.reconcileOrdinaryAdmissions(run.chatId)
+        assertEquals(settled, db.gatewayJobDao().submission(command))
+    }
+
     @Test fun acceptedReceiptSurvivesFailedFirstTranscriptRead() = runBlocking {
         val turn = turn()
         saveEngineering(turn)
@@ -295,6 +432,11 @@ class GatewayConversationRepositoryTest {
         val first = repository.openConversation("profile", "gateway", "owner", "conversation")
         val second = repository.openConversation("profile", "gateway", "owner", "conversation")
         assertEquals(first.chatId, second.chatId)
+        assertEquals(
+            dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.GATEWAY,
+            db.gatewayJobDao().localChat(first.chatId)?.conversationMode
+        )
+        assertEquals(first.chatId, db.gatewayJobDao().conversationsForChat(first.chatId).single().localChatId)
         assertEquals(2, messageCount(first.chatId))
         db.chatRoomDao().deleteChatRooms(requireNotNull(db.gatewayJobDao().localChat(first.chatId)))
         val retained = requireNotNull(db.gatewayJobDao().conversation(key))

@@ -1,0 +1,9 @@
+test_staged_tree_selects_receipt_sources_and_ignores_unstaged_changes (test_gateway_architecture_registry.GatewayArchitectureRegistryTest.test_staged_tree_selects_receipt_sources_and_ignores_unstaged_changes) ... ok
+test_transitive_dependents_survive_a_changed_edge_and_retired_source (test_gateway_architecture_registry.GatewayArchitectureRegistryTest.test_transitive_dependents_survive_a_changed_edge_and_retired_source) ... ok
+test_unknown_dependency_cannot_disappear_from_the_registry (test_gateway_architecture_registry.GatewayArchitectureRegistryTest.test_unknown_dependency_cannot_disappear_from_the_registry) ... ok
+test_dependency_cycle_cannot_be_exported_as_valid_impact_data (test_gateway_architecture_registry.GatewayArchitectureRegistryTest.test_dependency_cycle_cannot_be_exported_as_valid_impact_data) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.071s
+
+OK

@@ -2,6 +2,7 @@
 import hashlib
 from itertools import islice
 
+from v14 import build_reports
 from v14.engineering_artifacts import CHUNK
 from v14.execution_binding import ExecutionBindingError
 
@@ -30,7 +31,7 @@ def files(root, names):
     return observed
 
 
-def capture(root, names, baseline, store):
+def capture(root, names, baseline, store, *, check=None):
     observed = files(root, names)
     result = []
     for relative in sorted(observed, key=lambda path: (not path.endswith('.apk'),path)):
@@ -47,26 +48,47 @@ def capture(root, names, baseline, store):
             continue
         digest = hashlib.sha256()
         parts = []
+        kind = None
+        if relative.endswith('.xml'):
+            kind = 'lint' if relative.endswith('lint-results-debug.xml') else 'junit'
+        parser = build_reports.BuildReport(kind) if kind and size <= build_reports.SUMMARY_BYTES else None
+        summary = dict(kind=kind, state='SIZE_LIMIT') if kind else None
         try:
             with (root / relative).open('rb') as raw:
                 left = size
                 while left:
                     amount = min(left, PART_BYTES)
                     def blocks():
+                        nonlocal parser, summary
                         remaining = amount
                         while remaining:
+                            if check:
+                                check()
                             block = raw.read(min(CHUNK, remaining))
                             if not block:
                                 raise ValueError('The produced artifact changed during collection')
                             remaining -= len(block)
                             digest.update(block)
+                            if parser:
+                                try:
+                                    parser.feed(block)
+                                except ValueError:
+                                    parser = None
+                                    summary = dict(kind=kind, state='UNAVAILABLE')
                             yield block
                     parts.append(store(blocks()))
                     left -= amount
                 if raw.read(1):
                     raise ValueError('The produced artifact changed during collection')
+            if parser:
+                try:
+                    summary = parser.finish()
+                except ValueError:
+                    summary = dict(kind=kind, state='UNAVAILABLE')
+            if summary:
+                item['report_summary'] = summary
             item.update(state='RETAINED', sha256=digest.hexdigest(), parts=parts)
-        except InterruptedError:
+        except (InterruptedError, TimeoutError):
             raise
         except (OSError, ValueError, ExecutionBindingError) as error:
             item.update(state='UNAVAILABLE', reason=getattr(error, 'code', type(error).__name__))

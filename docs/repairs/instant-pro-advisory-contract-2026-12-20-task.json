@@ -1,0 +1,49 @@
+{
+  "schema": "instant-pro-advisory-contract.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "starting_head": "6dd14732fda3368ea3b8f569d1341f8d549bce14",
+  "intent": "Complete IP22/IP23 private planner and reviewer prompt isolation, fresh message projection without inherited revisions or artifacts, capability-qualified native schema handling, and IP35 objective-bound OpenRouter affinity. Retain source privacy restrictions separately from projected messages. Preserve the current selected model, authority, exact output validation and one bounded JSON syntax repair. Restore the existing direct-fact guard for bare coordinated noun subjects. Do not add multi-stage claim verification.",
+  "state": "host_validated_pending_android_ci",
+  "owned_symbols": [
+    "IntelligenceHelperPrompt",
+    "IntelligenceHelperMessages",
+    "IntelligenceWorkflowSession private advisory contracts",
+    "ChatRepositoryImpl.openBenchmarkPass",
+    "ChatRepositoryImpl.prepareIntelligence open and admission callbacks",
+    "OpenRouterTurnRouting"
+  ],
+  "validation": {
+    "host": [
+      {
+        "suite": "intelligence_execution_host",
+        "tests": 228,
+        "status": "PASSED",
+        "inputs_unchanged": true,
+        "receipt": "/mnt/instant-pro-d5ecf7111be2/ip22-advisory-execution-final-05/receipt.json"
+      },
+      {
+        "suite": "profile_reasoning_host",
+        "tests": 149,
+        "status": "PASSED",
+        "inputs_unchanged": true,
+        "receipt": "/mnt/instant-pro-d5ecf7111be2/ip22-advisory-affinity-final-03/receipt.json",
+        "source_check": "/mnt/instant-pro-d5ecf7111be2/ip22-advisory-affinity-final-03/post-run-source-check.json"
+      }
+    ],
+    "android": "not_run_memory_admission_unavailable",
+    "device_provider_quality": "not_observed",
+    "superseded_attempts": [
+      {
+        "receipt": "/mnt/instant-pro-d5ecf7111be2/ip22-advisory-execution-final-04/receipt.json",
+        "status": "FAILED",
+        "reason": "Compiler was externally killed with exit -9 before tests; sequential retry passed."
+      }
+    ]
+  },
+  "concurrency": "Root owns commit, push, current-head CI, merge and publication. Other workers own search and main-stream diagnostics. Reconcile current branch before root commits.",
+  "validated_head": "4742f8577974a0333beefe67b081aa897138d588"
+}

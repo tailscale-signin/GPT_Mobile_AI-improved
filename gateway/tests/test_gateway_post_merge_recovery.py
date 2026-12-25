@@ -19,6 +19,9 @@ class PostMergeRecoveryTests(unittest.TestCase):
         self.fixture.setUp()
         self.addCleanup(self.fixture.tearDown)
         self.service, self.store, self.backend = self.fixture.service, self.fixture.store, self.fixture.backend
+        # The six-hour wait below needs a longer accepted deadline. A worker
+        # cannot extend a deadline after admission.
+        self.fixture.request['duration_hours'] = 12
         created = self.store.create('owner', self.fixture.request)
         job, lease, _ = self.store.claim(created['id'])
         self.failed = {'status': 'FAILED', 'reason': 'MERGE_WORKFLOW_FAILED', 'merge_sha': 'c' * 40,
@@ -239,7 +242,6 @@ class PostMergeRecoveryTests(unittest.TestCase):
 
     def test_six_hours_of_external_wait_preserve_productive_budget(self):
         self.job['steps'] = 256
-        self.job['deadline'] = self.store.now() + 7 * 3600
         self.store.complete(self.job, self.lease, 'VERIFY', {})
         clock = self.store.now()
         self.store.now = lambda: clock

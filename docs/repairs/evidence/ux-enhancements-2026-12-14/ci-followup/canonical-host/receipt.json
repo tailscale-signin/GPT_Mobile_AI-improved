@@ -1,0 +1,27 @@
+{
+  "schema": "ux.canonical-host.v1",
+  "command": [
+    "bash",
+    "scripts/validate-local.sh",
+    "fast"
+  ],
+  "status": "PASS",
+  "exit_code": 0,
+  "source_head": "c9b89f26e8433ec511984ea8e75ff2e5fc432ebd",
+  "input_tree": "ca7f27c932c38799f36e4f2f05688ee08afe2041",
+  "remote_base": "a8ef4b58b1e93ec67a39aa600dfdd6b124f2642c",
+  "started_at_utc": "2026-12-15T01:17:59.160362+00:00",
+  "finished_at_utc": "2026-12-15T01:20:25.643273+00:00",
+  "duration_seconds": 146.483,
+  "python_tests_reported": 1671,
+  "python_tests_skipped": 10,
+  "python_tests_passed": 1661,
+  "raw_log_sha256": "15274dce81958d49f6ff75cfb94d338679758a6020b4b30e44b2de8d70b6045f",
+  "compressed_log": "canonical.log.gz",
+  "compressed_log_sha256": "acc98c29c5ae7a6a2470ab3337c83bc9632495951c5ceaaf08224d6cd6cae76a",
+  "log_encoding": "gzip exact original bytes; no line stripping",
+  "scope": "Complete canonical host gate after peer integration and selected Gateway regression registration. Android/Gradle/instrumentation text inside script fixtures does not establish Android execution.",
+  "ending_head": "c9b89f26e8433ec511984ea8e75ff2e5fc432ebd",
+  "ending_index_tree": "ca7f27c932c38799f36e4f2f05688ee08afe2041",
+  "tracked_inputs_unchanged": true
+}

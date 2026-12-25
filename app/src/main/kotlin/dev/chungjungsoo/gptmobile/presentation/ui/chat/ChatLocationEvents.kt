@@ -41,6 +41,6 @@ internal fun toolEventsForResponse(
             .mapNotNullTo(runIds) { it.effectiveRunId() }
     }
     return runIds.flatMap { eventsByRun[it].orEmpty() }
-        .distinctBy { it.eventId }
+        .distinctBy { it.runId to it.eventId }
         .sortedWith(compareBy<ToolEvent> { it.completedAt ?: it.startedAt ?: 0L }.thenBy { it.sequence })
 }

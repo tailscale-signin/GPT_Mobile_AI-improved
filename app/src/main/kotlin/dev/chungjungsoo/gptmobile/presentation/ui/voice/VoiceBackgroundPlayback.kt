@@ -52,6 +52,20 @@ internal class VoiceBackgroundPlayback @Inject constructor(
     fun owns(runtime: VoiceRuntime) = owner?.runtime === runtime
     fun playingElsewhere(runtime: VoiceRuntime) = owner != null && !owns(runtime)
 
+    /** The service lifetime also covers playback that finishes after its screen is released. */
+    fun recordPlayback(observation: dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackObservation) {
+        scope.launch(Dispatchers.IO) {
+            val receipt = dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipt.create(observation) ?: return@launch
+            try {
+                repository.get().recordVoicePlayback(receipt)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Voice", "VOICE_PLAYBACK_RECEIPT_SAVE_FAILED · reason=${failure.javaClass.simpleName}", "W")
+            }
+        }
+    }
+
     fun observe(runtime: VoiceRuntime, roomId: Int, state: VoiceState) {
         val session = runtime.session
         val playing = state.phase == VoicePhase.SPEAKING || state.phase == VoicePhase.PREPARING

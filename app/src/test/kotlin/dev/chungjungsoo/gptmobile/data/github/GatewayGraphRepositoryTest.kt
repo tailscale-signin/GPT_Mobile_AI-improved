@@ -13,6 +13,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope
 import dev.chungjungsoo.gptmobile.data.agent.tool.RepositoryGraphTool
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
+import dev.chungjungsoo.gptmobile.data.diagnostics.AmpleDiagnosticMemory
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
@@ -25,10 +26,12 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -36,6 +39,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -45,9 +50,12 @@ import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class GatewayGraphRepositoryTest {
+    @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
+
     private val context = GitHubConversationContext("github", "owner", "repo", "main", "a".repeat(40), "cloud-ai")
     private val ai = PlatformV2(uid = "cloud-ai", name = "Selected cloud AI", compatibleType = ClientType.OPENAI, apiUrl = "https://provider.example/v1", model = "selected-model")
     private val host = PlatformV2(uid = "host", name = "Selected PC", compatibleType = ClientType.LLAMA, apiUrl = "http://127.0.0.1:8090/${UUID.randomUUID()}/v1", model = "unused")
@@ -77,11 +85,230 @@ class GatewayGraphRepositoryTest {
         assertFalse(GatewayGraphSharing.allowed(ai, preferences.copy(engineeringGatewayProfileUid = "other"), context))
     }
 
-    private fun repository(http: HttpClient, state: GitHubRepositoryStateStore = GitHubRepositoryStateStore()): GatewayGraphRepository {
+    private fun repository(http: HttpClient, state: GitHubRepositoryStateStore = GitHubRepositoryStateStore(), selectedConnection: ToolConnection = connection): GatewayGraphRepository {
         coEvery { settings.fetchPlatformV2s() } coAnswers { profiles }
         coEvery { settings.getFeatureSettings() } coAnswers { features }
-        coEvery { connections.getConnection("github") } returns connection
-        return GatewayGraphRepository(settings, connections, GatewayEngineeringClient(http), state)
+        coEvery { connections.getConnection("github") } returns selectedConnection
+        val conditions = mockk<GatewayIndexSyncConditions> {
+            every { observe(any()) } returns GatewayIndexSyncPolicy.Decision(GatewayIndexSyncPolicy.Reason.HARDWARE_UNKNOWN)
+        }
+        return GatewayGraphRepository(settings, connections, GatewayEngineeringClient(http), state, conditions)
+    }
+
+    @Test fun enterpriseMapBindsSelectedConnectionAdvertisedHostAndResponse() = runTest {
+        val enterprise = connection.copy(endpointUrl = "https://git.example.test:8443/api/v3")
+        val capability = ready.replace("\"checks\":", "\"github_host\":\"git.example.test:8443\",\"github_host_protocol\":1,\"checks\":")
+        var graphRequests = 0
+        HttpClient(
+            MockEngine { request ->
+                if (request.url.encodedPath.endsWith("capabilities")) {
+                    respond(capability, HttpStatusCode.OK, headers)
+                } else {
+                    graphRequests++
+                    val payload = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                    assertEquals(JsonPrimitive("git.example.test:8443"), payload["github_host"])
+                    respond(notIndexed.dropLast(1) + ",\"github_host\":\"git.example.test:8443\"}", HttpStatusCode.OK, headers)
+                }
+            }
+        ) { install(HttpTimeout) }.use { http ->
+            val response = repository(http, selectedConnection = enterprise).executeForMap(context, buildJsonObject { put("action", "status") })
+            assertEquals(JsonPrimitive("git.example.test:8443"), response.result["github_host"])
+        }
+        assertEquals(1, graphRequests)
+    }
+
+    @Test fun enterpriseMapRejectsOldOrDifferentGatewayHostsBeforeGraphDispatch() = runTest {
+        val enterprise = connection.copy(endpointUrl = "https://git.example.test")
+        for (capability in listOf(ready, ready.replace("\"checks\":", "\"github_host\":\"other.test\",\"github_host_protocol\":1,\"checks\":"))) {
+            var graphRequests = 0
+            HttpClient(
+                MockEngine { request ->
+                    if (request.url.encodedPath.endsWith("capabilities")) {
+                        respond(capability, HttpStatusCode.OK, headers)
+                    } else {
+                        graphRequests++
+                        error("Mismatched GitHub host reached graph dispatch")
+                    }
+                }
+            ) { install(HttpTimeout) }.use { http ->
+                assertTrue(runCatching { repository(http, selectedConnection = enterprise).executeForMap(context, buildJsonObject { put("action", "status") }) }.isFailure)
+            }
+            assertEquals(0, graphRequests)
+        }
+    }
+
+    @Test fun enterpriseMapRejectsAPublicReceiptForTheSameRepositoryAndCommit() = runTest {
+        val enterprise = connection.copy(endpointUrl = "https://git.example.test")
+        val capability = ready.replace("\"checks\":", "\"github_host\":\"git.example.test\",\"github_host_protocol\":1,\"checks\":")
+        HttpClient(
+            MockEngine { request ->
+                respond(if (request.url.encodedPath.endsWith("capabilities")) capability else notIndexed, HttpStatusCode.OK, headers)
+            }
+        ) { install(HttpTimeout) }.use { http ->
+            val failure = runCatching { repository(http, selectedConnection = enterprise).executeForMap(context, buildJsonObject { put("action", "status") }) }.exceptionOrNull()
+            assertTrue(failure is GatewayGraphOperationException)
+            assertTrue(failure?.cause is GatewayGraphIntegrityException)
+        }
+    }
+
+    @Test fun cancelledSynchronizationObservesTheVerifiedMirrorWithoutPromotingTheTargetOrAcceptingTheRemoteIndex() = observeCancelledSynchronization(false)
+
+    @Test fun selectionRevokedDuringRecoveryReadCannotPublishTheRetainedCursor() = observeCancelledSynchronization(true)
+
+    @Test fun optionalResourceDeferralRejectsTheTransferBeforeAnyHttpRequest() = runTest {
+        var requests = 0
+        HttpClient(
+            MockEngine {
+                requests++
+                error("Resource-deferred transfer reached HTTP")
+            }
+        ).use { http ->
+            val decision = GatewayIndexSyncPolicy.Decision(GatewayIndexSyncPolicy.Reason.BATTERY_SAVER)
+            val failure = runCatching { repository(http).synchronize(context, beforeRead = { decision.requireAllowed() }) }.exceptionOrNull()
+            assertTrue(failure is GatewayIndexSyncDeferred)
+            assertEquals(0, requests)
+        }
+    }
+
+    @Test fun activeSavedIndexCannotForgeLocalPhoneSynchronizationConditions() = savedIndexUsesLocalConditions(true)
+
+    @Test fun completedSavedIndexCannotForgeLocalPhoneSynchronizationConditions() = savedIndexUsesLocalConditions(false)
+
+    private fun savedIndexUsesLocalConditions(active: Boolean) = runTest {
+        val capability = ready.replace("\"schema_version\":1,\"enabled\":true", "\"schema_version\":1,\"enabled\":true,\"durable_index_jobs\":true,\"repository_sync\":1")
+        var graphRequests = 0
+        val saved = buildJsonObject {
+            put("repository", context.repository.fullName)
+            put("commit_sha", context.commitSha)
+            put("phone_index_sync_conditions", GatewayIndexSyncPolicy.Decision(GatewayIndexSyncPolicy.Reason.BATTERY_SAVER).status())
+            if (active) {
+                put(
+                    "index_job",
+                    buildJsonObject {
+                        put("id", "saved-job")
+                        put("generation", 1)
+                        put("state", "RUNNING")
+                    }
+                )
+            } else {
+                put("has_more", false)
+            }
+        }
+        HttpClient(
+            MockEngine { request ->
+                if (request.url.encodedPath.endsWith("capabilities")) {
+                    respond(capability, HttpStatusCode.OK, headers)
+                } else {
+                    graphRequests++
+                    val arguments = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                    assertEquals(JsonPrimitive("status"), arguments["action"])
+                    respond(saved.toString(), HttpStatusCode.OK, headers)
+                }
+            }
+        ) { install(HttpTimeout) }.use { http ->
+            val response = repository(http).executeForMap(
+                context,
+                buildJsonObject {
+                    put("action", "index")
+                    put("background", true)
+                }
+            )
+            assertEquals("status", response.operation)
+            assertEquals(1, graphRequests)
+            assertEquals(JsonPrimitive("HARDWARE_UNKNOWN"), response.result.getValue("phone_index_sync_conditions").jsonObject["reason"])
+        }
+    }
+
+    @Test fun synchronizationTransportFailureKeepsTheOriginalOperationAndCapabilitiesStage() = runTest {
+        val progress = GatewayIndexSyncProgress()
+        val operation = progress.operationId
+        var requests = 0
+        dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkChanged()
+        try {
+            HttpClient(
+                MockEngine { request ->
+                    requests++
+                    assertTrue(request.url.encodedPath.endsWith("capabilities"))
+                    throw java.net.ConnectException("Connection refused at private endpoint")
+                }
+            ) { install(HttpTimeout) }.use { http ->
+                val failure = runCatching { repository(http, GitHubRepositoryStateStore()).synchronize(context, progress = progress) }.exceptionOrNull()
+                assertTrue(failure is Exception)
+                assertTrue(requests > 0)
+                val observed = GatewayIndexSyncObservation.deferred(failure = failure as Exception, context = context, progress = progress)
+                assertEquals(operation, observed["operation_id"])
+                assertEquals("CAPABILITIES", observed["failed_stage"])
+                assertEquals("NOT_OBSERVED", observed["remote_index_acceptance"])
+                assertEquals(false, observed["sync_complete"])
+                assertFalse(observed.toString().contains("private endpoint"))
+            }
+        } finally {
+            dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkChanged()
+        }
+    }
+
+    private fun observeCancelledSynchronization(revokeAfterRead: Boolean) = runTest {
+        val state = GitHubRepositoryStateStore()
+        val scope = GitHubRepositoryStateStore.digest(listOf("gateway-map-mirror-v1", "installation", "account", context.connectionUid, context.repository.fullName, context.ref).joinToString("\u0000"))
+        GatewayRepositoryIndexMirror(state, scope).accept(
+            buildJsonObject {
+                put("status", "SYNCHRONIZED")
+                put(
+                    "graph",
+                    buildJsonObject {
+                        put("commit_sha", context.commitSha)
+                        put("coverage_complete", true)
+                    }
+                )
+                put("generation", GitHubRepositoryStateStore.digest(""))
+                put("access_scope", "c".repeat(32))
+                put("offset", 0)
+                put("next_offset", JsonNull)
+                put("change_count", 0)
+                put("record_count", 0)
+                put("transfer_id", "private-transfer")
+                put("delta", false)
+                put("records", JsonArray(emptyList()))
+                put("observed_branch_head", context.commitSha)
+            },
+            context.commitSha
+        )
+        val entered = CompletableDeferred<Unit>()
+        var observation: GatewayIndexSyncObservation.Recovery? = null
+        var graphRequests = 0
+        var admissionChecks = 0
+        val progress = GatewayIndexSyncProgress()
+        HttpClient(
+            MockEngine { request ->
+                if (request.url.encodedPath.endsWith("capabilities")) {
+                    respond(ready.replace("\"enabled\":true", "\"enabled\":true,\"repository_sync\":1"), HttpStatusCode.OK, headers)
+                } else {
+                    graphRequests++
+                    val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                    assertEquals(JsonPrimitive("status"), body["action"])
+                    entered.complete(Unit)
+                    awaitCancellation()
+                }
+            }
+        ) { install(HttpTimeout) }.use { http ->
+            val owner = async(Dispatchers.Default) {
+                repository(http, state).synchronize(context.copy(commitSha = "b".repeat(40)), observe = { observation = it }, progress = progress) {
+                    ++admissionChecks < 4 || !revokeAfterRead
+                }
+            }
+            entered.await()
+            owner.cancelAndJoin()
+        }
+        assertEquals(1, graphRequests)
+        assertEquals(4, admissionChecks)
+        assertEquals(GatewayIndexSyncProgress.Stage.STATUS_READ, progress.stage)
+        if (revokeAfterRead) {
+            assertEquals(null, observation)
+        } else {
+            assertEquals(context.commitSha, observation?.mirror?.lastGoodRevision)
+            assertEquals(GatewayRepositoryIndexMirror.TransferObservation.ABSENT, observation?.mirror?.transferState)
+            assertEquals(GatewayIndexSyncObservation.RemoteAcceptance.NOT_OBSERVED, observation?.remote?.acceptance)
+        }
     }
 
     @Test fun cloudAiUsesOnlyItsExplicitHostAndReadOnlyGraphReadiness() = runTest {
@@ -106,6 +333,30 @@ class GatewayGraphRepositoryTest {
             assertEquals(host.name, result.gatewayName)
             assertEquals("SHARING_DISABLED", result.modelAccess)
             assertEquals(1, graphRequests)
+        }
+    }
+
+    @Test fun modelSharingPreflightStopsBeforeTransportAndPreservesTheSelectedHost() = runTest {
+        var requests = 0
+        HttpClient(
+            MockEngine { request ->
+                requests++
+                assertTrue(request.url.toString().startsWith(host.apiUrl))
+                if (request.url.encodedPath.endsWith("capabilities")) respond(ready, HttpStatusCode.OK, headers) else respond(notIndexed, HttpStatusCode.OK, headers)
+            }
+        ) { install(HttpTimeout) }.use { http ->
+            val repository = repository(http)
+            assertTrue(repository.readiness(context, forModel = true).orEmpty().contains("Share repository map results"))
+            val failure = runCatching { repository.executeForMap(context, action("status"), host.uid, forModel = true) }.exceptionOrNull() as GatewayGraphOperationException
+            assertEquals(GatewayGraphSharing.BLOCKER_CODE, failure.failureCode)
+            assertEquals(GatewayGraphSharing.REPAIR_ACTION, failure.repairAction)
+            assertEquals(host.uid, failure.gatewayProfileUid)
+            assertEquals(context.commitSha, failure.targetRevision)
+            assertFalse(failure.currentIndexOutcomeUnknown)
+            assertEquals(0, requests)
+            authorizeGraphSharing()
+            assertEquals(null, repository.readiness(context, forModel = true))
+            assertTrue(requests > 0)
         }
     }
 
@@ -187,6 +438,33 @@ class GatewayGraphRepositoryTest {
             assertTrue(runCatching { restored.executeForMap(context, arguments, host.uid) }.isFailure)
             assertFalse(restored.executeForMap(context, action("status"), host.uid).indexOutcomeUnknown)
             assertEquals(1, writes)
+        }
+    }
+
+    @Test fun concurrentPreparationReusesTheExistingRevisionBoundBackgroundJob() = runTest {
+        var indexRequests = 0
+        var statusRequests = 0
+        val capability = ready.replace("\"schema_version\":1,\"enabled\":true", "\"schema_version\":1,\"enabled\":true,\"durable_index_jobs\":true")
+        HttpClient(
+            MockEngine { request ->
+                if (request.url.encodedPath.endsWith("capabilities")) {
+                    respond(capability, HttpStatusCode.OK, headers)
+                } else {
+                    val body = Json.parseToJsonElement((request.body as TextContent).text) as JsonObject
+                    if (body["action"] == JsonPrimitive("index")) indexRequests++ else statusRequests++
+                    respond("""{"status":"INDEX_JOB_ACCEPTED","repository":"owner/repo","commit_sha":"${context.commitSha}","index_job":{"id":"shared-original","generation":1,"state":"RUNNING"}}""", HttpStatusCode.OK, headers)
+                }
+            }
+        ) { install(HttpTimeout) }.use { http ->
+            val repo = repository(http)
+            val request = buildJsonObject {
+                put("action", "index")
+                put("background", true)
+            }
+            val results = listOf(async { repo.executeForMap(context, request, host.uid) }, async { repo.executeForMap(context, request, host.uid) }).map { it.await() }
+            assertTrue(results.all { it.result.getValue("index_job").jsonObject["id"] == JsonPrimitive("shared-original") })
+            assertEquals(0, indexRequests)
+            assertEquals(2, statusRequests)
         }
     }
 
@@ -871,7 +1149,14 @@ class GatewayGraphRepositoryTest {
             assertEquals(JsonPrimitive(false), checkpoint["index_outcome_unknown"])
             assertFalse(checkpoint.containsKey("graph_index_attempt_hash"))
             assertFalse(checkpoint.containsKey("confirmed_index_attempt_hash"))
-            assertEquals(null, result.executionReceipt)
+            val receipt = requireNotNull(result.executionReceipt)
+            assertEquals(JsonPrimitive("remote-checkpoint-fields"), receipt["call_id"])
+            assertEquals(JsonPrimitive("gateway"), receipt["map_source"])
+            assertEquals(JsonPrimitive("COMPLETED"), receipt["phase"])
+            assertFalse(receipt.containsKey("graph_index_attempt_hash"))
+            assertFalse(receipt.containsKey("confirmed_index_attempt_hash"))
+            assertFalse(receipt["requires_reconciliation"] == JsonPrimitive(true))
+            assertFalse(receipt.toString().contains(forgedHash))
         }
     }
 

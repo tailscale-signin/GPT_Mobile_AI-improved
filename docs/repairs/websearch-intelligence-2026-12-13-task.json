@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parentPullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "workingBranch": "feature/windows-native-benchmark-kit",
+  "inspectedHead": "2f578618b0b45cadcbc431c914d4cc3b77154ce5",
+  "localBranch": "work/websearch-intelligence-20261213",
+  "intent": "Implement dedicated WebSearch and shared Retrieval Intelligence profile binding, bounded adaptive research, acquisition/inference controls, evidence verification, caching, progress and qualification; preserve concurrent work; submit draft, qualify exact PR and merged main, then verify signed Android/Gateway publication.",
+  "state": "HOST_VALIDATED_CANDIDATE",
+  "defaults": {
+    "defaultProfile": "GATEWAY",
+    "fallbackProfile": null,
+    "strategy": "ADAPTIVE",
+    "acquisitionWorkers": 8,
+    "inferenceSlots": 2,
+    "maxPages": 100,
+    "cloudBudgetMicros": 500000,
+    "caching": true,
+    "verification": true
+  },
+  "publication": {
+    "merged": false,
+    "published": false,
+    "observationBasis": "Candidate snapshot before push; live publication evidence is produced by the exact-main release workflow."
+  },
+  "qualification": {
+    "host": {
+      "retrievalJvmTests": 120,
+      "acquisitionJvmTests": 31,
+      "gatewayPythonTests": 76,
+      "status": "PASSED_SOURCE_BOUND",
+      "canonicalFast": "PASSED",
+      "android": "EXACT_HEAD_CI_REQUIRED",
+      "canonicalScriptTests": 1625,
+      "canonicalScriptSkips": 10
+    },
+    "android": "EXACT_HEAD_CI_PENDING",
+    "windows": "EXACT_HEAD_CI_PENDING",
+    "liveProviderQuality": "NOT_MEASURED"
+  },
+  "integratedHead": "e13e47164670caf489cb4510cd6e02cdcb4e2cf5",
+  "concurrentCommitsPreserved": [
+    "1c9aa45d99fe57a73595381d29aac0b2137a12cf",
+    "dc82702d0f546792072145ed99ff9000be1cf6f5",
+    "e13e47164670caf489cb4510cd6e02cdcb4e2cf5"
+  ],
+  "architecture": "docs/architecture/retrieval-intelligence.md",
+  "implementation": {
+    "settings_and_profiles": "IMPLEMENTED",
+    "shared_retrieval_tool_integration": "IMPLEMENTED",
+    "adaptive_and_deep_query_waves": "IMPLEMENTED",
+    "semantic_reranking_and_grounded_claims": "IMPLEMENTED",
+    "strict_durable_cloud_accounting": "IMPLEMENTED",
+    "gateway_verified_local_lanes": "IMPLEMENTED",
+    "crawler_workers_and_cache_identity": "IMPLEMENTED",
+    "live_progress_receipt_ui": "IMPLEMENTED",
+    "measured_trial_export": "IMPLEMENTED"
+  },
+  "validationBoundary": "Focused actual-source JVM and Python regressions; Android/Compose/DEX/Windows and signed publication require exact-head hosted gates. Live quality, savings and device throughput are not measured by host fixtures.",
+  "hostReceipts": [
+    "docs/repairs/websearch-intelligence-host-2026-12-13.json",
+    "docs/repairs/retrieval-acquisition-host-2026-12-13.json",
+    "docs/repairs/websearch-intelligence-canonical-host-2026-12-13.json"
+  ]
+}

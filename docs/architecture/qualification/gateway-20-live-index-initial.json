@@ -1,0 +1,31 @@
+{
+  "scenario": "Index thousands of source files",
+  "end_to_end_status": "FAILED",
+  "source_revision": "1e27c2f437133c8b431ae5b105ef66e6ee8ef2ef",
+  "environment": "Linux packaged Gateway, loopback HTTP and live anonymous GitHub",
+  "target": {
+    "repository": "django/django",
+    "branch": "main",
+    "commit_sha": "27c5302811c4141416842c28ab675a35681187b4"
+  },
+  "job_id": "graph_index_f83febc6b5c3fb6f077ccf2d82394967",
+  "observed_terminal_state": "COMPLETED",
+  "completed_files": 3165,
+  "total_files": 3165,
+  "batches": 4,
+  "failed_assertion": "Expected at least 2,000 processed files and no failed reads",
+  "failure_count_recorded_in_original_log": false,
+  "independent_git_replay": {
+    "pinned_tree_files": 3165,
+    "indexed": 3133,
+    "partial": 31,
+    "failed": 1,
+    "failure_path": "tests/test_runner_apps/tagged/tests_syntax_error.py",
+    "failure_blob": "2714768a308548270c46c7d92954db2e23de5663",
+    "warning": "SyntaxError: source could not be fully parsed"
+  },
+  "observed_provider_wait_seconds": [
+    209,
+    838
+  ]
+}

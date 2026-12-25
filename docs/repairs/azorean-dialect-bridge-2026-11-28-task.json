@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parentPullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "implementationParent": "b5b40d058ee5de5eb5e3bd7932ed60aa71cd7f4a",
+  "targetBranch": "feature/windows-native-benchmark-kit",
+  "workingBranch": "work/azorean-dialect-bridge",
+  "intent": "Implement a documentation-led mainland Portuguese to Sao Miguel acoustic experiment: pinned pt-PT baseline, contextual pronunciation profile, paired real synthesis, source-specific references and blinded listening evaluation. Preserve normal spelling and distinguish experimental output from a qualified Android voice.",
+  "authorization": "User requested implementation of all discussed features and changes on the latest PR branch.",
+  "state": "implemented_and_host_validated",
+  "scope": [
+    "Backend-independent contextual phoneme profile with source evidence, lexical scope, stress and explicit experimental status",
+    "Verified local CPU Piper pt-PT baseline and matched baseline/adapted audio generation",
+    "Identical-text blinded comparison with intelligibility, naturalness, target accent and voice identity ratings",
+    "Expand public source catalogue to all six supplied references without publishing private audio or provisional transcripts"
+  ],
+  "qualificationLimits": [
+    "Documentation and automatic transcription do not establish native-listener accent qualification.",
+    "The existing Android voice boundary has no independent phoneme/accent control or pt-PT pack; a host bridge output must not be advertised as Android-importable.",
+    "Phoneme vocabulary membership alone does not prove the model learned the corresponding sound."
+  ],
+  "validation": [
+    {
+      "command": "python3 -m unittest scripts.tests.test_azorean_pronunciation_profile scripts.tests.test_azorean_dialect_bridge scripts.tests.test_azorean_bridge_evaluation -v",
+      "result": "passed",
+      "tests": 59
+    },
+    {
+      "command": "python3 -m unittest scripts.tests.test_azorean_voice_reference -v",
+      "result": "passed",
+      "tests": 28
+    },
+    {
+      "check": "Independent compiler/runtime/evaluator review",
+      "result": "No outstanding blocking finding; oversized-number and profile-label binding regressions fixed."
+    },
+    {
+      "command": "bash scripts/validate-local.sh fast",
+      "result": "passed",
+      "exitCode": 0,
+      "testsRun": 1122,
+      "passed": 1115,
+      "skipped": 7,
+      "testSeconds": 31.781,
+      "logSha256": "2f4d1debaa1d77b52770d362e2c843150092d29391e8cdd8076f6967505de413",
+      "scope": "Canonical host checks: policy, generated references and inventory, dependency catalogue, Gateway package integrity, secrets, Python behavior tests, Android regex/resource/icon preflight and whitespace. No Android build or device execution."
+    },
+    {
+      "check": "Generated feature-map budget",
+      "bytes": 522375,
+      "maximumBytes": 524288,
+      "result": "passed"
+    }
+  ],
+  "publication": {
+    "normalPushAuthorizedByCurrentRequest": true,
+    "mergePerformed": false,
+    "releasePublicationPerformed": false,
+    "strategy": "Non-force update against the exact reconciled target head; remote tree readback required.",
+    "checkpointStatus": "Ready for guarded publication; remote result must be verified separately."
+  },
+  "reconciliation": {
+    "observedTargetHead": "b71131687b6e64eb3dbfc0be0329170f08e7bbf4",
+    "method": "Preserve concurrent target commits, regenerate derived metadata, validate, and update the branch with an expected-head guard.",
+    "preservedTargetHead": "b71131687b6e64eb3dbfc0be0329170f08e7bbf4",
+    "sourceMerge": "Automatic merge preserved both feature-map source entries; regenerated feature-map JSON resolved the generated-file conflict."
+  },
+  "implementation": {
+    "publicReferences": 6,
+    "baseModel": "rhasspy/piper-voices:pt_PT-tugão-medium",
+    "enabledRule": "Lexically scoped final-r removal for comer and passear",
+    "researchRule": "Primary-stressed u to y; rejected by this model because the publisher reports no y training occurrences",
+    "actualTrialPairs": 6,
+    "changedPairs": 3,
+    "unchangedControls": 3,
+    "listeningReview": "Prepared for three listeners; zero completed judgments",
+    "validationReceipt": "docs/audits/azorean-dialect-bridge-validation-2026-11-28.json"
+  }
+}

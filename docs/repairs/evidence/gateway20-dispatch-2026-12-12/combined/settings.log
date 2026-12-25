@@ -1,0 +1,6 @@
+test_power_loss_rollback_restores_settings_before_restart (test_gateway_desktop_updates.UpdateCycleTests.test_power_loss_rollback_restores_settings_before_restart) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.014s
+
+OK

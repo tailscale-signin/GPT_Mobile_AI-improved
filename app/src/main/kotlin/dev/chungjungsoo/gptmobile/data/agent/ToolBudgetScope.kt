@@ -6,6 +6,7 @@ import kotlinx.coroutines.currentCoroutineContext
 
 /** Carries the accepted allowance to catalogues created after the original tools were bound. */
 internal class ToolBudgetScope(private val budget: ToolExecutionBudget) : AbstractCoroutineContextElement(Key) {
+    internal val metadataBudget: ToolMetadataBudget get() = budget.metadataBudget
     fun bind(tool: AgentTool): AgentTool = budget.bind(tool)
 
     companion object Key : CoroutineContext.Key<ToolBudgetScope>

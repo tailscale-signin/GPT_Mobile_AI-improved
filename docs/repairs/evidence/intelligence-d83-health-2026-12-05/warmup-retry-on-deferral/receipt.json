@@ -1,0 +1,281 @@
+{
+  "scope": "Whole production warmup queue, admission, heap/export gates, release signals, voice ownership, inference scheduler, state store (including encrypted disk persistence test), priority plus committed complete JUnit suites. Exact DTO/classifier slices; Android Context and Hilt are ports. Unused text excerpt throws. Actual WorkManager dispatch, native inference and handset memory timing are not qualified.",
+  "negative": "retry-on-deferral",
+  "whole": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryWarmupQueue.kt": {
+      "source_sha256": "d86d4098b5c3c0a1414d124f7d2a578e96b7b210e35d7791d28394f1db98c9b3",
+      "compiled_sha256": "a53ef086e5efe24fda5f981e2c633465df9c53cd0f46b287ba6621616005a15c"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryWarmupActivity.kt": {
+      "source_sha256": "e219a5d7fc354f7366d189b035cc08d3ae100852b62ad5a71d189749a00edaab",
+      "compiled_sha256": "e219a5d7fc354f7366d189b035cc08d3ae100852b62ad5a71d189749a00edaab"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryWarmupBudget.kt": {
+      "source_sha256": "0432c10acc7111aca508de3c9e6fa6b82f5a49c00a9ba2d0ef93276abe2d27a6",
+      "compiled_sha256": "0432c10acc7111aca508de3c9e6fa6b82f5a49c00a9ba2d0ef93276abe2d27a6"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryStateStore.kt": {
+      "source_sha256": "25788261c9924a164169594420f7874c84447672c896fb75efee0045da266e05",
+      "compiled_sha256": "25788261c9924a164169594420f7874c84447672c896fb75efee0045da266e05"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositorySourcePriority.kt": {
+      "source_sha256": "7117afbe9cb951382e5daccc8851e74a7eea56d7da1a271b68fb2f4094a48022",
+      "compiled_sha256": "7117afbe9cb951382e5daccc8851e74a7eea56d7da1a271b68fb2f4094a48022"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSearchContext.kt": {
+      "source_sha256": "8a93d593247c6878ff646607ed0ce35199b6ece00ec0e9c7b21146d616080f61",
+      "compiled_sha256": "8a93d593247c6878ff646607ed0ce35199b6ece00ec0e9c7b21146d616080f61"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryInput.kt": {
+      "source_sha256": "2b3e63c70b649c77ccd7be4670e78ec0d8c92d1df28bf49f963d749892570218",
+      "compiled_sha256": "2b3e63c70b649c77ccd7be4670e78ec0d8c92d1df28bf49f963d749892570218"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/BackgroundPreparationSignal.kt": {
+      "source_sha256": "958a54ccd61bc7108f84b2f248eb55ec4a9b7cba321d9d945cc7d3c51f28ed46",
+      "compiled_sha256": "958a54ccd61bc7108f84b2f248eb55ec4a9b7cba321d9d945cc7d3c51f28ed46"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/JavaHeapWorkGate.kt": {
+      "source_sha256": "680064d418ea4f8f50acc4078e3b1dbcf712be7babf1f3e1158b44b0ea0391d8",
+      "compiled_sha256": "680064d418ea4f8f50acc4078e3b1dbcf712be7babf1f3e1158b44b0ea0391d8"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportGate.kt": {
+      "source_sha256": "ea36ca12163ece5f6c42351c1baac904c92066afc229424807eea03422400b46",
+      "compiled_sha256": "ea36ca12163ece5f6c42351c1baac904c92066afc229424807eea03422400b46"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportMemory.kt": {
+      "source_sha256": "2a7882c019e13a6316f47ebd686a25c534e760800f99d9100cc413097f47d6f5",
+      "compiled_sha256": "2a7882c019e13a6316f47ebd686a25c534e760800f99d9100cc413097f47d6f5"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IntelligencePreparationMemory.kt": {
+      "source_sha256": "e65d2b296618c246e253652bb67951e734f437faedc503ae3c05f63d7bc1caf1",
+      "compiled_sha256": "e65d2b296618c246e253652bb67951e734f437faedc503ae3c05f63d7bc1caf1"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IntelligenceMemoryPressure.kt": {
+      "source_sha256": "575e9f3bf2c42e589be764a1ef86b4734d03a05d5c06f05704d23c399a87ca33",
+      "compiled_sha256": "575e9f3bf2c42e589be764a1ef86b4734d03a05d5c06f05704d23c399a87ca33"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceMicrophoneLease.kt": {
+      "source_sha256": "a654788c5587d585f036afda82ebefe6ecca5f335a7976f2dc8699f810e25890",
+      "compiled_sha256": "a654788c5587d585f036afda82ebefe6ecca5f335a7976f2dc8699f810e25890"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceNativeEngineGate.kt": {
+      "source_sha256": "d9316d658c53dd0e7df689e33bb78e5ad74bd76ae904851723b3eaaf647c8b34",
+      "compiled_sha256": "d9316d658c53dd0e7df689e33bb78e5ad74bd76ae904851723b3eaaf647c8b34"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackWork.kt": {
+      "source_sha256": "2256d576181007aa8b2433aaa45f051895cff74f9e1f1329158d0cefde43a59a",
+      "compiled_sha256": "2256d576181007aa8b2433aaa45f051895cff74f9e1f1329158d0cefde43a59a"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/InferenceAdmission.kt": {
+      "source_sha256": "5ea17d97923677d6128f12a6a5e40b34126313822b2b68fddcd70db6e5855ebd",
+      "compiled_sha256": "5ea17d97923677d6128f12a6a5e40b34126313822b2b68fddcd70db6e5855ebd"
+    },
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryWarmupQueueTest.kt": {
+      "source_sha256": "01a2edb4a60d37edbb929357b95d1ce4a0d85229b2d5bf6e04146f1fafba5fe2",
+      "compiled_sha256": "01a2edb4a60d37edbb929357b95d1ce4a0d85229b2d5bf6e04146f1fafba5fe2"
+    },
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryWarmupActivityTest.kt": {
+      "source_sha256": "ceeb3ff9541e6df7a814e8f16e8bf1034a6aa0ff2b8ce25d1080007871531b75",
+      "compiled_sha256": "ceeb3ff9541e6df7a814e8f16e8bf1034a6aa0ff2b8ce25d1080007871531b75"
+    },
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryExportAdmissionTest.kt": {
+      "source_sha256": "8c0367e5894d5b690d1e2af7d8465d31556a350758e30f66475ddfca98434d50",
+      "compiled_sha256": "8c0367e5894d5b690d1e2af7d8465d31556a350758e30f66475ddfca98434d50"
+    },
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/JavaHeapWorkGateTest.kt": {
+      "source_sha256": "375a5263a18d35d059eec23d3ae8cca0ed82d9512e3a0439804f7e8fe9de4b44",
+      "compiled_sha256": "375a5263a18d35d059eec23d3ae8cca0ed82d9512e3a0439804f7e8fe9de4b44"
+    }
+  },
+  "slices": [
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConversationContext.kt",
+      "source_sha256": "a38c0a423b84454f7da68a34a536e58c046dd0e95bb4847c7e274fe16ace3504",
+      "compiled_sha256": "2290bc7f775a63f1b6f291a204f492a67f569f6fb5f0c34e43fba7e72891f359",
+      "scope": "Exact frozen context validation/accessors; unrelated prompt rendering excluded"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt",
+      "source_sha256": "2d55d84a761f9b816d0bc305821f61faa5aa3fb6e48c47c90f3817b923997213",
+      "compiled_sha256": "6d1351ee6ae0af237d2deb297d197384a3fe5f8ea48622e9fc81ece6d6db28a3",
+      "scope": "Exact repository context DTO and validation"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVault.kt",
+      "source_sha256": "ce5692a56e43fdf80f92e3a25d379ef981bf32f4aa28152a17055a1b44b5ca63",
+      "compiled_sha256": "51db0ff52be8ea1ed0ff8a3212a8f8295641df2067304fcae8d66492d3675da2",
+      "scope": "Complete SecretVault interface, platform keystore implementation not exercised"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositorySourceIndex.kt",
+      "source_sha256": "dd1604b35b062bc6cbf97a23d020fd03786a994d5ad3c547b48aee641c78c2e3",
+      "compiled_sha256": "c095bdaf08c0b3aa29141e8be0c63cc8b2e8c12a7b3abcd6df8ad662fb5d0f71",
+      "scope": "Exact supports classifier and source version, parser unused"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubLiteralCandidateIndex.kt",
+      "source_sha256": "ba0a870bb532d594301677ef08561ab6890b6d2076e70d1757373d5867ff6bde",
+      "compiled_sha256": "c461304b7eebb640e56abd9ad41519401bfa0054ab913e8aac632dde4ca51fb9",
+      "scope": "Exact plan version constant only"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraph.kt",
+      "source_sha256": "01738ec06a88c6ee41c000f7607bbed8b8a1de14fcaf4f400314e0ed24fd9637",
+      "compiled_sha256": "56533f353c9b106b69b79f782e5a9868dc52cce1b38379b101a7da0ab3c9698a",
+      "scope": "Exact plan version constant only"
+    }
+  ],
+  "ports": {
+    "Context.kt": "7189a03930627b13e926265926150fe9b19499f625d01d0b6d023c509ccf67c5",
+    "Inject.kt": "ad333e973206e9a8546878dc3234430bd1cf4a7683e64c60ca867ef697366b05",
+    "Hilt.kt": "a25c4474a9879385d1a842282c3fc7aa90cab939a98ac4999892bf3eca11dbaa",
+    "Guard.kt": "416f7bc0852106780797c088ea5e2ca73b6e5408e87f4e283fa7ba768c64a58a",
+    "Excerpt.kt": "e974f43908ac0444efa77e108a66b986ed3c3607721b1e9811726fb793256502"
+  },
+  "harness_sha256": "3bfcc50f4b8b94ec3645cad4ea93edf973d2abb36a34959b81704a3967f7e067",
+  "compiled_jar_sha256": "a9556f67cfd76dddab618a0d2f3f6471969a0d4cf140c8a524005ca5293f1eea",
+  "jars": [
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar",
+      "sha256": "2037be378980d3ba9333e97955f3b2cde392aa124d04ca73ce2eee6657199297"
+    },
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/hamcrest-core-1.3.jar",
+      "sha256": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
+    },
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/kotlinx-serialization-json-jvm-1.11.0.jar",
+      "sha256": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935"
+    },
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/junit-4.13.2.jar",
+      "sha256": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3"
+    },
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-test-jvm-1.11.0.jar",
+      "sha256": "d4f7ee71da708af4719dceb6d3200c8f9dc5146ea1a812cb628ed53c64196f96"
+    },
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/kotlinx-serialization-core-jvm-1.11.0.jar",
+      "sha256": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d"
+    },
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-core-jvm-1.11.0.jar",
+      "sha256": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa"
+    },
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+      "sha256": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52"
+    },
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/kotlin-compiler-embeddable-2.4.20.jar",
+      "sha256": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8"
+    },
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/kotlin-reflect-2.4.20.jar",
+      "sha256": "b4aac2a4686ffdc110602ce153e4a90ffd7f37fa86fcca9d3b3aa39c08f8c2fc"
+    },
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar",
+      "sha256": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f"
+    },
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/kotlin-script-runtime-2.4.20.jar",
+      "sha256": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4"
+    },
+    {
+      "artifact": "/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/byte-buddy-1.18.2.jar",
+      "sha256": "f55b145f4caada9b2943e49762ea3171b02599c4c7e230fba8afc66a4a5135de"
+    },
+    {
+      "artifact": "/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/mockk-dsl-jvm-1.14.11.jar",
+      "sha256": "486179b645632a041edc1ecd1913983cefbfce58e7eec3f43c5c62c7aa80c77c"
+    },
+    {
+      "artifact": "/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/objenesis-3.4.jar",
+      "sha256": "95488102feaf2e2858adf6b299353677dac6c15294006f8ed1c5556f8e3cd251"
+    },
+    {
+      "artifact": "/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/mockk-agent-jvm-1.14.11.jar",
+      "sha256": "bb3af4f281c8d5d50141cad9d1a1f8dde9d2bd695b68054777830957708ea0b4"
+    },
+    {
+      "artifact": "/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/mockk-agent-api-jvm-1.14.11.jar",
+      "sha256": "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242"
+    },
+    {
+      "artifact": "/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/mockk-core-jvm-1.14.11.jar",
+      "sha256": "53a0ab8742aac4d1a6538cc77c6067de7e1a9c1a35358a873faa9c5ed2d58e51"
+    },
+    {
+      "artifact": "/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/mockk-jvm-1.14.11.jar",
+      "sha256": "f16462fbfe0596d84af976c0d401e3ed252336c75e14b971ba8b08af2aa172a9"
+    },
+    {
+      "artifact": "/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/byte-buddy-agent-1.18.2.jar",
+      "sha256": "d91e2d6d1b777687ab14a52b18b08aca32c4c91274131c99907674c661402a76"
+    }
+  ],
+  "compile": [
+    "java",
+    "-Xmx700m",
+    "-cp",
+    "/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar:/tmp/gptmobile-d7a45-tools/hamcrest-core-1.3.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/junit-4.13.2.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-compiler-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-reflect-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/byte-buddy-1.18.2.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/mockk-dsl-jvm-1.14.11.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/objenesis-3.4.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/mockk-agent-jvm-1.14.11.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/mockk-agent-api-jvm-1.14.11.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/mockk-core-jvm-1.14.11.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/mockk-jvm-1.14.11.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/byte-buddy-agent-1.18.2.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "17",
+    "-Xplugin=/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+    "-classpath",
+    "/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar:/tmp/gptmobile-d7a45-tools/hamcrest-core-1.3.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/junit-4.13.2.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-compiler-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-reflect-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/byte-buddy-1.18.2.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/mockk-dsl-jvm-1.14.11.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/objenesis-3.4.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/mockk-agent-jvm-1.14.11.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/mockk-agent-api-jvm-1.14.11.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/mockk-core-jvm-1.14.11.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/mockk-jvm-1.14.11.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/byte-buddy-agent-1.18.2.jar",
+    "-d",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/tests.jar",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/PhoneRepositoryWarmupBudget.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/DiagnosticExportMemory.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/JavaHeapWorkGate.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/PhoneRepositoryWarmupActivityTest.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/GitHubConversationContext.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/VoiceNativeEngineGate.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/IntelligencePreparationMemory.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/DiagnosticExportGate.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/GitHubRepositoryStateStore.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/PhoneRepositoryWarmupQueue.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/SecretVault.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/BackgroundPreparationSignal.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/VoiceMicrophoneLease.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/PhoneRepositoryWarmupActivity.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/PhoneRepositoryWarmupQueueTest.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/Excerpt.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/Inject.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/IntelligenceMemoryPressure.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/GitHubSearchContext.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/Context.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/VoicePlaybackWork.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/GitHubRepositoryInput.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/GitHubLiteralCandidateIndex.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/InferenceAdmission.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/GitHubRepositoryContext.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/RepositorySourcePriority.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/Guard.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/PhoneRepositoryExportAdmissionTest.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/PhoneRepositorySourceIndex.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/JavaHeapWorkGateTest.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/Hilt.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/sources/PhoneRepositoryGraph.kt"
+  ],
+  "test": [
+    "java",
+    "-Xmx256m",
+    "-javaagent:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/byte-buddy-agent-1.18.2.jar",
+    "-cp",
+    "/workspace/scratch/215bf0e1db9f/health-validation/warmup-retry-on-deferral/tests.jar:/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar:/tmp/gptmobile-d7a45-tools/hamcrest-core-1.3.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/junit-4.13.2.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-compiler-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-reflect-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/byte-buddy-1.18.2.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/mockk-dsl-jvm-1.14.11.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/objenesis-3.4.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/mockk-agent-jvm-1.14.11.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/mockk-agent-api-jvm-1.14.11.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/mockk-core-jvm-1.14.11.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/mockk-jvm-1.14.11.jar:/workspace/scratch/a793e8bf2818/routing-integration-review/transport-route/deps/byte-buddy-agent-1.18.2.jar",
+    "org.junit.runner.JUnitCore",
+    "dev.chungjungsoo.gptmobile.data.github.PhoneRepositoryWarmupQueueTest",
+    "dev.chungjungsoo.gptmobile.data.github.PhoneRepositoryWarmupActivityTest",
+    "dev.chungjungsoo.gptmobile.data.github.PhoneRepositoryExportAdmissionTest",
+    "dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGateTest"
+  ],
+  "compile_exit": 0,
+  "test_exit": 1
+}

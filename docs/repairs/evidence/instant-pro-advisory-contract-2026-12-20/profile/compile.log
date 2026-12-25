@@ -1,0 +1,21 @@
+/mnt/instant-pro-d5ecf7111be2/ip22-advisory-affinity-final-03/source/ConversationPrivacyContext.kt:115:62: warning: 'class ThreadDeath : Error' is deprecated. Deprecated in Java.
+            if (failure is VirtualMachineError || failure is ThreadDeath) throw failure
+                                                             ^^^^^^^^^^^
+/mnt/instant-pro-d5ecf7111be2/ip22-advisory-affinity-final-03/source/OpenRouterProfileOverrides.kt:14:39: warning: non-public primary constructor is exposed via the generated 'copy()' method of the 'data' class.
+
+The generated 'copy()' will change its visibility in future releases.
+
+To suppress the warning do one of the following:
+- Annotate the data class with the '@ConsistentCopyVisibility' annotation.
+- Use the '-Xconsistent-data-class-copy-visibility' compiler flag.
+- Annotate the data class with the '@ExposedCopyVisibility' annotation
+  (Discouraged, but can be used to keep binary compatibility).
+
+To learn more, see the documentation of the '@ConsistentCopyVisibility' and '@ExposedCopyVisibility' annotations.
+
+This will become an error in language version 2.5. See https://youtrack.jetbrains.com/issue/KT-11914.
+data class OpenRouterProfileOverrides private constructor(val raw: JsonObject) {
+                                      ^^^^^^^
+/mnt/instant-pro-d5ecf7111be2/ip22-advisory-affinity-final-03/source/ProviderRouteTelemetry.kt:108:13: warning: 'when' is exhaustive so 'else' is redundant here.
+            else -> Unit
+            ^^^^

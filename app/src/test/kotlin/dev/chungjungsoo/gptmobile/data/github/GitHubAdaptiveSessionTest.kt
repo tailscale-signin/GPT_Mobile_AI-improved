@@ -7,6 +7,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.diagnostics.AmpleDiagnosticMemory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
@@ -19,9 +20,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 
 class GitHubAdaptiveSessionTest {
+    @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
+
     private val options = """{"options":[{"id":"A","proposal":"Reuse components","tradeoffs":"Less variation","assumptions":"Source inspection pending"},{"id":"B","proposal":"New layout","tradeoffs":"More tests","assumptions":"Device qualification pending"}]}"""
     private val selection = """{"selected_id":"A","rationale":"Smaller tested change","risks":["Need source inspection"],"tests":["Compose interaction"]}"""
     private fun session(vararg events: ProviderEvent) = object : AgentProviderSession {

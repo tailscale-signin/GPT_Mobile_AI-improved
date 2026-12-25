@@ -38,6 +38,21 @@ class ResearchRepairContractsTest {
         assertTrue(runCatching { ResearchPlanContract.parse(Json.parseToJsonElement("""{"questions":[{"id":"Q1","text":"Task"}],"queries":[{"text":"query","questionIds":["Q2"]}]}""").jsonObject) }.isFailure)
     }
 
+    @Test fun deterministicFallbackPreservesLateExclusionsAndEveryAcceptedTaskSegment() {
+        val task = "Compare the measured outcomes, evidence quality, and adverse findings. " +
+            "Keep the exact population and comparator in scope. ".repeat(50) +
+            "Exclude animal studies and drinking-water exposure; require human inhalation evidence."
+        val fallback = ResearchPlanContract.fallback(task, requiresEvidence = true)
+        fun normalized(value: String) = value.trim().replace(Regex("\\s+"), " ")
+        assertEquals(normalized(task), normalized(fallback.questions.joinToString(" ") { it.text }))
+        assertTrue(fallback.questions.last().text.contains("Exclude animal studies"))
+        assertTrue(fallback.questions.all { it.text.length <= 1000 })
+        assertEquals(fallback.questions.map { it.id }.toSet(), fallback.queries.flatMap { it.questionIds }.toSet())
+        val parsed = ResearchPlanContract.parse(fallback.json(), requiresEvidence = true)
+        assertEquals(fallback.questions, parsed.questions)
+        assertTrue(runCatching { ResearchPlanContract.fallback("x".repeat(65_000), true) }.exceptionOrNull()?.message.orEmpty().contains("RESEARCH_PLAN_CAPACITY"))
+    }
+
     @Test fun readableQuotaAndKeywordOverlapDoNotProveCoverage() {
         val questions = listOf(ResearchQuestion("Q1", "Does a fixture improve accuracy?"))
         val source = ResearchSource("S1", "https://example.org", "Fixture prices", "Read", "The fixture price is exactly twenty dollars.")
@@ -53,7 +68,9 @@ class ResearchRepairContractsTest {
         val source = ResearchSource("S1", "https://example.org", "Fixture accuracy", "Read", "The study measured an accuracy improvement of two percent.")
         val claim = ResearchClaim("Accuracy improves", "S1", source.passage, "Supported", "Q1", "Relevant", true)
         assertFalse(assessResearchCoverage(questions, listOf(claim), listOf(source)).complete)
-        assertTrue(assessResearchCoverage(questions, listOf(claim), listOf(source.copy(reviewStatus = "peer_reviewed", publicationType = "controlled study"))).complete)
+        val receipt = ResearchPublicationStatusObservation(subjectId = "url:${source.canonicalUrl}", status = ResearchPublicationStatus.PEER_REVIEWED, provider = "crossref", providerRecordId = "fixture", recordUrl = source.url, recordDigest = researchHash("explicit fixture metadata"), assertion = "explicit_peer_review", observedAtMillis = 1, providerReceiptId = "fixture-receipt")
+        assertFalse(assessResearchCoverage(questions, listOf(claim), listOf(source.copy(reviewStatus = "peer_reviewed", publicationType = "controlled study"))).complete)
+        assertTrue(assessResearchCoverage(questions, listOf(claim), listOf(source.copy(reviewStatus = "peer_reviewed", publicationType = "controlled study", publicationStatusObservations = listOf(receipt)))).complete)
         assertFalse(assessResearchCoverage(questions, listOf(claim), listOf(source.copy(reviewStatus = "peer_reviewed", isRetracted = true))).complete)
     }
 

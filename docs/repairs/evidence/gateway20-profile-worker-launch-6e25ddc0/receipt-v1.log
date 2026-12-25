@@ -1,0 +1,10 @@
+test_power_loss_rollback_restores_settings_before_restart (test_gateway_desktop_updates.UpdateCycleTests.test_power_loss_rollback_restores_settings_before_restart) ... ok
+test_owned_requests_retain_encrypted_physical_timing_without_a_fake_job (test_gateway_profile_checks.ProfileCheckTests.test_owned_requests_retain_encrypted_physical_timing_without_a_fake_job) ... ok
+test_physical_receipt_rejects_duplicate_or_missing_admission (test_gateway_profile_checks.ProfileCheckTests.test_physical_receipt_rejects_duplicate_or_missing_admission) ... ok
+test_failed_initial_receipt_binding_rolls_back_admission (test_gateway_profile_checks.ProfileCheckTests.test_failed_initial_receipt_binding_rolls_back_admission) ... ok
+test_worker_launch_failure_is_durable_and_preserves_receipts (test_gateway_profile_checks.ProfileCheckTests.test_worker_launch_failure_is_durable_and_preserves_receipts) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.040s
+
+OK

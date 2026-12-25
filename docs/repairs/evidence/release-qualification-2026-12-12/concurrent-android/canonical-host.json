@@ -1,0 +1,42 @@
+{
+  "schema": "release-qualified-host-run-delta.v1",
+  "scope": "Fresh canonical host run after concurrent Android helper integration and DEX guard repair. Not full Android, packaged DEX, native Windows, physical-device, live-provider or publication qualification.",
+  "command": "bash scripts/validate-local.sh fast",
+  "started_utc": "2026-12-13T04:03:09.111593+00:00",
+  "elapsed_seconds": 189.963,
+  "exit_code": 0,
+  "source_parent_commit": "acfda9c79c12bbb82ff13355fa1b90cd74d7f039",
+  "staged_input_tree": "874977661cbbdde941b26d64194db4c142dd218a",
+  "source_manifest_basis": {
+    "path": "docs/repairs/evidence/release-qualification-2026-12-12/canonical-host.json",
+    "sha256": "f6284548bc617f1cf0cbd841b42a1a920ea51ec9850d7f0b40396ce7c61aefae",
+    "field": "source_sha256"
+  },
+  "source_sha256_overrides": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt": "6d66b81002321a45f95063f53005daa1352f58a181a7c184330b35e3e64cce51",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "ff9c246cfeeebbc8a0cecffd95089a4d90a09b13aec9d1f2b8ff7eb99e11eb7a",
+    "docs/architecture/feature-map.json": "9112fe0a8e257d087a936a04f9d77f5c60a6c2ded5fe80f791bbe2cf49ae3e45",
+    "release-scope.json": "6ccd36d90711d8af4f89dd3e30ffdc53dcac4d059da06ba6ce29a2f2ce3d2f8c",
+    "scripts/check_research_dispatch_size.py": "ef3b6ee1893ea15843e967d2f9ddda3c4f8d1e24bb97d9d67495d86d217f365e",
+    "scripts/tests/test_combined_dispatch_size.py": "c773274175197df4dd385c64b3340e191227180e5c756abe4aa96f6c5df6bac1"
+  },
+  "source_manifest_entries": 7156,
+  "source_manifest_sha256": "f2a77253478c173a8701977b88ba4ca28c127f9a758c3bd63ade948ceac3a1be",
+  "source_mismatches": [],
+  "compiler_inputs": {
+    "JVM_GRAPH_ASM": "/tmp/melo-dex-merge-evidence/dependencies/asm-9.9.1.jar",
+    "JVM_GRAPH_KOTLIN_CLASSPATH": "/tmp/melo-dex-merge-evidence/dependencies"
+  },
+  "compiler_dependencies_manifest_sha256": "55c629d2662f9bce7ee1ac084715b178667d3389f53bf0f57ae7f20a113f9ed2",
+  "test_counts": {
+    "run": 1550,
+    "passed": 1543,
+    "skipped": 7,
+    "failures": 0,
+    "errors": 0
+  },
+  "log_sha256": "6a64f3984e4b1e68869a21e989d116743bec57802e413cac75f4eb2e24fa1116",
+  "retained_log_sha256": "6a64f3984e4b1e68869a21e989d116743bec57802e413cac75f4eb2e24fa1116",
+  "log_normalization": "Trailing whitespace and terminal blank lines only; log_sha256 identifies original process output.",
+  "log_scope": "Synthetic CI/instrumentation, negative controls and retry fixture output in the canonical suite do not establish real Android, live-provider or publication execution."
+}

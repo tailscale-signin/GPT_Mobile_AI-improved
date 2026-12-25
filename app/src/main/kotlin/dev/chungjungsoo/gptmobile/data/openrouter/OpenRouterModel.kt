@@ -48,6 +48,8 @@ data class OpenRouterTopProvider(
 data class OpenRouterReasoningCapabilities(
     val mandatory: Boolean? = null,
     @SerialName("default_enabled") val defaultEnabled: Boolean? = null,
-    @SerialName("supported_efforts") val supportedEfforts: List<String> = emptyList(),
-    @SerialName("default_effort") val defaultEffort: String? = null
+    // Omitted means no effort selector; explicit null accepts the gateway's effort values.
+    @SerialName("supported_efforts") val supportedEfforts: List<String>? = emptyList(),
+    @SerialName("default_effort") val defaultEffort: String? = null,
+    @SerialName("supports_max_tokens") val supportsMaxTokens: Boolean? = null
 )

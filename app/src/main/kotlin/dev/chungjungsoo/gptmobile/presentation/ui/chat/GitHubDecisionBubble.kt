@@ -33,12 +33,14 @@ import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.github.GitHubChatDecision
 import dev.chungjungsoo.gptmobile.data.github.GitHubNativeDecisionReceipt
 import dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity
+import dev.chungjungsoo.gptmobile.data.preview.PreviewOperation
+import dev.chungjungsoo.gptmobile.data.preview.PreviewPrivacy
 import dev.chungjungsoo.gptmobile.data.queue.PendingPrompt
 import kotlin.math.abs
 
 internal val LocalGitHubNativeDecisions = staticCompositionLocalOf { emptyList<GitHubNativeDecisionReceipt>() }
 
-internal data class GitHubDecisionBubbleData(val label: String, val summary: String, val rejected: Boolean = false, val choice: Boolean = false)
+internal data class GitHubDecisionBubbleData(val label: String, val summary: String, val rejected: Boolean = false, val choice: Boolean = false, val decision: GitHubChatDecision? = null)
 
 private fun gitHubCommitCommandSha(text: String): String? =
     text.takeIf { it.startsWith("GitHub workspace: ") }?.let(GitHubTaskContinuity::publishedCommit)
@@ -62,35 +64,46 @@ internal fun GitHubNativeDecisionReceipt.bubble(): GitHubDecisionBubbleData {
 internal fun GitHubChatDecision.bubble(): GitHubDecisionBubbleData? {
     val selected = answer ?: return null
     return if (cancelled) {
-        GitHubDecisionBubbleData("Stopped task", question.take(110), rejected = true, choice = true)
+        GitHubDecisionBubbleData("Stopped task", question.take(110), rejected = true, choice = true, decision = this)
     } else {
-        GitHubDecisionBubbleData(if (automatic) "Suggested choice accepted" else "Choice saved", selected.take(150), choice = true)
+        GitHubDecisionBubbleData(if (automatic) "Suggested choice accepted" else "Choice saved", selected.take(150), choice = true, decision = this)
     }
 }
 
 @Composable
-internal fun rememberGitHubTurnDecisions(choices: List<GitHubChatDecision>, commits: List<GitHubNativeDecisionReceipt>, messages: List<MessageV2>, queue: List<PendingPrompt>): Map<Int, List<GitHubDecisionBubbleData>> =
-    remember(choices, commits, messages, queue) {
+internal fun rememberGitHubTurnDecisions(commits: List<GitHubNativeDecisionReceipt>, messages: List<MessageV2>, queue: List<PendingPrompt>): Map<Int, List<GitHubDecisionBubbleData>> =
+    remember(commits, messages, queue) {
         val visibleCommits = if (commits.any { it.sha != null }) {
             (messages.asSequence().map { it.content } + queue.asSequence().map { it.text }).mapNotNull(::gitHubCommitCommandSha).toSet()
         } else {
             emptySet()
         }
-        val completedChoices = choices.filter { it.delivered || it.cancelled }.mapNotNull { decision -> decision.bubble()?.let { decision.sourceMessageId to it } }
         val otherReceipts = commits.filter { it.sha?.lowercase(java.util.Locale.ROOT) !in visibleCommits }.map { it.sourceMessageId to it.bubble() }
-        (completedChoices + otherReceipts).groupBy({ it.first }, { it.second })
+        otherReceipts.groupBy({ it.first }, { it.second })
     }
 
 @Composable
-internal fun GitHubTurnDecisions(values: List<GitHubDecisionBubbleData>) {
+internal fun GitHubTurnDecisions(values: List<GitHubDecisionBubbleData>, busy: Boolean = false, onContinue: ((String) -> Unit)? = null, onStop: ((String) -> Unit)? = null) {
     if (values.isEmpty()) return
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
-        values.forEach { GitHubDecisionBubble(it) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        values.forEach { value ->
+            androidx.compose.runtime.key(value.decision?.id ?: value) {
+                GitHubDecisionBubble(value)
+                value.decision?.takeIf { it.awaitingDelivery }?.let { decision ->
+                    if (onContinue != null && onStop != null) GitHubSavedDecisionActions(listOf(decision), busy, onContinue, onStop)
+                }
+            }
+        }
     }
 }
 
 @Composable
 internal fun GitHubDecisionBubble(value: GitHubDecisionBubbleData, modifier: Modifier = Modifier) {
+    val decision = value.decision
+    if (decision != null) {
+        GitHubChoiceReceipt(decision, modifier)
+        return
+    }
     val colors = MaterialTheme.colorScheme
     val accent = if (value.rejected) colors.onSurfaceVariant else colors.primary
     Surface(
@@ -138,4 +151,28 @@ internal fun Modifier.gitHubDecisionOutline(shape: Shape, active: Boolean = true
 @Composable
 internal fun GitHubPendingPrompt(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp).gitHubDecisionOutline(MaterialTheme.shapes.large), contentAlignment = Alignment.Center) { content() }
+}
+
+/** Saved answers appear in the originating response preview. */
+@Composable
+internal fun GitHubChoicePreview(choices: List<GitHubChatDecision>, busy: Boolean, onContinue: (String) -> Unit, onStop: (String) -> Unit) {
+    if (choices.isEmpty()) return
+    val clock = rememberPreviewClock(live = false, visible = true)
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        choices.forEach { decision ->
+            androidx.compose.runtime.key(decision.id) {
+                val answer = decision.answer
+                if (answer != null) {
+                    PreviewTaskRow(
+                        text = PreviewPrivacy.text(if (decision.cancelled) "Task stopped" else "Choice: $answer", emptyList(), LocalPrivateChat.current) ?: "Your choice",
+                        operation = PreviewOperation.USER_DECISION,
+                        live = false,
+                        clock = clock,
+                        identity = "choice:${decision.id}"
+                    )
+                    if (decision.awaitingDelivery) GitHubSavedDecisionActions(listOf(decision), busy, onContinue, onStop)
+                }
+            }
+        }
+    }
 }

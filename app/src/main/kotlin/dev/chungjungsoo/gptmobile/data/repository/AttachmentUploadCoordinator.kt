@@ -12,7 +12,7 @@ import dev.chungjungsoo.gptmobile.data.network.AnthropicAPI
 import dev.chungjungsoo.gptmobile.data.network.GoogleAPI
 import dev.chungjungsoo.gptmobile.data.network.OpenAIAPI
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
-import dev.chungjungsoo.gptmobile.util.DocumentTextExtractor
+import dev.chungjungsoo.gptmobile.util.DocumentExtraction
 import dev.chungjungsoo.gptmobile.util.FileUtils
 import java.io.File
 import javax.inject.Inject
@@ -36,9 +36,9 @@ class AttachmentUploadCoordinator @Inject constructor(
         } else {
             // PDFs can still use native visual understanding when no text layer is present.
             if (preparationResult.mimeType == "application/pdf") {
-                runCatching { DocumentTextExtractor.extract(context, File(preparedFilePath), preparationResult.mimeType) }.getOrNull()
+                runCatching { DocumentExtraction.extract(context, File(preparedFilePath), preparationResult.mimeType) }.getOrNull()
             } else {
-                DocumentTextExtractor.extract(context, File(preparedFilePath), preparationResult.mimeType)
+                DocumentExtraction.extract(context, File(preparedFilePath), preparationResult.mimeType)
             }
         }
         ChatAttachment(

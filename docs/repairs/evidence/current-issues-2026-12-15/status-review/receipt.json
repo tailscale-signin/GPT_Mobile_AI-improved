@@ -1,0 +1,224 @@
+{
+  "head": "f1f5572915d09a52a883c67fdf4b5f925b971d4b",
+  "production_revision": null,
+  "test_overlay": true,
+  "whole": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusRequest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusEvidence.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusPolicyEvidence.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInventoryQuery.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullRequestQuery.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CompiledToolContract.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayJsonBytes.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ToolSchemaDocumentation.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusPlanningBudgetTest.kt"
+  ],
+  "slices": [
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+      "compiled_file": "AgentContracts.kt",
+      "compiled_sha256": "e74059754d4c5ca8157eefe5ec28fc6d8d45ba6da0827020d8c5dfcea4cc7cd0",
+      "scope": "Exact tool call and definition DTOs."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt",
+      "compiled_file": "AgentContractVersion.kt",
+      "compiled_sha256": "2cd6a8868ad7bcb8581e05726f50f7317bf7ddd892b3722861abab8651b90c23",
+      "scope": "Exact contract version DTO."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt",
+      "compiled_file": "ToolArgumentValidator.kt",
+      "compiled_sha256": "18dbfcb4e7a3fecfd86a9a792c3de9641ff230db3e4a4948fd76d7e453117af6",
+      "scope": "Exact production declarations; unrelated owner functions are excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
+      "compiled_file": "GitHubOperationTool.kt",
+      "compiled_sha256": "6925e29b05e80bf7bd2f97283ed9011d4ce67d0da9f45b6121e53bdbab85d738",
+      "scope": "Exact production declarations; unrelated owner functions are excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt",
+      "compiled_file": "GitHubOperationArguments.kt",
+      "compiled_sha256": "de3f3592c995ecd7a11c235397145469c2e29d52724f1855a083de14f19e6c9f",
+      "scope": "Exact production declarations; unrelated owner functions are excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt",
+      "compiled_file": "GitHubResultViews.kt",
+      "compiled_sha256": "d4de6be845fe33a71d45a9870b761c90055f93fa1f355c9300d17529913cabac",
+      "scope": "Exact production declarations; unrelated owner functions are excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedEvidenceQuery.kt",
+      "compiled_file": "GitHubSavedEvidenceQuery.kt",
+      "compiled_sha256": "c5daf4268a2eb0114c44043257d88b0ecbf1d1bb2b7541c320b20539a7c3f472",
+      "scope": "Exact production declarations; unrelated owner functions are excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCollaboration.kt",
+      "compiled_file": "GitHubCollaboration.kt",
+      "compiled_sha256": "19886f4fa06c72a9413fbf0824bbe5b8dd02e1c2db2e15144a0158de2d2e4b09",
+      "scope": "Exact production declarations; unrelated owner functions are excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueManagement.kt",
+      "compiled_file": "GitHubIssueManagement.kt",
+      "compiled_sha256": "4cbbbb1483b73d54e81ece16a36afa85ca00cc3b13daed1cef2f24587c275484",
+      "scope": "Exact production declarations; unrelated owner functions are excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOwnedFixtures.kt",
+      "compiled_file": "GitHubOwnedFixtures.kt",
+      "compiled_sha256": "d7cd198338d2a89ba2c799d41b40df818f49c5bc39c5705661d03ceb504e645d",
+      "scope": "Exact production declarations; unrelated owner functions are excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiFixture.kt",
+      "compiled_file": "GitHubCiFixture.kt",
+      "compiled_sha256": "994caf8c0cc605b0ca0bef42f1dc5c91e99717540cccbd3b6ba3951043da74ba",
+      "scope": "Exact production declarations; unrelated owner functions are excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt",
+      "compiled_file": "GitHubOperationFamily.kt",
+      "compiled_sha256": "1095ba43c487ace9faf1ae0ab044bba07830644ead469f50980df3ea2ec2dd31",
+      "scope": "Exact native operation family resolver."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubActionIdentity.kt",
+      "compiled_file": "GitHubActionIdentity.kt",
+      "compiled_sha256": "a44078c23e4e1d472af53fb7aab57bfecc27222a0078cf06f3b4b85e63c44d1c",
+      "scope": "Exact production declarations; unrelated owner functions are excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportRecovery.kt",
+      "compiled_file": "GitHubTransportRecovery.kt",
+      "compiled_sha256": "d0b8fa07f0939e160bb0dcafe8aa6b8359376d6f143427a9d7ed27b8c1798b0b",
+      "scope": "Exact production declarations; unrelated owner functions are excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt",
+      "compiled_file": "GitHubTaskContinuity.kt",
+      "compiled_sha256": "09271feedde8fedff445a2766aca9ff3cf8f7f0459dc08c776bfd140c1805809",
+      "scope": "Exact production declarations; unrelated owner functions are excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+      "compiled_file": "GitHubEvidenceBook.kt",
+      "compiled_sha256": "fc071b188eb2aa231daa6f92c626a27e1dd5f2fb4c578c5c2b1d05a6805bd014",
+      "scope": "Exact production declarations; unrelated owner functions are excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicy.kt",
+      "compiled_file": "GitHubEvidencePolicy.kt",
+      "compiled_sha256": "7030376b172755508d1d88a47550b7df0499ec7e41205d23691d4a743ed345dd",
+      "scope": "Exact production declarations; unrelated owner functions are excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCompletion.kt",
+      "compiled_file": "GitHubRequestCompletion.kt",
+      "compiled_sha256": "e810b500bc2bc1f4275091d0f92a38a622f76dab92545de92d5afc2a883a03da",
+      "scope": "Exact production declarations; unrelated owner functions are excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAuthorizedCatalog.kt",
+      "compiled_file": "GitHubAuthorizedCatalog.kt",
+      "compiled_sha256": "440640e38c3ca2333e721c9c1035e429d11331b72db98012d913a70350b1f05a",
+      "scope": "Exact production declarations; unrelated owner functions are excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSemanticSummary.kt",
+      "compiled_file": "GitHubSemanticSummary.kt",
+      "compiled_sha256": "d69321c32b7f29ebf828c7c4de84920aa924d03530dc3e3d1fc5ee8707c2dea6",
+      "scope": "Exact production declarations; unrelated owner functions are excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubLookupRoute.kt",
+      "compiled_file": "GitHubLookupRoute.kt",
+      "compiled_sha256": "80de064019df2105cf758c3a6323fc56008db8e5ba0b2100f39b5189f66f8db9",
+      "scope": "Exact native lookup route enum and request parser; official MCP matching excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubQuickWorkflow.kt",
+      "compiled_file": "GitHubQuickWorkflow.kt",
+      "compiled_sha256": "91fc9b918052e1a47b0a658d44908cf0a62fc8f8cc40b503b4c4f68c530d2daf",
+      "scope": "Exact repository-health preset DTO and status preset."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPolicyResponseObservation.kt",
+      "compiled_file": "GitHubPolicyResponseObservation.kt",
+      "compiled_sha256": "fb88a303326fbfc7843a31886d2443e8dc11338985813cf8b52e383acf8550eb",
+      "scope": "Exact production declarations; unrelated owner functions are excluded."
+    }
+  ],
+  "ports": {
+    "UnusedDtoPorts.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.agent\nimport kotlinx.serialization.json.*\ntypealias ProviderToolInvocation = Unit\ntypealias ProviderWireEvidence = Unit\n",
+      "scope": "Unused nullable diagnostic DTO fields only. No provider, tool execution or persistence behavior is replaced."
+    }
+  },
+  "source_hashes": {
+    "docs/repairs/evidence/github-conformance-delivery-search-2026-11-28/conformance-and-fixtures/helpers.py": "dbe2f78a730ed4b252b8152016298ed2b07d89145c14101d2c15adb8f91a4136",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusRequest.kt": "1ce1833b7fd73dfb9a7c25c3d3246ad2904d87f3d40a86640c0b075bd60819ea",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusEvidence.kt": "ffa5b8fd845d6a598d9ff1c79b52bb4ae0e9cb91a9cf292874dd1711e91eaf37",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusPolicyEvidence.kt": "f44c033e4ec92004598414f0a359cbf8dfe6db64e0b0526a98567baf15eaa82b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInventoryQuery.kt": "5063e1c44990f0e543725d2abc02c690bdc97dfc1d43848128a3841fc865af33",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullRequestQuery.kt": "4a4fd64245e3b1b4e7abdd84b7a82c919a65446da408b48effcf173208cad947",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt": "9eead9fe2f6583ac66c7792bbede2f497ba78a4286ccfe04fd21e0a847408d28",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CompiledToolContract.kt": "0c1a7c2671b35e1de8a175fd4af303080a0127d55dda5baf756b6fff9dc4f006",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayJsonBytes.kt": "5f5a53457eaed51d796471d4e1193244b7c504a3c337c09c8cedb166d7d5b77f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ToolSchemaDocumentation.kt": "7162f92424af4d39969f6b42c899cbea2f25b825f925c4e7f6b272a2938f6d85",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "67acb00795436b9e550d83d32329995f56d73e709bf9ac73ec7c8ca8b57e0f8c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt": "8b445e03781a6ebb533e294af06920abdaabc5f5be4a012ea4b8aa5f0dc5c9fe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt": "bb1a680b8ccf535c22161ace58768146f6775b37ae8e17e2299249479d5dc842",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt": "ea41a06125c3ee68c6ac0fcae864f070a5a9232272343d94fb2a975bcdbfdcfa",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt": "820b7b2c274345b7e1cf33189ee2f8ca2bfb590e6cc268731ddebc10d774b177",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt": "26863fa82d7faacdb5580641f7c7543627d176f41bc814ffa68480101019c4d6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubSavedEvidenceQuery.kt": "10e71274d301fbf3a6d3260415edccfef9ad550335e3dcc231fe0e27f4179024",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCollaboration.kt": "c8f67f473fd5cde0b319be3aaceae1f3987e23a8a422de452e3d0b1bbc366111",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueManagement.kt": "bddcb5c23bafc70ab4b8433ba2ac3596ef519eaf533b41861a802cd02140cf42",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOwnedFixtures.kt": "eefbc691e8582e993b0081d2614d6c5f3848db074fa264fd2a85d28c7e29ea71",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiFixture.kt": "f69e91f2354a43c6fcf23ae9b199b82684940c8f8c043e171ce9caecff8d6554",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt": "55375edb50971e6713aab7d6b8c17c3a3ff5bb3505d5403d938a0e310f4d3525",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubActionIdentity.kt": "d2508288da7207a085e812ab6c105d505d907275d1b3616d7939cf2a13258b6c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportRecovery.kt": "6eb22be081e43da009b9443b2a4318c9e53dd1d2d8a0865e89b0cceddccd8fd0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt": "b58a9bb00f91e2de6c6ddbb77e7d10545df132ed048522c0bb31d97f9e0dd610",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "0b1541ee6a9717501ac78e01cf37f6354d9b0f0317aaa34a4288895f4522c9ca",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicy.kt": "fa5cb34891a539d47400f2c0c56b7d5c892d0ba2dae2914350cde2bb64caf26b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCompletion.kt": "13f8dac466183d5a3a02c36a1a3ae39af840eef47a14b499c90354b4ad82b875",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAuthorizedCatalog.kt": "970eb36c36bbf699316a57cb1600f88afec93604d44f8099d681f7f3c938b684",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSemanticSummary.kt": "ee953267daa825c9ad287ecbff6872dc3c64847488d7f92a4d1e8daa10aca12b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubLookupRoute.kt": "bbc5e9028dbdcf5e047a47d1c8b20f576dc87377e02c10489292343377e78e53",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubQuickWorkflow.kt": "d7378e2d25c0c7b70c2f179c04c8a5b7e08e1b3ea0b966acffb723aa2b0d14aa",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPolicyResponseObservation.kt": "70e4524419635ad148ff2724b5fdb6880b45070e4d4faa759830c07e6d6b5db2",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusPlanningBudgetTest.kt": "59e27089698680174288e9027e601eb14518ea4725e3cca32b38a55fabdfad1e",
+    "gradle/verification-metadata.xml": "57b1a7777a6abba9a825969a318d1cac424967fa2b386951486be7deb2a1a157"
+  },
+  "compile_exit": 0,
+  "dependency_hashes": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-coroutines-test-jvm-1.11.0.jar": "d4f7ee71da708af4719dceb6d3200c8f9dc5146ea1a812cb628ed53c64196f96",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05"
+  },
+  "limits": "Complete current status planner, evidence evaluator and actual action schemas. Host JVM behavior only; no Android, HTTP, provider, persistence, physical device or live GitHub execution.",
+  "junit_exit": 0,
+  "runner_sha256": "302ea510a9fae8e01a0af23368f2d9aa15db3c96f23b02a20ccf69abd78fe88a",
+  "working_tree_source_hashes": true,
+  "tests": 30,
+  "status": "PASSED",
+  "inputs_unchanged": true
+}

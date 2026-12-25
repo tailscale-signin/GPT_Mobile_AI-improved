@@ -13,7 +13,9 @@ import androidx.browser.auth.AuthTabIntent
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,6 +52,7 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
     private var lastOAuthCallback: String? = null
     private var lastOAuthLaunchUri: String? = null
     private var lastOAuthLaunchTime: Long = 0L
+    private var startupLauncherEntryPending = false
 
     @Volatile
     private var keepSplashOnScreen = true
@@ -60,6 +63,9 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
         }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        startupLauncherEntryPending = savedInstanceState == null &&
+            (intent?.action == Intent.ACTION_MAIN || intent?.action == null) &&
+            intent?.data == null
         authTabLauncher = AuthTabIntent.registerActivityResultLauncher(this) { result ->
             dispatchOAuthCallback(result.resultUri?.toString())
         }
@@ -89,20 +95,28 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
                     customPrimaryArgb = LocalCustomPrimaryArgb.current,
                     customPalette = dev.chungjungsoo.gptmobile.presentation.common.LocalCustomPalette.current
                 ) {
+                    val startupSurface = androidx.compose.material3.MaterialTheme.colorScheme.surface
+                    SideEffect { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(startupSurface.toArgb())) }
                     IssueReportHost(issueReportViewModel, showPrompts = isReady || startupError != null, onOpenGitHubSettings = { if (isReady) navController.navigate(Route.TOOL_CONNECTIONS) { launchSingleTop = true } }) { openReport ->
                         if (startupError != null) {
                             StartupRecoveryScreen(requireNotNull(startupError), mainViewModel::retryStartup)
                         } else if (!isReady) {
-                            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { androidx.compose.material3.CircularProgressIndicator() }
+                            androidx.compose.material3.Surface(modifier = androidx.compose.ui.Modifier.fillMaxSize(), color = startupSurface) {
+                                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { androidx.compose.material3.CircularProgressIndicator() }
+                            }
                         } else {
-                            dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropHost {
-                                SetupNavGraph(
-                                    navController = navController,
-                                    toolConnectionsViewModel = toolConnectionsViewModel,
-                                    onLaunchOAuth = ::launchOAuth,
-                                    onReportIssue = openReport,
-                                    onReportVoiceDownload = issueReportViewModel::openVoiceDownloadReport
-                                )
+                            AppPresentationSettings(mainViewModel) {
+                                FeaturePreparationHost {
+                                    dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropHost {
+                                        SetupNavGraph(
+                                            navController = navController,
+                                            toolConnectionsViewModel = toolConnectionsViewModel,
+                                            onLaunchOAuth = ::launchOAuth,
+                                            onReportIssue = openReport,
+                                            onReportVoiceDownload = issueReportViewModel::openVoiceDownloadReport
+                                        )
+                                    }
+                                }
                             }
                             LaunchedEffect(navController) {
                                 navController.checkForExistingSettings()
@@ -138,7 +152,12 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
         val messageId = if (intent.hasExtra(EXTRA_TARGET_MESSAGE_ID)) intent.getIntExtra(EXTRA_TARGET_MESSAGE_ID, -1) else intent.getStringExtra("message_id")?.toIntOrNull() ?: -1
         if (chatId <= 0) return
         var route = "chat_room/$chatId"
-        if (messageId > 0) route += "?targetMessageId=$messageId"
+        if (messageId > 0) {
+            route += "?targetMessageId=$messageId"
+            intent.getStringExtra(EXTRA_RESEARCH_REPORT_ID)?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }?.let {
+                route += "&researchReportId=$it"
+            }
+        }
         intent.getStringExtra("incomingShare")?.takeIf { it.matches(Regex("[a-f0-9-]{36}")) }?.let { route += (if ('?' in route) "&" else "?") + "incomingShare=$it" }
         mainViewModel.enqueueNavigation(route, eventId)
     }
@@ -148,7 +167,9 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 mainViewModel.pendingNavigation.collect { events ->
                     events.firstOrNull()?.let { event ->
-                        navigate(event.substringAfter('|')) { launchSingleTop = true }
+                        val route = event.substringAfter('|')
+                        // A notification for another report needs its own SavedStateHandle and message owner.
+                        navigate(route) { launchSingleTop = "&researchReportId=" !in route }
                         mainViewModel.consumeNavigation(event)
                     }
                 }
@@ -199,16 +220,33 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
                         MainViewModel.SplashEvent.OpenIntro -> {
                             navigate(Route.GET_STARTED) {
                                 popUpTo(Route.CHAT_LIST) { inclusive = true }
+                                launchSingleTop = true
                             }
                         }
 
                         MainViewModel.SplashEvent.OpenMigrate -> {
                             navigate(Route.MIGRATE_V2) {
                                 popUpTo(Route.CHAT_LIST) { inclusive = true }
+                                launchSingleTop = true
                             }
                         }
 
-                        else -> {}
+                        MainViewModel.SplashEvent.OpenSetup -> {
+                            navigate(Route.SETUP_ROUTE) {
+                                popUpTo(Route.CHAT_LIST) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
+
+                        MainViewModel.SplashEvent.OpenHome -> {
+                            val openStartup = shouldOpenStartupChat(
+                                startupLauncherEntryPending,
+                                currentDestination?.route,
+                                mainViewModel.pendingNavigation.value.isNotEmpty()
+                            )
+                            startupLauncherEntryPending = false
+                            if (openStartup) navigate(Route.STARTUP_CHAT) { launchSingleTop = true }
+                        }
                     }
                 }
             }
@@ -219,6 +257,7 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
         const val EXTRA_NOTIFICATION_EVENT_ID = "notificationEventId"
         const val EXTRA_CHAT_ROOM_ID = "chatRoomId"
         const val EXTRA_TARGET_MESSAGE_ID = "targetMessageId"
+        const val EXTRA_RESEARCH_REPORT_ID = "researchReportId"
         private const val OAUTH_LAUNCH_DEBOUNCE_MS = 1000L
     }
 }

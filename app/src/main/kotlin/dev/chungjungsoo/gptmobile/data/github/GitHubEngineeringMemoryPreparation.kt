@@ -12,13 +12,20 @@ internal object GitHubEngineeringMemoryPreparation {
         tools: List<ResolvedAgentTool>,
         load: suspend () -> String,
         unavailable: suspend (GitHubEngineeringMemoryAccessRejected) -> Unit
-    ): String {
-        if (!eligible(context, tools)) return ""
+    ): String = prepareOptional(context, tools, load, unavailable).orEmpty()
+
+    suspend fun <T> prepareOptional(
+        context: GitHubConversationContext,
+        tools: List<ResolvedAgentTool>,
+        load: suspend () -> T?,
+        unavailable: suspend (GitHubEngineeringMemoryAccessRejected) -> Unit
+    ): T? {
+        if (!eligible(context, tools)) return null
         return try {
             load()
         } catch (rejected: GitHubEngineeringMemoryAccessRejected) {
             unavailable(rejected)
-            ""
+            null
         }
     }
 }

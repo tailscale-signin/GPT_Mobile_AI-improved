@@ -1,0 +1,53 @@
+{
+  "scope": "Canonical gateway/check_gateway.py per-file process runner, unchanged 120 s budgets; native local Git on Linux; no native Windows qualification.",
+  "results": [
+    {
+      "module": "test_gateway_workspace_git.py",
+      "timeout_seconds": 120,
+      "passed": true,
+      "elapsed_seconds": 8.814,
+      "output": "test_gateway_workspace_git.py: Ran 10 tests in 7.156s; OK\n"
+    },
+    {
+      "module": "test_gateway_workspace_git_authority.py",
+      "timeout_seconds": 120,
+      "passed": true,
+      "elapsed_seconds": 6.016,
+      "output": "test_gateway_workspace_git_authority.py: Ran 10 tests in 4.640s; OK\n"
+    },
+    {
+      "module": "test_gateway_workspace_git_ownership.py",
+      "timeout_seconds": 120,
+      "passed": true,
+      "elapsed_seconds": 5.429,
+      "output": "test_gateway_workspace_git_ownership.py: Ran 10 tests in 4.680s; OK\n"
+    },
+    {
+      "module": "test_gateway_workspace_git_retention.py",
+      "timeout_seconds": 120,
+      "passed": true,
+      "elapsed_seconds": 5.306,
+      "output": "test_gateway_workspace_git_retention.py: Ran 9 tests in 4.369s; OK\n"
+    },
+    {
+      "module": "test_gateway_workspace_git_discovery.py",
+      "timeout_seconds": 120,
+      "passed": true,
+      "elapsed_seconds": 1.002,
+      "output": "test_gateway_workspace_git_discovery.py: Ran 1 test in 0.011s; OK\n"
+    }
+  ],
+  "source_sha256": {
+    "gateway/tests/test_gateway_workspace_git.py": "ed5e65b3f592f28c2705e0ec510d52d29e4cf93c2f627c87c7fae4ec1e8499c7",
+    "gateway/tests/test_gateway_workspace_git_authority.py": "31b9bde9f8cb44d7281b72cb7b7f6387fdb73121aad21aee6228d2cd347edc46",
+    "gateway/tests/test_gateway_workspace_git_ownership.py": "ef0dae55ecb784b956f3e651580724d0a3e5f7b3b2fad07c8210d1330e74adab",
+    "gateway/tests/test_gateway_workspace_git_retention.py": "d0ccaf91e0998905b4b0813d1b128c5c57b559c27060145f21e89eae9f34ea5b",
+    "gateway/tests/test_gateway_workspace_git_discovery.py": "5f26fc3b64ffd6ddab0feca210e6b84065817b9ce1d710deb741d2df77a26d0c"
+  },
+  "unchanged_runner_sha256": "9f7e3708c2ec3b2a4f2a966e197ff6693c455a6f59b78aa5676cc5b7253e72e8",
+  "source_mismatches": [],
+  "original_class_source_sha256": "aa7e4ef75b5ac54260b702992735f7503b523c0316406e496242a69ab2658ea5",
+  "original_class_source_matches_candidate": true,
+  "negative_controls_path": "workspace-git-discovery-negative-controls.json",
+  "commit": "e4d6293ed6b71220d6b4ce926b0c3ef1796d7eb3"
+}

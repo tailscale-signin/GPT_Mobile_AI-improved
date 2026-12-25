@@ -11,6 +11,7 @@ import codecs
 from collections import Counter, defaultdict
 import hashlib
 import json
+import math
 import re
 from pathlib import Path
 import tempfile
@@ -288,6 +289,30 @@ def load_diagnostic_log(path: Path) -> dict:
     }
 
 
+def _staged_needs_attention(manifest: dict) -> bool:
+    return not manifest["captureCompleted"] or manifest["emptyCriticalEvidence"] or manifest["usefulRecords"] == 0
+
+
+def _only_source_limit_omissions(stages: list[dict]) -> bool:
+    """Match the capture owner's bounded source-review case, not resumable collector gaps."""
+    source_limits = {"PROTECTED_PAYLOAD_BYTE_LIMIT", "PROTECTED_METADATA_LIMIT", "PROTECTED_CHUNK_SIZE_LIMIT"}
+    incomplete = [stage for stage in stages if stage["status"] not in {"COMPLETED", "EMPTY"}
+                  or stage["critical"] and stage["evidenceRecords"] == 0]
+    if not incomplete:
+        return False
+    for stage in incomplete:
+        omissions = stage.get("omissions")
+        reason = stage.get("omissionReason")
+        if not isinstance(omissions, dict) or not isinstance(reason, str):
+            return False
+        reasons = {reason for reason, count in omissions.items() if type(count) is int and count > 0}
+        if (stage.get("collectionCompleted") is not True
+                or reason not in source_limits | {"RETAINED_SOURCE_OMISSIONS"}
+                or not reasons or not reasons <= source_limits):
+            return False
+    return True
+
+
 def load_staged_snapshot(archive: zipfile.ZipFile, manifest: dict, maximum_bytes: int = MAX_BYTES) -> dict:
     """Validate staged captures without retaining their potentially large record bodies."""
     stages = manifest.get("stages")
@@ -311,11 +336,14 @@ def load_staged_snapshot(archive: zipfile.ZipFile, manifest: dict, maximum_bytes
         if any(type(value) is not int or value < 0 for value in counts) or counts[2] > counts[1]:
             raise ValueError("Invalid diagnostic record counts")
         status = stage.get("status")
-        if status not in {"COMPLETED", "EMPTY", "PARTIAL", "FAILED"}:
+        if not isinstance(status, str) or status not in {"COMPLETED", "EMPTY", "PARTIAL", "FAILED"}:
             raise ValueError("Invalid diagnostic stage status")
+        if type(stage.get("critical")) is not bool:
+            raise ValueError("Invalid diagnostic stage critical flag")
         if status == "COMPLETED" and counts[1] == 0:
             raise ValueError("Empty diagnostics cannot be complete")
-        if status == "EMPTY" and (counts[2] != 0 or not stage.get("omissionReason")):
+        reason = stage.get("omissionReason")
+        if status == "EMPTY" and (counts[2] != 0 or not isinstance(reason, str) or not reason.strip()):
             raise ValueError("Empty stage must explain missing evidence")
         sha = hashlib.sha256()
         decoder = codecs.getincrementaldecoder("utf-8")("strict")
@@ -340,11 +368,19 @@ def load_staged_snapshot(archive: zipfile.ZipFile, manifest: dict, maximum_bytes
     complete = all(stage["status"] in {"COMPLETED", "EMPTY"} for stage in stages)
     critical = any(stage.get("critical") is True and stage["evidenceRecords"] > 0 for stage in stages)
     empty_critical = any(stage.get("critical") is True and stage["evidenceRecords"] == 0 for stage in stages)
-    if (manifest.get("usefulRecords") != useful or manifest.get("capturedFully") is not False
+    needs_attention = not complete or empty_critical or useful == 0
+    expected_retry = needs_attention and not _only_source_limit_omissions(stages)
+    # Older v1 captures used retryRecommended for both incompleteness and an
+    # actionable retry. Their original claim remains readable without treating
+    # a new source-only review archive as a complete capture.
+    legacy_retry = "needsAttention" not in manifest and manifest.get("retryRecommended") is needs_attention
+    if (type(manifest.get("usefulRecords")) is not int or manifest["usefulRecords"] != useful
+            or manifest.get("capturedFully") is not False
             or manifest.get("captureCompleted") is not complete
             or manifest.get("criticalEvidenceAvailable") is not critical
             or manifest.get("emptyCriticalEvidence") is not empty_critical
-            or manifest.get("retryRecommended") is not (not complete or empty_critical or useful == 0)):
+            or "needsAttention" in manifest and manifest["needsAttention"] is not needs_attention
+            or manifest.get("retryRecommended") is not expected_retry and not legacy_retry):
         raise ValueError("Diagnostic completeness claims disagree with stage evidence")
     availability = manifest.get("evidenceAvailability")
     if availability is not None:
@@ -371,7 +407,25 @@ def _read_manifest(archive: zipfile.ZipFile) -> dict:
         data = stream.read(MAX_MANIFEST_BYTES + 1)
     if len(data) > MAX_MANIFEST_BYTES:
         raise ValueError("Diagnostic manifest exceeds the inspection limit")
-    manifest = json.loads(data)
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("Duplicate diagnostic manifest key")
+            result[key] = value
+        return result
+
+    def invalid_constant(_):
+        raise ValueError("Non-finite diagnostic manifest number")
+
+    def finite_float(value):
+        number = float(value)
+        if not math.isfinite(number):
+            return invalid_constant(value)
+        return number
+
+    manifest = json.loads(data, object_pairs_hook=unique_object, parse_constant=invalid_constant,
+                          parse_float=finite_float)
     if not isinstance(manifest, dict):
         raise ValueError("Invalid diagnostic manifest")
     return manifest
@@ -489,6 +543,7 @@ def load_diagnostic_bundle(archive: zipfile.ZipFile, manifest: dict) -> dict:
                 verified[name] = dict(
                     **descriptor, sourceIdentityHash=captured["sourceIdentityHash"],
                     captureCompleted=captured["captureCompleted"], retryRecommended=captured["retryRecommended"],
+                    needsAttention=_staged_needs_attention(captured),
                     usefulRecords=captured["usefulRecords"], criticalEvidenceAvailable=captured["criticalEvidenceAvailable"],
                     stages={stage["id"]: {key: stage.get(key) for key in ("fileName", "sha256", "bytes", "records", "status", "evidenceRecords")}
                             for stage in captured["stages"]},
@@ -505,15 +560,17 @@ def load_diagnostic_bundle(archive: zipfile.ZipFile, manifest: dict) -> dict:
             reference = link["stage"]
             identity = reference.get("stage")
             stage = part["stages"].get(identity) if isinstance(identity, str) else None
-            if stage is None or any(stage[key] != reference[key] for key in ("fileName", "sha256", "bytes", "records")):
+            if stage is None or any(type(stage[key]) is not type(reference[key]) or stage[key] != reference[key]
+                                    for key in ("fileName", "sha256", "bytes", "records")):
                 unresolved.append(dict(fileName=link["fileName"], reason="STAGE_REFERENCE_MISMATCH"))
     if closure_declared and unresolved:
         raise ValueError("Diagnostic bundle claims complete dependencies, but referenced parts or stages are unresolved")
     return {
         "schema": BUNDLE_INSPECTION_SCHEMA,
-        "result": "retained-bundle-parts-verified" if closure_declared and not latest["retryRecommended"] else "partial",
+        "result": "retained-bundle-parts-verified" if closure_declared and not latest["needsAttention"] else "partial",
         "sessionId": session, "latestArchive": latest_name,
         "captureCompleted": latest["captureCompleted"], "capturedFully": False,
+        "needsAttention": latest["needsAttention"], "retryRecommended": latest["retryRecommended"],
         "dependencyClosureComplete": closure_declared,
         "verifiedPartCount": len(verified), "expandedBytes": MAX_BUNDLE_BYTES - remaining,
         "parts": list(verified.values()), "missingParts": declared_missing,
@@ -564,7 +621,6 @@ def load_snapshot(path: Path) -> dict:
                 if remaining < 0:
                     raise ValueError("Expanded bundle exceeds the inspection memory limit")
                 parts[entry.filename] = data.decode("utf-8")
-        manifest = json.loads(parts["manifest.json"])
         if manifest.get("schema") != "gptmobile.conversation.debug.bundle.v3":
             raise ValueError("Unsupported bundle schema")
         rows = manifest.get("files", [])
@@ -591,8 +647,10 @@ def inspect_snapshot(root: dict) -> dict:
     if root.get("schema") == STAGED_SCHEMA:
         return {
             "schema": "gptmobile.offline-staged-inspection.v1",
-            "result": "partial" if root["retryRecommended"] else "retained-stages-verified",
+            "result": "partial" if _staged_needs_attention(root) else "retained-stages-verified",
             "captureCompleted": root["captureCompleted"],
+            "needsAttention": _staged_needs_attention(root),
+            "retryRecommended": root["retryRecommended"],
             "capturedFully": False,
             "criticalEvidenceAvailable": root["criticalEvidenceAvailable"],
             "usefulRecords": root["usefulRecords"],

@@ -13,6 +13,8 @@ from v14 import agent_config
 from v14.agent_config import AgentError, CATALOG, SCHEMA, canonical, credential, digest
 from v14.agent_cloud import CloudAgent, identifier, normalize_state
 from v14.agent_local import LocalAgent
+from v14.engineering_secret_scan import model_projection
+from v14.execution_binding import ExecutionBindingError
 from v14.engineering_scope import accepted_scope
 
 TERMINAL = {'COMPLETED', 'FAILED', 'CANCELLED', 'TIMED_OUT', 'RUNTIME_LOST', 'BLOCKED', 'START_FAILED', 'REMOTE_CONTINUES'}
@@ -87,7 +89,8 @@ class AgentRuns:
         fields = ('run_id', 'backend', 'session_id', 'remote_run_id', 'source_sha', 'state', 'model_id', 'capabilities',
                   'created_at', 'updated_at', 'deadline', 'operation_state', 'candidate_status', 'candidate_check_id',
                   'experiment_id', 'error_code', 'events_ref', 'artifacts_ref', 'usage', 'detached', 'last_operation_id',
-                  'cleanup_state', 'steer_delivery', 'observed_latest_remote_run_id', 'candidate_attribution')
+                  'cleanup_state', 'steer_delivery', 'observed_latest_remote_run_id', 'candidate_attribution', 'copilot_task',
+                  'transport_worker')
         result = dict({key: run[key] for key in fields if key in run}, comparison_scope='AGENT_SYSTEM',
                     execution_location='PROVIDER_CLOUD' if CATALOG[run['backend']][1] in {'https', 'copilot'} else 'ISOLATED_CONTAINER',
                     automatic_merge=False, candidate_validation='NOT_VALIDATED_BY_AGENT', source_binding=run.get('source_binding'))
@@ -98,9 +101,21 @@ class AgentRuns:
 
     def list(self, job):
         """Only journal observation; safe for a workspace GET projection."""
-        return [self.public(run) for run in self.rows(job)]
+        return [self.projection(job, run) for run in self.rows(job)]
 
     snapshot = list
+
+    def projection(self, job, run):
+        from v14.agent_execution_qualification import qualification
+        records = self.tx(lambda db: db.execute(
+            'SELECT state,payload FROM engineering_agent_operations '
+            'WHERE run_id=? AND job_id=? AND principal=? ORDER BY rowid LIMIT 65',
+            (run['run_id'], job['id'], job['principal'])).fetchall())
+        try:
+            operations = [dict(json.loads(payload), journal_state=state) for state, payload in records]
+        except (TypeError, ValueError):
+            operations = []
+        return dict(self.public(run), execution_qualification=qualification(job, run, operations, self.service.artifacts))
 
     @staticmethod
     def privacy(job):
@@ -182,7 +197,17 @@ class AgentRuns:
         if CATALOG[backend][1] == 'https':
             cancel = self.backend.cancellation(job) if job is not None and hasattr(self.backend, 'cancellation') else None
             deadline = min(job['deadline'], (run or {}).get('deadline', job['deadline'])) if job is not None else None
-            return CloudAgent(backend, config, cancel=cancel, deadline=deadline)
+            expected = self.configuration(job, backend, run)[1:3] if job is not None else None
+            def read_guard():
+                if job is not None:
+                    current = self.tx(lambda db: self.owner(db, job))
+                    if not self.privacy(current):
+                        raise AgentError('AGENT_PRIVACY_BLOCKED', 'The retained task no longer permits an external agent read.')
+                    if self.configuration(current, backend, run)[1:3] != expected:
+                        raise AgentError('AGENT_CONFIGURATION_CHANGED', 'The original runtime or account changed before the read worker started.')
+            # Terminal cleanup deliberately uses a separate authority without
+            # an active job lease. Keep its original single physical read.
+            return CloudAgent(backend, config, cancel=cancel, deadline=deadline, read_guard=read_guard if job is not None else None)
         return LocalAgent(backend, config)
 
     @credential_bound
@@ -254,23 +279,15 @@ class AgentRuns:
 
     def redact(self, job, value):
         """Provider/SDK output may echo auth errors or tool environments."""
-        secrets = self.secrets(job)
-        def visit(item):
-            if isinstance(item, str):
-                for secret in secrets:
-                    item = item.replace(secret, '[REDACTED_AGENT_CREDENTIAL]')
-                return item
-            if isinstance(item, list):
-                return [visit(child) for child in item]
-            if isinstance(item, dict):
-                return {visit(key): visit(child) for key, child in item.items()}
-            return item
-        return visit(value)
+        try:
+            return model_projection(value, credentials=self.secrets(job), credential_mask='[REDACTED_AGENT_CREDENTIAL]')
+        except ExecutionBindingError:
+            raise AgentError('AGENT_RESULT_WITHHELD', 'Cannot safely project this agent response.') from None
 
     def protect_candidate(self, job, value):
         changes = value.get('changes', []) if isinstance(value, dict) else []
-        if any(secret in (change.get('content') or '') for secret in self.secrets(job) for change in changes if isinstance(change, dict)):
-            raise AgentError('AGENT_CREDENTIAL_IN_CANDIDATE', 'The agent output contains a configured credential; it cannot be retained as a code candidate.')
+        if self.redact(job, changes) != changes:
+            raise AgentError('AGENT_CREDENTIAL_IN_CANDIDATE', 'The agent changes contain a sign-in of this Gateway. Candidate withheld.')
         return value
 
     def operation(self, job, run, kind, request_id, payload):
@@ -480,16 +497,38 @@ class AgentRuns:
             self.save(job, run, state='OUTCOME_UNKNOWN' if operation['state'] == 'DISPATCHED' else 'START_FAILED')
             if operation['state'] != 'DISPATCHED':
                 raise AgentError(getattr(error, 'code', 'AGENT_START_FAILED'), 'The agent did not start. Its typed setup failure was retained.') from None
-        return self.public(run)
+        return self.projection(job, run)
 
     def observed(self, job, run, result):
         state = result.get('state', run['state'])
         if state not in SAFE_STATES:
             state = 'STATE_UNVERIFIED'
         values = {'state': state, 'next_at': self.store.now() + 15, 'error_code': result.get('error_code')}
+        worker = result.get('transport_worker')
+        if (isinstance(worker, dict) and type(worker.get('schema_version')) is int and worker['schema_version'] == 1
+                and worker.get('scope') == 'HTTP_WORKER'
+                and type(worker.get('attempts')) is int and worker['attempts'] in {1, 2}
+                and worker.get('recovered') is (worker['attempts'] == 2) and worker.get('replayed_mutation') is False):
+            values['transport_worker'] = {key: worker[key] for key in
+                ('schema_version', 'scope', 'attempts', 'recovered', 'replayed_mutation')}
+        elif 'transport_worker' in run:
+            values['transport_worker'] = None
         for key in ('session_id', 'remote_run_id'):
             if result.get(key) is not None:
                 values[key] = identifier(result[key])
+        if run['backend'] == 'github_copilot':
+            response = result.get('response')
+            session = values.get('session_id', run.get('session_id'))
+            if (isinstance(response, dict) and response.get('schema') == 'github.copilot-tasks.v1'
+                    and response.get('gateway_job_id') == session and response.get('request_id') == run['run_id']
+                    and response.get('principal_id') == job['principal']
+                    and response.get('repository', '').lower() == job['request']['repository'].lower()
+                    and response.get('execution_owner') == 'GITHUB_CLOUD' and response.get('orchestration_owner') == 'GATEWAY'):
+                # Forward the existing supervisor's bounded observation. Agent
+                # admission/QUEUED alone does not prove GitHub accepted the task.
+                values['copilot_task'] = {key: response[key] for key in (
+                    'schema', 'gateway_job_id', 'task_id', 'state', 'remote_state', 'progress', 'task_name',
+                    'pull_request_numbers', 'last_checked_at', 'ci_verified', 'merge_authorized') if key in response}
         values['status_ref'] = self.put(job, result, 'agent-status')
         if state == 'COMPLETED':
             values['candidate_status'] = run.get('candidate_status', 'NOT_CAPTURED')
@@ -503,10 +542,12 @@ class AgentRuns:
             if not run.get('session_id'):
                 tasks = self.service.copilot.list(job['principal'], request_id=run['run_id'])['tasks']
                 if len(tasks) != 1:
-                    return self.public(run)
+                    return self.projection(job, run)
                 self.save(job, run, session_id=tasks[0]['id'])
             status = self.service.copilot.status(job['principal'], run['session_id'])
-            state = {'ACCEPTED': 'QUEUED', 'SUBMITTING': 'QUEUED', 'RECONCILE_REQUIRED': 'OUTCOME_UNKNOWN',
+            state = {'ACCEPTED': 'QUEUED', 'SUBMITTING': 'QUEUED', 'DISPATCHING': 'QUEUED',
+                     'IN_PROGRESS': 'RUNNING', 'IDLE': 'WAITING_FOR_INPUT', 'WAITING_FOR_USER': 'WAITING_FOR_INPUT',
+                     'RECONCILE_REQUIRED': 'OUTCOME_UNKNOWN', 'UNKNOWN': 'STATE_UNVERIFIED',
                      'REJECTED': 'FAILED'}.get(status['state'], status['state'])
             result = {'state': state, 'response': status, 'remote_run_id': status.get('upstream_task_id')}
         else:
@@ -515,14 +556,14 @@ class AgentRuns:
                 result = self.reconcile_cloud(job, run, transport)
                 if result is None:
                     self.save(job, run, state='OUTCOME_UNKNOWN', next_at=self.store.now() + 30)
-                    return self.public(run)
+                    return self.projection(job, run)
             elif not run.get('container') and CATALOG[run['backend']][1] != 'https':
                 # Preparation may have happened before a crash. Its name is
                 # deterministic, but creating/replaying is never a read.
                 located = transport.locate(run)
                 if not located:
                     self.save(job, run, state='RUNTIME_LOST', error_code='AGENT_RUNTIME_LOST')
-                    return self.public(run)
+                    return self.projection(job, run)
                 self.save(job, run, container=located['container'], container_identity=located['container_identity'])
                 result = transport.status(run)
             else:
@@ -531,7 +572,7 @@ class AgentRuns:
                 except AgentError as error:
                     if error.code == 'AGENT_RUNTIME_LOST':
                         self.save(job, run, state='RUNTIME_LOST', error_code=error.code)
-                        return self.public(run)
+                        return self.projection(job, run)
                     raise
             capture_local = (CATALOG[run['backend']][1] != 'https' and result.get('state') == 'COMPLETED'
                              and (not run.get('candidate_raw_ref') or run.get('candidate_capture_binding') !=
@@ -564,7 +605,7 @@ class AgentRuns:
                 record = self.tx(lambda db: db.execute('SELECT payload FROM engineering_agent_operations WHERE operation_id=?', (run['last_operation_id'],)).fetchone())
                 if record:
                     self.complete_operation(job, run, json.loads(record[0]), observed.get('result'))
-        return self.public(run)
+        return self.projection(job, run)
 
     def reconcile_cloud(self, job, run, transport):
         """Bounded read-only correlation; absence never licenses a second POST."""
@@ -666,7 +707,7 @@ class AgentRuns:
                 self.save(job, run, state='OUTCOME_UNKNOWN')
             else:
                 raise AgentError(getattr(error, 'code', 'AGENT_CONTROL_FAILED'), 'The agent control was not dispatched.') from None
-        return self.public(run)
+        return self.projection(job, run)
 
     def local_candidate(self, job, run, result):
         if (run['state'] != 'COMPLETED' or result.get('state') != 'COMPLETED' or result.get('complete') is not True
@@ -773,7 +814,7 @@ class AgentRuns:
         candidate = self.tx(retain)
         job['data'].setdefault('workspace_checks', {})[check_id] = candidate
         self.save(job, run, candidate_status='IMPORTED_UNVALIDATED', candidate_check_id=check_id, artifacts_ref=candidate['candidate_ref'])
-        return dict(self.public(run), candidate=candidate)
+        return dict(self.projection(job, run), candidate=candidate)
 
     @credential_bound
     def compare(self, job, action):
@@ -916,7 +957,7 @@ class AgentRuns:
                     operation = self.complete_operation(job, run, operation, error=error)
             self.save(job, run, state='REMOTE_CONTINUES', detached=True, holding=False, error_code='AGENT_REMOTE_STOP_UNCONFIRMED',
                       operation_state=operation['state'], last_operation_id=operation['operation_id'])
-        return self.public(run)
+        return self.projection(job, run)
 
     def cancel_all(self, job):
         results = []

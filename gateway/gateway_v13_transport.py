@@ -10,8 +10,10 @@ import time
 import requests
 
 from gateway_v13_runtime import (GatewayContractError, backend_template_error, consume_sse, normalize_backend_messages,
+                                has_llama_reasoning, limit_llama_reasoning, serialized_reasoning_controls,
                                 validate_completion_tools, validate_tool_message_pairs, visible_answer_text)
 from v14.inference_execution import before_physical_dispatch, observe_physical_response, selected_dispatch_headers, checkpoint_structured_stream
+from v14.inference_scheduler import bound_invocation
 from v14.debug import diagnostic_trace_headers
 
 
@@ -19,7 +21,7 @@ def _nonnegative_int(value):
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
-def backend_template_failure(response):
+def backend_template_failure(response, request=None):
     """A deterministic template rejection is not a retryable HTTP 500 outage.
 
     Keep the original status/type/code and an evidence digest, not the backend's
@@ -30,8 +32,18 @@ def backend_template_failure(response):
     try:
         body = response.json()
     except (TypeError, ValueError):
-        return None
-    return backend_template_error(body.get("error", body) if isinstance(body, dict) else None, response.status_code)
+        body = None
+    error = backend_template_error(body.get("error", body) if isinstance(body, dict) else None, response.status_code)
+    message = request.get("reasoning_budget_message") if isinstance(request, dict) else None
+    if isinstance(message, str) and message and (
+            json.dumps(message)[1:-1] in json.dumps(body) if body is not None else message in response.text):
+        # Never relay a backend echo of the private transition. Other backend
+        # rejections still go through normal context/slot recovery.
+        return GatewayContractError(
+            "The backend rejected the request. Check the model's reasoning options and output limit.",
+            "backend_http_error", response.status_code, details={"backend_status": response.status_code},
+        )
+    return error
 
 
 def _observed_usage(data):
@@ -318,17 +330,17 @@ def post_chat(
             instruction = "Return a concise visible answer using available evidence. State missing evidence honestly. Do not output hidden reasoning or request more tools."
             request.pop("tools", None)
             request["tool_choice"] = "none"
-            controls = request.get("chat_template_kwargs") or {}
-            explicit_on = any(controls.get(name) is True for name in ("enable_thinking", "thinking")) or request.get("reasoning_effort") not in (None, "auto", "none")
-            if not explicit_on:
-                control = "thinking" if "thinking" in controls else "enable_thinking"
-                request["chat_template_kwargs"] = {**controls, control: False}
+            if not has_llama_reasoning(request) and bound_invocation.get() is None:
+                request["chat_template_kwargs"] = {**(request.get("chat_template_kwargs") or {}), "enable_thinking": False}
                 request["reasoning_effort"] = "none"
         request["messages"] = normalize_backend_messages(payload.get("messages", []), instruction=instruction)
         request["parallel_tool_calls"] = False
         request["max_tokens"] = cap
         if "max_completion_tokens" in request:
             request["max_completion_tokens"] = cap
+        if "n_predict" in request:
+            request["n_predict"] = cap
+        limit_llama_reasoning(request)
         if prepare_repair is not None:
             try:
                 prepare_repair(request)
@@ -375,6 +387,16 @@ def _post_once(session, url, request, connect_timeout, idle_timeout, deadline_at
             response.close()
             return
 
+    def response_lines():
+        try:
+            yield from response.iter_lines(chunk_size=256)
+        except (AttributeError, ValueError) as exc:
+            # Closing urllib3's chunk reader from the watchdog can clear its file
+            # reference or close the file while its reader is still inside readline.
+            if not (tail_finished.is_set() or expired.is_set() or stopped.is_set()):
+                raise
+            raise requests.ConnectionError("Stream closed by the backend watchdog.") from exc
+
     def observed(state):
         nonlocal last_progress, last_size, last_state, terminal_seen_at, backend_first_output_ms
         nonlocal backend_first_visible_output_ms, backend_first_reasoning_output_ms, backend_first_event_ms
@@ -385,6 +407,15 @@ def _post_once(session, url, request, connect_timeout, idle_timeout, deadline_at
         if state.finish is not None and terminal_seen_at is None:
             terminal_seen_at = now
         size = state.generated_characters + len(state.calls)
+        # Retain the structured checkpoint and validate the text-only contract
+        # before publication. Diagnostic progress may synchronously persist to
+        # a slow journal; already-validated answer text must not wait behind it.
+        checkpoint_structured_stream(state.message.get('content') or '')
+        if visible_output is not None:
+            if state.calls:
+                raise GatewayContractError('The backend returned a tool in a text-only final round. No tool was executed.',
+                                           'unauthorized_tool_call', 502)
+            visible_output(state.message.get('content') or '')
         if size > 0 and backend_first_output_ms is None:
             backend_first_output_ms = round((now - started) * 1000, 3)
             progress({"phase": "model_output", "event": "backend_first_output", "status": "running", "stage": "generating",
@@ -397,12 +428,6 @@ def _post_once(session, url, request, connect_timeout, idle_timeout, deadline_at
             progress({"phase": "model_output", "event": "backend_first_visible_output", "status": "running", "stage": "generating",
                       "message": "Backend answer text received; completion validation is pending",
                       "backend_first_visible_output_ms": backend_first_visible_output_ms, "user_visible": False})
-        checkpoint_structured_stream(state.message.get('content') or '')
-        if visible_output is not None:
-            if state.calls:
-                raise GatewayContractError('The backend returned a tool in a text-only final round. No tool was executed.',
-                                           'unauthorized_tool_call', 502)
-            visible_output(state.message.get('content') or '')
         if state.received and size != last_size and (last_progress == 0.0 or now - last_progress >= 0.25):
             progress({"phase": "model_output", "event": "model_output_progress", "status": "running", "stage": "generating", "message": "Receiving model output", "elapsed_seconds": round(now - started, 3), "output_characters": state.visible_characters, "reasoning_characters": state.reasoning_characters, "tool_calls_pending": len(state.calls), "observed_output": True})
             last_progress, last_size = now, size
@@ -436,13 +461,13 @@ def _post_once(session, url, request, connect_timeout, idle_timeout, deadline_at
                 raise InterruptedError("Model request cancelled.")
             if time.monotonic() >= deadline_at:
                 raise GatewayContractError("Backend model deadline exceeded.", "backend_deadline_exceeded", 504)
-            rejection = backend_template_failure(response)
+            rejection = backend_template_failure(response, request)
             if rejection is not None:
                 raise rejection
             return response, None
         if "text/event-stream" in response.headers.get("content-type", "").lower():
             try:
-                data = consume_sse(response.iter_lines(chunk_size=256), observed, lambda: cancelled() or stopped.is_set() or expired.is_set())
+                data = consume_sse(response_lines(), observed, lambda: cancelled() or stopped.is_set() or expired.is_set())
             except (requests.RequestException, OSError):
                 # A complete finish marker is sufficient. Give a trailing usage
                 # chunk a short grace period, not an unbounded wait for socket EOF.
@@ -468,15 +493,7 @@ def _post_once(session, url, request, connect_timeout, idle_timeout, deadline_at
                                   "first_user_visible_text_ms": None}
         reported = data.get("model")
         reported = reported if isinstance(reported, str) and 0 < len(reported) <= 512 and all(ord(c) >= 32 for c in reported) else None
-        serialized_controls = {}
-        for container, key in (("reasoning", "enabled"), ("chat_template_kwargs", "enable_thinking"), ("chat_template_kwargs", "thinking")):
-            values = request.get(container)
-            value = values.get(key) if isinstance(values, dict) else None
-            if isinstance(value, bool):
-                serialized_controls[f"{container}.{key}"] = value
-        effort = request.get("reasoning_effort")
-        if isinstance(effort, str) and effort in {"none", "minimal", "low", "medium", "high", "xhigh"}:
-            serialized_controls["reasoning_effort"] = effort
+        serialized_controls = serialized_reasoning_controls(request)
         data["gateway_provenance"] = {"schema_version": 1, "origin": "BACKEND_RESPONSE",
                                       "backend_endpoint_digest": hashlib.sha256(url.encode("utf-8")).hexdigest(),
                                       "serialized_controls": serialized_controls, "effective_controls": None,

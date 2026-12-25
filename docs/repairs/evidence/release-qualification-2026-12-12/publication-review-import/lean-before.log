@@ -1,0 +1,27 @@
+test_gateway_publication_review (unittest.loader._FailedTest.test_gateway_publication_review) ... ERROR
+
+======================================================================
+ERROR: test_gateway_publication_review (unittest.loader._FailedTest.test_gateway_publication_review)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_gateway_publication_review
+Traceback (most recent call last):
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "/workspace/scratch/6605646682f6/publication-review-import/scripts/tests/test_gateway_publication_review.py", line 7, in <module>
+    import reconcile_gateway_publication as review
+  File "/workspace/scratch/6605646682f6/publication-review-import/scripts/reconcile_gateway_publication.py", line 17, in <module>
+    from v14.engineering_operations import publication_scope
+  File "/workspace/scratch/6605646682f6/publication-review-import/gateway/v14/engineering_operations.py", line 9, in <module>
+    from v14.debug import diagnostic_execution_event
+  File "/workspace/scratch/6605646682f6/publication-review-import/gateway/v14/debug.py", line 20, in <module>
+    from fastapi import Request
+ModuleNotFoundError: No module named 'fastapi'
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (errors=1)

@@ -139,10 +139,7 @@ internal class ResearchSourceIndexer(
         source.passage
     } else {
         source.bodyChunks.joinToString("") { name ->
-            require(name.matches(Regex("[a-f0-9]{64}\\.chunk")))
-            val text = File(directory, name).readText()
-            require(researchHash(text) + ".chunk" == name)
-            text
+            requireNotNull(ResearchEvidenceBodyFiles.read(directory, name, 128 * 1024)) { "Research body chunk is missing or corrupt" }
         }
     }
 }

@@ -1,0 +1,1334 @@
+{
+  "schema_version": 1,
+  "agent": "/root/gateway_collaboration",
+  "base_revision": "4ed495a612b2511e0219d045fc58867d4c6d6c00",
+  "working_tree": "/workspace/scratch/8d9a3890e6da/repo",
+  "branch": "work/intelligence-completion-2026-12-06",
+  "production_edits_frozen": true,
+  "frozen_at_utc": "2026-12-06T22:00:16Z",
+  "no_commits_or_remote_changes_by_this_agent": true,
+  "central_ledger_or_generated_manifests_edited_by_this_agent": false,
+  "scope": "Concrete production gaps in IE169–192 and the approved IE225 existing-owner artifact workspace. IE193–204 cross-reference the research agent rather than claiming its work.",
+  "source_groups": {
+    "artifact_streaming": [
+      "gateway/v14/engineering_artifacts.py",
+      "gateway/v14/engineering.py",
+      "gateway/v14/engineering_routes.py",
+      "gateway/export_workspace_output.py"
+    ],
+    "persistent_schedules": [
+      "gateway/v14/operator_schedule.py",
+      "gateway/v14/scheduled_publications.py",
+      "gateway/v14/scheduled_validation.py",
+      "gateway/desktop/workspace_actions.py",
+      "gateway/desktop/native/MainWindow.Schedules.cs"
+    ],
+    "worker_collaboration": [
+      "gateway/v14/workspace_worker_contracts.py",
+      "gateway/v14/workspace_workers.py",
+      "gateway/v14/engineering_backend.py",
+      "gateway/v14/workspace_discovery.py",
+      "gateway/v14/workspace_intelligence.py",
+      "gateway/v14/workspace_board.py"
+    ],
+    "admission_diagnostics": [
+      "gateway/v14/inference_scheduler.py",
+      "gateway/v14/execution_binding.py"
+    ],
+    "android_delegation": [
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContract.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPlan.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalDelegationCoordinator.kt"
+    ],
+    "task_artifact_workspace": [
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspace.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactResearchReferences.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/WorkspaceViewModel.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/WorkspaceScreen.kt",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/TaskArtifactsPanel.kt"
+    ]
+  },
+  "owned_production_files": [
+    "gateway/v14/engineering_artifacts.py",
+    "gateway/v14/engineering.py",
+    "gateway/v14/engineering_routes.py",
+    "gateway/export_workspace_output.py",
+    "gateway/v14/operator_schedule.py",
+    "gateway/v14/scheduled_publications.py",
+    "gateway/v14/scheduled_validation.py",
+    "gateway/desktop/workspace_actions.py",
+    "gateway/desktop/native/MainWindow.Schedules.cs",
+    "gateway/v14/workspace_worker_contracts.py",
+    "gateway/v14/workspace_workers.py",
+    "gateway/v14/engineering_backend.py",
+    "gateway/v14/workspace_discovery.py",
+    "gateway/v14/workspace_intelligence.py",
+    "gateway/v14/workspace_board.py",
+    "gateway/v14/inference_scheduler.py",
+    "gateway/v14/execution_binding.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContract.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPlan.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalDelegationCoordinator.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspace.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactResearchReferences.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/WorkspaceViewModel.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/WorkspaceScreen.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/TaskArtifactsPanel.kt"
+  ],
+  "owned_test_files": [
+    "gateway/tests/test_gateway_artifact_resume.py",
+    "gateway/tests/test_gateway_schedule_recovery.py",
+    "gateway/tests/test_gateway_worker_contracts.py",
+    "gateway/tests/test_gateway_admission_diagnostics.py",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContractTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalDelegationCoordinatorTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspaceTest.kt",
+    "scripts/tests/test_task_artifact_queries.py"
+  ],
+  "implementation_details": {
+    "artifact_streaming": [
+      "Normalizes producer writes into fixed64KiB encrypted chunks; legacy variable-chunk references remain readable by cumulative position with bounded cursor traversal.",
+      "Authenticated artifact page accepts expected_sha256 and rejects changed manifests/digests before serving. Per-page bounds, sequence, size and authentication are checked.",
+      "Shipped CLI export persists private payload/page receipts, fsyncs each committed page, reauthorizes on restart and validates retained prefix before requesting only missing offsets.",
+      "Transfer binding covers job, output manifest, gateway, principal and destination. A changed binding/corrupt prefix/revoked authorization fails without replacing an existing destination; explicit --restart resets partial state.",
+      "Each page and the assembled output receive SHA256 checks before atomic replacement. No artifact bytes are copied into model prompts."
+    ],
+    "persistent_schedules": [
+      "SQLite additive migrations retain recurrence, timezone, local clock, weekdays, missed-run policy, revision and cancellation; last32 occurrence receipts retain durable run identity/status.",
+      "Daily named-zone scheduling skips nonexistent local times and uses the first repeated local time once. Interval schedules retain original cadence. Missed work coalesces once or skips after five-minute lateness.",
+      "NO_OVERLAP is the supported explicit overlap policy; cancellation remains persisted across restart and prevents reenable/late-result acceptance until the original physical token retires. Pause remains separate.",
+      "Publication claims advance due time and record RUNNING before external work. Expired/legacy claims become INTERRUPTED/CANCELLED without blindly replaying the same occurrence.",
+      "Native Windows schedule UI and existing operator actions expose policies, revision-CAS changes, cancellation and occurrence history.",
+      "UTC is available without external zone data. Named zones use zoneinfo and reject missing data precisely. Parent owns verified tzdata2026.6 pins and PyInstaller --collect-all tzdata packaging."
+    ],
+    "worker_collaboration": [
+      "Worker requests freeze output/stop/evidence contracts and accepted objective/version binding. Evidence inputs resolve through existing current scoped catalog receipts.",
+      "Persisted write leases serialize overlapping file/resource owners, retain unknown/reconciliation-required ownership, and release only known retired workers. Resource waits do not consume model calls.",
+      "Model output is rechecked against cancellation, parent binding and durable physical claim before workspace actions or acceptance.",
+      "FINDINGS_V1/CLAIMS_V1 validate bounded findings and observed receipt references, preserve explicit support/opposition and claim-identity conflicts, and remain advisory with completion_authority=false.",
+      "Disagreement projection is integrated with worker status, workspace snapshots and existing board views. Atomic wave admission validates contracts before any child dispatch."
+    ],
+    "android_delegation": [
+      "Serializable step contracts retain explicit scope/evidence inputs, output schema, stop condition and bounded per-step duration; plan fingerprint includes the contract.",
+      "Independent eligible steps continue after unavailable/invalid/dependent failures; completed results remain in the checkpoint.",
+      "Only selected supplied evidence passages and declared dependency outputs enter step context; unknown evidence inputs fail before dispatch.",
+      "Evidence-claim JSON validates observed source IDs and bounds. Structured research output uses the existing shared-budget worker after acquisition.",
+      "After awaited child output, user cancellation, research stop and the existing parent authority guard are rechecked before checkpoint acceptance."
+    ],
+    "task_artifact_workspace": [
+      "Read-only bounded catalog projects original workspace record metadata, response/file metadata and retained research references into the existing Workspaces Artifacts tab. No new table or content authority is created.",
+      "Room queries join original chat, task, run and ownership fence; temporary/private/deleted conversations are excluded. Bodies, private file paths and provider IDs are not projected.",
+      "Research metadata retains original root/authority/source version; records without a task owner remain explicitly unassigned. App-global benchmark exports are not assigned to invented tasks.",
+      "Opening re-resolves the original record/message/research owner, compares original chat/task/run/revision, rechecks chat privacy/lifetime/current selection, then navigates through existing conversation navigation.",
+      "Listing performs no external fetch, source reread, model dispatch or export. The refresh action restores existing retained research sessions only."
+    ]
+  },
+  "validation": {
+    "gateway_matrix_file": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/gateway-regressions.json",
+    "gateway_matrix_runner": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/run_gateway_regressions.py",
+    "gateway_test_interpreter": "/workspace/scratch/9c85f625932e/intake/gateway-test-venv/bin/python",
+    "gateway_test_environment": "PYTHONPATH=gateway; each unittest file executed in an independent process.",
+    "gateway_passed_suites": 22,
+    "gateway_passed_tests": 295,
+    "gateway_blocked_suite": {
+      "suite": "gateway/tests/test_gateway_saved_work_admission.py",
+      "tests_executed": 0,
+      "reason": "Package hash mismatch: desktop/build_windows.py after parent-owned tzdata packaging edit. Root must regenerate the Gateway package manifest, then rerun; this is not a passing result.",
+      "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_saved_work_admission.py.log"
+    },
+    "final_changed_source_rechecks": [
+      {
+        "suite": "test_gateway_artifact_resume.py",
+        "tests": 10,
+        "result": "PASS",
+        "scope": "After final bounded-cursor legacy artifact page change."
+      },
+      {
+        "suite": "test_gateway_engineering_retention.py",
+        "tests": 26,
+        "result": "PASS",
+        "tool_session": 72152,
+        "scope": "After final artifact change."
+      },
+      {
+        "suite": "test_gateway_streaming_history.py",
+        "tests": 22,
+        "result": "PASS",
+        "tool_session": 23995,
+        "scope": "After final artifact change."
+      },
+      {
+        "suite": "test_gateway_schedule_recovery.py",
+        "tests": 11,
+        "result": "PASS",
+        "tool_session": 14604,
+        "scope": "After expired publication observation displays Unverified."
+      },
+      {
+        "suite": "test_gateway_operator_work.py",
+        "tests": 14,
+        "result": "PASS",
+        "tool_session": 14604,
+        "scope": "Existing operator compatibility after final schedule change."
+      }
+    ],
+    "kotlin_contract": {
+      "suite": "dev.chungjungsoo.gptmobile.data.delegation.DelegationStepContractTest",
+      "tests": 7,
+      "result": "PASS",
+      "command": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/compile-command.json",
+      "compile_log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/compile.log",
+      "test_log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/junit.log",
+      "scope": "Whole production DelegationStepContract/DelegationPlan compiled and tested with serialization. Two opaque unchanged dependency ports (TemplateRole and ResearchHash); no Android coordinator runtime claim."
+    },
+    "kotlin_artifacts": {
+      "suite": "dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspaceTest",
+      "tests": 9,
+      "result": "PASS",
+      "command": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/artifact-compile-command.json",
+      "compile_log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/artifact-compile.log",
+      "test_log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/artifact-junit.log",
+      "scope": "Whole actual TaskArtifactWorkspace production projector compiled with no project ports. Cross-chat/orphan/changed owner/version/task, privacy-safe metadata, bounded coverage, research provenance and unassigned references."
+    },
+    "sqlite_artifacts": {
+      "command": "python3 -m unittest discover -s scripts/tests -p test_task_artifact_queries.py -v",
+      "tests": 6,
+      "result": "PASS",
+      "scope": "Executes exact production SQL constants from WorkspaceRecords against host SQLite fixture. Original chat/task/run/fence joins, privacy/temporary/deletion lifetime, attachment metadata window and current direct lookups. No Android Room/KSP/runtime claim."
+    },
+    "ktlint": {
+      "result": "PASS",
+      "files": 12,
+      "tool_session": 63133,
+      "scope": "All nine owned production Kotlin files and three owned Kotlin test files."
+    },
+    "cross_change_kotlin_review": {
+      "result": "No concrete unresolved symbol, argument, suspend-signature or nullability mismatch found.",
+      "scope": "Actual ResearchSessionStore and entity/DAO APIs, four-flow combine, existing action coroutine, workerText/relevantEvidence signatures and manual constructor/concrete WorkspaceDao callers inspected. Not equivalent to an Android build."
+    },
+    "unique_tests_passed": 317,
+    "newly_authored_tests_executed": 59,
+    "added_coordinator_tests_not_run": [
+      "LocalDelegationCoordinatorTest.failedDependencyDoesNotPreventIndependentPlanDeliverable",
+      "LocalDelegationCoordinatorTest.invalidPlanDeliverableDoesNotEraseIndependentSuccess",
+      "LocalDelegationCoordinatorTest.latePlanOutputIsNotCommittedAfterObjectiveChanges"
+    ],
+    "required_hosted_android_classes": [
+      "dev.chungjungsoo.gptmobile.data.delegation.DelegationStepContractTest",
+      "dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanTest",
+      "dev.chungjungsoo.gptmobile.data.agent.tool.LocalDelegationCoordinatorTest",
+      "dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspaceTest"
+    ],
+    "android_compilation": "Not run here. No Android SDK/Gradle cache; parent's canonical memory guard denies local compilation. Hosted Android CI must compile Room/KSP/Hilt/Compose and run actual coordinator tests.",
+    "windows_native": "C# native schedule UI and bundled named-zone behavior not built/run on Windows in this agent.",
+    "live_provider_or_quality": "No live provider, physical device, Windows deployment, saturation latency or held-out quality qualification claimed.",
+    "global_diff_check": "Owned checks passed; final global git diff --check observed .gitleaks.toml EOF blank line owned by parent, reported for integration.",
+    "gateway_results": [
+      {
+        "suite": "test_gateway_operator_work.py",
+        "exit_code": 0,
+        "elapsed_seconds": 0.959,
+        "summary": [
+          "Ran 14 tests in 0.166s",
+          "OK"
+        ],
+        "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_operator_work.py.log",
+        "log_sha256": "e2357e88d6737bdeaa525a614ad023389c2242b303cbc29689c1408a1da847b6",
+        "tests_executed": 14
+      },
+      {
+        "suite": "test_gateway_schedule_recovery.py",
+        "exit_code": 0,
+        "elapsed_seconds": 0.442,
+        "summary": [
+          "Ran 11 tests in 0.129s",
+          "OK"
+        ],
+        "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_schedule_recovery.py.log",
+        "log_sha256": "c66210cc034481a6551af51d49d0c26e8ba2a7a8cf10fc13696a12e97244bb24",
+        "tests_executed": 11
+      },
+      {
+        "suite": "test_gateway_artifact_resume.py",
+        "exit_code": 0,
+        "elapsed_seconds": 3.478,
+        "summary": [
+          "Ran 10 tests in 2.593s",
+          "OK"
+        ],
+        "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_artifact_resume.py.log",
+        "log_sha256": "89f2edd34ea4c9dc8a6f970492cf7ba25d19c86479e016a606d6d1047b24c5c5",
+        "tests_executed": 10
+      },
+      {
+        "suite": "test_gateway_workspace_outputs.py",
+        "exit_code": 0,
+        "elapsed_seconds": 0.302,
+        "summary": [
+          "Ran 1 test in 0.010s",
+          "OK"
+        ],
+        "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_workspace_outputs.py.log",
+        "log_sha256": "8b44aeece2cf737cae401eaaf2b2d30c64405fe3c5263998f819f6716ab54845",
+        "tests_executed": 1
+      },
+      {
+        "suite": "test_gateway_engineering_retention.py",
+        "exit_code": 0,
+        "elapsed_seconds": 16.506,
+        "summary": [
+          "Ran 26 tests in 15.756s",
+          "OK"
+        ],
+        "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_engineering_retention.py.log",
+        "log_sha256": "d62605bc1ce5f1e7183e390ec9cb05fd618628e72b42947696350279637846bd",
+        "tests_executed": 26
+      },
+      {
+        "suite": "test_gateway_streaming_history.py",
+        "exit_code": 0,
+        "elapsed_seconds": 10.253,
+        "summary": [
+          "Ran 22 tests in 9.577s",
+          "OK"
+        ],
+        "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_streaming_history.py.log",
+        "log_sha256": "f0b1e1a5a31f37a983b88f07917ad76ccdb540b0473e8f96c743847c08c46c63",
+        "tests_executed": 22
+      },
+      {
+        "suite": "test_gateway_desktop_workspaces.py",
+        "exit_code": 0,
+        "elapsed_seconds": 0.374,
+        "summary": [
+          "Ran 5 tests in 0.048s",
+          "OK"
+        ],
+        "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_desktop_workspaces.py.log",
+        "log_sha256": "d65c426f8a0f4e7ac73431d77c66fbe94a1a671f7a43b91fada2c0a82698f747",
+        "tests_executed": 5
+      },
+      {
+        "suite": "test_gateway_workspace_intelligence.py",
+        "exit_code": 0,
+        "elapsed_seconds": 1.317,
+        "summary": [
+          "Ran 44 tests in 0.355s",
+          "OK"
+        ],
+        "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_workspace_intelligence.py.log",
+        "log_sha256": "241b60b91290b02b5d2dfb63af467d3c1dd9fc392dae3ee70ee19c47ba8e8117",
+        "tests_executed": 44
+      },
+      {
+        "suite": "test_gateway_worker_contracts.py",
+        "exit_code": 0,
+        "elapsed_seconds": 0.821,
+        "summary": [
+          "Ran 10 tests in 0.016s",
+          "OK"
+        ],
+        "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_worker_contracts.py.log",
+        "log_sha256": "49feb84fea72a48339665c1b213584df985747d2355670bd8233bec94185a98a",
+        "tests_executed": 10
+      },
+      {
+        "suite": "test_gateway_workspace_lifecycle.py",
+        "exit_code": 0,
+        "elapsed_seconds": 0.748,
+        "summary": [
+          "Ran 3 tests in 0.452s",
+          "OK"
+        ],
+        "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_workspace_lifecycle.py.log",
+        "log_sha256": "ff5240c027bdfde14047bc2d3074402dce70908ba2806e953256ba8a2b703fd9",
+        "tests_executed": 3
+      },
+      {
+        "suite": "test_gateway_workspace_discovery.py",
+        "exit_code": 0,
+        "elapsed_seconds": 0.554,
+        "summary": [
+          "Ran 4 tests in 0.341s",
+          "OK"
+        ],
+        "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_workspace_discovery.py.log",
+        "log_sha256": "5751580ca42df7ab1efdf26500e57e7fbedfca845039d7a9db8c7825ab6b5a52",
+        "tests_executed": 4
+      },
+      {
+        "suite": "test_gateway_workspace_board.py",
+        "exit_code": 0,
+        "elapsed_seconds": 0.624,
+        "summary": [
+          "Ran 8 tests in 0.028s",
+          "OK"
+        ],
+        "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_workspace_board.py.log",
+        "log_sha256": "99db59496e2f47e4a38c7967aadd01b96ac5c250fc2af11e1504beba7dcd3ef4",
+        "tests_executed": 8
+      },
+      {
+        "suite": "test_gateway_workspace_evidence.py",
+        "exit_code": 0,
+        "elapsed_seconds": 1.087,
+        "summary": [
+          "Ran 13 tests in 0.534s",
+          "OK"
+        ],
+        "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_workspace_evidence.py.log",
+        "log_sha256": "9e83f608f1e03cf8d807b65f2760abb23a213fae068f72126b3769b340d27e35",
+        "tests_executed": 13
+      },
+      {
+        "suite": "test_gateway_workspace_http.py",
+        "exit_code": 0,
+        "elapsed_seconds": 1.744,
+        "summary": [
+          "Ran 3 tests in 0.626s",
+          "OK"
+        ],
+        "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_workspace_http.py.log",
+        "log_sha256": "56b284f185b6477b3da19cf61348fc956a24b529a41f3e7bcedbc09545482be6",
+        "tests_executed": 3
+      },
+      {
+        "suite": "test_gateway_workspace_commands.py",
+        "exit_code": 0,
+        "elapsed_seconds": 1.217,
+        "summary": [
+          "Ran 18 tests in 0.521s",
+          "OK"
+        ],
+        "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_workspace_commands.py.log",
+        "log_sha256": "97014eab5ab77d2174c687686a1616c652235a8a0fff0810cc5976354bda9cd2",
+        "tests_executed": 18
+      },
+      {
+        "suite": "test_gateway_workspace_integration_privacy.py",
+        "exit_code": 0,
+        "elapsed_seconds": 0.992,
+        "summary": [
+          "Ran 26 tests in 0.267s",
+          "OK"
+        ],
+        "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_workspace_integration_privacy.py.log",
+        "log_sha256": "ec8ddb0a360c90f541274c9dea7ecdf304bf1c65dc38d830c1147d0b7db898f9",
+        "tests_executed": 26
+      },
+      {
+        "suite": "test_gateway_inference_resources.py",
+        "exit_code": 0,
+        "elapsed_seconds": 2.588,
+        "summary": [
+          "Ran 12 tests in 2.019s",
+          "OK"
+        ],
+        "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_inference_resources.py.log",
+        "log_sha256": "f66552e21130333ac1f928cc674d2d5857ee4e02f80fd3a2d180b8887dc5b65b",
+        "tests_executed": 12
+      },
+      {
+        "suite": "test_gateway_admission_diagnostics.py",
+        "exit_code": 0,
+        "elapsed_seconds": 0.455,
+        "summary": [
+          "Ran 6 tests in 0.360s",
+          "OK"
+        ],
+        "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_admission_diagnostics.py.log",
+        "log_sha256": "28734b586347a20e8e3122871a4d7f2acaf0d84a8f034a5b75f96476afd65051",
+        "tests_executed": 6
+      },
+      {
+        "suite": "test_gateway_memory_dispatch_fences.py",
+        "exit_code": 0,
+        "elapsed_seconds": 3.493,
+        "summary": [
+          "Ran 6 tests in 2.942s",
+          "OK"
+        ],
+        "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_memory_dispatch_fences.py.log",
+        "log_sha256": "04d13d2fb2513190b960e6d5f11a5ee059e5f39b3f6740a1632f51f99f592e7e",
+        "tests_executed": 6
+      },
+      {
+        "suite": "test_gateway_scheduler_recovery.py",
+        "exit_code": 0,
+        "elapsed_seconds": 0.056,
+        "summary": [
+          "Ran 3 tests in 0.002s",
+          "OK"
+        ],
+        "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_scheduler_recovery.py.log",
+        "log_sha256": "db8edcfbc852f6549d1913b196cf1dbd6a7dcd7433e1a3376533f407ed0c5d12",
+        "tests_executed": 3
+      },
+      {
+        "suite": "test_gateway_selected_execution.py",
+        "exit_code": 0,
+        "elapsed_seconds": 12.422,
+        "summary": [
+          "Ran 26 tests in 11.962s",
+          "OK"
+        ],
+        "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_selected_execution.py.log",
+        "log_sha256": "e2736606dab201a264e5e72b14ec4ca167b92a283beb2c1b98740a99286a2a8b",
+        "tests_executed": 26
+      },
+      {
+        "suite": "test_gateway_control_settings.py",
+        "exit_code": 0,
+        "elapsed_seconds": 1.094,
+        "summary": [
+          "Ran 24 tests in 0.328s",
+          "OK"
+        ],
+        "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_control_settings.py.log",
+        "log_sha256": "9b490dff47c42d49f9ea256096495f0dea2266c47857b4ed1e4b3beca12de3ee",
+        "tests_executed": 24
+      },
+      {
+        "suite": "test_gateway_saved_work_admission.py",
+        "exit_code": 5,
+        "elapsed_seconds": 0.446,
+        "summary": [
+          "Ran 0 tests in 0.041s",
+          "FAILED (errors=1)"
+        ],
+        "log": "/workspace/scratch/8d9a3890e6da/gateway-collaboration-host/test_gateway_saved_work_admission.py.log",
+        "log_sha256": "95a1a5738c5a912eab51b711d42f86ca5af9f010f9cd0ae53c39418f2a77ce12",
+        "tests_executed": 0
+      }
+    ]
+  },
+  "disposition": [
+    {
+      "id": "IE-169",
+      "changed_in_this_slice": false,
+      "contribution": "Existing Gateway surface and delegation preflight are preserved.",
+      "production_gap_remaining": "Selected-profile capability negotiation and actionable UI errors remain route-specific; this slice does not unify every route.",
+      "qualification_remaining": "Actual selected-profile/provider compatibility and UI route-choice journeys.",
+      "source_groups": [],
+      "validation": [],
+      "acceptance_satisfied": false,
+      "title": "Routing preflight",
+      "acceptance": "Unsupported profiles receive an accurate route choice instead of implied Gateway execution.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationAdmissionResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewaySurfacePolicy.kt"
+      ]
+    },
+    {
+      "id": "IE-170",
+      "changed_in_this_slice": true,
+      "contribution": "Workspace workers recheck accepted objective binding and durable claim after model return before mutation; existing root ownership remains authoritative.",
+      "production_gap_remaining": "No new universal ownership store is introduced. Existing phone/Gateway/cloud root binding still requires full failure-mode audit.",
+      "qualification_remaining": "Real reconnect/failover split-brain campaign.",
+      "source_groups": [
+        "worker_collaboration"
+      ],
+      "validation": [
+        "test_gateway_worker_contracts.py",
+        "test_gateway_workspace_lifecycle.py"
+      ],
+      "acceptance_satisfied": false,
+      "title": "Authoritative task owner",
+      "acceptance": "Reconnect or failover cannot create two authoritative task executors.",
+      "production_paths": [
+        "gateway/v14/workspace_worker_contracts.py",
+        "gateway/v14/workspace_workers.py",
+        "gateway/v14/engineering_backend.py",
+        "gateway/v14/workspace_discovery.py",
+        "gateway/v14/workspace_intelligence.py",
+        "gateway/v14/workspace_board.py"
+      ]
+    },
+    {
+      "id": "IE-171",
+      "changed_in_this_slice": true,
+      "contribution": "Durable schedules now retain policy/cancellation and per-occurrence tokens/results; publication claim is persisted before external work. Existing jobs/cold history preserved.",
+      "production_gap_remaining": "No new identified schedule occurrence durability gap in supported policies; full queue-position durability across every job kind remains unqualified.",
+      "qualification_remaining": "Actual Windows restart/queue recovery and original ledger terminal uniqueness.",
+      "source_groups": [
+        "persistent_schedules"
+      ],
+      "validation": [
+        "test_gateway_schedule_recovery.py",
+        "test_gateway_streaming_history.py",
+        "test_gateway_engineering_retention.py"
+      ],
+      "acceptance_satisfied": false,
+      "title": "Durable job ledger",
+      "acceptance": "A Gateway restart does not lose jobs or resurrect completed work.",
+      "production_paths": [
+        "gateway/v14/operator_schedule.py",
+        "gateway/v14/scheduled_publications.py",
+        "gateway/v14/scheduled_validation.py",
+        "gateway/desktop/workspace_actions.py",
+        "gateway/desktop/native/MainWindow.Schedules.cs"
+      ]
+    },
+    {
+      "id": "IE-172",
+      "changed_in_this_slice": false,
+      "contribution": "Existing ordered replay/poll reconciliation is unchanged.",
+      "production_gap_remaining": "No new missing code identified in this slice; mobile stream/poll implementation was not rewritten.",
+      "qualification_remaining": "Deployed phone reconnect and duplicate visible-output campaign.",
+      "source_groups": [],
+      "validation": [],
+      "acceptance_satisfied": false,
+      "title": "Resumable event stream",
+      "acceptance": "The phone reconstructs progress after reconnect without duplicate visible output.",
+      "production_paths": [
+        "gateway/v14/activity.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobObservation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobPollCoordinator.kt"
+      ]
+    },
+    {
+      "id": "IE-173",
+      "changed_in_this_slice": true,
+      "contribution": "Scheduler wait diagnostics improve useful status under existing separated control/work admission.",
+      "production_gap_remaining": "No new control lane or parallel transport is introduced; existing separation remains.",
+      "qualification_remaining": "Saturation cancellation/authentication/status latency on actual deployed Gateway.",
+      "source_groups": [
+        "admission_diagnostics"
+      ],
+      "validation": [
+        "test_gateway_scheduler_recovery.py",
+        "test_gateway_control_settings.py"
+      ],
+      "acceptance_satisfied": false,
+      "title": "Control capacity",
+      "acceptance": "A saturated work queue still accepts cancellation and reports useful status.",
+      "production_paths": [
+        "gateway/v14/inference_scheduler.py",
+        "gateway/v14/execution_binding.py"
+      ]
+    },
+    {
+      "id": "IE-174",
+      "changed_in_this_slice": true,
+      "contribution": "Host/device measurement freshness, capacity pressure, backend reservation, domain conflict, model slot, queue order and oversized queue requests now have explicit reasons/retry conditions; timeout/progress/public errors retain safe diagnostics.",
+      "production_gap_remaining": "Provider-specific readiness/dependency semantics outside the scheduler remain owned by their adapters; not all adapters were normalized by this slice.",
+      "qualification_remaining": "Every provider/route/UI wait reason and retry condition under actual saturation.",
+      "source_groups": [
+        "admission_diagnostics"
+      ],
+      "validation": [
+        "test_gateway_admission_diagnostics.py",
+        "test_gateway_inference_resources.py",
+        "test_gateway_memory_dispatch_fences.py",
+        "test_gateway_selected_execution.py"
+      ],
+      "acceptance_satisfied": false,
+      "title": "Admission diagnostics",
+      "acceptance": "Queue-full conditions have an actionable reason and retry condition.",
+      "production_paths": [
+        "gateway/v14/inference_scheduler.py",
+        "gateway/v14/execution_binding.py"
+      ]
+    },
+    {
+      "id": "IE-175",
+      "changed_in_this_slice": true,
+      "contribution": "Scoped write ownership and late-result claim checks prevent an unresolved child from corrupting another worker's writable task state.",
+      "production_gap_remaining": "This does not add new OS-level supervision/resource limits to every native backend.",
+      "qualification_remaining": "Windows native crash, uninterruptible operation and resource isolation qualification.",
+      "source_groups": [
+        "worker_collaboration"
+      ],
+      "validation": [
+        "test_gateway_worker_contracts.py",
+        "test_gateway_workspace_intelligence.py"
+      ],
+      "acceptance_satisfied": false,
+      "title": "Worker isolation",
+      "acceptance": "One crashed or hung worker does not corrupt unrelated task state.",
+      "production_paths": [
+        "gateway/v14/workspace_worker_contracts.py",
+        "gateway/v14/workspace_workers.py",
+        "gateway/v14/engineering_backend.py",
+        "gateway/v14/workspace_discovery.py",
+        "gateway/v14/workspace_intelligence.py",
+        "gateway/v14/workspace_board.py"
+      ]
+    },
+    {
+      "id": "IE-176",
+      "changed_in_this_slice": true,
+      "contribution": "Gateway pages and shipped CLI export provide authenticated, digest-bound durable transfer resume and atomic complete-file replacement.",
+      "production_gap_remaining": "Android native exporter still lacks durable partial-download resume; the legacy cold archive path retains its existing bounded archive materialization.",
+      "qualification_remaining": "Actual large-file network interruption, Windows filesystem and mobile exporter qualification.",
+      "source_groups": [
+        "artifact_streaming"
+      ],
+      "validation": [
+        "test_gateway_artifact_resume.py",
+        "test_gateway_engineering_retention.py",
+        "test_gateway_streaming_history.py"
+      ],
+      "acceptance_satisfied": false,
+      "title": "Artifact streaming",
+      "acceptance": "Interrupted transfers resume safely without inflating model prompts.",
+      "production_paths": [
+        "gateway/v14/engineering_artifacts.py",
+        "gateway/v14/engineering.py",
+        "gateway/v14/engineering_routes.py",
+        "gateway/export_workspace_output.py"
+      ]
+    },
+    {
+      "id": "IE-177",
+      "changed_in_this_slice": false,
+      "contribution": "Existing protocol/surface checks are unchanged; new artifact digest query remains additive and legacy artifacts remain readable.",
+      "production_gap_remaining": "This slice does not build a universal optional-feature version negotiation matrix.",
+      "qualification_remaining": "Old/new optional protocol combinations and precise incompatibility UX.",
+      "source_groups": [
+        "artifact_streaming"
+      ],
+      "validation": [
+        "test_gateway_artifact_resume.py"
+      ],
+      "acceptance_satisfied": false,
+      "title": "Configuration compatibility",
+      "acceptance": "Unsupported combinations fail with a precise compatibility explanation.",
+      "production_paths": [
+        "gateway/v14/engineering_artifacts.py",
+        "gateway/v14/engineering.py",
+        "gateway/v14/engineering_routes.py",
+        "gateway/export_workspace_output.py"
+      ]
+    },
+    {
+      "id": "IE-178",
+      "changed_in_this_slice": false,
+      "contribution": "Actual route receipt owners and UI consumers remain unchanged.",
+      "production_gap_remaining": "No new missing code identified; existing route evidence needs end-to-end confirmation.",
+      "qualification_remaining": "Device planning/inference/tool/verification route labels against actual receipts.",
+      "source_groups": [],
+      "validation": [],
+      "acceptance_satisfied": false,
+      "title": "Route evidence",
+      "acceptance": "UI route labels match execution receipts rather than font or theme choices.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/GitHubSourceDispatchTrace.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ExecutionCompletionDiagnostics.kt"
+      ]
+    },
+    {
+      "id": "IE-179",
+      "changed_in_this_slice": true,
+      "contribution": "Schedule mutation and cancellation use persisted exact-revision CAS; existing Gateway control settings tests pass.",
+      "production_gap_remaining": "No broader reversible remote-setting implementation added; original scoped control owner remains authoritative.",
+      "qualification_remaining": "Reversible configuration and network-scope non-expansion across all supported control clients.",
+      "source_groups": [
+        "persistent_schedules"
+      ],
+      "validation": [
+        "test_gateway_schedule_recovery.py",
+        "test_gateway_control_settings.py"
+      ],
+      "acceptance_satisfied": false,
+      "title": "Scoped remote control",
+      "acceptance": "Settings changes are versioned and cannot silently expand network access.",
+      "production_paths": [
+        "gateway/v14/operator_schedule.py",
+        "gateway/v14/scheduled_publications.py",
+        "gateway/v14/scheduled_validation.py",
+        "gateway/desktop/workspace_actions.py",
+        "gateway/desktop/native/MainWindow.Schedules.cs"
+      ]
+    },
+    {
+      "id": "IE-180",
+      "changed_in_this_slice": true,
+      "contribution": "Durable interval/daily IANA-zone schedules, explicit NO_OVERLAP, COALESCE/SKIP missed work, occurrence history and cancellation/restart fencing are integrated with native operator UI.",
+      "production_gap_remaining": "Only NO_OVERLAP is supported. Old Tk editor has no new calendar controls; Android recipes retain their separate existing deferrable semantics. Windows requires bundled tzdata (parent packaging).",
+      "qualification_remaining": "Native Windows build, named-zone bundled-runtime and cross-client schedule journeys.",
+      "source_groups": [
+        "persistent_schedules"
+      ],
+      "validation": [
+        "test_gateway_schedule_recovery.py",
+        "test_gateway_operator_work.py",
+        "test_gateway_desktop_workspaces.py"
+      ],
+      "acceptance_satisfied": false,
+      "title": "Persistent schedules",
+      "acceptance": "Restarts do not duplicate scheduled jobs or ignore persisted cancellation.",
+      "production_paths": [
+        "gateway/v14/operator_schedule.py",
+        "gateway/v14/scheduled_publications.py",
+        "gateway/v14/scheduled_validation.py",
+        "gateway/desktop/workspace_actions.py",
+        "gateway/desktop/native/MainWindow.Schedules.cs"
+      ]
+    },
+    {
+      "id": "IE-181",
+      "changed_in_this_slice": false,
+      "contribution": "Existing direct-path/selective delegation policy remains unchanged.",
+      "production_gap_remaining": "No new calibrated automatic benefit threshold was implemented.",
+      "qualification_remaining": "Matched simple/direct and complex/delegated quality/latency/cost benefit measurement.",
+      "source_groups": [],
+      "validation": [],
+      "acceptance_satisfied": false,
+      "title": "Selective delegation",
+      "acceptance": "Simple requests stay on the direct path and complex tasks show measured benefit.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationAdmissionResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalDelegationCoordinator.kt"
+      ]
+    },
+    {
+      "id": "IE-182",
+      "changed_in_this_slice": true,
+      "contribution": "Worker admission validates a full wave before dispatch, waits for write ownership without burning calls, and retains existing bounded read parallelism/shared budgets.",
+      "production_gap_remaining": "Unified provider/dependency/parent budget behavior outside these worker paths remains partially qualified.",
+      "qualification_remaining": "Actual provider concurrent aggregate cost/resource campaign.",
+      "source_groups": [
+        "worker_collaboration",
+        "admission_diagnostics"
+      ],
+      "validation": [
+        "test_gateway_worker_contracts.py",
+        "test_gateway_workspace_intelligence.py",
+        "test_gateway_inference_resources.py"
+      ],
+      "acceptance_satisfied": false,
+      "title": "Bounded worker pool",
+      "acceptance": "Worker count cannot exceed available resources or accepted aggregate cost.",
+      "production_paths": [
+        "gateway/v14/workspace_worker_contracts.py",
+        "gateway/v14/workspace_workers.py",
+        "gateway/v14/engineering_backend.py",
+        "gateway/v14/workspace_discovery.py",
+        "gateway/v14/workspace_intelligence.py",
+        "gateway/v14/workspace_board.py",
+        "gateway/v14/inference_scheduler.py",
+        "gateway/v14/execution_binding.py"
+      ]
+    },
+    {
+      "id": "IE-183",
+      "changed_in_this_slice": true,
+      "contribution": "Gateway and Android step contracts explicitly encode required evidence, scope, output schema and stopping condition; unsupported or malformed deliverables fail validation.",
+      "production_gap_remaining": "Generic contract fields narrow existing authority and do not independently prove semantic fulfillment. Existing arbitrary delegation paths outside task plans are not converted into a new universal contract API.",
+      "qualification_remaining": "Hosted real coordinator compilation/tests and actual-model contract compliance.",
+      "source_groups": [
+        "worker_collaboration",
+        "android_delegation"
+      ],
+      "validation": [
+        "test_gateway_worker_contracts.py",
+        "DelegationStepContractTest"
+      ],
+      "acceptance_satisfied": false,
+      "title": "Subtask contracts",
+      "acceptance": "Worker output can be evaluated against a concrete deliverable.",
+      "production_paths": [
+        "gateway/v14/workspace_worker_contracts.py",
+        "gateway/v14/workspace_workers.py",
+        "gateway/v14/engineering_backend.py",
+        "gateway/v14/workspace_discovery.py",
+        "gateway/v14/workspace_intelligence.py",
+        "gateway/v14/workspace_board.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPlan.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalDelegationCoordinator.kt"
+      ]
+    },
+    {
+      "id": "IE-184",
+      "changed_in_this_slice": true,
+      "contribution": "Only selected scoped receipt metadata/original evidence excerpts and declared dependencies are supplied; untrusted data remains advisory.",
+      "production_gap_remaining": "No universal measured privacy/input-minimization campaign or rewriting of all existing delegated prompts.",
+      "qualification_remaining": "Measure retained constraints, token reduction and exposure on matched real tasks.",
+      "source_groups": [
+        "worker_collaboration",
+        "android_delegation"
+      ],
+      "validation": [
+        "test_gateway_worker_contracts.py",
+        "DelegationStepContractTest"
+      ],
+      "acceptance_satisfied": false,
+      "title": "Minimal shared context",
+      "acceptance": "Delegation retains needed constraints while reducing input size and exposure.",
+      "production_paths": [
+        "gateway/v14/workspace_worker_contracts.py",
+        "gateway/v14/workspace_workers.py",
+        "gateway/v14/engineering_backend.py",
+        "gateway/v14/workspace_discovery.py",
+        "gateway/v14/workspace_intelligence.py",
+        "gateway/v14/workspace_board.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPlan.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalDelegationCoordinator.kt"
+      ]
+    },
+    {
+      "id": "IE-185",
+      "changed_in_this_slice": true,
+      "contribution": "Persisted writable resource/file leases serialize intersecting and wildcard owners; uncertain physical outcomes retain ownership until reconciliation.",
+      "production_gap_remaining": "Leases are scoped to the existing parent workspace; no global cross-root OS filesystem lock is claimed beyond existing workspace isolation.",
+      "qualification_remaining": "Crash/restart/reconciliation with actual native file writers.",
+      "source_groups": [
+        "worker_collaboration"
+      ],
+      "validation": [
+        "test_gateway_worker_contracts.py"
+      ],
+      "acceptance_satisfied": false,
+      "title": "Disjoint write ownership",
+      "acceptance": "Workers cannot silently replace each other's edits.",
+      "production_paths": [
+        "gateway/v14/workspace_worker_contracts.py",
+        "gateway/v14/workspace_workers.py",
+        "gateway/v14/engineering_backend.py",
+        "gateway/v14/workspace_discovery.py",
+        "gateway/v14/workspace_intelligence.py",
+        "gateway/v14/workspace_board.py"
+      ]
+    },
+    {
+      "id": "IE-186",
+      "changed_in_this_slice": true,
+      "contribution": "Worker claims resolve durable original or private-observation receipts and dependency observations with source scope. Android contract validates existing journal IDs.",
+      "production_gap_remaining": "A cross-domain Android general shared evidence catalog remains unimplemented; these changes integrate existing Gateway catalog/research journal owners.",
+      "qualification_remaining": "Actual multiworker provenance and cross-domain evidence exchange.",
+      "source_groups": [
+        "worker_collaboration",
+        "android_delegation"
+      ],
+      "validation": [
+        "test_gateway_worker_contracts.py",
+        "DelegationStepContractTest"
+      ],
+      "acceptance_satisfied": false,
+      "title": "Shared evidence references",
+      "acceptance": "One worker's assertion is not automatically accepted as another worker's evidence.",
+      "production_paths": [
+        "gateway/v14/workspace_worker_contracts.py",
+        "gateway/v14/workspace_workers.py",
+        "gateway/v14/engineering_backend.py",
+        "gateway/v14/workspace_discovery.py",
+        "gateway/v14/workspace_intelligence.py",
+        "gateway/v14/workspace_board.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPlan.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalDelegationCoordinator.kt"
+      ]
+    },
+    {
+      "id": "IE-187",
+      "changed_in_this_slice": true,
+      "contribution": "Android plan execution retains successes and continues independent eligible steps after a failed/unavailable/reconciliation-dependent worker, with bounded per-step timeout.",
+      "production_gap_remaining": "Unknown physical provider outcomes remain conservatively fenced; uninterruptible backend work cannot be assumed terminated at coroutine timeout.",
+      "qualification_remaining": "New real coordinator regressions require hosted Android CI; pathological native hang qualification remains.",
+      "source_groups": [
+        "android_delegation"
+      ],
+      "validation": [
+        "LocalDelegationCoordinatorTest (added regression source; NOT_RUN locally)",
+        "DelegationStepContractTest"
+      ],
+      "acceptance_satisfied": false,
+      "title": "Bounded joins",
+      "acceptance": "A failed specialist does not erase completed independent analysis.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPlan.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalDelegationCoordinator.kt"
+      ]
+    },
+    {
+      "id": "IE-188",
+      "changed_in_this_slice": true,
+      "contribution": "Explicit original evidence inputs can now be selected for a reviewer and are resolved before dispatch rather than relying only on another worker's prose.",
+      "production_gap_remaining": "Independent grading quality and omission detection are not demonstrated by reference validation.",
+      "qualification_remaining": "Seeded omission benchmark with independent original-artifact review.",
+      "source_groups": [
+        "worker_collaboration",
+        "android_delegation"
+      ],
+      "validation": [
+        "test_gateway_worker_contracts.py",
+        "DelegationStepContractTest"
+      ],
+      "acceptance_satisfied": false,
+      "title": "Independent review inputs",
+      "acceptance": "Review detects seeded omissions without relying solely on the primary summary.",
+      "production_paths": [
+        "gateway/v14/workspace_worker_contracts.py",
+        "gateway/v14/workspace_workers.py",
+        "gateway/v14/engineering_backend.py",
+        "gateway/v14/workspace_discovery.py",
+        "gateway/v14/workspace_intelligence.py",
+        "gateway/v14/workspace_board.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPlan.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalDelegationCoordinator.kt"
+      ]
+    },
+    {
+      "id": "IE-189",
+      "changed_in_this_slice": true,
+      "contribution": "Typed support/opposition references, claim identity conflict and unresolved disagreement states survive worker status and handoff; child agreement cannot grant completion authority.",
+      "production_gap_remaining": "Reference validity does not prove entailment/truth. Android does not add a new cross-plan semantic claim deduplication engine.",
+      "qualification_remaining": "Actual final answers must preserve relevant disagreement; held-out claim-resolution quality remains unqualified.",
+      "source_groups": [
+        "worker_collaboration",
+        "android_delegation"
+      ],
+      "validation": [
+        "test_gateway_worker_contracts.py",
+        "DelegationStepContractTest"
+      ],
+      "acceptance_satisfied": false,
+      "title": "Disagreement resolution",
+      "acceptance": "Conflicts are resolved by evidence or remain clearly uncertain in the final answer.",
+      "production_paths": [
+        "gateway/v14/workspace_worker_contracts.py",
+        "gateway/v14/workspace_workers.py",
+        "gateway/v14/engineering_backend.py",
+        "gateway/v14/workspace_discovery.py",
+        "gateway/v14/workspace_intelligence.py",
+        "gateway/v14/workspace_board.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPlan.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalDelegationCoordinator.kt"
+      ]
+    },
+    {
+      "id": "IE-190",
+      "changed_in_this_slice": true,
+      "contribution": "Gateway worker and Android task-plan outputs recheck current parent objective/cancellation after await; obsolete output is discarded before commit.",
+      "production_gap_remaining": "Every child path outside these supported workers still needs cross-domain cancellation audit.",
+      "qualification_remaining": "Gateway host cases pass; three new coordinator integration regressions require hosted Android and actual cancellation races.",
+      "source_groups": [
+        "worker_collaboration",
+        "android_delegation"
+      ],
+      "validation": [
+        "test_gateway_worker_contracts.py",
+        "LocalDelegationCoordinatorTest (added regression source; NOT_RUN locally)"
+      ],
+      "acceptance_satisfied": false,
+      "title": "Delegation cancellation",
+      "acceptance": "Late child output cannot commit under an obsolete task version.",
+      "production_paths": [
+        "gateway/v14/workspace_worker_contracts.py",
+        "gateway/v14/workspace_workers.py",
+        "gateway/v14/engineering_backend.py",
+        "gateway/v14/workspace_discovery.py",
+        "gateway/v14/workspace_intelligence.py",
+        "gateway/v14/workspace_board.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPlan.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalDelegationCoordinator.kt"
+      ]
+    },
+    {
+      "id": "IE-191",
+      "changed_in_this_slice": false,
+      "contribution": "Existing coordination calls/tokens/waste and paired-score telemetry is unchanged.",
+      "production_gap_remaining": "No new empirical net-benefit retention policy or calibration campaign is implemented.",
+      "qualification_remaining": "Measured delegation benefit must exceed overhead on held-out matched tasks.",
+      "source_groups": [],
+      "validation": [],
+      "acceptance_satisfied": false,
+      "title": "Coordination telemetry",
+      "acceptance": "Multiagent execution is retained only where measured benefit exceeds overhead.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationActivityStore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/DelegationBenchmarkRating.kt"
+      ]
+    },
+    {
+      "id": "IE-192",
+      "changed_in_this_slice": true,
+      "contribution": "Child outputs explicitly remain advisory with completion_authority=false and original parent claim revalidation; existing primary/final writer ownership remains.",
+      "production_gap_remaining": "No new all-domain terminal arbiter is introduced. Original owner paths outside edited workers remain subject to their existing contract.",
+      "qualification_remaining": "Cross-domain terminal uniqueness under concurrent failure/recovery remains unqualified.",
+      "source_groups": [
+        "worker_collaboration",
+        "android_delegation"
+      ],
+      "validation": [
+        "test_gateway_worker_contracts.py",
+        "DelegationStepContractTest"
+      ],
+      "acceptance_satisfied": false,
+      "title": "Unified synthesis ownership",
+      "acceptance": "Parallel agents cannot emit contradictory terminal task outcomes.",
+      "production_paths": [
+        "gateway/v14/workspace_worker_contracts.py",
+        "gateway/v14/workspace_workers.py",
+        "gateway/v14/engineering_backend.py",
+        "gateway/v14/workspace_discovery.py",
+        "gateway/v14/workspace_intelligence.py",
+        "gateway/v14/workspace_board.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPlan.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalDelegationCoordinator.kt"
+      ]
+    },
+    {
+      "id": "IE-225",
+      "changed_in_this_slice": true,
+      "contribution": "Existing Workspaces UI now discovers bounded task-linked original files, response documents, research sources/findings, checks and saved work, and rechecks original ownership/revision on open.",
+      "production_gap_remaining": "Bounded recent metadata page has no historical pagination; app-global benchmarks remain explicitly unassigned. Opening uses original conversation navigation rather than a new artifact-specific content viewer. Catalog version is a metadata fingerprint, not a content-integrity claim.",
+      "qualification_remaining": "Room/KSP/Hilt/Compose compile, persistence/reopen and actual device artifact navigation require hosted Android/device validation.",
+      "source_groups": [
+        "task_artifact_workspace"
+      ],
+      "validation": [
+        "TaskArtifactWorkspaceTest",
+        "scripts/tests/test_task_artifact_queries.py"
+      ],
+      "acceptance_satisfied": false,
+      "title": "Artifact workspace",
+      "acceptance": "A completed task's deliverables remain discoverable after reopening the conversation.",
+      "production_paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspace.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactResearchReferences.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/WorkspaceViewModel.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/WorkspaceScreen.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/TaskArtifactsPanel.kt"
+      ]
+    }
+  ],
+  "research_cross_reference": {
+    "note": "/workspace/scratch/8d9a3890e6da/memory-research-note.json",
+    "owner": "/root/memory_research",
+    "changed": [
+      "IE-193",
+      "IE-194",
+      "IE-195",
+      "IE-196",
+      "IE-201",
+      "IE-204"
+    ],
+    "unchanged_by_research_agent": [
+      "IE-197",
+      "IE-198",
+      "IE-199",
+      "IE-200",
+      "IE-202",
+      "IE-203"
+    ],
+    "statement": "Copy exact research-agent dispositions from its frozen note. Do not count IE225 discoverability as implementation of missing research delivery formats, visual grounding, general computation or replay dispatch.",
+    "note_sha256": "fae6390d433a2b67684f7bfdfbee1089fefdde1c204ba6f5eff8b76b1c1cdc22",
+    "disposition": [
+      {
+        "id": "IE-193",
+        "title": "Source planning",
+        "contribution": "Workflow reads supplied/retained source leads and reviews bounded evidence before new search. Plan queries for covered questions are omitted, while an unmet distinct-source target remains binding. Complete coverage plus target skips search; narrowed fallback queries use active questions.",
+        "production_gap_remaining": "No universal file/connected-source planner or multilingual implicit-scope planner; source-target/budget constraints can still result in honest partial coverage.",
+        "qualification_remaining": "Full Android workflow tests added but not run locally; live acquisition efficiency and quality.",
+        "production_paths_reviewed": [
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflow.kt"
+        ],
+        "changed_in_this_slice": true,
+        "acceptance_satisfied": false
+      },
+      {
+        "id": "IE-194",
+        "title": "Primary-source preference",
+        "contribution": "Source roles explicitly distinguish declared primary/secondary, title-inferred primary/secondary and unknown metadata. Title-derived designs are not accepted as declared primary evidence. Explicit source labels can replace inference; primary-first ranking preserves secondary captures and diversity.",
+        "production_gap_remaining": "Older captures without inference-origin markers cannot always recover original derivation; labels do not independently verify authorship/accuracy. General web documents without publication metadata remain unknown.",
+        "qualification_remaining": "Real provider metadata ingestion, corpus accuracy and primary-source preference quality.",
+        "production_paths_reviewed": [
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceMetadata.kt",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflow.kt"
+        ],
+        "changed_in_this_slice": true,
+        "acceptance_satisfied": false
+      },
+      {
+        "id": "IE-195",
+        "title": "Freshness-aware research",
+        "contribution": "Research freshness windows are five minutes for live/breaking and fifteen for current/latest/today; default remains one day. Expiration invalidates only dependent claims/extraction/review. Current tasks recheck after suspended stages and before completion; stable accepted quota packets retain their existing historical-capture contract.",
+        "production_gap_remaining": "English task cues and coarse windows are not universal per-fact volatility inference or external-memory revalidation.",
+        "qualification_remaining": "Full Android long-wait/current-capture workflow regressions and live refresh campaigns.",
+        "production_paths_reviewed": [
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionStore.kt",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceMetadata.kt"
+        ],
+        "changed_in_this_slice": true,
+        "acceptance_satisfied": false
+      },
+      {
+        "id": "IE-196",
+        "title": "Source diversity",
+        "contribution": "Existing whole-source diversity regression suite reran; role preference is added within novelty ordering without dropping sources.",
+        "production_gap_remaining": "Paraphrased syndication/ownership relations and actual publisher independence are not implemented as verified evidence.",
+        "qualification_remaining": "Publisher-independence and paraphrase corpus qualification.",
+        "production_paths_reviewed": [
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceIndexer.kt",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/SharedResearchSources.kt",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversity.kt",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflow.kt"
+        ],
+        "changed_in_this_slice": true,
+        "acceptance_satisfied": false
+      },
+      {
+        "id": "IE-197",
+        "title": "File structure parsing",
+        "contribution": "No file parser edits; source metadata extraction improvements are not archive/table/log parsing.",
+        "production_gap_remaining": "Typed archive/table/log records with complete structural locators and count reconciliation remain incomplete.",
+        "qualification_remaining": "Complete attachment-format parsing and omission fixtures.",
+        "production_paths_reviewed": [
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/DocumentTextExtractor.kt",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadFileSliceTool.kt"
+        ],
+        "changed_in_this_slice": false,
+        "acceptance_satisfied": false
+      },
+      {
+        "id": "IE-198",
+        "title": "Attachment completeness",
+        "contribution": "No attachment/context dispatch edits here; cross-reference backlog/context agent work.",
+        "production_gap_remaining": "Complete multi-part archive/receipt coverage and implicit/multilingual source-reference handling remain incomplete.",
+        "qualification_remaining": "Full Android/provider native attachment dispatch and source identity journeys.",
+        "production_paths_reviewed": [
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/DocumentTextExtractor.kt",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadFileSliceTool.kt",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBuilder.kt",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverage.kt",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/LocalContextPlanner.kt",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterContext.kt",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt"
+        ],
+        "changed_in_this_slice": false,
+        "acceptance_satisfied": false
+      },
+      {
+        "id": "IE-199",
+        "title": "Grounded visual analysis",
+        "contribution": "Original image preservation left unchanged.",
+        "production_gap_remaining": "Structured visual region/caption/source locator grounding and ambiguous-region uncertainty representation remain incomplete.",
+        "qualification_remaining": "Vision-model and exported-region grounding journeys.",
+        "production_paths_reviewed": [
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ChatAttachment.kt",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadFileSliceTool.kt"
+        ],
+        "changed_in_this_slice": false,
+        "acceptance_satisfied": false
+      },
+      {
+        "id": "IE-200",
+        "title": "Sandboxed computation",
+        "contribution": "Existing bounded calculator left unchanged.",
+        "production_gap_remaining": "General bounded data-transformation sandbox with reproducible input/output artifacts is not implemented by this slice.",
+        "qualification_remaining": "Numeric reconciliation and isolated execution campaigns.",
+        "production_paths_reviewed": [
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/CalculatorTool.kt"
+        ],
+        "changed_in_this_slice": false,
+        "acceptance_satisfied": false
+      },
+      {
+        "id": "IE-201",
+        "title": "Research steering",
+        "contribution": "Added immutable-original-plan plus append-only narrowing revisions, exact reviewed attempt/plan digest/revision CAS, strict nonempty subset and concurrent-save fence. Active/pending unknown-dispatch stages are rejected. Resume applies narrowed questions while preserving source bytes, source-bound claims, history, budgets and other roots. Parent wired UI; save never dispatches.",
+        "production_gap_remaining": "This implements paused question narrowing. Arbitrary live source-authority/emphasis changes and expansion are not provided; pending model packets must finish/reconcile first.",
+        "qualification_remaining": "Full Robolectric disk/restart tests and Compose/provider resume journeys are not run locally.",
+        "production_paths_reviewed": [
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanContract.kt",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionStore.kt",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStore.kt"
+        ],
+        "changed_in_this_slice": true,
+        "acceptance_satisfied": false
+      },
+      {
+        "id": "IE-202",
+        "title": "Stable citation locations",
+        "contribution": "Existing passage/version citation contracts preserved; no citation export format changes.",
+        "production_gap_remaining": "No new missing code identified in existing supported citation projections; coverage across every format remains unqualified.",
+        "qualification_remaining": "Fixed-snapshot retrieval-to-summarization-to-export citation resolution journeys.",
+        "production_paths_reviewed": [
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchReportReferences.kt",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/feature/ResearchPortableSnapshot.kt"
+        ],
+        "changed_in_this_slice": false,
+        "acceptance_satisfied": false
+      },
+      {
+        "id": "IE-203",
+        "title": "Research artifact production",
+        "contribution": "Existing research report and implementation-artifact delivery paths left unchanged.",
+        "production_gap_remaining": "All requested diagram/table/reusable-dataset formats and explicit unsupported-format delivery rejection remain incomplete.",
+        "qualification_remaining": "Opening each supported artifact and consistent figure/source-reference checks.",
+        "production_paths_reviewed": [
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchImplementationArtifact.kt",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchDeliveryValidator.kt"
+        ],
+        "changed_in_this_slice": false,
+        "acceptance_satisfied": false
+      },
+      {
+        "id": "IE-204",
+        "title": "Research replay",
+        "contribution": "Replay identity is now saved in existing retained evidence pages and verified against raw retained snapshots. Separate scope/task/source/question/query/model/request/finding digests distinguish changed inputs from changed findings. Missing model config/request history and retention-capped traces are unavailable; request order/multiplicity is retained; different scopes never match.",
+        "production_gap_remaining": "No new provider replay dispatcher or end-to-end benchmark ingestion campaign. Legacy evidence pages lack replay identity; missing config is not invented.",
+        "qualification_remaining": "Matched authorized source/query/model replay with changed-source and changed-model controls on actual routes.",
+        "production_paths_reviewed": [
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/feature/ResearchArchiveRepository.kt",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/feature/ResearchPortableSnapshot.kt",
+          "gateway/benchmarks/context_experiment.py"
+        ],
+        "changed_in_this_slice": true,
+        "acceptance_satisfied": false
+      }
+    ]
+  },
+  "source_sha256": {
+    "gateway/v14/engineering_artifacts.py": "4d63655a8df814538cb9f565bdb0179b948992a3be7a875442c5ddc749082f23",
+    "gateway/v14/engineering.py": "f54702159caead83789f912d10e7489d0d74ea539f1807b1cc201f8f28a82b43",
+    "gateway/v14/engineering_routes.py": "0ed498b04da9129e78b931f96c5c6b932ac8f913609aef596414be62b9df5a7f",
+    "gateway/export_workspace_output.py": "163a37c200e2e99b0420cdf73c972c8e0f9fa0538478fa0dcc331c2efaa1fd13",
+    "gateway/v14/operator_schedule.py": "ad4a1f96799fea0b2b7da7c933a9e26100817743e8a36950dd8eb8b5472ba08f",
+    "gateway/v14/scheduled_publications.py": "7c9dd0e00aa39e0926e96ba4e1cea1959639eb1df8cd8d41c86ec737805d801b",
+    "gateway/v14/scheduled_validation.py": "bf7e25d985c2d351b1ad1b92ae31b7b06e8b5c10471d341f264f9ec67a75d0fe",
+    "gateway/desktop/workspace_actions.py": "c323c9dd9e1254ee949ed1cf55584c26aa8f274006f8a4207feec9ab6592f713",
+    "gateway/desktop/native/MainWindow.Schedules.cs": "fc22e70a84aaf391cd3155a0373e6f66bb12432c5b0bd1325bd137de7308cc07",
+    "gateway/v14/workspace_worker_contracts.py": "422a8c4aa6e8a1e19f93323b175400bb02358682d64126d4ac9b9b429b72e09a",
+    "gateway/v14/workspace_workers.py": "99f0f8c0a1bfe28ddd6119c293d50d515dfeb835f292e4257cbe75b563593676",
+    "gateway/v14/engineering_backend.py": "2f10cad6827db5eeee7eabbb0d1ef9534aad13e062a80577ea9709f06f6a0f35",
+    "gateway/v14/workspace_discovery.py": "34ddfbc75e74650b63dcd2b7b02fcb2967d3342c4ba18949ee2d54a93d5899c7",
+    "gateway/v14/workspace_intelligence.py": "bd0b88ca401aa9c05bf7b31a6b51419a9310f4489be2e5c8ee3df1489a417b80",
+    "gateway/v14/workspace_board.py": "f006636009721872fbc9ea3d2b626eb75a246f68430a2ccb6d2f1128a50188b4",
+    "gateway/v14/inference_scheduler.py": "480b7d121342739fe4938bebfede567b10f5294c826f61811e82aeeaf769e30a",
+    "gateway/v14/execution_binding.py": "f9d59f466120abed97f2e1250c1597720bbb4cd43b4e92843897a7d092efa8bf",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContract.kt": "4a417c900648e95350823d8b7ec1178e9a46c8bdf57b6a17056d614e32797480",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPlan.kt": "01baffa681dd61369c8b12a390c8220222994cfdd65cbd37afc993cbc43c5a9d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalDelegationCoordinator.kt": "1d2ccbf2826b7f11cdbf0a9f80c980fec2a4c129fa4ad87afd3cdd3bf53bbc60",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspace.kt": "f278009af29199c690e5086bfaf67092494abe9d1485e3e43ad8743b7941b797",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactResearchReferences.kt": "39e0fafcfc6cfd98f08ccad24cde07af8e1fcf83a4993fc46a981d711a8d6f55",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "740daf49c95ec6f885c7d0fe9ee637d3ba907c00bed73ca0e0e1a2767c8c78ef",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/WorkspaceViewModel.kt": "ec2f0e0cf2ed76a3ebe80abfc9667286ee09a082ce2417fe4a734a0d150f7c26",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/WorkspaceScreen.kt": "7b684a2be8f5d53b7166b93776628ce3dbdb169039c1a756fc20f22d841006f1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/TaskArtifactsPanel.kt": "acb9bad6cc9e363be1239403ef9f32d137a854f381bfc5f0b66d91e4986457f2",
+    "gateway/tests/test_gateway_artifact_resume.py": "7c4a450ccdaddcb430cf89906311d019d310610782e777a3f21de956a9363302",
+    "gateway/tests/test_gateway_schedule_recovery.py": "69ff844df66d2d69dbadae80e9bbb1daecbde4123aa198536223532eca1b39b7",
+    "gateway/tests/test_gateway_worker_contracts.py": "dcad613d9aedaa286804d215c0787e15781666b63e866d8edf85d3caeffc1f61",
+    "gateway/tests/test_gateway_admission_diagnostics.py": "f3cb4c0251f82ba61e65ffc79d42e4d92e71ef96183b9048d3aac02e8889b9f9",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContractTest.kt": "2e1317035a887ed06079f01fde928f2379f29dc0c5f7dab87fc54bf6eb108312",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalDelegationCoordinatorTest.kt": "2eb9fd14e580dcd9926d6af85e45a2f5bbb848e527fe939f79c812857317e0f9",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/TaskArtifactWorkspaceTest.kt": "337bdcf15e2cc6a2a8afb3fac90c85d5e52258b3fc61b5dd56fe8a4d95d9951e",
+    "scripts/tests/test_task_artifact_queries.py": "975d57c1bb9c9d3935cfd5752fa37fe8977f688ab2f5f715718aa8ea7d48e49a"
+  }
+}

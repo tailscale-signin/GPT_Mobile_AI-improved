@@ -337,7 +337,17 @@ private fun OpenRouterRouting(state: OpenRouterWorkspaceState, vm: OpenRouterSet
                 Text(stringResource(R.string.orw_policy_conflict), color = MaterialTheme.colorScheme.error)
             } else {
                 val resolved = effective.getOrThrow()
-                Text(stringResource(R.string.orw_strategy) + ": " + (resolved.sort ?: stringResource(R.string.orw_balanced)))
+                val strategy = when {
+                    !resolved.order.isNullOrEmpty() -> stringResource(R.string.orw_preferred)
+                    resolved.sort == "latency" -> stringResource(R.string.orw_fast)
+                    resolved.sort == "price" -> stringResource(R.string.orw_lowest)
+                    resolved.sort == "throughput" -> stringResource(R.string.orw_throughput)
+                    else -> stringResource(R.string.orw_by_effort)
+                }
+                Text(stringResource(R.string.orw_strategy) + " · " + strategy)
+                if (resolved.order.isNullOrEmpty() && resolved.sort == null) {
+                    Text(stringResource(R.string.orw_effort_help), style = MaterialTheme.typography.bodySmall)
+                }
                 if (resolved.only != null) Text(stringResource(R.string.orw_allowed) + ": " + resolved.only.joinToString())
                 if (resolved.zdr == true) Text(stringResource(R.string.orw_zdr))
                 if (resolved.dataCollection == "deny") Text(stringResource(R.string.orw_data_collection))
@@ -387,7 +397,7 @@ private fun OpenRouterRouting(state: OpenRouterWorkspaceState, vm: OpenRouterSet
         }
         SettingsPanel(stringResource(R.string.orw_strategy)) {
             Text(stringResource(R.string.orw_preset_help))
-            listOf(null to stringResource(R.string.orw_balanced), "price" to stringResource(R.string.orw_lowest), "latency" to stringResource(R.string.orw_fast), "throughput" to stringResource(R.string.orw_throughput)).forEach { (value, label) ->
+            listOf(null to stringResource(R.string.orw_by_effort), "price" to stringResource(R.string.orw_lowest), "latency" to stringResource(R.string.orw_fast), "throughput" to stringResource(R.string.orw_throughput)).forEach { (value, label) ->
                 FilterChip(selected = policy.sort == value, onClick = { change(policy.copy(sort = value)) }, label = { Text(label) })
             }
             TextButton(onClick = vm::loadProviders, enabled = !state.providersLoading) { Text(stringResource(R.string.orw_provider_directory)) }

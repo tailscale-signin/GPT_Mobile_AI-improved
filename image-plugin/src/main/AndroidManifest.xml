@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <package android:name="dev.melo.gptmobile.improved" />
+        <package android:name="dev.melo.gptmobile.improved.geniex" />
+    </queries>
+    <permission android:name="dev.melo.gptmobile.imageplugin.BIND" android:protectionLevel="signature" />
+    <application android:allowBackup="false" android:label="GPT Mobile Image Studio">
+        <service android:name=".ImagePluginService" android:exported="true"
+            android:permission="dev.melo.gptmobile.imageplugin.BIND" android:process=":inference">
+            <meta-data android:name="dev.melo.gptmobile.plugin.protocol" android:value="1" />
+        </service>
+    </application>
+</manifest>

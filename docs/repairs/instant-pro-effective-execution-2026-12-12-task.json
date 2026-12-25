@@ -1,0 +1,127 @@
+{
+  "schema": "instant-pro-effective-execution.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "starting_head": "65f6f5a98e7c847a895f1412c69b4119af2dc812",
+  "intent": "Implement the approved Instant-to-PRO investigation: effective reasoning, purposeful evidence acquisition and ordinary-chat execution, truthful applied controls, independent answer detail, and matched behavioral qualification. Preserve concurrent branch work and existing permissions, resource admission and release gates.",
+  "state": "implemented_host_validated_android_qualification_pending",
+  "requirements": [
+    {
+      "id": 1,
+      "feature": "Immutable effective execution policy",
+      "status": "implemented"
+    },
+    {
+      "id": 2,
+      "feature": "Reasoning permission separate from intensity and preference provenance",
+      "status": "implemented"
+    },
+    {
+      "id": 3,
+      "feature": "Route-specific supported reasoning and applied controls",
+      "status": "implemented"
+    },
+    {
+      "id": 4,
+      "feature": "One explicit authorized page-reading owner",
+      "status": "implemented"
+    },
+    {
+      "id": 5,
+      "feature": "Evidence-driven Deep/PRO verification",
+      "status": "implemented"
+    },
+    {
+      "id": 6,
+      "feature": "Task-specific execution plans",
+      "status": "implemented"
+    },
+    {
+      "id": 7,
+      "feature": "Evidence-sensitive focused search",
+      "status": "implemented"
+    },
+    {
+      "id": 8,
+      "feature": "Purposeful ordinary-chat planning and review",
+      "status": "implemented"
+    },
+    {
+      "id": 9,
+      "feature": "Useful completion and bounded repair",
+      "status": "implemented"
+    },
+    {
+      "id": 10,
+      "feature": "Resolved effective budgets and limiting reasons",
+      "status": "implemented"
+    },
+    {
+      "id": 11,
+      "feature": "Source depth, claim support and publisher independence",
+      "status": "implemented"
+    },
+    {
+      "id": 12,
+      "feature": "Unavailable search service recovery",
+      "status": "implemented"
+    },
+    {
+      "id": 13,
+      "feature": "Answer detail independent of effort and profile style",
+      "status": "implemented"
+    },
+    {
+      "id": 14,
+      "feature": "Explicit authorized quality routing with pinned-route preservation",
+      "status": "implemented"
+    },
+    {
+      "id": 15,
+      "feature": "Measured latency and meaningful work objectives",
+      "status": "implemented"
+    },
+    {
+      "id": 16,
+      "feature": "Requested, applied and consumed status",
+      "status": "implemented"
+    },
+    {
+      "id": 17,
+      "feature": "Policy continuity across modes, queue, retries and restoration",
+      "status": "implemented"
+    },
+    {
+      "id": 18,
+      "feature": "Honest five-level controls and paired qualification",
+      "status": "implemented"
+    }
+  ],
+  "qualification": {
+    "full_android": "not_admitted_locally: unchanged 8960 MiB verified-headroom gate reported UNKNOWN",
+    "host_behavior": {
+      "reasoning": 56,
+      "search": 30,
+      "quality_route": 7,
+      "execution": 44,
+      "preferences": 9,
+      "benchmark_effort_and_usage": 12,
+      "benchmark_observability": 30,
+      "intelligence_contracts": 30,
+      "scope": "Scoped JVM suites with declared boundary ports; not full Android or live provider/device qualification",
+      "active_controls": 22,
+      "deferred_preference_restore": 47
+    },
+    "canonical_fast": "PASSED: exit 0; 1550 Python tests, 9 skipped; reference, policy, secret, resource and regex checks passed",
+    "hosted_ci": "pending exact delivered-commit results",
+    "live_provider_quality": "not_measured; comparison UI is implemented",
+    "physical_device": "not_measured",
+    "kotlin_formatting": "PASSED: 98 changed Kotlin files",
+    "source_identity": "PASSED: 267 source entries across 177 files; 8 recorded runner hashes"
+  },
+  "publication": "Existing draft PR #2651; normal fast-forward push preserves concurrent branch work",
+  "latest_observed_remote_head": "d33d8934d51d16b633d6bf4fdbadf2279fae13ec"
+}

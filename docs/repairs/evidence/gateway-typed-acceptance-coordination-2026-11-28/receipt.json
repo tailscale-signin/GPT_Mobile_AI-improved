@@ -1,0 +1,178 @@
+{
+  "schema": "gateway.implementation-validation.v1",
+  "created_at_utc": "2026-11-28T19:28:33.503725+00:00",
+  "source_base": "08a32dd915e0db0a3da59e03ad7224f04dc2a71a",
+  "source_commit": "53d7f79bb583dc16a6484454faba1d73e546102c",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GatewayReportDiagnostics.kt": "39e5d8ce9efd1596df122f3ec626e4f7456816471ef77e0e822b13ccf559ce59",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCodes.kt": "f36dbb30846678a551afc6b123c0b212825e337b7282c6f7a793e54ce9cb95b2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt": "29c6ff188b97ef92749be331c58b69f8210c1100ff2a697cf79e1f05f419194d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmission.kt": "6e8ae3ff98604fce30b44dfb282c1eb81900aaba4319e59f3434c809a414d5d6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayCommandRejection.kt": "6035833826afe066e888941f738860413b3055f64c80ce7abf05886d51d3f83d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringClient.kt": "7664e913f9118f0df420ca57301d033f38bd148202021a41f983759e190c2530",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringModels.kt": "6169d55167b521a55295d4504260138768bb8784129beb8d9e63890dab606389",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringPrerequisiteRejected.kt": "e2f11021f580947762af419269d78c778ea8165a4592717fe71ef96613bc009f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRepository.kt": "461c8dc78180ed84d5dc88d992ca74aabfe795c447ebe891105a823e21e31417",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphCoordination.kt": "09624189be7e423dded5243303e42849dcac95374ea8086737c9b6786313a89d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphRepository.kt": "ce2c925c66c179a24bbe97dc27fc8087b160729130cc96a971a92c7ec3d63608",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncService.kt": "3134953cc6f2ad9e418ff682d9ed285ebd84c621aa21550ac83e9bfa93ab168b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayJobClient.kt": "6b486630eedba67f0eee3dbc4dbc44491e403f281c8fb2758a3991efd13909c1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayJobRepository.kt": "544529d7391103ddb9a898764491d233e0ac5926223bfd8ed15745af23991ae3",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDispatchAccounting.kt": "a89e4319527358daadf5e68bfed114da1f040d079e31e0a32cfaf7059025a435",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayDiagnosticRecovery.kt": "3dcf0c2195c856900badaa678cf6a3eb2ee36481310c82a070493d6e3c17add7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayAdmissionPresentation.kt": "703fc48b7783c437dc851d1ee6b27ba2797743dc989395a6dbe554b046c16f4e",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecordTest.kt": "7f855e0475ab7030fa3a5d2b342b7744853b487ac3598a6ce30e6cd56f49186f",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GatewayReportDiagnosticsTest.kt": "d860aecbcdf172261730f347804aa212117ca22b5cb7350b22f42a733b55f38b",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt": "1e6ad81b9e3c6e79217390fb9d47f8c80a3b5fd13c58e14b863c90e7db1a5eb0",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringClientTest.kt": "9cd3718dbc3140c2eb97ce44ee523b073b3fabb4cf94be14d8a5daf0bdadf7d6",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringModelsTest.kt": "271960c3c23b483615b21bab05a50b53badfa18122301ac2e6f58cd3f325048d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringSubmissionTest.kt": "695c8c19561d501222fb12881a8e1459fd8059cce92aa9154f5b79ba1fc325ea",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGraphCoordinationTest.kt": "bf2e2e01fc083f709586deefd29233c81ffdbd80e98263bde42d514baffb3f59",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIndexSyncObservationTest.kt": "d0701f619d5ebe6eefbfbcffc470431ade61615455d39c2471ec820469cd2065",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayJobClientTest.kt": "563d97be4c8ff3a971437b59a18278dc374545f41b24058d8eb603264c0e0db6",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayJobRepositoryTest.kt": "a4278f787b7b5572f90db57411080e34dddde6bd4f0f9340f5c2910780d82e07",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDispatchAccountingTest.kt": "6de4f04a0cd66263545ab2b97682145bcd9778cca44307baa6a195472753a6c2",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAppDiagnosticProjectionTest.kt": "d38776ed915a0bc0346bd6a7bb1ac9c1e48663efb46384ca7643e88ce1f21b60",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayAdmissionPresentationTest.kt": "d36a269c87fbb5a692b83ca14a8cd18d2244da8c56176cd2dbb80376d73a53c3",
+    "authentication/issue_report_app.py": "d8ee9f63e0ef5403ff923c41bb93b5f1986864c788e4eb1da03efd5b65e77b48",
+    "authentication/issue_report_diagnostics.py": "501139e13b0960e8329a107e416da58f89258337dfdc74e652b3e157f3df3226",
+    "authentication/issue_reports.py": "e8eaca862e9893c90780ff14d66327aac0a357d04745e919903720ea23882169",
+    "authentication/test_app.py": "e4f812d8d1d5f1925f233d29a928d75079632e7735c1a139f22f6a2ce2fb1602",
+    "docs/contracts/gateway-diagnostic-schema-v2.json": "dc87234570c173778700e4a685dc9d7c4e8088fb45d1df2c1e908456b27eb3c4",
+    "gateway/desktop/repository_validation.py": "3a700696669d3cb4fa25ac7bca8b03a243834d625d485a47cfa06e81792e0ae2",
+    "gateway/tests/test_gateway_typed_acceptance.py": "b891ebbdefad58e70074d885c386b6081154e27cbbedc9c744482bee6aeffcfb",
+    "gateway/v14/diagnostic_support.py": "aa87ab12c22ad6df53a256439d3481c9a0de6ef2305cb19d007edcdd25f0fec7",
+    "gateway/v14/engineering.py": "08e6dca049d091d1943455067548e23dcc628d5dd3bc8cd378cbceade73c1565",
+    "gateway/v14/engineering_acceptance.py": "4a74623a96d83e5c0da87be8e63653ab912bbee9b692edf42a908cbbecc37825",
+    "gateway/v14/engineering_backend.py": "3e377b15480ac3c229907e2dd0a38532545906a9073e5b602773c7427acb5160",
+    "gateway/v14/engineering_preflight.py": "cea6f7675954a45abd2c0af0631a020e4f4a9b021574fe0495d2f2213c94c627",
+    "gateway/v14/engineering_release_checks.py": "cda14a2d94f39d4d30b1bf78b274cd6553ea9c79101fda8a2622f019ab588a6a",
+    "gateway/v14/engineering_report.py": "b2ddb2bdd205586f8a4ba580794d7fa0d4fcaebbdf18529522d53e3467e2ec18",
+    "gateway/v14/engineering_routes.py": "98272225dac5233d245b2ba51c987216b668e7d312270c4d4a26920caaff73c7",
+    "gateway/v14/engineering_validation.py": "02f3747e5590ebd6265548242dbc3ae32935539167ffde0d6dfda9bb1f524911",
+    "gateway/v14/evidence.py": "d4b19e91e19a51a93d4b1926f0f7366364d84148071735878ecb52efd0604276",
+    "scripts/check_issue_reporting_configuration.py": "cae5b850ae11213a6ee5e32353469b07a99a5a5961ae827414e5a4eef950339a"
+  },
+  "implementation_commits": [
+    "83945ae3774fd8b438917e29f99e60a7eda20d42",
+    "51a2c5bdacdae5ae5e1a320cf83102a7fe661aaa",
+    "e77d563065b720f769277e84db73db06550bf05a",
+    "80796a18f43f52a1fbcf2ddc96e5b8ff4fd9e9b8",
+    "53d7f79bb583dc16a6484454faba1d73e546102c"
+  ],
+  "tests": [
+    {
+      "suite": "Gateway selected production regression",
+      "tests": 183,
+      "result": "PASSED",
+      "log": "python-regression.log",
+      "command": "PYTHONPATH=gateway:gateway/tests python -m unittest test_gateway_typed_acceptance test_gateway_v14_evidence test_gateway_v16_preflight test_gateway_release_checks test_gateway_v14_engineering test_gateway_v14_validation test_gateway_engineering_completion test_gateway_engineering_qualification_measurements test_gateway_engineering_retention test_gateway_post_merge_recovery test_gateway_post_merge_recovery_durability"
+    },
+    {
+      "suite": "Typed acceptance, exact adoption, preflight and backend",
+      "tests": 63,
+      "result": "PASSED",
+      "log": "adoption-backend-regression.log",
+      "command": "PYTHONPATH=gateway:gateway/tests python -m unittest test_gateway_typed_acceptance test_gateway_v16_preflight test_gateway_v14_engineering_backend"
+    },
+    {
+      "suite": "Authentication and report HTTP contracts",
+      "tests": 79,
+      "result": "PASSED",
+      "log": "auth-reporting-regression.log",
+      "command": "PYTHONPATH=. python -m unittest authentication.test_app"
+    },
+    {
+      "suite": "Kotlin production coordinator/cache/projection/DTO slices",
+      "tests": 21,
+      "result": "PASSED",
+      "log": "kotlin-junit.log",
+      "receipt": "kotlin-source-receipt.json",
+      "scope": "Whole RouteCapabilityCache, GatewayGraphCoordination and GitHubDispatchAccounting; exact bounded sync-observation and acceptance DTO declaration slices; explicit non-exercised support ports. Actual JDK21/Kotlin2.4.20/coroutines1.11/JUnit4.13.2."
+    },
+    {
+      "suite": "ktlint1.3.1 changed Kotlin files",
+      "result": "PASSED",
+      "log": "ktlint.log",
+      "follow_up_log": "adoption-ktlint.log"
+    },
+    {
+      "suite": "git diff --check",
+      "result": "PASSED"
+    },
+    {
+      "suite": "canonical fast",
+      "result": "BLOCKED_STALE_GENERATED_ARCHITECTURE_INDEX",
+      "log": "canonical-fast.log",
+      "note": "CI policy check passed. Integrator owns combined inventory and diagnostic schema regeneration; no canonical completion claimed."
+    }
+  ],
+  "typed_acceptance_support": {
+    "SOURCE_CHANGE": "Changed paths, successful exact-revision checks and trusted behavior receipts remain mandatory.",
+    "BEHAVIOR_VERIFICATION": "Actual complete host behavior validation plus exact-head CI may verify unchanged paths. App carries exact source-bound adopt_pr selected only from one complete same-repository open PR; server rechecks admission. No implementation, commit, PR creation, promotion or merge on pure behavior completion.",
+    "REMOTE_ACTION": "Host-approved original operation journal intent and response/domain facts, or original uncertain-operation host reconciliation, bind outcome to job, authority and target revision. No replay is inferred from handler success.",
+    "DEVICE_QUALIFICATION": "Host-approved pinned workflow, current successful run attempt, exact runner job/group, explicit physical-device execution record and binary SHA256 from the verified ZIP are required. No physical device execution was performed by this change.",
+    "RELEASE_PUBLICATION": "Pinned workflow/current successful artifact run, verified archive digest, recomputed named build member SHA256 and size, exact merge-tag target plus live non-draft release/uploaded asset digest and size are required. The reader performs no publication writes."
+  },
+  "invariants": [
+    "New source/behavior criteria cannot defer until after merge.",
+    "Only explicitly admitted host producers may defer remote/device/release evidence; every declared CI check still must pass before merge readiness, and final completion remains blocked until proof exists.",
+    "Current repository, branch, source revision, execution binding, original operation ID, and exact workflow attempt are retained in proof.",
+    "A model claim, HTTP2xx, successful handler, skipped check, empty CI list, manifest hash alone, foreign receipt, or arbitrary workflow label cannot establish success.",
+    "Passive observations reuse bounded fresh metadata; explicit audits and mutation admission force fresh reads and reject changed endpoint, credential, profile or paired authority.",
+    "Graph coordination uses bounded keyed serialization and maximum four unrelated concurrent scopes; existing checkpoint atomicity and uncertain index outcomes remain intact.",
+    "New closed prerequisite causes/actions negotiate GATEWAY_TYPED_ACCEPTANCE_V1 only when present; legacy readiness body is unchanged."
+  ],
+  "runtime_configuration": {
+    "host_policy_key": "acceptance_producers",
+    "common_fields": [
+      "requirement_id",
+      "type",
+      "name",
+      "phase"
+    ],
+    "remote_supported_operations": [
+      "publish_commit",
+      "publish_pull_request",
+      "merge_pull_request"
+    ],
+    "device_extra_fields": [
+      "artifact",
+      "report_path",
+      "workflow_sha256",
+      "job_name",
+      "runner_group"
+    ],
+    "release_extra_fields": [
+      "artifact",
+      "report_path",
+      "workflow_sha256",
+      "tag"
+    ],
+    "artifact_report_schema": "gateway.typed-acceptance.v1",
+    "artifact_source": "Existing digest-verified engineering post_merge artifact reader; artifact and workflow must be host-approved.",
+    "physical_execution": "NOT_MEASURED",
+    "publication_execution": "NOT_PERFORMED_BY_THIS_SUBTASK"
+  },
+  "limitations": [
+    "Full Android/Gradle and full canonical Gateway suites are delegated to integrator CI. No Android device or emulator executed here.",
+    "Kotlin HTTP freshness tests and app exact-PR serialization/recovery tests are committed but were not executed by the 21-test local slice; do not count them as local passes.",
+    "Physical-device trace and release publication success require actual configured trusted producers and real evidence. Synthetic regression fixtures prove rejection and ingestion behavior, not deployment qualification.",
+    "Generated Gateway diagnostic Python/Kotlin outputs and repository inventories require integration regeneration from the reviewed source contract.",
+    "This receipt is tied to the listed source hashes; integrated commit IDs and CI run evidence must be recorded by the integrator."
+  ],
+  "log_sha256": {
+    "python-regression.log": "23505354eb7f5c797301228361f16a5fd360328f901aac13a3b0bfdd6c5fd9be",
+    "adoption-backend-regression.log": "19afebc60aa0edc23c3914d5a0245f2bb303d73a285bf434bf7863868aafb95d",
+    "auth-reporting-regression.log": "30fbd26f280b1efc2060b3d14d882db68e4a9b4ae1ee6632891b829cab7643c7",
+    "kotlin-junit.log": "ab2d5e26af78dd4d7a1f8743872aa81a6a55c9a6ebfbb1f4f3b066b2fb7857d9",
+    "kotlin-compile.log": "d266ce45f741233db3edf341eb37d05f404663e1a079042404458da2e52b25ad",
+    "kotlin-source-receipt.json": "891af6bc53c7abe7303745493d89979f22b928eb27ff9fda5e5bb10f1761a652",
+    "canonical-fast.log": "a4ed86a8990a0d6da3c67db9bded649f924baf35034015c0a70b74b9e43f4c5d",
+    "ktlint.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "adoption-ktlint.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "log_normalization": {
+    "kotlin-junit.log": "Removed the surplus empty final line for the branch-wide whitespace gate; test result text is unchanged."
+  }
+}

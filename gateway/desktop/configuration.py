@@ -1,5 +1,6 @@
 """Validated persistent settings; network access is an explicit choice; localhost remains the default."""
 import ipaddress
+import http.client
 import json
 import os
 import re
@@ -106,7 +107,35 @@ def installer_settings(root, path):
     requested = json.loads(Path(path).read_text(encoding='utf-8-sig')) if path else {}
     if isinstance(requested, dict) and requested.get('bind_host') == 'auto':
         requested['bind_host'] = setup_interface()
+    if isinstance(requested, dict) and requested.get('backend') == 'auto':
+        requested['backend'] = discover_local_backend()
     return validate(requested)
+
+
+def _local_llama_available(port):
+    """Read only known loopback listeners. Never follow redirects or load a model."""
+    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=0.5)
+    try:
+        connection.request('GET', '/props', headers={'Accept': 'application/json'})
+        response = connection.getresponse()
+        body = response.read(65537)
+        if response.status != 200 or len(body) > 65536:
+            return False
+        props = json.loads(body)
+        return isinstance(props, dict) and any(key in props for key in ('default_generation_settings', 'model_path', 'model_alias'))
+    except (OSError, ValueError, http.client.HTTPException):
+        return False
+    finally:
+        connection.close()
+
+
+def discover_local_backend():
+    """Prefer the standard local llama.cpp port, then one alternate port."""
+    for port in (8080, 8081):
+        if _local_llama_available(port):
+            return f'http://127.0.0.1:{port}'
+    # Retain the documented default when no recognizable backend is running.
+    return DEFAULTS['backend']
 
 
 def validate(value):
@@ -214,15 +243,30 @@ def save_public_repository_maps(root, enabled):
 def copilot_enabled(root):
     try:
         value = json.loads((Path(root) / 'data' / 'copilot-settings.json').read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        return True
     except (OSError, ValueError):
         return False
-    return isinstance(value, dict) and value.get('enabled') is True
+    if not isinstance(value, dict) or type(value.get('enabled')) is not bool:
+        return False
+    version = value.get('defaults_version', 0)
+    if type(version) is not int or version < 0:
+        return False
+    if version < 1:
+        # The requested rollout changes the old default once. Future saved off
+        # preferences carry the version and are never automatically re-enabled.
+        try:
+            save_copilot_enabled(root, True)
+        except OSError:
+            return False
+        return True
+    return value['enabled']
 
 
 def save_copilot_enabled(root, enabled):
     if type(enabled) is not bool:
         raise ValueError('Copilot cloud task enablement must be boolean')
-    atomic_json(Path(root) / 'data' / 'copilot-settings.json', {'enabled': enabled})
+    atomic_json(Path(root) / 'data' / 'copilot-settings.json', {'enabled': enabled, 'defaults_version': 1})
 
 
 def control_host(cfg):
@@ -244,21 +288,89 @@ def account_engineering(root):
         return False
 
 
+def _validate_automation(value):
+    if (not isinstance(value, dict) or set(value) != {'automatic', 'web_intelligence', 'exclusive_read_tools'}
+            or type(value['automatic']) is not bool or type(value['web_intelligence']) is not bool):
+        raise ValueError('Invalid automatic Gateway preferences')
+    tools = value['exclusive_read_tools']
+    if (not isinstance(tools, list) or len(tools) > 64
+            or any(not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,128}', name)
+                   or '_' not in name for name in tools) or len(tools) != len(set(tools))):
+        raise ValueError('Enter unique, exact read tool names')
+    return dict(value, exclusive_read_tools=sorted(tools))
+
+
+def gateway_automation(root):
+    """Host settings for managed launches. Damaged consent must fail closed."""
+    path = Path(root) / 'data' / 'gateway-automation.json'
+    try:
+        if path.is_symlink():
+            raise ValueError('Unexpected preferences link')
+        value = json.loads(path.read_text(encoding='utf-8'))
+        if not isinstance(value, dict) or type(value.get('revision')) is not int or value['revision'] != 1:
+            raise ValueError('Unknown automatic Gateway preferences')
+        del value['revision']
+        return _validate_automation(value)
+    except FileNotFoundError:
+        return dict(automatic=True, web_intelligence=True, exclusive_read_tools=[])
+    except (OSError, ValueError, TypeError):
+        return dict(automatic=False, web_intelligence=False, exclusive_read_tools=[])
+
+
+def save_gateway_automation(root, original, changes):
+    value = _validate_automation(changes)
+    with settings_write_lock(root):
+        if _validate_automation(original) != gateway_automation(root):
+            raise ValueError('Gateway preferences changed. Reopen this page to review them.')
+        atomic_json(Path(root) / 'data' / 'gateway-automation.json', dict(value, revision=1))
+    return value
+
+
+def tool_access(root):
+    """Owner choices for network tools, write confirmation and MCP variables.
+
+    Kept in its own file so an older release ignores it. Damaged or linked input
+    returns to the closed defaults instead of opening anything.
+    """
+    closed = dict(shared_tools=[], confirm_writes=False, mcp_inherit_env=[])
+    path = Path(root) / 'data' / 'tool-access.json'
+    try:
+        if path.is_symlink():
+            raise ValueError('Unexpected preferences link')
+        value = json.loads(path.read_text(encoding='utf-8'))
+        if not isinstance(value, dict) or value.pop('revision', None) != 1 or set(value) - set(closed):
+            raise ValueError('Unknown tool access preferences')
+        value = dict(closed, **value)
+        if (type(value['confirm_writes']) is not bool
+                or any(not isinstance(value[key], list) or len(value[key]) > 64
+                       or any(not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', name) for name in value[key])
+                       for key in ('shared_tools', 'mcp_inherit_env'))):
+            raise ValueError('Invalid tool access preferences')
+        return value
+    except FileNotFoundError:
+        return closed
+    except (OSError, ValueError, TypeError):
+        # Asking before a write is the safe reading of a file nobody can parse.
+        return dict(closed, confirm_writes=True)
+
+
 def environment(root, cfg, management_token=''):
     cfg = validate(cfg)
     root = Path(root).resolve()
     data = root / 'data'
     data.mkdir(parents=True, exist_ok=True)
     mcp = data / 'mcp.json'
-    if not mcp.exists():
-        atomic_json(mcp, {'mcpServers': {}})
+    if not cfg['mcp_config'] or Path(cfg['mcp_config']).resolve() == mcp.resolve():
+        from desktop.addons import managed_config
+        managed_config(mcp)
     names = ['127.0.0.1', 'localhost', '::1', control_host(cfg)]
     names += [socket.gethostname().lower(), socket.getfqdn().lower()]
     names += [name.strip() for name in cfg['network_hostnames'].split(',') if name.strip()]
     hosts = list(dict.fromkeys(authority(h, cfg['port']) for h in names))
     # Preserve explicit host GitHub authorization, but never inherit listener,
     # principal, consent or durable-state overrides from an earlier manual install.
-    github_settings = {'GATEWAY_ENGINEERING_GITHUB_SERVER', 'GATEWAY_ENGINEERING_GITHUB_TOKEN'}
+    github_settings = {'GATEWAY_ENGINEERING_GITHUB_SERVER', 'GATEWAY_ENGINEERING_GITHUB_TOKEN', 'GATEWAY_PUBLIC_GITHUB_TOKEN',
+                       'GATEWAY_ENGINEERING_GITHUB_HOST', 'GATEWAY_ENGINEERING_GITHUB_STORAGE_ORIGINS'}
     env = {k: v for k, v in os.environ.items() if not k.startswith('GATEWAY_') or k in github_settings}
     # This is an explicit host policy selection, not a listener/consent override.
     # Reapply it at both supervisor spawn and frozen engine initialization.
@@ -274,7 +386,30 @@ def environment(root, cfg, management_token=''):
     agent_config = data / 'coding-agents.json'
     if agent_config.is_file() and not agent_config.is_symlink():
         env['GATEWAY_AGENT_CONFIG'] = str(agent_config)
-    env.update(GATEWAY_HOST=cfg['bind_host'], GATEWAY_PORT=str(cfg['port']), LLAMA_BASE=cfg['backend'],
+    provider_config = data / 'repository-providers.json'
+    if provider_config.exists() or provider_config.is_symlink():
+        # Keep an invalid selection explicit: the provider owner reports its
+        # configuration failure instead of silently falling back to public/GitHub.
+        env['GATEWAY_REPOSITORY_PROVIDER_CONFIG'] = str(provider_config)
+        from v14.repository_provider_access import load_config, ProviderAccessError
+        try:
+            document = load_config(provider_config)
+            for row in document['connections'].values():
+                name = row['credential_reference'][4:]
+                if name.startswith('GATEWAY_PROVIDER_CREDENTIAL_') and name in os.environ:
+                    env[name] = os.environ[name]
+        except ProviderAccessError:
+            pass
+    access = tool_access(root)
+    env.update(GATEWAY_SHARED_TOOLS=json.dumps(access['shared_tools']),
+               GATEWAY_CONFIRM_WRITES='1' if access['confirm_writes'] else '0',
+               GATEWAY_MCP_INHERIT_ENV=','.join(access['mcp_inherit_env']))
+    automation = gateway_automation(root)
+    automatic = automation['automatic']
+    env.update(GATEWAY_AUTOMATIC='1' if automatic else '0',
+               GATEWAY_EXCLUSIVE_WEB_INTELLIGENCE='1' if automatic and automation['web_intelligence'] else '0',
+               GATEWAY_EXCLUSIVE_READ_TOOLS=json.dumps(automation['exclusive_read_tools'] if automatic else []),
+               GATEWAY_HOST=cfg['bind_host'], GATEWAY_PORT=str(cfg['port']), LLAMA_BASE=cfg['backend'],
                GATEWAY_AUTH_MODE='open_network' if cfg['access'] == 'network' else 'loopback',
                GATEWAY_ALLOWED_HOSTS=json.dumps(hosts),
                GATEWAY_ALLOWED_ORIGINS=json.dumps([] if cfg['access'] == 'network' else ['http://' + h for h in hosts]),

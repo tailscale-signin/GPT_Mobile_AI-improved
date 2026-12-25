@@ -8,6 +8,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -94,11 +96,31 @@ class LocalToolIntegrityTest {
         assertEquals(2, executions)
         assertFalse(first.isError)
         assertFalse(second.isError)
-        val value = ToolResultEnvelope.element(first.content) as JsonObject
-        assertEquals(payload["notice"], value["notice"])
-        assertEquals(JsonPrimitive(true), value["indexedFallback"])
-        assertTrue((value["results"] as JsonArray).all { record -> record in payload["results"] as JsonArray })
-        Json.parseToJsonElement(ToolResultEnvelope.encode("search", first))
+        val originals = (payload.getValue("results") as JsonArray).map { it.jsonObject }.associateBy { it.getValue("id") }
+        for (result in listOf(first, second)) {
+            assertEquals(ToolResultContent.Json(payload), result.retainedContent)
+            val projection = ToolResultEnvelope.element(result.content).jsonObject
+            assertTrue(projection.toString().toByteArray().size <= 4096)
+            assertEquals(JsonPrimitive(true), projection["projection_only"])
+            assertEquals(JsonPrimitive(false), projection["evidence_complete"])
+            val value = projection.getValue("data").jsonObject
+            assertEquals(payload["notice"], value["notice"])
+            assertEquals(JsonPrimitive(true), value["indexedFallback"])
+            val rows = (value.getValue("results") as JsonArray).map { it.jsonObject }
+            assertTrue(rows.isNotEmpty())
+            assertTrue(rows.size < originals.size)
+            assertTrue(rows.any { it in originals.values })
+            for (row in rows) {
+                val original = originals.getValue(row.getValue("id"))
+                row["url"]?.let { assertEquals(original["url"], it) }
+                row["text"]?.let { assertEquals(original["text"], it) }
+                row["text_excerpt"]?.jsonObject?.let { excerpt ->
+                    assertEquals(JsonPrimitive(true), excerpt["truncated"])
+                    assertTrue(original.getValue("text").jsonPrimitive.content.startsWith(excerpt.getValue("excerpt").jsonPrimitive.content))
+                }
+            }
+            Json.parseToJsonElement(ToolResultEnvelope.encode("search", result))
+        }
         Unit
     }
 

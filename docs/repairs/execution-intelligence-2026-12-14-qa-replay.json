@@ -1,0 +1,33 @@
+{
+  "schema": "execution-intelligence.archived-source-replay.v1",
+  "backlog_id": "QA01",
+  "status": "SOURCE_OWNER_REPLAY_PASSED_FULL_ANDROID_PENDING",
+  "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubArchivedExecutionReplayTest.kt",
+  "runner": "scripts/validation/execution_intelligence_github_host.py --archive-replay",
+  "receipt": "docs/repairs/execution-intelligence-2026-12-14-github/archive-replay-receipt.json",
+  "tests_in_run": 41,
+  "additional_composed_tests": 1,
+  "scope": "Source-owner transition replay with generated IDs preserving archived counts. Actual capability/status/source helpers, whole decision tool/store owner with in-memory persistence and DTO ports, exact blockedFailure declaration. The retained cancelled checkpoint is supplied at the projection boundary. No full ReviewComparison planner, AgentRunner, provider, Android process, live GitHub, full archive parser or source file read is executed.",
+  "observed_transition_assertions": [
+    "142 catalog rows retain 37 verified, 38 prerequisite blocked, 67 policy skipped and 0 executed failures.",
+    "Five archived 30-row pages retain 149 unique of 1,000 reported checks; duplicate rows cannot produce full coverage or permission-denied classification.",
+    "Empty legacy statuses remain separate from inconsistent check-run membership.",
+    "Typed membership drift invalidates current offset traversal while retaining original receipts.",
+    "Failed-step command yields an exact repository-relative source range bound to the failing head; no source-existence or root-cause proof is invented.",
+    "Whole decision tool and chat-decision owner survive owner recreation over retained in-memory storage; cancelled baseline is delivered locally with no second question.",
+    "Actual blockedFailure projection emits GITHUB_USER_STOP, PAUSED_USER_CANCELLED, inference_dispatched=false, automatic_retry_allowed=false and EXPLICIT_CONTINUE_REQUIRED."
+  ],
+  "limits": [
+    "Generated IDs and bounded source fixtures preserve archived shapes; no full archive parser is executed.",
+    "The full ReviewComparison planner produces the cancelled checkpoint in production; this host supplies that retained checkpoint at the projection boundary.",
+    "RepositoryStateStore is the declared in-memory host port; Android Room, settings, service/process lifecycle and live GitHub are not executed.",
+    "CI saved-output/refusal integration tests from the evidence implementation are complementary and remain pending canonical integrated execution.",
+    "Canonical Android compilation/test and all 18 strict Gateway end-to-end qualification scenarios remain separate gates."
+  ],
+  "integration_test_paths_pending": [
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSavedEvidencePipelineTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRefusedProposalContinuationTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionIntelligencePolicyTest.kt"
+  ],
+  "new_source_fix": "GitHubStatusEvidence.checks tracks check-run and legacy-status integrity independently. Duplicate check-run IDs cannot erase a complete observed empty legacy feed."
+}

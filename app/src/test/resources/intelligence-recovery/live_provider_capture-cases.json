@@ -1,0 +1,18 @@
+{
+  "schema": "gptmobile.recovery-case-manifest.v1",
+  "observation_kind": "LIVE_PROVIDER_CAPTURE",
+  "case_ids": [
+    "read-search-partial-and-recovery",
+    "provider-stream-interruption",
+    "answer-only-synthesis-no-tools",
+    "terminal-answer-persistence"
+  ],
+  "execution_status": "NOT_A_RESULT",
+  "invariants": [
+    "no private diagnostic leakage",
+    "no unsafe duplicate mutation",
+    "no original-deadline reset",
+    "no stale owner release",
+    "no blank successful completion"
+  ]
+}

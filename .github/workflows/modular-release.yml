@@ -1,0 +1,101 @@
+name: Modular Lite signed release
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a new immutable Modular Lite release
+        type: boolean
+        default: false
+      device_run:
+        description: Successful physical qualification run for this exact main commit
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: modular-lite-release
+  cancel-in-progress: false
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android signing tools
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;37.0.0"'
+      - name: Verify physical qualification run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEVICE_RUN: ${{ inputs.device_run }}
+        run: |
+          set -euo pipefail
+          [[ "$DEVICE_RUN" =~ ^[1-9][0-9]*$ ]] || { echo 'A physical qualification run is required'; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DEVICE_RUN" > "$RUNNER_TEMP/device-run.json"
+          python3 - "$RUNNER_TEMP/device-run.json" "$GITHUB_SHA" <<'PYTHON'
+          import json, sys
+          run = json.load(open(sys.argv[1]))
+          assert run["head_sha"] == sys.argv[2] and run["head_branch"] == "main"
+          assert run["path"] == ".github/workflows/modular-device-qualification.yml"
+          assert run["status"] == "completed" and run["conclusion"] == "success"
+          PYTHON
+          gh run download "$DEVICE_RUN" --name modular-device-receipt --dir "$RUNNER_TEMP/device-receipt"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: unsigned-modular-splits
+          run-id: ${{ inputs.device_run }}
+          github-token: ${{ github.token }}
+          path: build/modular
+      - name: Verify exact qualified APK payloads
+        run: |
+          set -euo pipefail
+          python3 scripts/modular/payload_identity.py build/modular > "$RUNNER_TEMP/payload-identity.json"
+          python3 - "$RUNNER_TEMP/device-receipt/modular-device-receipt.json" "$GITHUB_SHA" "$RUNNER_TEMP/payload-identity.json" <<'PYTHON'
+          import json, sys
+          receipt = json.load(open(sys.argv[1]))
+          assert receipt["schema"] == 2
+          assert receipt["commit"] == sys.argv[2] and receipt["physicalDevice"] is True
+          assert receipt["payloadIdentity"] == json.load(open(sys.argv[3]))
+          assert set(receipt["checks"]) == {"base-install", "all-plugin-installs", "cold-launch", "all-plugin-removals"}
+          PYTHON
+      - name: Sign and verify modular packages
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          EXPECTED_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
+        run: bash scripts/modular/sign_release.sh build/modular
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: signed-modular-splits
+          path: build/modular/
+          if-no-files-found: error
+      - name: Publish new modular release
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
+          tag="v$version-modular"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists; increment the app version." >&2
+            exit 1
+          fi
+          (cd build/modular && sha256sum *.apk catalog.json > SHA256SUMS.txt)
+          gh release create "$tag" build/modular/*.apk build/modular/catalog.json build/modular/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --title "GPT Mobile AI Modular Lite $version" --draft \
+            --notes "Modular Lite base and optional signed plugins. Install base.apk for remote-first use."
+          mkdir "$RUNNER_TEMP/verify-modular"
+          gh release download "$tag" --dir "$RUNNER_TEMP/verify-modular"
+          cmp build/modular/SHA256SUMS.txt "$RUNNER_TEMP/verify-modular/SHA256SUMS.txt"
+          (cd "$RUNNER_TEMP/verify-modular" && sha256sum --check --strict SHA256SUMS.txt)
+          gh release edit "$tag" --draft=false --latest=false

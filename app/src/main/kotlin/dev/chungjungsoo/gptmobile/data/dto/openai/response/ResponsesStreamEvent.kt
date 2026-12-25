@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.dto.openai.response
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonClassDiscriminator
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -21,7 +22,11 @@ data class ResponseGatewayMetadataEvent(
     @kotlinx.serialization.Transient
     val metadata: dev.chungjungsoo.gptmobile.data.network.gateway.GatewayResponseMetadata? = null,
     @kotlinx.serialization.Transient
-    val providerResponseTiming: dev.chungjungsoo.gptmobile.data.network.ProviderResponseTiming? = null
+    val providerResponseTiming: dev.chungjungsoo.gptmobile.data.network.ProviderResponseTiming? = null,
+    @kotlinx.serialization.Transient
+    val reasoningControlReceipt: dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt? = null,
+    @kotlinx.serialization.Transient
+    val serializedOutputTokens: Int? = null
 ) : ResponsesStreamEvent()
 
 /**
@@ -319,7 +324,12 @@ data class ResponseObject(
     @SerialName("usage")
     val usage: ResponseUsage? = null,
     @SerialName("incomplete_details") val incompleteDetails: JsonObject? = null,
-    val model: String? = null
+    val model: String? = null,
+    val reasoning: JsonElement? = null,
+    @kotlinx.serialization.Transient
+    val providerResponseTiming: dev.chungjungsoo.gptmobile.data.network.ProviderResponseTiming? = null,
+    @kotlinx.serialization.Transient
+    val reasoningControlReceipt: dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt? = null
 )
 
 @Serializable

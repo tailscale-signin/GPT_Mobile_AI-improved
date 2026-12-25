@@ -236,7 +236,7 @@ class ResearchStartupReconcilerTest {
         assertTrue(persisted.all { it.status == "FAILED" && it.startedAt == null })
         for (row in persisted) {
             val message = requireNotNull(db.agentPersistenceDao().recoveryMessage(row.assistantMessageId))
-            val failure = requireNotNull(message.timeline.last().profileFailure)
+            val failure = message.timeline.mapNotNull { it.profileFailure }.last()
             assertEquals("", message.content)
             assertEquals(false, failure.dispatched)
             assertEquals(dev.chungjungsoo.gptmobile.data.agent.RemoteRequestAcceptance.NO, failure.remoteAcceptance)

@@ -1,0 +1,10 @@
+test_committed_inventory_matches_current_source (test_app_audit_inventory.AppAuditInventoryTest.test_committed_inventory_matches_current_source) ... ok
+test_full_installation_tokens_are_redacted_before_diagnostic_truncation (test_ci_modernization.DiagnosticsTest.test_full_installation_tokens_are_redacted_before_diagnostic_truncation) ... ok
+test_nested_receipts_and_paths_redact_entire_installation_tokens (test_github_capability_acceptance.TransportTests.test_nested_receipts_and_paths_redact_entire_installation_tokens) ... ok
+test_draft_body_is_bound_before_and_after_asset_download (test_published_release.PublishedReleaseTest.test_draft_body_is_bound_before_and_after_asset_download) ... ok
+test_large_unicode_notes_keep_every_limitation_and_the_exact_change_range (test_render_release_notes.ReleaseNotesTest.test_large_unicode_notes_keep_every_limitation_and_the_exact_change_range) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 1.397s
+
+OK

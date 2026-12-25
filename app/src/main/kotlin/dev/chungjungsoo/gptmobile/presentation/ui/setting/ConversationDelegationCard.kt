@@ -44,7 +44,7 @@ internal fun ConversationDelegationCard(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                    Text("Enable delegation", style = MaterialTheme.typography.titleSmall)
+                    Text("Use Ultra mode", style = MaterialTheme.typography.titleSmall)
                 }
                 Switch(
                     checked = settings.enabled,
@@ -69,7 +69,7 @@ internal fun ConversationDelegationCard(
                 TextButton(onClick = { onChange(ConversationDelegationSettings(true, "", settings.remoteWorkersAllowed(), 100 - settings.processingOwnership, settings.strategy, cloudPermission = settings.cloudPermission, selectionMode = dev.chungjungsoo.gptmobile.data.delegation.WorkerSelectionMode.AUTOMATIC)) }) { Text("Choose automatically from the approved pool") }
                 var amount by remember(settings.processingOwnership) { mutableFloatStateOf((100 - settings.processingOwnership).toFloat()) }
                 var depth by remember(settings.strategy) { mutableFloatStateOf(settings.strategy.toFloat()) }
-                Text("Delegation amount · ${amount.toInt()}%", style = MaterialTheme.typography.labelLarge)
+                Text("Helper workload · ${amount.toInt()}%", style = MaterialTheme.typography.labelLarge)
                 androidx.compose.material3.Slider(value = amount, valueRange = 0f..100f, onValueChange = { amount = it }, onValueChangeFinished = {
                     onChange(ConversationDelegationSettings(true, settings.targetProfileUid, settings.allowRemoteWorkers, amount.toInt(), depth.toInt(), cloudPermission = settings.cloudPermission, selectionMode = settings.selectionMode))
                 })
@@ -79,7 +79,7 @@ internal fun ConversationDelegationCard(
                 })
             }
             Text(if (usesDefaults) "Inherit settings" else "Custom for this chat", style = MaterialTheme.typography.labelMedium)
-            Text("Global and profile participation must both allow delegation. Changes apply to the next response.", style = MaterialTheme.typography.bodySmall)
+            Text("Global and profile settings must allow Ultra mode. Choosing a helper here overrides the profile team for the next response.", style = MaterialTheme.typography.bodySmall)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Allow cloud helpers for this chat", Modifier.weight(1f))
                 Switch(checked = settings.remoteWorkersAllowed(), onCheckedChange = { allowed ->

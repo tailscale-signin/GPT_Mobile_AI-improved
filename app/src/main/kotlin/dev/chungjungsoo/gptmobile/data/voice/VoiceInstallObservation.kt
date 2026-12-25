@@ -7,6 +7,8 @@ import javax.net.ssl.SSLException
 
 enum class VoiceTransferStage { CHECKING, CONNECTING, TRANSFERRING, VERIFYING, EXTRACTING, READY, FAILED }
 
+internal enum class VoiceInstallWorkerStage { PLAN_RESTORE, NETWORK_BINDING, FOREGROUND_NOTIFICATION, MODEL_PREPARATION, ASSET_INSTALLATION, FINAL_VERIFICATION }
+
 enum class VoiceAssetFailureKind { DNS, TIMEOUT, TLS, HTTP, NETWORK_IO, INTEGRITY, STORAGE, MODEL_IN_USE, UNKNOWN }
 
 internal class VoiceAssetException(
@@ -102,9 +104,16 @@ internal data class VoiceInstallState(
     val stopReason: Int? = null,
     val progress: Int? = null,
     val elapsedMillis: Long? = null,
-    val transfer: VoiceInstallTransfer? = null
+    val transfer: VoiceInstallTransfer? = null,
+    val planId: String? = null,
+    val failureStage: VoiceInstallWorkerStage? = null,
+    val workerFailureKind: VoiceAssetFailureKind? = null
 ) {
     val pending: Boolean get() = phase in setOf("QUEUED", "RUNNING", "WAITING_NETWORK")
+
+    /** Terminal scheduler callbacks for the current attempt can arrive after the specific failure. */
+    fun retainFirstFailure(previous: VoiceInstallState): VoiceInstallState =
+        if (phase == "FAILED" && previous.phase == "FAILED" && previous.failureStage != null) previous else this
 
     fun diagnosticFields(scheduler: String): Map<String, Any?> = buildMap {
         put("diagnostic_area", "VOICE")
@@ -112,6 +121,10 @@ internal data class VoiceInstallState(
         put("voice_install_state", phase)
         put("voice_install_scheduler", scheduler)
         failure?.let { put("voice_install_failure", it) }
+        if (phase == "FAILED") {
+            failureStage?.let { put("voice_install_worker_stage", it.name) }
+            workerFailureKind?.let { put("voice_install_failure_kind", it.name) }
+        }
         pendingReason?.let { put("voice_install_pending_reason", it) }
         stopReason?.let { put("voice_install_stop_reason", it) }
         progress?.takeIf { it in 0..100 }?.let { put("voice_install_progress_percent", it) }
@@ -121,8 +134,8 @@ internal data class VoiceInstallState(
             observed.stage?.let { put("voice_install_transfer_stage", it.name) }
             observed.failureKind?.let { put("voice_install_failure_kind", it.name) }
             observed.httpStatus?.takeIf { it in 100..599 }?.let { put("voice_install_http_status", it) }
-            observed.downloadedBytes.takeIf { it in 0..1_000_000_000 }?.let { put("voice_install_downloaded_bytes", it) }
-            observed.totalBytes.takeIf { it in 1..1_000_000_000 }?.let { put("voice_install_total_bytes", it) }
+            observed.downloadedBytes.takeIf { it in 0..17_179_869_184L }?.let { put("voice_install_downloaded_bytes", it) }
+            observed.totalBytes.takeIf { it in 1..17_179_869_184L }?.let { put("voice_install_total_bytes", it) }
         }
     }
 

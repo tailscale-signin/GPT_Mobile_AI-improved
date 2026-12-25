@@ -1,0 +1,14 @@
+JUnit version 4.13.2
+..................................................................E..........
+Time: 0.769
+There was 1 failure:
+1) successfulSampledAcceptanceKeepsOptionalRecipesWithoutRequiringFullInventory(dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationStopReasonTest)
+java.lang.AssertionError: expected:<"ACCEPTANCE_COMPLETE"> but was:<"CAPABILITY_CONFORMANCE_INCOMPLETE">
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationStopReasonTest.successfulSampledAcceptanceKeepsOptionalRecipesWithoutRequiringFullInventory(GitHubIntegrationStopReasonTest.kt:165)
+
+FAILURES!!!
+Tests run: 76,  Failures: 1

@@ -12,6 +12,10 @@ import kotlinx.serialization.json.put
 /** One caller-requested wait has a hard deadline; an unfinished check is a pending result. */
 internal object GitHubBoundedCheckWait {
     const val MAX_SECONDS = 30
+
+    /** Enough for the connection check and one live read on a slow mobile link. */
+    const val CHECKLIST_SECONDS = 5
+
     fun hasObservation(result: JsonObject?): Boolean {
         if (result == null || result["head_binding_verified"] != JsonPrimitive(true) || result["background_subscription"] != JsonPrimitive(false)) return false
         return (result["observations"] as? JsonPrimitive)?.intOrNull?.let { it > 0 } == true &&

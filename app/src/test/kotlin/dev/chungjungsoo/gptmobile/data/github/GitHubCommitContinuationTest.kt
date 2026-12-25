@@ -40,7 +40,8 @@ class GitHubCommitContinuationTest {
             "Why did the previous response stop?",
             "Explain why your last answer was incomplete",
             "Why was this conversation interrupted?",
-            "Why did your response stop while investigating PR #813?"
+            "Why did your response stop while investigating PR #813?",
+            "Why was your last answer incomplete while reviewing pull request #813?"
         )) {
             assertTrue(prompt, GitHubTaskContinuity.diagnostic(wrapped(prompt)))
             assertTrue(prompt, GitHubTaskContinuity.reuse(wrapped(prompt), "Test all GitHub tools"))
@@ -55,7 +56,11 @@ class GitHubCommitContinuationTest {
             "Explain why PR #813 has incomplete checks",
             "Why is your CI job blocked?",
             "Why did the last run stop?",
-            "Explain why the API response is empty"
+            "Explain why the API response is empty",
+            "Why did your response stop while investigating PR #813? Then fix the build",
+            "Why did your response stop while investigating PR #813 and merge it",
+            "Why did CI stop while investigating PR #813?",
+            "Why did your response stop while investigating PR #0?"
         )) {
             assertFalse(prompt, GitHubTaskContinuity.diagnostic(wrapped(prompt)))
             assertFalse(prompt, GitHubTaskContinuity.reuse(wrapped(prompt), "Test all GitHub tools"))

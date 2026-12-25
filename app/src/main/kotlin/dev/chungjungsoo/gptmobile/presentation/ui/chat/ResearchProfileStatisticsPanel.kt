@@ -45,6 +45,7 @@ internal fun ResearchProfileStatisticsPanel(statistics: List<ResearchProfileStat
                     if (expanded) {
                         Text("${stats.modelRequests} invocation records · ${stats.completedRequests} completed · ${stats.failedRequests} failed · ${stats.runningRequests} running · ${stats.cancelledRequests} stopped", style = MaterialTheme.typography.bodySmall)
                         Text("Retained telemetry: ${stats.logicalStages} logical stages · ${stats.physicalGenerations} confirmed network generation requests · ${stats.queuePolls} queue retrievals · ${stats.admissionBlocks} admission blocks", style = MaterialTheme.typography.bodySmall)
+                        if (stats.cachedStages > 0) Text("${stats.cachedStages} stages reused saved model results; reuse adds no physical generation or model time.", style = MaterialTheme.typography.bodySmall)
                         if (stats.queuedJobs > 0) Text("${stats.queuedJobs} accepted queue jobs · ${stats.cachedQueueResults} cached result reads; repeated job usage is counted once.", style = MaterialTheme.typography.bodySmall)
                         if (stats.unknownTransmissions > 0 || stats.uncorrelatedInvocations > 0 || stats.uncorrelatedStageRecords > 0) {
                             Text("Unconfirmed transport: ${stats.unknownTransmissions}; records without correlation: ${stats.uncorrelatedInvocations} invocations / ${stats.uncorrelatedStageRecords} stages. Missing telemetry is not counted as a transmitted request.", style = MaterialTheme.typography.bodySmall)
@@ -57,6 +58,11 @@ internal fun ResearchProfileStatisticsPanel(statistics: List<ResearchProfileStat
                         stats.reportedReasoningTokens?.let { Text("Reported reasoning tokens: $it", style = MaterialTheme.typography.bodySmall) }
                         stats.visibleOutputEstimate?.let { Text("Visible text estimate: $it tokens; tool-call tokens are unreported.", style = MaterialTheme.typography.bodySmall) }
                         Text("Analyzed sources: ${stats.sourcesFullyAnalyzed} complete / ${stats.sourcesPartiallyAnalyzed} partial · ${stats.sourcesInaccessible} inaccessible", style = MaterialTheme.typography.bodySmall)
+                        Text("Distinct supported claim texts: ${stats.distinctSupportedClaimTexts}", style = MaterialTheme.typography.bodySmall)
+                        if (stats.modelDurationMs > 0) {
+                            val rate = stats.distinctSupportedClaimTexts * 1000.0 / stats.modelDurationMs
+                            Text("Claim texts per model second: ${"%.2f".format(java.util.Locale.ROOT, rate)}", style = MaterialTheme.typography.bodySmall)
+                        }
                         stats.lastStage?.let { Text("$it · ${stats.lastStageOutcome.orEmpty()}", style = MaterialTheme.typography.labelSmall) }
                         stats.lastFailureCategory?.let { Text("Last issue: $it", style = MaterialTheme.typography.labelSmall) }
                         stats.lastInvocationId?.let { Text("Invocation: $it", style = MaterialTheme.typography.labelSmall) }

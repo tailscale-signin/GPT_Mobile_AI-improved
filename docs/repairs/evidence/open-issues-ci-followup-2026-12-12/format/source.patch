@@ -1,0 +1,14 @@
+diff --git a/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkAcceptanceTargets.kt b/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkAcceptanceTargets.kt
+index 3bac3d748..5054945af 100644
+--- a/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkAcceptanceTargets.kt
++++ b/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkAcceptanceTargets.kt
+@@ -47,7 +47,8 @@ internal fun benchmarkAcceptanceBudgetEvidence(samples: List<BenchmarkSample>):
+         val cutoff = benchmarkAcceptanceOutputCutoff(sample)
+         if (cutoff == true) {
+             observed++
+-        } else if (cutoff == null || !benchmarkAcceptanceTerminalDispatch(sample) ||
++        } else if (cutoff == null ||
++            !benchmarkAcceptanceTerminalDispatch(sample) ||
+             sample.outcome !in setOf(BenchmarkOutcome.PASSED, BenchmarkOutcome.FAILED, BenchmarkOutcome.PARTIAL, BenchmarkOutcome.ERROR)
+         ) {
+             uncertain = true

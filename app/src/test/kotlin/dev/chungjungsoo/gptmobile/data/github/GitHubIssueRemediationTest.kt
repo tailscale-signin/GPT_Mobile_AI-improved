@@ -27,6 +27,29 @@ class GitHubIssueRemediationTest {
     private val laterSha = "b".repeat(40)
     private val now = 10_000L
 
+    @Test fun repairOnlyCohortRetainsTestsAndDoesNotRequireClosureReceipts() {
+        val request = "Fix all issues but do not close them."
+        val receipts = observations().filterKeys { !it.startsWith("close-") && !it.startsWith("readback-") }
+        val cohort = requireNotNull(GitHubIssueRemediation.freeze(request, binding, repository, receipts))
+        assertEquals(JsonPrimitive("REPAIR_ONLY"), cohort["work_kind"])
+        assertTrue(GitHubIssueRemediation.valid(cohort, request, binding, repository))
+        assertFalse(GitHubIssueRemediation.valid(JsonObject(cohort + ("work_kind" to JsonPrimitive("REPAIR_AND_CLOSE"))), request, binding, repository))
+        val context = GitHubIssueRemediation.Context(cohort)
+        val mapping = JsonObject(acceptance(1).filterKeys { it in setOf("implementation_receipts", "test_receipts") })
+        val result = assess(1, context, receipts, mapping)
+        assertEquals(JsonPrimitive("PASS"), result["acceptance_state"])
+        assertEquals(JsonPrimitive(false), result["issue_closure_required"])
+        assertEquals(listOf("DIAGNOSIS", "CHANGE", "TEST", "CLOSURE_EXCLUSION").map(::JsonPrimitive), result.getValue("issue_phases").jsonArray.map { it.jsonObject["stage"] })
+        assertTrue(GitHubIssueRemediation.requirement(context.groups.first(), context).contains("closure is excluded"))
+        val missingTest = assess(1, context, receipts - "tests", mapping)
+        assertFalse(JsonPrimitive("PASS") == missingTest["acceptance_state"])
+        val prohibitedClosure = assess(1, context, receipts + ("forbidden-close" to close(1)), mapping)
+        assertEquals(JsonPrimitive("FAIL"), prohibitedClosure["acceptance_state"])
+        assertEquals(JsonPrimitive("FAIL"), phase(prohibitedClosure, "CLOSURE_EXCLUSION")["state"])
+        val unknownClosure = JsonObject(close(1) + mapOf("success" to JsonPrimitive(false), "error_code" to JsonPrimitive("GATEWAY_OUTCOME_UNKNOWN")))
+        assertEquals(JsonPrimitive("BLOCKED"), assess(1, context, receipts + ("uncertain-close" to unknownClosure), mapping)["acceptance_state"])
+    }
+
     @Test fun intakeRequiresBulkRemediationIntentRatherThanAnIssueMention() {
         for (request in listOf(task, "Fix every open issue", "Please resolve all reported issues", "Review all issues and close them", "Can you fix the remaining issues?")) {
             assertTrue(request, GitHubIssueRemediation.requested(request))
@@ -54,6 +77,13 @@ class GitHubIssueRemediationTest {
         assertTrue(GitHubIssueRemediation.valid(cohort, task, binding, repository))
         assertFalse(GitHubIssueRemediation.valid(cohort, task, "another-task", repository))
         assertFalse(GitHubIssueRemediation.valid(cohort, "Fix all remaining issues", binding, repository))
+    }
+
+    @Test fun duplicateTitlesRetainEverySeparateIssueObligation() {
+        val sameTitle = JsonArray(listOf(1, 2).map { JsonObject(issue(it) + ("title" to JsonPrimitive(if (it == 1) "Crash   on open" else "crash on OPEN"))) })
+        val cohort = requireNotNull(freeze(linkedMapOf("issues" to changeResult(inventory(listOf(1, 2)), "items", sameTitle))))
+        assertEquals(2, cohort.getValue("groups").jsonArray.size)
+        assertEquals(JsonArray(listOf(JsonArray(listOf(JsonPrimitive(1), JsonPrimitive(2))))), cohort["duplicate_title_candidates"])
     }
 
     @Test fun staleUnauthorizedAndPullRequestInventoriesCannotCreateACohort() {
@@ -228,6 +258,7 @@ class GitHubIssueRemediationTest {
         val missingClosure = GitHubRequestCompletion.evaluate(task, claims, answer, receipts - "readback-2", now, issueWork = context)
         assertEquals(JsonPrimitive(false), missingClosure["completion_verified"])
         val rows = missingClosure.getValue("requirements").jsonArray.map { it.jsonObject }
+        assertFalse(rows.single { it["requirement"] == JsonPrimitive(task) }["acceptance_state"] == JsonPrimitive("PASS"))
         assertEquals(JsonPrimitive("PASS"), rows.single { it["issue_number"] == JsonPrimitive(1) }["acceptance_state"])
         assertEquals(JsonPrimitive("NOT_TESTED"), phase(rows.single { it["issue_number"] == JsonPrimitive(2) }, "CLOSURE")["state"])
     }

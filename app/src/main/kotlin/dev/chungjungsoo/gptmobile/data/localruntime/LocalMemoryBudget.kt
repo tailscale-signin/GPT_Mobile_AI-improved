@@ -1,5 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.localruntime
 
+/** Keep the raw OS observation separate from already admitted Java allocations. */
+internal fun unreservedLocalMemoryBytes(availableBytes: Long?, javaReservedBytes: Long): Long? =
+    availableBytes?.coerceAtLeast(0)?.let { observed -> observed - javaReservedBytes.coerceIn(0, observed) }
+
 /** Model allocation plus the user's reserve, without overflowing a signed byte count. */
 internal data class LocalMemoryBudget(
     val requiredBytes: Long,

@@ -30,10 +30,13 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-class CalculatorTool(private val decimalPlaces: Int = 8) : AgentTool {
+class CalculatorTool(private val decimalPlaces: Int = 8, task: String = "") : AgentTool {
+    private val offerLogic = logicRequest.containsMatchIn(task.take(4096))
+    private val offerSchedule = scheduleRequest.containsMatchIn(task.take(4096))
+
     override val definition = AgentToolDefinition(
         name = BuiltInAgentTool.CALCULATE_EXPRESSION,
-        description = "Evaluates a mathematical expression safely and accurately. Supports arithmetic (+, -, *, /, %, ^), standard functions (sqrt, cbrt, sin, cos, tan, asin, acos, atan, sinh, cosh, tanh, log, ln, log2, abs, round, floor, ceil, min, max, pow, random), random() returns a non-cryptographic value in [0,1). Also supports constants (pi, e).",
+        description = "Evaluates a mathematical expression safely and accurately. Supports arithmetic (+, -, *, /, %, ^), standard functions (sqrt, cbrt, sin, cos, tan, asin, acos, atan, sinh, cosh, tanh, log, ln, log2, abs, round, floor, ceil, min, max, pow, random), random() returns a non-cryptographic value in [0,1). Also supports constants (pi, e)." + if (offerLogic || offerSchedule) " Supply exactly one of the advertised calculations." else "",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -46,19 +49,34 @@ class CalculatorTool(private val decimalPlaces: Int = 8) : AgentTool {
                             put("description", "The mathematical expression to evaluate, e.g. '(12 + 8) * 3 / 2', 'sqrt(144) + 2^4', 'sin(pi / 2)'")
                         }
                     )
+                    if (offerLogic) put("logic", FiniteReasoning.logicSchema)
+                    if (offerSchedule) put("schedule", FiniteReasoning.scheduleSchema)
                 }
             )
-            put(
-                "required",
-                kotlinx.serialization.json.buildJsonArray {
-                    add(kotlinx.serialization.json.JsonPrimitive("expression"))
-                }
-            )
+            if (offerLogic || offerSchedule) {
+                put("minProperties", 1)
+                put("maxProperties", 1)
+            } else {
+                put("required", kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("expression"))))
+            }
             put("additionalProperties", false)
         }
     )
 
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+        if ("logic" in arguments || "schedule" in arguments) {
+            return try {
+                require(arguments.size == 1) { "Supply exactly one calculation." }
+                val result = when {
+                    offerLogic && "logic" in arguments -> FiniteReasoning.logic(arguments.getValue("logic"))
+                    offerSchedule && "schedule" in arguments -> FiniteReasoning.schedule(arguments.getValue("schedule"))
+                    else -> throw IllegalArgumentException("This calculation is outside the advertised task contract.")
+                }
+                AgentToolResult(callId = callId, content = ToolResultContent.Json(result), isError = false)
+            } catch (error: IllegalArgumentException) {
+                AgentToolResult(callId = callId, content = ToolResultContent.Json(buildJsonObject { put("error", error.message) }), isError = true)
+            }
+        }
         val expression = arguments["expression"]?.jsonPrimitive?.content?.trim().orEmpty()
         if (expression.isBlank()) {
             return AgentToolResult(
@@ -105,6 +123,9 @@ class CalculatorTool(private val decimalPlaces: Int = 8) : AgentTool {
     }
 
     companion object {
+        private val logicRequest = Regex("""(?i)\b(?:logic(?:al)?|truth table|finite choice|(?:statement|label)s? (?:is|are) true|consistent candidates?)\b""")
+        private val scheduleRequest = Regex("""(?i)\b(?:schedul(?:e|es|ing)|dependencies|prerequisites|critical path|workers?|makespan)\b""")
+
         fun evaluate(expr: String): Double {
             val parser = ExpressionParser(expr)
             val value = parser.parseExpression()
@@ -152,24 +173,24 @@ class CalculatorTool(private val decimalPlaces: Int = 8) : AgentTool {
         }
 
         private fun parseTerm(): Double {
-            var value = parseFactor()
+            var value = parseUnary()
             while (true) {
                 skipWhitespace()
                 if (position >= text.length) break
                 when (text[position]) {
                     '*' -> {
                         position++
-                        value *= parseFactor()
+                        value *= parseUnary()
                     }
                     '/' -> {
                         position++
-                        val divisor = parseFactor()
+                        val divisor = parseUnary()
                         if (divisor == 0.0) throw ArithmeticException("Division by zero")
                         value /= divisor
                     }
                     '%' -> {
                         position++
-                        val divisor = parseFactor()
+                        val divisor = parseUnary()
                         if (divisor == 0.0) throw ArithmeticException("Modulo by zero")
                         value %= divisor
                     }
@@ -179,12 +200,12 @@ class CalculatorTool(private val decimalPlaces: Int = 8) : AgentTool {
             return value
         }
 
-        private fun parseFactor(): Double {
-            val base = parseUnary()
+        private fun parsePower(): Double {
+            val base = parsePrimary()
             skipWhitespace()
             if (position < text.length && text[position] == '^') {
                 position++
-                val exponent = parseFactor()
+                val exponent = parseUnary()
                 return base.pow(exponent)
             }
             return base
@@ -201,7 +222,7 @@ class CalculatorTool(private val decimalPlaces: Int = 8) : AgentTool {
                 position++
                 return -parseUnary()
             }
-            return parsePrimary()
+            return parsePower()
         }
 
         private fun parsePrimary(): Double {

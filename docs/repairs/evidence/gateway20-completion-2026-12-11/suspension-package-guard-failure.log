@@ -1,0 +1,17 @@
+test_gateway_package_runtime.py: Ran 1 test in 0.697s; FAILED (failures=1)
+test_every_unconditional_startup_module_is_required_in_distribution_manifest (test_gateway_package_runtime.RuntimePackageTests.test_every_unconditional_startup_module_is_required_in_distribution_manifest) ...
+  test_every_unconditional_startup_module_is_required_in_distribution_manifest (test_gateway_package_runtime.RuntimePackageTests.test_every_unconditional_startup_module_is_required_in_distribution_manifest) (missing='v14/github_credential_use.py') ... FAIL
+
+======================================================================
+FAIL: test_every_unconditional_startup_module_is_required_in_distribution_manifest (test_gateway_package_runtime.RuntimePackageTests.test_every_unconditional_startup_module_is_required_in_distribution_manifest) (missing='v14/github_credential_use.py')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/143e4fdb8e15/repo/gateway/tests/test_gateway_package_runtime.py", line 85, in test_every_unconditional_startup_module_is_required_in_distribution_manifest
+    with self.assertRaisesRegex(ValueError, 'Incomplete or incompatible v14 manifest'):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValueError not raised
+
+----------------------------------------------------------------------
+Ran 1 test in 0.697s
+
+FAILED (failures=1)

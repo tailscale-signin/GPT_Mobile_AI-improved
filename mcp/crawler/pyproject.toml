@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gptmobile-crawler"
-version = "0.1.0"
+version = "0.2.0"
 description = "Optional local MCP source acquisition companion for GPT Mobile"
 requires-python = ">=3.11"
 dependencies = ["trafilatura==2.3.1"]

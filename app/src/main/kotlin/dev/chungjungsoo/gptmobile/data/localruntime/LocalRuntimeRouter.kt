@@ -93,6 +93,7 @@ class LocalRuntimeRouter(
     }
 
     override suspend fun loadEngine(requested: LocalEngineSpec) {
+        dev.chungjungsoo.gptmobile.presentation.FeaturePreparation.await(dev.chungjungsoo.gptmobile.presentation.StartupFeature.LOCAL_MODELS)
         if (isEngineLoaded(requested)) return
         val tuning = featureSettings().localEngineTuning()
         val spec =

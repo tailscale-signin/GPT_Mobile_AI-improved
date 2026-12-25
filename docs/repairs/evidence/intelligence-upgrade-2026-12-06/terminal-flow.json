@@ -1,0 +1,14 @@
+{
+  "schema": "intelligence.scoped-host-evidence.v1",
+  "scope": "Actual GitHubTerminalDelivery Flow implementation and failure presentation. Two new repository test bodies run synchronously using runBlocking; only external agent/network/diagnostic/data boundaries stubbed. No exception/rate-limit/authorization or Android qualification claimed.",
+  "limitations": "Portable host compilation/test execution only; declared boundary ports and source slices remain outside full Android, Room, device, live-provider and release qualification. Actual GitHubTerminalDelivery Flow implementation and failure presentation. Two new repository test bodies run synchronously using runBlocking; only external agent/network/diagnostic/data boundaries stubbed. No exception/rate-limit/authorization or Android qualification claimed.",
+  "tests_passed": 2,
+  "compile_exit": 0,
+  "test_exit": 0,
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubTerminalDelivery.kt": "5a6953dc82b1c706d8e58797264a3588bc774c4e0be7a678ae35b938ba1b2def",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePresentation.kt": "dd649fb4d7d474d1ddfda14a2f80b60445d165c967ac65ac91fe07d779d66af1"
+  },
+  "producer_receipt_sha256": "227b85c4108de3367b1fd1b771e8aec4241698304d8452949423adb727d8a3e0",
+  "source_review_base": "bd24de08157b4b75c20be42eb48c01465e0023f6"
+}

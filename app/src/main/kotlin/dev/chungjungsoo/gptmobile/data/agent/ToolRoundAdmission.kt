@@ -102,8 +102,9 @@ internal class ToolStreamGuard(maxSlots: Int = MAX_BUFFERED_TOOL_CALLS) {
     }
     fun append(value: String) {
         if (value.length > 16 * 1024 - bytes) throw ToolBatchOversizeException("ARGUMENT_BYTES_LOWER_BOUND", bytes + value.length, 16 * 1024)
-        // Byte counting is now bounded to at most 16 KiB of UTF-16 characters.
-        bytes += value.toByteArray(Charsets.UTF_8).size
+        // Preserve per-fragment encoder accounting without allocating a new
+        // byte array for every provider delta.
+        bytes += ReplayUtf8.byteCount(value).toInt()
         if (bytes > 16 * 1024) throw ToolBatchOversizeException("ARGUMENT_BYTES", bytes, 16 * 1024)
     }
 }

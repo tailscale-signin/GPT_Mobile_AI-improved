@@ -115,7 +115,7 @@ fun LocalToolConfigurationDialog(section: String, onDismiss: () -> Unit) {
         Surface(Modifier.fillMaxSize().glassWindowBackdrop(), color = dev.chungjungsoo.gptmobile.presentation.common.overlayWindowContainerColor()) {
             Column(Modifier.fillMaxSize()) {
                 androidx.compose.material3.TopAppBar(
-                    title = { Text(if (section == "delegation") "Model Delegation" else stringResource(R.string.local_tools_settings_panel_label_12)) },
+                    title = { Text(if (section == "delegation") "ULTRA 1.0" else stringResource(R.string.local_tools_settings_panel_label_12)) },
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.local_tools_settings_panel_label_12))

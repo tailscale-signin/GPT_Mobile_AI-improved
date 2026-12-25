@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-private val diagnosticProcessSessionId = java.util.UUID.randomUUID().toString()
+internal val diagnosticProcessSessionId = java.util.UUID.randomUUID().toString()
 
 data class AppLogEntry(val time: Long, val level: String, val tag: String, val message: String, val eventId: String = java.util.UUID.randomUUID().toString(), val monotonicNanos: Long = System.nanoTime(), val bootMillis: Long? = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrNull(), val processId: Int = runCatching { Process.myPid() }.getOrDefault(-1), val processName: String? = runCatching { Application.getProcessName() }.getOrNull(), val processSessionId: String = diagnosticProcessSessionId) {
     fun line(): String {
@@ -63,6 +63,11 @@ object AppLogRecorder {
     val error = mutableError.asStateFlow()
 
     @Volatile private var app: Context? = null
+
+    @Volatile private var crashEnvelopes: CausalCrashEnvelopeStore? = null
+
+    internal fun causalCrashEnvelopes(): List<CausalCrashEnvelope> = if (privateSessionActive) emptyList() else crashEnvelopes?.read().orEmpty()
+    internal fun clearCausalCrashEnvelopes() = crashEnvelopes?.clear()
     private var reader: Job? = null
 
     @Volatile private var process: java.lang.Process? = null
@@ -92,9 +97,13 @@ object AppLogRecorder {
             queue.clear()
             coalescer.clear()
             dev.chungjungsoo.gptmobile.data.agent.ToolCatalogDiagnostics.clear()
-            if (mutableEnabled.value) mutableError.value = "Logging is paused for a temporary conversation. Toggle tracking after leaving it to restart Android log capture."
+            if (mutableEnabled.value) mutableError.value = "Logging is paused for a private or temporary conversation. Toggle tracking after leaving it to restart Android log capture."
         } else {
-            privateSessions.remove(owner)
+            if (privateSessions.remove(owner) && privateSessions.isEmpty()) {
+                // An admission can race entry after checking the enabled flag.
+                // An identity read inside privacy must not survive its exit.
+                captureEpoch.incrementAndGet()
+            }
         }
         RunDiagnostics.journal?.privateSession = privateSessions.isNotEmpty()
         IssueReportIncidents.privacyChanged(privateSessionActive)
@@ -103,6 +112,7 @@ object AppLogRecorder {
     @Synchronized fun initialize(application: Application) {
         if (app != null) return
         app = application.applicationContext
+        crashEnvelopes = CausalCrashEnvelopeStore(File(application.noBackupFilesDir, "causal-crash-envelopes"))
         LocalRuntimeIncidentHistory.initialize(application)
         RunDiagnostics.journal = RunDiagnosticJournal(
             dev.chungjungsoo.gptmobile.data.security.AndroidSecretVault(application, "gptmobile-diagnostic-metadata-v1", "run_diagnostics_v1"),
@@ -110,15 +120,32 @@ object AppLogRecorder {
         )
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         if (previousHandler != null) {
-            Thread.setDefaultUncaughtExceptionHandler { thread, failure ->
-                runCatching { IssueReportIncidents.crash(failure) }
+            val emergency = DiagnosticFatalFailureHandler(previousHandler, report = { thread, failure ->
+                val episodeId = java.util.UUID.randomUUID().toString()
+                val epoch = captureEpoch.get()
+                val envelope = if (!privateSessionActive && (LocalDiagnosticsPolicy.enabled || mutableEnabled.value)) {
+                    captureIssueReport {
+                        CausalCrashEnvelope.capture(episodeId, diagnosticProcessSessionId, Process.myPid(), System.currentTimeMillis(), BuildConfig.APP_COMMIT, failure, thread.name, RunDiagnostics.journal?.durableCrashBoundary())
+                    }
+                } else {
+                    null
+                }
+                if (envelope != null && epoch == captureEpoch.get() && !privateSessionActive && (LocalDiagnosticsPolicy.enabled || mutableEnabled.value)) {
+                    try {
+                        crashEnvelopes?.write(envelope)
+                    } catch (_: Exception) {
+                        // The bounded ring and issue report remain independent fallback sinks.
+                    }
+                }
+                captureIssueReport { IssueReportIncidents.crash(failure, episodeId) }
                 // Keep sanitized method frames, including framework-only failures, even
                 // when the async queue cannot drain. Only fixed safe message templates survive.
-                runCatching {
-                    checkpoint("AppCrash", crashDiagnosticSummary(failure, thread.name), level = "F")
+                captureIssueReport {
+                    val summary = envelope?.stackSummary ?: crashDiagnosticSummary(failure, if (thread.name == "main") "main" else "worker")
+                    checkpoint("AppCrash", summary.replaceFirst("\n", " · incidentId=$episodeId · causalEnvelopeFingerprint=${envelope?.fingerprint ?: "unavailable"}\n"), level = "F")
                 }
-                previousHandler.uncaughtException(thread, failure)
-            }
+            }, emergency = { IntelligenceMemoryPressure.enterDiagnosticEmergency() })
+            Thread.setDefaultUncaughtExceptionHandler(emergency)
         }
         scope.launch {
             var publication: Job? = null
@@ -134,9 +161,13 @@ object AppLogRecorder {
                     // the queue or on disk, without waiting for a 64-record fsync burst.
                     val pending = queue.poll() ?: return@synchronized null
                     if (pending.first != captureEpoch.get()) return@synchronized null
-                    runCatching { persistEntry(pending.second) }
-                        .onFailure { mutableError.value = "Unable to save logs. Check available storage." }
-                    pending
+                    val persisted = persistDiagnosticEntry(pending.second, persist = ::persistEntry)
+                    if (persisted == null) {
+                        droppedRecords.incrementAndGet()
+                        if (criticalDiagnosticRecord(pending.second.tag, pending.second.message, pending.second.level)) droppedCriticalRecords.incrementAndGet()
+                        return@synchronized null
+                    }
+                    pending.first to persisted
                 }
                 if (retained != null) {
                     val (epoch, event) = retained
@@ -201,6 +232,9 @@ object AppLogRecorder {
     @Synchronized fun setEnabled(value: Boolean) {
         collectionChangedAt = System.currentTimeMillis()
         collectionChangeReason = "EXPLICIT_APP_LOG_SETTING"
+        // Diagnostic-only work has an epoch even while tracking is off. Starting
+        // a capture must not import an exchange that belonged to that earlier mode.
+        if (value && !mutableEnabled.value) captureEpoch.incrementAndGet()
         mutableEnabled.value = value
         RunDiagnostics.journal?.enabled = value
         FrameTimingRecorder.refresh()
@@ -242,7 +276,7 @@ object AppLogRecorder {
                         val line = stream.readLine() ?: break
                         if (isKnownAndroidDiagnosticNoise(line)) continue
                         val level = line.firstOrNull()?.toString()?.takeIf { it in setOf("V", "D", "I", "W", "E", "F") } ?: "I"
-                        record("Android", line, level)
+                        record(androidDiagnosticSource(line), line, level)
                     }
                 }
                 if (mutableEnabled.value) mutableError.value = "Android log stream ended. App event tracking continues; toggle tracking to reconnect."
@@ -271,14 +305,35 @@ object AppLogRecorder {
 
     internal fun operationCaptureCurrent(epoch: Long): Boolean = mutableEnabled.value && privateSessions.isEmpty() && epoch == captureEpoch.get()
 
+    /** Also fences diagnostic-only mirrors across privacy and tracking transitions. */
+    @Synchronized internal fun diagnosticCaptureEpoch(): Long = captureEpoch.get()
+
+    /** Check ownership and publish under the same monitor as privacy/tracking changes. */
+    @Synchronized internal fun recordCapturedOrMirror(epoch: Long, tag: String, message: String, mirror: ((String) -> Unit)? = null) {
+        if (privateSessionActive || epoch != captureEpoch.get()) return
+        if (mutableEnabled.value) {
+            recordCaptured(epoch, tag, message)
+        } else {
+            recordWithinBudget("I") { mirror?.invoke(diagnosticMessageForStorage(message, tag)) }
+        }
+    }
+
+    /** Preserve same-capture issue evidence even when app tracking is off. */
+    @Synchronized internal fun recordCapturedEvent(epoch: Long, tag: String, eventName: String, fields: Map<String, Any?>, level: String = "I") {
+        if (privateSessionActive || epoch != captureEpoch.get()) return
+        recordEvent(tag, eventName, fields, level)
+    }
+
     fun record(tag: String, message: String, level: String = "I") = record(tag, message, level, null)
 
     fun record(tag: String, message: String, level: String, reportCode: String?, reportError: Throwable? = null, reportFields: Map<String, Any?> = emptyMap(), reportSource: String? = null) {
         val epoch = captureEpoch.get()
         recordCaptured(epoch, tag, message, level)
         if (!privateSessionActive) {
-            captureIssueReport {
-                IssueReportIncidents.log(tag, level, mutableEnabled.value, reportCode, reportError, reportFields, reportSource)
+            recordWithinBudget(level) {
+                captureIssueReport {
+                    IssueReportIncidents.log(tag, level, mutableEnabled.value, reportCode, reportError, reportFields, reportSource)
+                }
             }
         }
     }
@@ -286,8 +341,74 @@ object AppLogRecorder {
     /** A long-running producer cannot publish old capture data after clear or a privacy transition. */
     internal fun recordCaptured(epoch: Long, tag: String, message: String, level: String = "I") {
         if (!operationCaptureCurrent(epoch)) return
-        coalescer.accept(tag.take(64), diagnosticMessageForStorage(message, tag), level).forEach { (eventTag, eventMessage, eventLevel) ->
-            if (!mutableEnabled.value || privateSessions.isNotEmpty() || epoch != captureEpoch.get()) return@forEach
+        val critical = criticalDiagnosticRecord(tag, message, level)
+        recordWithinBudget(
+            level,
+            critical,
+            if (critical) {
+                { reason ->
+                    if (operationCaptureCurrent(epoch)) {
+                        enqueueCaptured(epoch, listOf(Triple(tag.take(64), DiagnosticEventEnvelope.criticalMetadata(tag, message, reason), level)))
+                        true
+                    } else {
+                        false
+                    }
+                }
+            } else {
+                null
+            }
+        ) {
+            val sanitized = diagnosticMessageForStorage(message, tag)
+            val safe = if (critical && (sanitized.startsWith(DiagnosticProcessingBudget.OMITTED) || sanitized.startsWith("[oversized diagnostic message omitted]"))) {
+                val reason = DiagnosticProcessingBudget.Reason.entries.firstOrNull { sanitized.contains("diagnosticOmissionReason=${it.name}") } ?: DiagnosticProcessingBudget.Reason.INPUT_CHARACTERS
+                DiagnosticEventEnvelope.criticalMetadata(tag, message, reason)
+            } else {
+                sanitized
+            }
+            enqueueCaptured(epoch, coalescer.accept(tag.take(64), safe, level, epoch))
+        }
+    }
+
+    /** Parsing and coalescing cannot import metadata from an earlier or private capture. */
+    @Synchronized internal fun recordParsedMetadata(epoch: Long, observation: ParsedMetadataObservation) {
+        if (!operationCaptureCurrent(epoch)) return
+        recordWithinBudget("I") { enqueueCaptured(epoch, coalescer.acceptMetadata(epoch, observation)) }
+    }
+
+    private fun recordWithinBudget(level: String, critical: Boolean = false, fallback: ((DiagnosticProcessingBudget.Reason) -> Boolean)? = null, action: () -> Unit) {
+        // Preserve the recorder reserve and loss counters with one processing owner.
+        // Do not use DiagnosticRecordingBudget.attempt as an OOM-swallowing fallback:
+        // a fatal allocator failure must reach the platform handler without retry.
+        var reason = DiagnosticProcessingBudget.Reason.SERIALIZATION_UNAVAILABLE
+        val recorded = DiagnosticProcessingBudget.admission.observed({ rejected, _ -> reason = rejected }) { allowance ->
+            if (!DiagnosticRecordingBudget.permits(DiagnosticRecordingBudget.headroomBytes())) {
+                allowance.reject(DiagnosticProcessingBudget.Reason.RECORDING_RESERVE)
+                return@observed null
+            }
+            if (allowance.constrained && fallback != null) {
+                allowance.reject(DiagnosticProcessingBudget.Reason.PRESSURE_CONSTRAINED)
+                return@observed null
+            }
+            action()
+            true
+        } == true
+        if (!recorded) {
+            // One fixed-size metadata projection can use the reserved queue lane.
+            // Emergency pressure, recording reserve, fatal errors and cancellation never retry.
+            if (fallback != null && reason !in setOf(DiagnosticProcessingBudget.Reason.PRESSURE_EMERGENCY, DiagnosticProcessingBudget.Reason.RECORDING_RESERVE)) {
+                val retained = DiagnosticProcessingBudget.criticalMetadataAdmission.optional {
+                    DiagnosticRecordingBudget.permits(DiagnosticRecordingBudget.headroomBytes()) && fallback(reason)
+                } == true
+                if (retained) return
+            }
+            droppedRecords.incrementAndGet()
+            if (critical || level == "E" || level == "F") droppedCriticalRecords.incrementAndGet()
+        }
+    }
+
+    private fun enqueueCaptured(epoch: Long, records: List<Triple<String, String, String>>) {
+        records.forEach { (eventTag, eventMessage, eventLevel) ->
+            if (!operationCaptureCurrent(epoch)) return@forEach
             val entry = AppLogEntry(System.currentTimeMillis(), eventLevel.take(1), eventTag, eventMessage)
             val characters = entry.message.length + entry.tag.length + entry.level.length + entry.processName.orEmpty().length + 256
             queue.offer(epoch to entry, characters, criticalDiagnosticRecord(entry.tag, entry.message, entry.level))
@@ -298,15 +419,42 @@ object AppLogRecorder {
     fun recordEvent(tag: String, eventName: String, fields: Map<String, Any?>, level: String = "I") {
         val epoch = captureEpoch.get()
         if (privateSessionActive) return
-        if (operationCaptureCurrent(epoch)) recordCaptured(epoch, tag, structuredDiagnosticEventMessage(eventName, fields), level)
-        captureIssueReport {
-            IssueReportIncidents.log(tag, level, mutableEnabled.value, IssueReportCodes.fromFields(fields), fields = fields)
+        val critical = criticalDiagnosticRecord(tag, eventName, level)
+        recordWithinBudget(
+            level,
+            critical,
+            if (critical) {
+                { reason ->
+                    if (operationCaptureCurrent(epoch)) {
+                        enqueueCaptured(epoch, listOf(Triple(tag.take(64), DiagnosticEventEnvelope.criticalEvent(eventName, fields, reason), level)))
+                        true
+                    } else {
+                        false
+                    }
+                }
+            } else {
+                null
+            }
+        ) {
+            if (operationCaptureCurrent(epoch)) {
+                // The typed emitter already sanitized every value inside this same allowance.
+                val message = structuredDiagnosticEventMessage(eventName, fields)
+                val safe = if (critical && message == DiagnosticProcessingBudget.OMITTED_EVENT) DiagnosticEventEnvelope.criticalEvent(eventName, fields, DiagnosticProcessingBudget.Reason.SERIALIZATION_UNAVAILABLE) else message
+                enqueueCaptured(epoch, coalescer.accept(tag.take(64), safe, level, epoch))
+            }
+            captureIssueReport {
+                IssueReportIncidents.log(tag, level, mutableEnabled.value, IssueReportCodes.fromFields(fields), fields = fields)
+            }
         }
     }
 
     /** IO-thread startup markers survive an abort before the async log queue drains. */
     internal fun checkpoint(tag: String, message: String, level: String = "I") {
         if (!mutableEnabled.value || privateSessions.isNotEmpty()) return
+        recordWithinBudget(level) { checkpointAdmitted(tag, message, level) }
+    }
+
+    private fun checkpointAdmitted(tag: String, message: String, level: String) {
         val epoch = captureEpoch.get()
         val entry = AppLogEntry(System.currentTimeMillis(), level, tag.take(64), diagnosticMessageForStorage(message, tag))
         synchronized(fileLock) {
@@ -316,18 +464,21 @@ object AppLogRecorder {
                 mutableEntries.value = recent.toList()
             }
             dev.chungjungsoo.gptmobile.data.network.gateway.GatewayClientDiagnostics.appEvent(entry)
-            runCatching {
+            try {
                 val line = entry.line()
                 appendCritical(line)
                 append(line, durable = true)
+            } catch (failure: Exception) {
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                mutableError.value = "Unable to save logs. Check available storage."
             }
-                .onFailure { mutableError.value = "Unable to save logs. Check available storage." }
         }
     }
 
     fun clear() {
         IssueReportIncidents.clearRecent()
         scope.launch {
+            clearCausalCrashEnvelopes()
             app?.let(DiagnosticCaptureStorage::clear)
             RunDiagnostics.journal?.clear()
             dev.chungjungsoo.gptmobile.data.free.FreeProviderDiagnostics.clear()
@@ -359,16 +510,17 @@ object AppLogRecorder {
 
     /** IO only. Copies bounded, immutable files; callers own and close the returned snapshot. */
     fun captureForExport(directory: File, reducedMemory: Boolean = false): DiagnosticLogSnapshot = synchronized(exportLock) {
-        val capturedAt = System.currentTimeMillis()
+        val initial = logCounterSnapshot()
         val owner = app
-        if (owner == null || privateSessions.isNotEmpty()) {
+        if (owner == null || initial.privateSession) {
             return@synchronized DiagnosticLogSnapshot(
                 emptyList(),
-                capturedAt,
-                mutableEnabled.value,
-                droppedRecords.get(),
+                initial.observedAtMillis,
+                initial.enabled,
+                initial.dropped,
                 if (owner == null) "NOT_INITIALIZED" else "PRIVATE_SESSION",
-                droppedCriticalRecords = droppedCriticalRecords.get()
+                droppedCriticalRecords = initial.droppedCritical,
+                captureEpoch = initial.epoch
             )
         }
         check(directory.mkdirs() || directory.isDirectory)
@@ -386,7 +538,7 @@ object AppLogRecorder {
                 // Flush only coalesced metadata into the existing bounded queue. The
                 // writer keeps ownership of those records; export never fsyncs it.
                 if (enabled) {
-                    coalescer.drain().forEach { (tag, message, level) ->
+                    coalescer.drain(epoch).forEach { (tag, message, level) ->
                         val entry = AppLogEntry(System.currentTimeMillis(), level, tag, message)
                         queue.offer(epoch to entry, message.length + tag.length + 256, criticalDiagnosticRecord(tag, message, level))
                     }
@@ -460,7 +612,7 @@ object AppLogRecorder {
                 !boundary.enabled -> "TRACKING_DISABLED_NO_RETAINED_LOGS"
                 else -> "NO_RETAINED_LOGS"
             }
-            DiagnosticLogSnapshot(sources, capturedAt, boundary.enabled, boundary.dropped, omission, failures, snapshotDirectory, droppedCriticalRecords = boundary.droppedCritical)
+            DiagnosticLogSnapshot(sources, boundary.capturedAtMillis, boundary.enabled, boundary.dropped, omission, failures, snapshotDirectory, droppedCriticalRecords = boundary.droppedCritical, captureEpoch = boundary.epoch)
         } catch (failure: Throwable) {
             snapshotDirectory.deleteRecursively()
             throw failure
@@ -469,10 +621,17 @@ object AppLogRecorder {
         }
     }
 
-    private data class LogCaptureBoundary(val epoch: Long, val enabled: Boolean, val dropped: Long, val droppedCritical: Long, val pending: List<AppLogEntry>)
+    private data class LogCaptureBoundary(val epoch: Long, val enabled: Boolean, val dropped: Long, val droppedCritical: Long, val pending: List<AppLogEntry>, val capturedAtMillis: Long = System.currentTimeMillis())
+
+    private data class LogCounterSnapshot(val epoch: Long, val enabled: Boolean, val privateSession: Boolean, val dropped: Long, val droppedCritical: Long, val observedAtMillis: Long)
+
+    /** Export holds exportLock; these monitors also fence clear resets and privacy/tracking epochs. */
+    @Synchronized private fun logCounterSnapshot(): LogCounterSnapshot = synchronized(fileLock) {
+        LogCounterSnapshot(captureEpoch.get(), mutableEnabled.value, privateSessions.isNotEmpty(), droppedRecords.get(), droppedCriticalRecords.get(), System.currentTimeMillis())
+    }
 
     /** Only one app-log conversion runs at a time; histories remain on disk throughout. */
-    fun export(structured: Boolean = false): File? = DiagnosticExportGate.acquire().use {
+    suspend fun export(structured: Boolean = false): File? = DiagnosticExportGate.run {
         synchronized(exportLock) {
             val context = app ?: return@synchronized null
             if (privateSessions.isNotEmpty()) return@synchronized null
@@ -481,7 +640,11 @@ object AppLogRecorder {
             val target = File.createTempFile("app-diagnostics-", if (structured) ".jsonl" else ".log", folder)
             try {
                 captureForExport(folder).use { snapshot ->
-                    val exportedAt = System.currentTimeMillis()
+                    val exportCounters = logCounterSnapshot()
+                    check(!exportCounters.privateSession && snapshot.captureEpoch == exportCounters.epoch) { "DIAGNOSTIC_CAPTURE_REVOKED" }
+                    val exportedAt = exportCounters.observedAtMillis
+                    val exportDropped = exportCounters.dropped
+                    val snapshotMetadata = if (structured) diagnosticSnapshotMetadata(snapshot, exportedAt, exportCounters.epoch, exportDropped, exportCounters.droppedCritical) else null
                     val incidents = DiagnosticIncidentTracker()
                     if (structured) {
                         snapshot.sources.forEach { source ->
@@ -504,11 +667,13 @@ object AppLogRecorder {
                     }
                     target.bufferedWriter().use { output ->
                         val summary = if (structured) DiagnosticExportSummary(incidentCorrelationLimited = incidents.correlationLimited) else null
+                        snapshotMetadata?.let { summary?.snapshot(it, snapshot.droppedRecords, snapshot.droppedCriticalRecords, snapshot.sourceFailures.size) }
                         fun writeLine(line: String) {
                             summary?.accept(line)
                             output.appendLine(line)
                         }
-                        if (structured) writeLine(structuredDiagnosticLine("${Instant.now()} I/Export: version=${BuildConfig.VERSION_NAME} · build=${BuildConfig.VERSION_CODE} · package=${BuildConfig.APPLICATION_ID} · appCommit=${BuildConfig.APP_COMMIT} · variant=${BuildConfig.BUILD_TYPE} · droppedRecords=${droppedRecords.get()} · vendor_log_available=false · process=${Process.myPid()}"))
+                        if (structured) writeLine(structuredDiagnosticLine("${Instant.ofEpochMilli(exportedAt)} I/Export: version=${BuildConfig.VERSION_NAME} · build=${BuildConfig.VERSION_CODE} · package=${BuildConfig.APPLICATION_ID} · appCommit=${BuildConfig.APP_COMMIT} · variant=${BuildConfig.BUILD_TYPE} · captureDroppedRecords=${snapshot.droppedRecords} · exportDroppedRecords=$exportDropped · vendor_log_available=false · process=${Process.myPid()}"))
+                        snapshotMetadata?.let { writeLine(it.toString()) }
                         val buildMetadata = "${Instant.now()} I/AndroidBuild: ${androidBuildDiagnostic()}"
                         writeLine(if (structured) structuredDiagnosticLine(buildMetadata) else buildMetadata)
                         historicalExitMetadata(context, nativeVoiceBreadcrumbs).forEach { line ->
@@ -541,7 +706,7 @@ object AppLogRecorder {
                                         duplicate.batch?.let(::writeLine)
                                         if (duplicate.duplicate) return@forEachIndexed
                                     }
-                                    writeLine(if (structured) structuredDiagnosticLine(line, source, record.duplicate, record.parent, record.sequence, record.identity, incident.id, incident.first, exportedAtMillis = exportedAt, incidentOutcome = incident.outcome) else line)
+                                    writeLine(if (structured) structuredDiagnosticLine(line, source, record.duplicate, record.parent, record.sequence, record.identity, incident.id, incident.first, exportedAtMillis = exportedAt, incidentOutcome = incident.outcome, sourceLine = index + 1L) else line)
                                 }
                             }
                         }
@@ -660,6 +825,14 @@ object AppLogRecorder {
         BoundedDiagnosticLogStore(folder, "current.log", "previous.log", DiagnosticLogFiles.RECENT_FILE_BYTES)
             .append(line, durable)
     }
+}
+
+/** Keep system warnings available for diagnosis without attributing them to app logic. */
+internal fun androidDiagnosticSource(line: String): String = when {
+    line.startsWith("E/System") && line.contains("Settings key: <asus_leak_detect_proj> is not readable") -> "AndroidVendorSettings"
+    line.startsWith("W/libc") && line.contains("Access denied finding property \"ro.hardware.chipname\"") -> "AndroidVendorProperty"
+    line.startsWith("W/native") && line.contains("inference_feedback_manager.cc:") -> "AndroidInferenceFeedback"
+    else -> "Android"
 }
 
 internal fun isKnownAndroidDiagnosticNoise(line: String): Boolean {

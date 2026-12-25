@@ -1,0 +1,12 @@
+{
+  "command": [
+    "bash",
+    "scripts/validate-local.sh",
+    "fast"
+  ],
+  "source_revision": "caa84b1c41a34e32af61391e8224b508e58a123a",
+  "source_state": "Current working tree with regenerated inventories; see final source hashes.",
+  "started_at": "2026-12-14T09:23:18.804481+00:00",
+  "duration_seconds": 17.242,
+  "exit_code": 1
+}

@@ -3,6 +3,7 @@
 This verifies transport integration, not a physical Android/Windows pairing.
 """
 import base64
+import gc
 import hashlib
 import json
 from pathlib import Path
@@ -26,6 +27,10 @@ from desktop.control_settings import Controller
 
 class PairedControlTlsTests(unittest.TestCase):
     def setUp(self):
+        # Desktop discovery also runs Tk tests in this process. Drain their
+        # reference cycles on the UI thread before starting Uvicorn. Otherwise
+        # each Tk finalizer can stall the TLS thread waiting for a dead UI.
+        gc.collect()
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
@@ -62,11 +67,12 @@ class PairedControlTlsTests(unittest.TestCase):
                 'X-Gateway-Device-Time': stamp, 'X-Gateway-Device-Nonce': nonce,
                 'X-Gateway-Device-Signature': signature}
 
-    def call(self, token, method, path, value=None, headers=None):
+    def call(self, token, method, path, value=None, headers=None, timeout=None):
         body = json.dumps(value, separators=(',', ':')).encode() if value is not None else b''
+        request_timeout = getattr(self, 'request_timeout', (3, 5)) if timeout is None else timeout
         return self.client.request(method, self.control.endpoint + path, data=body,
                                    headers=headers or self.headers(token, method, path, body),
-                                   verify=self.certificate, timeout=(3, 5), allow_redirects=False)
+                                   verify=self.certificate, timeout=request_timeout, allow_redirects=False)
 
     def pair(self):
         invitation = self.control.local('control-pairing-create', {
@@ -128,6 +134,93 @@ class PairedControlTlsTests(unittest.TestCase):
             other_key = base64.b64encode(other.public_key().public_bytes(
                 serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)).decode()
             self.assertIn(self.call(code, 'POST', '/gateway/connect', {'public_key': other_key}).status_code, (401, 403))
+
+    def test_nearby_connect_is_a_signed_request_not_an_owner_invitation(self):
+        from urllib.parse import parse_qs, urlsplit
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from desktop.configuration import gateway_automation, save_gateway_automation
+        from desktop.control_server import create_app
+        from v14.config import Config
+        from v14.identity import Admission
+        from v14.job_catalog import install_routes
+
+        host, phone = '192.168.1.8', '192.168.1.20'
+        supervisor = self.control.supervisor
+        supervisor.cfg.update(access='network', bind_host=host)
+        supervisor.token = uuid.uuid4().hex
+        atomic_json(self.root / 'settings.json', supervisor.cfg)
+        self.control.endpoint = 'https://' + host + ':8091'
+        self.control.allowed_hosts.add(host + ':8091')
+        atomic_json(self.root / 'data' / 'account-address-listener.json',
+                    dict(endpoint=self.control.endpoint, fingerprint=self.control.fingerprint))
+        app = FastAPI()
+        app.state.connected_settings_root = self.root
+        records = SimpleNamespace(runtime=SimpleNamespace(GATEWAY_DURABLE_JOBS=True), now=time.time,
+                                  gateway_id=lambda: 'tls-integration-pc')
+        install_routes(app, records, None, SimpleNamespace(instance_id='test'), None)
+        app.add_middleware(Admission, config=Config(mode='open_network', host=host, allowed_hosts=(host + ':8090',)))
+        tls = create_app(self.control)
+
+        def identity(source=phone, query='?connect=1', headers=None):
+            with patch.dict('os.environ', {'GATEWAY_MANAGEMENT_TOKEN': supervisor.token}), \
+                    TestClient(app, base_url='http://' + host + ':8090', client=(source, 4321)) as client:
+                return client.get('/v1/gateway/identity' + query, headers=headers or {}).json()
+
+        def offer():
+            link = identity()['approve_connection']
+            self.assertNotIn(supervisor.token, link)
+            fields = parse_qs(urlsplit(link).query)
+            self.assertEqual(['8090'], fields['gateway_port'])
+            self.assertEqual([self.control.fingerprint], fields['fingerprint'])
+            return fields['code'][0]
+
+        def post(token, action, payload, source=phone):
+            path = '/gateway/pairing/' + action
+            body = json.dumps(payload).encode()
+            with TestClient(tls, base_url=self.control.endpoint, client=(source, 4321)) as client:
+                return client.post(path, content=body, headers=self.headers(token, 'POST', path, body))
+
+        self.assertNotIn('approve_connection', identity(query=''))
+        self.assertNotIn('approve_connection', identity(headers={'x-forwarded-for': phone}))
+        self.assertNotIn('approve_connection', identity('8.8.8.8'))
+        ticket = offer()
+        self.assertRegex(ticket, r'^ask_[0-9]{10}_[a-f0-9]{24}_[a-f0-9]{64}$')
+        claim = dict(installation_id='tls-integration-pc', device_name='Android', public_key=self.public)
+        self.assertEqual(403, post(ticket, 'claim', claim, '192.168.1.21').status_code)
+        tampered = ticket[:-1] + ('0' if ticket[-1] != '0' else '1')
+        self.assertEqual(403, post(tampered, 'claim', claim).status_code)
+        self.assertEqual([], self.control.store.pairings())
+        reply = post(ticket, 'claim', claim)
+        self.assertEqual(200, reply.status_code, reply.text)
+        pairing_id = reply.json()['pairing_id']
+        self.assertEqual(pairing_id, post(ticket, 'claim', claim).json()['pairing_id'])
+        finish = dict(pairing_id=pairing_id, public_key=self.public)
+        self.assertEqual(202, post(ticket, 'finish', finish).status_code)
+        self.assertEqual([], self.control.store.devices())
+        item, = self.control.local('control-pairing-list', {})['items']
+        data = '\n'.join(('tls-integration-pc', self.control.fingerprint,
+                          hashlib.sha256(ticket.encode()).hexdigest(), self.public))
+        expected = hashlib.sha256(data.encode()).hexdigest()[:12].upper()
+        self.assertEqual(expected, item['approval_match'].replace(' ', ''))
+        self.control.local('control-pairing-confirm', dict(pairing_id=pairing_id, approved=False))
+        self.assertEqual(401, post(ticket, 'finish', finish).status_code)
+        self.assertEqual([], self.control.store.devices())
+
+        ticket = offer()
+        finish['pairing_id'] = post(ticket, 'claim', claim).json()['pairing_id']
+        self.assertEqual(429, post(offer(), 'claim', claim).status_code)
+        self.control.local('control-pairing-confirm', dict(pairing_id=finish['pairing_id'], approved=True))
+        grant = post(ticket, 'finish', finish).json()
+        self.assertTrue(grant['engineering_connection'])
+        self.assertEqual('owner', grant['role'])
+        self.assertEqual(grant['token'], post(ticket, 'finish', finish).json()['token'])
+        self.control.store.revoke(grant['device_id'])
+        self.assertEqual(401, post(ticket, 'finish', finish).status_code)
+        original = gateway_automation(self.root)
+        save_gateway_automation(self.root, original, dict(original, automatic=False))
+        self.assertNotIn('approve_connection', identity())
+        self.assertEqual(401, post(ticket, 'claim', claim).status_code)
 
     def test_ip_connection_is_limited_to_selected_peer_and_reuses_device_for_settings(self):
         from urllib.parse import parse_qs, urlsplit

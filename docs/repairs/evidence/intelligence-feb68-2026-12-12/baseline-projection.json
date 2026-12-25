@@ -1,0 +1,11 @@
+{
+  "baseline_commit": "124313d34166f34986b551b5c84bfe904957978f",
+  "baseline_owner": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt",
+  "baseline_owner_sha256": "227d5af84e5e8abc625767621b2aecffa596af76a618823cdd40c19fd0ff30d7",
+  "test_sha256": "cfe85d3231ae5da611a63a7d16156274a4724610e741bc951e821b3b1d0ba17a",
+  "compile_exit": 0,
+  "junit_exit": 1,
+  "expected_regressions": 4,
+  "expected_failures_observed": true,
+  "scope": "Four new schema behavioral cases with baseline whole projector and the exact same other compiler inputs as the positive host suite."
+}

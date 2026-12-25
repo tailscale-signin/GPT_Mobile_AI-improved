@@ -1,0 +1,175 @@
+{
+  "scope": "Complete recovery object plus exact lifecycle metadata and primary-failure logic; both original hosted failures retained unchanged",
+  "baseline": false,
+  "sourceRevision": "641dd449a45f1fdf568fbbf34c74b1aae29d7f86",
+  "sources": [
+    {
+      "compiledFile": "GitHubEffectiveRecovery.kt",
+      "compiledSha256": "70e06f7141a53d45a0196cbff832bc1a54121dc9f623e3ff4c88c4f99dd55e17",
+      "scope": "Complete production object; exact befe version in negative control",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt",
+      "sourceSha256": "70e06f7141a53d45a0196cbff832bc1a54121dc9f623e3ff4c88c4f99dd55e17"
+    },
+    {
+      "compiledFile": "GitHubRecoveryProjectionTest.kt",
+      "compiledSha256": "09961cbf041759d7b710f7b3ff5b89298509f30824fd51fdb80bec698334deaf",
+      "scope": "Complete actual test class",
+      "source": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt",
+      "sourceSha256": "09961cbf041759d7b710f7b3ff5b89298509f30824fd51fdb80bec698334deaf"
+    },
+    {
+      "compiledFile": "GitHubBlockedExtractionRecoveryTest.kt",
+      "compiledSha256": "8de48ad4d43cc54e1ba48071490cb8a30646628bb4624da3295a87378ecbb211",
+      "scope": "Complete actual test class",
+      "source": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBlockedExtractionRecoveryTest.kt",
+      "sourceSha256": "8de48ad4d43cc54e1ba48071490cb8a30646628bb4624da3295a87378ecbb211"
+    },
+    {
+      "compiledFile": "GitHubExecutionLedger.kt",
+      "compiledSha256": "c9f6b4fc46c95040496000ffdd1002762eb059988c5a51c4b985af13632295a1",
+      "scope": "Exact hasPrimaryFailure and text helper; full attach remains hosted",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLedger.kt",
+      "sourceSha256": "5d73edabc1e681e5f550853787b2a230c1405f0e99f1f8eb23c16be744ec5d70"
+    },
+    {
+      "compiledFile": "GitHubTransportRecovery.kt",
+      "compiledSha256": "b84cc631b06503c2a0cbd2698fc0067e0086cae251f04a768006b8da848c6344",
+      "scope": "Exact transport vocabulary",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportRecovery.kt",
+      "sourceSha256": "ed8ba03922f6aba0ef42874ab99adc3e9c99975bb3322b7a5b2f3964e378abdc"
+    },
+    {
+      "compiledFile": "ProviderRecoveryFailure.kt",
+      "compiledSha256": "c4f8e76fef78c1aabc9f4ea7e2b244f3a7af7d448a873e1a79f09fba3daa9731",
+      "scope": "Exact current local-recovery vocabulary",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderRecoveryFailure.kt",
+      "sourceSha256": "1da3d2462597a9782aaa4842edc4bc62910825c3b73dd23280bd640bfa63ec7f"
+    },
+    {
+      "compiledFile": "GitHubTaskLifecycle.kt",
+      "compiledSha256": "0d6831c53c4547385240eae0bb6c34dbfc2ada917e747e19ae33337dbe1c56aa",
+      "scope": "Exact complete originalFailureIdentity and acceptanceFailureDetails methods from integrated d28 source",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskLifecycle.kt",
+      "sourceSha256": "13bc428ec77e87626a24790de3936eb71267bffce947a9d8cd39dfccd56c63d7"
+    },
+    {
+      "compiledFile": "GitHubAcceptanceReportDiagnostics.kt",
+      "compiledSha256": "3b3a623e18fc4bada7df8ef3bca79282637387de88bc7bbcd01fe371df12b72d",
+      "scope": "Exact fields entry/absent-ledger branch exercised; explicit throwing port for unexercised acceptance-ledger projection",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceReportDiagnostics.kt",
+      "sourceSha256": "5e9c2ad2ae7ba4f37d48feba94c92864ab42026ec29b300e13cd082607b838c4"
+    },
+    {
+      "compiledFile": "IssueReportCodes.kt",
+      "compiledSha256": "f7df71e573351abf4a2e185c45aef618a36af1f9b55ff1c603f124689c5d2cc1",
+      "scope": "Exact public-code allowlist and known lookup",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCodes.kt",
+      "sourceSha256": "f36dbb30846678a551afc6b123c0b212825e337b7282c6f7a793e54ce9cb95b2"
+    },
+    {
+      "compiledFile": "RepositoryOperationReportContract.kt",
+      "compiledSha256": "ba2770e51979e284ed251fce4c2aa53cad20f734872c6bc5698d98b688a235ea",
+      "scope": "Exact additional public-code vocabulary",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RepositoryOperationReportContract.kt",
+      "sourceSha256": "c90c699891e3c2770b3fcd29471a2535954543f23f8bda8cbc16ef042ef37d1a"
+    },
+    {
+      "compiledFile": "GitHubNoOutputProgress.kt",
+      "compiledSha256": "43cea503f873dbdfa85ec3366296b5b278480f960aa7adb23197c45546bcd085",
+      "scope": "Exact retainedDetails and its typed vocabularies",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubNoOutputProgress.kt",
+      "sourceSha256": "46c65f4d59f2436ce7eaa288814745d7c84ce34d8fd4ab4f7e6e328f9e78c7e7"
+    },
+    {
+      "compiledFile": "GitHubStageBudget.kt",
+      "compiledSha256": "5249c09d2348575fb105556a1bc69b8d4d32ac55ceb1c7346a10f2e3d9397c54",
+      "scope": "Exact visible-output role constant",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStageBudget.kt",
+      "sourceSha256": "a3ea0be13cc68110c4af0ef18c3b226c010406ad678517674700bb8ff1a37d58"
+    },
+    {
+      "compiledFile": "GitHubEvidenceBook.kt",
+      "compiledSha256": "22fe3c4fd99f9a059318f03681ba7bd80d03b5d1b69ad90900632d81b83d41e3",
+      "scope": "Exact digest declaration",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+      "sourceSha256": "a666c17d16613323f3e9ede627ed078ac89ac0d85e69492e8d6edfeba61cfa82"
+    },
+    {
+      "compiledFile": "UnexercisedReviewComparison.kt",
+      "compiledSha256": "296ccd5573af4f171b09ef766da8d7870d0b9b66bf5c91ec2e58a21ec6f7ca64",
+      "scope": "Throwing port for unexercised independent inventory branch"
+    },
+    {
+      "compiledFile": "UnexercisedReadBoundary.kt",
+      "compiledSha256": "f73c456c82ba251a43c4414a4369ba055bb5d7e8f6c825191e2ad71c4ab75fbf",
+      "scope": "Throwing port for unexercised publication text"
+    },
+    {
+      "compiledFile": "GitHubTaskFailureMetadataTest.kt",
+      "compiledSha256": "6e1ec98bb0cf2e47fb07312a4228782d8d8336ae210e5c8706dee0877f9dcca8",
+      "scope": {
+        "exactUnmodifiedTestMethods": [
+          "acceptanceDetailsKeepExtractionAndUncertainOutcomePrecedenceWithoutInventingDispatch",
+          "retainedPrimaryFailureKeepsItsStageAndCannotAcquireMissingDispatchFacts",
+          "exactExtractionCauseAndActionSurviveDeliveryWithoutBorrowingHistoricalDispatch",
+          "retainedReviewRecoveryKeepsExplicitActionAndUncertainOutcomePrecedence"
+        ],
+        "scope": "Selected existing test methods; no assertion changes"
+      },
+      "source": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskFailureMetadataTest.kt",
+      "sourceSha256": "f5da36774f1add63389e6e7b688cedd7478b97153056644ea555cd19b0ce9f3a"
+    },
+    {
+      "compiledFile": "GitHubEffectiveRecoveryTest.kt",
+      "compiledSha256": "1ba9e17760a54a96b7cd21def941c38e487353826f2f863c7612bdd75ef3bbb2",
+      "scope": {
+        "exactUnmodifiedTestMethods": [
+          "incompleteAcceptanceRetainsTypedCircuitRecoveryWithoutReplayingRequests",
+          "nestedCircuitAndDnsFailuresRemainRecoverableWithoutClaimingAcceptance",
+          "completedClaimExtractionLimitAllowsSmallerBatchResumeWithoutReplayingProviderRequest",
+          "claimExtractionRepairStillRequiresCompletedRetainedEvidenceAndKnownAcceptance",
+          "unresolvedWritesTakePrecedenceOverDeadlineApprovalAndVerifierRecovery",
+          "blockedGitHubAdmissionRequiresAuthorityReviewWithoutReplay",
+          "unrelatedProviderConfigurationFailureDoesNotBecomeGitHubAuthorityReview",
+          "authorityAndProviderDeadlineCannotBecomeVerifierRetries",
+          "durableCompletionRetiresAnOldProviderDeadlineButNotCurrentAuthorityOrWriteBlockers",
+          "missingEvidenceOriginalFailureAndRequiredUserDecisionRemainBlocked",
+          "completedOutputKeepsTaskAcceptanceAndWakeOwnershipIndependent",
+          "currentLocalRecoveryBlockerSupersedesHistoricalCooldown",
+          "providerWakeIsClaimedOnlyAfterDurableSchedulingEvidence"
+        ],
+        "scope": "Selected existing test methods; no assertion changes"
+      },
+      "source": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecoveryTest.kt",
+      "sourceSha256": "b2fc9e628d8bbe9de6cc202230784bc58812c1cbee5a6d7766c6b090ef6b1532"
+    }
+  ],
+  "fullAndroidLedgerSessionRoomAndDiagnosticProjectionExecution": "HOSTED_PENDING",
+  "tests": {
+    "GitHubRecoveryProjectionTest": "complete",
+    "GitHubBlockedExtractionRecoveryTest": "complete",
+    "GitHubTaskFailureMetadataTest": [
+      "acceptanceDetailsKeepExtractionAndUncertainOutcomePrecedenceWithoutInventingDispatch",
+      "retainedPrimaryFailureKeepsItsStageAndCannotAcquireMissingDispatchFacts",
+      "exactExtractionCauseAndActionSurviveDeliveryWithoutBorrowingHistoricalDispatch",
+      "retainedReviewRecoveryKeepsExplicitActionAndUncertainOutcomePrecedence"
+    ],
+    "GitHubEffectiveRecoveryTest": [
+      "incompleteAcceptanceRetainsTypedCircuitRecoveryWithoutReplayingRequests",
+      "nestedCircuitAndDnsFailuresRemainRecoverableWithoutClaimingAcceptance",
+      "completedClaimExtractionLimitAllowsSmallerBatchResumeWithoutReplayingProviderRequest",
+      "claimExtractionRepairStillRequiresCompletedRetainedEvidenceAndKnownAcceptance",
+      "unresolvedWritesTakePrecedenceOverDeadlineApprovalAndVerifierRecovery",
+      "blockedGitHubAdmissionRequiresAuthorityReviewWithoutReplay",
+      "unrelatedProviderConfigurationFailureDoesNotBecomeGitHubAuthorityReview",
+      "authorityAndProviderDeadlineCannotBecomeVerifierRetries",
+      "durableCompletionRetiresAnOldProviderDeadlineButNotCurrentAuthorityOrWriteBlockers",
+      "missingEvidenceOriginalFailureAndRequiredUserDecisionRemainBlocked",
+      "completedOutputKeepsTaskAcceptanceAndWakeOwnershipIndependent",
+      "currentLocalRecoveryBlockerSupersedesHistoricalCooldown",
+      "providerWakeIsClaimedOnlyAfterDurableSchedulingEvidence"
+    ]
+  },
+  "compileExit": 0,
+  "junitExit": 0
+}

@@ -1,0 +1,74 @@
+{
+  "scenario": "Index thousands of source files",
+  "end_to_end_status": "PASSED",
+  "checks": {
+    "complete_job": true,
+    "scale": true,
+    "no_failed_files": true,
+    "pinned_revision": true,
+    "multiple_batches": true,
+    "pinned_tree_file_count": true,
+    "warm_reuse": true
+  },
+  "file_statuses": {
+    "partial": 32,
+    "indexed": 3133
+  },
+  "warm_index_metrics": {
+    "cache_hits": 0,
+    "parsed_files": 3165,
+    "read_bytes": 21214488,
+    "index_ms": 12627.24
+  },
+  "source_revision": "7aad676f1afa8e29a11fb54100f25d915d3d0b3b",
+  "environment": "Linux packaged Gateway, loopback HTTP and live anonymous GitHub",
+  "scope": "Production launcher and durable graph worker with a fresh encrypted journal. Client reconnect used a new HTTP session.",
+  "gateway_manifest_sha256": "823902245bfd3ce286ec29699b909639e8a2f90ee52b17c259a8b8616d71f396",
+  "qualifier_sha256": "ab87809ef15db5c9e3be4ea3515540a62c93711395cb6468d988f163854ec4ab",
+  "process_restart": null,
+  "target": {
+    "repository": "django/django",
+    "branch": "main",
+    "commit_sha": "27c5302811c4141416842c28ab675a35681187b4"
+  },
+  "job_id": "graph_index_f83febc6b5c3fb6f077ccf2d82394967",
+  "start_attempts": 1,
+  "distinct_start_request_ids": 1,
+  "provider_waits": [],
+  "elapsed_seconds": 32.334,
+  "job": {
+    "state": "COMPLETED",
+    "completed_files": 3165,
+    "total_files": 3165,
+    "partial_files": 32,
+    "failed_files": 0,
+    "unsupported_files": 0,
+    "coverage_complete": false,
+    "processing_complete": true,
+    "batches": 4
+  },
+  "observations": [
+    {
+      "state": "RUNNING",
+      "completed_files": 2048,
+      "total_files": 3165,
+      "batches": 2,
+      "failed_files": 0,
+      "unsupported_files": 0,
+      "partial_files": 20,
+      "processing_complete": false,
+      "error_code": null
+    },
+    {
+      "state": "COMPLETED",
+      "completed_files": 3165,
+      "total_files": 3165,
+      "batches": 4,
+      "failed_files": 0,
+      "unsupported_files": 0,
+      "partial_files": 32,
+      "processing_complete": true,
+      "error_code": null
+    }
+  ]
+}

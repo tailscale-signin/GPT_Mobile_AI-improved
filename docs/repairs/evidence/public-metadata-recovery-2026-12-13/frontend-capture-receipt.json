@@ -1,0 +1,131 @@
+{
+  "scope": "Pure full-frontend numeric preimage reproduction; no model, audio, Android device or network execution.",
+  "source_bindings": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechFrontend.kt",
+      "historical_blob": "68afcb00ee55aa4e59a4da997624fbb10611b50f",
+      "current_bytes_equal_receipt_pin": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechPhonology.kt",
+      "historical_blob": "3698c0ee4afa5b2b2f9028890628daebb84691a7",
+      "current_bytes_equal_receipt_pin": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechText.kt",
+      "historical_blob": "e552ef91ab0de8b72920b22d7128fb7b295dc5ab",
+      "current_bytes_equal_receipt_pin": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechLexicon.kt",
+      "historical_blob": "81b7297b5a04d84c51d51c8bbcc64c85792ba1b7",
+      "current_bytes_equal_receipt_pin": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortugueseProfile.kt",
+      "historical_blob": "546236ddd63de2dec26f8647cee6f0f8ecfbdbf5",
+      "current_bytes_equal_receipt_pin": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechPhonologyV2.kt",
+      "historical_blob": "37d1c1a5680baa5daffb2941a6dc51b031c91264",
+      "current_bytes_equal_receipt_pin": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechV2Context.kt",
+      "historical_blob": "b551fd495b0fc38eafda6b896bde191d4fa91a0d",
+      "current_bytes_equal_receipt_pin": true
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechV2Lexicon.kt",
+      "historical_blob": "18921bb89ba48dbc934b9a2378f27ee609b13902",
+      "current_bytes_equal_receipt_pin": true
+    },
+    {
+      "path": "scripts/validation/PortugueseAppAdapterHostIntegration.kt",
+      "historical_blob": "5863b8cb94e631c9a5eb542797d182bc71a12ed7",
+      "current_bytes_equal_receipt_pin": true
+    },
+    {
+      "path": "app/src/main/resources/voice/portuguese-v2/abertas.txt",
+      "historical_blob": "b729af14cf2ea9a01b22955f4b534e42b29f7bbc",
+      "current_bytes_equal_receipt_pin": true
+    },
+    {
+      "path": "app/src/main/resources/voice/portuguese-v2/ao90-acentos.tsv",
+      "historical_blob": "bd00a8560d19f27320891ec36a50a3131e8e9efa",
+      "current_bytes_equal_receipt_pin": true
+    },
+    {
+      "path": "app/src/main/resources/voice/portuguese-v2/ao90.tsv",
+      "historical_blob": "475f591d9c1d15d74e4d592d799e40a4de2f2560",
+      "current_bytes_equal_receipt_pin": true
+    },
+    {
+      "path": "app/src/main/resources/voice/portuguese-v2/br-pt.tsv",
+      "historical_blob": "413cbb75516524046fada3e244752d0b3dbbd105",
+      "current_bytes_equal_receipt_pin": true
+    },
+    {
+      "path": "app/src/main/resources/voice/portuguese-v2/pronunciadas.txt",
+      "historical_blob": "6dd2cd57f3d4da47031ce675f57d61fac0abda1d",
+      "current_bytes_equal_receipt_pin": true
+    },
+    {
+      "path": "app/src/main/resources/voice/portuguese-v2/trema.tsv",
+      "historical_blob": "c3f141b5897df51394c9fc682793fd97b2dfef5e",
+      "current_bytes_equal_receipt_pin": true
+    }
+  ],
+  "source_pins_match": true,
+  "receipt_blob": "6648d3578114cd667e7494db27d0ec910eed56de",
+  "dependency_sha256": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05"
+  },
+  "helper_sha256": "821d6b801f9a768673bfe576c4f4ffb5a5e6af17b06694baaf13dfad470d414e",
+  "commands": [
+    [
+      "java",
+      "-Xmx384m",
+      "-cp",
+      "/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-1.6.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar",
+      "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+      "-no-stdlib",
+      "-no-reflect",
+      "-jvm-target",
+      "17",
+      "-classpath",
+      "/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-1.6.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar",
+      "-d",
+      "/workspace/scratch/44a978eebf96/public-metadata-phoneme-capture/proof.jar",
+      "/workspace/scratch/44a978eebf96/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechFrontend.kt",
+      "/workspace/scratch/44a978eebf96/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechPhonology.kt",
+      "/workspace/scratch/44a978eebf96/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechText.kt",
+      "/workspace/scratch/44a978eebf96/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechLexicon.kt",
+      "/workspace/scratch/44a978eebf96/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortugueseProfile.kt",
+      "/workspace/scratch/44a978eebf96/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechPhonologyV2.kt",
+      "/workspace/scratch/44a978eebf96/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechV2Context.kt",
+      "/workspace/scratch/44a978eebf96/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechV2Lexicon.kt",
+      "/workspace/scratch/44a978eebf96/public-metadata-phoneme-capture/PublicPhonemeProof.kt"
+    ],
+    [
+      "java",
+      "-Xmx192m",
+      "-cp",
+      "/workspace/scratch/44a978eebf96/public-metadata-phoneme-capture/proof.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-1.6.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar:/workspace/scratch/44a978eebf96/repo/app/src/main/resources",
+      "dev.chungjungsoo.gptmobile.data.voice.PublicPhonemeProofKt",
+      "/workspace/scratch/44a978eebf96/repo/docs/repairs/evidence/portuguese-voices-caption-clock-2026-12-11/portuguese-adapter.json"
+    ]
+  ],
+  "compile_exit": 0,
+  "run_exit": 0,
+  "verified_cases": 24,
+  "raw_matched_values_printed": false
+}

@@ -1,0 +1,189 @@
+{
+  "scope": "Run whole MCP catalogue owners against the pinned SDK and Ktor MockEngine.\n\nCompiles the complete manager, modern/legacy transports, discovery ownership,\nmetadata allowances, readiness snapshots, health ordering and connection health.\nAndroid privacy lifecycle, logging, persistence, interactions and unused execution\nservices are explicit host ports. This is not Android, TLS, device or UI validation.\n",
+  "source_revision": "c4a0bc99ff4f8fb1664566762ea2ec352a669daa",
+  "source_state": "Working-tree hashes bind executed owners; revision identifies the base only.",
+  "whole_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpClientManager.kt": "ca48f925e52746821a51055a38a2b1d8e33728a3fce267896f700198a7ca92d1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModernMcpTransport.kt": "62abde5afa184eb8eefbfb6a9fad4c55dea7dcb09f843a0542caf5675e468a75",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LegacyMcpDeclarations.kt": "1f6e4b5a7afe872c0bb2b56706e515719a825131cd672b61d14b20a41d050d24",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpDiscoveryRequestScope.kt": "dbbc36abed5070bfc1551ab30fdc7d867120a6d6a67d9330d825b61897373514",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpDiscoveryContext.kt": "bc674e358f70ffe9c28636beadbb430dc7bf84b4a3fe7fd1d9068bfd7faf2d13",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpCatalogueAvailability.kt": "eecbf2f21e6596138a91bfacb3ca57b84b69f80618ec70177f1202144dbce555",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpHealthObservationOrder.kt": "2a7daf151a10af2854a2f25d28bee1e3293314e257635cb403e2cd6ed3595d71",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpReadRecovery.kt": "5ea9562cc8114a9fc5f7af58d64bd867c77f1761a4d7a147d70e890c6e0d6f44",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpConnectivityLease.kt": "95a015ae633665a2b89d7778831014870a6b8f92377187a3497fa43e8acf4c06",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpInitializationRejection.kt": "74d1191a98e8a21c5d2270f168a5703ad450607fc1df23fa30ddce2ab6395821",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpLocalValidation.kt": "e17371d2515efa5ad45275f2c3ac0a6373dbf22b047a182c21c583e83fd8a81f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpQuotaPolicy.kt": "fff826f2f6d14286922cc7a5d81b09a2bafbce07260c01f5dbf57cbe11ed27b0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpDiscoveryOAuthRefresh.kt": "59791d4f135c0d9bb9edf18b2c1205a44a3617613aa3240eb2fe85f4301b18a6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpStreamDeadline.kt": "368fd766aff47bb32f576c783a6d8922eed21906fe3c960b3ffc31ae4a006332",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAcquisition.kt": "a7f7cce90697f4ccd53de2a9365d112ba5bf62b91b132e2202c99f9287457e02",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolMetadataBudget.kt": "a9094cdeea116c49d3e2fdaf6bc85ee5f82e5c9b788bbf04cfe4d97f098c8cba",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCallBudgetCheckpoint.kt": "175a18eebc8b609d714489f996a62f01ade5e6cb6d7d4562c3bcdf26ce46cb1c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ScopedToolGrant.kt": "bd5e4258bbe00b91865929dce00fb6880ac045d640d06af6a279815945e95abe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ReadinessSnapshotStore.kt": "ef0266c92cfd2bb872543f85187875b04584f8c6853b88b4f2a65a4034080157",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ReadinessCacheObservation.kt": "4409432b7aaf4ab029a214ac37fd96b69642ce51e34b6de6311c16df1d9ba403",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ReadinessInvalidation.kt": "800b7acc8753960b238510467a181cce20a99fc38a22de052f96eecf6fad5288",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/WorkerRequestBudget.kt": "a2cf18ccca16d43fa078bb53d454163ebe249b951dd6e05f3485ca93c0a4a19e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestDeadlineReceipt.kt": "a3d3ffb1a3084318dba8b85b4f61f72f73625650d1eea22cfa18696a14226d1a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RouteCapabilityCache.kt": "7e49b27f3ec5d8dc09397495817261f88350fb12c4c12fe25c02c955f1756898",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalServiceHealth.kt": "4bdf296e19720da229195a06a831ac9c224ad1b282cc128b23c7ceffa4587835",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalReachabilityProbes.kt": "10cc579d6738bfd59360311beef9dd9e70a8b38b6f5342dc02ca63c78915148d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalConnectionPreflight.kt": "13097a907e2aebaf6f156d44f5e9310fdfe8177fff2f8cd2de8e4ed47d9f773f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalServiceCooldownObservation.kt": "cfc0eb2af1fcdad581ac1ec6cdc1468a061323ef2222e853180ed4750d974bec",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalPrivacyPolicyRejection.kt": "a2f3c09b51e752029d46ac7f5f6ec9b74d585cb01f436a0fab37fb67480f2291",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/MetadataResponseObservation.kt": "e050700c2315ab873471a671be05f85610febc1bf49420c39d556c0a5cf967c4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/academic/ResearchConnectivityGate.kt": "f5e0084eccde7b186ac55bebcb782c77c9cff515f331aa1932746f81dfe9adb0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpCatalogueDeadlineTest.kt": "adda43650b8b823ecc158db0f0b3c67cbc57fb418a797c10c9b27dcb14df87a3",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LegacyMcpDiscoveryOwnerTest.kt": "3ed7e5be02f6f8222d6789ccc41432db194496fa2564ec47315d506ca8a2e21e",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpSdkMetadataOwnerTest.kt": "908a58065020c0e35645d019a472486fc194e7e0e9dfd84d58c7b21009535860"
+  },
+  "declaration_slices": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ModelDelegationSettings.kt": {
+      "source_sha256": "73200cd92ebaf7cf971254219fa0203c2c637e78f8608b3497a57096eb5eecd3",
+      "compiled_sha256": "647212b396b90c139ac0d842f00cdf8d6976c3ecf124aa90e4dd6f48e6421bf1"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalEndpointConnectionPolicy.kt": {
+      "source_sha256": "3f3857aa51a416cb84cc0c0f00fb18e3a4ca2150e4ebf38fd44cd360609cc548",
+      "compiled_sha256": "8a9ca60554b8d4f9e30add1076c8e1fe3a05b825453f0ec708cd3d6c54d37e62"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": {
+      "source_sha256": "5ffcb0e4c2b0112d00fcae8a05294f80316eb5bcfc598f9823caf97d95c64ffe",
+      "compiled_sha256": "ea6ee2872c52a8cc2b47d2dd77a3958f940c2595dc889ade092522ff1f4ed7f6"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": {
+      "source_sha256": "a77a314385285572e3ef285b23689d283ab20986571d2f85be437e068356e9c6",
+      "compiled_sha256": "971e188f76cfcbd97ff3a2211f38ec3666d99a14ea2928b788ccbeb79f9a4958"
+    }
+  },
+  "ports": {
+    "ToolScopePort.kt": {
+      "sha256": "ffbfeb71473c392820f49447c012e494fcffef72db9ccfac8ec82f28b22fad98",
+      "purpose": "Metadata owner and checkpoint are real; enclosing execution scope is a type port. Tool execution contracts fail fast."
+    },
+    "McpUnusedPorts.kt": {
+      "sha256": "834f62e02366668d02946eff3dbc89e290df432a3cedbc7b73b40665f7a8ea1e",
+      "purpose": "Nullable persistence/media/registry/interactions remain absent; all supplied service methods fail fast. No execution path is qualified."
+    },
+    "PrivacyBoundaryPorts.kt": {
+      "sha256": "92b0f8c5bf65846f62bf574bf91f9d2fd9226d7dfd0445c63d8b7d01bf701f0e",
+      "purpose": "Only ordinary allowed host discovery is modeled. Android privacy lifecycle, policy denial and UI context capture are not qualified."
+    },
+    "NetworkBoundaryPorts.kt": {
+      "sha256": "ddc94cce6d4e84a419a69fcac5db5ca55a5ab8ddbe2c8a71f6bf495adefdfd95",
+      "purpose": "Tests inject real Ktor MockEngine client directly; production Android DI factory and private metadata policy are outside scope."
+    },
+    "DiagnosticsBoundaryPorts.kt": {
+      "sha256": "5ae34083ab48adecb579db65b5dfbfd0896c32a2f24ac236fc490f1e09b638a8",
+      "purpose": "Logging is discarded, not exported. This fixture does not qualify diagnostics projection, redaction or Android recording."
+    },
+    "SecurityBoundaryPort.kt": {
+      "sha256": "d66d8f1cb281da121a656105a605c6583d0916cd4e15188e3728a83ead4665ba",
+      "purpose": "No diagnostic text leaves the process; production redaction is separately covered and not modeled here."
+    },
+    "PermissionsBoundaryPort.kt": {
+      "sha256": "47f50f4ebd4fc049d505d019c8db861ec95db5a8854c4a6f702f3fe31364119a",
+      "purpose": "Trust repository is absent in the tested manager; actual deterministic ScopedToolGrant hashing is compiled."
+    },
+    "GitHubBoundaryPort.kt": {
+      "sha256": "e01d711d46f35e779e04ff63f7255e1fa754e6b1ed22b460eedd70da738187ce",
+      "purpose": "Inventory version digest delegates to source-exact UTF8 digest; GitHub state persistence is not qualified."
+    },
+    "WorkspaceBoundaryPort.kt": {
+      "sha256": "7d93938ef162af9ea8b79db52584582fcd5026e936f38f417d5bd7511efa6b95",
+      "purpose": "Remote tasks are absent; methods fail fast. Workspace digest delegates to exact deterministic SHA-256 routine."
+    },
+    "StatisticsBoundaryPort.kt": {
+      "sha256": "a131b2af140b72ba18ec2c9940b09ed2661fb7f0ec143bc0c5f84a13f2ae785b",
+      "purpose": "Optional statistics repository is absent and unused methods fail fast."
+    },
+    "MemoryBoundaryPort.kt": {
+      "sha256": "11d4c2d3f2cb5844b602df41ba2fb1892ad276531f1e8139762601920ac3b9a1",
+      "purpose": "No Android memory trim signal is injected by these catalogue ownership cases."
+    },
+    "DiBoundaryPort.kt": {
+      "sha256": "12f1505932ba797b400121ee50476671a4f3ee9da8021f13f24d5d0db10082d3",
+      "purpose": "DI annotation shape only."
+    },
+    "BuildConfigBoundaryPort.kt": {
+      "sha256": "e0d958b79fb2dbde5ff0182a9ed3c375d49ef8ed275a9a4605d733d25f01590a",
+      "purpose": "Client version presentation field only; no backend compatibility claim is derived from the host version."
+    }
+  },
+  "test_cases": {
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpCatalogueDeadlineTest.kt": [
+      "sharedTaskDiscoveryKeepsTheOriginatingPhysicalAllowanceAndDoesNotChargeJoiners",
+      "originalTaskDeadlineCancelsItsProducerWithoutMarkingTheEndpointUnreachable",
+      "auditOwnsItsProducerAndSharedCallerDoesNotMarkAnotherDispatch",
+      "independentDiscoveryIsConcurrentAndInteractiveTimeoutRetainsSingleFlightProducer",
+      "totalDiscoveryDeadlineCancelsProducerAndRecordsExplicitHealthWithoutInventingSchema",
+      "healthCheckWaitsForSlowCatalogueInsteadOfReportingZeroTools",
+      "healthCheckDeadlineIsAReportedFailureAndDoesNotCancelCaller",
+      "lastKnownCatalogueRemainsAvailableDuringTransientNetworkRecovery",
+      "changingNetworkEpochInvalidatesExecutionWithoutLosingKnownSchemas",
+      "staleHeartbeatRequiresFreshCatalogBeforeClaimingExecutionAvailable"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LegacyMcpDiscoveryOwnerTest.kt": [
+      "initializationAndCancelledListOwnersDoNotLeakIntoLaterSessionRequests"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpSdkMetadataOwnerTest.kt": [
+      "realSdkChargesInitializationAndCataloguePagesWithoutRetainingTheirOwnerOnLaterCalls"
+    ]
+  },
+  "runner_sha256": "8c68a9cb964191cb6e18408c70b9084ace6abe9a46d04d031231d493d427a062",
+  "dependency_sha256": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-2.4.10.jar": "25a1aef7454d46548ecaaf51021b0e52e38141a62ed75af124da109b7324c4e5",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-coroutines-test-jvm-1.11.0.jar": "d4f7ee71da708af4719dceb6d3200c8f9dc5146ea1a812cb628ed53c64196f96",
+    "kotlinx-coroutines-slf4j-1.11.0.jar": "1043471e7d5f99680df3a056cf766276e0fe339e48030dea503fc1c94c33743e",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "kotlinx-serialization-json-io-jvm-1.11.0.jar": "bbf3005522426ac4ba2acd6dc38f47ea5a3274ee82b932b8841835c7eaddab74",
+    "kotlinx-io-core-jvm-0.9.1.jar": "765d8851d8ca694706931331b92386844800867e041b720f1f193dbda874d370",
+    "kotlinx-io-bytestring-jvm-0.9.1.jar": "8589de0b7c476bfdd02a24641685f609ade72f5e595cf2909c168acdba7e6ba4",
+    "kotlinx-datetime-jvm-0.8.0-0.6.x-compat.jar": "c764cb4882bb30a5b4279e07324ef60ed4f82f23a7bb420ee62550266d0f6162",
+    "kotlin-sdk-client-jvm-0.15.0.jar": "d6b5871d04c9de8aee270e0667e5497e7b91af66ec8594b768c871337c29ec27",
+    "kotlin-sdk-core-jvm-0.15.0.jar": "286b34892ab362365d4d9ba09b6c949199128470f83cf7dd410854f18cc625e1",
+    "kotlinx-collections-immutable-jvm-0.5.1.jar": "d5e4bb25d6e90f7471662b3500259e247523a410e6a820dcc4000d386b0c248c",
+    "slf4j-api-2.0.19.jar": "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb",
+    "kotlin-logging-jvm-8.0.4.jar": "0bbac3f9dac5067b40d02fe461a053782bc8d3ef5162a923581b369adef7e02d",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "javax.inject-1.jar": "91c77044a50c481636c32d916fd89c9118a72195390452c81065080f957de7ff",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+    "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52",
+    "ktor-client-cio-jvm-3.6.0.jar": "a12b3d94e140cc235a9b77f37f6946deee5e4d32cb8afa7b64b29746412c1dd0",
+    "ktor-client-content-negotiation-jvm-3.6.0.jar": "3498b42539eba4088360d9be2bec1bdcec0a86b066428b1d9efba53e9378a622",
+    "ktor-client-core-jvm-3.6.0.jar": "7dc9a3c76bf43f672e8331aad1ecb06864f69f464ab1517c24ed8a38c86f812f",
+    "ktor-client-encoding-jvm-3.6.0.jar": "c3ca754c35fdbb9910909b98c1f58b4c7978e0dfa3d2e1324cdd2a0ff0e03c77",
+    "ktor-client-logging-jvm-3.6.0.jar": "36ca105a6776582a6561b077ebffece2c61a15644e26c4e4907380966bd3e58d",
+    "ktor-client-mock-jvm-3.6.0.jar": "9a65b4e2f799451b380e87729132768802389d2f1c4ac11d2f3fc6de9925cb41",
+    "ktor-client-okhttp-jvm-3.6.0.jar": "40ee72166eaf2c3cf868fc87bd78e83d79da0b3d0d43d16b389e21f2cd2c56c3",
+    "ktor-events-jvm-3.6.0.jar": "d3962f4a4244102d1ef8b84b21429ffc26be3512b5f1f96c607265ca1cec5c0b",
+    "ktor-http-cio-jvm-3.6.0.jar": "4cabe83cb367e0a807f849f2d4313b9de563cffcec0d262844a783d51a47738d",
+    "ktor-http-jvm-3.6.0.jar": "2a14cb160436b134c10793727aeed3055ae7014ff170c79ffbcd90b26dd90de2",
+    "ktor-io-jvm-3.6.0.jar": "7426ad1759833460507ee7065f17085410dc7b32081a1daee8c91cf6f40e257c",
+    "ktor-network-jvm-3.6.0.jar": "746a751146d61865f51d6dd56b18e3e0fa68b36587561ee123ff7ce730d8c590",
+    "ktor-network-tls-jvm-3.6.0.jar": "09ed94b6783aacd3bb7d19ce606230153762bf68d399cbff0474299a00407a41",
+    "ktor-openapi-schema-jvm-3.6.0.jar": "b5a290b3e9ceb9a1b485bcb4813d1dacec28f7e88353f317080b9dddb2a9c9d1",
+    "ktor-serialization-jvm-3.6.0.jar": "d67f46cf64f8c97a2e14d4d5c0c1a4be315c8bc128bcc58370c0716363c258db",
+    "ktor-serialization-kotlinx-json-jvm-3.6.0.jar": "d93f7e1bf838dba0d5b2a1553f0e0b3579f9e28fa6f98c4a3340307699c3d96f",
+    "ktor-serialization-kotlinx-jvm-3.6.0.jar": "bb5ca77c4a22ef9c606a4412e1d813a754c398b7bdbd543c5b9441f16e6bcdd7",
+    "ktor-sse-jvm-3.6.0.jar": "9fcb5074b74d14b9f18ace4ee9acd6263176ae01b4e8e5c8f72b6aa978c279ea",
+    "ktor-utils-jvm-3.6.0.jar": "05698e23c0539c7042676a98557e3358e77e19efa9fa4fc2145f20ad8721aefc",
+    "ktor-websocket-serialization-jvm-3.6.0.jar": "c87fe370c17868dc8c101947452bf8a8622363cf4d83a342334666bb46fe627b",
+    "ktor-websockets-jvm-3.6.0.jar": "3ef8b5d544dc7f9bd041a245bb8c2ff6647d0fd1e111a65b7be54977476a5464"
+  },
+  "compile_exit": 0,
+  "test_exit": 0,
+  "test_classes": [
+    "dev.chungjungsoo.gptmobile.data.agent.tool.McpCatalogueDeadlineTest",
+    "dev.chungjungsoo.gptmobile.data.agent.tool.LegacyMcpDiscoveryOwnerTest",
+    "dev.chungjungsoo.gptmobile.data.agent.tool.McpSdkMetadataOwnerTest"
+  ],
+  "declared_test_count": 12
+}

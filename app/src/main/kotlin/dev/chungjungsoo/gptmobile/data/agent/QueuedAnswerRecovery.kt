@@ -60,7 +60,7 @@ internal object QueuedAnswerRecovery {
                 terminal = if (protocol.canContinueUnderlength) {
                     ProviderEvent.Failed("COMBINED_RECORD_INCOMPLETE: The saved remote answer ended before its requested length was met. Its committed passages and unfinished record are retained for continuation.", errorCode = "COMBINED_RECORD_INCOMPLETE", transportComplete = true)
                 } else {
-                    ProviderEvent.Failed("OUTPUT_PROTOCOL_INVALID: The saved remote result did not finish a valid answer record. Its receipt and committed passages are retained.", errorCode = "OUTPUT_PROTOCOL_INVALID", transportComplete = true)
+                    invalidDeliveryRecord("The saved remote result did not finish a valid answer record. Its receipt and committed passages are retained.", transportComplete = true)
                 }
             }
             completed.records.joinToString("\n", postfix = "\n") { it.wire }

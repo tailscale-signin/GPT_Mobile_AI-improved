@@ -20,6 +20,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -511,6 +512,59 @@ class PrivacyProfileEligibilityTest {
             target.canonical
         )
         assertEquals("provider/zdr", selected.upstream)
+    }
+
+    @Test
+    fun discoveryAcceptsOnlyTheTwoModelIdsBoundByCurrentMetadata() {
+        val model = "xiaomi/mimo-v2.6-flash"
+        val canonical = "xiaomi/mimo-v2.6-flash-20260921"
+        val target = requireNotNull(PrivateOpenRouterRouting.concreteTarget(modelMetadata(model, canonical), model, false))
+        val pin = "example/fp8"
+        val options = JsonObject(emptyMap())
+        fun select(rows: JsonArray, full: JsonObject) = PrivateOpenRouterRouting.select(rows, full, target.model, null, options, target.canonical)
+        val ids = setOf(model, canonical)
+        for (inventoryId in ids) {
+            for (catalogId in ids) {
+                val rows = JsonArray(listOf(catalogRow(pin, model = catalogId)))
+                assertEquals(pin, select(rows, inventory(endpoint(pin, inventoryId), model = model)).upstream)
+            }
+        }
+        val full = inventory(endpoint(pin, model), model = model)
+        val foreign = "xiaomi/mimo-v2.6-flash-20260922"
+        val strict = JsonArray(listOf(catalogRow(pin, model = canonical)))
+        assertEquals(PrivateOpenRouterRouting.Failure.MODEL_NOT_LISTED, select(JsonArray(listOf(catalogRow(pin, model = foreign))), full).failure)
+        assertEquals(PrivateOpenRouterRouting.Failure.CATALOG_MALFORMED, select(strict, inventory(endpoint(pin, foreign), model = model)).failure)
+        val contradictory = JsonObject(mapOf("data" to JsonObject(full.getValue("data").jsonObject + ("canonical_slug" to JsonPrimitive(foreign)))))
+        assertEquals(PrivateOpenRouterRouting.Failure.CATALOG_MALFORMED, select(strict, contradictory).failure)
+        val conflict = JsonArray(strict + catalogRow(pin, JsonPrimitive(true), model))
+        assertEquals(PrivateOpenRouterRouting.Failure.AMBIGUOUS_ENDPOINT, select(conflict, full).failure)
+    }
+
+    @Test
+    fun approvalForOneEndpointCannotAuthorizeUnapprovedSubvariantsEvenIfBothAreStrict() {
+        val rows = JsonArray(listOf(catalogRow("provider"), catalogRow("provider/other")))
+        val full = inventory(endpoint("provider"), endpoint("provider/other"))
+        val options = JsonObject(emptyMap())
+        assertEquals(PrivateOpenRouterRouting.Failure.AMBIGUOUS_ENDPOINT, PrivateOpenRouterRouting.select(rows, full, remote.model, "provider", options).failure)
+        assertEquals("provider/other", PrivateOpenRouterRouting.select(rows, full, remote.model, "provider/other", options).upstream)
+    }
+
+    @Test
+    fun profileReorderingCannotEscapeConnectionOrderWhenFallbacksAreOff() {
+        val base = json("""{"order":["provider/eu","second"],"allow_fallbacks":false}""")
+        val override = json("""{"order":["third","second/us","provider"],"allow_fallbacks":true}""")
+        val merged = requireNotNull(PrivateOpenRouterRouting.mergeOptions(base, override))
+        assertEquals(JsonArray(listOf(JsonPrimitive("second/us"), JsonPrimitive("provider/eu"))), merged["order"])
+        assertEquals(JsonPrimitive(false), merged["allow_fallbacks"])
+        assertNull(PrivateOpenRouterRouting.mergeOptions(base, json("""{"order":["provider/us","third"]}""")))
+        val denied = PrivateOpenRouterRouting.select(
+            JsonArray(listOf(catalogRow("third"))),
+            inventory(endpoint("third")),
+            remote.model,
+            null,
+            merged
+        )
+        assertEquals(PrivateOpenRouterRouting.Failure.PROVIDER_RESTRICTIONS, denied.failure)
     }
 
     @Test

@@ -6,6 +6,7 @@ import os
 import re
 import sys
 import subprocess
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -68,6 +69,31 @@ def changed_manifests(base, head):
     return changed
 
 
+def fetch_review(request, open_request, sleep):
+    """Retry a transient compare failure using the same immutable GET and bounded wait."""
+    for attempt in range(1, 4):
+        try:
+            with open_request(request, timeout=30) as response:
+                payload = response.read(4 * 1024 * 1024 + 1)
+                if len(payload) > 4 * 1024 * 1024:
+                    raise ValueError('Dependency review response exceeds 4 MiB')
+                return findings(json.loads(payload)), attempt
+        except urllib.error.HTTPError as error:
+            if error.code not in (500, 502, 503, 504) or attempt == 3:
+                raise
+            delay = 2 ** attempt
+            retry_after = (error.headers or {}).get('Retry-After')
+            if retry_after is not None:
+                # Return the upstream failure when its required wait exceeds the gate budget.
+                value = retry_after.strip()
+                if not value.isascii() or not value.isdecimal() or len(value) > 2 or int(value) > 20:
+                    raise
+                delay = max(delay, int(value))
+            error.close()
+            print(f'Dependency comparison returned HTTP {error.code} on attempt {attempt}/3. Retrying in {delay}s.', flush=True)
+            sleep(delay)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--repository', required=True)
@@ -87,11 +113,7 @@ def main():
     req = urllib.request.Request(f'https://api.github.com/repos/{args.repository}/dependency-graph/compare/{args.base}...{args.head}',
         headers={'Accept': 'application/vnd.github+json', 'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'X-GitHub-Api-Version': '2022-11-28'})
     try:
-        with urllib.request.urlopen(req, timeout=30) as response:
-            payload = response.read(4 * 1024 * 1024 + 1)
-            if len(payload) > 4 * 1024 * 1024:
-                raise ValueError('Dependency review response exceeds 4 MiB')
-            blocked = findings(json.loads(payload))
+        blocked, attempts = fetch_review(req, urllib.request.urlopen, time.sleep)
     except urllib.error.HTTPError as error:
         try:
             details = json.loads(error.read(8192))
@@ -111,7 +133,7 @@ def main():
         print(f'Dependency review unavailable (HTTP {error.code}): {message or "No upstream diagnostic message"}. '
               'Verify dependency graph/security availability and Contents:read. This is not a passing scan.')
         return 1
-    Path('dependency-review.json').write_text(json.dumps({'base': args.base, 'head': args.head, 'status': 'SCANNED', 'scan_performed': True, 'changed_manifests': manifests, 'new_high_or_critical': blocked}, indent=2) + '\n')
+    Path('dependency-review.json').write_text(json.dumps({'base': args.base, 'head': args.head, 'status': 'SCANNED', 'scan_performed': True, 'attempts': attempts, 'changed_manifests': manifests, 'new_high_or_critical': blocked}, indent=2) + '\n')
     for item in blocked:
         print(f"::error::Introduced {item['severity']} advisory {item['advisory']} in {item['package']} {item['version']}")
     print(f'Dependency review: {len(blocked)} introduced high/critical advisories. Coverage depends on GitHub manifest support.')

@@ -20,7 +20,32 @@ def main():
     parser.add_argument('--execute', action='store_true', help='Submit listed implementation jobs with their fixed request IDs')
     parser.add_argument('--intelligence-template', metavar='OWNER/REPO', help='Prepare the ten real GitHub engineering scenarios')
     parser.add_argument('--compare-intelligence', nargs=2, metavar=('LEFT', 'RIGHT'), help='Compare two measured production reports')
+    parser.add_argument('--qualify-model', metavar='REPORT', help='Gate a complete measured engineering report')
+    parser.add_argument('--gate-sampling-policy', nargs=2, metavar=('BASELINE', 'CANDIDATE'),
+                        help='Fail on any matched regression or incomplete measurement')
     args = parser.parse_args()
+    if args.qualify_model or args.gate_sampling_policy:
+        if (args.execute or args.manifest or args.workspace_template or args.continuous_template or args.intelligence_template
+                or args.compare_intelligence or (args.qualify_model and args.gate_sampling_policy)):
+            parser.error('Choose one offline qualification operation')
+        from benchmarks.engineering_gate import gate_policy, qualify_model
+        paths = [Path(p) for p in (args.gate_sampling_policy or [args.qualify_model])]
+        output = Path(args.output)
+        if output.resolve() in {path.resolve() for path in paths}:
+            parser.error('The gate output must be separate from its evidence')
+        try:
+            reports = []
+            for path in paths:
+                with path.open('rb') as stream:
+                    raw = stream.read(4 * 1024 * 1024 + 1)
+                if len(raw) > 4 * 1024 * 1024:
+                    parser.error('A qualification report exceeds 4 MiB')
+                reports.append(json.loads(raw))
+            result = gate_policy(*reports) if args.gate_sampling_policy else qualify_model(reports[0])
+        except (OSError, KeyError, TypeError, ValueError) as error:
+            parser.error(str(error))
+        atomic_json(output, result)
+        return 0 if result['eligible'] else 2
     if args.intelligence_template or args.compare_intelligence:
         if args.execute or args.manifest or args.workspace_template or args.continuous_template or (args.intelligence_template and args.compare_intelligence):
             parser.error('Choose a single template or comparison')

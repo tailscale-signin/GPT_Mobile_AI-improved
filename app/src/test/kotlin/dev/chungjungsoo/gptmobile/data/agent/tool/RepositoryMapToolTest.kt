@@ -21,6 +21,68 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RepositoryMapToolTest {
+    @Test fun taskBundleRevisionAssertionsRejectBeforeQueryAndRejectWrongReturnedSource() = runTest {
+        val sha = "ab".repeat(20)
+        val scope = GitHubConversationContext("github", "owner", "repo", "feature/latest", sha, "profile")
+        var queries = 0
+        var returned = sha
+        val tool = RepositoryGraphTool("repository_graph", repositoryScope = scope) { payload ->
+            queries++
+            assertFalse("source" in payload)
+            assertFalse("target" in payload)
+            buildJsonObject {
+                put("source_sha", returned)
+                put("branch", scope.ref)
+            }
+        }
+        fun request(source: String, target: String = scope.ref) = buildJsonObject {
+            put("action", "task_context_bundle")
+            put(
+                "options",
+                buildJsonObject {
+                    put("source", source)
+                    put("target", target)
+                }
+            )
+        }
+        val wrongRequest = tool.execute("wrong-request", request("cd".repeat(20)))
+        assertTrue(wrongRequest.isError)
+        assertFalse(wrongRequest.dispatched)
+        assertEquals(0, queries)
+        assertTrue(tool.execute("wrong-branch", request(sha, "main")).isError)
+        assertEquals(0, queries)
+        assertFalse(tool.execute("matching", request(sha)).isError)
+        assertEquals(1, queries)
+        returned = "cd".repeat(20)
+        val wrongResponse = tool.execute("wrong-response", request(sha))
+        assertTrue(wrongResponse.isError)
+        assertEquals("EVIDENCE_REVISION_MISMATCH", wrongResponse.errorCode)
+        assertEquals(2, queries)
+    }
+
+    @Test fun automaticGatewaySelectionPreservesExplicitPhoneAndTaskContextPreparation() = runTest {
+        var selections = 0
+        val sources = mutableListOf<JsonPrimitive>()
+        val tool = RepositoryGraphTool("repository_graph", defaultSource = {
+            selections++
+            "gateway"
+        }) { request ->
+            sources += request.getValue("map_source") as JsonPrimitive
+            buildJsonObject { put("map_source", request.getValue("map_source")) }
+        }
+        tool.execute("automatic", buildJsonObject { put("action", "status") })
+        tool.execute(
+            "explicit-phone",
+            buildJsonObject {
+                put("action", "status")
+                put("map_source", "phone")
+            }
+        )
+        tool.execute("task-context", buildJsonObject { put("action", "task_context_bundle") })
+        assertEquals(listOf("gateway", "phone", "phone").map(::JsonPrimitive), sources)
+        assertEquals(1, selections)
+    }
+
     @Test fun statusChecksTheCopiedCommitAgainstTheSelectedMapBeforeRemovingIt() = runTest {
         val sha = "ab".repeat(20)
         val scope = GitHubConversationContext("github", "owner", "repo", "main", sha, "profile")
@@ -388,7 +450,12 @@ class RepositoryMapToolTest {
                     put("options", buildJsonObject { put(key, "gateway") })
                 }
             )
-            assertEquals("INVALID_ARGUMENTS", result.errorCode)
+            if (key == "commit_sha") {
+                assertEquals("GITHUB_VALIDATION_FAILED", result.errorCode)
+                assertEquals(JsonPrimitive("EVIDENCE_REVISION_MISMATCH"), result.executionReceipt?.get("reason_code"))
+            } else {
+                assertEquals("INVALID_ARGUMENTS", result.errorCode)
+            }
             assertFalse(result.dispatched)
         }
         assertEquals(0, calls)

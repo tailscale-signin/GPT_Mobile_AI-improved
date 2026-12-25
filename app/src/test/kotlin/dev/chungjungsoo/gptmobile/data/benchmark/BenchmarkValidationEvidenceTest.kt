@@ -55,7 +55,8 @@ class BenchmarkValidationEvidenceTest {
         assertTrue(sample.validation!!.requiredConcepts.values.all { it })
         assertEquals(false, sample.timingEligible)
         assertNotNull(sample.rawReferenceSpeed)
-        val run = BenchmarkRun("run", "profile", "Profile", "CUSTOM", "model", "key", false, BenchmarkMode.FULL, 1, listOf(sample), suiteVersion = 8, measurementVersion = 3, plannedTrials = 50)
+        // Native rates describe on-device engines, so this run must be a local one.
+        val run = BenchmarkRun("run", "profile", "Profile", "LITERT_LM", "model", "key", true, BenchmarkMode.FULL, 1, listOf(sample), suiteVersion = 8, measurementVersion = 3, plannedTrials = 50)
         val metrics = benchmarkMetricResults(listOf(run)).associateBy { it.id }
         assertNull(metrics.getValue("reference_decode_rate").value)
         assertNotNull(metrics.getValue("raw_reference_decode_rate").value)

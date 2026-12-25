@@ -20,10 +20,22 @@ from v14.engineering_artifacts import EngineeringArtifacts
 from v14.engineering_validation import run_bounded, validate
 from v14.engineering_workspace import act
 from v14.execution_binding import ExecutionBindingError
+from v14.workspace_resources import GIB, ResourcePool
 
 
 class WorkspaceChecksTests(unittest.TestCase):
     def setUp(self):
+        # Docker transport is substituted below; capacity and physical retirement
+        # are explicit fixture boundaries, not measurements of the CI host.
+        self.resource_pool = ResourcePool(observe=lambda: dict(observed_monotonic=time.monotonic(),
+            memory=dict(origin='MEASURED', total_bytes=64 * GIB, available_bytes=64 * GIB, reserve_bytes=GIB),
+            cpu=dict(origin='MEASURED', capacity_millis=8000)))
+        resources = patch('v14.engineering_validation.host_pool', self.resource_pool)
+        resources.start()
+        self.addCleanup(resources.stop)
+        retirement = patch('v14.engineering_validation.remove_validation_container', return_value=True)
+        retirement.start()
+        self.addCleanup(retirement.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
@@ -381,6 +393,54 @@ class WorkspaceChecksTests(unittest.TestCase):
             self.action(action='check', check_index=1)
         self.assertEqual([], self.calls)
 
+    def test_validation_dispatch_uses_measured_cpu_allocation_and_records_exact_memory_cap(self):
+        self.resource_pool.observe = lambda: dict(observed_monotonic=time.monotonic(),
+            memory=dict(origin='MEASURED', total_bytes=8 * GIB, available_bytes=8 * GIB, reserve_bytes=GIB),
+            cpu=dict(origin='MEASURED', capacity_millis=1500))
+        with patch('v14.engineering_validation.run_bounded', side_effect=self.execute):
+            result = validate(self.job, [], command_index=1)
+        self.assertEqual('PASSED', result['status'])
+        self.assertIn('--cpus=1.500', self.calls[0])
+        self.assertIn('--memory=2g', self.calls[0])
+        self.assertIn('--cpu-shares=1024', self.calls[0])
+        admission = result['commands'][0]['resource_admission']
+        self.assertEqual((1500, 2 * GIB), (admission['allocated_cpu_millis'], admission['memory_bytes']))
+        self.assertEqual(0, self.resource_pool.snapshot()['active'])
+
+    def test_scheduled_validation_has_lower_priority_without_changing_approved_command(self):
+        self.resource_pool.observe = lambda: dict(observed_monotonic=time.monotonic(),
+            memory=dict(origin='MEASURED', total_bytes=8 * GIB, available_bytes=8 * GIB, reserve_bytes=GIB),
+            cpu=dict(origin='MEASURED', capacity_millis=2000))
+        with patch('v14.engineering_validation.run_bounded', side_effect=self.execute):
+            result = validate(dict(self.job, _scheduled_validation=True), [], command_index=1)
+        self.assertEqual('PASSED', result['status'])
+        self.assertIn('--cpus=1.000', self.calls[0])
+        self.assertIn('--cpu-shares=256', self.calls[0])
+        self.assertEqual(self.policy['commands'][1], result['commands'][0]['command'])
+
+    def test_missing_capacity_blocks_before_container_launch_without_a_passing_receipt(self):
+        self.resource_pool.observe = lambda: None
+        with patch('v14.engineering_validation.run_bounded', side_effect=self.execute):
+            result = validate(self.job, [], command_index=1)
+        self.assertEqual('BLOCKED', result['status'])
+        self.assertFalse(result['complete_validation'])
+        self.assertEqual('HOST_CAPACITY_UNMEASURED', result['resource_admission']['reason_code'])
+        self.assertEqual([], self.calls)
+
+    def test_uncertain_container_cleanup_keeps_reservation_and_does_not_hide_cancellation(self):
+        def interrupted(argv, *args, **kwargs):
+            if argv[0] != 'docker':
+                return self.execute(argv, *args, **kwargs)
+            self.assertEqual(1, self.resource_pool.snapshot()['active'])
+            raise InterruptedError('Original task cancelled')
+        with patch('v14.engineering_validation.run_bounded', side_effect=interrupted), \
+                patch('v14.engineering_validation.remove_validation_container', return_value=False) as retire:
+            with self.assertRaisesRegex(InterruptedError, 'Original task cancelled'):
+                validate(self.job, [], command_index=1)
+        self.assertEqual(1, self.resource_pool.snapshot()['held_for_cleanup'])
+        self.assertEqual(2 * GIB, self.resource_pool.snapshot()['reserved_memory_bytes'])
+        self.assertEqual('gpt-validation-' + retire.call_args.args[1], retire.call_args.args[0])
+
     def test_downloaded_artifacts_are_copied_into_only_the_isolated_checkout(self):
         def observe(argv, *args, **kwargs):
             if argv[0] == 'docker':
@@ -392,6 +452,114 @@ class WorkspaceChecksTests(unittest.TestCase):
             result = validate(self.job, [], command_index=1, artifacts={'release.zip': b'actual downloaded bytes'})
         self.assertEqual('PASSED', result['status'])
         self.assertFalse((self.root / 'source/.gateway-artifacts').exists())
+
+    def coordinated_base(self, expected='PASSED'):
+        from v14.engineering_workspace import record_model_exposure
+        self.policy['commands'][1] = [sys.executable, '-c',
+            'from pathlib import Path; p=Path("test_file.py"); exec(p.read_text()) if p.exists() else None']
+        self.write_policy()
+        self.enable_private_artifacts()
+        text = 'answer = 1\n'
+        sha = blob_sha(text)
+        self.job['data'].update(tree={'file.py': {'mode': '100644', 'sha': sha}},
+                                files={'file.py': {'sha': sha, 'content': text, 'preview_characters': 0}})
+        record_model_exposure(self.job['data'], {'messages': [{'content': json.dumps({'evidence': {
+            'head_sha': self.head, 'files': {'file.py': {'sha': sha, 'content': text}}}})}]})
+        self.enterContext(patch('v14.engineering_source.prepare_source'))
+        self.enterContext(patch('v14.engineering_validation.run_bounded', side_effect=self.execute))
+        receipt = self.action(action='check', check_index=1, proposal={'changes': [
+            {'path': 'file.py', 'expected_blob_sha': sha, 'edits': [{'old': 'answer = 1', 'new': 'answer = 2'}]}]})
+        self.assertEqual(expected, receipt['status'])
+        return receipt
+
+    def companion(self, receipt, *changes):
+        return self.action(action='check', check_index=1, candidate_check_id=receipt['check_id'],
+                           extend_candidate=True, proposal={'changes': list(changes)})
+
+    def test_linked_test_change_runs_against_retained_implementation_without_inheriting_pass(self):
+        from v14.engineering_workspace_checks import retained_candidate
+        parent = self.coordinated_base()
+        addition = dict(path='test_file.py', expected_blob_sha=None, for_source='file.py',
+                        content='from file import answer\nassert answer == 1\n')
+        failed = self.companion(parent, addition)
+        self.assertEqual('FAILED', failed['status'])
+        fixed = self.companion(parent, dict(addition, content='from file import answer\nassert answer == 2\n'))
+        self.assertEqual('PASSED', fixed['status'])
+        self.assertFalse(fixed['complete_validation'])
+        self.assertEqual(3, len(self.calls))
+        self.assertEqual(3, len({r['patch_identity'] for r in (parent, failed, fixed)}))
+        self.assertEqual(parent['patch_identity'], fixed['parent_patch_identity'])
+        self.assertEqual([dict(kind='test', path='test_file.py', for_source='file.py')], fixed['companion_changes'])
+        self.assertEqual(['file.py'], [c['path'] for c in retained_candidate(self.backend, self.job, parent['check_id'])])
+        changes = retained_candidate(self.backend, self.job, fixed['check_id'])
+        self.assertEqual(['file.py', 'test_file.py'], [c['path'] for c in changes])
+        self.assertEqual('answer = 2\n', changes[0]['content'])
+
+    def test_companions_do_not_bypass_policy_source_path_or_exposure(self):
+        parent = self.coordinated_base()
+        item = dict(path='test_file.py', for_source='file.py', expected_blob_sha=None, content='assert True\n')
+        for change in (dict(item, path='file.py'), dict(item, path='extra.py'), dict(item, for_source='other.py'),
+                       dict(item, content=' '), dict(item, path='../test_file.py'), dict(item, delete=True),
+                       dict(item, path='requirements.txt', version_edit=dict(name='sample', old='1', new='2'))):
+            with self.subTest(path=change['path']), self.assertRaises(ValueError):
+                self.companion(parent, change)
+        with self.assertRaises(ValueError):
+            self.companion(parent, item, item)
+        self.job['data']['workspace_checks'][parent['check_id']]['policy_sha256'] = 'stale'
+        with self.assertRaises(ValueError):
+            self.companion(parent, item)
+        self.assertEqual(1, len(self.calls))
+
+    def test_retained_patch_gets_one_checked_catalog_pin_and_an_existing_test_update(self):
+        from v14.engineering_workspace_checks import retained_candidate
+        # Keep the real Git tree, artifact storage and validator. Extend the
+        # fixture checkout before taking a pinned implementation candidate.
+        source = self.root / 'source'
+        catalog = '[versions]\r\nexample = "1.2.0" # keep\r\nother = "1.2.0"\r\n'
+        test = 'from file import answer\nassert answer == 1\n'
+        files = {'libs.versions.toml': catalog, 'test_file.py': test}
+        for name, value in files.items():
+            (source / name).write_bytes(value.encode())
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith('GIT_')}
+        env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull)
+        subprocess.run(['git', '-C', str(source), '-c', 'core.autocrlf=false', 'add', '.'], check=True, env=env)
+        subprocess.run(['git', '-C', str(source), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                        '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Companions'], check=True, env=env)
+        self.head = subprocess.check_output(['git', '-C', str(source), 'rev-parse', 'HEAD'], text=True, env=env).strip()
+        data = self.job['data']
+        data['head_sha'] = self.head
+        parent = self.coordinated_base(expected='FAILED')
+        for name, text in files.items():
+            sha = blob_sha(text)
+            data['tree'][name] = {'sha': sha, 'mode': '100644'}
+            data['files'][name] = {'content': text, 'sha': sha, 'source_exposure': {
+                'head_sha': self.head, 'blob_sha': sha, 'ranges': [[0, len(text)]]}}
+        pin = dict(path='libs.versions.toml', expected_blob_sha=blob_sha(catalog), for_source='file.py',
+                   version_edit=dict(name='example', old='1.2.0', new='1.3.0'))
+        update = dict(path='test_file.py', expected_blob_sha=blob_sha(test), for_source='file.py',
+                      edits=[dict(old='assert answer == 1', new='assert answer == 2')])
+        result = self.companion(parent, pin, update)
+        self.assertEqual('PASSED', result['status'])
+        changes = retained_candidate(self.backend, self.job, result['check_id'])
+        self.assertEqual(catalog.replace('1.2.0', '1.3.0', 1), changes[1]['content'])
+        self.assertEqual(['dependency', 'test'], [item['kind'] for item in result['companion_changes']])
+        data['files']['libs.versions.toml']['source_exposure']['ranges'] = [[0, 10]]
+        with self.assertRaises(ValueError):
+            self.companion(parent, pin, update)
+        self.assertEqual(2, len(self.calls))
+
+    def test_pinned_dependencies_preserve_bytes_and_reject_uncertain_inputs(self):
+        from v14.workspace_companions import _version
+        pin = dict(name='sample-pkg', old='1.0', new='1.1')
+        text = '# test\r\nSample_pkg == 1.0  # keep\r\nextra==1.0\r\n'
+        self.assertEqual(text.replace('1.0', '1.1', 1), _version('sub/requirements.txt', text, pin))
+        for source in (text + 'sample.pkg==1.0', text + '--require-hashes', 'sample-pkg==1.0 --hash=sha256:abc',
+                       'sample-pkg==2.0', 'sample-pkg>=1', '-r other.txt', 'sample-pkg @ https://example.invalid/'):
+            with self.subTest(source=source), self.assertRaises(ValueError):
+                _version('requirements.txt', source, pin)
+        for new in ('latest', '1.+', '1..2', '1.0-SNAPSHOT', '1.1\nother==2.3', '1.0'):
+            with self.assertRaises(ValueError):
+                _version('requirements.txt', text, dict(pin, new=new))
 
 
 if __name__ == '__main__':

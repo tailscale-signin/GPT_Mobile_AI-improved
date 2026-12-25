@@ -8,7 +8,9 @@ import java.net.UnknownHostException
 import java.nio.channels.UnresolvedAddressException
 import javax.net.ssl.SSLException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 
 /**
  * Utility for handling transient network errors and retrying operations with exponential backoff and jitter.
@@ -21,7 +23,7 @@ object NetworkRetryUtils {
      */
     fun isTransientNetworkError(throwable: Throwable): Boolean {
         val causes = generateSequence(throwable) { it.cause?.takeUnless { cause -> cause === it } }.take(8).toList()
-        if (causes.any { it is CancellationException || it is javax.net.ssl.SSLHandshakeException || it is javax.net.ssl.SSLPeerUnverifiedException || it is java.security.cert.CertificateException }) return false
+        if (causes.any { it is Error || it is CancellationException || it is javax.net.ssl.SSLHandshakeException || it is javax.net.ssl.SSLPeerUnverifiedException || it is java.security.cert.CertificateException }) return false
         return causes.any { cause ->
             when (cause) {
                 is CancellationException -> false
@@ -66,6 +68,8 @@ object NetworkRetryUtils {
         var currentDelay = initialDelayMs
 
         while (true) {
+            // A non-suspending block must not dispatch after its caller was cancelled.
+            currentCoroutineContext().ensureActive()
             try {
                 return block()
             } catch (e: Throwable) {
@@ -75,6 +79,7 @@ object NetworkRetryUtils {
                 }
                 currentAttempt++
                 onRetry?.invoke(currentAttempt, e)
+                currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.research.ResearchDispatchScope]?.backoff()
 
                 // Add small jitter (±15%) to prevent thundering herd
                 val jitter = (currentDelay * (0.85 + Math.random() * 0.3)).toLong()

@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "workingBranch": "feature/windows-native-benchmark-kit",
+  "implementationParent": "0e98100c556ecb69030c1d49c4da229e6235ac03",
+  "reviewedParent": "828c97bfe19162072d9339b482abefe63b0b2358",
+  "intent": "Complete the Modular Lite marketplace, local image engine, profile regeneration, storage reporting and signed distribution qualification while preserving existing PR work.",
+  "status": "READY_FOR_HOSTED_QUALIFICATION",
+  "features": [
+    "Version-bound release catalog, resumable verified downloads and dependency-aware split installation",
+    "Plugin removal and download cache management",
+    "Local CPU diffusion generation, editing and enhancement in a private versioned worker",
+    "Imported image model management with bounded storage and memory admission",
+    "Recompiled base baseline profiles and native payload auditing",
+    "Storage export, first-answer receipt and device benchmark support",
+    "Exact-payload physical smoke qualification and guarded signed publication",
+    "Independently versioned signed Image Studio companion with signature-checked, versioned IPC and separate inference process"
+  ],
+  "qualification": {
+    "hostNative": "CMake build of pinned CPU diffusion JNI library passed on x86_64",
+    "android": "UNVERIFIED",
+    "physicalDevice": "UNVERIFIED",
+    "migration": "UNVERIFIED",
+    "performanceTargets": "UNVERIFIED",
+    "independentPackageVersioning": "Image Studio, Document Studio and Maps have separate companions; three engines still use matching-version splits.",
+    "gpuImageInference": "UNVERIFIED and disabled"
+  },
+  "followUp": {
+    "companionUpdates": "Image Studio, Document Studio and Maps releases are discovered independently in Marketplace. Automatic preparation is opt-in. Android confirms installation.",
+    "launchSmoke": "The signed split smoke now requires a stable app process after a cold launch in base, all-plugin and post-removal configurations. The versioned receipt is required by the signed publisher.",
+    "resourceIsolation": "Idle and trim handling checks split availability before resolving optional local AI and semantic memory providers.",
+    "remainingCompanions": [
+      "Local AI Engine",
+      "Voice Engine",
+      "Offline Memory"
+    ],
+    "productionPromotion": "PENDING exact-revision Android CI, physical inference and migration, GPU qualification, comparative storage/startup/RAM/battery results, merge and signed publication.",
+    "mapsCompanion": "Separate MapLibre APK with bounded pin previews and a signature-protected activity. Existing embedded maps and routing remain available with the Maps split. Android packaging and device rendering require qualification."
+  }
+}

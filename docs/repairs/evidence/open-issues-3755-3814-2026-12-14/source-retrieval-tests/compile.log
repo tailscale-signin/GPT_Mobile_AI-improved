@@ -1,0 +1,16 @@
+[0.001s][warning][perf,memops] Cannot use file /tmp/hsperfdata_agent/6 because it is locked by another process (errno = 11)
+/workspace/scratch/2afac79dda80/source-retrieval-tests/sources/AmazonProducts.kt:140:13: warning: 'when' is exhaustive so 'else' is redundant here.
+            else -> payload
+            ^^^^
+/workspace/scratch/2afac79dda80/source-retrieval-tests/sources/AmazonProducts.kt:296:13: warning: 'when' is exhaustive so 'else' is redundant here.
+            else -> emptyList()
+            ^^^^
+/workspace/scratch/2afac79dda80/source-retrieval-tests/sources/RetrievalRuntimeFactory.kt:170:43: warning: condition is always 'false'.
+                if (!completeAuthority || providerPermission == null) return@authority false
+                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/scratch/2afac79dda80/source-retrieval-tests/sources/RetrievalRuntimeFactory.kt:295:21: warning: expression is unused.
+                    Unit
+                    ^^^^
+/workspace/scratch/2afac79dda80/source-retrieval-tests/sources/RetrievalRuntimeFactoryAttachmentTest.kt:209:46: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonObject'.
+        val receipt = result.executionReceipt!!["retrieval"]!!.jsonObject
+                                             ^^

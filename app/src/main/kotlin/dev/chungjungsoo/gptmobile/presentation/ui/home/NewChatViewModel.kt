@@ -14,13 +14,14 @@ import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
 import dev.chungjungsoo.gptmobile.data.model.ResearchContentScope
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
-import dev.chungjungsoo.gptmobile.data.model.researchStartBlockReason
+import dev.chungjungsoo.gptmobile.data.model.researchReadinessReason
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityRepository
 import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayAvailabilityTargets
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeState
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyProfileEligibility
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacySettingsSaveState
+import dev.chungjungsoo.gptmobile.data.privacy.PrivateWorkflowPolicy
 import dev.chungjungsoo.gptmobile.data.repository.ChatRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import java.util.concurrent.atomic.AtomicLong
@@ -62,7 +63,9 @@ class NewChatViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppFeatureSettings())
     val privacyState: StateFlow<PrivacyModeState> = privacyMode?.state ?: MutableStateFlow(PrivacyModeState())
     val privacyUpdates: StateFlow<PrivacySettingsSaveState> = privacyMode?.updates ?: MutableStateFlow(PrivacySettingsSaveState())
-    val privacySelected = savedStateHandle.getStateFlow("new_chat_privacy_selected", false)
+
+    // SavedStateHandle retains an explicit off choice even if the device default is on.
+    val privacySelected = savedStateHandle.getStateFlow("new_chat_privacy_selected", privacyState.value.enabled)
     private val privacySelectionRevision = AtomicLong()
     val typeName = savedStateHandle.getStateFlow("new_chat_type", "")
     internal val gatewayAvailability = combine(profiles, features, typeName) { savedProfiles, settings, type ->
@@ -76,7 +79,14 @@ class NewChatViewModel @Inject constructor(
         if (!_creating.value && value.length <= 8192) savedStateHandle["new_chat_first_message"] = value
     }
 
-    val researchDepth = savedStateHandle.getStateFlow("new_chat_research_depth", 50)
+    private val _researchOptions = MutableStateFlow(
+        savedStateHandle.get<String>("new_chat_research_options")?.let { saved ->
+            runCatching { kotlinx.serialization.json.Json.decodeFromString<MultiSearchResearchSelection>(saved) }.getOrNull()
+        } ?: MultiSearchResearchSelection(scope = ResearchContentScope.WEB_ONLY).withEffortPreset(
+            dev.chungjungsoo.gptmobile.presentation.ui.chat.researchPresetForDepth(savedStateHandle.get<Int>("new_chat_research_depth") ?: 50)
+        )
+    )
+    val researchOptions = _researchOptions.asStateFlow()
     private val _creating = MutableStateFlow(false)
     val creating = _creating.asStateFlow()
     private val _approvingResearch = MutableStateFlow(false)
@@ -127,7 +137,7 @@ class NewChatViewModel @Inject constructor(
             } else {
                 PrivacyProfileEligibility.Decision(
                     false,
-                    "Checking this model's privacy requirements. No conversation text is sent.",
+                    "Checking this model’s route without sending conversation text.",
                     local.policyUrl,
                     PrivacyProfileEligibility.Status.CHECKING
                 )
@@ -143,7 +153,7 @@ class NewChatViewModel @Inject constructor(
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (_: Exception) {
-                            PrivacyProfileEligibility.Decision(false, "Could not complete verification. Recheck the connection and try again.")
+                            PrivacyProfileEligibility.Decision(false, "Retention is unverified. Masking remains on.")
                         }
                         if (privacyCheckGeneration.get() != generation || store.snapshot() != state) return@launch
                         checked.update { it + (profile to decision) }
@@ -163,10 +173,6 @@ class NewChatViewModel @Inject constructor(
     }
 
     fun setPrivacyMode(enabled: Boolean) {
-        if (enabled && !privacySelected.value && !privacyState.value.enabled) {
-            _error.value = "Enable Privacy Mode in Options before selecting it for this conversation."
-            return
-        }
         if (privacySelected.value == enabled) return
         privacySelectionRevision.incrementAndGet()
         privacyCheckGeneration.incrementAndGet()
@@ -181,6 +187,10 @@ class NewChatViewModel @Inject constructor(
     fun chooseType(choice: NewChatType): Boolean {
         if (choice.requiredPluginId?.let { !features.value.isToolPluginEnabled(it) } == true) {
             _error.value = "Enable this mode's plugin before creating a chat."
+            return false
+        }
+        if (privacySelected.value && !PrivateWorkflowPolicy.available(choice)) {
+            _error.value = PrivateWorkflowPolicy.UNAVAILABLE + " Turn it off to continue."
             return false
         }
         savedStateHandle["new_chat_type"] = choice.name
@@ -217,9 +227,30 @@ class NewChatViewModel @Inject constructor(
         clearError()
     }
 
-    internal fun chooseSuggestedProfile(uid: String, research: Boolean) {
+    internal fun chooseSuggestedProfile(uid: String, research: Boolean, expectedProfile: PlatformV2? = null) {
+        if (_creating.value) return
         val destination = if (research) NewChatType.RESEARCH else NewChatType.SINGLE
         val profile = profiles.value.firstOrNull { it.uid == uid && it.enabled } ?: return
+        if (expectedProfile != null && profile != expectedProfile) {
+            _error.value = "This profile changed. Review its current settings before choosing it."
+            return
+        }
+        if (privacySelected.value && research) {
+            _error.value = "Research uses external services. Choose a text profile for this private chat."
+            return
+        }
+        gatewayAvailability.value[uid]?.let { route ->
+            if (!route.isOnline && route.status != dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.NOT_GATEWAY) {
+                _error.value = "This suggested route is currently unavailable."
+                return
+            }
+        }
+        if (research) {
+            researchReadinessReason(researchSelection(), features.value, uid, !profile.disableAllTools && !profile.disableRemoteTools)?.let {
+                _error.value = it
+                return
+            }
+        }
         dev.chungjungsoo.gptmobile.data.network.FreeProviderPreflight.check(profile)?.let {
             _error.value = it.message
             return
@@ -234,8 +265,11 @@ class NewChatViewModel @Inject constructor(
         if (uid in selectedUids.value) savedStateHandle["new_chat_primary"] = uid
     }
 
-    fun setResearchDepth(value: Int) {
-        savedStateHandle["new_chat_research_depth"] = value.coerceIn(1, 100)
+    fun updateResearchOptions(value: MultiSearchResearchSelection) {
+        if (_creating.value || type != NewChatType.RESEARCH) return
+        val clean = value.normalized().copy(continuation = null)
+        _researchOptions.value = clean
+        savedStateHandle["new_chat_research_options"] = kotlinx.serialization.json.Json.encodeToString(clean)
     }
 
     fun toggleFavorite(uid: String) {
@@ -260,7 +294,7 @@ class NewChatViewModel @Inject constructor(
         val selection = researchSelection()
         val current = features.value
         return profiles.value.filter { it.uid in selected }.mapNotNull { profile ->
-            researchStartBlockReason(
+            researchReadinessReason(
                 selection,
                 current,
                 profile.uid,
@@ -270,19 +304,18 @@ class NewChatViewModel @Inject constructor(
     }
 
     /** Explicit opt-in, not a permission elevation triggered by entering the picker. */
-    fun grantWebResearchAccess() {
-        if (_approvingResearch.value || type != NewChatType.RESEARCH) return
-        val uids = selectedUids.value
-        if (uids.isEmpty()) return
+    fun grantResearchAccess(uid: String, papers: Boolean) {
+        if (_approvingResearch.value || type != NewChatType.RESEARCH || uid !in selectedUids.value) return
+        if (papers != (researchSelection().scope != ResearchContentScope.WEB_ONLY)) return
         _approvingResearch.value = true
         viewModelScope.launch {
             try {
                 settings.mutateFeatureSettings { before ->
-                    var updated = before.withToolPluginEnabled(ToolPluginId.DEEP_RESEARCH, true)
-                    uids.forEach { uid ->
-                        updated = updated.withProfileToolPluginEnabled(uid, ToolPluginId.DEEP_RESEARCH, true)
-                    }
-                    updated
+                    val updated = before.withToolPluginEnabled(ToolPluginId.DEEP_RESEARCH, true)
+                        .withProfileToolPluginEnabled(uid, ToolPluginId.DEEP_RESEARCH, true)
+                    val behavior = updated.profileBehavior[uid] ?: dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings()
+                    val granted = behavior.copy(researchEnabledOverride = true, academicSourcesAllowed = if (papers) true else behavior.academicSourcesAllowed)
+                    updated.copy(profileBehavior = updated.profileBehavior + (uid to granted))
                 }
                 clearError()
             } catch (cancelled: CancellationException) {
@@ -295,11 +328,7 @@ class NewChatViewModel @Inject constructor(
         }
     }
 
-    private fun researchSelection(): MultiSearchResearchSelection = MultiSearchResearchSelection(
-        researchToggle = true,
-        depth = researchDepth.value.coerceIn(1, 100),
-        scope = ResearchContentScope.WEB_ONLY
-    ).normalized()
+    private fun researchSelection(): MultiSearchResearchSelection = researchOptions.value
 
     fun start(onCreated: (String) -> Unit) {
         if (_creating.value) return
@@ -321,6 +350,10 @@ class NewChatViewModel @Inject constructor(
             }
             return
         }
+        if (privacySelected.value && !PrivateWorkflowPolicy.available(choice)) {
+            _error.value = PrivateWorkflowPolicy.UNAVAILABLE + " Turn it off to continue."
+            return
+        }
         _creating.value = true
         _error.value = null
         viewModelScope.launch {
@@ -329,8 +362,8 @@ class NewChatViewModel @Inject constructor(
                 val creationPrivacy = privacyMode?.snapshot()
                 val privacyLocked = privacySelected.value
                 val selectionRevision = privacySelectionRevision.get()
-                require(!privacyLocked || creationPrivacy?.enabled == true) {
-                    "Privacy Mode is unavailable in Options. Enable it again or explicitly clear Privacy for this new conversation."
+                require(!privacyLocked || creationPrivacy != null) {
+                    "Privacy protection is unavailable. This draft remains private."
                 }
                 // Opening a workspace or saving a draft does not dispatch provider or tool work.
                 // Outbound operations retain their own live privacy and permission checks.
@@ -349,7 +382,7 @@ class NewChatViewModel @Inject constructor(
                     val selection = researchSelection()
                     selected.forEach { uid ->
                         val profile = available.first { it.uid == uid }
-                        val reason = researchStartBlockReason(
+                        val reason = researchReadinessReason(
                             selection,
                             liveSettings,
                             uid,
@@ -367,6 +400,9 @@ class NewChatViewModel @Inject constructor(
                 val currentProfiles = settings.fetchPlatformV2s()
                 require(selected.all { uid -> currentProfiles.firstOrNull { it.uid == uid && it.enabled } == available.first { it.uid == uid } }) {
                     "A selected AI profile changed while checking. Recheck your selection before starting."
+                }
+                require(privacyMode?.snapshot() == creationPrivacy && privacySelectionRevision.get() == selectionRevision) {
+                    "Privacy settings changed while checking. Recheck your profiles before starting."
                 }
                 if (choice == NewChatType.GITHUB) {
                     val nextRoute = "github_chat/${android.net.Uri.encode(selected.single())}?privacyLocked=$privacyLocked"
@@ -391,6 +427,9 @@ class NewChatViewModel @Inject constructor(
                         firstMessage.value.takeIf { it.isNotBlank() && choice in setOf(NewChatType.SINGLE, NewChatType.RESEARCH) },
                         privacyModeLocked = privacyLocked
                     )
+                    require(!privacyLocked || created.single().privacyModeLocked) {
+                        "The private lock could not be saved. Try again."
+                    }
                     val chatId = created.single().id
                     settings.mutateFeatureSettings {
                         if (choice == NewChatType.RESEARCH) {

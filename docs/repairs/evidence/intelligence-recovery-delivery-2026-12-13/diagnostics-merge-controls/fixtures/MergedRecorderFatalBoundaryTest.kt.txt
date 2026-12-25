@@ -1,0 +1,20 @@
+package dev.chungjungsoo.gptmobile.data.diagnostics
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Test
+
+/** Run in its own JVM because a real fatal diagnostic gate remains closed until restart. */
+class MergedRecorderFatalBoundaryTest {
+    @Test fun sourceExactRecordingWrapperPreservesFatalCauseAndNeverRetriesOptionalWork() {
+        val fatal = OutOfMemoryError("synthetic allocator failure")
+        assertSame(fatal, runCatching { RecorderBudgetFixture.record("E") { throw fatal } }.exceptionOrNull())
+        assertEquals(DiagnosticCaptureMemoryPolicy.Pressure.EMERGENCY, IntelligenceMemoryPressure.diagnosticBand())
+        var called = false
+        RecorderBudgetFixture.record("E") { called = true }
+        assertFalse(called)
+        assertEquals(1, RecorderBudgetFixture.droppedRecords.get())
+        assertEquals(1, RecorderBudgetFixture.droppedCriticalRecords.get())
+    }
+}

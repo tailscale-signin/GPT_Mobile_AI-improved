@@ -15,7 +15,7 @@ namespace Gateway.Desktop;
 
 public partial class MainWindow : Window
 {
-    internal static readonly string[] Pages = ["Overview", "Chat", "Saved", "Jobs", "Tools", "Benchmarks", "Android controls", "Diagnostics", "Settings", "Connect phone", "Advanced settings"];
+    internal static readonly string[] Pages = ["Overview", "Devices", "AI center", "Setup", "Chat", "Saved", "Jobs", "Tools", "Benchmarks", "Android controls", "Diagnostics", "Settings", "Connect phone", "Advanced settings"];
     private readonly string root;
     private readonly BridgeClient bridge;
     private StackPanel page = new();
@@ -40,6 +40,17 @@ public partial class MainWindow : Window
     private readonly TextBlock connection = Ui.Text("Connecting", 13, "MutedBrush");
     private readonly ScrollViewer pageScroll;
     private readonly Dictionary<string, Button> navigation = [];
+    private bool compactNavigation;
+    private static string PageTitle(string name) => name switch
+    {
+        "Overview" => "Home", "Jobs" => "Activity", "AI center" => "AI", _ => name
+    };
+    private static string NavigationPage(string name) => name switch
+    {
+        "Chat" or "Saved" => "AI center", "Setup" => "Overview", "Connect phone" or "Android controls" => "Devices",
+        "Diagnostics" or "Benchmarks" => "Jobs", "Tools" => "Settings", _ => name
+    };
+    private void UpdateNavigationVisibility() { }
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly double openedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d;
     private JsonObject snapshot = [];
@@ -91,8 +102,8 @@ public partial class MainWindow : Window
         var rail = Ui.Column(brand);
         var glyphs = new Dictionary<string, string>
         {
-            ["Overview"] = "\uE80F", ["Chat"] = "\uE8F2", ["Saved"] = "\uE734", ["Jobs"] = "\uE9F9",
-            ["Diagnostics"] = "\uE9D9", ["Tools"] = "\uE90F", ["Settings"] = "\uE713"
+            ["Overview"] = "\uE80F", ["Devices"] = "\uE8CC", ["AI center"] = "\uE945",
+            ["Jobs"] = "\uE9F9", ["Settings"] = "\uE713"
         };
         bool compact = Width < 1000;
         var collapse = new Button();
@@ -102,6 +113,7 @@ public partial class MainWindow : Window
         void SetRail(bool small)
         {
             compact = small;
+            compactNavigation = small;
             layout.ColumnDefinitions[0].Width = new GridLength(small ? 80 : 202);
             rail.Margin = new Thickness(small ? 10 : 14, 18, small ? 10 : 14, 14);
             brand.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
@@ -111,7 +123,7 @@ public partial class MainWindow : Window
             collapse.Padding = new Thickness(8);
             foreach (var (name, button) in navigation)
             {
-                string title = name == "Overview" ? "Home" : name;
+                string title = PageTitle(name);
                 button.ContentTemplate = null;
                 button.Content = Ui.NavigationLabel(glyphs[name], small ? null : title);
                 button.HorizontalContentAlignment = small ? HorizontalAlignment.Center : HorizontalAlignment.Left;
@@ -121,7 +133,7 @@ public partial class MainWindow : Window
         }
         foreach (string name in glyphs.Keys)
         {
-            var button = Ui.Button(name == "Overview" ? "Home" : name, () => Navigate(name));
+            var button = Ui.Button(PageTitle(name), () => Navigate(name == "Settings" ? "Settings/General" : name));
             button.Margin = new Thickness(0, 2, 0, 2);
             navigation[name] = button;
             rail.Children.Add(button);
@@ -152,13 +164,16 @@ public partial class MainWindow : Window
         Grid.SetColumn(workspace, 1); layout.Children.Add(workspace); Content = layout;
         Loaded += async (_, _) =>
         {
-            Navigate(Arg(args, "--view") ?? "Overview"); await RefreshSnapshot(); timer.Start();
+            string initialView = Arg(args, "--view") ?? "Overview";
+            bool needsSetup = initialView == "Overview" && !preferences.Flag("setupComplete") && !args.Contains("--smoke-ui");
+            Navigate(needsSetup ? "Setup" : initialView);
+            await RefreshSnapshot(); timer.Start();
             if (args.Contains("--smoke-ui")) await Smoke();
         };
         timer.Tick += async (_, _) => { PollWindowRequests(); if (IsVisible && WindowState != WindowState.Minimized) await RefreshSnapshot(); };
         Closing += (_, e) =>
         {
-            if (!allowWindowExit && preferences.Flag("tray") && !args.Contains("--smoke-ui")) {e.Cancel=true;Hide();return;}
+            if (!allowWindowExit && (!preferences.ContainsKey("tray") || preferences.Flag("tray")) && !args.Contains("--smoke-ui")) {e.Cancel=true;Hide();return;}
             if (sending && !detachSafe && MessageBox.Show(this,
                     "Gateway has not confirmed that this send can continue without its connection. Close the window and check its saved receipt later?",
                     "Send still connecting", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
@@ -192,7 +207,7 @@ public partial class MainWindow : Window
 
     private void Navigate(string name)
     {
-        name = name switch { "Advanced settings" => "Settings/Advanced", "Android controls" => "Settings/Devices",
+        name = name switch { "Activity" => "Jobs", "AI" => "AI center", "Advanced settings" => "Settings/Advanced", "Android controls" => "Settings/Devices",
             "Benchmarks" => "Diagnostics/Benchmarks", "Home" => "Overview", _ => name };
         if(selectedPage=="Jobs" && Section!="Schedules") RememberJobsPosition(Section);
         var parts = name.Split('/', 2);
@@ -209,15 +224,16 @@ public partial class MainWindow : Window
             views[route] = (page, pageScroll.Content, pageScroll.VerticalOffset);
         bool repeat = next == route;
         route = next; epoch++; selectedPage = destination;
-        heading.Text = destination == "Overview" ? "Home" : destination;
+        UpdateNavigationVisibility();
+        heading.Text = PageTitle(destination);
         foreach (var (key, button) in navigation)
         {
-            bool active = key == destination || key == "Settings" && destination == "Connect phone";
+            bool active = key == NavigationPage(destination);
             button.SetResourceReference(BackgroundProperty, active ? "RaisedBrush" : "PanelBrush");
             button.SetResourceReference(ForegroundProperty, active ? "PrimaryBrush" : "MutedBrush");
         }
         sections.Children.Clear();
-        foreach (string tab in options ?? [])
+        foreach (string tab in destination == "Settings" ? Array.Empty<string>() : options ?? [])
         {
             var button = Ui.Button(tab, () => Navigate(destination + "/" + tab), tab == section);
             button.Padding = new Thickness(12, 6, 12, 6); button.MinHeight = 36;
@@ -237,6 +253,9 @@ public partial class MainWindow : Window
             switch (destination)
             {
                 case "Overview": BuildOverview(); break;
+                case "Devices": BuildDevicesCenter(); break;
+                case "Setup": BuildSetup(); break;
+                case "AI center": BuildAiCenter(); break;
                 case "Chat": BuildChat(); break;
                 case "Saved": BuildSaved(); break;
                 case "Jobs": if (section == "Schedules") BuildSchedules(); else BuildJobs(); break;
@@ -262,16 +281,21 @@ public partial class MainWindow : Window
         {
             var previous = OverviewData(snapshot);
             try { snapshot = await Call("snapshot"); }
-            catch { snapshot["fresh"] = false; }
+            catch { snapshot["fresh"] = false; snapshot["managerFresh"] = false; }
             RefreshUpdateCard();
+            if (selectedPage == "AI center") RefreshAiCenter();
+            if (nearbyPanel is { IsLoaded: true } panel && DateTime.UtcNow >= nextNearbyCheck &&
+                !nearbyBusy && Mouse.LeftButton != MouseButtonState.Pressed)
+                Run(() => RefreshNearbyRequests(panel));
             bool activeWork = snapshot.Object("service").Number("activeWorkers") > 0 || jobs.Any(job => job.State is "running" or "queued");
             int catalogInterval = catalogOffline ? 30 : selectedPage == "Jobs" || activeWork ? 8 : 45;
             if (selectedPage is "Jobs" or "Overview" or "Diagnostics" && (DateTime.UtcNow - catalogAttempt).TotalSeconds >= catalogInterval)
                 Run(RefreshCatalog);
             if (selectedPage == "Chat") Run(RefreshChatActivity);
             if (selectedPage == "Diagnostics") RefreshDiagnosticValues();
-            if (selectedPage == "Overview") RefreshReadinessIfDue();
-            connection.Text = snapshot.Flag("fresh") ? "●  Live" : "○  Offline · last known status";
+            // Detailed readiness is loaded by its own settings/diagnostic surfaces.
+            connection.Text = snapshot.Flag("managerFresh") && snapshot.Object("manager").Text("state") == "running"
+                ? "●  Online" : "○  " + (snapshot.Flag("managerFresh") ? "Gateway unavailable" : "Status unavailable");
             if (selectedPage == "Overview")
             {
                 overviewRefreshPending |= !JsonNode.DeepEquals(previous, OverviewData(snapshot));
@@ -286,8 +310,10 @@ public partial class MainWindow : Window
     private bool overviewRefreshPending;
     private static JsonArray OverviewData(JsonObject data) => new(
         data.Object("manager")["state"]?.DeepClone(), data.Object("manager")["backend"]?.DeepClone(),
-        data["fresh"]?.DeepClone(), data["openJobs"]?.DeepClone(), data["usage"]?.DeepClone(),
-        data.Object("service")["activeWorkers"]?.DeepClone(), data.Object("service")["maxWorkers"]?.DeepClone(),
+        data["fresh"]?.DeepClone(), data["managerFresh"]?.DeepClone(), data.Object("manager")["recoveryCause"]?.DeepClone(),
+        data.Object("manager")["recoveryAttempt"]?.DeepClone(), data.Object("manager")["recoveryRetryAt"]?.DeepClone(),
+        data["openJobs"]?.DeepClone(), data["usage"]?.DeepClone(), data["measurements"]?.DeepClone(), data["devices"]?.DeepClone(),
+        data.Object("service")["activeWorkers"]?.DeepClone(), data.Object("service")["maxWorkers"]?.DeepClone(), data.Object("service")["preparingModels"]?.DeepClone(),
         data["activities"]?.DeepClone(), data.Object("manager")["version"]?.DeepClone());
 
     private void RefreshOverview()
@@ -328,6 +354,7 @@ public partial class MainWindow : Window
             "checking" => "Checking published Gateway releases…",
             "available" => $"Version {available} is available.",
             "downloading" => $"Downloading and verifying version {available}…",
+            "retrying" => $"Connection interrupted. Gateway will retry version {available} at {TimeOf(manager.Number("updateRetryAt"))}.",
             "waiting-for-idle" => $"Version {available} will install when current work finishes.",
             "validating" => $"Starting version {available} and checking its health…",
             "installed" => "Update installed and runtime health confirmed.",
@@ -336,10 +363,10 @@ public partial class MainWindow : Window
             "error" => manager.Text("updateError", "Update failed. Check the Gateway log and retry."),
             _ => "Updates have not been checked yet."
         };
-        updateInfo.Text = $"Installed {installed}  ·  {detail}";
-        bool ready = !requestingUpdate && manager.Text("state") == "running" && state is not ("checking" or "downloading" or "validating" or "waiting-for-idle");
+        updateInfo.Text = snapshot.Flag("managerFresh") ? $"Installed {installed}  ·  {detail}" : "Waiting for the Gateway supervisor to confirm update status.";
+        bool ready = !requestingUpdate && snapshot.Flag("managerFresh") && manager.Text("state") == "running" && state is not ("checking" or "downloading" or "validating" or "waiting-for-idle" or "retrying");
         checkUpdate.IsEnabled = ready;
-        installUpdate.IsEnabled = ready && state == "available";
+        installUpdate.IsEnabled = ready && state == "available" && !string.IsNullOrWhiteSpace(available);
     }
 
     private async Task RequestUpdate(string action)
@@ -438,6 +465,47 @@ public partial class MainWindow : Window
                 if (pageScroll.ActualWidth < 300 || pageScroll.ActualHeight < 200) throw new InvalidOperationException("Native page is not usable at minimum size: " + name);
                 Ui.Capture(this, System.IO.Path.Combine(root, "native-" + name.ToLowerInvariant().Replace(' ', '-') + ".png"));
             }
+            // Exercise the actual native-product navigation at minimum size.
+            // Only local history reads run; execution controls are inspected, not invoked.
+            phase = "native product campaign setup";
+            Navigate("Diagnostics/Benchmarks");
+            await SettleSmokeReads(); await Task.Delay(250); UpdateLayout();
+            Button CampaignButton(string title) => Ui.Descendants<Button>(page).SingleOrDefault(button => button.IsVisible &&
+                System.Windows.Automation.AutomationProperties.GetName(button) == title)
+                ?? throw new InvalidOperationException("Native campaign control is unavailable: " + title);
+            TextBlock CampaignText(Func<TextBlock, bool> matches, string title) => Ui.Descendants<TextBlock>(page)
+                .SingleOrDefault(text => text.IsVisible && matches(text))
+                ?? throw new InvalidOperationException("Native campaign text is unavailable: " + title);
+            async Task RequireCampaignRender(FrameworkElement control, string title)
+            {
+                control.BringIntoView(); UpdateLayout();
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+                UpdateLayout();
+                if (!Ui.FullyWithinRenderBounds(control, pageScroll, out string rejection))
+                    throw new InvalidOperationException("Native campaign control is clipped at 900x600: " + title + ". " + rejection);
+            }
+            var nativeProducts = CampaignButton("Native products");
+            await RequireCampaignRender(nativeProducts, "Native products");
+            nativeProducts.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await SettleSmokeReads(); UpdateLayout();
+            var campaignHistoryState = Ui.Descendants<TextBlock>(page).SingleOrDefault(text => text.IsVisible &&
+                System.Windows.Automation.AutomationProperties.GetLiveSetting(text) == System.Windows.Automation.AutomationLiveSetting.Polite)
+                ?? throw new InvalidOperationException("Native campaign history has no visible operation status.");
+            if (campaignHistoryState.Text != "Choose a saved campaign or prepare a new matched campaign.")
+                throw new InvalidOperationException("Packaged native campaign history did not complete. Operation state: " + campaignHistoryState.Text);
+            await RequireCampaignRender(CampaignText(text => text.Text == "Compare native products", "Compare native products"), "Compare native products");
+            await RequireCampaignRender(CampaignButton("Choose campaign definition"), "Choose campaign definition");
+            await RequireCampaignRender(CampaignButton("Freeze matched campaign"), "Freeze matched campaign");
+            await RequireCampaignRender(CampaignText(text => text.Text.Contains("64 scheduled trials") &&
+                text.Text.Contains("cost ceiling: USD 0"), "Quick budget preview"), "Quick budget preview");
+            Ui.Capture(this, System.IO.Path.Combine(root, "native-native-products.png"));
+            phase = "native product campaign scoreboard";
+            var campaignScoreboard = CampaignButton("Scoreboard");
+            await RequireCampaignRender(campaignScoreboard, "Scoreboard");
+            campaignScoreboard.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await SettleSmokeReads(); UpdateLayout();
+            await RequireCampaignRender(CampaignText(text => text.Text == "Comparative product quality · Unknown", "Unknown product quality"), "Unknown product quality");
+            Ui.Capture(this, System.IO.Path.Combine(root, "native-native-products-scoreboard.png"));
             // Reference screen with room reserved for the taskbar and non-client chrome.
             phase = "reference layout and catalog";
             var referenceSize = new Size(1904, 1000);
@@ -515,7 +583,8 @@ public partial class MainWindow : Window
             { pages = Pages, width = ActualWidth, height = ActualHeight, highContrast = SystemParameters.HighContrast, animations = SystemParameters.ClientAreaAnimation,
                 visibleCompactRows = visible.Length, catalogReceipts = receiptCount, selectionAndPinsPreserved = observed,
                 referenceCapture = new { width = (int)referenceSize.Width, height = (int)referenceSize.Height, dpi = 96, mode = "offscreenWpf" },
-                simulatedScales = scales, highContrastPaletteExercised = true, simulatedLayoutScale = 1.5, reducedMotionExercised = true, focusAndScrollPreserved = true, runtime = "WPF", passed = true }));
+                simulatedScales = scales, highContrastPaletteExercised = true, simulatedLayoutScale = 1.5, reducedMotionExercised = true,
+                focusAndScrollPreserved = true, nativeProductCampaignsExercised = true, runtime = "WPF", passed = true }));
             allowWindowExit=true;Close();
         }
         catch (Exception error) { File.WriteAllText(System.IO.Path.Combine(root, "native-ui-failure.txt"), $"Phase: {phase}{Environment.NewLine}{error}"); Application.Current.Shutdown(1); }

@@ -48,19 +48,32 @@ internal fun benchmarkResidentMatch(before: BenchmarkRuntimeObservation, after: 
     return BenchmarkResidentMatch("ready", true)
 }
 
-internal fun benchmarkObservedCache(sample: BenchmarkSample): String {
-    val configs = sample.runtimeExecutions.mapNotNull { it.configuration }
-    val reused = if (configs.isNotEmpty()) configs.map { it.reusedPromptTokens } else sample.localSegments.map { it.native?.reusedPromptTokens?.toLong() }
-    return when {
-        reused.isEmpty() -> when (sample.reportedCachedPromptTokens) {
-            null -> "unknown"
-            0 -> "provider_reported_uncached"
-            else -> "provider_reported_cached_prefix"
+/** Missing per-generation evidence cannot disappear behind a known count from another generation. */
+internal fun benchmarkNativeCacheRegime(sample: BenchmarkSample): String? {
+    val reused = when {
+        sample.runtimeExecutions.isNotEmpty() -> sample.runtimeExecutions.map { receipt ->
+            receipt.configuration?.reusedPromptTokens?.takeIf { receipt.knownDispatched }
         }
-        reused.any { it == null || it < 0 } -> "unknown"
+        sample.localSegments.isNotEmpty() -> sample.localSegments.map { it.native?.reusedPromptTokens?.toLong() }
+        else -> return null
+    }
+    return when {
+        reused.any { it != null && it < 0 } -> "contradictory"
+        reused.any { it == null } -> "unknown"
         reused.all { it == 0L } -> "observed_uncached"
         reused.all { it!! > 0 } -> "observed_cached_prefix"
         else -> "mixed_observed_reuse"
+    }
+}
+
+internal fun benchmarkObservedCache(sample: BenchmarkSample): String {
+    val provider = benchmarkProviderCacheObservation(sample)
+    if (provider == "contradictory") return provider
+    return benchmarkNativeCacheRegime(sample) ?: when (provider) {
+        "cached" -> "provider_reported_cached_prefix"
+        "uncached" -> "provider_reported_uncached"
+        "mixed" -> "mixed_observed_reuse"
+        else -> provider
     }
 }
 
@@ -97,13 +110,46 @@ internal fun RuntimeExecutionReceipt.retainingBenchmarkFacts(previous: RuntimeEx
 /** Sum only measured native intervals. Admission and fixture-tool time are outside this scope. */
 internal fun benchmarkNativeGenerationDuration(receipts: List<RuntimeExecutionReceipt>): Long? {
     if (receipts.isEmpty()) return null
-    val durations = receipts.map { receipt ->
+    val seenReceipts = mutableSetOf<RuntimeExecutionReceipt>()
+    val seenOperations = mutableSetOf<Triple<String, String, Long>>()
+    var total = 0L
+    for (receipt in receipts) {
         val entered = receipt.nativeEnteredAtElapsedMs
         val returned = receipt.nativeReturnedAtElapsedMs
-        if (!receipt.knownDispatched || !receipt.hasNativeTerminal || entered == null || returned == null || returned < entered) return null
-        returned - entered
+        if (!receipt.knownDispatched ||
+            !receipt.hasNativeTerminal ||
+            entered == null ||
+            entered < 0 ||
+            returned == null ||
+            returned < entered ||
+            !seenReceipts.add(receipt)
+        ) {
+            return null
+        }
+        val worker = receipt.workerGenerationId
+        val request = receipt.runtimeRequestId
+        val operation = receipt.nativeOperationId
+        if (!worker.isNullOrBlank() &&
+            !request.isNullOrBlank() &&
+            operation != null &&
+            !seenOperations.add(Triple(worker, request, operation))
+        ) {
+            return null
+        }
+        val duration = returned - entered
+        if (duration > Long.MAX_VALUE - total) return null
+        total += duration
     }
-    return durations.sum()
+    return total
+}
+
+/** Length-prefixed nullable fields preserve exact observed driver and registry identities. */
+internal fun benchmarkNativeRuntimeContext(runtimeRevision: String?, actualBackend: String?, backendRegistry: String?, driverIdentity: String?): String? {
+    if (runtimeRevision.isNullOrBlank() || actualBackend.isNullOrBlank()) return null
+    if (backendRegistry?.isBlank() == true || driverIdentity?.isBlank() == true) return null
+    return listOf(runtimeRevision, actualBackend, backendRegistry, driverIdentity).joinToString("") { value ->
+        value?.let { "${it.length}:$it" } ?: "-1:"
+    }
 }
 
 /** Runtime/backend cohorts use observed load receipts, never a profile's requested label. */
@@ -114,7 +160,9 @@ internal fun benchmarkTimingRuntimeContexts(run: BenchmarkRun): Set<String> = ru
     } else {
         entered.map { receipt ->
             val load = receipt.engineLoad
-            if (load == null || load.runtimeRevision.isBlank() || load.actualBackend.isNullOrBlank()) "unknown" else listOf(load.runtimeRevision, load.actualBackend, load.backendRegistry ?: "registry-unknown", load.driverIdentity ?: "driver-unknown").joinToString(":")
+            load?.let {
+                benchmarkNativeRuntimeContext(it.runtimeRevision, it.actualBackend, it.backendRegistry, it.driverIdentity)
+            } ?: "unknown"
         }
     }
 }.toSortedSet()

@@ -1,0 +1,31 @@
+{
+  "scope": "One exact inventory declaration exception. Immutable source verification; no credentials or other public fingerprints excluded.",
+  "verified_preimages": [
+    {
+      "revision": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVault.kt",
+      "git_blob": "a41ceabfba2c1a4076d679b99a12244ebf26eb64",
+      "git_blob_identity_verified": true,
+      "sha256": "ce5692a56e43fdf80f92e3a25d379ef981bf32f4aa28152a17055a1b44b5ca63",
+      "worktree_bytes_identical": true
+    },
+    {
+      "revision": "93a8521c326a53add193df9f4d95d9ba7ba384d5",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/SecretVault.kt",
+      "git_blob": "a41ceabfba2c1a4076d679b99a12244ebf26eb64",
+      "git_blob_identity_verified": true,
+      "sha256": "ce5692a56e43fdf80f92e3a25d379ef981bf32f4aa28152a17055a1b44b5ca63",
+      "worktree_bytes_identical": true
+    }
+  ],
+  "original_13_declaration_provenance_unchanged": true,
+  "historical_provenance_sha256": "ad46d84ff8a8430e90814785a0e695377b38c1d0c05c0dfec98c054f5291abcc",
+  "observed_inventory_bindings": [
+    "criterion-continuity",
+    "continuation-task-progress",
+    "continuation-android-output-resume"
+  ],
+  "exception_inventory": "docs/architecture/intelligence-upgrade.json",
+  "exception_target": "match",
+  "controls": "One positive and six negative: changed path, value, field, adjacent same-line, next-line and previous-line credential."
+}

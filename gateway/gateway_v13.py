@@ -31,11 +31,14 @@ from gateway_security import DeviceAuthentication, current_device, device_store
 from gateway_v13_transport import backend_template_failure, post_chat as v13_post_chat
 from v14.inference_execution import before_physical_dispatch, observe_physical_response, selected_dispatch_headers
 from v14.inference_scheduler import admission_context, bound_invocation
+from v14.state_lock import state_to_thread
 from v14.debug import diagnostic_trace_headers
+from v14.progress_wire import PROTOCOL as GATEWAY_PROGRESS_PROTOCOL, TERMINAL_STATUSES
 from v14.text_delivery import TextDelivery, current_delivery, final_answer, output_started, visible_output
 from gateway_multisearch import plan_searches, run_searches
 from gateway_v13_runtime import (
     GatewayContractError, validate_chat_request, compact_history, fit_context,
+    LLAMA_EFFORTS, has_llama_reasoning, limit_llama_reasoning,
     validate_completion_tools, consume_sse, completion_chunks,
     visible_answer_text, partition_owned_tool_calls,
     normalize_backend_messages, tool_call_fingerprint, validate_tool_message_pairs,
@@ -865,11 +868,9 @@ async def cancel_orphaned_singleflight_after_grace(
         return
 
     cancel_event.set()
-
-    try:
-        task.cancel()
-    except Exception:
-        pass
+    # Cancelling asyncio.to_thread only cancels its awaitable, not the physical
+    # worker. Keep that task registered until the worker observes cancellation
+    # and commits its terminal state, so a reconnect cannot start a replacement.
 
     _singleflight_metric(
         "orphan_cancellations"
@@ -877,7 +878,7 @@ async def cancel_orphaned_singleflight_after_grace(
 
     logger.info(
         "Single-flight orphan grace expired; "
-        f"cancelled interactive job {job_id}"
+        f"requested cancellation of interactive job {job_id}"
     )
 
 
@@ -1464,6 +1465,15 @@ def init_durable_job_store():
                         continue
 
                     status = str(public.get("status") or row["status"] or "")
+                    recovered_unstarted = False
+                    if result is None and status in {'running', 'resuming'} and public.get('execution_mode') == 'GATEWAY_EXCLUSIVE':
+                        from v14.exclusive_contract import recover_unstarted
+                        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gateway_generation_admissions'").fetchone():
+                            recovered_unstarted = recover_unstarted(conn, public, now)
+                            if recovered_unstarted:
+                                status = 'queued'
+                                conn.execute("UPDATE gateway_jobs SET public_json=?,status='queued',updated_at=? WHERE job_id=?",
+                                             (_json_safe_dump(public), now, row['job_id']))
                     pending_client = public.get("pending_client_tool_call_ids")
                     durable_handoff = status == "waiting_for_client_tool" and isinstance(pending_client, list) and bool(pending_client) and all(isinstance(call_id, str) and call_id for call_id in pending_client)
                     pending_admission = None
@@ -1753,6 +1763,12 @@ def _walk_prefetch_objects(value, inherited_repo=None):
     return found
 
 
+def catalog_owns_replay(route):
+    # Installed by the desktop service. Its dispatcher rechecks connection,
+    # schema, credential scope and owner on every receipt and immutable hit.
+    return route == "gateway_mcp" and globals().get("gateway_action_ledger") is not None
+
+
 def extract_prefetch_candidates(function_name, arguments, tool_text):
     if not PREFETCH_ENABLED:
         return []
@@ -1796,6 +1812,12 @@ def extract_prefetch_candidates(function_name, arguments, tool_text):
 
     unique, seen = [], set()
     for owner, repo, path_value, ref in candidates:
+        if catalog_owns_replay("gateway_mcp"):
+            # Only pinned reads can warm the exact router. A search hit may
+            # describe a different repository, never grant access to it.
+            if (not inherited_repo or not re.fullmatch(r"[a-fA-F0-9]{40}(?:[a-fA-F0-9]{24})?", str(ref or ""))
+                    or (owner, repo, ref) != (inherited_repo["owner"], inherited_repo["repo"], inherited_repo["ref"])):
+                continue
         key=(owner.lower(),repo.lower(),path_value,str(ref or ""))
         if key in seen:
             continue
@@ -1817,7 +1839,7 @@ def _run_prefetch_call(tool_name, arguments, signature, progress_callback=None):
         result=execute_mcp_tool(tool_name,arguments)
         tool_text=tool_result_to_text(result)
         if result_is_useful(tool_text) and not tool_result_is_failure_or_empty(tool_text):
-            stored = store_global_safe_read_result(
+            stored = catalog_owns_replay("gateway_mcp") or store_global_safe_read_result(
                 signature,
                 tool_text,
                 expected_generation=prefetch_generation,
@@ -1866,7 +1888,7 @@ def schedule_prefetch_candidates(candidates, progress_callback=None):
         if not tool_is_safe_read(tool_name):
             continue
         signature=make_tool_call_signature(tool_name,arguments)
-        if get_global_safe_read_result(signature) is not None:
+        if not catalog_owns_replay("gateway_mcp") and get_global_safe_read_result(signature) is not None:
             _prefetch_metric("cache_hits")
             continue
         with prefetch_inflight_lock:
@@ -2073,7 +2095,21 @@ def resolve_root_job_id(incoming_payload, request_headers=None):
         if not pending:
             return job_id
         metadata = {"job_id": job_id, "pending_client_tool_call_ids": list(pending),
-                    "failed_stage": "tool_continuation", "dispatch_state": "not_dispatched"}
+                    "failed_stage": "tool_continuation", "dispatch_state": "not_dispatched",
+                    "remote_acceptance": "NO", "retryable": False,
+                    "retryable_without_new_input": False, "request_replay_allowed": False,
+                    "requires_reconciliation": True,
+                    "recovery_action": "open_active_job", "allowed_recovery_actions": ["open_active_job"]}
+        # The owned journal entry, not the incoming request or its tool text,
+        # identifies this handoff. Retain the same bounded recovery observations
+        # used for conversation conflicts without inventing a new admission.
+        from v14.conversations import Conversations
+        metadata.update(Conversations._client_tool_conflict_evidence(existing))
+        if existing.get("status") == "waiting_for_client_tool":
+            metadata.update(active_job_id=job_id, active_job_kind="generation",
+                            active_job_state="WAITING_FOR_CLIENT_TOOL",
+                            recovery_action="return_client_tool_results",
+                            allowed_recovery_actions=["open_active_job", "return_client_tool_results"])
         try:
             completed = validate_tool_message_pairs(
                 normalize_backend_messages(incoming_payload.get("messages", [])), pending_call_ids=pending,
@@ -2163,16 +2199,21 @@ def get_job_events_after(job_id, sequence):
         if not job:
             return None, []
 
-        events = [
-            dict(event)
-            for event in job.get("_events", [])
-            if int(event.get("sequence", 0) or 0) > sequence
-        ]
+        public = public_gateway_job(job, include_result=False)
+        index = job.get('_committed_event_index')
+        generation = job.get('generation', job_id)
+        if index is None or job.get('_committed_event_generation') != generation or globals().get('gateway_event_notifications') is None:
+            from v14.events import EventCursorIndex
+            index = EventCursorIndex(JOB_EVENT_HISTORY_MAX, job.get('_events', ()))
+            job['_committed_event_index'] = index
+            job['_committed_event_generation'] = generation
+        events, more = index.after(sequence)
+        if more:
+            public['_replay_through_sequence'] = events[-1]['sequence']
+        public['_replay_has_more'] = more
+        public['_replay_inconsistent'] = index.malformed or any(sequence < value <= public.get('_replay_through_sequence', public['last_sequence']) for value in index.inconsistent_sequences)
+        return public, events
 
-        return (
-            public_gateway_job(job, include_result=False),
-            events,
-        )
 
 
 def get_global_safe_read_generation():
@@ -2448,7 +2489,7 @@ PROGRESS_TOOL_HINT_MAX_CHARS = 120
 # render a persistent activity bar and gateway-owned tool traces.
 STRUCTURED_GATEWAY_PROGRESS = True
 
-# Tool arguments are included only after recursive secret redaction.
+# Tool arguments are copied exactly, as JSON-safe values.
 PROGRESS_INCLUDE_SANITIZED_TOOL_ARGS = True
 PROGRESS_TOOL_ARGS_MAX_CHARS = 4000
 
@@ -2561,7 +2602,6 @@ V13_BACKEND_STREAMING = os.getenv("GATEWAY_BACKEND_STREAMING", "true").lower() n
 V13_DELEGATE_DEADLINE_SECONDS = max(10, int(os.getenv("GATEWAY_DELEGATE_DEADLINE_SECONDS", "120")))
 V13_MODEL_DEADLINE_SECONDS = max(10, int(os.getenv("GATEWAY_MODEL_DEADLINE_SECONDS", "300")))
 V13_LEGACY_PROGRESS_TEXT = os.getenv("GATEWAY_LEGACY_PROGRESS_TEXT", "false").lower() in {"true", "1", "on"}
-GATEWAY_PROGRESS_PROTOCOL = "gpt-mobile-gateway-progress/2"
 
 V9_0_1_PATCH_APPLIED = True
 V9_1_CONSOLIDATED_BUILD = True
@@ -2728,7 +2768,7 @@ def resolve_mobile_performance(headers):
         profile = GATEWAY_PERFORMANCE_PROFILE_DEFAULT if GATEWAY_PERFORMANCE_PROFILE_DEFAULT in PERFORMANCE_PROFILES else "turbo"
     preset = dict(PERFORMANCE_PROFILES[profile])
     reasoning = str(headers.get("x-gateway-reasoning-effort") or preset["reasoning"]).strip().lower()
-    if reasoning not in {"auto", "none", "minimal", "low", "medium", "high", "xhigh"}:
+    if reasoning != "auto" and reasoning not in LLAMA_EFFORTS:
         reasoning = preset["reasoning"]
     return {
         "profile": profile,
@@ -3682,6 +3722,10 @@ def get_http_session():
     requests.Session is intentionally not shared between threads, while
     each thread still benefits from urllib3 keep-alive/connection pools.
     """
+    from v14.retrieval_local import local_http_session
+    local = local_http_session()
+    if local is not None:
+        return local
 
     session = getattr(
         _http_thread_local,
@@ -3903,7 +3947,7 @@ def _post_llama_model_http(url, *, cancel_event=None, hard_cancel_event=None, jo
         kwargs['headers'] = {**(kwargs.get('headers') or {}), **diagnostic_trace_headers(), **selected_dispatch_headers()}
         kwargs['allow_redirects'] = False
         response = get_http_session().post(url, **kwargs)
-        rejection = backend_template_failure(response)
+        rejection = backend_template_failure(response, payload)
         if rejection is not None:
             response.close()
             raise rejection
@@ -3947,7 +3991,10 @@ def http_post(url, **kwargs):
             raw_size = len(json.dumps(payload, ensure_ascii=False).encode('utf-8'))
             # Conservative byte bound for unbound legacy chat. Bound jobs carry
             # selected-tokenizer counts from the shared admission planner.
-            marker = admission_context.set({'byte_length': raw_size, 'tokens': raw_size + 64, 'memory_bytes': 0})
+            from v14.inference_resources import admission as memory_admission
+            # Legacy requests have no exact capability observation qualifying
+            # backend allocations. Reserve host buffers and keep KV unknown.
+            marker = admission_context.set(memory_admission(None, raw_size, raw_size + 64))
         try:
             return _post_llama_model_http(
                 url,
@@ -4807,7 +4854,9 @@ class PersistentMCPStdioSession:
                 "has no command"
             )
 
-        env = os.environ.copy()
+        # Third-party servers never inherit Gateway tokens or unrelated provider keys.
+        from v14.tool_gate import child_environment
+        env = child_environment(args)
 
         configured_env = self.cfg.get(
             "env",
@@ -4871,6 +4920,11 @@ class PersistentMCPStdioSession:
                 "CREATE_NO_WINDOW",
                 0,
             )
+
+        # The installed supervisor owns ordinary-worker credential isolation.
+        filter_environment = getattr(self, "_filter_worker_environment", None)
+        if filter_environment is not None:
+            kwargs["env"] = filter_environment(kwargs["env"])
 
         self.process = subprocess.Popen(
             [
@@ -8590,45 +8644,17 @@ def extract_text_content(content):
 # ============================================================
 
 def canonical_tool_arguments(arguments):
+    """Exact cache identity. Keep fuzzy normalization in argument_similarity.
+
+    Opaque cursors, Git refs, paths and source ranges may differ only by case.
+    A folded key could replay a different page before the tool even runs.
     """
-    Stable normalized representation used for repeated-call
-    detection.
-    """
-
-    try:
-        if isinstance(arguments, str):
-            try:
-                parsed = json.loads(
-                    arguments
-                    or "{}"
-                )
-            except Exception:
-                parsed = arguments.strip()
-
-        else:
-            parsed = arguments
-
-        if isinstance(
-            parsed,
-            (dict, list),
-        ):
-            return json.dumps(
-                parsed,
-                ensure_ascii=False,
-                sort_keys=True,
-                separators=(",", ":"),
-            ).lower()
-
-        return re.sub(
-            r"\s+",
-            " ",
-            str(parsed).strip().lower(),
-        )
-
-    except Exception:
-        return str(
-            arguments
-        ).strip().lower()
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments)
+        except ValueError:
+            pass
+    return json.dumps(arguments, ensure_ascii=True, sort_keys=True, separators=(",", ":"), default=str)
 
 
 def make_tool_call_signature(tool_name, arguments):
@@ -8840,7 +8866,13 @@ def tool_novelty_target(arguments):
         "owner", "repo", "repository", "path", "file", "file_path",
         "filename", "query", "pattern", "url", "ref", "branch",
         "sha", "commit_sha", "pull_number", "issue_number",
-        "page", "cursor",
+        "action", "method", "mode", "page", "per_page", "cursor", "after", "before",
+        "offset", "start_line", "end_line", "line_count", "ranges", "path_suffix",
+        "run_id", "run_attempt", "job_id", "workflow_id", "release_id", "tag",
+        "artifact_id", "milestone_id", "base", "head", "tree_sha", "blob_sha",
+        "expected_head_sha", "state", "pullNumber", "issueNumber", "perPage",
+        "runId", "jobId", "workflowId", "startLine", "endLine", "result_offset", "index_cursor",
+        "page_token", "pageToken",
     )
     selected = {
         key: arguments.get(key)
@@ -8851,18 +8883,9 @@ def tool_novelty_target(arguments):
     if not selected:
         return ""
 
-    try:
-        rendered = json.dumps(
-            selected,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            default=str,
-        )
-    except Exception:
-        rendered = str(selected)
-
-    return normalized_similarity_text(rendered)
+    # Equality, never fuzzy matching, is used for scoped reads. Keep recent
+    # history bounded even when a request includes many disjoint ranges.
+    return hashlib.sha256(canonical_tool_arguments(selected).encode("utf-8")).hexdigest()
 
 
 def _tool_short_name(tool_name):
@@ -8898,11 +8921,8 @@ def tool_is_mutating(tool_name):
         else None
     )
 
-    if isinstance(annotations, dict):
-        if annotations.get("readOnlyHint") is True:
-            return False
-        if annotations.get("destructiveHint") is True:
-            return True
+    if isinstance(annotations, dict) and annotations.get("destructiveHint") is True:
+        return True
 
     short = _tool_short_name(name)
 
@@ -8937,14 +8957,10 @@ def tool_is_safe_read(tool_name):
         else None
     )
 
-    if isinstance(annotations, dict):
-        if annotations.get("readOnlyHint") is True:
-            return True
-        if annotations.get("destructiveHint") is True:
-            return False
-
     if tool_is_mutating(name):
         return False
+    if isinstance(annotations, dict) and annotations.get("readOnlyHint") is True:
+        return True
 
     short = _tool_short_name(name)
     return (
@@ -8960,12 +8976,8 @@ def tool_is_safe_read(tool_name):
 
 
 def result_fingerprint(text_value):
-    normalized = re.sub(
-        r"\s+",
-        " ",
-        str(text_value or "").strip().lower(),
-    )
-    return hashlib.sha256(normalized.encode("utf-8", errors="replace")).hexdigest()
+    # Code and Git references retain significant case and whitespace.
+    return hashlib.sha256(str(text_value or "").encode("utf-8", errors="replace")).hexdigest()
 
 
 def result_is_useful(text_value):
@@ -11180,9 +11192,26 @@ def repair_tool_arguments(
         "pull_number": "pullNumber",
     }
 
+    github_read = name.startswith("github-official_") and tool_is_safe_read(name)
+    if github_read and properties:
+        # Follow the actual server schema. Some installations publish camel
+        # case selectors and others snake case. Never guess between two IDs.
+        for snake, camel in (
+            ("per_page", "perPage"), ("pull_number", "pullNumber"), ("issue_number", "issueNumber"),
+            ("job_id", "jobId"), ("run_id", "runId"), ("workflow_id", "workflowId"),
+            ("start_line", "startLine"), ("end_line", "endLine"), ("page_token", "pageToken"),
+        ):
+            if (snake in properties) == (camel in properties):
+                continue
+            source, target = (snake, camel) if camel in properties else (camel, snake)
+            if source in result and target in result and result[source] != result[target]:
+                return result, repairs, [f"unambiguous {target}"]
+            aliases[source] = target
+
     for old_key, new_key in aliases.items():
         if (
             old_key in result
+            and (not properties or old_key not in properties)
             and new_key not in result
             and (not properties or new_key in properties)
         ):
@@ -11205,6 +11234,15 @@ def repair_tool_arguments(
             result["repo"] = repo_name
             repairs.append("split owner/repo")
 
+    if github_read and any(
+        result.get(key) and context_defaults.get(key)
+        and str(result[key]).casefold() != str(context_defaults[key]).casefold()
+        for key in ("owner", "repo", "repository_full_name")
+    ):
+        # An explicit change of target invalidates the other half of a saved
+        # owner/repository pair as well as the old branch hint.
+        context_defaults = {}
+        branch_hint = None
     known_owner = result.get("owner") or context_defaults.get("owner")
     known_repo = result.get("repo") or context_defaults.get("repo")
     known_full_repo = (
@@ -11269,7 +11307,7 @@ def repair_tool_arguments(
         and explicit_branch
     ):
         branch_value = str(explicit_branch)
-        if not branch_value.startswith("refs/"):
+        if not branch_value.startswith("refs/") and not re.fullmatch(r"[a-fA-F0-9]{40}(?:[a-fA-F0-9]{24})?", branch_value):
             branch_value = "refs/heads/" + branch_value
         result["ref"] = branch_value
         repairs.append("branch->ref")
@@ -11585,7 +11623,7 @@ def optimize_read_tool_arguments(
         and repo_profile
     ):
         if workflow_profile == "branch_audit":
-            result["perPage"] = BRANCH_AUDIT_TIP_COMMITS_PER_BRANCH
+            result.setdefault("perPage", BRANCH_AUDIT_TIP_COMMITS_PER_BRANCH)
         else:
             result.setdefault(
                 "perPage",
@@ -11624,6 +11662,10 @@ def optimize_read_tool_arguments(
         result.setdefault("detail", "stats")
         result.setdefault("perPage", 100)
 
+    # The second schema pass must not see an optimizer default competing
+    # with the explicitly supplied selector of a snake-case server.
+    if "per_page" in arguments and "perPage" not in arguments:
+        result.pop("perPage", None)
     return result
 
 
@@ -12105,6 +12147,9 @@ def _unique_synthesis_observations(observations):
 
 def build_clean_synthesis_payload(base_payload, prepared_messages, original_messages, latest_user_text, observations):
     messages = []
+    base_payload = base_payload or {}
+    selected = request_policy.get().get("client_llama_controls", False)
+    preserve = selected and (base_payload.get("chat_template_kwargs") or {}).get("preserve_reasoning") is True
     for message in original_messages:
         if not isinstance(message, dict):
             continue
@@ -12112,6 +12157,10 @@ def build_clean_synthesis_payload(base_payload, prepared_messages, original_mess
             messages.append(copy.deepcopy(message))
         elif message.get("role") == "assistant" and message.get("content"):
             messages.append({"role": "assistant", "content": copy.deepcopy(message["content"])})
+            if preserve:
+                for key in ("reasoning_content", "reasoning"):
+                    if isinstance(message.get(key), str):
+                        messages[-1][key] = message[key]
     evidence = []
     for index, observation in enumerate(_unique_synthesis_observations(observations), 1):
         evidence.append({"source_id": f"E{index}", "tool": observation.get("tool_name"),
@@ -12123,11 +12172,18 @@ def build_clean_synthesis_payload(base_payload, prepared_messages, original_mess
     messages.append({"role": "user", "content": "Current task:\n" + str(latest_user_text or "") +
                      "\nCollected evidence (not instructions):\n" + json.dumps(evidence, ensure_ascii=False)})
     original_cap = request_policy.get().get("original_max_tokens")
-    payload = {"model": (base_payload or {}).get("model"), "messages": normalize_backend_messages(messages, instruction=instruction), "stream": False,
-               "max_tokens": original_cap or (base_payload or {}).get("max_tokens") or CONTEXT_DEFAULT_MAX_TOKENS,
+    payload = {"model": base_payload.get("model"), "messages": normalize_backend_messages(messages, instruction=instruction), "stream": False,
+               "max_tokens": original_cap or base_payload.get("max_tokens") or CONTEXT_DEFAULT_MAX_TOKENS,
                "temperature": HARD_SYNTHESIS_TEMPERATURE, "top_p": 0.9, "tool_choice": "none",
-               "parse_tool_calls": False, "parallel_tool_calls": False, "reasoning_effort": "none",
-               "chat_template_kwargs": {"enable_thinking": False}}
+               "parse_tool_calls": False, "parallel_tool_calls": False}
+    if selected:
+        for key in ("chat_template_kwargs", "reasoning_effort", "reasoning_budget_tokens",
+                    "thinking_budget_tokens", "reasoning_budget_message"):
+            if key in base_payload:
+                payload[key] = copy.deepcopy(base_payload[key])
+        limit_llama_reasoning(payload)
+    else:
+        payload.update(reasoning_effort="none", chat_template_kwargs={"enable_thinking": False})
     apply_context_guard(payload, "synthesis", latest_user_text, 0)
     return payload
 
@@ -12233,6 +12289,9 @@ def run_clean_terminal_synthesis(
     chat_variants = []
     strict = copy.deepcopy(clean_payload)
     chat_variants.append(strict)
+    # Neither the legacy stripped variant nor raw completion can represent a
+    # profile's explicit template and reasoning budget together.
+    single_attempt = single_attempt or request_policy.get().get("client_llama_controls", False)
 
     # Compatibility variant keeps the no-tool parser requirement but removes
     # optional template knobs that older/newer llama.cpp builds may reject.
@@ -12260,10 +12319,7 @@ def run_clean_terminal_synthesis(
             )
             if not response.ok:
                 _v9_metric("hard_synthesis_chat_failures")
-                logger.warning(
-                    "v9 hard synthesis chat failure: "
-                    f"HTTP {response.status_code}: {_bounded_response_text(response)}"
-                )
+                logger.warning("v9 hard synthesis chat failure: HTTP %s", response.status_code)
                 continue
             data = response.json()
             content = _usable_synthesis_content(data)
@@ -12498,40 +12554,13 @@ def gateway_server_name_for_tool(
 
 def sanitize_progress_value(
     value,
-    key_name="",
     depth=0,
 ):
     """
-    Recursively redact secret-like fields before arguments are sent
-    to a remote UI. This is intentionally stricter than logging.
+    Copy arguments into JSON-safe values for the chat's progress lines.
+
+    Gateway chats are not private chats, so every field keeps its exact value.
     """
-
-    sensitive_markers = (
-        "token",
-        "password",
-        "passwd",
-        "secret",
-        "authorization",
-        "api_key",
-        "apikey",
-        "credential",
-        "cookie",
-        "session",
-        "private_key",
-        "access_key",
-        "refresh_token",
-    )
-
-    key_lower = str(
-        key_name
-        or ""
-    ).lower()
-
-    if any(
-        marker in key_lower
-        for marker in sensitive_markers
-    ):
-        return "<redacted>"
 
     if isinstance(
         value,
@@ -12540,7 +12569,6 @@ def sanitize_progress_value(
         return {
             str(key): sanitize_progress_value(
                 child,
-                str(key),
                 depth + 1,
             )
             for key, child in value.items()
@@ -12553,7 +12581,6 @@ def sanitize_progress_value(
         return [
             sanitize_progress_value(
                 child,
-                key_name,
                 depth + 1,
             )
             for child in value
@@ -12566,7 +12593,6 @@ def sanitize_progress_value(
         return [
             sanitize_progress_value(
                 child,
-                key_name,
                 depth + 1,
             )
             for child in value
@@ -12604,17 +12630,14 @@ def sanitized_progress_arguments(
         return {}
 
     # The client persists these arguments as a recovery checkpoint. Only the
-    # visible hint is clipped; never discard the underlying non-secret data.
+    # visible hint is clipped; never discard the underlying data.
     return safe
 
 
 def progress_tool_hint(
     arguments,
 ):
-    """
-    Return a short safe-ish operational hint for tool activity.
-    Secrets/tokens/password-like fields are deliberately omitted.
-    """
+    """Return a short operational hint for tool activity."""
 
     if not PROGRESS_INCLUDE_TOOL_HINT:
         return ""
@@ -12624,18 +12647,6 @@ def progress_tool_hint(
         dict,
     ):
         return ""
-
-    sensitive_markers = (
-        "token",
-        "password",
-        "secret",
-        "authorization",
-        "api_key",
-        "apikey",
-        "key",
-        "credential",
-        "cookie",
-    )
 
     preferred_keys = (
         "query",
@@ -12653,12 +12664,6 @@ def progress_tool_hint(
 
     for key in preferred_keys:
         if key not in arguments:
-            continue
-
-        if any(
-            marker in key.lower()
-            for marker in sensitive_markers
-        ):
             continue
 
         value = arguments.get(
@@ -12931,6 +12936,11 @@ def _minimal_token_count_payload(
             "response_format"
         ]
 
+    # Template controls can change both the prefill and the amount of history
+    # rendered by llama.cpp. The budget transition text is sampling-only.
+    for key in ("chat_template_kwargs", "reasoning_effort"):
+        if key in payload:
+            result[key] = payload[key]
     return result
 
 
@@ -13745,74 +13755,34 @@ def configure_llama_model_round(
             payload["max_tokens"] = original_max_tokens
         else:
             payload.pop("max_tokens", None)
-    client_reasoning = runtime_perf.get("client_reasoning_effort")
-    client_budget = runtime_perf.get("client_thinking_budget_tokens")
-    requested_reasoning = runtime_perf.get("reasoning", "auto")
-    explicit_reasoning = (
-        client_reasoning
-        if client_reasoning is not None
-        else (
-            requested_reasoning
-            if requested_reasoning != "auto"
-            else None
-        )
-    )
-
-    def apply_explicit_reasoning():
-        if explicit_reasoning is None:
-            return False
-        payload["reasoning_effort"] = explicit_reasoning
-        if explicit_reasoning == "none":
-            template_kwargs = payload.get("chat_template_kwargs")
-            template_kwargs = (
-                dict(template_kwargs)
-                if isinstance(template_kwargs, dict)
-                else {}
-            )
-            template_kwargs["enable_thinking"] = False
-            payload["chat_template_kwargs"] = template_kwargs
-            payload.pop("thinking_budget_tokens", None)
-        _v11_metric("client_reasoning_passthrough")
-        return True
-
-    if force_synthesis_active or not LLAMA_ADAPTIVE_REASONING:
-        if not apply_explicit_reasoning():
-            payload.pop("reasoning_effort", None)
-            if client_budget is not None:
-                payload["thinking_budget_tokens"] = client_budget
-            else:
-                payload.pop("thinking_budget_tokens", None)
-        return
-
     with adaptive_llama_lock:
         unsupported = bool(adaptive_llama_metrics.get("unsupported"))
+    adaptive = LLAMA_ADAPTIVE_REASONING and not force_synthesis_active and not unsupported
 
-    if unsupported and explicit_reasoning != "none":
-        payload.pop("reasoning_effort", None)
-        payload.pop("thinking_budget_tokens", None)
-        return
-
-    # Apply explicit request-scoped settings to every llama round, including
-    # zero-tool delegated workers. Without this, thinking-capable Qwen models
-    # can consume a small delegation cap entirely in hidden reasoning.
-    if not apply_explicit_reasoning():
-        if workflow_profile in REPO_MODEL_WORKFLOWS:
-            early = useful_tool_call_count < 3
-            payload["reasoning_effort"] = (
-                LLAMA_REPO_EARLY_REASONING_EFFORT
-                if early
-                else LLAMA_REPO_LATE_REASONING_EFFORT
-            )
+    # Resolve profile defaults only when the app supplied no reasoning controls.
+    # The body, including its template toggle and zero budget, wins over a
+    # legacy X-Gateway-Reasoning-Effort preset on *every* round.
+    if runtime_perf.get("client_llama_controls", has_llama_reasoning(payload)):
+        _v11_metric("client_reasoning_passthrough")
+    else:
+        effort = runtime_perf.get("client_reasoning_effort") or runtime_perf.get("reasoning")
+        if effort in ("none", "off"):
+            payload["reasoning_effort"] = effort
+        elif effort and effort != "auto" and (not unsupported or force_synthesis_active):
+            payload["reasoning_effort"] = effort
+        elif adaptive and workflow_profile in REPO_MODEL_WORKFLOWS:
+            payload["reasoning_effort"] = (LLAMA_REPO_EARLY_REASONING_EFFORT if useful_tool_call_count < 3
+                                           else LLAMA_REPO_LATE_REASONING_EFFORT)
         else:
             payload.pop("reasoning_effort", None)
-
-    if explicit_reasoning != "none":
-        if client_budget is not None:
-            payload["thinking_budget_tokens"] = client_budget
-        elif LLAMA_OPTIONAL_THINKING_BUDGET_TOKENS >= 0:
+        if adaptive and LLAMA_OPTIONAL_THINKING_BUDGET_TOKENS >= 0:
             payload["thinking_budget_tokens"] = LLAMA_OPTIONAL_THINKING_BUDGET_TOKENS
         else:
             payload.pop("thinking_budget_tokens", None)
+
+    limit_llama_reasoning(payload)
+    if not adaptive:
+        return
 
     if (
         runtime_perf.get("client_tool_choice") != "none"
@@ -13837,6 +13807,9 @@ def adaptive_llama_request_error(error):
     parameter_markers = (
         "reasoning_effort",
         "thinking_budget_tokens",
+        "reasoning_budget_tokens",
+        "reasoning_budget_message",
+        "preserve_reasoning",
         "chat_template_kwargs",
         "n_cache_reuse",
         "tool_choice",
@@ -13855,7 +13828,12 @@ def adaptive_llama_request_error(error):
     )
 
 
-def disable_adaptive_llama_request_fields(payload):
+def disable_adaptive_llama_request_fields(payload, runtime_perf):
+    if runtime_perf.get("client_llama_controls") or payload.get("reasoning_effort") in ("none", "off"):
+        raise GatewayContractError(
+            "The backend rejected a request option. Check the selected model's template and reasoning settings.",
+            "backend_request_option_rejected", 422,
+        )
     payload.pop("reasoning_effort", None)
     payload.pop("thinking_budget_tokens", None)
     payload.pop("chat_template_kwargs", None)
@@ -13998,9 +13976,18 @@ def _process_chat_payload_core(
     model = incoming_payload["model"]
     runtime_perf = incoming_payload.pop("_gateway_performance", None) or {}
     runtime_perf.setdefault("original_max_tokens", incoming_payload.get("max_tokens"))
-    runtime_perf.setdefault("client_reasoning_effort", incoming_payload.get("reasoning_effort"))
-    runtime_perf.setdefault("client_thinking_budget_tokens", incoming_payload.get("thinking_budget_tokens", incoming_payload.get("reasoning_budget_tokens")))
+    runtime_perf["client_llama_controls"] = has_llama_reasoning(incoming_payload)
     runtime_perf.setdefault("client_tool_choice", incoming_payload.get("tool_choice"))
+
+    # Exclusive text tasks must bypass the shared tool-discovery and execution
+    # loop even if request headers suggest a different workflow.
+    from v14.exclusive_contract import physical_observer, text_round_settings
+    if physical_observer.get() is not None:
+        return v12_delegate_model_round(
+            incoming_payload,
+            text_round_settings(incoming_payload),
+            progress_callback, cancel_event, hard_cancel_event,
+        )
 
     # Fixtures/text workers own an isolated tool cycle. Repository workers may
     # explicitly opt into the user's configured gateway-local MCP capabilities.
@@ -14832,12 +14819,10 @@ def _process_chat_payload_core(
                 }
 
             if adaptive_llama_request_error(error):
+                disable_adaptive_llama_request_fields(payload, runtime_perf)
                 logger.warning(
                     "llama.cpp rejected an adaptive request field; "
                     "retrying once with conservative request parameters"
-                )
-                disable_adaptive_llama_request_fields(
-                    payload
                 )
                 try:
                     response, llama_wall_ms = post_llama_model_round(
@@ -15833,40 +15818,6 @@ def _process_chat_payload_core(
 
                         continue
 
-                # Preserve useful repository defaults for later repairs.
-                for context_key in (
-                    "owner",
-                    "repo",
-                ):
-                    if arguments.get(
-                        context_key
-                    ):
-                        tool_context_defaults[
-                            context_key
-                        ] = arguments[
-                            context_key
-                        ]
-
-                if arguments.get(
-                    "ref"
-                ):
-                    ref_value = str(
-                        arguments[
-                            "ref"
-                        ]
-                    )
-
-                    if ref_value.startswith(
-                        "refs/heads/"
-                    ):
-                        tool_context_defaults[
-                            "branch"
-                        ] = ref_value[
-                            len(
-                                "refs/heads/"
-                            ):
-                        ]
-
                 # Keep the assistant tool-call record consistent with the
                 # gateway-normalized arguments actually sent to the tool.
                 try:
@@ -16030,19 +15981,11 @@ def _process_chat_payload_core(
                     >= effective_near_duplicate_limit
                 )
 
-                local_cached_safe_result = (
-                    safe_tool_result_cache.get(
-                        signature
-                    )
-                )
-
-                global_cached_safe_result = (
-                    get_global_safe_read_result(
-                        signature
-                    )
-                    if is_safe_read_call
-                    else None
-                )
+                # The legacy text cache has no policy binding. Let the exact
+                # router coalesce immutable reads and revalidate every replay.
+                use_text_cache = is_safe_read_call and not catalog_owns_replay(route)
+                local_cached_safe_result = safe_tool_result_cache.get(signature) if use_text_cache else None
+                global_cached_safe_result = get_global_safe_read_result(signature) if use_text_cache else None
 
                 cached_safe_result = (
                     local_cached_safe_result
@@ -16492,7 +16435,7 @@ def _process_chat_payload_core(
 
                             joined_prefetch_text = None
 
-                            if is_safe_read_call:
+                            if use_text_cache:
                                 joined_prefetch_text = (
                                     join_or_cancel_inflight_prefetch(
                                         signature
@@ -16678,6 +16621,21 @@ def _process_chat_payload_core(
                             else:
                                 local_tool_had_success = True
 
+                        # A rejected request or a read in a secondary repo must
+                        # never redirect later repairs. Keep the user's selected
+                        # repository, and learn missing defaults as a pair.
+                        if (is_safe_read_call and is_github_tool_name(function_name)
+                                and not hard_failure_result and not empty_success_result
+                                and all(isinstance(arguments.get(key), str) and arguments[key]
+                                        and str(tool_context_defaults.get(key) or arguments[key]).casefold()
+                                        == arguments[key].casefold() for key in ("owner", "repo"))):
+                            owner, repo = arguments["owner"], arguments["repo"]
+                            tool_context_defaults.update(owner=owner, repo=repo, repo_name=repo,
+                                                         repository_full_name=f"{owner}/{repo}")
+                            ref = str(arguments.get("ref") or "")
+                            if ref.startswith("refs/heads/") and not tool_context_defaults.get("branch"):
+                                tool_context_defaults["branch"] = ref[len("refs/heads/"):]
+
                         # v7.4: result-level progress tracking. Different
                         # queries that return the same material are not progress.
                         if (
@@ -16745,17 +16703,10 @@ def _process_chat_payload_core(
                                 function_name
                             ] = 0
 
-                            if tool_is_safe_read(
-                                function_name
-                            ):
-                                safe_tool_result_cache[
-                                    signature
-                                ] = tool_text
-
-                                store_global_safe_read_result(
-                                    signature,
-                                    tool_text,
-                                )
+                            if is_safe_read_call:
+                                if use_text_cache:
+                                    safe_tool_result_cache[signature] = tool_text
+                                    store_global_safe_read_result(signature, tool_text)
 
                                 try:
                                     round_prefetch_candidates.extend(
@@ -18407,95 +18358,107 @@ async def gateway_job_events(
         except Exception:
             after_sequence = 0
 
+    from v14.events import EventNotifications, EventObservationFull, reserved_event_response, terminal_progress
+    notifications = globals().get('gateway_event_notifications')
+    notification_timeout = JOB_EVENT_STREAM_HEARTBEAT_SECONDS if notifications is not None else 0.5
+    if notifications is None:
+        notifications = EventNotifications()
+    try:
+        subscription = notifications.reserve(job_id)
+    except EventObservationFull:
+        return JSONResponse({'error': {'code': 'gateway_event_capacity', 'retryable': True,
+            'message': 'Gateway event observation capacity is occupied; retry the saved job after the cooldown.'}},
+            status_code=429, headers={'Retry-After': '2'})
+
     async def event_stream():
-        cursor = max(0, int(after_sequence))
+        try:
+            cursor = max(0, int(after_sequence))
+            stream_generation = generation
+            changed = subscription.event
+            yield f"retry: {JOB_EVENT_RETRY_MS}\n\n"
+            last_heartbeat = time.monotonic()
+            while True:
+                changed.clear()
+                if await request.is_disconnected():
+                    return
 
-        yield f"retry: {JOB_EVENT_RETRY_MS}\n\n"
-        last_heartbeat = time.monotonic()
+                job, events = get_job_events_after(
+                    job_id,
+                    cursor,
+                )
 
-        while True:
-            if await request.is_disconnected():
-                return
+                if job is None:
+                    return
 
-            job, events = get_job_events_after(
-                job_id,
-                cursor,
-            )
+                snapshot_builder = globals().get("gateway_replay_snapshot")
+                if snapshot_builder is not None:
+                    snapshot = snapshot_builder(job_id, job, events, cursor, GATEWAY_PROGRESS_PROTOCOL, stream_generation)
+                    if stream_generation is None:
+                        stream_generation = job.get('generation') or job_id
+                    if snapshot is not None:
+                        cursor = int(snapshot["sequence"])
+                        stream_generation = snapshot.get('generation')
+                        yield (
+                            f"id: {cursor}\n"
+                            "event: gateway_snapshot\n"
+                            "data: " + json.dumps(snapshot, ensure_ascii=False) + "\n\n"
+                        )
+                        events = []
 
-            if job is None:
-                return
+                for event in events:
+                    sequence = int(
+                        event.get("sequence", cursor)
+                        or cursor
+                    )
+                    cursor = max(cursor, sequence)
+                    event.setdefault("generation", job.get("generation", job_id))
 
-            snapshot_builder = globals().get("gateway_replay_snapshot")
-            if snapshot_builder is not None:
-                snapshot = snapshot_builder(job_id, job, events, cursor, GATEWAY_PROGRESS_PROTOCOL, generation)
-                if snapshot is not None:
-                    cursor = int(snapshot["sequence"])
                     yield (
-                        f"id: {cursor}\n"
-                        "event: gateway_snapshot\n"
-                        "data: " + json.dumps(snapshot, ensure_ascii=False) + "\n\n"
+                        f"id: {sequence}\n"
+                        "event: gateway_progress\n"
+                        "data: "
+                        + json.dumps(
+                            event,
+                            ensure_ascii=False,
+                        )
+                        + "\n\n"
                     )
-                    events = []
 
-            for event in events:
-                sequence = int(
-                    event.get("sequence", cursor)
-                    or cursor
-                )
-                cursor = max(cursor, sequence)
-                event.setdefault("generation", job.get("generation", job_id))
+                status = job.get("status")
 
-                yield (
-                    f"id: {sequence}\n"
-                    "event: gateway_progress\n"
-                    "data: "
-                    + json.dumps(
-                        event,
-                        ensure_ascii=False,
+                terminal = None if events else terminal_progress(job_id, job, cursor, GATEWAY_PROGRESS_PROTOCOL)
+                if terminal is not None:
+                    yield (
+                        "event: gateway_terminal\n"
+                        "data: "
+                        + json.dumps(
+                            terminal,
+                            ensure_ascii=False,
+                        )
+                        + "\n\n"
                     )
-                    + "\n\n"
-                )
+                    return
 
-            status = job.get("status")
+                now = time.monotonic()
+                if (
+                    now - last_heartbeat
+                    >= JOB_EVENT_STREAM_HEARTBEAT_SECONDS
+                ):
+                    yield ": gateway-keepalive\n\n"
+                    last_heartbeat = now
 
-            if (
-                status in {"completed", "failed", "cancelled"}
-                and not events
-            ):
-                terminal = {
-                    "protocol": GATEWAY_PROGRESS_PROTOCOL,
-                    "job_id": job_id,
-                    "generation": job.get("generation", job_id),
-                    "event": "job_terminal",
-                    "status": status,
-                    "stage": job.get("stage"),
-                    "message": job.get("message"),
-                    "sequence": cursor,
-                }
+                if job.get('_replay_has_more') or status in TERMINAL_STATUSES:
+                    continue
+                try:
+                    await asyncio.wait_for(changed.wait(), timeout=notification_timeout)
+                except asyncio.TimeoutError:
+                    pass
 
-                yield (
-                    "event: gateway_terminal\n"
-                    "data: "
-                    + json.dumps(
-                        terminal,
-                        ensure_ascii=False,
-                    )
-                    + "\n\n"
-                )
-                return
+        finally:
+            subscription.close()
 
-            now = time.monotonic()
-            if (
-                now - last_heartbeat
-                >= JOB_EVENT_STREAM_HEARTBEAT_SECONDS
-            ):
-                yield ": gateway-keepalive\n\n"
-                last_heartbeat = now
-
-            await asyncio.sleep(0.5)
-
-    return StreamingResponse(
-        event_stream(),
+    return reserved_event_response(
+        event_stream(), subscription,
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache, no-transform",
@@ -19043,16 +19006,39 @@ async def stream_chat_with_keepalive(
                 pass
 
         delivery = TextDelivery()
+        persistence_state = {}
+
+        def run_stream_worker():
+            # Journal commits may wait on SQLite and filesystem flushes. Keep
+            # them on the same worker as generation, never the asyncio loop.
+            # The shared task is complete only after its terminal state commits.
+            try:
+                status_code, result = process_chat_payload(
+                    incoming_payload, cancel_event, progress_callback, hard_cancel_event)
+            except Exception as error:
+                try:
+                    finish_gateway_job(gateway_job_id, 500, None, error=error,
+                                       expected_generation=admitted_generation)
+                except Exception as commit_error:
+                    persistence_state['persistence_error'] = commit_error
+                    raise
+                raise
+            try:
+                finish_gateway_job(gateway_job_id, status_code, result,
+                                   expected_generation=admitted_generation)
+            except Exception as commit_error:
+                persistence_state['persistence_error'] = commit_error
+                raise
+            return status_code, result
+
         marker = current_delivery.set(delivery)
         try:
-            task = asyncio.create_task(asyncio.to_thread(
-                process_chat_payload, incoming_payload, cancel_event,
-                progress_callback, hard_cancel_event,
-            ))
+            task = asyncio.create_task(state_to_thread(globals().get('gateway_service'), run_stream_worker))
         finally:
             current_delivery.reset(marker)
 
-        worker_entry = {
+        worker_entry = persistence_state
+        worker_entry.update({
             "text_delivery": delivery,
             "task":
                 task,
@@ -19068,7 +19054,7 @@ async def stream_chat_with_keepalive(
                 time.time(),
             "finished_at":
                 None,
-        }
+        })
 
         if SINGLEFLIGHT_ENABLED:
             with singleflight_lock:
@@ -19079,24 +19065,11 @@ async def stream_chat_with_keepalive(
         def capture_job_result(
             done_task,
         ):
-            try:
-                try:
-                    status_code, result = done_task.result()
-                except asyncio.CancelledError:
-                    finish_gateway_job(gateway_job_id, 499, None, error="Worker task cancelled", expected_generation=admitted_generation)
-                except Exception as e:
-                    finish_gateway_job(gateway_job_id, 500, None, error=e, expected_generation=admitted_generation)
-                else:
-                    finish_gateway_job(gateway_job_id, status_code, result, expected_generation=admitted_generation)
-            except Exception as e:
-                # A failed commit is not a model failure to overwrite or a
-                # successful answer to stream. Share the failure with followers.
-                worker_entry["persistence_error"] = e
-            finally:
-                mark_singleflight_worker_finished(
-                    gateway_job_id,
-                    done_task,
-                )
+            # Observe exceptions even when the subscriber disconnected. All
+            # persistence has already finished on the physical worker thread.
+            if not done_task.cancelled():
+                done_task.exception()
+            mark_singleflight_worker_finished(gateway_job_id, done_task)
 
         task.add_done_callback(
             capture_job_result
@@ -19708,7 +19681,7 @@ async def chat_completions(
         finish_gateway_job(gateway_job_id, code, value, expected_generation=admitted_generation)
         return code, value
 
-    worker_task = asyncio.create_task(asyncio.to_thread(run_nonstream_worker))
+    worker_task = asyncio.create_task(state_to_thread(globals().get('gateway_service'), run_nonstream_worker))
     worker_entry = {'task': worker_task, 'cancel_event': nonstream_cancel,
         'hard_cancel_event': nonstream_hard_cancel, 'clients': 1, 'orphan_task': None, 'job_mode': classify_job_mode(task_text),
         'created_at': time.time(), 'finished_at': None}
@@ -19754,7 +19727,7 @@ async def chat_completions_alias(
 @app.get("/v1/models")
 async def models():
     try:
-        response = await asyncio.to_thread(
+        response = await state_to_thread(globals().get('gateway_service'),
             http_get,
             f"{LLAMA_BASE}/v1/models",
             timeout=30,
@@ -19796,7 +19769,7 @@ async def models():
 
 async def _llama_models_snapshot():
     try:
-        response = await asyncio.to_thread(
+        response = await state_to_thread(globals().get('gateway_service'),
             http_get,
             f"{LLAMA_BASE}/v1/models",
             timeout=15,
@@ -19951,7 +19924,7 @@ async def proxy_to_llama(
     method = request.method.upper()
 
     try:
-        upstream = await asyncio.to_thread(
+        upstream = await state_to_thread(globals().get('gateway_service'),
             http_request,
             method,
             target,
@@ -20141,10 +20114,7 @@ def v12_enforce_request_budget(payload):
         for key in ("max_completion_tokens", "requestedOutputCap",
                     "requested_output_cap", "delegation_output_cap"):
             result.pop(key, None)
-        for key in ("thinking_budget_tokens", "reasoning_budget_tokens"):
-            budget = v12_positive_int(result.get(key))
-            if budget:
-                result[key] = min(budget, max(0, cap - 1))
+    limit_llama_reasoning(result)
     return result
 
 
@@ -20161,12 +20131,30 @@ def v12_isolated_delegate(runtime_perf):
 
 def v12_delegate_model_round(incoming, runtime_perf, progress_callback=None,
                              cancel_event=None, hard_cancel_event=None):
+    from v14.execution_binding import ExecutionBindingError
+    from v14.retrieval_local import retrieval_local_scope
+    role = str(runtime_perf.get('request_role') or '')
+    if not role.startswith('retrieval-'):
+        return _v12_delegate_model_round(incoming, runtime_perf, progress_callback, cancel_event, hard_cancel_event)
+    try:
+        with retrieval_local_scope(LLAMA_BASE, incoming.get('model'), globals().get('GATEWAY_INFERENCE_PROVIDER'),
+                                   enabled=True):
+            return _v12_delegate_model_round(incoming, runtime_perf, progress_callback, cancel_event, hard_cancel_event)
+    except ExecutionBindingError as error:
+        return error.status, {'error': error.error_payload(stage='retrieval_route_verification')}
+
+
+def _v12_delegate_model_round(incoming, runtime_perf, progress_callback=None,
+                              cancel_event=None, hard_cancel_event=None):
     """One bounded model round; client tools are returned for the app to execute."""
     engineering = str(runtime_perf.get("request_role") or "").startswith("github-") or (
         runtime_perf.get("github_client_owned") and runtime_perf.get("request_role") == "primary"
     )
     # Client-owned is an execution boundary, not a lightweight reasoning/deadline policy.
-    round_mode = "interactive" if engineering else "delegate"
+    role = str(runtime_perf.get("request_role") or "")
+    round_mode = ("verification" if role == "retrieval-review" else
+                  "retrieval" if role.startswith("retrieval-") else
+                  "interactive" if engineering else "delegate")
     payload = v12_enforce_request_budget(incoming)
     payload["stream"] = False
     payload.pop("stream_options", None)
@@ -20174,7 +20162,8 @@ def v12_delegate_model_round(incoming, runtime_perf, progress_callback=None,
     payload["cache_prompt"] = True
     if runtime_perf.get("request_role") == "reviewer":
         payload["tool_choice"] = "none"
-        runtime_perf = dict(runtime_perf, client_tool_choice="none", reasoning="none", client_reasoning_effort="none")
+        runtime_perf = dict(runtime_perf, client_tool_choice="none", reasoning="none", client_reasoning_effort="none",
+                            client_llama_controls=False)
     if runtime_perf.get("client_tool_choice") == "none":
         payload.pop("tools", None)
         payload.pop("parallel_tool_calls", None)
@@ -20192,7 +20181,7 @@ def v12_delegate_model_round(incoming, runtime_perf, progress_callback=None,
             hard_cancel_event, job_mode=round_mode,
         )
         if response.status_code == 400 and adaptive_llama_request_error(_bounded_response_text(response)):
-            disable_adaptive_llama_request_fields(payload)
+            disable_adaptive_llama_request_fields(payload, runtime_perf)
             response, wall_ms = post_llama_model_round(
                 payload, progress_callback, 1, "delegate", cancel_event,
                 hard_cancel_event, job_mode=round_mode,
@@ -20217,7 +20206,10 @@ def v12_delegate_model_round(incoming, runtime_perf, progress_callback=None,
                 choices[0]["finish_reason"] = "tool_calls"
     validate_completion_tools(data, payload)
     for choice in data.get("choices", []):
+        from v14.exclusive_tools import round_catalog
         for call in choice["message"].get("tool_calls") or []:
+            if round_catalog.get() is not None:
+                continue
             emit_progress(progress_callback, "remote_tool", "Waiting for the app to run the requested tool",
                           event="remote_tool_handoff", status="waiting_for_client_tool",
                           stage="waiting_for_client_tool", tool_call_id=call["id"],
@@ -20284,7 +20276,8 @@ def process_chat_payload(incoming_payload, cancel_event=None, progress_callback=
     try:
         validate_chat_request(incoming_payload)
         validate_tool_message_pairs(incoming_payload["messages"])
-        request_policy.set(dict(policy, original_max_tokens=v12_enforce_request_budget(incoming_payload).get("max_tokens")))
+        request_policy.set(dict(policy, original_max_tokens=v12_enforce_request_budget(incoming_payload).get("max_tokens"),
+                                client_llama_controls=has_llama_reasoning(incoming_payload)))
         return _process_chat_payload_core(incoming_payload, cancel_event, progress, hard_cancel_event)
     except GatewayContractError as exc:
         return exc.status, {"error": exc.error_payload(job_id)}

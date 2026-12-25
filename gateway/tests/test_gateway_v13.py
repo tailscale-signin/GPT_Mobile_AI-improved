@@ -110,6 +110,24 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(messages, original)
         self.assertLess(len(compacted), len(messages))
 
+    def test_compaction_retains_intervening_user_requirements_in_order_or_refuses(self):
+        messages = []
+        for index in range(14):
+            messages.extend([{'role': 'user', 'content': 'Constraint ' + str(index)},
+                             {'role': 'assistant', 'content': 'superseded response ' * 100}])
+        messages[8].update(name='reviewer', content=[{'type': 'text', 'text': 'Keep the previous signature.'}])
+        original = copy.deepcopy(messages)
+        for emergency in (False, True):
+            view = compact_history(messages, emergency=emergency)
+            self.assertEqual(original[::2], [row for row in view if row['role'] == 'user'])
+            roles = [row['role'] for row in view if row['role'] != 'system']
+            self.assertEqual(['user', 'assistant'] * 14, roles)
+            self.assertIn('Responses from', view[0]['content'])
+        body = {'messages': messages, 'max_tokens': 12}
+        with self.assertRaises(GatewayContractError):
+            fit_context(body, 512, lambda candidate: (900, 'SELECTED_TOKENIZER'))
+        self.assertEqual(original, body['messages'])
+
     def test_invalid_requests(self):
         for body in [[], {}, dict(request(), n=2), dict(request(), max_tokens=True),
                      dict(request(), tools=request()['tools'] * 2)]:
@@ -270,6 +288,98 @@ class V13IntegrationTests(_IntegrationBase):
         finally:
             current_device.reset(marker)
 
+    def test_replay_identity_keeps_opaque_cursors_and_exact_source_selections(self):
+        key = self.gateway.make_tool_call_signature
+        target = self.gateway.tool_novelty_target
+        base = dict(owner='owner', repo='repo', cursor='Aa+/=', ref='Main', path='Src/One.py')
+        name = 'github-official_get_file_contents'
+        self.assertEqual(key(name, base), key(name, json.dumps(dict(reversed(list(base.items()))))))
+        for edit in (dict(cursor='aa+/='), dict(cursor='Aa-/='), dict(path='src/one.py'),
+                     dict(ref='main'), dict(page=2), dict(offset=2), dict(start_line=120),
+                     dict(ranges=[dict(path='One.py', start_line=20)]), dict(action='jobs'),
+                     dict(run_id=1), dict(job_id=2), dict(after='new')):
+            with self.subTest(edit=edit):
+                other = dict(base, **edit)
+                self.assertNotEqual(key(name, base), key(name, other))
+                self.assertNotEqual(target(base), target(other))
+        self.assertEqual(target(base), target(dict(base, elapsed_ms=15)))
+        self.assertNotIn(base['cursor'], target(base))
+        self.assertNotEqual(self.gateway.result_fingerprint('ReadMe'), self.gateway.result_fingerprint('README'))
+        args = dict(perPage=12, page=3)
+        self.assertEqual(12, self.gateway.optimize_read_tool_arguments(
+            'github-official_list_commits', args, 'branch_audit')['perPage'])
+        snake = self.gateway.optimize_read_tool_arguments('github-official_list_issues',
+                                                          dict(per_page=17, page=3), 'repo_analysis')
+        self.assertNotIn('perPage', snake)
+        self.assertEqual(17, snake['per_page'])
+
+    def test_read_repairs_follow_exact_schema_and_never_mix_repository_targets(self):
+        name = 'github-official_get_file_contents'
+        schema = dict(properties={key: {} for key in ('owner', 'repo', 'ref', 'runId', 'job_id', 'pageToken')},
+                      required=['owner', 'repo'])
+        defaults = dict(owner='first', repo='project', branch='first-branch')
+        repair = self.gateway.repair_tool_arguments
+        with patch.dict(self.gateway.mcp_tool_metadata, {name: {'inputSchema': schema}}):
+            args, _, missing = repair(name, dict(run_id=7, jobId=8, page_token='Aa=', branch='b' * 40), defaults)
+            self.assertEqual([], missing)
+            self.assertEqual(dict(owner='first', repo='project', runId=7, job_id=8, pageToken='Aa=', ref='b' * 40), args)
+            args, _, missing = repair(name, dict(owner='second'), defaults, branch_hint='first-branch')
+            self.assertEqual(['repo'], missing)
+            self.assertEqual({'owner': 'second'}, args)
+            args, _, missing = repair(name, dict(repo='second/repo'), defaults, branch_hint='first-branch')
+            self.assertEqual(dict(owner='second', repo='repo'), args)
+            self.assertEqual([], missing)
+            _, _, missing = repair(name, dict(runId=5, run_id=8), defaults)
+            self.assertEqual(['unambiguous runId'], missing)
+
+    def test_mutation_fences_override_unsafe_replay_hints(self):
+        for short, hints in [('push_files', {'readOnlyHint': True}), ('get_file_contents', {
+                'readOnlyHint': True, 'destructiveHint': True})]:
+            name = 'github-official_' + short
+            with patch.dict(self.gateway.mcp_tool_metadata, {name: {'tool': short, 'annotations': hints}}):
+                self.assertTrue(self.gateway.tool_is_mutating(name))
+                self.assertFalse(self.gateway.tool_is_safe_read(name))
+
+    def test_desktop_replay_reenters_admission_instead_of_reusing_unbound_text(self):
+        name = 'github-official_list_issues'
+        args = {'owner': 'team', 'repo': 'project'}
+        body = {'model': 'local', 'messages': [{'role': 'user', 'content': 'List GitHub issues in team/project'}]}
+        schema = {'type': 'object', 'properties': {'owner': {'type': 'string'}, 'repo': {'type': 'string'}}}
+        tool = {'type': 'function', 'function': {'name': name, 'parameters': schema}}
+        metadata = {name: {'server': 'github-official', 'tool': 'list_issues', 'inputSchema': schema}}
+        rounds = []
+        for call_id in ('issue-list-1', 'issue-list-2', None):
+            response = Mock(status_code=200)
+            calls = [dict(call(json.dumps(args), name), id=call_id)] if call_id else []
+            response.json.return_value = result(calls)
+            rounds.append((response, 5))
+        execute = Mock(return_value={'plain_text_response': 'current authorized GitHub observations'})
+        history = []
+        with patch.object(self.gateway, 'gateway_action_ledger', object(), create=True), patch.multiple(
+                self.gateway, AUTO_MEMORY_STORE=False,
+                prepare_messages_with_memory=lambda rows, **kw: rows,
+                get_llama_native_tool_names=lambda: [], get_all_mcp_tools=lambda: [tool],
+                load_mcp_config=lambda: {'github-official': {}}, mcp_tool_metadata=metadata,
+                apply_context_guard=lambda *a, **kw: {}, observe_llama_prompt_cache=Mock(),
+                post_llama_model_round=Mock(side_effect=rounds), execute_mcp_tool=execute,
+                get_global_safe_read_result=Mock(return_value='private text from previous authorization'),
+                join_or_cancel_inflight_prefetch=Mock(return_value='stale speculative read'),
+                checkpoint_tool_learnings=Mock()):
+            status, _ = self.gateway._process_chat_payload_core(body, progress_callback=history.append)
+        self.assertEqual(200, status)
+        self.assertEqual(2, execute.call_count)
+        self.assertNotIn('private text', str(history))
+        self.assertNotIn('stale speculative', str(history))
+
+    def test_catalogue_prefetch_only_warms_bound_immutable_files(self):
+        name = 'github-official_get_file_contents'
+        args = dict(owner='team', repo='project', ref='b' * 40)
+        listing = json.dumps([{'path': 'src/ok.py'}, {'path': 'src/wrong.py', 'full_name': 'else/other'}])
+        with patch.object(self.gateway, 'gateway_action_ledger', object(), create=True):
+            self.assertEqual([(name, dict(args, path='src/ok.py'))],
+                             self.gateway.extract_prefetch_candidates(name, args, listing))
+            self.assertEqual([], self.gateway.extract_prefetch_candidates(name, dict(args, ref='main'), listing))
+
     def test_reviewer_never_inherits_tools(self):
         body = request()
         body['_gateway_performance'] = {'request_role': 'reviewer', 'delegated_worker': True,
@@ -282,6 +392,38 @@ class V13IntegrationTests(_IntegrationBase):
         forwarded = dispatch.call_args.args[0]
         self.assertNotIn('tools', forwarded)
         self.assertEqual(forwarded['tool_choice'], 'none')
+
+    def test_retrieval_helpers_dispatch_in_background_and_review_in_verification(self):
+        for role, lane in (('retrieval-plan', 'retrieval'), ('retrieval-extract', 'retrieval'),
+                           ('retrieval-review', 'verification'), ('github-primary', 'interactive'),
+                           ('reviewer', 'delegate')):
+            with self.subTest(role=role):
+                body = request()
+                body['_gateway_performance'] = {'request_role': role, 'delegated_worker': True,
+                                                'allow_gateway_local_tools': False, 'client_tool_choice': 'none'}
+                upstream = Mock(status_code=200)
+                upstream.json.return_value = result()
+                with patch.object(self.gateway, 'post_llama_model_round', return_value=(upstream, 1)) as dispatch, \
+                     patch.object(self.gateway, 'apply_context_guard'), patch.object(self.gateway, 'observe_llama_prompt_cache'), \
+                     patch('v14.retrieval_local.verify_model'):
+                    status, _ = self.gateway.process_chat_payload(body)
+                self.assertEqual(200, status)
+                self.assertEqual(lane, dispatch.call_args.kwargs['job_mode'])
+                self.assertNotIn('tools', dispatch.call_args.args[0])
+                self.assertEqual(body['max_tokens'], dispatch.call_args.args[0]['max_tokens'])
+
+    def test_retrieval_local_guard_rejects_remote_backend_before_any_context_or_inference_work(self):
+        body = request()
+        body['_gateway_performance'] = {'request_role': 'retrieval-extract', 'delegated_worker': True,
+                                        'allow_gateway_local_tools': False, 'client_tool_choice': 'none'}
+        with patch.object(self.gateway, 'LLAMA_BASE', 'https://paid.example/v1'), \
+             patch.object(self.gateway, 'post_llama_model_round') as dispatch, \
+             patch.object(self.gateway, 'apply_context_guard') as context:
+            status, data = self.gateway.process_chat_payload(body)
+        self.assertEqual(409, status)
+        self.assertEqual('RETRIEVAL_LOCAL_ROUTE_UNAVAILABLE', data['error']['code'])
+        dispatch.assert_not_called()
+        context.assert_not_called()
 
     def test_synthesis_retains_all_unique_evidence_and_requested_budget(self):
         body = request()

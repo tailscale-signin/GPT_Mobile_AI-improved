@@ -13,7 +13,6 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.logging.DEFAULT
 import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.plugins.logging.Logger
-import io.ktor.client.plugins.logging.Logging
 import io.ktor.client.plugins.sse.SSE
 import io.ktor.client.request.header
 import io.ktor.http.ContentType
@@ -31,23 +30,33 @@ import okhttp3.ConnectionPool
 class NetworkClient @Inject constructor(
     private val httpEngine: HttpClientEngineFactory<*>
 ) {
-    private val idleConnectionPool = ConnectionPool(32, 10, TimeUnit.MINUTES)
+    // Keep the existing 32 idle-socket budget. Search fan-out cannot evict the
+    // selected model's warm socket, and protected requests never inherit it.
+    private val idleConnectionPool = ConnectionPool(20, 10, TimeUnit.MINUTES)
+    private val searchConnectionPool = ConnectionPool(8, 2, TimeUnit.MINUTES)
+    private val maskedConnectionPool = ConnectionPool(4, 2, TimeUnit.MINUTES)
     private val gatewayReadConnectionPool = ConnectionPool(8, 5, TimeUnit.MINUTES)
 
     /** Metadata recovery cannot evict the provider/streaming pool or close TLS sockets on Main. */
     internal suspend fun evictIdleConnections() = withContext(Dispatchers.IO) { gatewayReadConnectionPool.evictAll() }
 
     private val client by lazy { createClient(idleConnectionPool) }
+    private val foregroundSearch by lazy {
+        createClient(searchConnectionPool, foregroundSearch = true)
+    }
+
+    internal suspend fun searchClient(): HttpClient = foregroundSearch
+
     private val gatewayReads by lazy { createClient(gatewayReadConnectionPool) }
 
     /** Only bounded gateway GETs use this pool; mutations and event streams keep the ordinary client. */
     internal fun gatewayReadClient(): HttpClient = gatewayReads
 
-    private val maskedInference by lazy { createClient(idleConnectionPool, maskedProvider = true) }
+    private val maskedInference by lazy { createClient(maskedConnectionPool, maskedProvider = true) }
 
     internal fun maskedInferenceClient(): HttpClient = maskedInference
 
-    private fun createClient(pool: ConnectionPool, maskedProvider: Boolean = false): HttpClient = HttpClient(httpEngine) {
+    private fun createClient(pool: ConnectionPool, maskedProvider: Boolean = false, foregroundSearch: Boolean = false): HttpClient = HttpClient(httpEngine) {
         install(PrivateMetadataGate) { allowMaskedProvider = maskedProvider }
         install(dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolStatisticsHttpPlugin)
         if (httpEngine == OkHttp) {
@@ -103,6 +112,7 @@ class NetworkClient @Inject constructor(
                     writeTimeout(5, TimeUnit.MINUTES)
                     callTimeout(0, TimeUnit.MILLISECONDS)
                     pingInterval(30, TimeUnit.SECONDS)
+                    if (foregroundSearch) dispatcher(okhttp3.Dispatcher())
                     connectionPool(pool)
                 }
             }
@@ -122,17 +132,16 @@ class NetworkClient @Inject constructor(
             socketTimeoutMillis = 300_000L
         }
 
-        install(Logging) {
-            logger = object : Logger {
-                override fun log(message: String) {
-                    val correlated = LocalMetadataReadAttempt.correlateLog(message)
-                    dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Network", correlated)
-                    if (diagnosticsEnabled && !dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.enabled.value) Logger.DEFAULT.log(dev.chungjungsoo.gptmobile.data.diagnostics.redactLogMessage(correlated))
-                }
+        install(NetworkExchangeDiagnostics) {
+            captureIdentity = { DiagnosticCapture(dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.diagnosticCaptureEpoch(), diagnosticSettings.generation) }
+            enabled = {
+                !dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.privateSessionActive &&
+                    (diagnosticSettings.enabled || dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.enabled.value)
             }
-            level = LogLevel.HEADERS
-            filter { diagnosticsEnabled || dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.enabled.value }
-            sanitizeHeader { header -> isSensitiveHeader(header) }
+            record = { capture, message -> recordNetworkDiagnostic(capture, "Network", message) }
+            detailedHeadersEnabled = { resolveNetworkLogLevel(diagnosticSettings.detailedHeaders) == LogLevel.HEADERS }
+            sensitiveHeader = ::isSensitiveHeader
+            recordHeaders = { capture, message -> recordNetworkDiagnostic(capture, "NetworkHeaders", message) }
         }
 
         install(DefaultRequest) {
@@ -143,7 +152,34 @@ class NetworkClient @Inject constructor(
     operator fun invoke(): HttpClient = client
 
     companion object {
-        @Volatile var diagnosticsEnabled: Boolean = false
+        private data class DiagnosticSettings(val enabled: Boolean = false, val detailedHeaders: Boolean = false, val generation: Long = 0)
+
+        @Volatile private var diagnosticSettings = DiagnosticSettings()
+
+        @Synchronized
+        internal fun configureDiagnostics(enabled: Boolean, detailedHeaders: Boolean) {
+            val current = diagnosticSettings
+            if (current.enabled != enabled || current.detailedHeaders != detailedHeaders) {
+                diagnosticSettings = DiagnosticSettings(enabled, detailedHeaders, current.generation + 1)
+            }
+        }
+
+        private data class DiagnosticCapture(val epoch: Long, val settingsGeneration: Long)
+
+        @Synchronized
+        private fun recordNetworkDiagnostic(identity: Any?, tag: String, message: String) {
+            val capture = identity as? DiagnosticCapture ?: return
+            val settings = diagnosticSettings
+            if (capture.settingsGeneration != settings.generation) return
+            if (tag == "NetworkHeaders" && !settings.detailedHeaders) return
+            val correlated = LocalMetadataReadAttempt.correlateLog(message)
+            dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.recordCapturedOrMirror(
+                capture.epoch,
+                tag,
+                correlated,
+                mirror = if (settings.enabled) ({ sanitized -> Logger.DEFAULT.log(sanitized) }) else null
+            )
+        }
 
         // Default JSON config (used for most APIs)
         val json = Json {
@@ -166,7 +202,7 @@ class NetworkClient @Inject constructor(
             explicitNulls = false
         }
 
-        internal fun resolveNetworkLogLevel(): LogLevel = if (dev.chungjungsoo.gptmobile.BuildConfig.DEBUG) LogLevel.HEADERS else LogLevel.NONE
+        internal fun resolveNetworkLogLevel(detailedHeaders: Boolean = false): LogLevel = if (detailedHeaders) LogLevel.HEADERS else LogLevel.NONE
 
         internal fun isPrivateHttpPeer(address: java.net.InetAddress?): Boolean {
             if (address == null || address.isAnyLocalAddress || address.isMulticastAddress) return false

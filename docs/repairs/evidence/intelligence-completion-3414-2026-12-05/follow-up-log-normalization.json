@@ -1,0 +1,14 @@
+[
+  {
+    "path": "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/acceptance-binding/legacy-ledger-fixed/junit.log",
+    "original_sha256": "91ac95b53a00463c630f27bec0361942f67f56b4e0e063a1cddaf77fbf84324f",
+    "normalized_sha256": "dc9d31101c50995b96d5cfd5d30278ec73d230c69cb59d19de8f79f4a0752add",
+    "change": "Trailing whitespace and blank EOF normalization only; content retained"
+  },
+  {
+    "path": "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/acceptance-binding/legacy-ledger-baseline/junit.log",
+    "original_sha256": "372bf3b7b00a8944917c60cb04e1194c37eb5668f63a645f2f85a64876ac3d49",
+    "normalized_sha256": "ab347658372b6b0e39b9ba8a88c75f1b74616955af5fa18dc4688b4d29a96ee6",
+    "change": "Trailing whitespace and blank EOF normalization only; content retained"
+  }
+]

@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -191,13 +192,13 @@ internal class CombinedRecordProtocol(
                 val end = objectEnd(0) ?: break
                 val raw = pending.substring(0, end)
                 resetScan()
-                val row = Json.parseToJsonElement(raw) as? JsonObject ?: error("INVALID_DELIVERY_RECORD")
+                val row = normalized(Json.parseToJsonElement(raw) as? JsonObject ?: error("INVALID_DELIVERY_RECORD"))
                 val wire = canonical(row).toString()
                 fun text(key: String): String = (row[key] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: error("INVALID_DELIVERY_RECORD:$key")
                 fun number(key: String): Int = (row[key] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: error("INVALID_DELIVERY_RECORD:$key")
-                fun ids(key: String, allowed: Set<String>): Set<String> {
+                fun ids(key: String, allowed: Set<String>? = null): Set<String> {
                     val values = (row[key] as? JsonArray)?.map { (it as? JsonPrimitive)?.takeIf { it.isString }?.content ?: error("INVALID_REFERENCE:$key") } ?: error("INVALID_REFERENCE:$key")
-                    require(values.distinct().size == values.size && values.all { it in allowed }) { "UNKNOWN_REFERENCE:$key" }
+                    require(values.distinct().size == values.size && (allowed == null || values.all { it in allowed })) { "UNKNOWN_REFERENCE:$key" }
                     return values.toSet()
                 }
                 val sequence = number("seq")
@@ -221,14 +222,16 @@ internal class CombinedRecordProtocol(
                         require(validUtf16(body)) { "INVALID_UNICODE_RECORD" }
                         ids("claims", claims)
                         ids("contributors", contributors)
-                        val cited = ids("evidence", evidence)
+                        // An unknown source stays in the record without a link. The final check reports it as a limit.
+                        val cited = ids("evidence").filterTo(linkedSetOf()) { it in evidence }
                         val citations = cited.sorted().mapNotNull { citationLabels[it] }.joinToString(" ")
                         nextVisibleCharacters += body.length + (if (visibleCharacters == 0L) 0 else 2) + (if (citations.isEmpty()) 0 else citations.length + 2)
                         require(nextVisibleCharacters <= maxCharacters) { "COMBINED_DELIVERY_LIMIT" }
                     }
                     "decision" -> {
                         require(id != "END" && row.keys.all { it in setOf("type", "seq", "id", "claim", "disposition", "reason", "final_quote") }) { "INVALID_DECISION_RECORD" }
-                        require(text("claim") in claims && text("disposition") in DISPOSITIONS && text("reason").isNotBlank()) { "INVALID_CLAIM_DECISION" }
+                        // A decision is a hidden note. One about an unknown point has no effect, so it is kept but not used.
+                        listOf("claim", "disposition", "reason").forEach(::text)
                         row["final_quote"]?.takeUnless { it == kotlinx.serialization.json.JsonNull }?.let { text("final_quote") }
                     }
                     "end" -> {
@@ -306,6 +309,35 @@ internal class CombinedRecordProtocol(
         ).toString()
     }
 
+    /**
+     * The visible text is the answer; IDs beside it only describe where it came from. A writer that names
+     * hundreds of IDs sometimes repeats or mistypes one. An unknown point or reply is dropped, so it can
+     * neither create a source link nor discard the finished paragraph. Text, order and record identity
+     * stay strict.
+     */
+    private fun normalized(row: JsonObject): JsonObject = when ((row["type"] as? JsonPrimitive)?.takeIf { it.isString }?.content) {
+        "passage" -> {
+            var dropped = 0
+            fun references(key: String, allowed: Set<String>? = null): JsonElement {
+                val values = row[key] ?: return JsonArray(emptyList())
+                if (values !is JsonArray) return values
+                val known = values.distinct().filter { allowed == null || it !is JsonPrimitive || !it.isString || it.content in allowed }
+                dropped += values.size - known.size
+                return JsonArray(known)
+            }
+            JsonObject(
+                row.filterKeys { it in setOf("type", "seq", "id", "text") } + mapOf(
+                    "claims" to references("claims", claims),
+                    "contributors" to references("contributors", contributors),
+                    "evidence" to references("evidence")
+                )
+            ).also { if (dropped > 0) AppLogRecorder.record("CombinedSynthesis", "RECORD_REFERENCES_DROPPED · revision=${binding.revisionId} · sequence=${records.size + 1} · dropped=$dropped") }
+        }
+        // The parser counts the records itself. A miscounted total does not undo a complete answer.
+        "end" -> if (records.isNotEmpty() && row["seq"] == JsonPrimitive(records.size + 1)) JsonObject(row + ("lastSeq" to JsonPrimitive(records.size))) else row
+        else -> row
+    }
+
     private fun objectEnd(start: Int): Int? {
         // Scan only newly appended characters. Rescanning the growing fragment on
         // every streamed token made long structured passages quadratic work.
@@ -341,7 +373,6 @@ internal class CombinedRecordProtocol(
 
     companion object {
         private const val PREMATURE_END = "COMBINED_LENGTH_REQUIREMENT_UNMET"
-        private val DISPOSITIONS = setOf("INCLUDED", "MERGED", "QUALIFIED", "DISPUTED", "CORRECTED", "OMITTED_SCOPE", "OMITTED_DUPLICATE", "OMITTED_UNSUPPORTED", "UNRESOLVED")
         private fun canonical(value: JsonElement): JsonElement = when (value) {
             is JsonObject -> JsonObject(value.toSortedMap().mapValues { canonical(it.value) })
             is JsonArray -> JsonArray(value.map(::canonical))

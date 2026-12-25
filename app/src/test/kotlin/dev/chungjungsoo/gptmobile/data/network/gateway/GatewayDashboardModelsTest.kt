@@ -55,6 +55,68 @@ class GatewayDashboardModelsTest {
         assertFalse(snapshot.toString().contains("private text"))
     }
 
+    @Test fun resourceMeasurementsRequireFreshInstallationScopeAndValidMemory() {
+        val resources = JsonObject(
+            mapOf(
+                "schemaVersion" to JsonPrimitive(1),
+                "scope" to JsonPrimitive("this_installation"),
+                "sampleAgeMs" to JsonPrimitive(100),
+                "processCpuPercent" to JsonPrimitive(200),
+                "hostMemory" to JsonObject(mapOf("source" to JsonPrimitive("PROC_MEMINFO"), "totalBytes" to JsonPrimitive(100), "availableBytes" to JsonPrimitive(25)))
+            )
+        )
+        fun parse(row: JsonObject) = parseGatewayDashboard(JsonObject(dashboardFixture() + ("resources" to row))).resources
+        assertEquals(200.0, parse(resources)?.processCpuPercent)
+        assertEquals(25L, parse(resources)?.hostMemory?.availableBytes)
+        assertNull(parse(JsonObject(resources + ("scope" to JsonPrimitive("other_installation")))))
+        assertNull(parse(JsonObject(resources + ("sampleAgeMs" to JsonPrimitive(20_000)))))
+        assertNull(parse(JsonObject(resources + ("hostMemory" to JsonObject(mapOf("source" to JsonPrimitive("PROC_MEMINFO"), "totalBytes" to JsonPrimitive(100), "availableBytes" to JsonPrimitive(101))))))?.hostMemory)
+        assertNull(parseGatewayDashboard(dashboardFixture()).resources)
+    }
+
+    @Test fun gpuMeasurementsRequireQualifiedSourceAndFreshDimensions() {
+        val gpu = JsonObject(
+            mapOf(
+                "source" to JsonPrimitive("NVIDIA_SMI"),
+                "totalBytes" to JsonPrimitive(100),
+                "availableBytes" to JsonPrimitive(25),
+                "utilizationPercent" to JsonPrimitive(42),
+                "sampleAgeMs" to JsonPrimitive(100)
+            )
+        )
+        fun parse(row: JsonObject): GatewayDashboardGpu? {
+            val resources = JsonObject(
+                mapOf("schemaVersion" to JsonPrimitive(1), "scope" to JsonPrimitive("this_installation"), "sampleAgeMs" to JsonPrimitive(0), "gpu" to row)
+            )
+            return parseGatewayDashboard(JsonObject(dashboardFixture() + ("resources" to resources))).resources?.gpu
+        }
+        assertEquals(42.0, parse(gpu)?.utilizationPercent)
+        assertEquals(25L, parse(gpu)?.availableBytes)
+        assertNull(parse(JsonObject(gpu + ("utilizationPercent" to JsonPrimitive(101))))?.utilizationPercent)
+        assertNull(parse(JsonObject(gpu + ("source" to JsonPrimitive("HOST_RAM")))))
+        assertNull(parse(JsonObject(gpu + ("availableBytes" to JsonPrimitive(101)))))
+        assertNull(parse(JsonObject(gpu + ("sampleAgeMs" to JsonPrimitive(20_000)))))
+    }
+
+    @Test fun systemCpuRequiresRecognizedSourceAndBoundedPercentage() {
+        fun parse(source: String, percent: Number): GatewayDashboardSystemCpu? {
+            val resources = JsonObject(
+                mapOf(
+                    "schemaVersion" to JsonPrimitive(1),
+                    "scope" to JsonPrimitive("this_installation"),
+                    "sampleAgeMs" to JsonPrimitive(0),
+                    "systemCpu" to JsonObject(mapOf("source" to JsonPrimitive(source), "utilizationPercent" to JsonPrimitive(percent)))
+                )
+            )
+            return parseGatewayDashboard(JsonObject(dashboardFixture() + ("resources" to resources))).resources?.systemCpu
+        }
+        assertEquals(75.0, parse("PROC_STAT", 75)?.utilizationPercent)
+        assertEquals(0.0, parse("WINDOWS_SYSTEM_TIMES", 0)?.utilizationPercent)
+        assertNull(parse("PROC_STAT", 101))
+        assertNull(parse("PROC_STAT", -1))
+        assertNull(parse("PROCESS_CPU", 50))
+    }
+
     @Test fun unsupportedIdentityOrScopeFailsClosed() {
         val source = dashboardFixture()
         listOf("schema" to JsonPrimitive("other"), "instanceId" to JsonPrimitive(""), "scope" to JsonPrimitive("all_accounts")).forEach { entry ->

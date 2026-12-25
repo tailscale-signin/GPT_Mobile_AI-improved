@@ -1,0 +1,30 @@
+/workspace/scratch/332f52a7820b/analysis/implementation/tool-budget-integrated/sources/AmazonProducts.kt:140:13: warning: 'when' is exhaustive so 'else' is redundant here.
+            else -> payload
+            ^^^^
+/workspace/scratch/332f52a7820b/analysis/implementation/tool-budget-integrated/sources/AmazonProducts.kt:296:13: warning: 'when' is exhaustive so 'else' is redundant here.
+            else -> emptyList()
+            ^^^^
+/workspace/scratch/332f52a7820b/analysis/implementation/tool-budget-integrated/sources/MeasuredAgentToolTest.kt:232:44: warning: unnecessary safe call on a non-null receiver of type 'ToolPayloadMetrics'.
+        assertEquals(2L, result.measurement?.durationMs)
+                                           ^^
+/workspace/scratch/332f52a7820b/analysis/implementation/tool-budget-integrated/sources/MultiEngineSearchTool.kt:451:61: warning: unnecessary safe call on a non-null receiver of type 'AdaptiveWebSearch'.
+                val focusLimit = minOf(selected.size, effort?.let { (it.dispatches - it.usedSearches).coerceAtLeast(0) } ?: selected.size)
+                                                            ^^
+/workspace/scratch/332f52a7820b/analysis/implementation/tool-budget-integrated/sources/ToolProgressAndBudgetTest.kt:87:43: warning: cast is redundant.
+        assertTrue((first.retainedContent as ToolResultContent.Text).text.contains("Observation excerpt"))
+                                          ^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/scratch/332f52a7820b/analysis/implementation/tool-budget-integrated/sources/ToolProgressAndBudgetTest.kt:108:36: warning: cast is redundant.
+        assertTrue((result.content as ToolResultContent.Text).text.toByteArray(Charsets.UTF_8).size <= 256)
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/scratch/332f52a7820b/analysis/implementation/tool-budget-integrated/sources/ToolProgressAndBudgetTest.kt:109:44: warning: cast is redundant.
+        assertTrue((result.retainedContent as ToolResultContent.Text).text.toByteArray(Charsets.UTF_8).size <= 64 * 1024)
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/scratch/332f52a7820b/analysis/implementation/tool-budget-integrated/sources/ToolProgressAndBudgetTest.kt:206:44: warning: cast is redundant.
+        assertTrue((result.retainedContent as ToolResultContent.Text).text.toByteArray(Charsets.UTF_8).size <= 64 * 1024)
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/scratch/332f52a7820b/analysis/implementation/tool-budget-integrated/sources/ToolProgressAndBudgetTest.kt:244:52: warning: cast is redundant.
+                assertTrue((result.retainedContent as ToolResultContent.Text).text.toByteArray(Charsets.UTF_8).size <= 64 * 1024)
+                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/scratch/332f52a7820b/analysis/implementation/tool-budget-integrated/sources/ToolResultPreflightTest.kt:105:44: warning: cast is redundant.
+        assertTrue((result.retainedContent as ToolResultContent.Text).text.toByteArray(Charsets.UTF_8).size <= 64 * 1024)
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^^

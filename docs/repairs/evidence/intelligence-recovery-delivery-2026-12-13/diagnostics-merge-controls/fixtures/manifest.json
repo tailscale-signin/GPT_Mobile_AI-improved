@@ -1,0 +1,36 @@
+{
+  "schema": "gptmobile.executed-source-attachments.v1",
+  "scope": "Exact historical host-fixture bytes. Restore each original_name before using the commands retained in the parent receipt. These attachments are evidence, not sources compiled by the application.",
+  "files": [
+    {
+      "original_name": "DiagnosticRecordingBudgetTest.kt",
+      "attachment": "DiagnosticRecordingBudgetTest.kt.txt",
+      "sha256": "c7103d7f2fc6c6e94f8f8b0f09d5ff2ccaf2fdfd0761c369ec83b6ce765fe517"
+    },
+    {
+      "original_name": "DiagnosticRecordingBudget.kt",
+      "attachment": "DiagnosticRecordingBudget.kt.txt",
+      "sha256": "45c8bcc1bb46b7ac85cd34fa97f45d7e4a92bec0e6da584e612725f1ce8e3232"
+    },
+    {
+      "original_name": "RecorderBudgetFixture.kt",
+      "attachment": "RecorderBudgetFixture.kt.txt",
+      "sha256": "08e6f4b91c68fbbe3f410d34fb63a06f9281cca01170afadb117604a50a7ce7b"
+    },
+    {
+      "original_name": "MergedRecorderFatalBoundaryTest.kt",
+      "attachment": "MergedRecorderFatalBoundaryTest.kt.txt",
+      "sha256": "50b1503d68467745e239c27be4d6663e1bcf63e9dfd886864b94a3f82eed61d4"
+    },
+    {
+      "original_name": "MergedDiagnosticSourceBoundaryTest.kt",
+      "attachment": "MergedDiagnosticSourceBoundaryTest.kt.txt",
+      "sha256": "9a6d9a8601683698be9bea1234c887144ff227dc329efa2eab700237bc211a95"
+    },
+    {
+      "original_name": "DiagnosticResourcePressureTest.kt",
+      "attachment": "DiagnosticResourcePressureTest.kt.txt",
+      "sha256": "5a0297e9a9d286c3352a47f226d6ab3cfadaa979d359c21bc5803954d8d8942e"
+    }
+  ]
+}

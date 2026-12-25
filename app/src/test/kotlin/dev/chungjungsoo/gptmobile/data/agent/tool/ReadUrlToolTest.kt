@@ -34,10 +34,18 @@ import okhttp3.Dns
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReadUrlToolTest {
+    @Test fun transientReadUrlCapacityAndConnectivityPrechecksAreRetryable() {
+        assertTrue(readUrlPrecheckRetryable("JAVA_HEAP_PRESSURE"))
+        assertTrue(readUrlPrecheckRetryable("DNS_RECOVERY"))
+        assertFalse(readUrlPrecheckRetryable("INVALID_ARGUMENTS"))
+        assertFalse(readUrlPrecheckRetryable("SOURCE_UNAVAILABLE"))
+    }
+
     @Test fun sourceHttpRejectionsRetainStatusWithoutPublishingBodyOrUrl() = runBlocking {
         for ((status, code) in listOf(402 to "SOURCE_PAYMENT_REQUIRED", 404 to "SOURCE_UNAVAILABLE", 503 to "SOURCE_SERVER_ERROR")) {
             val page = server { exchange -> exchange.respond(status, "text/plain", "private upstream response body") }
@@ -57,6 +65,73 @@ class ReadUrlToolTest {
             assertFalse(result.retainedContent.toString().contains("private-resource"))
             if (status == 402) assertTrue(result.retainedContent.toString().contains("payment_required"))
         }
+    }
+
+    @Test fun cachedAccessAndPaymentRefusalsKeepTheOriginalCauseWithoutSpendingAnotherPage() = runBlocking {
+        for (status in listOf(401, 402, 403)) {
+            val requests = AtomicInteger()
+            val page = server { exchange ->
+                requests.incrementAndGet()
+                exchange.respond(status, "text/plain", "private access challenge")
+            }
+            val reader = tool(allowTestLoopback = true)
+            val policy = AdaptiveWebSearch(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP, 1, 2, 1, 10000L)
+            withContext(policy) {
+                val arguments = args(page.url("fixture.test", "/private"))
+                val first = reader.execute("refusal", arguments)
+                val repeated = reader.withOutputLimit(2048).execute("repeated", arguments)
+                assertEquals(if (status == 402) "SOURCE_PAYMENT_REQUIRED" else "SOURCE_ACCESS_BLOCKED", first.errorCode)
+                assertTrue(first.dispatched)
+                assertEquals(first.errorCode, repeated.errorCode)
+                assertFalse(repeated.dispatched)
+                assertEquals(JsonPrimitive(false), repeated.executionReceipt?.get("requestSent"))
+                assertEquals(JsonPrimitive(false), repeated.executionReceipt?.get("retryable"))
+                assertEquals(JsonPrimitive(status), repeated.executionReceipt?.get("sourceHttpStatus"))
+                assertFalse(repeated.text().contains("private access challenge"))
+                // A 403 denies the origin. A sign-in page can sit beside public pages.
+                if (status != 402) {
+                    val other = reader.execute("same-origin", args(page.url("fixture.test", "/other")))
+                    assertEquals(status == 401, other.dispatched)
+                    assertEquals("SOURCE_ACCESS_BLOCKED", other.errorCode)
+                }
+            }
+            val pages = if (status == 401) 2 else 1
+            assertEquals(pages, policy.usedPages)
+            assertEquals(pages, requests.get())
+        }
+    }
+
+    @Test fun paymentCooldownIsSharedAcrossReadersWithoutBlockingOtherPages() = runBlocking {
+        val requests = AtomicInteger()
+        val page = server { exchange ->
+            requests.incrementAndGet()
+            if (exchange.requestURI.path == "/paid") {
+                exchange.respond(402, "text/plain", "private payment challenge")
+            } else {
+                exchange.respond(200, "text/plain", "Independent public evidence.")
+            }
+        }
+        val arguments = args(page.url("fixture.test", "/paid"))
+        val first = tool(allowTestLoopback = true).execute("paid-first", arguments)
+        assertEquals("SOURCE_PAYMENT_REQUIRED", first.errorCode)
+        assertTrue(first.dispatched)
+
+        val nextReader = tool(allowTestLoopback = true)
+        val cached = nextReader.execute("paid-cached", arguments)
+        assertEquals("SOURCE_PAYMENT_REQUIRED", cached.errorCode)
+        assertFalse(cached.dispatched)
+        val receipt = requireNotNull(cached.executionReceipt)
+        assertEquals(JsonPrimitive(false), receipt["requestSent"])
+        assertEquals(JsonPrimitive(false), receipt["retryable"])
+        assertEquals(JsonPrimitive(402), receipt["sourceHttpStatus"])
+        assertEquals(JsonPrimitive("NEGATIVE_CACHE"), receipt["source_availability_observation"])
+        assertFalse(receipt.containsKey("httpStatus"))
+        assertFalse(cached.text().contains("private payment challenge"))
+        assertEquals(1, requests.get())
+
+        val publicPage = nextReader.execute("public-page", args(page.url("fixture.test", "/public")))
+        assertFalse(publicPage.isError)
+        assertEquals(2, requests.get())
     }
 
     @Test fun missingSourceCacheRetainsTypedFailureWithoutInventingAnotherRequest() = runBlocking {
@@ -112,7 +187,7 @@ class ReadUrlToolTest {
         }
     }
 
-    @Test fun turnSuppressionAfterDomainScopeRefusalDoesNotInventHttpEvidence() = runBlocking {
+    @Test fun domainScopeRefusalDoesNotSuppressLaterAuthorizedRead() = runBlocking {
         val requests = AtomicInteger()
         val page = server { exchange ->
             requests.incrementAndGet()
@@ -141,15 +216,19 @@ class ReadUrlToolTest {
         assertFalse(firstReceipt.containsKey("source_availability_observation"))
         assertEquals(0, requests.get())
 
-        val suppressed = reader.execute("scope-suppressed", arguments)
-        assertLocalTurnSuppression(suppressed, "scope-suppressed", privatePath)
+        val repeated = reader.execute("scope-repeated", arguments)
+        assertTrue(repeated.isError)
+        assertFalse(repeated.dispatched)
+        assertEquals("REDIRECT_FAILED", repeated.errorCode)
+        assertEquals(JsonPrimitive("DOMAIN_SCOPE"), repeated.executionReceipt?.get("reader_refusal"))
+        assertFalse(requireNotNull(repeated.executionReceipt).containsKey("httpStatus"))
         assertEquals(0, requests.get())
 
         val other = reader.execute(
             "scope-other",
             buildJsonObject {
-                put("url", page.url("fixture.test", "/allowed"))
-                put("includeDomains", JsonArray(listOf(JsonPrimitive("fixture.test"))))
+                put("url", page.url("blocked.test", privatePath))
+                put("includeDomains", JsonArray(listOf(JsonPrimitive("blocked.test"))))
             }
         )
         assertFalse(other.isError)
@@ -217,6 +296,39 @@ class ReadUrlToolTest {
         assertEquals(1, requests)
     }
 
+    @Test fun invalidDocumentIsAConfirmedReaderFailureWithoutTransportRetries() = runBlocking {
+        val directory = kotlin.io.path.createTempDirectory().toFile()
+        try {
+            val context = io.mockk.mockk<android.content.Context>()
+            io.mockk.every { context.cacheDir } returns directory
+            val page = server { exchange ->
+                exchange.respond(200, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "private invalid document")
+            }
+            val reader = ReadUrlTool(
+                dns = dns("fixture.test", "127.0.0.1"),
+                allowAddress = { it.isLoopbackAddress },
+                documentContext = context
+            )
+            val result = reader.execute(
+                "document",
+                buildJsonObject {
+                    put("url", page.url("fixture.test", "/private"))
+                    put("documentPageStart", 1)
+                    put("documentPageLimit", 100)
+                    put("extractDocument", true)
+                }
+            )
+            assertTrue(result.dispatched)
+            assertEquals("READER_FAILED", result.errorCode)
+            assertEquals(JsonPrimitive(true), result.executionReceipt?.get("requestSent"))
+            assertEquals(JsonPrimitive(false), result.executionReceipt?.get("retryable"))
+            assertFalse(result.text().contains("private"))
+            assertTrue(directory.listFiles().orEmpty().isEmpty())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun `document download requires EOF within the byte limit`() = runBlocking {
         val input = java.io.ByteArrayInputStream(ByteArray(8193))
         val output = java.io.ByteArrayOutputStream()
@@ -251,6 +363,12 @@ class ReadUrlToolTest {
         val second = tool(allowTestLoopback = true).execute("second", arguments)
         assertTrue(second.isError)
         assertTrue(second.text().contains("rate-limited"))
+        assertEquals("RATE_LIMITED", second.errorCode)
+        assertEquals(JsonPrimitive(429), second.executionReceipt?.get("sourceHttpStatus"))
+        assertEquals(JsonPrimitive(true), second.executionReceipt?.get("retryable"))
+        assertEquals(null, second.executionReceipt?.get("httpStatus"))
+        assertFalse(second.dispatched)
+        assertEquals(JsonPrimitive(false), second.executionReceipt?.get("requestSent"))
         assertEquals(1, requests)
     }
 
@@ -271,6 +389,23 @@ class ReadUrlToolTest {
     }
 
     @Test
+    fun aSlowNameLookupCannotHoldAPagePastItsTimeLimit() = runBlocking {
+        val release = java.util.concurrent.CountDownLatch(1)
+        val reader = tool(
+            dns = Dns {
+                release.await(20, java.util.concurrent.TimeUnit.SECONDS)
+                throw java.net.UnknownHostException("fixture")
+            }
+        )
+        val started = System.nanoTime()
+        val result = kotlinx.coroutines.withTimeoutOrNull(300) { reader.execute("slow-dns", args("https://slow.test/")) }
+        val elapsed = (System.nanoTime() - started) / 1_000_000
+        release.countDown()
+        assertNull(result)
+        assertTrue("Waited $elapsed ms", elapsed < 10_000)
+    }
+
+    @Test
     fun `DNS errors remain DNS errors and do not start a request`() = runBlocking {
         val reader = tool(dns = Dns { throw java.net.UnknownHostException("fixture") })
         val result = reader.execute("dns", args("https://missing.test/"))
@@ -284,8 +419,14 @@ class ReadUrlToolTest {
 
     private val servers = mutableListOf<HttpServer>()
 
+    @org.junit.Before
+    fun resetNetworkFixture() {
+        dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared.reset()
+    }
+
     @After
     fun stopServers() {
+        resetNetworkFixture()
         servers.forEach { it.stop(0) }
     }
 
@@ -538,7 +679,7 @@ class ReadUrlToolTest {
     }
 
     @Test
-    fun `redirected timeout keeps unknown final outcome after confirmed first response`() = runBlocking {
+    fun `redirected read timeout keeps transport uncertainty without mutation debt`() = runBlocking {
         var requests = 0
         val page = server { exchange ->
             requests++
@@ -556,12 +697,25 @@ class ReadUrlToolTest {
         assertTrue(result.dispatched)
         assertEquals(JsonNull, result.executionReceipt?.get("requestSent"))
         assertEquals(JsonPrimitive(true), result.executionReceipt?.get("priorResponseReceived"))
-        assertEquals(JsonPrimitive("UNKNOWN_OUTCOME"), result.executionReceipt?.get("state"))
-        assertEquals("UNKNOWN_OUTCOME", ToolResultEnvelope.executionState(result))
+        assertEquals(JsonPrimitive("UNKNOWN_OUTCOME"), result.executionReceipt?.get("transport_state"))
+        assertEquals(JsonPrimitive("FAILED"), result.executionReceipt?.get("state"))
+        assertEquals("FAILED", ToolResultEnvelope.executionState(result))
         val normalized = ToolFailureMetadata.receipt(result, "read_url")
         assertTrue(normalized.dispatched)
-        assertEquals(JsonPrimitive("UNKNOWN_OUTCOME"), normalized.executionReceipt?.get("execution_state"))
-        assertEquals("UNKNOWN_OUTCOME", ToolResultEnvelope.executionState(normalized))
+        assertEquals(JsonPrimitive("FAILED"), normalized.executionReceipt?.get("execution_state"))
+        assertEquals("FAILED", ToolResultEnvelope.executionState(normalized))
+        assertFalse(SearchFailureRecovery.requiresReconciliation(normalized))
+        val policy = AdaptiveWebSearch(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP, 1, 2, 1, 10000L)
+        val repeated = withContext(policy) {
+            reader.withOutputLimit(2048).execute("repeat", args(page.url("fixture.test", "/redirect")))
+        }
+        assertFalse(repeated.dispatched)
+        assertEquals(JsonPrimitive(false), repeated.executionReceipt?.get("requestSent"))
+        assertEquals(JsonPrimitive("TIMEOUT_COOLDOWN"), repeated.executionReceipt?.get("source_availability_observation"))
+        assertEquals(JsonPrimitive("TIMEOUT"), repeated.executionReceipt?.get("original_error_code"))
+        assertEquals(JsonPrimitive(false), repeated.executionReceipt?.get("request_replay_allowed"))
+        assertTrue(SearchFailureRecovery.blocked(repeated))
+        assertEquals(0, policy.usedPages)
         assertEquals(1, requests)
     }
 
@@ -832,6 +986,35 @@ class ReadUrlToolTest {
         assertFalse(second.dispatched)
         assertEquals(JsonPrimitive("TURN_DENIAL_CACHE"), second.executionReceipt?.get("reader_refusal"))
         assertEquals(1, requests)
+    }
+
+    @Test
+    fun `denial on www leaves the independent bare hostname available`() = runBlocking {
+        var requests = 0
+        val server = server { exchange ->
+            requests++
+            if (exchange.requestHeaders.getFirst("Host").startsWith("www.")) {
+                exchange.respond(403, "text/plain", "Denied")
+            } else {
+                exchange.respond(200, "text/plain", "Public source remains available.")
+            }
+        }
+        val reader = ReadUrlTool(
+            dns = Dns { listOf(InetAddress.getByName("127.0.0.1")) },
+            allowAddress = { it.isLoopbackAddress }
+        )
+
+        val denied = reader.execute("denied", args(server.url("www.fixture.test", "/private")))
+        val available = reader.withOutputLimit(1000).execute("available", args(server.url("fixture.test", "/public")))
+        val repeated = reader.execute("same-origin", args(server.url("www.fixture.test", "/other")))
+
+        assertTrue(denied.isError && denied.dispatched)
+        assertFalse(available.isError)
+        assertTrue(available.dispatched)
+        assertTrue(available.text().contains("Public source remains available."))
+        assertEquals("SOURCE_ACCESS_BLOCKED", repeated.errorCode)
+        assertFalse(repeated.dispatched)
+        assertEquals(2, requests)
     }
 
     @Test

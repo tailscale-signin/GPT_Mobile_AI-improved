@@ -1,0 +1,32 @@
+{
+  "scope": "Current receipt source digests compared with frozen final source bytes after ktlint; baseline receipts intentionally use intake production. This is source correspondence only.",
+  "checks": [
+    {
+      "receipt": "github-source-binding-current-receipt.json",
+      "checked_source_count": 107,
+      "changed_sources": []
+    },
+    {
+      "receipt": "github-revision-recovery-current-receipt.json",
+      "checked_source_count": 12,
+      "changed_sources": []
+    },
+    {
+      "receipt": "github-projection-current-receipt.json",
+      "checked_source_count": 1,
+      "changed_sources": []
+    },
+    {
+      "receipt": "github-local-selection-current-receipt.json",
+      "checked_source_count": 7,
+      "changed_sources": []
+    },
+    {
+      "receipt": "github-repeat-history-current-receipt.json",
+      "checked_source_count": 11,
+      "changed_sources": []
+    }
+  ],
+  "all_current_sources_match": true,
+  "current_planner_receipt_sha256": "6129fbd0383ef27636a1061cababcd096c9929aa7d56e75e5e773ec47ae8c78a"
+}

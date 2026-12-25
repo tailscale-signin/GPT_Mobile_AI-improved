@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "task": "Diagnostic capture 3414 intelligence audit and repair",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "base_branch": "main",
+  "base_sha_observed": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "source_sha": "5bd61b52627c5bee03ec41769d804ed88c9774a1",
+  "intent": "Audit the supplied diagnostic capture against the latest PR; repair demonstrated intelligence, evidence delivery, tool recovery, and task progress gaps while preserving concurrent changes.",
+  "authorization": "User requested examination of all issues and bugs, solutions based on the latest PR branch, and an intelligence-system update.",
+  "state": "validated_for_draft_submission",
+  "capture": "3414d149-40d5-45fe-a09b-6ef280f9baa6",
+  "validation": [
+    {
+      "scope": "Issue inventory progress actual-source JVM",
+      "passed": 8,
+      "baseline_failures": 5,
+      "baseline_tests": 8,
+      "receipt": "docs/repairs/evidence/intelligence-diagnostics-3414-2026-12-05/issue-progress-evidence/current/receipt.json"
+    },
+    {
+      "scope": "Diagnostic whole-file and exact-declaration discovery JVM",
+      "passed": 26,
+      "baseline_failures": 8,
+      "baseline_tests": 26,
+      "budget_mutation_failures": 2,
+      "receipt": "docs/repairs/evidence/intelligence-diagnostics-3414-2026-12-05/tool-contract-validation/fixed/receipt.json"
+    },
+    {
+      "scope": "CI policy regression suite",
+      "passed": 25,
+      "command": "PYTHONPATH=scripts python3 -m unittest discover -s scripts/tests -p test_ci_modernization.py -v"
+    },
+    {
+      "scope": "Full Android production/unit compilation",
+      "status": "NOT_ADMITTED",
+      "reason": "Verified memory/cgroup headroom UNKNOWN; existing guards preserved",
+      "receipt": "docs/repairs/evidence/intelligence-diagnostics-3414-2026-12-05/android-memory-admission.json"
+    },
+    {
+      "scope": "Canonical fast gate",
+      "command": "bash scripts/validate-local.sh fast",
+      "exit_code": 0,
+      "tests_reported": 1239,
+      "passed": 1232,
+      "conditional_skips": 7,
+      "android_regex_errors": 0,
+      "resource_checks": "PASS"
+    },
+    {
+      "scope": "Integrated working-tree release scope",
+      "status": "PASS",
+      "exact_added_paths": 30,
+      "qualification": "scoped",
+      "required_workflows_unchanged": true,
+      "limitations_unchanged": true
+    }
+  ],
+  "limitations": [
+    "The supplied archive is partial; retained observations do not establish behavior absent from the capture.",
+    "The installed capture revision differs from the current PR and must be compared with current source.",
+    "Full Android, physical-device, and hosted integration qualification remain distinct from scoped host checks."
+  ],
+  "integration_parent_sha": "5817428af44d6ca735fa5b73a715bf776f292423",
+  "preserved_concurrent_commits": [
+    "8be2fb0298c038efd6ac506fda2bc6568310f4fe",
+    "7faafff7d8c899179c49c299c1c8acd337f1a1ad",
+    "4cd29b85255df2c95af5b4cfe0fc218ed7562fcd",
+    "5817428af44d6ca735fa5b73a715bf776f292423"
+  ],
+  "implemented": [
+    "Exact authorized local discovery names selector recovery",
+    "Semantic issue-inventory progress identity",
+    "Diagnostic nested JSON type and unchanged text fidelity with aggregate bounds",
+    "Early Android regression selection and real staged-export integration coverage"
+  ],
+  "peer_review": {
+    "status": "NO_REMAINING_CONCRETE_BLOCKER",
+    "resolved": "Retained nested JSON string characters charged to shared row budget after type/format preservation",
+    "limits": "Read-only code review; test outcomes are independently recorded"
+  },
+  "hosted_requirements": [
+    "ProgressiveToolCatalogRecoveryTest complete catalog behavior",
+    "DiagnosticDatabaseSourceTest stagedForensicToolArgumentsPreserveEncodedAndTypedArrays",
+    "Complete Android unit/lint/integration and canonical Required verification"
+  ],
+  "not_claimed": [
+    "All repository defects found or fixed",
+    "Physical handset/provider performance qualification",
+    "PR merged",
+    "Release published"
+  ],
+  "integration_notes": [
+    "Reconciled the exact pre-existing .github/workflows/ktlint.yml change with release-scope allowedPaths; required workflows, qualification mode and limitations are unchanged."
+  ]
+}

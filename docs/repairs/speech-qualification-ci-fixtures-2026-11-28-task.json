@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "task_id": "speech-qualification-ci-fixtures-2026-11-28",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "base_branch": "feature/windows-native-benchmark-kit",
+  "base_sha": "0e31661add9bdd5de7aaa5244c23431192a2d8b4",
+  "working_branch": "implementation/voice-qualification-fixture-8e",
+  "intent": "Reproduce the two current-head early Android test failures and align stale fixture expectations with the approved uncertainty-preserving speech service-start behavior, without changing production or weakening gates.",
+  "authorization": "Root assigned isolated triage and a local commit; integration, generated references and publication remain root-owned.",
+  "status": "TEST_ONLY_FIX_ROBOLECTRIC_VALIDATED_PENDING_INTEGRATED_CI",
+  "observed_ci_failure": {
+    "head_sha": "8e186559ce69b4c57fdd7a8bc53722111feb8f85",
+    "workflow_run_id": 46186267692,
+    "job_id": 141110597968,
+    "early_tests": 474,
+    "failures": 2,
+    "cases": [
+      "AndroidSpeechQualificationTest.supportRequestLimitIsServiceRecoveryAndNeverMicrophonePermission",
+      "AndroidSpeechQualificationTest.bindingErrorDuringSupportCheckRetainsItsActualStageAndNeverClaimsMicrophoneDispatch"
+    ],
+    "original_assertion_lines": [
+      164,
+      188
+    ],
+    "excerpt_sha256": "7c3e0bf6ac1711d0c5a78e161d5ded4a25797f9b8ece7128743329b0d50db1c0"
+  },
+  "diagnosis": "Both fixtures still expected the earlier request/connection-limit message or SPEECH_RATE_LIMITED code before recognition readiness. The current production path deliberately reports an unconfirmed service/configuration start failure, because Android error10 does not establish throttling, a quota scope or a provider reset. Full Robolectric baseline reproduced the exact same two assertions.",
+  "changes": [
+    "Keep both test method names. Expect the uncertain service/configuration message and SPEECH_SERVICE_START_FAILED code before readiness.",
+    "Capture the real typed failure from VoiceAudio.Listener while delegating to the existing listener defaults, preserving existing repair/message behavior.",
+    "Verify the exact failure code, raw platform error10, SUPPORT_CHECK phase, dispatched=false, SERVICE_START_OR_LIMIT classification, CAUSE_UNCONFIRMED confidence, LOCAL_BACKOFF and NOT_SUPPLIED provider reset.",
+    "Retain existing SPEECH_SERVICE recovery, no microphone-permission substitution,15000ms delay, no startListening dispatch, actual support_check diagnostic stage, and late-success callback fence. No production, workflow, timeout, permission or budget edits."
+  ],
+  "validation": [
+    {
+      "name": "full_named_robolectric_classes",
+      "result": "PASS",
+      "tests": 15,
+      "classes": [
+        "AndroidSpeechQualificationTest",
+        "AndroidRecognitionFailureTest"
+      ],
+      "scope": "Complete unchanged production AndroidVoiceAudio, AndroidRecognitionService, RecognitionStartGate and AndroidRecognitionFailure, with full named test classes, actual Robolectric Android12.1/14 runtime and Mockito SpeechRecognizer. The existing reusable voice harness also compiles the complete supporting voice/session code; unrelated reporting sinks/DTOs/native factories remain explicit host ports.",
+      "manifest_sha256": "f57d6cf57762f39eba707c5561a4ade29dcb6990c874e1d05fec50d1b7a3e0dd",
+      "qualification_sha256": "9a9c489ed150c7042d7b96ea2d8fa7dfc41973938f53b19b61ac839f22da0f3b",
+      "junit_sha256": "10d996902b0eb868a89715c7e6f3eb8e2ec97844a70727602c730a3dfdd4b3cb"
+    },
+    {
+      "name": "baseline",
+      "result": "EXPECTED_ASSERTION_FAILURE",
+      "tests": 15,
+      "failures": 2,
+      "detail": "Unchanged fixture expectations against identical current production reproduce exactly both CI failures; all other cases pass.",
+      "receipt_sha256": "7279f2f2b7f1fda43b2e0bbdf788ee145dc0d21c4b61a166e39d57e73403ac10",
+      "junit_sha256": "972788b15916e10f3fae817880047a8c029eb47319db8f6cd4f29168f33d86b7"
+    },
+    {
+      "name": "negative_control",
+      "result": "EXPECTED_ASSERTION_FAILURE",
+      "tests": 15,
+      "failures": 2,
+      "detail": "Compile the whole production AndroidVoiceAudio with only the two old overconfident message/code choices restored; both corrected tests reject them. No assertions are modified.",
+      "receipt_sha256": "6f7c6bb0201ff068cafcc7e53bf5bf422ebcd64e9c4d32a1c03ea8838443792c",
+      "junit_sha256": "11121576b0cb07a2992c6859cf17709da992e6369c1c465b40f8867a33f94fdf"
+    },
+    {
+      "name": "ktlint_1_3_1",
+      "result": "PASS",
+      "scope": "Changed AndroidSpeechQualificationTest.kt"
+    },
+    {
+      "name": "git_diff_check",
+      "result": "PASS"
+    },
+    {
+      "name": "canonical_fast",
+      "result": "BLOCKED_GENERATED_REFERENCE_STALE",
+      "passed": [
+        "CI policy"
+      ],
+      "detail": "Root owns final regeneration and combined exact-head validation."
+    }
+  ],
+  "dependency_resolution": {
+    "detail": "Initial host attempt lacked only the Android12.1 Robolectric runtime. Downloaded the exact declared artifact, verified its SHA512 against the Maven publisher and reran without excluding or changing any test.",
+    "receipt_sha256": "25d57ff2291facb7dc316421c66137bb00d3b90d34787b74041a11f43f3862f8",
+    "publisher_sha512": "747d403cd1e80a898a9ffb917920ce094216312b3dabaa312410e100647102b4141d2fbd1efca32251308e713fd69dca72c0971f93f7d6f1247d19a13cbac4ef"
+  },
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidVoiceAudio.kt": "d9234e36effb492581df55335aff37afa3371895cdd92ddd3e0f9d9e2da95564",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidRecognitionFailure.kt": "52924de75dd3b350c3e00528fa32e3fcacf164e70bdcc9a86bcf2497bd758192",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidRecognitionService.kt": "8c017af1b467dbf63295b630465eb777cd8a4b1fa575ce7f068e464c9bcf3038",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/RecognitionStartGate.kt": "74457bb5fc0f87a377d8d314bf193f295ce11307e192b3b32f9d711a76546996",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidSpeechQualificationTest.kt": "a91b3704c0c4f386fd6a32444fd7da67a38d45d1da15859193e0fad9e9ee16b8",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidRecognitionFailureTest.kt": "5c6c47710e120e6befb0aacb57c655a9655b4374c1c4dbb44e4c309d89f37015"
+  },
+  "harness": {
+    "directory": "/workspace/scratch/9c78770f08b5/analysis/voice-qualification-fixture",
+    "build_sha256": "cd622d6ec83813a03c8fb7babd4a57fdfe030a33244d1e5bef385359dd0c13fa",
+    "rerun_and_negative_control_sha256": "5e3ff062efb0111fc6db54ab9c5c4156db4eb09ac276c30036df4466229d4403",
+    "context_sha256": "aee2d88cacc6aafd72298a346c6f55fb2161890260b67abe872c83f4bf2ee73a",
+    "log_normalization": "Evidence copies retain the complete log body with exactly one final newline."
+  },
+  "limits": [
+    "This qualifies the complete named classes under Robolectric, not the full Android application/Gradle suite or physical speech-service behavior.",
+    "Unrelated recorder/report sinks and native voice factories remain explicit host ports. No real recorder capture, JNI, microphone, acoustic or hardware qualification is claimed.",
+    "Root retains all full-suite, PR/main, coverage and publication requirements; a host subset cannot authorize merge."
+  ]
+}

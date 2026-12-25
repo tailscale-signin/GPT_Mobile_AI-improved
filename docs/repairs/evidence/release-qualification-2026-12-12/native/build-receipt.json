@@ -1,0 +1,72 @@
+{
+  "scope": "Rebuilt production Pocket alignment JNI and standalone resampler only; not the complete timed_kokoro runtime or Android build",
+  "source_revision": "5e75b3f74368722941472de0f176931098d7a0b9",
+  "commands": [
+    [
+      "g++",
+      "-std=c++17",
+      "-O2",
+      "-pthread",
+      "-I/tmp/gw-speech-native/kaldi-native-fbank-1.23.1",
+      "-I/tmp/gw-speech-native/eigen-5.0.1",
+      "-shared",
+      "-fPIC",
+      "-I/tmp/gw-speech-native/jni",
+      "-I/tmp/gw-speech-native/ort-include",
+      "/dev/shm/gpt-release-qualification-6605646682f6/local-kokoro-runtime/src/main/cpp/pocket_forced_alignment.cpp",
+      "/tmp/gw-speech-native/kaldi-native-fbank-1.23.1/kaldi-native-fbank/csrc/resample.cc",
+      "/tmp/gw-speech-native/kaldi-native-fbank-1.23.1/kaldi-native-fbank/csrc/kaldi-math.cc",
+      "/tmp/gw-speech-deps/onnxruntime/capi/libonnxruntime.so.1.31.0",
+      "-Wl,-rpath,/tmp/gpt-release-native-6605646682f6",
+      "-o",
+      "/tmp/gpt-release-native-6605646682f6/libtimed_kokoro.so"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O2",
+      "-pthread",
+      "-I/tmp/gw-speech-native/kaldi-native-fbank-1.23.1",
+      "-I/tmp/gw-speech-native/eigen-5.0.1",
+      "/dev/shm/gpt-release-qualification-6605646682f6/local-kokoro-runtime/src/main/cpp/pocket_resample_fixture.cpp",
+      "/tmp/gw-speech-native/kaldi-native-fbank-1.23.1/kaldi-native-fbank/csrc/resample.cc",
+      "/tmp/gw-speech-native/kaldi-native-fbank-1.23.1/kaldi-native-fbank/csrc/kaldi-math.cc",
+      "-o",
+      "/tmp/gpt-release-native-6605646682f6/pocket_resample_fixture"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O2",
+      "/dev/shm/gpt-release-qualification-6605646682f6/local-kokoro-runtime/src/main/cpp/pocket_ctc_alignment_test.cpp",
+      "-o",
+      "/tmp/gpt-release-native-6605646682f6/pocket_ctc_alignment_test"
+    ]
+  ],
+  "source_sha256": {
+    "local-kokoro-runtime/src/main/cpp/pocket_forced_alignment.cpp": "6171c63d36984d92b1e9ae06ec0f164a9636eff34a00b8311bb10677bea96560",
+    "local-kokoro-runtime/src/main/cpp/pocket_ctc_alignment.h": "fcc0063b613fa8c97df4f3113a4eda37ce0107567eeaabb7f90860351436612c",
+    "local-kokoro-runtime/src/main/cpp/pocket_ctc_alignment_test.cpp": "7481f44184aec7f1a50726e0bc19ff39fb7d762e61a930377501e20e4f4efce5",
+    "local-kokoro-runtime/src/main/cpp/pocket_resample_fixture.cpp": "86e0acd73ae7c1ac34ddd20a61dcf791950f4a37775c3c87a57240c521b49adc"
+  },
+  "binaries": {
+    "libtimed_kokoro.so": "84c762969a7c76c803ab5daa9314e5640b377ee29c972858a8f0aa4952768f27",
+    "pocket_resample_fixture": "15f167d8360fdc537995274e5674f5f81aa02a7a9ca9a92ac905c77798ed0510",
+    "pocket_ctc_alignment_test": "c2ef0e8c5cc65a846bb7143d15d01c8c27597c44d20eda3baebaeeb76ecead1c"
+  },
+  "ort_sha256": "21901b1b02233484b80888c16f4f5473742f796bf5528d5d0c4073dbe9802001",
+  "external_headers_sha256": {
+    "/tmp/gw-speech-native/jni/jni_md.h": "88cb5c33e306900dd35a78d5a439087123b8e91b0986bb5acb42cc9bd2fcc42e",
+    "/tmp/gw-speech-native/jni/jni.h": "99e64ebbe749e6df284f852f11b3c73f6ea97baf15120428f40f887fe0616e61",
+    "/tmp/gw-speech-native/ort-include/onnxruntime_ep_c_api.h": "b64036772115dbc6f06a900487ce22d34e862100db03e2ad62210758e27a19b2",
+    "/tmp/gw-speech-native/ort-include/onnxruntime_error_code.h": "5ce3b054e798eced8d14f5b86e98692fd33470463f96194ce0700a2d53dd8721",
+    "/tmp/gw-speech-native/ort-include/onnxruntime_float16.h": "88b242845d25981633a0bbd1c148e273cf8bfb016ea3f57c4af41a06530f72b0",
+    "/tmp/gw-speech-native/ort-include/onnxruntime_c_api.h": "43d584f596ef66820421317df32a79a95fc1d39ee46cb3971a870c08d8ba4baa",
+    "/tmp/gw-speech-native/ort-include/onnxruntime_cxx_inline.h": "908a50414c3f67f32fd556cd16f7779fa78380e12e9d08e44f5e6f66b965a7be",
+    "/tmp/gw-speech-native/ort-include/onnxruntime_cxx_api.h": "1e80d494c47091b07d84de60ad570326f82ed841c6de66e5b3eb7dce17bfc467"
+  },
+  "dependency_archives_sha256": {
+    "/tmp/gw-speech-model/kaldi-native-fbank-1.23.1.tar.gz": "c9722d55bf791d591baf6f79c8db8c66b7eeacf3bec59a4ac37864eacf2e8f37",
+    "/tmp/gw-speech-native/eigen-5.0.1.tar.gz": "e9c326dc8c05cd1e044c71f30f1b2e34a6161a3b6ecf445d56b53ff1669e3dec"
+  }
+}

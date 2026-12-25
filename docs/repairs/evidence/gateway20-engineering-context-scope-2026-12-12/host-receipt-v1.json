@@ -1,0 +1,45 @@
+{
+  "schema": "gateway20.host-execution-receipt.v1",
+  "observed_at": "2026-12-12T06:05:12-05:00",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "branch": "feature/windows-native-benchmark-kit",
+  "base_sha": "bbeb45e455d243c840285efcdd4a88ff02c61a0a",
+  "revision": "f713a15cd4fb25a2fa036fb87643028fb897b10d",
+  "tree": "a7d9387aaf15a7e46bcc19174b65b20caf58909a",
+  "environment": "Linux host, CPython 3.12",
+  "executions": [
+    {
+      "command": "PYTHONPATH=.:tests python3 -m unittest four focused continuity and inference-budget cases",
+      "reported_cases": 4,
+      "passed": 4,
+      "skipped": 0,
+      "failed": 0
+    },
+    {
+      "command": "PYTHONPATH=.:tests python3 -m unittest test_gateway_v14_continuity test_gateway_selected_execution",
+      "reported_cases": 72,
+      "passed": 72,
+      "skipped": 0,
+      "failed": 0
+    },
+    {
+      "command": "bash scripts/validate-local.sh fast",
+      "reported_cases": 1446,
+      "passed": 1439,
+      "skipped": 7,
+      "failed": 0
+    }
+  ],
+  "scope": "A production engineering admission exposes only the immediately admitted predecessor turn to the selected-model context. Older turns remain in the durable display transcript but cannot enter the engineering model envelope. Bare objective resumption continues to use its accepted objective and remaining-criteria checkpoint without replaying predecessor prose.",
+  "limitations": [
+    "The test counts overlap and are not an additive distinct-case total.",
+    "This host receipt does not qualify Android process death, a live provider request, or physical-device behavior.",
+    "The seven declared canonical skips retain their existing environment-specific limitations.",
+    "No mandatory end-to-end scenario is promoted by this receipt."
+  ],
+  "source_sha256": {
+    "gateway/v14/engineering.py": "a71ac463990040343f8af7b6cdb61472443045677815271e568055ad00408ada",
+    "gateway/tests/test_gateway_v14_continuity.py": "b1d67b1fa493b75bf3f74160e72bae107f91e1553b5ff8ca228bb8555b964233",
+    "gateway/tests/test_gateway_selected_execution.py": "a11746f02c7044e604a648bab2ba3d7ff0c2d1f4f21d2c1f93ab536cc1013ac7"
+  }
+}

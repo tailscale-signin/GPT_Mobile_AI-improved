@@ -1,0 +1,379 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.chat
+
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.database.entity.ToolEventStatus
+import dev.chungjungsoo.gptmobile.data.model.ThemeMode
+import dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.event
+import dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.finding
+import dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.input
+import dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.note
+import dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.tool
+import dev.chungjungsoo.gptmobile.data.preview.PreviewNotes
+import dev.chungjungsoo.gptmobile.data.preview.PreviewOperation
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
+import dev.chungjungsoo.gptmobile.presentation.theme.GPTMobileTheme
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w400dp-h800dp-mdpi")
+@OptIn(ExperimentalTestApi::class)
+class PreviewTaskFeedViewTest {
+    private val durationScale = object : MotionDurationScale {
+        override var scaleFactor by mutableFloatStateOf(1f)
+    }
+
+    @get:Rule val compose = createComposeRule(effectContext = durationScale)
+
+    private val now = System.currentTimeMillis() / 1000
+    private val search = event(1, "read_url", """{"url":"https://example.net/b"}""", started = now, completed = now)
+    private val reading = event(2, "read_url", """{"url":"https://example.org/a"}""", ToolEventStatus.RUNNING, started = now)
+
+    private fun show(initial: PreviewTaskInput): (PreviewTaskInput) -> Unit {
+        var shown by mutableStateOf(initial)
+        compose.setContent { MaterialTheme { Column(Modifier.width(360.dp)) { PreviewTaskFeedView(shown, animate = true) } } }
+        return { next -> compose.runOnIdle { shown = next } }
+    }
+
+    @Test fun rowsHaveOneLineAndNoCountsTimesOrCompletionLabels() {
+        val events = (1..6).map { event(it, "web_search") }
+        val update = show(input(events + event(7, "web_search", status = ToolEventStatus.RUNNING), active = true))
+        compose.mainClock.autoAdvance = false
+        compose.onAllNodesWithTag("preview_task_row").assertCountEquals(1)
+        for (forbidden in listOf("activities", "activity ·", "completed", "Completed", "In progress", "elapsed", "7", "6")) {
+            compose.onNodeWithText(forbidden, substring = true).assertDoesNotExist()
+        }
+        update(input(events + event(7, "web_search")))
+        compose.mainClock.advanceTimeBy(2000)
+        for (forbidden in listOf("activities", "completed", "Completed", "finished", "elapsed", "7")) {
+            compose.onNodeWithText(forbidden, substring = true).assertDoesNotExist()
+        }
+        assertEquals("One line, with a comfortable touch target around it", 36f, compose.onNodeWithTag("preview_task_row").fetchSemanticsNode().boundsInRoot.height, 9f)
+    }
+
+    @Test fun anActiveRowHasSquaresAndDotsAndASettledRowHasItsOwnGreyIcon() {
+        compose.mainClock.autoAdvance = false
+        val update = show(input(listOf(search, reading), active = true))
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithTag("preview_active_icon", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("preview_dots", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("preview_task_text", useUnmergedTree = true).assertTextEquals("Reading a web page · example.org")
+        update(input(listOf(search, reading.copy(status = ToolEventStatus.COMPLETED, completedAt = now + 1))))
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onNodeWithTag("preview_active_icon", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("preview_dots", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("preview_icon_web_reading", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("preview_task_text", useUnmergedTree = true).assertTextEquals("Source reading")
+    }
+
+    @Test fun aLongStepSaysThatItsResultIsAwaited() {
+        compose.mainClock.autoAdvance = false
+        show(input(listOf(search, reading.copy(startedAt = now - PREVIEW_LONG_STEP_SECONDS - 5)), active = true))
+        compose.mainClock.advanceTimeBy(2000)
+        compose.onNodeWithTag("preview_task_text", useUnmergedTree = true).assertTextEquals("Waiting for tool results · Reading a web page · example.org")
+    }
+
+    @Test fun newStepsChangeTheTextInTheSameRowWithoutMovingIt() {
+        compose.mainClock.autoAdvance = false
+        val update = show(input(listOf(search.copy(status = ToolEventStatus.RUNNING, completedAt = null)), active = true))
+        compose.mainClock.advanceTimeBy(1000)
+        fun bounds() = compose.onNodeWithTag("preview_task_row").fetchSemanticsNode().let { it.id to it.boundsInRoot }
+        fun icon() = compose.onNodeWithTag("preview_active_icon", useUnmergedTree = true).fetchSemanticsNode().let { it.id to it.boundsInRoot }
+        val row = bounds()
+        val squares = icon()
+        update(input(listOf(search, reading), active = true))
+        for (frame in 1..40) {
+            compose.mainClock.advanceTimeByFrame()
+            assertEquals(row, bounds())
+            assertEquals("The icon is the same node in the same place", squares, icon())
+        }
+        compose.mainClock.advanceTimeBy(800)
+        compose.onNodeWithTag("preview_task_text", useUnmergedTree = true).assertTextEquals("Reading a web page · example.org")
+    }
+
+    @Test fun theOpeningIsShownWithTheFirstRowAndASummaryUnderItsTask() {
+        compose.mainClock.autoAdvance = false
+        val opening = "Starting on “Which phone is best for travel?” I’ll gather the options first, then compare them."
+        val start = note(opening, PreviewNotes.OPENING_ID)
+        val update = show(input(timeline = listOf(start), active = true))
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag("preview_task_summary").assertTextEquals(opening).assertIsDisplayed()
+        compose.onAllNodesWithTag("preview_task_row").assertCountEquals(1)
+        val found = "Two phones support both networks. The cheaper one has the longer battery life."
+        update(input(listOf(event(1, "web_search"), reading), listOf(start, tool(1), note(found, PreviewNotes.summaryId(1)), tool(2)), active = true))
+        compose.mainClock.advanceTimeBy(1500)
+        compose.onAllNodesWithTag("preview_task_summary").assertCountEquals(2)
+        val rows = compose.onAllNodesWithTag("preview_task_row").fetchSemanticsNodes().map { it.boundsInRoot }
+        val text = compose.onNodeWithText(found).fetchSemanticsNode().boundsInRoot
+        assertTrue("Between the finished and the running task", rows[0].bottom <= text.top && text.bottom <= rows[1].top)
+    }
+
+    @Test fun textChangesNeverRestartTheClock() {
+        compose.mainClock.autoAdvance = false
+        lateinit var clock: PreviewClock
+        var text by mutableStateOf("Reading the first file")
+        compose.setContent {
+            MaterialTheme {
+                clock = rememberPreviewClock(live = true, visible = true)
+                PreviewTaskRow(text, PreviewOperation.CODE_READING, live = true, clock = clock, identity = "row")
+            }
+        }
+        compose.mainClock.advanceTimeBy(1500)
+        val before = compose.runOnIdle { clock.millis }
+        assertTrue("About 1,500 ms of motion, not $before", before in 1350..1500)
+        compose.runOnIdle { text = "Reading the second file" }
+        compose.mainClock.advanceTimeBy(480)
+        val after = compose.runOnIdle { clock.millis }
+        assertTrue("$before to $after", after - before in 430..496)
+    }
+
+    @Test fun motionPausesOffScreenAndContinuesFromTheSamePhase() {
+        compose.mainClock.autoAdvance = false
+        lateinit var clock: PreviewClock
+        var visible by mutableStateOf(true)
+        var live by mutableStateOf(true)
+        compose.setContent { clock = rememberPreviewClock(live, visible) }
+        compose.mainClock.advanceTimeBy(800)
+        compose.runOnIdle { visible = false }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(32)
+        val paused = compose.runOnIdle { clock.millis }
+        compose.mainClock.advanceTimeBy(3000)
+        assertEquals(paused, compose.runOnIdle { clock.millis })
+        compose.runOnIdle { visible = true }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(320)
+        val resumed = compose.runOnIdle { clock.millis }
+        assertTrue("$paused to $resumed", resumed - paused in 200..336)
+        compose.runOnIdle { live = false }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(32)
+        val settled = compose.runOnIdle { clock.millis }
+        compose.mainClock.advanceTimeBy(3000)
+        assertEquals("A finished task keeps no animation loop", settled, compose.runOnIdle { clock.millis })
+    }
+
+    @Test fun theGradientKeepsPanningWhileTheAppIsShortOfFrames() {
+        val guard = dev.chungjungsoo.gptmobile.data.diagnostics.FrameEffectPressure.guard
+        compose.mainClock.autoAdvance = false
+        lateinit var clock: PreviewClock
+        try {
+            guard.observeCriticalStall(250_000_000L, 0L)
+            compose.setContent { clock = rememberPreviewClock(live = true, visible = true) }
+            compose.mainClock.advanceTimeBy(1000)
+            compose.runOnIdle {
+                assertTrue(guard.reduced.value)
+                assertTrue(clock.animated)
+                assertTrue("Panned for ${clock.millis} ms", clock.millis in 800L..1000L)
+            }
+        } finally {
+            guard.recoverAfterCooldown(Long.MAX_VALUE)
+        }
+    }
+
+    @Test fun aRowScrolledOutOfViewStopsMoving() {
+        compose.mainClock.autoAdvance = false
+        val scroll = androidx.compose.foundation.ScrollState(0)
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.width(360.dp).height(400.dp).verticalScroll(scroll)) {
+                    PreviewTaskFeedView(input(listOf(search, reading), active = true), animate = true)
+                    Spacer(Modifier.height(3000.dp))
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithTag("preview_task_feed").assertIsDisplayed()
+        compose.runOnIdle { scroll.dispatchRawDelta(1500f) }
+        compose.mainClock.advanceTimeBy(64)
+        // With nothing visible to animate, the whole tree becomes idle.
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+    }
+
+    @Test fun reducedMotionShowsTheSameInformationWithoutMovement() {
+        durationScale.scaleFactor = 0f
+        compose.mainClock.autoAdvance = false
+        lateinit var clock: PreviewClock
+        var text by mutableStateOf("Reading the first file")
+        compose.setContent {
+            MaterialTheme {
+                clock = rememberPreviewClock(live = true, visible = true)
+                PreviewTaskRow(text, PreviewOperation.CODE_READING, live = true, clock = clock, identity = "row", onOpen = {})
+            }
+        }
+        compose.mainClock.advanceTimeBy(2000)
+        compose.runOnIdle {
+            assertEquals(0L, clock.millis)
+            assertFalse(clock.animated)
+            text = "Reading the second file"
+        }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(32)
+        compose.onNodeWithTag("preview_task_text", useUnmergedTree = true).assertTextEquals("Reading the second file")
+        compose.onNodeWithTag("preview_active_icon", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("preview_chevron", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun rapidUpdatesReachTheNewestTextWithoutShowingEveryOne() {
+        compose.mainClock.autoAdvance = false
+        var text by mutableStateOf("Step 0")
+        val shown = linkedSetOf<String>()
+        compose.setContent {
+            val value by rememberCoalescedText(text, PREVIEW_MINIMUM_READ_MILLIS, enabled = true)
+            shown += value
+        }
+        compose.mainClock.advanceTimeByFrame()
+        for (step in 1..40) {
+            compose.runOnIdle { text = "Step $step" }
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(48)
+        }
+        compose.mainClock.advanceTimeBy(1500)
+        compose.runOnIdle {
+            assertEquals("Step 40", shown.last())
+            assertTrue("Showed ${shown.size} of 41 texts", shown.size in 3..6)
+        }
+    }
+
+    @Test fun screenReadersGetOneQuietStateAndADescribedAction() {
+        compose.mainClock.autoAdvance = false
+        show(input(listOf(search, reading), active = true))
+        compose.mainClock.advanceTimeBy(200)
+        val row = compose.onNodeWithTag("preview_task_row").fetchSemanticsNode().config
+        assertEquals("In progress", row.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals("Show the activity timeline", row.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label)
+        assertEquals("Moving text must not be a live region", null, row.getOrNull(SemanticsProperties.LiveRegion))
+        val state = compose.onNodeWithTag("preview_task_state").fetchSemanticsNode().config
+        assertEquals(LiveRegionMode.Polite, state.getOrNull(SemanticsProperties.LiveRegion))
+        assertNotNull(state.getOrNull(SemanticsProperties.ContentDescription))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theGradientPansInTheThemeColourAndFadesToTheSecondaryColour() {
+        compose.mainClock.autoAdvance = false
+        var live by mutableStateOf(true)
+        var accent by mutableStateOf(Color(0xFF0061A4))
+        compose.setContent {
+            MaterialTheme(colorScheme = lightColorScheme(primary = accent)) {
+                Surface(Modifier.width(320.dp)) {
+                    PreviewTaskRow("Checking the retained test results", PreviewOperation.CI_CHECKS, live, rememberPreviewClock(live, visible = true), identity = "row")
+                }
+            }
+        }
+        fun pixels(): Bitmap = compose.onNodeWithTag("preview_task_text", useUnmergedTree = true).captureToImage().asAndroidBitmap()
+        fun dominant(bitmap: Bitmap): Triple<Int, Int, Int> {
+            var red = 0L
+            var green = 0L
+            var blue = 0L
+            var count = 0
+            for (x in 0 until bitmap.width) {
+                for (y in 0 until bitmap.height) {
+                    val pixel = bitmap.getPixel(x, y)
+                    if (android.graphics.Color.luminance(pixel) < 0.35f) {
+                        red += android.graphics.Color.red(pixel)
+                        green += android.graphics.Color.green(pixel)
+                        blue += android.graphics.Color.blue(pixel)
+                        count++
+                    }
+                }
+            }
+            assertTrue("No text was drawn", count > 0)
+            return Triple((red / count).toInt(), (green / count).toInt(), (blue / count).toInt())
+        }
+        compose.mainClock.advanceTimeBy(400)
+        val first = pixels()
+        compose.mainClock.advanceTimeBy(700)
+        assertFalse("The gradient moves across the text", first.sameAs(pixels()))
+        dominant(first).let { (red, _, blue) -> assertTrue("Blue accent: $red, $blue", blue > red + 30) }
+        compose.runOnIdle { accent = Color(0xFFBA1A1A) }
+        compose.mainClock.advanceTimeBy(100)
+        dominant(pixels()).let { (red, _, blue) -> assertTrue("Red accent: $red, $blue", red > blue + 30) }
+        compose.runOnIdle { live = false }
+        compose.mainClock.advanceTimeBy(1000)
+        val settled = pixels()
+        dominant(settled).let { (red, green, blue) -> assertTrue("Secondary grey: $red, $green, $blue", maxOf(red, green, blue) - minOf(red, green, blue) < 30) }
+        compose.mainClock.advanceTimeBy(700)
+        assertTrue("A settled row is still", settled.sameAs(pixels()))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aWholeTaskHistoryRendersInBothThemes() {
+        compose.mainClock.autoAdvance = false
+        var theme by mutableStateOf(ThemeMode.DARK)
+        val events = listOf(
+            event(1, "github_context", """{"action":"status"}"""),
+            event(2, "github_issue", """{"action":"list"}"""),
+            event(3, "github_ci", """{"action":"logs","job_id":77}"""),
+            event(4, "github_ci", """{"action":"jobs","run_id":9}"""),
+            event(5, "web_search"),
+            event(6, "github_read", """{"path":"app/src/Gateway.kt"}""", ToolEventStatus.RUNNING)
+        )
+        val timeline = listOf(tool(1), tool(2)) +
+            finding("The diagnostic reports show recurring connection failures and stalled queues. Four of the six reports name the same Gateway timeout.") +
+            tool(3) + tool(4) + tool(5) + tool(6)
+        compose.setContent {
+            GPTMobileTheme(themeMode = theme) {
+                Surface {
+                    Column(Modifier.width(380.dp).padding(16.dp).testTag("preview_render")) { PreviewTaskFeedView(input(events, timeline, active = true), animate = true) }
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(1500)
+        fun capture(name: String) {
+            val bitmap = compose.onNodeWithTag("preview_render").captureToImage().asAndroidBitmap()
+            assertTrue(bitmap.width > 300 && bitmap.height > 120)
+            val file = File("build/reports/reliability-ui/$name.png").apply { parentFile.mkdirs() }
+            file.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        }
+        capture("preview-tasks-dark")
+        compose.mainClock.advanceTimeBy(1200)
+        capture("preview-tasks-dark-panned")
+        compose.runOnIdle { theme = ThemeMode.LIGHT }
+        compose.mainClock.advanceTimeBy(600)
+        capture("preview-tasks-light")
+    }
+}

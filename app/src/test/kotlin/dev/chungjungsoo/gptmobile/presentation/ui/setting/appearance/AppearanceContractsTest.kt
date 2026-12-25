@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.setting.appearance
 import dev.chungjungsoo.gptmobile.data.dto.ThemePresets
 import dev.chungjungsoo.gptmobile.data.dto.ThemeSetting
 import dev.chungjungsoo.gptmobile.data.dto.withStableProfileIds
+import dev.chungjungsoo.gptmobile.data.model.DynamicTheme
 import dev.chungjungsoo.gptmobile.data.model.ThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -50,5 +51,36 @@ class AppearanceContractsTest {
         assertEquals("custom", removed.activeProfileId)
         assertEquals(a.palette, removed.customPalette)
         assertEquals("custom", theme.copy(activeProfileId = null).withStableProfileIds().activeProfileId)
+    }
+
+    @Test fun systemModeSwitchesBetweenDefaultPalettesAndWallpaperOverridesSelection() {
+        val default = ThemePresets.defaultProfile
+        val fixed = AppearanceDraft(ThemeMode.DARK, DynamicTheme.OFF, default.palette.primary, default.palette, default.id)
+        assertEquals(fixed, fixed.withDisplayMode(ThemeMode.DARK))
+        val system = fixed.withDisplayMode(ThemeMode.SYSTEM)
+        assertNull(system.palette)
+        assertEquals("nexus:snow", system.selectedProfile(emptyList(), systemDark = false)?.id)
+        assertEquals("nexus:orbit", system.selectedProfile(emptyList(), systemDark = true)?.id)
+        assertNull(fixed.copy(dynamic = DynamicTheme.ON).selectedProfile(emptyList(), systemDark = true))
+    }
+
+    @Test fun modeChangeDoesNotEraseSavedOrEditedColours() {
+        val saved = ThemePresets.defaultProfile.copy(id = "saved:mytheme")
+        val fixed = AppearanceDraft(ThemeMode.DARK, DynamicTheme.OFF, saved.palette.primary, saved.palette, saved.id)
+        assertEquals(saved.palette, fixed.withDisplayMode(ThemeMode.LIGHT).palette)
+        val edited = fixed.copy(activeProfileId = "custom", palette = saved.palette.copy(secondary = 0xFF89CDEF))
+        assertEquals(edited.palette, edited.withDisplayMode(ThemeMode.SYSTEM).palette)
+    }
+
+    @Test fun wallpaperOverrideRetainsTheSelectedPaletteAcrossRestart() {
+        val profile = ThemePresets.defaultProfile
+        val before = ThemeSetting(
+            customPalette = profile.palette,
+            customPrimaryArgb = profile.palette.primary,
+            activeProfileId = profile.id
+        )
+        val wallpaper = before.copy(dynamicTheme = DynamicTheme.ON).withStableProfileIds()
+        assertNull(AppearanceDraft.from(wallpaper).selectedProfile(emptyList(), systemDark = true))
+        assertEquals(before, wallpaper.copy(dynamicTheme = DynamicTheme.OFF).withStableProfileIds())
     }
 }

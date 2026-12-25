@@ -35,6 +35,27 @@ class ResearchSessionStoreTest {
         directory.deleteRecursively()
     }
 
+    @Test fun migratedLegacyBudgetPreservesSpentWorkWithoutCreatingOptionalPlanningAllowance() = runBlocking {
+        val store = ResearchSessionStore(context)
+        val journal = store.journal("legacy-budget", 9, true, "9:44")
+        journal.save(ResearchSnapshot("Research documented device limits", phase = "Paused"))
+        val legacy = journal.budget(20)
+        assertTrue(requireNotNull(legacy).tryCharge(dev.chungjungsoo.gptmobile.data.agent.ResearchBudget.Phase.DISCOVERY, physicalRequest = true))
+        val plan = dev.chungjungsoo.gptmobile.data.model.effectiveResearchPlan(
+            dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings(schemaVersion = 3, customSourceTarget = 2)
+        )
+        store.migrateLegacyRun(store.sessions.value.getValue("legacy-budget"), plan)
+        val restarted = ResearchSessionStore(context)
+        val migrated = requireNotNull(restarted.journal("legacy-resume", 9, true, "9:44").goalBudget(plan).ledger)
+        assertEquals(1L, migrated.snapshot().logical)
+        assertEquals(1L, migrated.snapshot().physical)
+        assertTrue(migrated.snapshot().legacyOptionalPlanningClosed)
+        migrated.bindIntelligenceEffort(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO)
+        assertFalse(migrated.reserveOptionalPlanning("a".repeat(64)))
+        assertTrue(migrated.chargeAcquisition(dev.chungjungsoo.gptmobile.data.agent.ResearchRunLedger.AcquisitionLane.READ, 1))
+        assertEquals(2L, migrated.snapshot().physical)
+    }
+
     @Test fun automaticProviderResumeKeepsGenerationWhileExplicitActionChangesRemainRejected() = runBlocking {
         val store = ResearchSessionStore(context)
         store.acceptTask(1, "1:42", 42, "Accepted original request", listOf("p1"), "p1", "settings", "sources", true)

@@ -67,61 +67,115 @@ public partial class MainWindow
 
     private void BuildOverview()
     {
-        var manager=snapshot.Object("manager");var service=snapshot.Object("service");var effective=readiness.Object("effective");
-        bool running=snapshot.Flag("fresh")&&manager.Text("state")=="running";bool ready=running&&manager.Text("backend")=="ready";
-        string observedModel = effective.Text("model", "Unobserved");
-        if (string.IsNullOrWhiteSpace(observedModel)) observedModel = "Backend default";
-        var hero=Ui.Column(Ui.Text(Environment.MachineName+"   ·   Gateway "+snapshot.Text("version","—"),14,"PrimaryBrush",true),
-            Ui.Text(ready?"Ready to connect":running?"Waiting for a model":snapshot.Count==0?"Connecting to Gateway":"Gateway "+manager.Text("state","offline"),26,bold:true),
-            Ui.Text($"Runtime {manager.Text("state")}   ·   Backend {manager.Text("backend")}   ·   Model {observedModel}   ·   Observed {TimeOf(snapshot.Number("capturedAt"))}",14,"MutedBrush"));
-        hero.Children.Add(Ui.Actions(Ui.Button("Connect phone",()=>Navigate("Connect phone"),true),
-            Ui.Button(ready?"Open chat":"Model settings",()=>Navigate(ready?"Chat":"Settings/Models")),
-            Ui.Button("Connection settings",()=>Navigate("Settings/Connection"))));
-        if(!running)hero.Children.Add(Ui.Button("Start Gateway",()=>Run(async()=>{await Call("runtime-start");await RefreshSnapshot();})));
-        page.Children.Add(Ui.Card(hero,true));
-        var metrics = new UniformGrid { Columns = 4 };
-        metrics.SizeChanged += (_, e) =>
+        var manager = snapshot.Object("manager");
+        bool current = snapshot.Flag("managerFresh");
+        string state = current ? manager.Text("state", "unknown") : "unknown";
+        bool running = state == "running";
+        string title = state switch
         {
-            int columns = e.NewSize.Width >= 720 ? 4 : e.NewSize.Width >= 360 ? 2 : 1;
-            if (metrics.Columns != columns) metrics.Columns = columns;
+            "running" => "Welcome to Gateway",
+            "starting" or "restarting" => "Starting Gateway",
+            "recovering" => "Gateway needs attention",
+            "stopped" => "Gateway is stopped",
+            "rollback" => "Gateway update rolled back",
+            _ => "Gateway status unavailable"
         };
-        foreach(var (label,key) in new[]{("Running","running"),("Queued","queued"),("Needs attention","needs_attention"),("Workers","workers")})
+        string cause = manager.Text("recoveryCause", "");
+        string guidance = state == "recovering" ? cause switch
         {
-            string val=key=="workers"?service.Text("activeWorkers","—")+" / "+service.Text("maxWorkers","—"):jobCounts.Text(key,"—");
-            var button=Ui.Button(label,()=>OpenJobs(key=="workers"?"running":key));
-            button.ContentTemplate=null;
-            button.Content=Ui.Column(Ui.Text(val,24,"PrimaryBrush",true),Ui.Text(label,15),Ui.Text(key=="workers"?TimeOf(snapshot.Number("capturedAt")):CatalogAge,13,"MutedBrush"));
-            metrics.Children.Add(button);
-        }
-        page.Children.Add(metrics);
-        var work=new StackPanel();foreach(var row in jobs.Where(j=>j.Kind!="host receipt"&&j.State is "running" or "queued").Take(4))
-            work.Children.Add(Ui.Button($"{row.Title} · {row.Stage} · {row.Elapsed} · {row.Next}",()=>OpenJobs(row.State,row.Id)));
-        if(work.Children.Count==0)work.Children.Add(Ui.Text(catalogObserved==default?"Waiting for the job catalog.":"No active tasks in the loaded catalog.",14,"MutedBrush"));
-        Pair(page,UsageCard(),Card("Active work",Ui.Text(CatalogAge,12,"MutedBrush"),work));
-        var attention=new StackPanel();
-        if(!snapshot.Flag("fresh"))attention.Children.Add(Ui.Button("Gateway observations are stale · Connection",()=>Navigate("Settings/Connection")));
-        if(!ready)attention.Children.Add(Ui.Button("Waiting for a model · Models",()=>Navigate("Settings/Models")));
-        string Check(string name)
+            "RUNTIME_PORT_IN_USE" => "The configured port is in use. Check Connection settings or close the other listener.",
+            "RUNTIME_FILES_UNAVAILABLE" => "Gateway could not access its installed files. Check installation permissions.",
+            "RUNTIME_PACKAGE_INVALID" => "The installed package could not be verified. Repair or update Gateway.",
+            "RUNTIME_STARTUP_TIMEOUT" => "The runtime did not confirm startup. Open Diagnostics for details.",
+            "RUNTIME_CONTROL_UNREACHABLE" => "The local runtime did not answer. Check Diagnostics and the Gateway log.",
+            "RUNTIME_JOURNAL_UNAVAILABLE" => "The job journal is busy or unavailable. Recovery will retry without changing stored jobs.",
+            "RUNTIME_PROTOCOL_MISMATCH" => "The runtime and supervisor versions do not match. Repair or update Gateway.",
+            "RUNTIME_ADMISSION_UNCONFIRMED" => "The existing runtime has not confirmed it can accept work. Retrying checks the same process without replacing it.",
+            _ => "The supervisor is retrying startup. Open Diagnostics if recovery continues."
+        } : running ? "Your personal AI workspace is available on this PC." : "Check the connection settings or start the Gateway supervisor.";
+        var hero = Ui.Column(Ui.Text("This PC · " + Environment.MachineName, 14, "PrimaryBrush", true),
+            Ui.Text(title, 32, bold: true), Ui.Text(guidance, 16, "MutedBrush"));
+        hero.Children.Add(Ui.Actions(Ui.Button("Connect phone", () => Navigate("Connect phone"), true),
+            Ui.Button("AI center", () => Navigate("AI center")),
+            Ui.Button(running ? "Pause Gateway" : "Start Gateway", () => Run(async () =>
+            {
+                if (running)
+                {
+                    if (!Confirm("Pause Gateway? The supervisor will refuse while work is active.")) return;
+                    await Call("runtime-control", new JsonObject { ["action"] = "stop" });
+                }
+                else await Call("runtime-start");
+                await RefreshSnapshot();
+            }))));
+        if (!preferences.Flag("setupComplete"))
+            hero.Children.Add(Ui.Button("Guided setup", () => { setupStep = 0; Navigate("Setup"); }));
+        if (!running)
+            hero.Children.Add(Ui.Actions(Ui.Button("Refresh status", () => Run(RefreshSnapshot)),
+                Ui.Button("Connection settings", () => Navigate("Settings/Connection")),
+                Ui.Button("Diagnostics", () => Navigate("Diagnostics"))));
+        if (state == "recovering")
         {
-            var observation=workspaceReadiness.Object(name);
-            if(observation["ready"] is null)return "Unchecked";
-            return (observation.Flag("ready")?"Ready":"Needs attention")+" · "+TimeOf(observation.Number("observed"));
+            if (manager.Number("recoveryAttempt") is double attempt)
+                hero.Children.Add(Ui.Text($"Recovery attempt {attempt:0}", 13, "MutedBrush"));
+            if (manager.Number("recoveryRetryAt") is double retryAt && retryAt >= 0 && retryAt <= 253402300799)
+                hero.Children.Add(Ui.Text("Next automatic retry: " + DateTimeOffset.FromUnixTimeSeconds((long)retryAt).ToLocalTime().ToString("T"), 13, "MutedBrush"));
+            hero.Children.Add(Ui.Button("Retry now", () => Run(async () =>
+            {
+                await Call("runtime-control", new JsonObject { ["action"] = "retry-startup" });
+                await RefreshSnapshot();
+            }), true));
         }
-        var repository=workspaceReadiness.Object("repository").Text("subject","");
-        attention.Children.Add(Ui.Button("Repository access · "+repository+" "+Check("repository"),()=>Navigate("Tools/GitHub")));
-        string policyState=workspaceReadiness["validation_enabled"]==null?"Policy unobserved":workspaceReadiness.Flag("validation_enabled")?"Policy enabled":"Policy disabled";
-        attention.Children.Add(Ui.Button("Validation environment · "+Check("environment")+" · "+policyState,()=>Navigate("Tools/Environments")));
-        attention.Children.Add(Ui.Button("Engineering · "+(effective["engineering_enabled"] is null?"Unobserved":effective.Flag("engineering_enabled")?"Enabled":"Disabled")
-            +" · "+(readinessObserved==default?"unobserved":readinessObserved.ToLocalTime().ToString("T")),()=>Navigate("Settings/Execution")));
-        if(readiness.Array("pending").Count>0)attention.Children.Add(Ui.Button("Review pending settings",()=>Navigate("Settings/Execution")));
-        foreach(var row in jobs.Where(j=>j.State is "needs_attention" or "failed").Take(3))
-            attention.Children.Add(Ui.Button(row.Title+" · "+row.Next,()=>OpenJobs(row.State,row.Id)));
-        var outcomes=new StackPanel();
-        foreach(var row in jobs.Where(j=>j.State is "completed" or "cancelled").Take(4))outcomes.Children.Add(Ui.Button(row.Title+" · "+row.State,()=>OpenJobs(row.State,row.Id)));
-        if(manager["updateState"]!=null)outcomes.Children.Add(Ui.Button("Gateway update · "+manager.Text("updateState"),()=>Navigate("Settings/Updates")));
-        if(preferences["lastReport"] is JsonValue last)outcomes.Children.Add(Ui.Button("Exported "+last,()=>Run(OpenLastReport)));
-        if(outcomes.Children.Count==0)outcomes.Children.Add(Ui.Text("Completed tasks and exports will appear here.",14,"MutedBrush"));
-        Pair(page,Card("Needs attention and readiness",attention),Card("Recent outcomes",Ui.Text(CatalogAge,12,"MutedBrush"),outcomes));
+        page.Children.Add(Ui.Card(hero, true));
+        var home = GatewayHomePresentation.From(snapshot);
+        Pair(page,
+            Card("Connected devices", Ui.Text(home.DeviceLabel, 25, "PrimaryBrush", true),
+                Ui.Text("Devices observed recently on this Gateway.", 14, "MutedBrush"),
+                Ui.Button("Manage devices", () => Navigate("Devices"))),
+            Card("AI engine", Ui.Text(home.AiStatus, 22, "PrimaryBrush", true),
+                Ui.Text("Model preparation runs in the background.", 14, "MutedBrush"),
+                Ui.Button("Open AI", () => Navigate("AI center"))));
+        var observed = snapshot.Flag("fresh");
+        var metrics = observed
+            ? snapshot.Array("measurements").OfType<JsonObject>().TakeLast(24).ToArray()
+            : Array.Empty<JsonObject>();
+        var cpu = metrics.Select(m => m.Number("cpuPercent")).ToArray();
+        var memory = metrics.Select(m => m.Number("memoryGiB")).ToArray();
+        var adapters = metrics.LastOrDefault()?.Array("adapters").OfType<JsonObject>().ToArray() ?? [];
+        var resources = Ui.Column(Ui.Text("Your computer", 20, bold: true));
+        resources.Children.Add(Ui.Text(observed ? "Live observations from this PC" : "Waiting for a fresh observation", 13, "MutedBrush"));
+        resources.Children.Add(Ui.Text("CPU · " + (cpu.LastOrDefault() is double cpuValue ? $"{cpuValue:0.#}%" : "Unavailable"), 16, "PrimaryBrush", true));
+        resources.Children.Add(Trend(cpu, "CPU utilization history"));
+        resources.Children.Add(Ui.Text("Memory · " + (memory.LastOrDefault() is double memoryValue ? $"{memoryValue:0.##} GiB" : "Unavailable"), 16, "SecondaryBrush", true));
+        resources.Children.Add(Trend(memory, "Memory usage history"));
+        if (adapters.Length > 0)
+        {
+            resources.Children.Add(Ui.Text(string.Join(" · ", adapters.Select(g => g.Text("name") + " " + g.Text("gpuPercent") + "%")), 14, "MutedBrush"));
+            string adapter = adapters[0].Text("name", "");
+            var gpu = metrics.Select(m => m.Array("adapters").OfType<JsonObject>()
+                .FirstOrDefault(a => a.Text("name", "") == adapter)?.Number("gpuPercent")).ToArray();
+            resources.Children.Add(Trend(gpu, adapter + " utilization history"));
+        }
+        page.Children.Add(Ui.Card(resources));
+        var work = Ui.Column(Ui.Text("Execution queue", 18, bold: true));
+        if (catalogOffline || catalogObserved == default)
+            work.Children.Add(Ui.Text(catalogOffline ? "Showing the last observed queue." : "Waiting for job status.", 14, "MutedBrush"));
+        foreach (var (stateKey, label) in new[] { ("running", "Running"), ("queued", "Pending") })
+        {
+            var rows = jobs.Where(job => job.Kind != "host receipt" && job.State == stateKey).Take(3).ToArray();
+            if (rows.Length == 0) continue;
+            work.Children.Add(Ui.Text(label, 15, "MutedBrush", true));
+            foreach (var row in rows)
+            {
+                string stage = !catalogOffline && row.QueueStage.Length > 0 ? " · " + row.QueueStage : "";
+                work.Children.Add(Ui.Button(row.Title + stage, () => OpenJobs(stateKey, row.Id)));
+            }
+        }
+        if (work.Children.Count == 1)
+            work.Children.Add(Ui.Text("No running or pending jobs in the loaded catalog.", 14, "MutedBrush"));
+        work.Children.Add(Ui.Button("View all jobs", () => Navigate("Jobs")));
+        page.Children.Add(Ui.Card(work));
+        page.Children.Add(Ui.Actions(Ui.Button("Devices", () => Navigate("Devices")),
+            Ui.Button("Diagnostics", () => Navigate("Diagnostics"))));
     }
 
     private Border UsageCard()

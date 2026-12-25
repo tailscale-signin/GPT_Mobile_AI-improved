@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.repository
 import dev.chungjungsoo.gptmobile.data.ollama.OllamaModelEntry
 import dev.chungjungsoo.gptmobile.data.ollama.OllamaTagsResponse
 import dev.chungjungsoo.gptmobile.data.ollama.OllamaVersionResponse
+import dev.chungjungsoo.gptmobile.util.runSuspendCatching
 import java.net.HttpURLConnection
 import java.net.URL
 import javax.inject.Inject
@@ -42,7 +43,7 @@ class OllamaServerRepository @Inject constructor() {
         }
 
         val startTime = System.currentTimeMillis()
-        runCatching {
+        runSuspendCatching {
             // First probe /api/version
             val versionUrl = "$normalized/api/version"
             val conn = (URL(versionUrl).openConnection() as HttpURLConnection).apply {

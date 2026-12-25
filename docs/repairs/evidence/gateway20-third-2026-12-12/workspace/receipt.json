@@ -1,0 +1,56 @@
+{
+  "schema": "gateway.workspace-progress-host.v1",
+  "scope": "Compile and execute the complete workspace projection owner and JUnit cases.\n\nNo production implementation is sliced or replaced. This is portable JVM\nevidence for parsing and source-bound presentation decisions. It does not run\nCompose, Android networking, Room, Hilt, device lifecycle or release acceptance.\n",
+  "source_binding": "EXACT_WORKING_TREE_HASHES",
+  "base_commit": "dc4284ddba2c5f6f8be1ccdeda86179f661690fd",
+  "whole_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceProgress.kt": "c667a170519cc53797bb9b1ff9ebde93d44f09d241bee61ae1158fa274380441",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceProgressTest.kt": "5ee4d71e4aae8f4186c1e235177f8910abe3f94ee45b1078b8754e02ca4d416e"
+  },
+  "runner_sha256": "eebafaa275b571c00b07ccb2f356c1f22e638b8417569342dde80e22cb455bbf",
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
+  },
+  "tests": {
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceProgressTest.kt": [
+      "verifiedCountsRequireCurrentSourceAndMatchingBoundedEvidenceRows",
+      "omittedRowsKeepValidatedAggregateCountsSeparateFromTheVisibleProofs",
+      "staleUnknownMalformedOrUnlinkedPositiveValuesCannotBecomeVerified",
+      "dependencySelectionRetainsParentsChildrenDepthAndReadyState",
+      "cyclesDuplicateNodesAndMissingDependenciesNeverInventReadiness",
+      "passingCiNeedsCompleteInventoryAndObservedRequiredPolicy",
+      "pendingSkippedAndNeutralChecksRemainSeparateAndDoNotInferGreen"
+    ]
+  },
+  "not_run": [
+    "Full Android compilation",
+    "Compose rendering or interaction",
+    "Android HTTP/Room/Hilt integration",
+    "Device lifecycle",
+    "Live GitHub CI refresh",
+    "Release qualification"
+  ],
+  "commands": [
+    {
+      "label": "compile",
+      "exit_code": 0,
+      "log_sha256": "a1220f5515a07d0fdc7fb9592186449e5c520a08d97b6b3d595db90bac062fd2"
+    },
+    {
+      "label": "junit",
+      "exit_code": 0,
+      "log_sha256": "1a703c983a867c5909786bbb48fb1f0f7188ccd0edc1409426746fa3384ddcbe"
+    }
+  ],
+  "status": "PASSED",
+  "inputs_unchanged": true
+}

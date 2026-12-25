@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parentPullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "implementationParent": "e6fabfb087b47e7bf0e0d426e3959d535e33d205",
+  "targetBranch": "feature/windows-native-benchmark-kit",
+  "workingBranch": "fix/pocket-caption-flow-voice-settings",
+  "intent": "Fix English-only Pocket streaming captions, correct unnatural pauses in seven-language CPU Pocket speech, repair voice welcome/settings text contrast, and simplify voice settings into polished tabs while preserving requested volume, rate, language, translation and microphone behavior. Include the follow-up caption-on pause diagnostic, a themed spoken-reply caption toggle beside text chat, always-visible user transcription, and a threefold stronger listening-only Stop pulse.",
+  "state": "implemented_and_locally_validated",
+  "validation": [
+    {
+      "check": "Caption core and optional scheduling",
+      "result": "passed",
+      "tests": 204,
+      "evidence": "docs/repairs/evidence/pocket-flow-and-voice-settings-2026-11-28/caption-core/junit.log"
+    },
+    {
+      "check": "Actual output worker, buffering and cadence",
+      "result": "passed",
+      "tests": 76,
+      "evidence": "docs/repairs/evidence/pocket-flow-and-voice-settings-2026-11-28/audio-output/junit.log"
+    },
+    {
+      "check": "English/shared caption factory",
+      "result": "passed",
+      "tests": 9,
+      "evidence": "docs/repairs/evidence/pocket-flow-and-voice-settings-2026-11-28/english-factory/junit.log"
+    },
+    {
+      "check": "Backend selection and preparation ownership",
+      "result": "passed",
+      "tests": 20,
+      "evidence": "docs/repairs/evidence/pocket-flow-and-voice-settings-2026-11-28/english-backend/junit.log"
+    },
+    {
+      "check": "Setup, preferences and exact install plans",
+      "result": "passed",
+      "tests": 42,
+      "evidence": "docs/repairs/evidence/pocket-flow-and-voice-settings-2026-11-28/setup/junit.log"
+    },
+    {
+      "check": "Optional model stores and blocked download",
+      "result": "passed",
+      "tests": 26,
+      "evidence": "docs/repairs/evidence/pocket-flow-and-voice-settings-2026-11-28/model-stores/junit.log"
+    },
+    {
+      "check": "Playback protocol and historical reports",
+      "result": "passed",
+      "tests": 46,
+      "evidence": "docs/repairs/evidence/pocket-flow-and-voice-settings-2026-11-28/playback-protocol/junit.log"
+    },
+    {
+      "check": "Benchmark continuation and optional downloads",
+      "result": "passed",
+      "tests": 7,
+      "evidence": "docs/repairs/evidence/pocket-flow-and-voice-settings-2026-11-28/benchmark-continuation/junit.log"
+    },
+    {
+      "check": "Compose/Robolectric settings and captions",
+      "result": "passed",
+      "tests": 45,
+      "reviewedScreenshots": 10,
+      "evidence": "docs/repairs/evidence/pocket-flow-and-voice-settings-2026-11-28/compose-ui/reconciliation.json"
+    },
+    {
+      "check": "Real production alignment JNI across seven languages",
+      "result": "passed",
+      "alignedReferences": 14,
+      "totalReferences": 14,
+      "evidence": "docs/repairs/evidence/pocket-flow-and-voice-settings-2026-11-28/native/acoustic-receipt.json"
+    },
+    {
+      "check": "Changed Kotlin lint",
+      "result": "passed",
+      "files": 55,
+      "evidence": "docs/repairs/evidence/pocket-flow-and-voice-settings-2026-11-28/ktlint.log"
+    },
+    {
+      "check": "Canonical host validation",
+      "command": "bash scripts/validate-local.sh fast",
+      "result": "passed",
+      "exit": 0,
+      "testsRun": 999,
+      "skipped": 7,
+      "evidence": "docs/repairs/evidence/pocket-flow-and-voice-settings-2026-11-28/host-fast.log",
+      "skipDetails": "docs/repairs/evidence/pocket-flow-and-voice-settings-2026-11-28/host-skips.json"
+    },
+    {
+      "check": "Full Android compilation",
+      "result": "blocked_by_unchanged_memory_admission",
+      "evidence": "docs/repairs/evidence/pocket-flow-and-voice-settings-2026-11-28/android-memory-preflight.log"
+    }
+  ],
+  "qualificationLimits": [
+    "The unchanged Android memory admission gate requires 8960 MiB verified headroom. Its observation was UNKNOWN with insufficient reported RAM; no full Android compilation or retry was started.",
+    "No physical handset speech smoothness, microphone performance, timing accuracy, thermal, battery, or accelerator execution qualification.",
+    "Actual production CPU alignment JNI accepted 14 pinned public recordings; they have no manual word-boundary annotations and are not a device performance run.",
+    "Cold ORT construction admitted after producer EOS cannot be interrupted and can overlap an immediately following reply; legacy Moonshine native cancellation is unavailable.",
+    "Metadata observer and slow inference regressions use controlled boundaries, retain SDK/source cues, and compare exact PCM; they do not measure physical audible latency."
+  ],
+  "userDiagnostic": "The user reports that disabling captions removes the odd Pocket speech pauses; caption work must not compete with or serialize the speech delivery path.",
+  "requestedUi": [
+    "Show Stop while listening; increase only the listening pulse intensity by three times.",
+    "Add a themed caption toggle beside text chat at the lower left.",
+    "The caption toggle hides only spoken assistant captions; recognition/source text remains visible.",
+    "Keep speech volume available in the Voice tab."
+  ],
+  "sourceEvidence": "docs/repairs/evidence/pocket-flow-and-voice-settings-2026-11-28/receipt.json",
+  "negativeControls": {
+    "captionObserverMonitor": "Restoring only the outer stream monitor fails exactly the next-PCM regression in 76 tests.",
+    "frozenReserve": "Earlier focused snapshot has exactly two expected failures in 14 tests when live reserve refresh is removed.",
+    "englishFactory": "The intake factory fails exactly the two shared English-pack cases in nine tests.",
+    "backendReadiness": "The old loaded-only guard fails exactly the readiness-during-preparation case in twenty tests."
+  },
+  "review": {
+    "captionOwnership": "Independent review checked repeated JNI-entry cancellation, live caption-off, pending text gaps, cold/warm budget separation, bounded ownership and native retirement.",
+    "ui": "Light/dark welcome and tabs, 1.5x text, listening Stop/pulse layout and captions-off user text were visually reviewed.",
+    "remoteReconciliation": {
+      "headSha": "e6fabfb087b47e7bf0e0d426e3959d535e33d205",
+      "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+      "state": "open",
+      "draft": true
+    },
+    "uiIntegration": "Independent final call-site/signature review found no defect. Shared caption preference and existing equality guards preserve capture and playback ownership; all settings backends retain the volume slider."
+  }
+}

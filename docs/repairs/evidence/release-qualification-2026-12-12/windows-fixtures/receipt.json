@@ -1,0 +1,32 @@
+{
+  "schema": "windows-fixture-repair.v1",
+  "observed_failed_source": "5e75b3f74368722941472de0f176931098d7a0b9",
+  "observed_job": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49056420212/job/150897672790",
+  "repairs": [
+    "Emit declared UTF-8 LF fixture bytes explicitly; production preserves resolver bytes unchanged",
+    "Assert native resolved NVIDIA executable path while preserving exact read-only arguments and sanitized environment",
+    "Select Linux quota fixture explicitly and cover Windows observer result/unknown routing without process-global platform mutation"
+  ],
+  "command": "PYTHONPATH=gateway:gateway/tests python3 -m unittest test_gateway_dependency_updates test_gateway_device_memory_observer test_gateway_workspace_resources -v",
+  "result": {
+    "tests_run": 29,
+    "passed": 29,
+    "skipped": 0,
+    "failed": 0,
+    "seconds": 5.219,
+    "platform": "Linux host; Windows API observer is a declared test port"
+  },
+  "source_sha256": {
+    "gateway/tests/test_gateway_dependency_updates.py": "6c8171917fe75a884c030b38ff3a3766c3145903f38d489b50390e572cb5b239",
+    "gateway/tests/test_gateway_device_memory_observer.py": "43dfe011a4470ade989cc09c6df2a690ae37a81cf4a4f2e7ebec30ecb92ec6a9",
+    "gateway/tests/test_gateway_workspace_resources.py": "ba90ec24ee5c36781d32925f6f581a6c3aa73eac682bb061c6df555fbd14fe49",
+    "gateway/v14/dependency_update_policy.py": "eb81e73e04afb2aa26fd99e8fa7d6d4cc77822571478326a2cffcbb95b0bf0fc",
+    "gateway/v14/workspace_dependency_updates.py": "be4d3f613858e41558896275457ad8984534a1ea2ea914c4917c6ed515e40419",
+    "gateway/v14/inference_device_memory.py": "7afd728b9d1a7c0ee7910b3036566f5add75603b0ab92287752fbb7273933464",
+    "gateway/v14/workspace_resources.py": "b7de26aa359d903aea29407967a0ea871a39370b262f29f4196fe44bfd04f663"
+  },
+  "log_original_sha256": "70253c9dc9e0673bfba1d8036b9c32f18bc4fad16290ff4e62217a2b2edd0a37",
+  "log_retained_sha256": "70253c9dc9e0673bfba1d8036b9c32f18bc4fad16290ff4e62217a2b2edd0a37",
+  "log_normalization": "Trailing whitespace and terminal blank lines only",
+  "scope": "Portable fixture and observer contract execution. No Windows native requalification claim; current-candidate hosted Windows run remains required."
+}

@@ -1,0 +1,43 @@
+{
+  "schema": "gptmobile.architecture-secret-pin-review.v1",
+  "historical_ci_job": 146221490952,
+  "reported_findings": 28,
+  "classification": "Verified public source identity/checksum declarations, not credentials",
+  "findings_per_revision": [
+    {
+      "revision": "c76917484020bbf619046f282c1734c07721b941",
+      "findings": 14
+    },
+    {
+      "revision": "4ed495a612b2511e0219d045fc58867d4c6d6c00",
+      "findings": 14
+    }
+  ],
+  "declarations_per_revision": [
+    {
+      "path": "docs/architecture/feature-map.json",
+      "count": 11,
+      "provenance": "SHA1 over Git blob header and source bytes"
+    },
+    {
+      "path": "docs/architecture/intelligence-upgrade.json",
+      "count": 3,
+      "unique_sources": 2,
+      "provenance": "SHA256 over immutable Git source blob bytes"
+    }
+  ],
+  "provenance_sources": 13,
+  "actual_scanner_controls": 78,
+  "all_controls_passed": true,
+  "live_head_scan_exit": 0,
+  "scope": "Exact path and public pin exceptions; minified source-map rule targets only the matched field/hash, not the entire line. Same-line adjacent credentials remain detected. Full-history canonical gate remains independently required.",
+  "affected_revision_scans_passed": 2,
+  "qualification": "78 adversarial controls and both affected commit scans passed with actual Gitleaks 8.30.1. Full-history wrapper remains pending; this receipt does not grant release qualification.",
+  "local_full_history_attempt": {
+    "exit_code": 130,
+    "status": "INTERRUPTED_UNQUALIFIED",
+    "reason": "Long initial full-history traversal did not finish; stopped read-only attempt after focused proof completed. Required full-history CI remains pending."
+  },
+  "public_metadata_representation": "Explicit blob/checksum/path records and named slice-digest records remove new credential-like declarations without extending scanner allowances.",
+  "changed_file_scan_evidence": "public-metadata-scan.json"
+}

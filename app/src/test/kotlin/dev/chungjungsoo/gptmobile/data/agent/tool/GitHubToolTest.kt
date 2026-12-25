@@ -3,7 +3,9 @@ package dev.chungjungsoo.gptmobile.data.agent.tool
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope
 import dev.chungjungsoo.gptmobile.data.database.entity.BuiltInAgentTool
+import dev.chungjungsoo.gptmobile.data.diagnostics.AmpleDiagnosticMemory
 import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryContext
+import dev.chungjungsoo.gptmobile.data.github.GitHubReviewComparison
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -23,9 +25,12 @@ import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class GitHubToolTest {
+    @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
+
     @Test fun rejectedCommitLookupRetainsSafeValidationFieldsThroughTheNativeToolReceipt() = runTest {
         var requests = 0
         HttpClient(
@@ -59,6 +64,43 @@ class GitHubToolTest {
             assertEquals(JsonPrimitive("COMMIT_LOOKUP"), captured.values["github_validation_endpoint"])
             assertEquals(JsonArray(listOf(JsonPrimitive("sha"))), captured.values["github_error_fields"])
             assertFalse(captured.toString().contains("private"))
+        }
+    }
+
+    @Test fun latestPullComparisonChoosesCreationTimeEvenWhenAnOlderPullWasUpdatedFirst() = runTest {
+        HttpClient(
+            MockEngine { request ->
+                assertEquals("/repos/owner/repo/pulls", request.url.encodedPath)
+                respond(
+                    """[
+                       {"number":7,"state":"open","created_at":"2026-10-05T13:00:00Z","updated_at":"2026-12-04T11:00:00Z"},
+                       {"number":8,"state":"open","created_at":"2026-11-06T13:00:00Z","updated_at":"2026-11-06T13:00:00Z"}
+                    ]"""
+                )
+            }
+        ).use { http ->
+            val tools = GitHubTool("token", http, repositoryContext = GitHubRepositoryContext("owner", "repo", "main")).operations()
+            val definitions = tools.map { it.definition }
+            val task = "Review the latest PR branch."
+            val list = requireNotNull(GitHubReviewComparison.plan(task, definitions, emptyMap())?.nextCall)
+            val response = tools.single { it.definition.name == list.name }.execute(list.callId, list.arguments)
+            assertFalse(response.toString(), response.isError)
+            val result = when (val body = response.retainedContent ?: response.content) {
+                is ToolResultContent.Json -> body.value
+                is ToolResultContent.Text -> Json.parseToJsonElement(body.text)
+                else -> error("Expected a pull request inventory")
+            }
+            val receipt = buildJsonObject {
+                put("tool", list.name)
+                put("arguments", list.arguments)
+                put("binding", "session")
+                put("repository", "owner/repo")
+                put("trusted", true)
+                put("success", true)
+                put("result", result)
+            }
+            val next = requireNotNull(GitHubReviewComparison.plan(task, definitions, mapOf("inventory" to receipt)))
+            assertEquals(next.checkpoint.toString(), JsonPrimitive(8), next.nextCall?.arguments?.get("pull_number"))
         }
     }
 
@@ -492,6 +534,35 @@ class GitHubToolTest {
             assertEquals(0, requests)
         } finally {
             http.close()
+        }
+    }
+
+    @Test fun filteredRunIndexWithMissingRowsIsReadAgainOnceWithTheSameFilters() = runTest {
+        for (recovers in listOf(false, true)) {
+            val requests = mutableListOf<String>()
+            val http = HttpClient(
+                MockEngine { request ->
+                    requests.add(request.url.toString())
+                    val rows = if (recovers && requests.size == 2) """[{"id":7}]""" else "[]"
+                    respond("""{"total_count":1,"workflow_runs":$rows}""")
+                }
+            )
+            try {
+                val args = buildJsonObject {
+                    put("action", "list_workflow_runs")
+                    put("owner", "o")
+                    put("repo", "r")
+                    put("head_sha", "a".repeat(40))
+                    put("status", "failure")
+                }
+                val result = GitHubTool("token", http).execute("filtered", args)
+                val page = Json.parseToJsonElement((result.content as ToolResultContent.Text).text).jsonObject
+                assertEquals(2, requests.size)
+                assertEquals(requests.first(), requests.last())
+                assertEquals(recovers.toString(), page["history_complete"].toString())
+            } finally {
+                http.close()
+            }
         }
     }
 

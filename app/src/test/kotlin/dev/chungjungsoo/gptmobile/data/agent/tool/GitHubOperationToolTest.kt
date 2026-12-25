@@ -37,6 +37,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubOperationToolTest {
+    @Test fun compactContextDispatchesPinnedChangesAndNeverGuessesTheBase() = runBlocking {
+        val backend = Backend()
+        val operation = GitHubOperationTool("github_context", backend, "changes", "github_context_inspect__selected")
+        val proposed = args("""{"action":"changes","owner":"owner","repo":"repo"}""")
+        val result = operation.execute("unbound", proposed)
+        assertTrue(result.isError)
+        assertFalse(result.dispatched)
+        assertTrue(backend.calls.isEmpty())
+        val pinned = args("""{"action":"changes","owner":"owner","repo":"repo","base_sha":"${"a".repeat(40)}","commit_sha":"${"b".repeat(40)}"}""")
+        val projected = requireNotNull(dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema.project(operation.definition, "changes"))
+        assertTrue(dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator.admission(pinned, projected, operation.definition).second.isEmpty())
+        operation.execute("pinned", pinned)
+        val call = backend.calls.single()
+        assertEquals("changed_since", call.getValue("action").jsonPrimitive.content)
+        assertEquals(pinned["base_sha"], call["base"])
+        assertEquals(pinned["commit_sha"], call["commit_sha"])
+        assertEquals(pinned["owner"], call["owner"])
+        assertEquals(pinned["repo"], call["repo"])
+    }
+
     @Test fun selectorlessWatchOffersScopedPinnedRunDiscoveryWithoutSubscribing() = runBlocking {
         val backend = object : AgentTool {
             override val definition = AgentToolDefinition("github", "backend", buildJsonObject {})
@@ -490,7 +510,8 @@ class GitHubOperationToolTest {
             }
         }
         val read = GitHubOperationTool("github_read", backend, "reserve")
-        val budget = dev.chungjungsoo.gptmobile.data.agent.ToolExecutionBudget(dev.chungjungsoo.gptmobile.data.agent.AgentRunLimits(maxToolCalls = 4, githubTask = true))
+        val budget = dev.chungjungsoo.gptmobile.data.agent.ToolExecutionBudget(dev.chungjungsoo.gptmobile.data.agent.AgentRunLimits(maxToolCalls = 4, githubTask = true, githubTaskRequest = "Run validation tests"))
+        budget.updateVerificationBudget(1, 0)
         val bound = budget.bind(read)
         val results = coroutineScope {
             (0..7).map { index ->
@@ -918,6 +939,22 @@ class GitHubOperationToolTest {
         assertTrue(backend.calls.isEmpty())
         operation.execute("corrected", correction.getValue("arguments").jsonObject)
         assertEquals("retained-source", backend.calls.single()["evidence_id"]?.jsonPrimitive?.content)
+    }
+
+    @Test fun malformedMixedSavedCursorNeverReturnsAnInvalidCorrection() = runBlocking {
+        val backend = Backend()
+        val tool = GitHubOperationTool("github_pr", backend, "invalid-saved-cursor")
+        for (cursor in listOf(JsonPrimitive(42), JsonPrimitive("not-a-cursor"))) {
+            val input = buildJsonObject {
+                put("view_cursor", cursor)
+                put("evidence_id", "unrelated-handle")
+            }
+            val rejected = tool.execute("invalid-${cursor.content}", input)
+            assertTrue(rejected.isError)
+            assertFalse(rejected.dispatched)
+            assertFalse("correction_call" in (rejected.content as ToolResultContent.Json).value.jsonObject)
+        }
+        assertTrue(backend.calls.isEmpty())
     }
 
     @Test fun shortWorkspaceCommandsKeepTheirRepositoryAndWriteCatalog() {

@@ -1,6 +1,5 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.home
 
-import android.content.ClipData
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -11,13 +10,11 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,7 +27,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -43,21 +39,19 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -118,8 +112,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -148,6 +140,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.database.entity.effectiveRunId
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.collectReusableProfileLabels
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
@@ -158,7 +151,6 @@ import dev.chungjungsoo.gptmobile.presentation.common.diagnosticFrameTiming
 import dev.chungjungsoo.gptmobile.presentation.common.glassBackdropSource
 import dev.chungjungsoo.gptmobile.presentation.common.glassWindowBackdrop
 import dev.chungjungsoo.gptmobile.presentation.ui.archive.ArchivedConversationsBar
-import dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatMarkdown
 import dev.chungjungsoo.gptmobile.util.getPlatformName
 import kotlinx.coroutines.launch
 
@@ -179,17 +171,21 @@ fun HomeScreen(
     navigateToNewChat: (androidx.compose.ui.geometry.Offset) -> Unit = {},
     navigateToVoice: (androidx.compose.ui.geometry.Offset) -> Unit = {},
     navigateToWorkspace: (Int) -> Unit = {},
-    navigateToGateway: () -> Unit = {}
+    navigateToGateway: () -> Unit = {},
+    onSearchMatchClick: ((dev.chungjungsoo.gptmobile.data.repository.ChatSearchMatch) -> Unit)? = null
 ) {
-    // Start the retained process monitor; destination visibility never depends on a probe.
     val gatewayMenu: GatewayMenuViewModel = hiltViewModel()
     val gatewayConnections by gatewayMenu.connections.collectAsStateWithLifecycle()
+    val gatewayQueueStates by homeViewModel.gatewayQueueStates.collectAsStateWithLifecycle(emptyMap())
+    val queuedGatewayChatIds by homeViewModel.queuedGatewayChatIds.collectAsStateWithLifecycle()
     val gatewayProfileUids = remember(gatewayConnections) { gatewayConnections.filter { it.canBrowseHistory }.mapTo(mutableSetOf()) { it.profileUid } }
     val listState = rememberLazyListState()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val homeFeatures by homeViewModel.featureSettings.collectAsStateWithLifecycle()
+    val unassignedResearchRecovery by homeViewModel.unassignedResearchRecovery.collectAsStateWithLifecycle()
     val openExistingChat: (ChatRoomV2, Int?) -> Unit = { room, target ->
-        onExistingChatClick(room, target)
+        val match = homeViewModel.searchState.value.page.matches.firstOrNull { it.room.id == room.id && it.messageId == target }
+        if (match != null && onSearchMatchClick != null && homeViewModel.searchQuery.value.isNotBlank()) onSearchMatchClick(match) else onExistingChatClick(room, target)
     }
     val currentTab by homeViewModel.currentTab.collectAsStateWithLifecycle()
     val chatListState by homeViewModel.chatListState.collectAsStateWithLifecycle()
@@ -202,7 +198,11 @@ fun HomeScreen(
     val completedGenerations by homeViewModel.completedGenerations.collectAsStateWithLifecycle()
     val archivedChats by homeViewModel.archivedChats.collectAsStateWithLifecycle()
     val searchQuery by homeViewModel.searchQuery.collectAsStateWithLifecycle()
+    val searchState by homeViewModel.searchState.collectAsStateWithLifecycle()
     val favoriteMessages by homeViewModel.favoriteMessages.collectAsStateWithLifecycle()
+    val favoritePage by homeViewModel.favoritePage.collectAsStateWithLifecycle()
+    val favoritePageNumber by homeViewModel.favoritePageNumber.collectAsStateWithLifecycle()
+    val favoriteQuery by homeViewModel.favoriteSearchQuery.collectAsStateWithLifecycle()
     val favoriteGroups by homeViewModel.favoriteGroups.collectAsStateWithLifecycle()
     val selectedFavoriteGroup by homeViewModel.selectedFavoriteGroup.collectAsStateWithLifecycle()
     val messageGroups by homeViewModel.messageGroups.collectAsStateWithLifecycle()
@@ -214,16 +214,26 @@ fun HomeScreen(
     val selectedChatCount = selectedRooms.size
     val selectedChat = selectedRooms.singleOrNull()
     val duplicatedChatMessage = stringResource(R.string.duplicated_chat)
-    val deletedChatsMessage = stringResource(R.string.deleted_chats, selectedChatCount)
     val archiveSnackbarState = remember { SnackbarHostState() }
     val homeScope = rememberCoroutineScope()
 
+    var toolsOnOpen by remember { mutableStateOf(false) }
+    var highlightOnOpen by remember { mutableStateOf(false) }
     var selectedDetailMessage by remember { mutableStateOf<MessageV2?>(null) }
     var showAddGroupDialog by remember { mutableStateOf(false) }
     var chatPendingDelete by remember { mutableStateOf<ChatRoomV2?>(null) }
     val conversationFolders by homeViewModel.folders.collectAsStateWithLifecycle()
     val selectedFolderId by homeViewModel.selectedFolderId.collectAsStateWithLifecycle()
     val folderError by homeViewModel.folderError.collectAsStateWithLifecycle()
+    val deletionReceipt by homeViewModel.deletionReceipt.collectAsStateWithLifecycle()
+    deletionReceipt?.let { receipt ->
+        AlertDialog(
+            onDismissRequest = homeViewModel::dismissDeletionReceipt,
+            title = { Text("Conversation deletion") },
+            text = { Text(receipt.summary()) },
+            confirmButton = { TextButton(onClick = homeViewModel::dismissDeletionReceipt) { Text("Done") } }
+        )
+    }
     var movingChatIds by rememberSaveable { mutableStateOf<IntArray?>(null) }
     var folderQuery by rememberSaveable { mutableStateOf("") }
     var newFolderName by rememberSaveable { mutableStateOf("") }
@@ -412,6 +422,7 @@ fun HomeScreen(
                     HomeNavigationTabs(
                         selected = if (currentTab == HomeTab.FAVORITES) HomeDestination.FAVORITES else HomeDestination.CHATS,
                         onChats = { homeViewModel.selectTab(HomeTab.CHATS) },
+                        gatewayOnline = gatewayConnections.any { it.canShowGatewayTab },
                         onGateway = navigateToGateway,
                         onFavorites = { homeViewModel.selectTab(HomeTab.FAVORITES) }
                     )
@@ -444,12 +455,20 @@ fun HomeScreen(
                                 onBounds = { id, bounds -> folderBounds[id] = bounds }
                             )
                         }
+                        if (chatListState.isSearchMode) {
+                            ConversationSearchControls(searchState, homeViewModel::filterSearch, homeViewModel::previousSearchPage, homeViewModel::nextSearchPage, homeViewModel::retrySearch)
+                        }
                         LazyColumn(
                             modifier = Modifier.fillMaxWidth().weight(1f).homeRowFades(listState, homeFeatures.edgeFades && !chatListState.isSelectionMode).onGloballyPositioned { conversationListTop = it.boundsInRoot().top },
                             contentPadding = PaddingValues(top = 12.dp, bottom = if (completedGenerations.isEmpty() || chatListState.isSearchMode || chatListState.isSelectionMode) 104.dp else 156.dp),
                             state = listState
                         ) {
-                            if (chatListState.isSearchMode && chatListState.chats.isEmpty() && searchQuery.isNotEmpty()) {
+                            if (unassignedResearchRecovery.isNotEmpty()) {
+                                item(key = "home-unassigned-research-recovery", contentType = "recovery-notice") {
+                                    dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchStorageRecoveryCard(unassignedResearchRecovery)
+                                }
+                            }
+                            if (chatListState.isSearchMode && chatListState.chats.isEmpty() && searchQuery.isNotEmpty() && !searchState.loading) {
                                 item(key = "home-chats-empty", contentType = "empty-notice") {
                                     Text(
                                         modifier = Modifier
@@ -524,6 +543,8 @@ fun HomeScreen(
                                         chatListState = chatListState,
                                         isGenerating = isGenerating,
                                         workProgress = conversationProgress[chatRoom.id],
+                                        gatewayQueueNotice = gatewayQueueStates[chatRoom.id]?.let { it.message ?: it.label }
+                                            ?: "Queued — awaiting Gateway connection".takeIf { chatRoom.id in queuedGatewayChatIds },
                                         hasUnreadResponse = hasUnreadResponse,
                                         isResearch = isResearch,
                                         isGitHub = isGitHub,
@@ -543,7 +564,8 @@ fun HomeScreen(
                                             homeViewModel.selectChat(idx)
                                         },
                                         animateStatus = homeFeatures.responseAnimation,
-                                        rowActions = selectionActions
+                                        rowActions = selectionActions,
+                                        searchMatch = searchState.page.matches.firstOrNull { it.room.id == chatRoom.id }.takeIf { chatListState.isSearchMode }
                                     )
                                 } else {
                                     var dragging by remember(chatRoom.id) { mutableStateOf(false) }
@@ -575,6 +597,8 @@ fun HomeScreen(
                                         chatListState = chatListState,
                                         isGenerating = isGenerating,
                                         workProgress = conversationProgress[chatRoom.id],
+                                        gatewayQueueNotice = gatewayQueueStates[chatRoom.id]?.let { it.message ?: it.label }
+                                            ?: "Queued — awaiting Gateway connection".takeIf { chatRoom.id in queuedGatewayChatIds },
                                         hasUnreadResponse = hasUnreadResponse,
                                         isResearch = isResearch,
                                         isGitHub = isGitHub,
@@ -690,20 +714,51 @@ fun HomeScreen(
                     HomeTab.FAVORITES -> {
                         FavoritesList(
                             favorites = favoriteMessages,
+                            loadPreview = homeViewModel::loadFavoritePreview,
                             favoriteGroups = favoriteGroups,
                             selectedGroup = selectedFavoriteGroup,
                             messageGroups = messageGroups,
                             platformState = platformState,
+                            onAssignGroup = homeViewModel::assignFavoriteMessageGroup,
                             onSelectGroup = homeViewModel::selectFavoriteGroup,
                             onAddGroupClick = { showAddGroupDialog = true },
                             onRenameGroup = homeViewModel::renameFavoriteGroup,
                             onDeleteGroup = homeViewModel::deleteFavoriteGroup,
                             onFavoriteClick = { message ->
-                                selectedDetailMessage = message
+                                homeViewModel.openFavorite(message) {
+                                    toolsOnOpen = false
+                                    highlightOnOpen = false
+                                    selectedDetailMessage = it
+                                }
+                            },
+                            onHighlight = { message ->
+                                homeViewModel.openFavorite(message) {
+                                    toolsOnOpen = false
+                                    highlightOnOpen = true
+                                    selectedDetailMessage = it
+                                }
+                            },
+                            onTools = { message ->
+                                homeViewModel.openFavorite(message) {
+                                    toolsOnOpen = true
+                                    highlightOnOpen = false
+                                    selectedDetailMessage = it
+                                }
+                            },
+                            onCopy = { message, markdown ->
+                                homeViewModel.openFavorite(message) { full ->
+                                    homeScope.launch { copyFavorite(context, full, markdown) }
+                                }
                             },
                             onToggleFavorite = { message ->
                                 homeViewModel.toggleFavorite(message.id, !message.isFavorite)
-                            }
+                            },
+                            pageNumber = favoritePageNumber,
+                            hasNextPage = favoritePage.next != null,
+                            previousPage = homeViewModel::previousFavoritePage,
+                            nextPage = homeViewModel::nextFavoritePage,
+                            query = favoriteQuery,
+                            onQuery = homeViewModel::updateFavoriteSearchQuery
                         )
                     }
                 }
@@ -798,7 +853,9 @@ fun HomeScreen(
             AlertDialog(
                 onDismissRequest = { chatPendingDelete = null },
                 title = { Text(stringResource(R.string.delete_chat_dialog_title)) },
-                text = { Text(stringResource(R.string.delete_chat_dialog_message, chatToDelete.title)) },
+                text = {
+                    Text(stringResource(R.string.delete_chat_dialog_message, chatToDelete.title) + "\n\n" + dev.chungjungsoo.gptmobile.data.privacy.CONVERSATION_DELETION_SCOPE)
+                },
                 confirmButton = {
                     TextButton(onClick = {
                         homeViewModel.deleteChat(chatToDelete)
@@ -819,7 +876,24 @@ fun HomeScreen(
             val platformName = detailMessage.platformType?.let { platformState.getPlatformName(it) }
                 ?: stringResource(R.string.unknown)
             val currentGroup = messageGroups[detailMessage.id]
+            var retainMarks by remember(detailMessage.id) { mutableStateOf<Boolean?>(null) }
+            LaunchedEffect(detailMessage.id) {
+                homeViewModel.getChatRoom(detailMessage.chatId) { room ->
+                    retainMarks = room != null && !room.isTemporary && !room.privacyModeLocked
+                }
+            }
+            val runId = detailMessage.effectiveRunId()
+            val tools = if (!runId.isNullOrBlank() && retainMarks == true) {
+                remember(detailMessage.chatId, runId) { homeViewModel.favoriteTools(detailMessage.chatId, runId) }
+                    .collectAsStateWithLifecycle(initialValue = emptyList()).value
+            } else {
+                emptyList()
+            }
             FavoriteDetailDialog(
+                persistent = retainMarks,
+                tools = tools,
+                startHighlight = highlightOnOpen,
+                startTools = toolsOnOpen,
                 message = detailMessage,
                 platformName = platformName,
                 favoriteGroups = favoriteGroups,
@@ -877,7 +951,6 @@ fun HomeScreen(
                 onDismissRequest = homeViewModel::closeDeleteWarningDialog,
                 onConfirm = {
                     homeViewModel.deleteSelectedChats()
-                    Toast.makeText(context, deletedChatsMessage, Toast.LENGTH_SHORT).show()
                     homeViewModel.closeDeleteWarningDialog()
                 }
             )
@@ -1019,7 +1092,8 @@ fun FancySwipeChatCard(
     compact: Boolean = false,
     modifier: Modifier = Modifier,
     animateStatus: Boolean = true,
-    workProgress: ConversationWorkProgress? = null
+    workProgress: ConversationWorkProgress? = null,
+    gatewayQueueNotice: String? = null
 ) {
     val progress = dismissState.progress
     val swipeDirection = dismissState.dismissDirection
@@ -1177,7 +1251,8 @@ fun FancySwipeChatCard(
                 rowActions = rowActions,
                 compact = compact,
                 animateStatus = animateStatus,
-                workProgress = workProgress
+                workProgress = workProgress,
+                gatewayQueueNotice = gatewayQueueNotice
             )
         }
     }
@@ -1204,7 +1279,9 @@ internal fun ChatListItem(
     rowActions: Map<String, () -> Unit> = emptyMap(),
     compact: Boolean = false,
     animateStatus: Boolean = true,
-    workProgress: ConversationWorkProgress? = null
+    workProgress: ConversationWorkProgress? = null,
+    gatewayQueueNotice: String? = null,
+    searchMatch: dev.chungjungsoo.gptmobile.data.repository.ChatSearchMatch? = null
 ) {
     var menuOpen by rememberSaveable(chatRoom.id) { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
@@ -1311,6 +1388,18 @@ internal fun ChatListItem(
             supportingContent = {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     ProfileNameText(usingPlatform, compact)
+                    searchMatch?.snippet?.let { snippet ->
+                        Text(snippet, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        val source = when (searchMatch.kind) {
+                            "attachment" -> "Attachment"
+                            "document" -> "Saved answer · block ${(searchMatch.block ?: 0) + 1}"
+                            "contribution" -> "Contributing reply"
+                            "revision" -> "Earlier reply ${(searchMatch.revisionIndex ?: 0) + 1}"
+                            else -> "Matching message"
+                        }
+                        Text(source + if (chatRoom.isArchived) " · Archived" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                    gatewayQueueNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     ConversationProgressBar(workProgress, motionEnabled)
                     chatRoom.draftText?.takeIf { it.isNotBlank() }?.let { draft ->
                         Text("Draft: $draft", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1328,23 +1417,20 @@ private fun ConversationModeSymbol(
     hasUnreadResponse: Boolean,
     isGitHub: Boolean
 ) {
-    val type = conversationType(chatRoom, isResearch, isGitHub)
-    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-        Icon(
-            conversationTypeIcon(type, hasUnreadResponse),
-            "${type.title} · ${if (hasUnreadResponse) "unread reply" else "read"}",
-            Modifier.size(24.dp),
-            tint = MaterialTheme.colorScheme.primary
-        )
-        if (chatRoom.privacyModeLocked || chatRoom.privacyModeEnabled) {
-            ConversationPrivacyBadge(Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 6.dp), locked = chatRoom.privacyModeLocked)
-        }
-    }
+    ConversationIcon(
+        conversationType(chatRoom, isResearch, isGitHub),
+        gateway = false,
+        working = false,
+        unread = hasUnreadResponse,
+        privacyEnabled = chatRoom.privacyModeLocked || chatRoom.privacyModeEnabled,
+        privacyLocked = chatRoom.privacyModeLocked
+    )
 }
 
 @Composable
-fun FavoritesList(
+internal fun FavoritesList(
     favorites: List<MessageV2>,
+    loadPreview: suspend (MessageV2) -> FavoritePreview?,
     favoriteGroups: List<String>,
     selectedGroup: String,
     messageGroups: Map<Int, String>,
@@ -1353,83 +1439,49 @@ fun FavoritesList(
     onAddGroupClick: () -> Unit,
     onRenameGroup: (String, String) -> Unit,
     onDeleteGroup: (String) -> Unit,
+    onAssignGroup: (Int, String?) -> Unit = { _, _ -> },
     onFavoriteClick: (MessageV2) -> Unit,
-    onToggleFavorite: (MessageV2) -> Unit
+    onToggleFavorite: (MessageV2) -> Unit,
+    onTools: (MessageV2) -> Unit = onFavoriteClick,
+    onHighlight: (MessageV2) -> Unit = onFavoriteClick,
+    onCopy: ((MessageV2, Boolean) -> Unit)? = null,
+    pageNumber: Int = 1,
+    hasNextPage: Boolean = false,
+    previousPage: () -> Unit = {},
+    nextPage: () -> Unit = {},
+    query: String = "",
+    onQuery: (String) -> Unit = {}
 ) {
     var groupMenu by remember { mutableStateOf<String?>(null) }
     var editingGroup by remember { mutableStateOf<String?>(null) }
     var editingText by remember { mutableStateOf("") }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            favoriteGroups.forEach { group ->
-                Box {
-                    val selected = selectedGroup == group
-                    Surface(
-                        modifier = Modifier.combinedClickable(
-                            onClick = { onSelectGroup(group) },
-                            onLongClick = { groupMenu = group }
-                        ),
-                        shape = RoundedCornerShape(18.dp),
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                        border = BorderStroke(
-                            1.dp,
-                            if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                        )
-                    ) {
-                        Text(
-                            group,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
-                            },
-                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = groupMenu == group,
-                        onDismissRequest = { groupMenu = null }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Edit label") },
-                            onClick = {
-                                editingGroup = group
-                                editingText = group
-                                groupMenu = null
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Delete label", color = MaterialTheme.colorScheme.error) },
-                            onClick = {
-                                onDeleteGroup(group)
-                                groupMenu = null
-                            }
-                        )
-                    }
-                }
-            }
-            IconButton(onClick = onAddGroupClick) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = stringResource(R.string.add_group),
-                    tint = MaterialTheme.colorScheme.primary
-                )
+        var searchOpen by rememberSaveable { mutableStateOf(false) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            IconButton(onClick = {
+                searchOpen = !searchOpen
+                if (!searchOpen) onQuery("")
+            }) {
+                Icon(Icons.Rounded.Search, contentDescription = "Search favourites")
             }
         }
-
+        if (searchOpen) {
+            OutlinedTextField(
+                query,
+                onQuery,
+                label = { Text("Search starred replies") },
+                shape = RoundedCornerShape(24.dp),
+                singleLine = true,
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = .5f),
+                    unfocusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = .5f),
+                    focusedTextColor = MaterialTheme.colorScheme.primary,
+                    unfocusedTextColor = MaterialTheme.colorScheme.primary
+                ),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+            )
+        }
         if (favorites.isEmpty()) {
             Box(
                 modifier = Modifier
@@ -1450,15 +1502,19 @@ fun FavoritesList(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(favorites, key = { it.id }) { message ->
+                    if (message.id == favorites.lastOrNull()?.id && hasNextPage) {
+                        androidx.compose.runtime.LaunchedEffect(message.id, pageNumber, query, selectedGroup) { nextPage() }
+                    }
                     val platformName = message.platformType?.let { platformState.getPlatformName(it) }
                         ?: stringResource(R.string.unknown)
+                    var folderOpen by remember(message.id) { mutableStateOf(false) }
                     val assignedGroup = messageGroups[message.id]
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onFavoriteClick(message) },
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(
@@ -1468,16 +1524,22 @@ fun FavoritesList(
                             ) {
                                 Text(
                                     text = platformName,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 if (assignedGroup != null) {
                                     Surface(
+                                        modifier = Modifier.fillMaxWidth(0.45f),
                                         shape = RoundedCornerShape(8.dp),
                                         color = MaterialTheme.colorScheme.primaryContainer
                                     ) {
                                         Text(
                                             text = assignedGroup,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             style = MaterialTheme.typography.labelSmall,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                             color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -1486,12 +1548,31 @@ fun FavoritesList(
                                 }
                             }
                             Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = message.content,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            FavoriteCardPreview(message, loadPreview)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { onToggleFavorite(message) }) {
+                                    Icon(Icons.Rounded.Star, stringResource(R.string.unfavorite), tint = MaterialTheme.colorScheme.primary)
+                                }
+                                Spacer(Modifier.weight(1f))
+                                if (onCopy != null) FavoriteCopyButton { markdown -> onCopy(message, markdown) }
+                                Box {
+                                    IconButton(onClick = { folderOpen = true }) {
+                                        Icon(Icons.Rounded.Folder, "Assign to folder", tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                    DropdownMenu(expanded = folderOpen, onDismissRequest = { folderOpen = false }) {
+                                        (listOf<String?>(null) + favoriteGroups.filter { it != HomeViewModel.GROUP_ALL }).forEach { group ->
+                                            DropdownMenuItem(text = { Text(group ?: "No folder") }, onClick = {
+                                                onAssignGroup(message.id, group)
+                                                folderOpen = false
+                                            })
+                                        }
+                                        DropdownMenuItem(text = { Text("New folder") }, onClick = {
+                                            folderOpen = false
+                                            onAddGroupClick()
+                                        })
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1569,12 +1650,13 @@ fun FavoriteDetailDialog(
     onDismiss: () -> Unit,
     onAssignGroup: (String?) -> Unit,
     onViewInChat: () -> Unit,
-    onUnfavorite: () -> Unit
+    onUnfavorite: () -> Unit,
+    persistent: Boolean? = false,
+    tools: List<dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent> = emptyList(),
+    startHighlight: Boolean = false,
+    startTools: Boolean = false
 ) {
     var showGroupDropdown by remember { mutableStateOf(false) }
-    val context = LocalContext.current
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1596,6 +1678,7 @@ fun FavoriteDetailDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -1608,6 +1691,8 @@ fun FavoriteDetailDialog(
                         ) {
                             Text(
                                 text = platformName,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -1619,20 +1704,6 @@ fun FavoriteDetailDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        // Copy Button
-                        IconButton(onClick = {
-                            scope.launch {
-                                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(message.content, message.content)))
-                                Toast.makeText(context, R.string.copy_text, Toast.LENGTH_SHORT).show()
-                            }
-                        }) {
-                            Icon(
-                                imageVector = Icons.Rounded.ContentCopy,
-                                contentDescription = stringResource(R.string.copy_text),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-
                         // Group Selector
                         Box {
                             IconButton(onClick = { showGroupDropdown = true }) {
@@ -1682,12 +1753,12 @@ fun FavoriteDetailDialog(
                             )
                         }
 
-                        // Delete / Unfavorite
+                        // Unfavorite
                         IconButton(onClick = onUnfavorite) {
                             Icon(
-                                imageVector = Icons.Rounded.Delete,
-                                contentDescription = stringResource(R.string.delete),
-                                tint = MaterialTheme.colorScheme.error
+                                imageVector = Icons.Rounded.Star,
+                                contentDescription = stringResource(R.string.unfavorite),
+                                tint = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
@@ -1695,20 +1766,10 @@ fun FavoriteDetailDialog(
 
                 HorizontalDivider()
 
-                // Content area with SelectionContainer for text selection and copying
-                SelectionContainer(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .weight(1f)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(20.dp)
-                    ) {
-                        ChatMarkdown(content = message.content, adaptiveAnswerLength = message.content.length.takeIf { message.platformType != null })
-                    }
+                if (persistent == null) {
+                    androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                } else {
+                    FavoriteReader(message, persistent, tools, startHighlight, startTools)
                 }
             }
         }
@@ -1733,7 +1794,7 @@ fun DeleteWarningDialog(
     AlertDialog(
         onDismissRequest = onDismissRequest,
         title = { Text(stringResource(R.string.delete_selected_chats)) },
-        text = { Text(stringResource(R.string.this_operation_can_t_be_undone)) },
+        text = { Text(stringResource(R.string.this_operation_can_t_be_undone) + "\n\n" + dev.chungjungsoo.gptmobile.data.privacy.CONVERSATION_DELETION_SCOPE) },
         confirmButton = {
             TextButton(onClick = onConfirm) {
                 Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)

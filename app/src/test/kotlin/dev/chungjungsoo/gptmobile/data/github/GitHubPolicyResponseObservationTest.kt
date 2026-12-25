@@ -69,6 +69,12 @@ class GitHubPolicyResponseObservationTest {
         assertEquals(JsonPrimitive(true), policy["classic_absence_verified_at_branch_head"])
         assertEquals(JsonPrimitive(true), policy["required_checks_complete"])
         assertEquals(jsonArray("android"), policy["observed_required_checks"])
+        val args = buildJsonObject { put("action", "branch") }
+        val summary = GitHubSemanticSummary.from("github_context", args, verified)
+        assertEquals(JsonPrimitive("VERIFIED_PRESENT"), summary["required_checks_state"])
+        assertEquals(JsonPrimitive(1), summary["required_check_count"])
+        val missingProof = JsonObject(verified + ("policy" to JsonObject(policy - "classic_absence_verified_at_branch_head")))
+        assertEquals(JsonPrimitive("UNKNOWN"), GitHubSemanticSummary.from("github_context", args, missingProof)["required_checks_state"])
         assertTrue(coverage(records(verified)).single { it.item == "Required-check policy" }.available)
         for (unverified in listOf(
             proof.replace("ADMIN", "READ"),
@@ -93,7 +99,7 @@ class GitHubPolicyResponseObservationTest {
         suspend fun inspect(second: JsonArray): JsonObject {
             val source = GitHubInspection { path ->
                 when {
-                    path.endsWith("/protection") -> json("{}")
+                    path.endsWith("/protection") -> json("""{"required_status_checks":null}""")
                     path.endsWith("?per_page=30&page=2") -> second
                     path.contains("/rules/branches/") -> page
                     else -> branch("main")
@@ -227,7 +233,7 @@ class GitHubPolicyResponseObservationTest {
         assertNull(observed["status_policy_protection_404_kind"])
         assertEquals(JsonPrimitive("CHECK_RULES_READ_PERMISSION"), observed["status_policy_recovery_hint"])
         assertEquals(JsonPrimitive(false), observed["status_policy_complete"])
-        val complete = GitHubStatusPolicyEvidence.snapshot(fetchPolicy("{}", protectionStatus = HttpStatusCode.OK))
+        val complete = GitHubStatusPolicyEvidence.snapshot(fetchPolicy("""{"required_status_checks":null}""", protectionStatus = HttpStatusCode.OK))
         assertEquals(JsonPrimitive(true), complete["status_policy_complete"])
         assertTrue(complete.keys.intersect(GitHubPolicyResponseObservation.fields).isEmpty())
         assertNull(complete["status_policy_recovery_hint"])
@@ -256,7 +262,7 @@ class GitHubPolicyResponseObservationTest {
                 .execute("branch_context", json("""{"owner":"owner","repo":"repo","branch":"main"}""")) as JsonObject
             val classic404 = result.getValue("protection").jsonObject["policy_response_observation"]?.jsonObject?.get("kind") == JsonPrimitive("EXPLICIT_BRANCH_NOT_PROTECTED")
             val rulesComplete = GitHubStatusPolicyEvidence.completeRuleRows(result.getValue("rules").jsonObject)
-            assertEquals(if (classic404 && rulesComplete) 4 else 3, requests)
+            assertEquals(if (classic404 && rulesComplete) 5 else 4, requests)
             return result
         } finally {
             http.close()
@@ -282,7 +288,7 @@ class GitHubPolicyResponseObservationTest {
     private fun records(policy: JsonObject): Map<String, JsonObject> = linkedMapOf(
         "status" to receipt("github_context", json("""{"action":"status"}"""), json("""{"repository":{"full_name":"owner/repo"},"branch":"main","commit_sha":"$head","latest_workflow":{"head_sha":"$head","head_branch":"main","status":"completed"}}""")),
         "commits" to receipt("github_context", json("""{"action":"commits","commit_sha":"$head"}"""), json("""{"commit_sha":"$head","items":[]}""")),
-        "prs" to receipt("github_pr", json("""{"action":"list"}"""), json("""{"items":[],"page":1,"has_more":false}""")),
+        "prs" to receipt("github_pr", json("""{"action":"list","state":"open"}"""), json("""{"items":[],"page":1,"has_more":false}""")),
         "failures" to receipt("github_ci", json("""{"action":"runs","branch":"main","status":"failure"}"""), json("""{"workflow_runs":[],"returned":0}""")),
         "policy" to receipt("github_context", json("""{"action":"branch","branch":"main"}"""), policy)
     )

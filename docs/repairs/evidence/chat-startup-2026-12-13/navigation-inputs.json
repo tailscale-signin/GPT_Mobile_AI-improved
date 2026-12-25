@@ -1,0 +1,8 @@
+{
+  "scope": "Exact Route and startup navigation decision plus JUnit tests; Android activity/navigation runtime not exercised.",
+  "inputs_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/Route.kt": "4201e8b2271a2dcaf2637c48c63b6089b0c89b1006ec84a243ed450870fd9427",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/main/StartupChatNavigation.kt": "9ce277c82218e1f9bcd220e318539e9fabd0e8eb31794561713e243831c66285",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/main/StartupChatNavigationTest.kt": "6ffc5af4fa4de5f71c0e7cd6d15e7e053a95787229773cf1eb7b94ee0b93b174"
+  }
+}

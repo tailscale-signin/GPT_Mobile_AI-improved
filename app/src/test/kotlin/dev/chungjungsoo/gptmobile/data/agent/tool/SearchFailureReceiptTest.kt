@@ -11,6 +11,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SearchFailureReceiptTest {
+    @Test fun cachedRefusalsKeepOnlyUnexpiredServerDeadlines() {
+        assertEquals(61_000L, searchCooldownDeadline("rate_limited", 1000, null, true))
+        assertEquals(301_000L, searchCooldownDeadline("authentication_failed", 1000, null, true))
+        assertEquals(90_000L, searchCooldownDeadline("rate_limited", 1000, 90_000, true))
+        assertEquals(20_000L, searchCooldownDeadline("cooldown", 19_999, 20_000, false))
+        assertEquals(null, searchCooldownDeadline("cooldown", 20_000, 20_000, false))
+        assertEquals(null, searchCooldownDeadline("challenge", 1000, null, false))
+        assertEquals(null, searchCooldownDeadline("success", 1000, 90_000, true))
+    }
+
     @Test fun nestedDnsFailureIsNotProviderRejectionOrDispatchedWork() {
         val failure = SearchTransportFailure.from(IOException("wrapped", UnknownHostException("private-host")))
         assertEquals("DNS_FAILED", failure.code)

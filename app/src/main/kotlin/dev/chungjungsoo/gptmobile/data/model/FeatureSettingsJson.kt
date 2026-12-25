@@ -19,6 +19,41 @@ object FeatureSettingsJson {
         val root = json.parseToJsonElement(LocalAssistSettingsMigration.normalize(raw)) as? JsonObject
             ?: error("Feature settings must be a JSON object")
         val normalized = root.toMutableMap()
+        // An existing record has unknown routing provenance. New installations use the
+        // constructor defaults; opening an old record must not silently select Gateway.
+        val research = root["researchFeature"] as? JsonObject
+        if (research == null || "intelligence" !in research) {
+            normalized["researchFeature"] = JsonObject(research.orEmpty() + ("intelligence" to kotlinx.serialization.json.JsonNull))
+        }
+        // The former profile normalizer capped saved permissions at twenty. A new
+        // hundred-page service ceiling must not widen those existing permissions.
+        (root["profileBehavior"] as? JsonObject)?.let { profiles ->
+            normalized["profileBehavior"] = JsonObject(
+                profiles.mapValues { (_, entry) ->
+                    val profile = entry as? JsonObject ?: return@mapValues entry
+                    val selection = if ("crawlerSelectionInitialized" in profile) profile else JsonObject(profile + ("crawlerSelectionInitialized" to JsonPrimitive(true)))
+                    if ("crawlerSettingsVersion" in profile) return@mapValues selection
+                    val pages = (profile["maxCrawlPages"] as? JsonPrimitive)?.intOrNull ?: 5
+                    JsonObject(selection + mapOf("crawlerSettingsVersion" to JsonPrimitive(1), "maxCrawlPages" to JsonPrimitive(pages.coerceIn(1, 20))))
+                }
+            )
+        }
+        (root["pluginExecution"] as? JsonObject)?.let { plugins ->
+            val crawler = plugins[ToolPluginId.CRAWLERS] as? JsonObject
+            if (crawler != null && "crawlerIntelligence" !in crawler) {
+                val pages = ((crawler["crawlerMaxPages"] as? JsonPrimitive)?.intOrNull ?: 20).coerceIn(1, 100)
+                normalized["pluginExecution"] = JsonObject(
+                    plugins + (
+                        ToolPluginId.CRAWLERS to JsonObject(
+                            crawler + mapOf(
+                                "crawlerMaxPages" to JsonPrimitive(pages),
+                                "crawlerIntelligence" to json.encodeToJsonElement(CrawlerIntelligenceSettingsSerializer, CrawlerIntelligenceSettings(maxPages = pages))
+                            )
+                        )
+                        )
+                )
+            }
+        }
         (root["conversationCombined"] as? JsonObject)?.let { combined ->
             normalized["conversationCombined"] = JsonObject(
                 combined.mapValues { (_, entry) ->

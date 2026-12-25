@@ -1,0 +1,13 @@
+{
+  "inputs_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatStartupGitHubSheet.kt": "856b3bd8d9877f61f1f2cb460d1bda927e95613138ca92e437a6e903c292405f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubWorkspaceViewModel.kt": "f6b4b3316eb9119512b2ad0ec4e4eeb4ab4c1af382f8951df5227ba0a3ae7b22",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt": "abc061eaece10ecdbf9f2ecb976a748ec884796059d1cdc95aa3ecf2f20f0182",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSessionBootstrapper.kt": "66c4327ca30fc645e9693ed8f472eec4967779e116092f31ec039a577ec61e07",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConversationContext.kt": "a38c0a423b84454f7da68a34a536e58c046dd0e95bb4847c7e274fe16ace3504",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryInput.kt": "2b3e63c70b649c77ccd7be4670e78ec0d8c92d1df28bf49f963d749892570218",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/ToolConnection.kt": "2b168aaa0f954a86a614fae540fa57bbcc07c85c3f2ad67216fbd3a0afc7c5c4",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatStartupGitHubSelectionTest.kt": "0a2cd2355eeb42d66ae5abebd0466f6bba5885538c3f8076b52432566621add3"
+  },
+  "scope": "Exact production selection helper, workspace state/data declarations, conversation context constructor/init, repository normalization and ToolConnection compiled with test source. Room annotations are inert host stubs. Compose sheet, Android lifecycle, Hilt and real transport are not compiled/executed by this scope."
+}

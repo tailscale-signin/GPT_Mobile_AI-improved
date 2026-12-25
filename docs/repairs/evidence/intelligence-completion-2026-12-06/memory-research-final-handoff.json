@@ -1,0 +1,122 @@
+{
+  "base_revision": "93a8521c326a53add193df9f4d95d9ba7ba384d5",
+  "production_edits_frozen": true,
+  "no_commits_remote_or_generated_inventory_changes": true,
+  "files": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeViewModel.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeScreen.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchStorageRecoveryCard.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskIndexTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeResearchRecoveryTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchStorageRecoveryCardTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsent.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsentTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImplTest.kt"
+  ],
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeViewModel.kt": "a91a751ef6d250d2e0bde8da35ae25c60ef99b94c3c8d1245615a6c4f17e91d9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeScreen.kt": "51803f1cb0220f695baeded193f50352948657f1f86632167192cd1e3a2e38f8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchStorageRecoveryCard.kt": "8d859dd4aff5851ddaae52f56127045b7832785e9e1c44fd4f1392aeb1f0182a",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskIndexTest.kt": "0d530da62426e7c81d48d266fcfb797b2b8b10d5ea74db1cd319d93a617dec6d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeResearchRecoveryTest.kt": "030c82fbb4d6edb0c2437299a8ef1fadae7db4813e6e3dd978d838efcdf65ede",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchStorageRecoveryCardTest.kt": "6512587a7645900a77a346adfe0cf1e03a655116fb87899d1df8ca1218226335",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsent.kt": "96ee95439ece67691d9b94ffccceba6a56d5ed43a3592dffca069d94b2b3c713",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "950506ebfe2ecb943987af422f08f7e6521ddd06b2a526e7daa4eb79779e6af6",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsentTest.kt": "eb9b618a05c1a25dda4fbd55e6e5236484ab7ed35e325a039f5e63d5720b1d62",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImplTest.kt": "70588dae5119df9af1bf3f3a96b6d7d07f1ec6ea77d4ee70278840dfd0088449"
+  },
+  "partial_shared_files": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImplTest.kt"
+  ],
+  "changes": [
+    {
+      "ids": [
+        "IE-222",
+        "IE-227",
+        "IE-295"
+      ],
+      "implementation": "Home observes existing unassigned ResearchStorageProblem state, displays retained record counts and unknown-conversation wording in the ordinary chat list regardless of search/folder filtering, and exposes format details through the existing read-only card. Unknown records are never assigned to a chat or decoded as compatible. No task mutations or dispatch capability added.",
+      "acceptance_satisfied": false
+    },
+    {
+      "ids": [
+        "IE-147",
+        "IE-261"
+      ],
+      "implementation": "Request-local ConnectedMemoryRecallConsent binds captured recall generation, canonical settings digest and at most three selected search-tool identities. It activates only when automatic connected recall starts; checks before/after retrieval and before appending evidence; checks available connector reuse grants and rechecks generation after suspension. PrimaryDispatchMemory carries it through the existing final RequestAuthorizationGuard and saved-evidence validation, rejecting revoke/regrant and namespace/selection changes. No outbound edit/delete permission or remote sync added. Configured provider authority is rechecked after every final connected-memory callback, preventing a profile revocation during that callback from escaping.",
+      "acceptance_satisfied": false
+    }
+  ],
+  "validation": {
+    "ktlint": "PASS for all 10 changed/new files using pinned ktlint 1.3.1",
+    "diff_check_exit": 0,
+    "diff_check_output": "",
+    "research_receipt": "/workspace/scratch/8d9a3890e6da/memory-research-host/orphan-recovery/receipt.json",
+    "research_tests": 30,
+    "research_scope": "Rerun on merged HEAD 93a8521c plus our working edits, including upstream ResearchEvidence and ResearchSourceDiversity changes. Same portable selection now contains 30 tests because upstream added one diversity test. Existing adapter/Android exclusions remain.",
+    "connected_receipt": "/workspace/scratch/8d9a3890e6da/memory-research-host/connected-consent/receipt.json",
+    "connected_tests": 5,
+    "connected_scope": "Four canonical connected-consent tests plus one source-bound hook test covering two profile-revocation timings. Whole ConnectedMemoryRecall/ConnectedMemoryRecallConsent/RequestAuthorizationGuard with real compiled memory models; exact source slices of actual ChatRepositoryImpl prepared RequestAuthorizationGuard and saved-evidence validation prefix. Minimal unused protocol contracts and fake provider/configured-authority callbacks remain explicit ports. This does not qualify the full Android repository.",
+    "hosted_pending": [
+      "ResearchTaskIndexTest.futureRecordsWithoutAnIndexRemainUnassignedVisibleAndUndispatched (2 storage variants on Android AtomicFile)",
+      "HomeResearchRecoveryTest.homeShowsOnlyUnassignedRecoveryAndRemovesResolvedAssociationsWithoutStartingWork",
+      "ResearchStorageRecoveryCardTest (2 Compose wording/readonly action tests)",
+      "ChatRepositoryImplTest.connectedOnlyRecallRejectsConsentChangesAfterPreparationBeforePhysicalDispatch (8 real-repository/FactVault/PhysicalAttemptBoundary scenarios with fake Groq transport)"
+    ],
+    "local_android": "Not run: parent confirmed canonical local memory guard unavailable; no gate bypass.",
+    "connected_negative_controls": "/workspace/scratch/8d9a3890e6da/memory-research-host/connected-consent/negative-controls.json",
+    "connected_negative_control_result": "Both controls detected: removing only the final configured-authority validation from either actual source slice causes the late-profile test to fail (provider dispatch proceeds without expected PROFILE_REVOKED). Positive source passes all five tests.",
+    "merged_tree_validation": "/workspace/scratch/8d9a3890e6da/memory-research-merged-validation.json",
+    "prior_receipts_backup": "/workspace/scratch/8d9a3890e6da/memory-research-host/pre-merge-receipts/20261206T231832Z"
+  },
+  "connected_memory_assessment": {
+    "current_contract": "Automatic connected-memory integration only searches explicitly selected MCP connections; local facts and conversation history are not uploaded. Local deletion therefore has no declared synchronized remote copy to mutate.",
+    "actual_existing_owners": [
+      "data/agent/tool/ConnectedMemoryRecall.kt",
+      "data/agent/tool/AgentToolResolver.kt",
+      "data/agent/tool/UnifiedMemoryTool.kt",
+      "data/rag/FactVaultRepository.kt",
+      "data/memory/v2/MemoryRepository.kt",
+      "presentation/ui/setting/FactVaultScreen.kt",
+      "presentation/ui/setting/FactVaultViewModel.kt"
+    ],
+    "smallest_next_production_candidate": {
+      "scope": "Typed connected recall provenance and inspectable remote record identity for supported response envelopes, preserving opaque/unknown results without inventing IDs or current verification.",
+      "files": [
+        "data/agent/tool/ConnectedMemoryRecall.kt",
+        "data/rag/MemoryModels.kt",
+        "presentation/ui/setting/FactVaultScreen.kt",
+        "presentation/ui/setting/FactVaultViewModel.kt"
+      ],
+      "tests": [
+        "ConnectedMemoryRecallTest: record identity, namespace/account binding, unavailable provenance, malformed/opaque results, bounded output, untrusted instructions remain data."
+      ],
+      "blocker": "Exact supported-provider response fixtures or verified schemas are needed to claim record-level normalization; generic opaque search output alone provides no stable remote ID or revision."
+    },
+    "remote_correction_deletion_production_remaining": [
+      "Explicit per-connection outbound mutation consent and inspectable proposed remote change. Existing search opt-in is not a write grant.",
+      "Stable local-to-remote record identity and namespace/account binding; provider update/delete adapters through existing MCP/approval owners.",
+      "Durable mutation receipt/outbox with idempotency, expected revision/conflict handling and unknown-outcome reconciliation. Existing MemoryRepository OUTBOX only covers derived indexes.",
+      "Cross-device transport and invalidation of genuinely dependent generated artifacts, without rewriting original historical/audit content."
+    ],
+    "concrete_future_tests": [
+      "Account/namespace switch between review and mutation prevents dispatch.",
+      "Stale remote revision rejects correction and preserves both facts for review.",
+      "Delete acknowledgement followed by rebuild cannot reintroduce tombstoned record.",
+      "Timeout after remote commit reconciles before any replay.",
+      "Revocation before/after an in-flight write does not leak another account or lose retained receipt."
+    ],
+    "external_blockers": [
+      "Verified supported-provider search/update/delete and reconciliation schemas, including stable IDs/revisions or clearly unsupported conflict behavior.",
+      "Authorized provider/test accounts and a second supported device for actual remote propagation proof."
+    ],
+    "not_claimed": [
+      "Universal remote correction/deletion sync",
+      "Every generated summary dependency invalidation",
+      "Remote provider/device qualification"
+    ]
+  },
+  "review_fix": "Configured provider authority is rechecked after connected-memory validation in both actual guard closures because connector permission checks can suspend; canonical repository regression changes selectedPlatform.enabled only during the second/final physical connector validation."
+}

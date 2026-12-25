@@ -1,0 +1,101 @@
+{
+  "scope": "Whole production DocumentSearchIndex, real SQLite JDBC FTS4/SQL/triggers. Explicit host Android cursor and transaction adapter; no Android Room, SQLCipher, UI, or handset qualification. Tests use common public candidates API against unchanged old and new source.",
+  "source_ref": "440111997",
+  "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/knowledge/DocumentSearchIndex.kt",
+  "source_sha256": "f65af6cedeee96f30c3c0b405e219e84268fe716c425469573704ee6c0892ce0",
+  "test_sha256": "8d4d007d2082249da8ba8a55fe3a10926bf40819cc6ddea6831db8dc8b45aacb",
+  "harness_sha256": "c33e29e8cd28d7c159dfa08d8f879a4e2fc65d671aa89c741bc63daa9b3a8ec3",
+  "compile": [
+    "java",
+    "-Xmx512m",
+    "-cp",
+    "/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar:/tmp/gptmobile-d7a45-tools/hamcrest-core-1.3.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/junit-4.13.2.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-compiler-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-reflect-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/a793e8bf2818/catalogue-ownership-validation/deps/sqlite-jdbc-3.50.2.0.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "17",
+    "-classpath",
+    "/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar:/tmp/gptmobile-d7a45-tools/hamcrest-core-1.3.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/junit-4.13.2.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-compiler-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-reflect-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/a793e8bf2818/catalogue-ownership-validation/deps/sqlite-jdbc-3.50.2.0.jar",
+    "-d",
+    "/workspace/scratch/215bf0e1db9f/health-validation/fts-race-negative/tests.jar",
+    "/workspace/scratch/215bf0e1db9f/health-validation/fts-race-negative/sources/Cursor.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/fts-race-negative/sources/DocumentSearchIndex.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/fts-race-negative/sources/FtsPhysicalSchemaHostTest.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/fts-race-negative/sources/Inject.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/fts-race-negative/sources/SQLite.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/fts-race-negative/sources/SearchResult.kt",
+    "/workspace/scratch/215bf0e1db9f/health-validation/fts-race-negative/sources/Database.kt"
+  ],
+  "test": [
+    "java",
+    "-Xmx256m",
+    "-cp",
+    "/workspace/scratch/215bf0e1db9f/health-validation/fts-race-negative/tests.jar:/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar:/tmp/gptmobile-d7a45-tools/hamcrest-core-1.3.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/junit-4.13.2.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-compiler-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-reflect-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/a793e8bf2818/catalogue-ownership-validation/deps/sqlite-jdbc-3.50.2.0.jar",
+    "org.junit.runner.JUnitCore",
+    "dev.chungjungsoo.gptmobile.data.knowledge.FtsPhysicalSchemaHostTest"
+  ],
+  "compile_exit": 0,
+  "test_exit": 1,
+  "jars": [
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar",
+      "sha256": "2037be378980d3ba9333e97955f3b2cde392aa124d04ca73ce2eee6657199297"
+    },
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/hamcrest-core-1.3.jar",
+      "sha256": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
+    },
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/kotlinx-serialization-json-jvm-1.11.0.jar",
+      "sha256": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935"
+    },
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/junit-4.13.2.jar",
+      "sha256": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3"
+    },
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-test-jvm-1.11.0.jar",
+      "sha256": "d4f7ee71da708af4719dceb6d3200c8f9dc5146ea1a812cb628ed53c64196f96"
+    },
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/kotlinx-serialization-core-jvm-1.11.0.jar",
+      "sha256": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d"
+    },
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-core-jvm-1.11.0.jar",
+      "sha256": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa"
+    },
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+      "sha256": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52"
+    },
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/kotlin-compiler-embeddable-2.4.20.jar",
+      "sha256": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8"
+    },
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/kotlin-reflect-2.4.20.jar",
+      "sha256": "b4aac2a4686ffdc110602ce153e4a90ffd7f37fa86fcca9d3b3aa39c08f8c2fc"
+    },
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar",
+      "sha256": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f"
+    },
+    {
+      "artifact": "/tmp/gptmobile-d7a45-tools/kotlin-script-runtime-2.4.20.jar",
+      "sha256": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4"
+    },
+    {
+      "artifact": "/workspace/scratch/a793e8bf2818/catalogue-ownership-validation/deps/sqlite-jdbc-3.50.2.0.jar",
+      "sha256": "980f849c944b28f1455bf74b9ff1f0739aeb6c0198e42161583bc7e0d5739163"
+    }
+  ],
+  "ports": {
+    "Database.kt": "baa14befe268b6315a62964d04620d7400368928faeedea44a53b8fa63d5d7d3",
+    "Inject.kt": "ad333e973206e9a8546878dc3234430bd1cf4a7683e64c60ca867ef697366b05",
+    "Cursor.kt": "f119694c03ece13d6e54c11d74c417262a0c20adbcb6218740908a72f12509db",
+    "SQLite.kt": "33162d206864be474db9f0298dcd18e020974b72d21f0d036ea50135e4b911a6",
+    "SearchResult.kt": "2b1444c4883b0718910d169c8c0239a136de6efe9b131809baeda71ea176bd1f"
+  }
+}

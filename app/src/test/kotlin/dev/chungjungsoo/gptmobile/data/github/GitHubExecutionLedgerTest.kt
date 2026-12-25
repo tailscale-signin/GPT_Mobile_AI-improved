@@ -219,6 +219,7 @@ class GitHubExecutionLedgerTest {
         val blocked = dev.chungjungsoo.gptmobile.data.agent.ToolReconciliationEvidence.blocked("duplicate", correlation)
         val scope = buildJsonObject {
             put("binding", "task")
+            put("verification_eligible", true)
             put("repository", "o/r")
             put("branch", "main")
             put("tool", tool)
@@ -261,6 +262,33 @@ class GitHubExecutionLedgerTest {
         assertTrue(GitHubExecutionLedger.reconciledReceiptIds(before).isEmpty())
         val proven = before + ("proof" to graph("proof", true))
         assertEquals(setOf("original", "duplicate"), GitHubExecutionLedger.reconciledReceiptIds(proven))
+        fun terminal(rows: Map<String, JsonObject>, operations: List<JsonObject> = listOf(correlation)) =
+            GitHubExecutionLedger.settledForCompletion(rows, operations, "task")
+        assertTrue(terminal(proven))
+        assertFalse(terminal(before))
+        assertFalse(terminal(proven, emptyList()))
+        assertFalse(terminal(proven, listOf(correlation, correlation)))
+        assertFalse(terminal(proven, listOf(JsonObject(correlation - "reconciliation_original_dispatched"))))
+        assertFalse(GitHubExecutionLedger.settledForCompletion(proven, listOf(correlation), "other-task"))
+        assertFalse(terminal(proven + ("pending" to receipt(dispatched = true, phase = "DISPATCHED"))))
+        val foreign = JsonObject(proven.getValue("proof") + ("tool" to JsonPrimitive("repository_graph__other")))
+        assertFalse(terminal(proven + ("proof" to foreign)))
+        val derived = JsonObject(proven.getValue("proof") + ("source_observation_receipt_id" to JsonPrimitive("prior")))
+        assertFalse(terminal(proven + ("proof" to derived)))
+        val secondCall = call.copy(callId = "second", arguments = JsonObject(args + ("scope" to JsonPrimitive("second"))))
+        val second = dev.chungjungsoo.gptmobile.data.agent.ToolReconciliationEvidence.observation(secondCall, unknown.copy(callId = "second"))
+        val multiple = listOf(correlation, second)
+        fun secondRow(id: String, done: Boolean): JsonObject {
+            val row = graph(id, done)
+            val field = if (done) "confirmed_index_attempt_hash" else "graph_index_attempt_hash"
+            val execution = JsonObject(row.getValue("execution").jsonObject + (field to JsonPrimitive("b".repeat(64))))
+            return JsonObject(row + mapOf("arguments" to secondCall.arguments, "execution" to execution))
+        }
+        val partial = proven + ("second" to secondRow("second", false))
+        assertFalse(terminal(proven, multiple))
+        assertFalse(terminal(partial))
+        assertFalse(terminal(partial, multiple))
+        assertTrue(terminal(partial + ("second-proof" to secondRow("second-proof", true)), multiple))
         val other = JsonObject(duplicate + ("branch" to JsonPrimitive("other")))
         assertEquals(setOf("original"), GitHubExecutionLedger.reconciledReceiptIds(proven + ("duplicate" to other)))
     }
@@ -312,6 +340,9 @@ class GitHubExecutionLedgerTest {
         val validProof = JsonObject(scope + receipt(true, true) + ("result" to verifiedCommit(args)))
         val invalidProofs = listOf(
             JsonObject(validProof + ("trusted" to JsonPrimitive(false))),
+            JsonObject(validProof + ("evidence_origin" to JsonPrimitive("CACHED"))),
+            JsonObject(validProof + ("shared_result" to JsonPrimitive(true))),
+            JsonObject(validProof + ("requires_reconciliation" to JsonPrimitive(true))),
             JsonObject(validProof + ("binding" to JsonPrimitive("another-task"))),
             JsonObject(validProof + ("arguments" to JsonObject(args + ("message" to JsonPrimitive("Different change"))))),
             JsonObject(validProof + ("result" to buildJsonObject { put("reconciled", true) })),
@@ -321,7 +352,9 @@ class GitHubExecutionLedgerTest {
         invalidProofs.forEach { proof ->
             val checkpoint = GitHubExecutionLedger.attach(GitHubAcceptanceLedger.attach(claimed), mapOf("lost" to uncertain, "proof" to proof))
             assertEquals(JsonPrimitive(false), checkpoint["completion_verified"])
-            assertEquals(JsonPrimitive(1), checkpoint.getValue("execution_ledger").jsonObject["unresolved_remote_outcomes"])
+            // A purported proof with its own explicit debt leaves both receipts unresolved.
+            val expected = if (proof["requires_reconciliation"] == JsonPrimitive(true)) 2 else 1
+            assertEquals(JsonPrimitive(expected), checkpoint.getValue("execution_ledger").jsonObject["unresolved_remote_outcomes"])
         }
     }
 
@@ -366,6 +399,12 @@ class GitHubExecutionLedgerTest {
         val completed = GitHubAcceptanceLedger.attach(completedVerdict())
         val verified = GitHubExecutionLedger.attach(completed, mapOf("lost" to uncertain, "proof" to proof))
         assertEquals(JsonPrimitive(0), verified.getValue("execution_ledger").jsonObject["unresolved_remote_outcomes"])
+        assertTrue(GitHubExecutionLedger.reconciledReceiptIds(linkedMapOf("proof" to proof, "lost" to uncertain)).isEmpty())
+        val repeated = linkedMapOf("first" to uncertain, "proof" to proof, "second" to uncertain)
+        assertEquals(setOf("first"), GitHubExecutionLedger.reconciledReceiptIds(repeated))
+        val dated = JsonObject(uncertain + ("observed_at_ms" to JsonPrimitive(20)))
+        val earlier = JsonObject(proof + ("observed_at_ms" to JsonPrimitive(10)))
+        assertTrue(GitHubExecutionLedger.reconciledReceiptIds(linkedMapOf("lost" to dated, "proof" to earlier)).isEmpty())
         for (unrelated in listOf(
             JsonObject(proof + ("evidence_origin" to JsonPrimitive("CACHED"))),
             JsonObject(proof + ("binding" to JsonPrimitive("another-task"))),
@@ -434,7 +473,10 @@ class GitHubExecutionLedgerTest {
                     put("message", "Publish")
                     put("tree", buildJsonObject { put("sha", "d".repeat(40)) })
                 }
-                "/repos/o/r/git/commits/${"a".repeat(40)}" -> buildJsonObject { put("tree", buildJsonObject { put("sha", "c".repeat(40)) }) }
+                "/repos/o/r/git/commits/${"a".repeat(40)}" -> buildJsonObject {
+                    put("sha", "a".repeat(40))
+                    put("tree", buildJsonObject { put("sha", "c".repeat(40)) })
+                }
                 "/repos/o/r/git/trees/${"c".repeat(40)}?recursive=1" -> buildJsonObject {
                     put("sha", "c".repeat(40))
                     put("truncated", false)

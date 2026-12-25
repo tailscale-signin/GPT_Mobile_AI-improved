@@ -48,7 +48,7 @@ class CombinedPortugalRegressionTest {
         assertFalse(assessed.receipts.any { it.evidenceIds.isNotEmpty() })
     }
 
-    @Test fun previouslyCompleteReferenceRetainsDraftButCannotPassWithUnresolvedClaims() = kotlinx.coroutines.test.runTest {
+    @Test fun rephrasedReferenceAnswerIsDeliveredWithoutALinkForEveryClaim() = kotlinx.coroutines.test.runTest {
         // A deterministic candidate assembled from retained source text, not a claim that
         // a live provider has passed this device/model calibration or that its facts are verified.
         val request = fixture.getValue("request").jsonPrimitive.content
@@ -67,19 +67,17 @@ class CombinedPortugalRegressionTest {
         val events = session.streamRound(emptyList(), emptyList()).toList()
         val report = events.combinedReport()
         assertEquals(1, generations)
-        val draft = events.filterIsInstance<ProviderEvent.CombinedAnswer>().first()
-        assertEquals(CombinedCommittedDraft.STAGE, draft.report.assessmentStage)
-        assertTrue(draft.text.isNotBlank())
-        assertEquals(report.writerAnswerDigest, draft.report.answerDigest)
-        assertFalse(draft.report.complete)
-        assertFalse("A length-compliant draft cannot claim complete coverage: ${report.issues}", report.complete)
-        assertFalse(report.semanticCoverageVerified)
-        assertTrue(report.issues.any { it.startsWith("SEMANTIC_CONTRIBUTION_UNRESOLVED:") })
-        assertTrue(events.filterIsInstance<ProviderEvent.Failed>().any { it.errorCode == "COMBINED_REQUIREMENTS_UNMET" })
+        val delivered = events.filterIsInstance<ProviderEvent.CombinedAnswer>().last()
+        assertEquals(answer, delivered.text)
+        assertTrue("${report.issues}", report.complete)
+        assertEquals("COMPLETED", report.deliveredScopeStatus)
+        assertFalse("Matching wording is not proof", report.factualAccuracyVerified)
+        val coverage = requireNotNull(report.coverage)
+        assertTrue("$coverage", coverage.sufficient && coverage.contributors.all { it.covered > 0 })
+        assertTrue(events.none { it is ProviderEvent.Failed })
         assertTrue(report.wordCount in 450..550)
         assertEquals("MET", report.lengthCompliance)
-        assertEquals("UNRESOLVED", report.topicCoverage)
-        assertFalse(report.factualAccuracyVerified)
+        assertEquals("LOCAL_CHECKS_PASSED", report.topicCoverage)
         assertTrue("builtin-free-bridgenode" in report.representedProfileUids)
         assertTrue(combinedWordingSpans(answer, sources).any { "builtin-free-vireonix" in it.profileUids })
     }

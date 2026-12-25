@@ -1,0 +1,17 @@
+{
+  "base_commit": "7660bfba6e18da98f437c58fec591f4ce594dcf6",
+  "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
+  "before_sha256": "8be7d98524f2c1141cbf0fc726bfc772a0bd76163bfeaf9db0e2ef4287d1bc2b",
+  "after_sha256": "bec4761cd342acf7bbcccb48e892b1e14ec98e83bf319ac1530ab78a210c3375",
+  "body_preservation": "exact after indentation and existing AgentRunStatus import qualification normalization",
+  "ktlint_returncode": 0,
+  "diff_check_returncode": 0,
+  "diff_stdout_verbatim": "",
+  "scope": "Only non-inline composable extraction of existing active-row loop; original RUNNING filter, owner/revision keys, profile lookup and callback unchanged. No caller-side inline mapping/filtering added.",
+  "excluded": [
+    "Compose or Android compilation",
+    "Packaged APK DEX size qualification",
+    "Device UI qualification"
+  ],
+  "prior_evidence_bundle": "unchanged"
+}

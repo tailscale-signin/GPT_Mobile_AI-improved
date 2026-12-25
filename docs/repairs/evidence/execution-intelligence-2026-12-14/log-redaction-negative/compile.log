@@ -1,0 +1,3 @@
+/workspace/scratch/332f52a7820b/analysis/ci_log_redaction_repro/source/DiagnosticProcessingBudget.kt:160:31: warning: 'class ThreadDeath : Error' is deprecated. Deprecated in Java.
+            } catch (failure: ThreadDeath) {
+                              ^^^^^^^^^^^

@@ -1,0 +1,14 @@
+{
+  "schema": "intelligence.scoped-host-evidence.v1",
+  "scope": "Whole production GitHubCheckSummary and whole GitHubCheckSummaryTest on the host JVM, with pinned verified dependencies. No source ports. Does not qualify native GitHub transport, remote responses, Android builds, or CI dispatch.",
+  "limitations": "Portable host compilation/test execution only; declared boundary ports and source slices remain outside full Android, Room, device, live-provider and release qualification. Whole production GitHubCheckSummary and whole GitHubCheckSummaryTest on the host JVM, with pinned verified dependencies. No source ports. Does not qualify native GitHub transport, remote responses, Android builds, or CI dispatch.",
+  "tests_passed": 15,
+  "compile_exit": 0,
+  "test_exit": 0,
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCheckSummary.kt": "0a53995b65fcffa92f63fc225a06861fc4ab93a3c104a7f4d198d173f8ac2f57",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCheckSummaryTest.kt": "2c67c32b019e0f5d39bb711b983b1a79ba1b4454cafc3336704cd0e8ff46cb87"
+  },
+  "producer_receipt_sha256": "85760e38a1abd5811d145ac3546e0a975556c097e85b38d6f4eeb44b6fb1ebce",
+  "source_review_base": "bd24de08157b4b75c20be42eb48c01465e0023f6"
+}

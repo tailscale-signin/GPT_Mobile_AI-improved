@@ -39,6 +39,33 @@ class GatewayCapacityHandshakeTest {
             "disabledPromptDigest":"${"e".repeat(64)}","observedAtMillis":1793960000000}"""
     ).jsonObject
 
+    @Test fun llamaTemplateDeclarationsStayBoundToFreshExactModelAndNeverProveAToggle() {
+        val caps = Json.parseToJsonElement(
+            """{"reasoning_effort_levels":["none","minimal","high","high","xhigh","private",{}],
+                "reasoning_effort_rejected":["off","xhigh","max",null],"supports_preserve_reasoning":false}"""
+        )
+        val expected = LlamaReasoningCapabilities(listOf("minimal", "high"), listOf("xhigh", "max"), false)
+        val selected = JsonObject(observation + mapOf("chatTemplateCaps" to caps, "observationAgeMs" to JsonPrimitive(19_999)))
+        val snapshot = parseGatewayModelObservation(handshake(selected), config, "selected-model", 1)
+        assertEquals(expected, snapshot.capacity?.llamaReasoningCapabilities)
+        assertNull(snapshot.reasoningControl)
+        assertNull(snapshot.fresh(2).capacity)
+        assertNull(parseGatewayModelObservation(handshake(selected), config, "another-model", 1).capacity)
+        val ageMissing = JsonObject(selected - "observationAgeMs")
+        assertNull(parseGatewayCapacity(handshake(ageMissing), config, "selected-model", 1)?.llamaReasoningCapabilities)
+
+        val direct = """{"model_alias":"selected-model","chat_template":"plain","chat_template_caps":$caps,
+                         "default_generation_settings":{"n_ctx":8192},"total_slots":4}"""
+        val capacity = requireNotNull(parseLlamaCapacity(direct, config, "selected-model", 1))
+        assertEquals(expected, capacity.withCeilings(4096, null).llamaReasoningCapabilities)
+        assertEquals(8192L, capacity.contextTokens)
+        assertNull(parseLlamaCapacity(direct, config, "another-model", 1))
+        val unbound = direct.replace(""""model_alias":"selected-model",""", "")
+        assertNull(requireNotNull(parseLlamaCapacity(unbound, config, "selected-model", 1)).llamaReasoningCapabilities)
+        val malformed = direct.replace(caps.toString(), """{"supports_preserve_reasoning":"true","reasoning_effort_levels":"high"}""")
+        assertNull(requireNotNull(parseLlamaCapacity(malformed, config, "selected-model", 1)).llamaReasoningCapabilities)
+    }
+
     @Test fun failedGatewayQualificationIsCachedWithoutAdministrativeFallbackAndInvalidatedByIdentity() = runTest {
         withContext(Dispatchers.Default) {
             val selected = config.copy(apiUrl = "http://127.0.0.1:29882/v1")

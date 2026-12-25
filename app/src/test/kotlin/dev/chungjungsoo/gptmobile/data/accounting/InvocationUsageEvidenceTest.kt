@@ -28,4 +28,33 @@ class InvocationUsageEvidenceTest {
         assertEquals(JsonNull, evidence["cost_final"])
         assertEquals(JsonNull, evidence["input_final_reported"])
     }
+
+    @Test fun legacyMeasuredTokenPriceIsNotAnObservedFinalCharge() {
+        val row = Json.parseToJsonElement("""{"id":"invocation","status":"COMPLETED","costMicros":500,"usageEvidenceJson":"{\"invocation_id\":\"invocation\",\"cost_confirmed\":true}"}""").jsonObject
+        val evidence = invocationUsageEvidence(row)
+        assertEquals(JsonPrimitive(false), evidence["cost_confirmed"])
+        assertEquals(JsonNull, evidence["cost_final"])
+        assertEquals(JsonNull, evidence["provider_reported_cost_final"])
+        assertEquals(JsonPrimitive(500), evidence["cost_accounted_or_reserved"])
+    }
+
+    @Test fun exactReportedDecimalIsExportedSeparatelyFromPriceMicros() {
+        val charges = """{"status":"COMPLETE","currency":"USD","policy":"invocation-provider-reported-charges-v1","captureTruncated":false,"exclusions":{},"completeTotal":"0.000000012345678901"}"""
+        val retained = Json.parseToJsonElement("""{"invocation_id":"invocation","cost_confirmed":false,"provider_reported_cost_confirmed":true,"provider_reported_charges":$charges}""")
+        val row = kotlinx.serialization.json.JsonObject(Json.parseToJsonElement("""{"id":"invocation","status":"COMPLETED","costMicros":500}""").jsonObject + ("usageEvidenceJson" to JsonPrimitive(retained.toString())))
+        val evidence = invocationUsageEvidence(row)
+        assertEquals(JsonPrimitive("0.000000012345678901"), evidence["provider_reported_cost_final"])
+        assertEquals(JsonPrimitive("USD"), evidence["provider_reported_currency"])
+        assertEquals(JsonPrimitive(true), evidence["provider_reported_cost_confirmed"])
+        assertEquals(JsonNull, evidence["cost_final"])
+        val incomplete = row + ("usageEvidenceJson" to JsonPrimitive(retained.toString().replace("COMPLETE", "PARTIAL")))
+        assertEquals(JsonNull, invocationUsageEvidence(kotlinx.serialization.json.JsonObject(incomplete))["provider_reported_cost_final"])
+    }
+
+    @Test fun explicitUnsentZeroRequiresTheSettledInvocationState() {
+        val retained = """{"invocation_id":"invocation","cost_confirmed":true,"cost_basis":"not_dispatched"}"""
+        val row = kotlinx.serialization.json.JsonObject(Json.parseToJsonElement("""{"id":"invocation","status":"NOT_DISPATCHED","costMicros":0}""").jsonObject + ("usageEvidenceJson" to JsonPrimitive(retained)))
+        assertEquals(JsonPrimitive(0), invocationUsageEvidence(row)["cost_final"])
+        assertEquals(JsonNull, invocationUsageEvidence(kotlinx.serialization.json.JsonObject(row + ("status" to JsonPrimitive("RUNNING"))))["cost_final"])
+    }
 }

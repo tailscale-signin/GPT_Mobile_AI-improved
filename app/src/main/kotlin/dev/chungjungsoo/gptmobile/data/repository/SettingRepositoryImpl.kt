@@ -24,6 +24,7 @@ import dev.chungjungsoo.gptmobile.data.model.LocalRuntimeBackend
 import dev.chungjungsoo.gptmobile.data.model.ThemeMode
 import dev.chungjungsoo.gptmobile.data.ollama.OllamaOptions
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
+import dev.chungjungsoo.gptmobile.util.runSuspendCatching
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
@@ -41,7 +42,8 @@ class SettingRepositoryImpl @Inject constructor(
     private val secretVault: SecretVault,
     private val walletLocal: dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterWalletLocalStore? = null,
     private val providerActivation: dev.chungjungsoo.gptmobile.data.permissions.ProviderActivationStore? = null,
-    private val personalToolConsent: dev.chungjungsoo.gptmobile.data.permissions.FreeModelToolConsentStore? = null
+    private val personalToolConsent: dev.chungjungsoo.gptmobile.data.permissions.FreeModelToolConsentStore? = null,
+    private val profileToolRegistry: dev.chungjungsoo.gptmobile.data.agent.tool.ProfileToolRegistry? = null
 ) : SettingRepository {
 
     private val jsonSerializer = Json {
@@ -183,7 +185,7 @@ class SettingRepositoryImpl @Inject constructor(
             next
         }.also {
             walletLocal?.setEnabled(dev.chungjungsoo.gptmobile.data.model.SettingsHomeConfiguration.WALLET in it.settingsHome.selectedItems)
-            dev.chungjungsoo.gptmobile.data.network.NetworkClient.diagnosticsEnabled = it.diagnosticsCollection
+            dev.chungjungsoo.gptmobile.data.network.NetworkClient.configureDiagnostics(it.diagnosticsCollection, it.diagnosticNetworkHeaders)
         }
     }
 
@@ -193,6 +195,7 @@ class SettingRepositoryImpl @Inject constructor(
         if (settings.localAssistPolicy.permissionVersion >= 1 &&
             settings.settingsHome.schemaVersion >= 2 &&
             settings.llamaReasoningMigrationVersion >= 1 &&
+            settings.githubCopilotDefaultsVersion >= dev.chungjungsoo.gptmobile.data.github.GitHubCopilotDefaults.VERSION &&
             (selected == null || profiles.any { it.uid == selected })
         ) {
             return settings
@@ -205,12 +208,14 @@ class SettingRepositoryImpl @Inject constructor(
     private fun normalizeFeatureReferences(settings: AppFeatureSettings, profiles: List<PlatformV2>): AppFeatureSettings {
         val policy = settings.localAssistPolicy.reconcileSelectedProfile(profiles.mapTo(mutableSetOf()) { it.uid })
         val removed = settings.localAssistPolicy.profileUid != null && policy.profileUid == null
-        return settings.copy(
-            localAssist = settings.localAssist && !removed,
-            localAssistPolicy = policy.migrateProcessingPermissions(profiles),
-            settingsHome = settings.settingsHome.migrate(profiles.filter { it.enabled }.map { it.uid }),
-            llamaReasoningModes = migratedLlamaReasoning(settings, profiles),
-            llamaReasoningMigrationVersion = 1
+        return dev.chungjungsoo.gptmobile.data.github.GitHubCopilotDefaults.migrate(
+            settings.copy(
+                localAssist = settings.localAssist && !removed,
+                localAssistPolicy = policy.migrateProcessingPermissions(profiles),
+                settingsHome = settings.settingsHome.migrate(profiles.filter { it.enabled }.map { it.uid }),
+                llamaReasoningModes = migratedLlamaReasoning(settings, profiles),
+                llamaReasoningMigrationVersion = 1
+            )
         )
     }
 
@@ -240,7 +245,7 @@ class SettingRepositoryImpl @Inject constructor(
 
     override fun observeDebugMode(): Flow<Boolean> = settingDataSource.observeDebugMode().map { it.also(dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy::setEnabled) }
 
-    override suspend fun getFeatureSettings(): AppFeatureSettings = migrateAssistPermissions(settingDataSource.getFeatureSettings()).also { dev.chungjungsoo.gptmobile.data.network.NetworkClient.diagnosticsEnabled = it.diagnosticsCollection }
+    override suspend fun getFeatureSettings(): AppFeatureSettings = migrateAssistPermissions(settingDataSource.getFeatureSettings()).also { dev.chungjungsoo.gptmobile.data.network.NetworkClient.configureDiagnostics(it.diagnosticsCollection, it.diagnosticNetworkHeaders) }
 
     override suspend fun updateFeatureSettings(settings: AppFeatureSettings) = walletFeatureMutation.withLock {
         val previous = settingDataSource.getFeatureSettings()
@@ -251,7 +256,7 @@ class SettingRepositoryImpl @Inject constructor(
         )
         settingDataSource.updateFeatureSettings(normalized)
         walletLocal?.setEnabled(dev.chungjungsoo.gptmobile.data.model.SettingsHomeConfiguration.WALLET in normalized.settingsHome.selectedItems)
-        dev.chungjungsoo.gptmobile.data.network.NetworkClient.diagnosticsEnabled = normalized.diagnosticsCollection
+        dev.chungjungsoo.gptmobile.data.network.NetworkClient.configureDiagnostics(normalized.diagnosticsCollection, normalized.diagnosticNetworkHeaders)
     }
 
     override suspend fun updateResearchSettings(settings: dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings) = settingDataSource.updateResearchSettings(settings)
@@ -395,6 +400,8 @@ class SettingRepositoryImpl @Inject constructor(
                     storeVerified(secretRef, plaintext)
                     platformV2Dao.editPlatform(platform.copy(token = null, secretRef = secretRef))
                 }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 add(SecretMigrationError(source, error.message ?: "Credential migration failed."))
             }
@@ -406,6 +413,8 @@ class SettingRepositoryImpl @Inject constructor(
             try {
                 storeVerified(legacySecretRef(apiType), plaintext)
                 settingDataSource.clearToken(apiType)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 add(SecretMigrationError(source, error.message ?: "Credential migration failed."))
             }
@@ -440,6 +449,20 @@ class SettingRepositoryImpl @Inject constructor(
 
     override suspend fun addPlatformV2(platform: PlatformV2) {
         platformV2Dao.addPlatform(securePlatform(platform.copy(enabled = platform.enabled && FreeAiProvider.fromApiUrl(platform.apiUrl)?.isRetired != true && !providerActivationRequired(platform))))
+        settingDataSource.mutateFeatureSettings { current ->
+            if (platform.uid in current.profileReasoningPreferences) {
+                current
+            } else {
+                current.copy(
+                    profileReasoningPreferences = current.profileReasoningPreferences + (
+                        platform.uid to dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference(
+                            if (platform.reasoning) dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO else dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF,
+                            if (platform.reasoning) dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin.DEFAULT else dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin.USER
+                        )
+                        )
+                )
+            }
+        }
         invalidatePlatformCache()
     }
 
@@ -453,9 +476,14 @@ class SettingRepositoryImpl @Inject constructor(
         if (!platform.enabled) providerActivation?.revoke(platform.uid)
         val securedPlatform = securePlatform(platform.copy(enabled = platform.enabled && FreeAiProvider.fromApiUrl(platform.apiUrl)?.isRetired != true && !providerActivationRequired(platform)))
         platformV2Dao.editPlatform(securedPlatform)
-        if (platform.compatibleType == ClientType.LLAMA && previous?.reasoning != platform.reasoning) {
+        if (previous != null && previous.reasoning != platform.reasoning) {
             settingDataSource.mutateFeatureSettings { current ->
-                current.copy(llamaReasoningModes = current.llamaReasoningModes + (platform.uid to dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy.preference(platform.reasoning, null)))
+                val mode = dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy.preference(platform.reasoning, null)
+                val preference = current.profileReasoningPreferences[platform.uid] ?: dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference()
+                current.copy(
+                    profileReasoningPreferences = current.profileReasoningPreferences + (platform.uid to preference.copy(mode = mode, origin = dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin.USER)),
+                    llamaReasoningModes = if (platform.compatibleType == ClientType.LLAMA) current.llamaReasoningModes + (platform.uid to mode) else current.llamaReasoningModes
+                )
             }
         }
         if ((securedPlatform.providerConnectionUid == null || securedPlatform.compatibleType == ClientType.FREE) &&
@@ -474,11 +502,12 @@ class SettingRepositoryImpl @Inject constructor(
         chatPlatformModelV2Dao.deleteByPlatformUid(platform.uid)
         platformV2Dao.deletePlatform(platform)
         invalidatePlatformCache()
-        mutateFeatureSettings { it }
+        mutateFeatureSettings { it.copy(profileReasoningPreferences = it.profileReasoningPreferences - platform.uid) }
         if (providerConnectionUid == null || platform.compatibleType == ClientType.FREE) {
             secretRef?.let { secretVault.delete(it) }
         }
         invalidatePlatformCache()
+        profileToolRegistry?.forget(platform.uid)
     }
 
     override suspend fun getPlatformV2ById(id: Int): PlatformV2? {
@@ -502,10 +531,19 @@ class SettingRepositoryImpl @Inject constructor(
         providerConnectionDao.getConnection(uid)
 
     override suspend fun getProviderCredentials(uid: String): String? {
-        val connection = checkNotNull(providerConnectionDao.getConnection(uid)) { "Provider connection is unavailable" }
+        val connection = providerConnectionDao.getConnection(uid)
+            ?: throw ProviderReadinessException(ProviderReadinessFailure.PROVIDER_CONNECTION_MISSING)
         if (connection.compatibleType == ClientType.FREE) return null
-        val reference = connection.secretRef ?: return null
-        return checkNotNull(readSecret(reference)) { "Saved provider credentials are unavailable" }
+        val reference = connection.secretRef?.takeIf { it.isNotBlank() } ?: return null
+        return try {
+            readSecret(reference) ?: throw ProviderReadinessException(ProviderReadinessFailure.CREDENTIAL_REFERENCE_MISSING)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: ProviderReadinessException) {
+            throw failure
+        } catch (failure: Exception) {
+            throw ProviderReadinessException(ProviderReadinessFailure.CREDENTIAL_VAULT_UNAVAILABLE, failure)
+        }
     }
 
     override suspend fun addProviderConnection(
@@ -535,12 +573,35 @@ class SettingRepositoryImpl @Inject constructor(
         val existing = checkNotNull(providerConnectionDao.getConnection(connection.uid)) { "Connection unavailable" }
         val changedAccount = connection.apiUrl != existing.apiUrl || credential != null
         if (changedAccount) walletLocal?.invalidateConnection(connection.uid)
+        // Write replacements under a fresh reference. A failed database commit must
+        // leave the previous credential usable and must not delete its vault record.
+        val replacementRef = credential?.takeIf { it.isNotBlank() }?.let { "connection_" + java.util.UUID.randomUUID().toString() }
         val base = connection.copy(
-            secretRef = connection.secretRef ?: existing.secretRef,
+            secretRef = when {
+                credential != null -> replacementRef
+                else -> existing.secretRef
+            },
             updatedAt = System.currentTimeMillis() / 1000
         )
-        val secured = secureProviderConnection(base, credential)
-        providerConnectionDao.upsert(secured)
+        val secured = try {
+            secureProviderConnection(base, credential).also { providerConnectionDao.upsert(it) }
+        } catch (failure: Exception) {
+            replacementRef?.takeIf { it != existing.secretRef }?.let { reference ->
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    // A cancelled database call can have committed before returning.
+                    // Delete only when the persisted binding proves it was not adopted.
+                    val current = runCatching { providerConnectionDao.getConnection(connection.uid) }
+                    if (current.isSuccess && current.getOrNull()?.secretRef != reference) {
+                        runCatching { secretVault.delete(reference) }
+                    }
+                }
+            }
+            throw failure
+        }
+        if (existing.secretRef != null && existing.secretRef != secured.secretRef) {
+            // The new binding is already committed. Cleanup failure must not roll it back.
+            runCatching { secretVault.delete(existing.secretRef) }
+        }
         if (changedAccount) walletLocal?.invalidateConnection(connection.uid)
         invalidatePlatformCache()
         return secured
@@ -612,7 +673,7 @@ class SettingRepositoryImpl @Inject constructor(
         return jsonSerializer.encodeToString(backup)
     }
 
-    override suspend fun importConfigurationJson(json: String): Result<Int> = runCatching {
+    override suspend fun importConfigurationJson(json: String): Result<Int> = runSuspendCatching {
         dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.advance()
         val backup = jsonSerializer.decodeFromString<ConfigBackupDto>(json)
 

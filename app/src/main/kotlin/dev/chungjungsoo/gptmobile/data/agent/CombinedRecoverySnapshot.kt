@@ -41,7 +41,13 @@ internal object CombinedRecoverySnapshot {
                 require(toolsContext.rootBudgetId == snapshot.combined?.rootBudgetId && toolsContext.requested.requestedPolicyDigest == accepted.requestedPolicyDigest) { "The accepted tools belong to a different Combined turn." }
             }
             val compiledContract = CombinedAnswerPolicy.from(snapshot.userMessage.content, snapshot.history.takeIf { it.isNotEmpty() }?.joinToString("\n") { it.content })
-            val compatibleContract = if (snapshot.answerContract?.version == 2) compiledContract.copy(version = 2, task = null) else compiledContract
+            val compatibleContract = when (snapshot.answerContract?.version) {
+                2 -> compiledContract.copy(version = 2, task = null)
+                // Version 4 did not compile response detail. Adapt only this comparison;
+                // the saved contract and sealed snapshot must retain their original bytes.
+                4 -> compiledContract.copy(version = 4, responseDetail = ResponseDetail.NORMAL)
+                else -> compiledContract
+            }
             require(snapshot.answerContract != null && (snapshot.answerContract.version < 4 || snapshot.answerContract == compatibleContract)) { "The saved answer contract changed." }
         }
         require((modern || primaryUid == snapshot.profileUid) && platform.enabled && platform.uid == snapshot.profileUid && platform.model == snapshot.model && benchmarkConfigKey(platform) == snapshot.configKey) { "Restore the saved Combined owner and its accepted configuration before resuming." }
@@ -53,7 +59,9 @@ internal object CombinedRecoverySnapshot {
             ""
         } else {
             AnswerSegmentChain.text(segments, run.runId, run.ownershipFence).also {
-                val structuredCheckpointMatches = snapshot.deliveryProtocol == "PASSAGES_V3" && durableRecordAnswer == message.content
+                // Records are saved before the message. A stopped run can therefore show a few paragraphs less
+                // than its records hold, and the records remain the authority for the resumed answer.
+                val structuredCheckpointMatches = snapshot.deliveryProtocol == "PASSAGES_V3" && message.content.isNotBlank() && durableRecordAnswer?.startsWith(message.content) == true
                 require(it == message.content || structuredCheckpointMatches) { "The saved answer and committed segments disagree; the answer was not replaced." }
             }
         }

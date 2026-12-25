@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.context.TextTokenEstimate
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
+import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withTimeoutOrNull
@@ -183,7 +184,7 @@ internal class GitHubProgressNarrator(
         }
 
         internal fun validSummary(raw: String, evidence: String): String? {
-            val text = (dev.chungjungsoo.gptmobile.data.diagnostics.redactChatDebugData(JsonPrimitive(raw)) as JsonPrimitive).content.trim()
+            val text = (if (PrivacyModeStore.active()) (dev.chungjungsoo.gptmobile.data.diagnostics.redactChatDebugData(JsonPrimitive(raw)) as JsonPrimitive).content else raw).trim()
             val words = text.split(Regex("\\s+"))
             if (text.length > MAXIMUM_CHARACTERS || words.size !in 16..85 || text.contains("```") || Regex("(?m)^\\s*\\|").containsMatchIn(text) || Regex("(?i)<(?:think|analysis|tool)|(?:all|everything|task|work)\\s+(?:is\\s+)?(?:done|complete|finished)|no (?:request|model request) was (?:sent|dispatched)").containsMatchIn(text)) return null
             if (Regex("""(?im)^\s*(?:#{1,4}\s*)?(?:repository findings|repository changes|status update|source inspection)\s*$|^\s*[-*]\s*\*\*(?:observed|next)\*\*:""").containsMatchIn(text)) return null

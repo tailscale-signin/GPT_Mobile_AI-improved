@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.delegation
 
+import dev.chungjungsoo.gptmobile.data.agent.CombinedRecoveryFailure
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.network.error.ProviderBudgetEvidence
@@ -12,6 +13,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 
 /** A known denial is a blocker; absence of a denial means unknown, never proven ready. */
 class KnownWriterFailures(private val directory: File, private val now: () -> Long = System::currentTimeMillis) {
@@ -21,8 +23,10 @@ class KnownWriterFailures(private val directory: File, private val now: () -> Lo
         file(profile).takeIf { it.isFile }?.let { stored ->
             val failure = Json.decodeFromString<ProviderFailure>(stored.readText())
             val lifetime = when {
+                failure.code == "endpoint_retired" -> Long.MAX_VALUE
                 failure.budget?.kind == ProviderBudgetKind.PROVIDER_QUOTA -> 300_000L
                 failure.code == "model_load_failed" -> failure.retryAfterMillis ?: 30_000L
+                failure.kind in setOf(ProviderFailureKind.RATE_LIMIT, ProviderFailureKind.UNAVAILABLE) -> failure.retryAfterMillis ?: 30_000L
                 profile.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.FREE -> 60_000L
                 else -> Long.MAX_VALUE
             }
@@ -42,6 +46,28 @@ class KnownWriterFailures(private val directory: File, private val now: () -> Lo
 
     @Synchronized fun observe(profile: PlatformV2, event: ProviderEvent.Failed) {
         val details = event.failureDetails
+        // A disconnected or still-owned remote operation must be reconciled by
+        // its original job owner. It is not a negative availability observation.
+        if (details?.get("requires_reconciliation") == JsonPrimitive(true)) return
+        if (CombinedRecoveryFailure.isRetiredProvider(event)) {
+            persist(profile, ProviderFailure(410, ProviderFailureKind.UNAVAILABLE, "endpoint_retired"))
+            return
+        }
+        val transientKind = when (event.errorCode) {
+            "PROVIDER_RATE_LIMITED" -> ProviderFailureKind.RATE_LIMIT
+            "PROVIDER_UNAVAILABLE", "COMBINED_PROVIDER_UNAVAILABLE" -> ProviderFailureKind.UNAVAILABLE
+            else -> null
+        }
+        if (transientKind != null && details?.get("provider_failure_kind") == JsonPrimitive(transientKind.name)) {
+            val status = (details["http_status"] as? JsonPrimitive)?.intOrNull?.takeIf { it in 100..599 } ?: return
+            val retryAfter = (details["retry_after_ms"] as? JsonPrimitive)?.longOrNull
+                ?: (details["retry_after_millis"] as? JsonPrimitive)?.longOrNull
+            // Persist only safe typed metadata. Zero means the provider permits an
+            // immediate later attempt; no fabricated cooldown is imposed on it.
+            if (retryAfter != null && retryAfter <= 0) return
+            persist(profile, ProviderFailure(status, transientKind, retryAfterMillis = retryAfter ?: 30_000L))
+            return
+        }
         if (event.errorCode != "BILLING_UNAVAILABLE" || details?.get("provider_budget_kind") != JsonPrimitive(ProviderBudgetKind.PROVIDER_QUOTA.name)) {
             observe(profile, event.message)
             return

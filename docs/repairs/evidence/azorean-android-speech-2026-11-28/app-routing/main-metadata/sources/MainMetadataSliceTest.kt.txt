@@ -1,0 +1,48 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.voice
+import dev.chungjungsoo.gptmobile.data.voice.*
+import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import org.junit.Assert.*
+import org.junit.Test
+class MainMetadataSliceTest {
+    @Test fun actualScreenSnapshotsOrdinaryAndTranslatedPortugueseSettings() {
+        val screen = MainMetadataSlice()
+        val ordinary = requireNotNull(screen.acceptedPortugueseSettings(VoiceResponsePolicy.REPLY_AZOREAN_PORTUGUESE))
+        assertEquals("portuguese-f3", ordinary.voiceId)
+        assertEquals(.5f, ordinary.accentStrength, 0f)
+        assertNull(ordinary.sourceLanguage)
+        screen.translationMode = true
+        val target = VoiceTranslationTarget("en-US", "pt-PT", "portuguese-m1", portugueseProfile = screen.portugueseProfile)
+        screen.translationOutput = VoiceTranslationPlayback(target, null)
+        val translated = requireNotNull(screen.acceptedPortugueseSettings(target.responsePolicy))
+        assertEquals("portuguese-m1", translated.voiceId)
+        assertEquals("en-US", translated.sourceLanguage)
+        assertNull(screen.acceptedPortugueseSettings(VoiceResponsePolicy.TRANSLATE_BRAZILIAN_PORTUGUESE))
+    }
+    @Test fun actualScreenRequiresMatchingRoomRunAssistantAndSourceOwnership() {
+        val screen = MainMetadataSlice()
+        val policy = VoiceResponsePolicy.REPLY_AZOREAN_PORTUGUESE
+        val accepted = requireNotNull(screen.acceptedPortugueseSettings(policy))
+        val source = VoiceResponsePresentation.attach(MessageV2(id=7, chatId=42, content="Olá", platformType=null),policy,accepted)
+        screen.model.groupedMessages.value=GroupedPort(listOf(source))
+        screen.model.agentRunsById.value=mapOf("run" to RunPort(42,8,7))
+        val identity=VoiceMessageIdentity(8,"run")
+        assertEquals(accepted,screen.acceptedPortuguesePlayback(identity))
+        assertEquals(policy,screen.acceptedVoicePolicy(identity))
+        screen.portugueseProfile=VoicePortugueseProfile()
+        screen.backend=screen.backend.copy(streamingVoiceId="portuguese-m1")
+        assertEquals(accepted,screen.acceptedPortuguesePlayback(identity))
+        assertNull(screen.acceptedPortuguesePlayback(identity.copy(messageId=9)))
+        screen.room=RoomPort(43)
+        assertNull(screen.acceptedPortuguesePlayback(identity))
+        assertNull(screen.acceptedVoicePolicy(identity))
+    }
+    @Test fun actualScreenKeepsMissingLegacyReceiptUnknown() {
+        val screen=MainMetadataSlice()
+        val source=VoiceResponsePresentation.attach(MessageV2(id=7,chatId=42,content="Olá",platformType=null),VoiceResponsePolicy.REPLY_AZOREAN_PORTUGUESE)
+        screen.model.groupedMessages.value=GroupedPort(listOf(source))
+        screen.model.agentRunsById.value=mapOf("run" to RunPort(42,8,7))
+        assertNull(screen.acceptedPortuguesePlayback(VoiceMessageIdentity(8,"run")))
+        assertEquals(VoiceResponsePolicy.REPLY_AZOREAN_PORTUGUESE,screen.acceptedVoicePolicy(VoiceMessageIdentity(8,"run")))
+        assertNull(screen.acceptedVoicePolicy(VoiceMessageIdentity(8,"unpublished-run")))
+    }
+}

@@ -1,0 +1,7 @@
+test_oversized_metadata_reuse_survives_restart_without_claiming_source_coverage (test_gateway_v14_code_graph.GraphServiceTests.test_oversized_metadata_reuse_survives_restart_without_claiming_source_coverage) ... ok
+test_incompatible_or_retryable_metadata_never_substitutes_for_source (test_gateway_v14_code_graph.GraphServiceTests.test_incompatible_or_retryable_metadata_never_substitutes_for_source) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.091s
+
+OK

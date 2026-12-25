@@ -17,6 +17,11 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
         }
+        create("benchmarkOptimized") {
+            isDebuggable = true
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
@@ -24,7 +29,7 @@ android {
     }
     experimentalProperties["android.experimental.self-instrumenting"] = true
 }
-androidComponents { beforeVariants(selector().all()) { it.enable = it.buildType == "benchmark" } }
+androidComponents { beforeVariants(selector().all()) { it.enable = it.buildType in setOf("benchmark", "benchmarkOptimized") } }
 dependencies {
     implementation(libs.androidx.benchmark.macro)
     implementation(libs.androidx.junit)

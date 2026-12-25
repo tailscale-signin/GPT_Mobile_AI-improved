@@ -1,0 +1,20 @@
+{
+  "source_revision": "e58a384425ef4278b98ec65a2d9e780603714ec9",
+  "command": "python -m unittest discover -s scripts/tests -p test_github_routing_replay.py -v",
+  "exit_code": 0,
+  "source_hashes": {
+    "scripts/github_routing_replay.py": "348a19b92619c9a96c5553669dc2dd627b451d7fe04be42f03f3303c74d2283c",
+    "scripts/replay_conversation_debug.py": "c25e3e56bbc056094825703d04acc10645add2c7d47b46994be6492755b4bccc",
+    "scripts/tests/test_github_routing_replay.py": "47fbf8bbbea183960dcc7e63728d1a8fd7581185b2a1774e786172e64582d4c9",
+    "scripts/tests/fixtures/github-engineering-failure-replay.json": "79c4891ca030fd6ce278d9a5a147d4f90f398abccfc8addd98c5dec0f59db4c7",
+    "scripts/tests/fixtures/github-routing-pr-2568.json": "36a6fe51e92d7c7abd82342f3e0f63038d270a336d84608772778c21b54a66d0"
+  },
+  "changed_inputs": [],
+  "reported": 7,
+  "skipped": 0,
+  "elapsed_seconds": 0.106,
+  "retained_log_sha256": "8576e2731199cbc2736f814c06cc98f0e94f8aeb9fa103ccc414f0c547c23515",
+  "raw_log_sha256": "8576e2731199cbc2736f814c06cc98f0e94f8aeb9fa103ccc414f0c547c23515",
+  "log_normalization": "Trailing whitespace and blank lines removed; all diagnostic/result content unchanged.",
+  "scope": "Host diagnostic replay fixtures, including ambiguous latest-checkpoint and run-accounting guards. Does not replay protected original captures or qualify a live provider/device incident."
+}

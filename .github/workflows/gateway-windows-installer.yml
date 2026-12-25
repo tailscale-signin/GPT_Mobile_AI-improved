@@ -48,6 +48,15 @@ jobs:
       - run: python -m pip install --require-hashes -r gateway/requirements.txt
       - run: python -m pip install --require-hashes -r gateway/desktop/requirements-build.txt
       - run: python -m unittest discover -s gateway/tests -p 'test_gateway_desktop*.py'
+      - name: Verify exclusive admission and restart on Windows
+        run: python scripts/qualify_gateway_exclusive.py --output "${{ runner.temp }}/gateway-exclusive-windows.json"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: gateway-exclusive-windows-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/gateway-exclusive-windows.json
+          if-no-files-found: error
+      - name: Native product campaign evidence and recovery contracts
+        run: python -m unittest discover -s gateway/tests -p 'test_gateway_*campaign*.py'
       - run: python -m unittest discover -s gateway/tests -p test_gateway_network.py
       - run: python -m unittest discover -s gateway/tests -p test_gateway_dashboard.py
       - name: Native desktop protocol contracts
@@ -58,7 +67,7 @@ jobs:
         run: python gateway/desktop/build_v17_transition.py
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: Gateway-Windows-x64
+          name: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'Gateway-Windows-candidate' || 'Gateway-Windows-x64' }}
           path: |
             dist/windows/*-setup.exe
             dist/windows/*.zip
@@ -83,9 +92,105 @@ jobs:
             dist/windows/native-*-smoke.json
           if-no-files-found: ignore
 
-  attest-windows-packages:
+  sign-windows-installer:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [native-cross-build, windows-installer]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Retrieve only this run's tested candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: Gateway-Windows-candidate
+          path: dist/windows
+      - name: Verify the candidate and require the approved signer for Gateway 20
+        id: candidate
+        shell: pwsh
+        env:
+          SIGNER: ${{ vars.GATEWAY_WINDOWS_SIGNER_SHA256 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location dist/windows
+          $files = @(Get-ChildItem -File -Filter 'Gateway-*-windows-x64-setup.exe')
+          if ($files.Count -ne 1 -or (Test-Path -LiteralPath authenticode.json)) { throw 'Unexpected candidate inventory' }
+          $candidate = [regex]::Match($files[0].Name, '^Gateway-([0-9]+\.[0-9]+\.[0-9]+)-windows-x64-setup\.exe$')
+          if (!$candidate.Success) { throw 'Unexpected candidate' }
+          $version = $candidate.Groups[1].Value
+          $smoke = Get-Content -Raw -LiteralPath smoke-results.json | ConvertFrom-Json
+          if ($smoke.version -cne $version -or !$smoke.passed) { throw 'Missing smoke evidence' }
+          $rows = @(Get-Content -LiteralPath SHA256SUMS.txt)
+          $names = @("Gateway-$version-windows-x64.zip", $files[0].Name)
+          if ($rows.Count -ne 2) { throw 'Unexpected candidate inventory' }
+          for ($i=0; $i -lt 2; $i++) {
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $names[$i]).Hash.ToLowerInvariant()
+            if ($rows[$i] -cne "$hash  $($names[$i])") { throw 'Candidate digest mismatch' }
+          }
+          if ($env:SIGNER -and $env:SIGNER -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid signer fingerprint' }
+          if (([Version]$version).Major -ge 20 -and !$env:SIGNER) { throw 'An approved Windows code signing identity is required' }
+          "sign=$([bool]$env:SIGNER)" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - name: Apply timestamped Authenticode in an isolated signing step
+        if: steps.candidate.outputs.sign == 'True'
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.candidate.outputs.version }}
+          SIGNER: ${{ vars.GATEWAY_WINDOWS_SIGNER_SHA256 }}
+          SIGNING_PFX: ${{ secrets.GATEWAY_WINDOWS_SIGNING_PFX_BASE64 }}
+          SIGNING_PASSWORD: ${{ secrets.GATEWAY_WINDOWS_SIGNING_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $file = (Resolve-Path -LiteralPath "dist/windows/Gateway-$env:VERSION-windows-x64-setup.exe").Path
+          $signTool = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$signTool -or !$env:SIGNING_PFX -or !$env:SIGNING_PASSWORD) { throw 'Approved Windows signing inputs are unavailable' }
+          $cert = [Security.Cryptography.X509Certificates.X509Certificate2]::new(
+            [Convert]::FromBase64String($env:SIGNING_PFX), $env:SIGNING_PASSWORD,
+            [Security.Cryptography.X509Certificates.X509KeyStorageFlags]::UserKeySet)
+          Remove-Item Env:SIGNING_PFX, Env:SIGNING_PASSWORD
+          $store = [Security.Cryptography.X509Certificates.X509Store]::new('My', 'CurrentUser')
+          $added = $false
+          try {
+            if (!$cert.HasPrivateKey -or $cert.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256) -ne $env:SIGNER) { throw 'Signing identity mismatch' }
+            $store.Open('ReadWrite')
+            if ($store.Certificates.Find('FindByThumbprint', $cert.Thumbprint, $false).Count) { throw 'The signing store was not clean' }
+            $store.Add($cert)
+            $added = $true
+            & $signTool.FullName sign /sha1 $cert.Thumbprint /fd SHA256 /tr https://timestamp.digicert.com /td SHA256 $file
+            if ($LASTEXITCODE -ne 0) { throw 'Authenticode signing failed' }
+          } finally {
+            if ($added) { $store.Remove($cert) }
+            $store.Dispose()
+            $cert.Dispose()
+          }
+      - name: Verify the signature, timestamp and final package digests
+        if: steps.candidate.outputs.sign == 'True'
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.candidate.outputs.version }}
+          SIGNER: ${{ vars.GATEWAY_WINDOWS_SIGNER_SHA256 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location dist/windows
+          $file = "Gateway-$env:VERSION-windows-x64-setup.exe"
+          $signature = Get-AuthenticodeSignature -LiteralPath $file
+          if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate -or $signature.SignerCertificate.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256) -ne $env:SIGNER) { throw 'Unverified Windows signature' }
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLowerInvariant()
+          $rows = @(Get-Content -LiteralPath SHA256SUMS.txt)
+          $rows[1] = "$hash  $file"
+          Set-Content -LiteralPath SHA256SUMS.txt -Value $rows -Encoding ascii
+          @{ version=$env:VERSION; signer=$env:SIGNER; sha256=$hash; revision=$env:GITHUB_SHA; timestamped=$true } |
+            ConvertTo-Json | Set-Content -LiteralPath authenticode.json -Encoding utf8NoBOM
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: Gateway-Windows-x64
+          path: dist/windows/
+          if-no-files-found: error
+
+  attest-windows-packages:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: sign-windows-installer
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -130,9 +235,12 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - name: Require exact-source release checks
         run: python3 scripts/await_release_checks.py --sha "$GITHUB_SHA" --repository "$GITHUB_REPOSITORY" --timeout 6900 --require-main-push "Gateway Windows installer"
       - name: Retrieve Windows packages from this run
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name Gateway-Windows-x64 --dir dist/windows
       - name: Verify packages and publish stable Gateway release
+        env:
+          GATEWAY_WINDOWS_SIGNER_SHA256: ${{ vars.GATEWAY_WINDOWS_SIGNER_SHA256 }}
         run: bash scripts/publish_gateway_windows.sh

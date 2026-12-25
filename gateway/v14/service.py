@@ -1,5 +1,6 @@
 """Bounded admission and worker accounting, independent of model/tool policy."""
 import asyncio
+import contextvars
 import json
 import os
 import sqlite3
@@ -10,7 +11,12 @@ from contextlib import asynccontextmanager
 
 from fastapi.responses import JSONResponse
 from v14.deadlines import DeadlineExceeded, request_deadline
-from v14.state_lock import StateDirectoryLock
+from v14.state_lock import PhysicalStateCall, StateDirectoryLock, current_state_owner, state_to_thread
+from v14.execution_lanes import ExecutionLane, controls
+
+
+_ownership_scope = contextvars.ContextVar('gateway_state_ownership_scope', default=None)
+_retained_state_locks = set()
 
 
 class ServiceState:
@@ -21,18 +27,123 @@ class ServiceState:
         self.lock = threading.RLock()
         self.capacity = threading.Condition(self.lock)
         self.pending = {}
+        self.preparing_models = {}
         self.recovery_tasks = set()
+        self.recovering_jobs = set()
+        self._startup_recovery = None
+        self._retiring = False
+        self.recovery_lane = ExecutionLane(max_workers, 'gateway-recovery')
+        self.recovery_controls = ExecutionLane(1, 'gateway-recovery-control')
+        self.capability_reads = ExecutionLane(2, 'gateway-capabilities')
         self.draining = False
         self.workers = {}
         self.active_requests = 0
         self.maintenance_generation = 0
         self.rejected = 0
         self.runtime = None
+        self.physical_calls = set()
+        self.state_closing = False
         self.authorized = lambda principal: True
+
+    def _track_state_call(self, call):
+        with self.lock:
+            if self.state_closing and self.draining:
+                raise RuntimeError('Gateway state ownership is retiring; no new writer may start')
+            self.physical_calls.add(call)
+
+    def _untrack_state_call(self, call):
+        with self.lock:
+            self.physical_calls.discard(call)
+
+    def _physical_writers_active(self, runtime):
+        # This check never reads SQLite or waits for a writer's application
+        # lock. Contention is an active writer, not evidence of quiescence.
+        if not self.lock.acquire(blocking=False):
+            return True
+        try:
+            if self.workers or self.pending or self.physical_calls or self.active_requests:
+                return True
+        finally:
+            self.lock.release()
+        if not controls.idle() or not self.recovery_lane.idle() or not self.recovery_controls.idle() or not self.capability_reads.idle():
+            return True
+        engineering = getattr(runtime, 'gateway_engineering', None)
+        preparation = getattr(runtime, 'gateway_model_preparation', None)
+        components = [engineering, getattr(engineering, 'copilot', None),
+                      getattr(runtime, 'gateway_debug', None), getattr(runtime, 'gateway_benchmarks', None)]
+        components.extend(getattr(getattr(engineering, name, None), '_index_jobs', None) for name in ('graph', 'public_graph'))
+        threads = [getattr(component, 'thread', None) for component in components]
+        threads.append(getattr(preparation, 'observation_thread', None))
+        repository = getattr(engineering, 'repository_lifecycle', None)
+        threads.append(getattr(repository, 'heartbeat', None))
+        if any(isinstance(thread, threading.Thread) and thread.is_alive() for thread in threads):
+            return True
+        for component, attribute in ((repository, 'active'), (preparation, 'running')):
+            guard = getattr(component, 'lock', None)
+            if guard is not None:
+                if not guard.acquire(blocking=False):
+                    return True
+                try:
+                    if getattr(component, attribute, None):
+                        return True
+                finally:
+                    guard.release()
+        return False
+
+    def _retire_state_lock(self, runtime, state_lock):
+        if state_lock is None:
+            return
+        # A process-owned reference survives a cancelled/closed asyncio loop.
+        # Shutdown stays bounded; only this physical reaper releases ownership.
+        _retained_state_locks.add(state_lock)
+        def release_when_finished():
+            while True:
+                try:
+                    active = self._physical_writers_active(runtime)
+                except BaseException:
+                    return  # Unknown completion retains the lock until exit.
+                if not active:
+                    state_lock.release()
+                    _retained_state_locks.discard(state_lock)
+                    return
+                time.sleep(.02)
+        if not self._physical_writers_active(runtime):
+            state_lock.release()
+            _retained_state_locks.discard(state_lock)
+        else:
+            threading.Thread(target=release_when_finished, name='gateway-state-retirement', daemon=True).start()
+
+    def ownership_lifespan(self, runtime, existing):
+        """Own state before nested services start and through their finalizers."""
+        @asynccontextmanager
+        async def owned(app):
+            state_lock = None
+            database_path = getattr(runtime, 'GATEWAY_JOB_DB_PATH', None)
+            if database_path:
+                state_lock = StateDirectoryLock(database_path)
+                # File acquisition is nonblocking; do not orphan a successful
+                # background acquisition when its asyncio observer is cancelled.
+                state_lock.acquire()
+            with self.lock:
+                self.state_closing = False
+            marker = _ownership_scope.set(self)
+            work_marker = current_state_owner.set(self)
+            try:
+                async with existing(app):
+                    yield
+            finally:
+                self.begin_drain()
+                with self.lock:
+                    self.state_closing = True
+                _ownership_scope.reset(marker)
+                current_state_owner.reset(work_marker)
+                self._retire_state_lock(runtime, state_lock)
+        return owned
 
     def snapshot(self):
         with self.lock:
             result = {'draining': self.draining, 'activeWorkers': len(self.workers),
+                      'preparingModels': len(self.preparing_models),
                       'queuedWorkers': len(self.pending), 'activeRequests': self.active_requests,
                       'maxWorkers': self.max_workers, 'maximumQueuedWorkers': self.max_queued, 'rejectedWorkers': self.rejected,
                       'queueAvailable': False}
@@ -48,6 +159,20 @@ class ServiceState:
                     pass
         return result
 
+    def queue_observations(self, now):
+        from v14.queue_observation import observation, revision
+        with self.capacity:
+            if self.draining:
+                return {}
+            ordered = [value[1] for _, value in sorted(self.pending.items(), key=lambda item: item[1])]
+            stamp = revision(self.instance_id, ordered)
+            return {job_id: observation(index + 1, 'generation_workers', self.instance_id, stamp, now, 'generation')
+                    for index, job_id in enumerate(ordered) if ordered.count(job_id) == 1}
+
+    def model_preparation_observations(self):
+        with self.capacity:
+            return set() if self.draining else set(self.preparing_models.values())
+
     def install(self, runtime):
         self.runtime = runtime
         runtime.gateway_draining = False
@@ -60,6 +185,13 @@ class ServiceState:
             journal = getattr(runtime, 'gateway_conversations', None)
             durable = journal.pending_generation(job_id) if journal and job_id and getattr(runtime, "GATEWAY_DURABLE_JOBS", False) else None
             if durable:
+                from v14.conversations import GenerationCheckpointChanged, generation_route
+                def rejected_checkpoint(error):
+                    return 409, {'error': dict(error.error_payload(), code='queued_task_changed')}
+                try:
+                    route = generation_route(durable, payload)
+                except GenerationCheckpointChanged as error:
+                    return rejected_checkpoint(error)
                 with runtime.job_registry_lock:
                     admitted_generation = (runtime.job_registry.get(job_id) or {}).get('generation')
             try:
@@ -71,7 +203,28 @@ class ServiceState:
                     remaining = deadline.require_time()
             except (ValueError, DeadlineExceeded):
                 return 400, {'error': {'code': 'invalid_request', 'message': 'Invalid gateway run deadline'}}
+            exclusive = None
             if isinstance(payload, dict):
+                exclusive = (payload.get('gateway') or {}).get('exclusive_execution')
+                if exclusive is not None:
+                    from v14.exclusive_contract import verify
+                    try:
+                        if not durable:
+                            raise ValueError('Exclusive execution requires durable admission')
+                        verify(exclusive, principal=durable['principal'],
+                               installation=journal.gateway_id(), model=payload.get('model'))
+                        metadata = payload['gateway']
+                        with runtime.job_registry_lock:
+                            retained = runtime.job_registry.get(job_id) or {}
+                            if (exclusive.get('command_id') != metadata.get('command_id')
+                                    or exclusive.get('profile_id') != metadata.get('profile_id')
+                                    or exclusive.get('budget') != (metadata.get('budget') or {})
+                                    or retained.get('policy_hash') != exclusive.get('hash')):
+                                raise ValueError('Exclusive execution no longer matches its durable admission')
+                        if payload.get('tools') or payload.get('functions') or payload.get('tool_choice') != 'none':
+                            raise ValueError('Exclusive execution cannot dispatch client tools')
+                    except ValueError as error:
+                        return 409, {'error': {'code': 'exclusive_contract_invalid', 'message': str(error)}}
                 payload.pop('gateway', None)
             expires = time.monotonic() + remaining
             with self.capacity:
@@ -106,39 +259,175 @@ class ServiceState:
                 for signal in (cancel_event, hard_cancel_event):
                     if signal is not None:
                         signal.set()
-            timer = threading.Timer(max(.001, expires - time.monotonic()), expire_run)
-            timer.daemon = True
+            timer = None
             try:
                 if durable:
                     from v14.conversations import fingerprint
-                    if durable.get('binding_fingerprint') != fingerprint([getattr(runtime, 'LLAMA_BASE', None), payload.get('model')]):
+                    if route != fingerprint([getattr(runtime, 'LLAMA_BASE', None), payload.get('model')]):
                         return 409, {'error': {'code': 'queued_execution_binding_changed', 'message': 'The accepted model route changed before dispatch; start a new reviewed request'}}
                     if not self.authorized(durable['principal']):
                         return 403, {'error': {'code': 'principal_revoked', 'message': 'The queued job lost execution authority before dispatch'}}
+                    with runtime.job_registry_lock:
+                        retained = runtime.job_registry.get(job_id) or {}
+                        if retained.get('generation') != admitted_generation or retained.get('status') in {'completed', 'failed', 'interrupted'}:
+                            return 409, {'error': {'code': 'job_generation_changed', 'message': 'The queued job no longer owns this generation'}}
+                        if retained.get('cancellation_requested') or retained.get('status') in {'cancelled', 'canceled'}:
+                            return 499, {'error': {'code': 'cancelled', 'message': 'Cancelled before dispatch'}}
+                    # Model preparation is owned by the accepted Gateway job.
+                    # No Android connection is required once this job is durable.
+                    from v14.queued_model_readiness import await_queued_model
+                    def preparing():
+                        with self.capacity:
+                            self.preparing_models[key] = (job_id, admitted_generation)
+                    try:
+                        readiness = await_queued_model(runtime, job_id, payload.get('model'), durable['principal'], durable['deadline'],
+                                                       authorized=self.authorized, draining=lambda: self.draining,
+                                                       cancelled=hard_cancel_event, expires_at=expires, on_preparing=preparing)
+                    finally:
+                        with self.capacity:
+                            self.preparing_models.pop(key, None)
+                    if readiness is not None:
+                        return readiness
+                    if not self.authorized(durable['principal']):
+                        return 403, {'error': {'code': 'principal_revoked', 'message': 'The queued job lost execution authority before dispatch'}}
+                    if route != fingerprint([getattr(runtime, 'LLAMA_BASE', None), payload.get('model')]):
+                        return 409, {'error': {'code': 'queued_execution_binding_changed', 'message': 'The accepted model route changed before dispatch'}}
                     with runtime.job_registry_lock:
                         job = runtime.job_registry.get(job_id)
                         if job is None:
                             raise ValueError('The admitted worker lost its durable job')
                         if job.get('generation') != admitted_generation:
                             return 409, {'error': {'code': 'job_generation_changed', 'message': 'The queued worker no longer owns this job generation'}}
+                        if self.draining and durable['dispatch_state'] == 'queued' and not job.get('cancellation_requested'):
+                            return 503, {'_gateway_deferred': True, 'error': {'code': 'gateway_restarting', 'message': 'Accepted job retained for restart'}}
                         if job.get('cancellation_requested') or job.get('status') in {'cancelled', 'canceled'} or hard_cancel_event is not None and hard_cancel_event.is_set():
                             return 499, {'error': {'code': 'cancelled', 'message': 'Cancelled before dispatch'}}
                         if job.get('status') in {'completed', 'failed', 'interrupted'}:
                             return 409, {'error': {'code': 'terminal_job_not_resumable', 'message': 'The admitted job is already terminal'}}
+                        if time.monotonic() >= expires or time.time() >= durable['deadline']:
+                            return 504, {'error': {'code': 'queue_deadline_exceeded', 'message': 'The accepted job expired during model preparation'}}
                         prior = dict(job)
                         job.update(status='running', stage='starting', queue_reason=None,
                                    started_at=job.get('started_at') or time.time(),
-                                   _claim_dispatch=True, run_deadline=durable['deadline'])
+                                   _claim_dispatch=True, run_deadline=durable['deadline'],
+                                   _generation_guard=durable['binding_fingerprint'])
+                        try:
+                            runtime.durable_persist_job(job_id)
+                        except Exception as error:
+                            job.clear()
+                            job.update(prior)
+                            if isinstance(error, GenerationCheckpointChanged):
+                                return rejected_checkpoint(error)
+                            raise
+                # Queueing, model preparation and the claim commit all consume
+                # the original budget. Never start a fresh timer for that time.
+                remaining = expires - time.monotonic()
+                if durable:
+                    remaining = min(remaining, durable['deadline'] - time.time())
+                if remaining <= 0:
+                    return 504, {'error': {'code': 'queue_deadline_exceeded', 'message': 'The admitted run deadline expired before dispatch'}}
+                timer = threading.Timer(remaining, expire_run)
+                timer.daemon = True
+                timer.start()
+                if exclusive is None:
+                    return original(payload, cancel_event, progress_callback, hard_cancel_event)
+                from v14.exclusive_contract import physical_observer
+                def persist_observation(kind, observation):
+                    if not self.authorized(durable['principal']):
+                        raise PermissionError('Exclusive execution authority was revoked')
+                    with runtime.job_registry_lock:
+                        current = runtime.job_registry.get(job_id)
+                        if not current or current.get('generation') != admitted_generation:
+                            raise ValueError('Exclusive execution generation changed')
+                        previous = current.get('model_invocations', [])
+                        previous_tools = current.get('exclusive_tool_receipts')
+                        previous_reviews = current.get('exclusive_verifications')
+                        previous_agents = current.get('exclusive_agent_receipts')
+                        records = [dict(item) for item in previous]
+                        if kind == 'begin':
+                            if len(records) >= 128:
+                                raise ValueError('Exclusive invocation budget exhausted')
+                            records.append(observation)
+                        elif kind == 'response':
+                            if not records or records[-1].get('state') != 'DISPATCH_RESERVED':
+                                raise ValueError('No matching exclusive invocation')
+                            records[-1].update(observation)
+                        elif kind in {'tool_begin', 'tool_result'}:
+                            receipts = list(current.get('exclusive_tool_receipts') or [])
+                            if kind == 'tool_begin':
+                                if len(receipts) >= 24:
+                                    raise ValueError('Exclusive tool budget exhausted')
+                                receipts.append(dict(observation, state='DISPATCH_RESERVED'))
+                            else:
+                                if not receipts or receipts[-1].get('call_id') != observation.get('call_id') or receipts[-1].get('state') != 'DISPATCH_RESERVED':
+                                    raise ValueError('No matching exclusive tool receipt')
+                                receipts[-1] = dict(observation, state='RESULT_OBSERVED')
+                            current['exclusive_tool_receipts'] = receipts
+                        elif kind == 'verification':
+                            reviews = list(current.get('exclusive_verifications') or [])
+                            if len(reviews) >= 2:
+                                raise ValueError('Exclusive verification budget exhausted')
+                            current['exclusive_verifications'] = reviews + [observation]
+                        elif kind == 'agent':
+                            agents = list(current.get('exclusive_agent_receipts') or [])
+                            if len(agents) >= 2:
+                                raise ValueError('Exclusive specialist budget exhausted')
+                            current['exclusive_agent_receipts'] = agents + [observation]
+                        else:
+                            raise ValueError('Unknown exclusive receipt')
+                        current['model_invocations'] = records
                         try:
                             runtime.durable_persist_job(job_id)
                         except Exception:
-                            job.clear()
-                            job.update(prior)
+                            current['model_invocations'] = previous
+                            if previous_tools is None:
+                                current.pop('exclusive_tool_receipts', None)
+                            else:
+                                current['exclusive_tool_receipts'] = previous_tools
+                            if previous_reviews is None:
+                                current.pop('exclusive_verifications', None)
+                            else:
+                                current['exclusive_verifications'] = previous_reviews
+                            if previous_agents is None:
+                                current.pop('exclusive_agent_receipts', None)
+                            else:
+                                current['exclusive_agent_receipts'] = previous_agents
                             raise
-                timer.start()
-                return original(payload, cancel_event, progress_callback, hard_cancel_event)
+                marker = physical_observer.set((exclusive, persist_observation))
+                try:
+                    if exclusive['version'] == 3:
+                        from v14.actions import current_gateway_job_id
+                        from v14.exclusive_tools import run as exclusive_run
+                        from v14.execution_binding import ExecutionBindingError
+                        action_token = current_gateway_job_id.set(job_id)
+                        try:
+                            payload.pop('_gateway_job_id', None)
+                            status, result = exclusive_run(runtime, payload, exclusive, persist_observation,
+                                lambda: self.authorized(durable['principal']), cancel_event,
+                                hard_cancel_event, progress_callback)
+                        except ExecutionBindingError as error:
+                            return error.status, {'error': error.error_payload(stage='exclusive_execution')}
+                        except runtime.GatewayContractError as error:
+                            return error.status, {'error': error.error_payload(job_id)}
+                        except InterruptedError:
+                            return 499, {'error': {'code': 'cancelled', 'message': 'Exclusive execution cancelled.'}}
+                        finally:
+                            current_gateway_job_id.reset(action_token)
+                    else:
+                        status, result = original(payload, cancel_event, progress_callback, hard_cancel_event)
+                    if status == 200:
+                        with runtime.job_registry_lock:
+                            records = (runtime.job_registry.get(job_id) or {}).get('model_invocations') or []
+                            observed = any(item.get('state') == 'RESPONSE_OBSERVED' for item in records)
+                        if not observed:
+                            return 502, {'error': {'code': 'EXCLUSIVE_INFERENCE_UNVERIFIED',
+                                                   'message': 'No physical model response was recorded.'}}
+                    return status, result
+                finally:
+                    physical_observer.reset(marker)
             finally:
-                timer.cancel()
+                if timer is not None:
+                    timer.cancel()
                 if expired.is_set():
                     runtime.logger.warning('Gateway run deadline expired; cancellation signals were sent')
                 with self.capacity:
@@ -151,29 +440,45 @@ class ServiceState:
         journal = getattr(runtime, 'gateway_conversations', None)
         if not journal or not runtime.GATEWAY_DURABLE_JOBS:
             return
-        rows = await asyncio.to_thread(journal.pending_generation)
+        # A saturated HTTP control pool must not delay journal recovery. Keep
+        # both SQLite reads off the event loop and fence the physical call.
+        def owned_rows():
+            return [row for row in journal.pending_generation()
+                    if runtime.device_store.owns(row['job_id'], row['principal'])]
+        rows = await self.recovery_controls.call_state(self, owned_rows)
         from gateway_security import current_device
-        from v14.conversations import admission_context
+        from v14.conversations import GenerationCheckpointChanged, admission_context
         for row in rows:
             job_id = row['job_id']
-            if not runtime.device_store.owns(job_id, row['principal']):
-                continue
-            payload = json.loads(row['payload_json'])
-            payload['_gateway_job_id'] = job_id
             cancel, hard = threading.Event(), threading.Event()
             with runtime.job_registry_lock:
                 job = runtime.job_registry.get(job_id)
                 if job is None or job.get('status') != 'queued':
                     continue
+                with self.lock:
+                    if job_id in self.recovering_jobs:
+                        continue
+                    self.recovering_jobs.add(job_id)
                 if job.get('cancellation_requested'):
                     hard.set()
                 job.update(_cancel_event=cancel, _hard_cancel_event=hard, _durable_background_admitted=True)
-            def run(job_id=job_id, payload=payload, cancel=cancel, hard=hard, principal=row['principal'], generation=job['generation']):
+            def run(job_id=job_id, raw=row['payload_json'], cancel=cancel, hard=hard, principal=row['principal'], generation=job['generation']):
                 token = current_device.set(principal)
                 context_token = admission_context.set(None)
                 try:
                     try:
-                        code, result = runtime.process_chat_payload(payload, cancel, lambda event: runtime.update_gateway_job(job_id, event), hard)
+                        # Parse each row in its own worker. An unreadable request
+                        # must not abort recovery of independent queued jobs.
+                        try:
+                            payload = json.loads(raw)
+                        except (TypeError, ValueError):
+                            payload = None
+                        if not isinstance(payload, dict):
+                            result = {'error': dict(GenerationCheckpointChanged().error_payload(), code='queued_task_changed')}
+                            code = 409
+                        else:
+                            payload['_gateway_job_id'] = job_id
+                            code, result = runtime.process_chat_payload(payload, cancel, lambda event: runtime.update_gateway_job(job_id, event), hard)
                     except Exception as error:
                         runtime.finish_gateway_job(job_id, 500, None, error=error, expected_generation=generation)
                         return
@@ -182,14 +487,19 @@ class ServiceState:
                 finally:
                     admission_context.reset(context_token)
                     current_device.reset(token)
-            task = asyncio.create_task(asyncio.to_thread(run))
-            self.recovery_tasks.add(task)
-            worker_entry = {'task': task, 'cancel_event': cancel, 'hard_cancel_event': hard,
+            worker_entry = {'cancel_event': cancel, 'hard_cancel_event': hard,
                 'clients': 0, 'created_at': row['accepted_at'], 'finished_at': None, 'job_mode': 'interactive'}
-            with runtime.singleflight_lock:
-                runtime.singleflight_workers[job_id] = worker_entry
-            def completed(task, job_id=job_id, worker_entry=worker_entry):
+            physical_call = PhysicalStateCall(self, run)
+            def completed(task, job_id=job_id, worker_entry=worker_entry, physical_call=physical_call):
+                physical_call.abandon()
+                if task.cancelled() and worker_entry.get('physical_submitted') and not worker_entry.get('physical_finished'):
+                    # Observer cancellation does not retire the physical worker's
+                    # ownership or permit a second recovery of the queued row.
+                    worker_entry['hard_cancel_event'].set()
+                    return
                 self.recovery_tasks.discard(task)
+                with self.lock:
+                    self.recovering_jobs.discard(job_id)
                 if not task.cancelled():
                     # A recovered worker owns its outcome just like an HTTP-
                     # admitted worker. Retain a failed final commit so a later
@@ -198,10 +508,49 @@ class ServiceState:
                 runtime.mark_singleflight_worker_finished(job_id, task)
                 if worker_entry.get('persistence_error') is not None:
                     runtime.logger.error('Retained queued job finalization failed: %s', job_id)
+            def physical_done(future, worker_entry=worker_entry, completed=completed):
+                worker_entry['physical_finished'] = True
+                worker_entry['persistence_error'] = future.exception() if not future.cancelled() else RuntimeError('Physical recovery was cancelled')
+                task = worker_entry['task']
+                if task.cancelled():
+                    completed(task)
+            # Reserve the original single-flight identity before allowing HTTP
+            # admission. Desktop startup begins quiesced: no physical worker may
+            # exit as deferred before the manager has opened the startup gate.
+            async def start(call=physical_call, entry=worker_entry, done=physical_done, gate=self._startup_recovery):
+                if gate is not None:
+                    await gate.wait()
+                    if self.draining:
+                        return 503, {'_gateway_deferred': True}
+                return await self.recovery_lane.call(call,
+                    _on_submitted=lambda: entry.update(physical_submitted=True),
+                    _on_physical_done=done)
+            task = asyncio.create_task(start())
+            worker_entry['task'] = task
+            self.recovery_tasks.add(task)
+            with runtime.singleflight_lock:
+                runtime.singleflight_workers[job_id] = worker_entry
             task.add_done_callback(completed)
+
+    def resume_admission(self, runtime):
+        """Release the original startup observers; a retry never scans live submissions."""
+        with self.lock:
+            if self._retiring or self.state_closing:
+                return False
+            self.maintenance_generation += 1
+            self.draining = runtime.gateway_draining = False
+            self._release_startup_recovery()
+            return True
+
+    def _release_startup_recovery(self):
+        """Called on the lifespan event loop, on verified resume or retirement."""
+        gate, self._startup_recovery = self._startup_recovery, None
+        if gate is not None:
+            gate.set()
 
     def begin_drain(self):
         with self.lock:
+            self._retiring = True
             self.draining = True
             if self.runtime is not None:
                 self.runtime.gateway_draining = True
@@ -214,40 +563,39 @@ class ServiceState:
     def lifespan(self, runtime, grace):
         @asynccontextmanager
         async def lifecycle(app):
-            state_lock = None
+            # Direct users retain the same ownership contract. The production
+            # composition wraps the entire nested service tree in this owner.
+            if _ownership_scope.get() is not self:
+                async with self.ownership_lifespan(runtime, lifecycle)(app):
+                    yield
+                return
             with self.lock:
+                self._retiring = False
                 self.draining = os.getenv("GATEWAY_START_QUIESCED") == "1"
                 runtime.gateway_draining = self.draining
+                self._startup_recovery = asyncio.Event() if self.draining else None
             # Database validation and recovery must finish before HTTP admission.
             try:
-                database_path = getattr(runtime, "GATEWAY_JOB_DB_PATH", None)
-                if database_path:
-                    state_lock = StateDirectoryLock(database_path)
-                    await asyncio.to_thread(state_lock.acquire)
-                await asyncio.to_thread(runtime.start_gateway_background_services)
+                await state_to_thread(self, runtime.start_gateway_background_services)
                 await self.recover_queued(runtime)
             except BaseException:
                 runtime.startup_services_started = False
                 self.begin_drain()
-                try:
-                    await asyncio.to_thread(runtime.close_all_mcp_sessions)
-                finally:
-                    if state_lock is not None:
-                        await asyncio.to_thread(state_lock.release)
+                self._release_startup_recovery()
+                await state_to_thread(self, runtime.close_all_mcp_sessions)
                 raise
             try:
                 yield
             finally:
                 self.begin_drain()
+                self._release_startup_recovery()
                 deadline = time.monotonic() + grace
                 while self.snapshot()['activeWorkers'] and time.monotonic() < deadline:
                     await asyncio.sleep(0.05)
                 try:
-                    await asyncio.to_thread(runtime.close_all_mcp_sessions)
+                    await state_to_thread(self, runtime.close_all_mcp_sessions)
                 finally:
                     runtime.startup_services_started = False
-                    if state_lock is not None:
-                        await asyncio.to_thread(state_lock.release)
         return lifecycle
 
 
@@ -258,6 +606,13 @@ class LoadGuard:
         self.active = 0  # ASGI event-loop owned; no await between check and increment.
 
     async def __call__(self, scope, receive, send):
+        marker = current_state_owner.set(self.state)
+        try:
+            return await self._call(scope, receive, send)
+        finally:
+            current_state_owner.reset(marker)
+
+    async def _call(self, scope, receive, send):
         if scope['type'] != 'http' or scope.get('method') in {'GET', 'HEAD', 'OPTIONS'} or scope.get('path') in {'/gateway/admin/maintenance', '/gateway/admin/settings'}:
             return await self.app(scope, receive, send)
         trace = uuid.uuid4().hex

@@ -176,6 +176,53 @@ class GitHubStatusCatalogTest {
         }
     }
 
+    @Test fun gatewayHealthFitsTheCaptured5632TokenRouteWithFailedRunsAndDiscovery() = runTest {
+        val task = GitHubQuickWorkflow.defaults.single { it.id == "status" }.prompt
+        val catalog = ProgressiveToolCatalog(definitions, task, githubMode = true)
+        val tools = definitions.map { source ->
+            val tool = object : AgentTool {
+                override val definition = source
+                override suspend fun execute(callId: String, arguments: kotlinx.serialization.json.JsonObject): AgentToolResult = error("Planning only")
+            }
+            ResolvedAgentTool(tool, null, "GitHub", source.name, source.name)
+        } + ResolvedAgentTool(catalog, null, "GitHub", catalog.definition.name, catalog.definition.name, progressiveCatalog = catalog)
+        val turn = ConversationTurn(MessageV2(content = task, platformType = null), null, true)
+        val plan = planAuthorizedToolContext(listOf(turn), "s".repeat(727 * 3), tools, TokenBudgetSettings(contextTokens = 5632, outputTokens = 1400), externalTools = true, githubMode = true, allowOutputReduction = true)
+        val ci = definitions.single { it.name == "github_ci__github_api" }
+        val runs = plan.tools.single { it.name == ci.name }
+        assertEquals(GitHubActionSchema.project(ci, "runs"), runs)
+        assertEquals(runs, GitHubActionSchema.authorized(ci, runs))
+        assertEquals(setOf("github_context_inspect__github_api", "github_pr_inspect__github_api", ci.name, ProgressiveToolCatalog.NAME), plan.tools.map { it.name }.toSet())
+        assertTrue(ci in plan.authorizedTools)
+        assertFalse(catalog.execute("full-ci", buildJsonObject { put("names", JsonArray(listOf(JsonPrimitive(ci.name)))) }).isError)
+        assertEquals(ci, catalog.selected(definitions + catalog.definition).single { it.name == ci.name })
+    }
+
+    @Test fun tightStatusAdmissionRetainsAuthorizedReadPhases() = runTest {
+        val task = GitHubQuickWorkflow.defaults.single { it.id == "status" }.prompt
+        val catalog = ProgressiveToolCatalog(definitions, task, githubMode = true)
+        val tools = definitions.map { source ->
+            val tool = object : AgentTool {
+                override val definition = source
+                override suspend fun execute(callId: String, arguments: kotlinx.serialization.json.JsonObject): AgentToolResult = error("Planning only")
+            }
+            ResolvedAgentTool(tool, null, "GitHub", source.name, source.name)
+        } + ResolvedAgentTool(catalog, null, "GitHub", catalog.definition.name, catalog.definition.name, progressiveCatalog = catalog)
+        val turn = ConversationTurn(MessageV2(content = task, platformType = null), null, true)
+        val plan = planAuthorizedToolContext(listOf(turn), "s".repeat(727 * 3), tools, TokenBudgetSettings(contextTokens = 4096, outputTokens = 512), externalTools = true, githubMode = true, allowOutputReduction = true)
+        val authorized = plan.authorizedTools.map { it.name }.toSet()
+        assertTrue("github_context_inspect__github_api" in authorized)
+        assertTrue("github_pr_inspect__github_api" in authorized)
+        assertTrue("github_ci__github_api" in authorized)
+        assertTrue(plan.tools.any { it.name == "github_context_inspect__github_api" })
+        assertTrue(plan.tools.any { it.name == ProgressiveToolCatalog.NAME })
+        assertTrue(plan.stagedGitHubOperations.all { it in authorized })
+        if (plan.stagedGitHubOperations.isNotEmpty()) {
+            assertEquals("github_context_inspect__github_api", plan.stagedGitHubOperations.first())
+            assertFalse(plan.tools.any { it.name in plan.stagedGitHubOperations.drop(1) })
+        }
+    }
+
     @Test fun optionalRoundSchemasCannotEvictRequiredHealthCiReads() {
         val task = GitHubQuickWorkflow.defaults.single { it.id == "status" }.prompt
         val required = definitions.filter { GitHubOperationTool.operationName(it.name) in setOf("github_context", "github_pr", "github_ci") }
@@ -192,7 +239,9 @@ class GitHubStatusCatalogTest {
     @Test fun insufficientHealthSchemaRoomFailsWithTheMeasuredAllowance() {
         val task = GitHubQuickWorkflow.defaults.single { it.id == "status" }.prompt
         val required = definitions.filter { GitHubOperationTool.operationName(it.name) in setOf("github_context", "github_pr", "github_ci") }
-        val cost = required.sumOf { providerSchemaTokens(it, true) }
+        val cost = required.sumOf {
+            providerSchemaTokens(it.copy(inputSchema = dev.chungjungsoo.gptmobile.data.context.ToolSchemaDocumentation.compact(it.inputSchema)), true)
+        }
         val promptCeiling = RequestAdmission.maximumEstimatedPrompt(16_384L - 1024).toInt()
         val limits = AgentRunLimits(githubTask = true, githubMode = true, githubTaskRequest = task, contextTokens = 16_384, initialContextTokens = promptCeiling - cost.toInt() + 1, finalResponseReserveTokens = 1024)
         val error = assertThrows(GitHubToolContextBudgetException::class.java) { fitProviderToolSchemas(required, limits, 0, 0) }

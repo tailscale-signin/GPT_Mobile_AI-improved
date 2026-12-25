@@ -1,0 +1,14 @@
+{
+  "schema": "intelligence.scoped-host-evidence.v1",
+  "scope": "Whole production state store, replay helpers and whole claim storage test compiled with Kotlin 2.4.20 and run with JUnit 4.13.2.",
+  "limitations": "Android Context, Hilt, injection and SecretVault are host stubs; digest boundary uses ReplayUtf8. Android encryption and process death remain unqualified.",
+  "tests_passed": 4,
+  "compile_exit": 0,
+  "test_exit": 0,
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryStateStore.kt": "4ddf7b289ed898e6f45b65f91f4c021ec4c2a7e2a796414d8602a776c28e49ea",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimStorageTest.kt": "762ee13cbce90a19f42ee9328c55deea73467ed7ac8c6a2db61a234f82eb9d4a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayJsonBytes.kt": "5f5a53457eaed51d796471d4e1193244b7c504a3c337c09c8cedb166d7d5b77f"
+  }
+}

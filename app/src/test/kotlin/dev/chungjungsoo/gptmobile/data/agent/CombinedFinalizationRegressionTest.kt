@@ -125,10 +125,10 @@ class CombinedFinalizationRegressionTest {
         val events = session.streamRound(emptyList(), emptyList()).toList()
         val bounded = enforceCombinedWordCeiling(original, 10)
         val report = events.combinedReport()
-        assertTrue(events.none { it is ProviderEvent.TextDelta || it is ProviderEvent.CombinedAnswer })
-        assertFalse(report.complete)
-        assertFalse(report.semanticCoverageVerified)
-        assertTrue(events.last() is ProviderEvent.Failed)
+        // Ten words hold one of the two points. The length is the person's decision, so nothing is missing.
+        assertEquals(bounded, events.combinedAnswerText())
+        assertTrue(report.complete)
+        assertEquals(ProviderEvent.Completed, events.last())
         assertTrue(visibleWordCount(bounded) <= 10)
         assertEquals(researchHash(bounded), report.answerDigest)
         assertEquals(report.answerDigest, report.claimMapping!!.answerDigest)
@@ -152,14 +152,16 @@ class CombinedFinalizationRegressionTest {
         val session = CombinedDeliverySession(provider(text), sources, 10000, preserveSourceContent = true, validateAccess = {}, originalRequest = request, combined = context(request)) { _, _ -> error("Single-pass checks are local") }
         val events = session.streamRound(emptyList(), emptyList()).toList()
         val report = events.combinedReport()
-        assertEquals("", events.combinedAnswerText())
+        // The person did not ask for checked sources. The answer is shown, and the open check stays visible.
+        assertEquals(text, events.combinedAnswerText())
         assertEquals("NEEDS_VERIFICATION", report.verificationStatus)
         assertFalse(report.correctionRequired)
         assertFalse(report.factualAccuracyVerified)
         assertTrue(report.semanticCoverageVerified)
         assertTrue(report.protocolComplete)
-        assertFalse(report.complete)
-        assertTrue(events.last() is ProviderEvent.Failed)
+        assertTrue(report.complete)
+        assertEquals("COMPLETED_WITH_LIMITS", report.deliveredScopeStatus)
+        assertEquals(ProviderEvent.Completed, events.last())
     }
 
     @Test fun reportedAthleteUseCannotBecomeAStudyFindingAboutRecovery() {
@@ -218,5 +220,7 @@ class CombinedFinalizationRegressionTest {
         val legacyConflict = legacy.getValue("potential_conflicts").jsonArray.single().jsonObject
         assertTrue(legacyConflict.getValue("left_excerpt").jsonPrimitive.content.contains("12 houses"))
         assertTrue(legacyConflict.getValue("right_excerpt").jsonPrimitive.content.contains("14 houses"))
+        assertFalse("left_claim_id" in legacyConflict)
+        assertFalse("right_claim_id" in legacyConflict)
     }
 }

@@ -1,0 +1,24 @@
+{
+  "requirements": [
+    "AL02"
+  ],
+  "status": "PASSED",
+  "whole_files": {
+    "gateway/desktop/configuration.py": "e08af20ec0b5e513551aeb0eb2532885966eefdcc6a6d7c68459ac9662a75731",
+    "gateway/v14/engineering_backend.py": "5a2d58dc0f0ea8c4bdd8716cf159e21d19f615f6432790da58bf21a49d9d2010",
+    "gateway/v14/github_origins.py": "1fdeaa897857955a42dfd85569e3f5cb0545c181e2c2e731384f8c5e073f2f2f",
+    "gateway/tests/test_gateway_desktop.py": "1563f3be22a42f446b909c02fd82b2329c99367ede076a599514a0c7a057559d"
+  },
+  "command": [
+    "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+    "-m",
+    "unittest",
+    "test_gateway_desktop.SettingsTests.test_managed_environment_preserves_explicit_engineering_github_configuration",
+    "test_gateway_desktop.SettingsTests.test_managed_launch_preserves_explicit_enterprise_origins_without_listener_overrides",
+    "-v"
+  ],
+  "tests": 2,
+  "exit_code": 0,
+  "log_sha256": "c3c6a6439e8dc387d9007c43d4b4a879b9951ca95e31093817dbdd846ec06329",
+  "live_windows_execution": false
+}

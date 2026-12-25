@@ -1,5 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
+import dev.chungjungsoo.gptmobile.caption.CaptionClockQuality
+import dev.chungjungsoo.gptmobile.caption.CaptionDiagnostics
+import dev.chungjungsoo.gptmobile.caption.CaptionPrecision
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -13,6 +16,75 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceSpeechBenchmarkEvidenceExportTest {
+    @Test fun pocketPluginCountersAndExplicitProviderCapabilityRoundTripWithoutAcousticQualification() {
+        val metrics = VoiceCaptionSyncMetrics(
+            1,
+            CaptionPrecision.TEXT_ONLY,
+            CaptionClockQuality.HEAD_APPROXIMATE,
+            10_000,
+            8_000,
+            6_000,
+            CaptionDiagnostics(acceptedWords = 3, preOnsetWords = 2, lateAlignmentWords = 2, expiredAlignmentWords = 1)
+        )
+        val config = configuration().copy(engine = VoiceSpeechBenchmarkEngine.POCKET, backends = listOf(VoiceSpeechBackend.POCKET_CPU), playback = true)
+        val result = VoiceSpeechPlaybackResult(
+            VoiceSpeechBackend.POCKET_CPU,
+            VoiceSpeechPlaybackState.COMPLETE,
+            protocolVersion = VoiceSpeechPlaybackProtocol.VERSION,
+            captionSync = metrics,
+            requestedDelegate = "CPU",
+            observedProviderStatus = "NOT_EXPOSED_BY_SDK",
+            captionAlignmentStatuses = setOf("ALIGNED"),
+            captionAlignmentEvidence = listOf(VoiceCaptionAlignmentEvidence(1, "forced4-open-prefix", "a".repeat(64), "pt-PT", "ALIGNED", 3, 0, 90, "OPEN_PREFIX"))
+        )
+        val report = VoiceSpeechBenchmarkReport(
+            10,
+            config,
+            VoiceSpeechBenchmarkRunState.COMPLETE,
+            playbackResults = listOf(result),
+            engineResults = listOf(VoiceSpeechEngineBenchmarkResult(VoiceSpeechBackend.POCKET_CPU, VoiceSpeechBenchmarkBackendState.COMPLETE))
+        )
+        val json = speechBenchmarkJson(report, local = true)
+        assertEquals(report, speechBenchmarkReportFromJson(json))
+        assertFalse(result.captionManifestValid)
+        assertEquals(VoiceSpeechPlaybackQuality.INCOMPLETE, result.quality)
+        val row = json.getValue("playbackResults").jsonArray.single().jsonObject
+        val plugin = row.getValue("captionSync").jsonObject
+        assertEquals(JsonPrimitive("pocket-caption-sync"), plugin["pluginId"])
+        val invalidCounters = JsonObject(plugin.getValue("counters").jsonObject + ("preOnsetWords" to JsonPrimitive(99)))
+        val invalidPlugin = JsonObject(plugin + ("counters" to invalidCounters))
+        val invalidRow = JsonObject(row + ("captionSync" to invalidPlugin))
+        assertNull(speechBenchmarkReportFromJson(JsonObject(json + ("playbackResults" to JsonArray(listOf(invalidRow))))))
+        val legacy = JsonObject(row - "captionSync")
+        assertNull(speechBenchmarkReportFromJson(JsonObject(json + ("playbackResults" to JsonArray(listOf(legacy)))))!!.playbackResults.single().captionSync)
+    }
+
+    @Test fun cancellationAvailabilityFollowsTheExecutedProtocolForNativeCompiledAndSdkEngines() {
+        for ((engine, backend, target) in listOf(
+            Triple(VoiceSpeechBenchmarkEngine.NATIVE_KOKORO, VoiceSpeechBackend.CPU, VoiceSpeechCancellationTarget.INFERENCE),
+            Triple(VoiceSpeechBenchmarkEngine.POCKET_COMPILED, VoiceSpeechBackend.POCKET_GPU, VoiceSpeechCancellationTarget.INFERENCE),
+            Triple(VoiceSpeechBenchmarkEngine.POCKET, VoiceSpeechBackend.POCKET_CPU, VoiceSpeechCancellationTarget.SDK_STREAM_CALL)
+        )) {
+            val config = configuration().copy(
+                engine = engine,
+                backends = listOf(backend),
+                playback = true,
+                playbackScenarios = listOf(VoiceSpeechPlaybackScenario.CANCELLATION)
+            )
+            val report = VoiceSpeechBenchmarkReport(
+                1,
+                config,
+                VoiceSpeechBenchmarkRunState.COMPLETE,
+                playbackResults = listOf(VoiceSpeechPlaybackResult(backend, VoiceSpeechPlaybackState.CANCELLED, cancellationTarget = target, cancellationTargetReached = true))
+            )
+            val targets = speechBenchmarkJson(report).getValue("backendStates").jsonArray.single().jsonObject.getValue("cancellationTargets").jsonArray
+                .map { it.jsonObject }.associateBy { it.getValue("target") }
+            assertEquals(JsonPrimitive("OBSERVED"), targets.getValue(JsonPrimitive(target.name))["status"])
+            val unavailable = if (target == VoiceSpeechCancellationTarget.INFERENCE) VoiceSpeechCancellationTarget.SDK_STREAM_CALL else VoiceSpeechCancellationTarget.INFERENCE
+            assertEquals(JsonPrimitive("UNAVAILABLE"), targets.getValue(JsonPrimitive(unavailable.name))["status"])
+        }
+    }
+
     private fun configuration() = VoiceSpeechBenchmarkConfiguration(
         VoiceSpeechBenchmarkMode.QUICK, listOf(VoiceSpeechBackend.CPU), KokoroVoice.HEART, 2, 1f,
         "a".repeat(64), "test-runtime", 149, 36, "b".repeat(64)
@@ -391,7 +463,7 @@ class VoiceSpeechBenchmarkEvidenceExportTest {
                     effectiveProvider = "cpu", protocolVersion = VoiceSpeechPlaybackProtocol.VERSION,
                     scenario = plan.scenario, repeat = plan.repeat, expectedResident = plan.expectedResident, engineReused = plan.expectedResident,
                     fixtureHash = plan.manifest.hash, manifestWordsExpected = plan.manifest.spans.size,
-                    manifestWordsPrepared = plan.manifest.spans.size, manifestWordsObserved = plan.manifest.spans.size, unexpectedCaptionWords = 0,
+                    manifestWordsPrepared = plan.manifest.spans.size, manifestWordsObserved = plan.manifest.spans.size, renderedManifestWords = plan.manifest.spans.size, unexpectedCaptionWords = 0,
                     chunkRecords = listOf(chunk), cleanupState = "RETIRED", thermalBefore = 0, thermalAfter = 0, activePlaybackUnderruns = 0
                 )
             )

@@ -14,6 +14,20 @@ GATEWAY = ROOT / 'gateway'
 sys.path.insert(0, str(GATEWAY))
 from v14 import VERSION
 from v14.package import validate_package
+from v14.crawler_worker import FILES as CRAWLER_FILES
+
+
+def verify_crawler_bundle(bundle, source_manifest):
+    """Check the installed _MEIPASS data without Docker, image downloads or a worker launch."""
+    root = Path(bundle) / '_internal'
+    recipes = root / 'crawler_worker'
+    if not recipes.is_dir() or recipes.is_symlink() or {p.name for p in recipes.iterdir()} != set(CRAWLER_FILES):
+        raise ValueError('Incomplete or unexpected private crawler build context')
+    for name in CRAWLER_FILES:
+        item = recipes / name
+        expected = source_manifest['files'].get('crawler_worker/' + name)
+        if item.is_symlink() or not item.is_file() or hashlib.sha256(item.read_bytes()).hexdigest() != expected:
+            raise ValueError('Bundled crawler recipe integrity mismatch: ' + name)
 
 
 def main():
@@ -34,7 +48,7 @@ def main():
         shutil.copy2(GATEWAY / name, target)
     (staging / 'build-info.json').write_text(json.dumps({'sourceCommit': source_commit, 'status': 'bundled', 'platform': 'windows-x64'}), encoding='utf-8')
     subprocess.run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onedir', '--console', '--noupx',
-        '--icon', str(GATEWAY / 'desktop/assets/gateway.ico'),
+        '--contents-directory', '_internal', '--icon', str(GATEWAY / 'desktop/assets/gateway.ico'),
         '--name', 'Gateway', '--distpath', str(output), '--workpath', str(ROOT / 'build' / 'pyinstaller'),
         '--specpath', str(ROOT / 'build'), '--paths', str(GATEWAY), '--add-data', str(staging) + os.pathsep + '.',
         '--collect-submodules', 'desktop', '--hidden-import', 'gateway_v14', '--collect-submodules', 'v14', '--collect-submodules', 'benchmarks', '--collect-submodules', 'uvicorn',
@@ -42,9 +56,12 @@ def main():
         '--exclude-module', 'onnxruntime', '--exclude-module', 'numpy',
         '--collect-all', 'tree_sitter', '--collect-all', 'tree_sitter_kotlin', '--collect-all', 'tree_sitter_java',
         '--collect-all', 'tree_sitter_javascript', '--collect-all', 'tree_sitter_typescript',
+        '--collect-all', 'tzdata',
         '--copy-metadata', 'fastapi', '--copy-metadata', 'uvicorn', '--copy-metadata', 'requests', '--copy-metadata', 'httpx',
         str(GATEWAY / 'desktop' / 'entry.py')], check=True)
     bundle = output / 'Gateway'
+    # The complete validated staging tree already includes the reader data. Never add the raw checkout.
+    verify_crawler_bundle(bundle, manifest)
     # Ship one native WPF workspace beside the authoritative frozen supervisor.
     # Include every native payload byte in the existing release verification.
     subprocess.run(['dotnet', 'publish', str(GATEWAY / 'desktop/native/Gateway.Desktop.csproj'),

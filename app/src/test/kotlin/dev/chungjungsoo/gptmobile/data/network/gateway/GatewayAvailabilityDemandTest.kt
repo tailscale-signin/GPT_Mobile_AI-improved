@@ -1,0 +1,54 @@
+package dev.chungjungsoo.gptmobile.data.network.gateway
+
+import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
+import java.net.ConnectException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class GatewayAvailabilityDemandTest {
+    @Test fun acceptedPreparationRefreshesImmediatelyOnceWithoutWaitingForThePollingCadence() = runTest {
+        val calls = mutableListOf<Pair<Long, Boolean>>()
+        val repository = repository { _, _, forced ->
+            calls += testScheduler.currentTime to forced
+            ready(testScheduler.currentTime)
+        }
+        backgroundScope.launch { repository.observe(listOf(target())).collect() }
+        runCurrent()
+        advanceTimeBy(250)
+        repeat(5) { repository.requestRefresh(target(), testScheduler.currentTime) }
+        runCurrent()
+        assertEquals(listOf(0L to false, 250L to true), calls)
+        repeat(5) { repository.requestRefresh(target(), testScheduler.currentTime) }
+        runCurrent()
+        assertEquals(2, calls.size)
+    }
+
+    @Test fun preparationRefreshCannotBypassAnUnavailableRoutesRetryBackoff() = runTest {
+        val calls = mutableListOf<Long>()
+        val repository = repository { _, _, _ ->
+            calls += testScheduler.currentTime
+            throw ConnectException("offline fixture")
+        }
+        backgroundScope.launch { repository.observe(listOf(target())).collect() }
+        runCurrent()
+        advanceTimeBy(100)
+        repeat(10) { repository.requestRefresh(target(), testScheduler.currentTime) }
+        runCurrent()
+        assertEquals(listOf(0L), calls)
+        advanceTimeBy(900)
+        runCurrent()
+        assertEquals("Accepted preparation cannot turn a network failure into rapid polling", 1, calls.size)
+    }
+
+    private fun target() = GatewayAvailabilityTarget("exact", "gateway", "Gateway", "exact-model", ProviderRequestConfig("https://gateway.example/v1", "fixture", profileUid = "gateway"), false)
+    private fun ready(at: Long) = GatewayAvailabilityProbe(GatewayCapabilities(gatewayVersion = "16.0.0", instanceId = "a".repeat(32)), GatewayReadinessObservation("a".repeat(32), true, true, true, false, at))
+    private fun TestScope.repository(source: GatewayAvailabilitySource) = GatewayAvailabilityRepository(source, backgroundScope, { testScheduler.currentTime }, { testScheduler.currentTime }, { 0L }, { "unobserved" })
+}

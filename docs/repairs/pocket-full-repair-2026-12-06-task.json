@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "task": "Pocket streaming caption full repair and open issue recovery",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "base_branch": "main",
+  "base_sha_observed": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "source_sha": "3a45e9e61682704f2ea4fcb0f8bd3f81755d3910",
+  "capture_source_sha": "2aa52032895c023867615c14e7eb689e787bb121",
+  "intent": "Repair Pocket streaming captions end to end, investigate all captured errors and warnings and all current open repository issues, preserve concurrent changes, validate repairs and close issues after documented action as requested.",
+  "authorization": "User explicitly requested all errors and warnings repaired, full Pocket streaming caption repair, implementation on the latest PR branch and issue closure after action.",
+  "state": "validated_for_submission",
+  "validation": [
+    {
+      "scope": "Pocket caption host integration",
+      "passed": 158,
+      "control_failures": 7,
+      "control_cases": 62
+    },
+    {
+      "scope": "Recognition lifecycle host",
+      "passed": 54,
+      "control_failures": 4,
+      "control_cases": 54
+    },
+    {
+      "scope": "Prepared tool budget/lifecycle host",
+      "passed": 13
+    },
+    {
+      "scope": "Native diagnostic classifier host",
+      "passed": 5,
+      "control_failures": 3,
+      "control_cases": 5
+    },
+    {
+      "scope": "GitHub source binding/guard/acceptance host",
+      "passed": 85,
+      "control_failures": 4,
+      "control_cases": 85
+    },
+    {
+      "scope": "GitHub revision/recovery host",
+      "passed": 5,
+      "control_failures": 3,
+      "control_cases": 5
+    },
+    {
+      "scope": "Exact native PR projection to actual planner host",
+      "passed": 2,
+      "control_failures": 2,
+      "control_cases": 2
+    },
+    {
+      "scope": "Inherited local selection and DNS repeat history host",
+      "passed": 18
+    },
+    {
+      "scope": "Exact planning catch and actual memory gate host",
+      "passed": 7,
+      "control_failures": 2,
+      "control_cases": 7
+    },
+    {
+      "command": "PYTHONPATH=scripts python -m unittest scripts.tests.test_ci_modernization -q",
+      "passed": 25
+    },
+    {
+      "command": "PYTHONPATH=scripts python -m unittest scripts.tests.test_chat_method_size -q",
+      "passed": 22
+    },
+    {
+      "command": "bash scripts/validate-local.sh fast",
+      "exit_code": 0,
+      "tests_run": 1276,
+      "skipped": 7,
+      "receipt": "docs/repairs/evidence/pocket-full-repair-2026-12-06/combined-host-validation.json"
+    },
+    {
+      "scope": "All34 changed Kotlin files",
+      "tool": "ktlint1.3.1",
+      "exit_code": 0
+    },
+    {
+      "scope": "Current host receipts against final working source",
+      "identities_checked": 264,
+      "mismatches": 0
+    }
+  ],
+  "limitations": [
+    "The supplied capture contains no Pocket synthesis or caption playback events; playback failure must be investigated in current source and behavioral tests.",
+    "Device audio quality and physical caption synchronization require device observations; host tests do not establish them.",
+    "Host harnesses declare exact whole sources, slices and external ports; they do not replace full Android integration or live service/device qualification.",
+    "Local Android compiler admission returned UNKNOWN because cgroup headroom could not be verified. The existing 8960 MiB headroom requirement remains unchanged; compilation was not bypassed.",
+    "Issue closure follows the requested action-based rule. It does not establish handset installation, external DNS repair or completed 68-capability conformance."
+  ],
+  "initial_open_issue_inventory": {
+    "count": 25,
+    "first": 3293,
+    "last": 3317,
+    "complete": true,
+    "pull_requests_excluded": true
+  },
+  "open_issue_inventory": {
+    "count": 26,
+    "first": 3293,
+    "last": 3318,
+    "complete": true,
+    "pull_requests_excluded": true,
+    "refresh": "Pre-publication refresh; latest branch remains intake source SHA."
+  },
+  "issue_actions": "docs/repairs/evidence/pocket-full-repair-2026-12-06/github-issues-action-evidence.json",
+  "publication": {
+    "target": "Existing PR2651 latest branch feature/windows-native-benchmark-kit",
+    "required_parent": "3a45e9e61682704f2ea4fcb0f8bd3f81755d3910",
+    "policy": "Atomic fast-forward with expected-head lease; commit/CI/issue closure results are reported on the PR after publication."
+  }
+}

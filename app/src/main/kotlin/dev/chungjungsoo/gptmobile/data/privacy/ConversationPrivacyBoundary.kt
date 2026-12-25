@@ -14,5 +14,5 @@ internal suspend fun requireUnprotectedConversationPrivacy(
         }
         if (locked) throw UnverifiedServiceTransport()
     }
-    return ConversationPrivacyContext(chatId, false)
+    return if (chatId == null) ConversationPrivacyContext.system() else ConversationPrivacyContext(chatId, false)
 }

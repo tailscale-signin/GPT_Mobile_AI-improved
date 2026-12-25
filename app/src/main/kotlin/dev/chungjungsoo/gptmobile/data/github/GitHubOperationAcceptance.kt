@@ -76,14 +76,14 @@ internal object GitHubOperationAcceptance {
         }
         if (matches.isEmpty()) return missing("No live successful operation matches the requested resource and action")
         val assessed = matches.map { (id, operation) ->
-            if (requested.resource == "branch") branch(requested, operation, acceptance, receipts, now) else entity(requested, id, operation, acceptance, receipts, now)
+            if (requested.resource == "branch") branch(requested, id, operation, acceptance, receipts, now) else entity(requested, id, operation, acceptance, receipts, now)
         }
         return assessed.firstOrNull { it.state == GitHubAcceptanceLedger.State.PASS }
             ?: assessed.firstOrNull { it.state == GitHubAcceptanceLedger.State.FAIL }
             ?: assessed.first()
     }
 
-    private fun branch(requested: Request, operation: JsonObject, acceptance: JsonObject, receipts: Map<String, JsonObject>, now: Long): Assessment {
+    private fun branch(requested: Request, operationId: String, operation: JsonObject, acceptance: JsonObject, receipts: Map<String, JsonObject>, now: Long): Assessment {
         val args = native(operation) ?: return missing("Branch operation arguments are unavailable")
         val expected = args.text("expected_head_sha").takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) } ?: return missing("Branch acceptance needs the exact expected head")
         val branch = runCatching { normalizeGitHubBranch(args.text("branch")) }.getOrNull() ?: return missing("Branch identity is unavailable")
@@ -95,13 +95,23 @@ internal object GitHubOperationAcceptance {
             val candidateArgs = native(candidate) ?: return null
             val value = root(candidate) ?: return null
             return when (candidateArgs.text("action")) {
-                "branch_context" -> (value["branch"] as? JsonObject)?.takeIf { it.text("name") == branch || candidateArgs.text("branch") == branch }?.let { (it["commit"] as? JsonObject)?.text("sha") }
-                "resolve_context" -> value.text("commit_sha").takeIf { value.text("ref") == branch }
+                "branch_context" -> (value["branch"] as? JsonObject)?.takeIf { it.text("name") == branch && candidateArgs.text("branch") == branch }?.let { (it["commit"] as? JsonObject)?.text("sha") }
+                "resolve_context" -> value.text("commit_sha").takeIf { value.text("ref") == branch && candidateArgs.text("ref") == branch }
                 else -> null
             }?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) }
         }
-        val observations = receipts.entries.filter { it.value !== operation && sameScope(it.value, operation) && live(it.value) && observed(it.value) >= observed(operation) }
-        val latest = observations.filter { readHead(it.value) != null }.maxWithOrNull(compareBy<Map.Entry<String, JsonObject>> { observed(it.value) }.thenBy { receipts.keys.indexOf(it.key) })
+        val observations = subsequent(operationId, operation, receipts)
+        val latest = observations.lastOrNull { (_, receipt) ->
+            val selector = native(receipt) ?: return@lastOrNull false
+            when (selector.text("action")) {
+                "branch_context" -> selector.text("branch") == branch
+                "resolve_context" -> selector.text("ref") == branch
+                else -> false
+            }
+        }
+        if (latest != null && (!live(latest.value) || readHead(latest.value) == null)) {
+            return blocked("The latest branch read is incomplete or contradictory. Reconcile the exact branch before accepting the operation.")
+        }
         if (args.text("action") == "delete_branch") {
             if (latest != null) return blocked("A later live observation shows the deleted branch exists again")
             if (!fresh(operation, now)) return blocked("The branch absence proof is stale; reconcile its current state before completion")
@@ -137,14 +147,15 @@ internal object GitHubOperationAcceptance {
         val selector = if (requested.resource == "issue") "issue_number" else "pull_number"
         if (requested.action == "update" && args.text(selector) != number) return blocked("The operation returned a different resource number")
         if (requested.state != null && args.text("state") != requested.state) return blocked("The operation did not request the required open/closed state")
-        val candidates = receipts.entries.filter { (id, receipt) ->
-            if (id == operationId || !sameScope(receipt, operation) || !live(receipt) || observed(receipt) < observed(operation)) return@filter false
-            val native = native(receipt) ?: return@filter false
-            native.text("action") in (if (requested.resource == "issue") setOf("issue_context", "issue_headers") else setOf("pr_context", "pr_headers", "get_pull_request")) &&
+        val latest = subsequent(operationId, operation, receipts).lastOrNull { (_, receipt) ->
+            val native = native(receipt) ?: return@lastOrNull false
+            native.text("action") in (if (requested.resource == "issue") setOf("issue_context", "issue_headers", "update_issue") else setOf("pr_context", "pr_headers", "get_pull_request", "update_pull_request", "merge_pull_request")) &&
                 native.text(selector) == number
         }
-        val latest = candidates.maxWithOrNull(compareBy<Map.Entry<String, JsonObject>> { observed(it.value) }.thenBy { receipts.keys.indexOf(it.key) })
             ?: return missing("Read back this exact resource after the operation with verify_live=true; an accepted write is not final-state verification")
+        if (!live(latest.value) || native(latest.value)?.text("action") in setOf("update_issue", "update_pull_request", "merge_pull_request")) {
+            return blocked("The latest operation has no confirmed readback. Refresh the same resource before claiming its final state.")
+        }
         if (!fresh(latest.value, now)) return blocked("The resource readback is stale; obtain a fresh live observation before claiming the requested state")
         if (latest.key !in ids(acceptance, "verification_receipts")) return blocked("The linked readback is not the latest observed state of this resource")
         val readback = root(latest.value) ?: return missing("The readback result is unavailable")
@@ -164,6 +175,10 @@ internal object GitHubOperationAcceptance {
             val base = observed["base"] as? JsonObject
             val expectedHead = args.text("expected_head_sha").ifBlank { (written["head"] as? JsonObject)?.text("sha").orEmpty() }
             if (!expectedHead.matches(Regex("[a-fA-F0-9]{40}")) || (head?.text("sha") ?: observed.text("head_sha")) != expectedHead) return blocked("PR readback is not bound to the expected head")
+            val expectedBase = args.text("expected_base_sha").ifBlank { (written["base"] as? JsonObject)?.text("sha").orEmpty() }
+            if (expectedBase.isNotEmpty() && (!expectedBase.matches(Regex("[a-fA-F0-9]{40}")) || (base?.text("sha") ?: observed.text("base_sha")) != expectedBase)) {
+                return blocked("The PR base changed or was not observed. Refresh the revision pair before claiming its current state.")
+            }
             for ((field, nested, projection) in listOf(Triple("head", head, "head_ref"), Triple("base", base, "base_ref"))) {
                 if (field in args && (nested?.text("ref") ?: observed.text(projection)) != args.text(field).substringAfter(':')) return blocked("The latest PR $field branch differs from the requested branch")
             }
@@ -177,15 +192,39 @@ internal object GitHubOperationAcceptance {
         val args = receipt["arguments"] as? JsonObject ?: return null
         return if (receipt.text("tool").substringBefore("__") == "github") args else GitHubOperationTool.nativeArguments(receipt.text("tool"), args)
     }
-    private fun live(receipt: JsonObject) = receipt["trusted"] == JsonPrimitive(true) &&
+
+    // Newly failed reads invalidate stale mutable proof. Cached or independent
+    // observations from another connection cannot qualify or revoke this target.
+    private fun remote(receipt: JsonObject) = receipt["trusted"] == JsonPrimitive(true) &&
         receipt["verification_eligible"] != JsonPrimitive(false) &&
-        receipt["success"] == JsonPrimitive(true) &&
+        receipt["repository_role"] != JsonPrimitive("READ_SOURCE") &&
+        receipt["shared_result"] != JsonPrimitive(true) &&
+        receipt["dispatched"] != JsonPrimitive(false) &&
+        "source_observation_receipt_id" !in receipt &&
         GitHubEvidenceOrigin.of(receipt) == "LIVE" &&
-        observed(receipt) > 0 &&
+        observed(receipt) > 0
+
+    private fun live(receipt: JsonObject) = remote(receipt) &&
+        receipt["success"] == JsonPrimitive(true) &&
+        (receipt["result"] as? JsonObject)?.get("observationTruncated") != JsonPrimitive(true) &&
+        root(receipt)?.get("observationTruncated") != JsonPrimitive(true) &&
         GitHubExecutionLedger.receiptState(receipt) == GitHubExecutionLedger.ReceiptState.COMPLETED
+
+    private fun subsequent(operationId: String, operation: JsonObject, receipts: Map<String, JsonObject>): List<Map.Entry<String, JsonObject>> {
+        // The receipt ledger is append ordered. A pre-write read in the same
+        // millisecond cannot serve as a post-write observation.
+        val at = observed(operation)
+        return receipts.entries.dropWhile { it.key != operationId }.drop(1).filter {
+            sameScope(it.value, operation) && remote(it.value) && observed(it.value) >= at
+        }.sortedBy { observed(it.value) }
+    }
     private fun observed(receipt: JsonObject) = (receipt["observed_at_ms"] as? JsonPrimitive)?.longOrNull ?: 0
     private fun fresh(receipt: JsonObject, now: Long) = observed(receipt) in (now - GitHubEvidencePolicy.MAX_AGE_MS)..now
-    private fun sameScope(receipt: JsonObject, operation: JsonObject) = receipt.text("binding").isNotBlank() && receipt["binding"] == operation["binding"] && receipt["repository"] == operation["repository"]
+    private fun sameScope(receipt: JsonObject, operation: JsonObject) = receipt.text("binding").isNotBlank() &&
+        receipt["binding"] == operation["binding"] &&
+        receipt.text("repository").isNotBlank() &&
+        receipt["repository"] == operation["repository"] &&
+        receipt.text("tool").substringAfter("__", "") == operation.text("tool").substringAfter("__", "")
     private fun root(receipt: JsonObject) = (receipt["result"] as? JsonObject)?.let { (it["data"] as? JsonObject) ?: it }
     private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
     private fun passed(reason: String) = Assessment(GitHubAcceptanceLedger.State.PASS, reason)

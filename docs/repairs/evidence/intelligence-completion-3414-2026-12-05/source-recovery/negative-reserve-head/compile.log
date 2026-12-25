@@ -1,0 +1,15 @@
+/tmp/gptmobile-audit-3414/source-recovery-validation/negative-reserve-head/sources/GitHubExecutionLedger.kt:24:26: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                execution?.text("upstream_execution_state") == "COMPLETED" -> ReceiptState.COMPLETED
+                         ^^
+/tmp/gptmobile-audit-3414/source-recovery-validation/negative-reserve-head/sources/GitHubInventoryObservation.kt:13:64: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+        val revision = GitHubInventoryQuery.commitSha(inventory?.get("commit_sha"))
+                                                               ^^
+/tmp/gptmobile-audit-3414/source-recovery-validation/negative-reserve-head/sources/SavedPageDeterministicRecoveryTest.kt:106:60: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonObject'.
+        assertEquals(JsonPrimitive("EMPTY_NOTES"), recovery!!["reader_outcome"])
+                                                           ^^
+/tmp/gptmobile-audit-3414/source-recovery-validation/negative-reserve-head/sources/SavedPageDeterministicRecoveryTest.kt:107:52: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonObject'.
+        assertEquals(JsonPrimitive(false), recovery!!["provider_notes_accepted"])
+                                                   ^^
+/tmp/gptmobile-audit-3414/source-recovery-validation/negative-reserve-head/sources/SavedPageDeterministicRecoveryTest.kt:124:62: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonObject'.
+        assertEquals(JsonPrimitive("INVALID_NOTES"), recovery!!["reader_outcome"])
+                                                             ^^

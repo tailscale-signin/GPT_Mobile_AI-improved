@@ -1,5 +1,7 @@
 """Pure ASGI admission; principal context also scopes legacy jobs and caches."""
 import asyncio
+from v14.execution_lanes import control_call
+from v14.gateway_automatic import crawler_path, verified_caller
 import hashlib
 import hmac
 import ipaddress
@@ -37,7 +39,7 @@ class PrincipalResolver:
             local_peer = False
         path = scope.get('path', '').removeprefix('/v1')
         paired = headers.get('x-gateway-control-principal')
-        if paired or path.startswith('/gateway/admin/retained-work/') or path in {"/gateway/admin/desktop-search", "/gateway/admin/maintenance", "/gateway/admin/dashboard", "/gateway/admin/settings", "/gateway/admin/engineering-admission"} or (
+        if paired or path.startswith('/gateway/admin/retained-work/') or path in {"/gateway/admin/retained-work", "/gateway/admin/desktop-search", "/gateway/admin/maintenance", "/gateway/admin/startup", "/gateway/admin/dashboard", "/gateway/admin/settings", "/gateway/admin/engineering-admission"} or (
                 path == '/gateway/admin/debug/export' and 'x-gateway-management' in headers):
             # A specific-interface listener is reached through that interface on
             # the same PC. The independent supervisor secret is still mandatory.
@@ -53,6 +55,8 @@ class PrincipalResolver:
                 if not grant:
                     return None
                 scopes = {'chat', 'jobs', 'tools'}
+                if grant['role'] == 'owner':
+                    scopes.add('owner')
                 if grant['role'] == 'owner' and grant['repositories'] != '[]':
                     scopes.add('engineering')
                 return Principal(paired, frozenset(scopes))
@@ -66,14 +70,14 @@ class PrincipalResolver:
             server = scope.get("server") or ("", 0)
             if (self.config.account_engineering and listener_accepts_overlay(host, server[0]) and overlay(peer[0])
                     and not any(k.startswith(("x-forwarded-", "tailscale-")) or k in {"forwarded", "origin", "cookie", "sec-fetch-site"} for k in headers)):
-                account = await asyncio.to_thread(accounts.resolve, server[0], peer[0])
+                account = await control_call(accounts.resolve, server[0], peer[0])
                 if account:
                     return Principal(account, frozenset({"chat", "jobs", "tools", "engineering"}))
             return Principal("network:shared", frozenset({"chat", "jobs", "tools"}))
         if not local_peer:
             return None
         if self.config.legacy_bearer and headers.get("authorization", "").lower().startswith("bearer "):
-            device = await asyncio.to_thread(self.store.authenticate, headers["authorization"][7:])
+            device = await control_call(self.store.authenticate, headers["authorization"][7:])
             return Principal(device, frozenset({"chat", "jobs", "tools"}), self.config.mode == "loopback") if device else None
         if self.config.mode == "loopback":
             # Forwarding headers on the direct listener are never identity proof.
@@ -137,11 +141,15 @@ class Admission:
             await JSONResponse({"error": {"code": code}}, status_code=status, headers={"Cache-Control": "no-store", "X-Gateway-Admission-Error": code})(scope, receive, send)
         pairs = [(k.decode("latin1").lower(), v.decode("latin1")) for k, v in scope.get("headers", [])]
         sensitive = {"host", "origin", "authorization", "tailscale-user-login", "x-gateway-csrf", "x-gateway-management",
-                     "x-gateway-profile-id", "x-gateway-profile-name-base64", "x-gateway-conversation-retention",
+                     "x-melo-private-route", "x-gateway-profile-id", "x-gateway-profile-name-base64", "x-gateway-conversation-retention",
                      "x-gateway-installation-id", "x-gateway-principal-id", "idempotency-key", "x-gateway-control-principal"}
         if any(sum(k == name for k, _ in pairs) > 1 for name in sensitive):
             return await deny("duplicate_admission_header", 400)
         headers = dict(pairs)
+        # A private dispatch can never be interpreted as an ordinary task, even
+        # if the client posts to an old route or a proxy rewrites the path.
+        if "x-melo-private-route" in headers and (scope.get("path") != "/gateway/privacy/inference" or scope["method"] != "POST"):
+            return await deny("PRIVACY_SERVICE_UNVERIFIED")
         host = headers.get("host", "")
         # Open network mode accepts the actual destination IP plus explicitly
         # configured hostnames. Arbitrary DNS names would allow DNS rebinding.
@@ -183,6 +191,9 @@ class Admission:
         model_preparation_write = path == '/gateway/models/prepare' and scope['method'] == 'POST'
         voice_read = path == '/gateway/voice/capabilities' and scope['method'] in {'GET', 'HEAD'}
         voice_write = path in {'/gateway/voice/synthesize', '/gateway/voice/synthesize/stream', '/gateway/voice/cancel'} and scope['method'] == 'POST'
+        crawler = crawler_path(path, scope['method'])
+        if crawler and not verified_caller(principal):
+            return await deny('verified_crawler_identity_required')
         if engineering_path and not principal.engineering_allowed and not (public_map_path and 'tools' in principal.scopes):
             return await deny("engineering_scope_required")
         if self.config.mode in {"trusted_proxy", "open_network"} and not principal.local_admin:
@@ -190,9 +201,9 @@ class Admission:
             job_path = path == "/gateway/jobs" or path.startswith("/gateway/jobs/")
             if scope["method"] in {"GET", "HEAD"}:
                 landing_page = self.config.mode == "open_network" and request_path in LANDING_PATHS
-                if not landing_page and path not in public_reads and not job_path and not engineering_path and not diagnostics_path and not conversation_path and not catalog_path and not benchmark_path and not voice_read:
+                if not crawler and not landing_page and path not in public_reads and not job_path and not engineering_path and not diagnostics_path and not conversation_path and not catalog_path and not benchmark_path and not voice_read:
                     return await deny("remote_surface_not_admitted")
-            elif not engineering_path and not (conversation_path and path.endswith('/messages') and scope['method'] == 'POST') and not metadata_write and not benchmark_write and not diagnostics_write and not model_preparation_write and not voice_write and path not in {"/chat/completions", "/gateway/privacy/inference"} and not (job_path and path.endswith("/cancel") and scope["method"] == "POST"):
+            elif not crawler and not engineering_path and not (conversation_path and path.endswith('/messages') and scope['method'] == 'POST') and not metadata_write and not benchmark_write and not diagnostics_write and not model_preparation_write and not voice_write and path not in {"/chat/completions", "/gateway/privacy/inference"} and not (job_path and path.endswith("/cancel") and scope["method"] == "POST"):
                 return await deny("local_admin_required")
         inventory_page = path == '/gateway/dashboard' and any(
             key in {'inventory_page_size', 'inventory_cursor'} for key in QueryParams(scope.get('query_string', b'')))
@@ -217,9 +228,14 @@ class Admission:
         if path == "/gateway/session" and scope["method"] == "GET":
             return await JSONResponse({"csrfToken": csrf}, headers={"Cache-Control": "no-store"})(scope, receive, send)
         parts = path.strip("/").split("/")
-        if len(parts) >= 3 and parts[:2] == ["gateway", "jobs"] and not await asyncio.to_thread(self.store.owns, parts[2], principal.id):
+        if len(parts) >= 3 and parts[:2] == ["gateway", "jobs"] and not await control_call(self.store.owns, parts[2], principal.id):
             return await deny("unknown_job", 404)
         scope.setdefault("state", {})["principal"] = principal
+        if request_path == "/gateway/privacy/inference":
+            async def private_chat_authorized():
+                current = await self.resolver.resolve(scope, headers)
+                return current is not None and current.id == principal.id and "chat" in current.scopes
+            scope["state"]["private_chat_authorized"] = private_chat_authorized
         marker = current_device.set(principal.id)
         async def private_send(message):
             if message["type"] == "http.response.start":

@@ -1,0 +1,105 @@
+{
+  "schema": "gptmobile.research-replay-cases.v1",
+  "origin": "Redacted boundary fixtures derived from December14 audit; not original issue attachments or executed device observations.",
+  "cases": [
+    {
+      "case_id": "bytes-exhausted-before-calls",
+      "synthetic_fixture": true,
+      "regression_owner": "ToolBudgetScopeTest",
+      "acceptance": "With 24573 of24576 result bytes and5 of64 calls used, new oversized delivery cannot renew debt; retained evidence has a no-inference partial report path.",
+      "reported_boundary": {
+        "result_bytes_used": 24573,
+        "result_bytes_limit": 24576,
+        "tool_calls_used": 5,
+        "tool_calls_limit": 64
+      }
+    },
+    {
+      "case_id": "six-empty-contributors",
+      "synthetic_fixture": true,
+      "regression_owner": "CombinedEmptyResearchDeliveryTest",
+      "acceptance": "Exactly one owned partial status survives six failed contributors; no successful empty answer or automatic publication after cancellation.",
+      "reported_boundary": {
+        "contributors": 6,
+        "reported_research_invocations": 57,
+        "reported_final_synthesis_invocations": 0
+      }
+    },
+    {
+      "case_id": "structured-preview-leak",
+      "synthetic_fixture": true,
+      "regression_owner": "ResearchDeliveryPublicationTest",
+      "acceptance": "Internal PLAN/EXTRACT/REVIEW JSON remains outside conversation text; report publication retains exact bytes.",
+      "reported_boundary": {
+        "reported_json_notices": 54
+      }
+    },
+    {
+      "case_id": "mixed-timing-clocks",
+      "synthetic_fixture": true,
+      "regression_owner": "CombinedInvocationAccountingTest",
+      "acceptance": "Physical invocation and logical stage first-text clocks remain separate and queue time cannot be counted twice.",
+      "reported_boundary": {}
+    },
+    {
+      "case_id": "context-4096-fallback",
+      "synthetic_fixture": true,
+      "regression_owner": "AndroidResearchWorkflowTest",
+      "acceptance": "A smaller explicit fallback recompiles unfinished packets without rereading or clipping the source;4096 policy is not measured capacity.",
+      "reported_boundary": {
+        "conservative_context_tokens": 4096
+      }
+    },
+    {
+      "case_id": "saved-reading-integrity",
+      "synthetic_fixture": true,
+      "regression_owner": "SavedPageReadingCheckpointRecoveryTest",
+      "acceptance": "Derived note corruption preserves authorized raw results and spent ledger without replaying accepted physical work.",
+      "reported_boundary": {}
+    },
+    {
+      "case_id": "duplicate-appraisal-domains",
+      "synthetic_fixture": true,
+      "regression_owner": "ScientificAppraisalContractTest",
+      "acceptance": "Identical duplicates normalize; conflicting rubric judgments have one bounded repair or partial termination.",
+      "reported_boundary": {}
+    },
+    {
+      "case_id": "required-independent-review",
+      "synthetic_fixture": true,
+      "regression_owner": "ResearchIndependentCoverageTest",
+      "acceptance": "Same canonical model and missing reviewer never satisfy required independent coverage.",
+      "reported_boundary": {}
+    },
+    {
+      "case_id": "unknown-cloud-charge-restart",
+      "synthetic_fixture": true,
+      "regression_owner": "ResearchRootRuntimeTest",
+      "acceptance": "Unknown attempts retain debt and deadline; optional stages cannot consume the protected allowance under500000microUSD.",
+      "reported_boundary": {
+        "cloud_limit_microusd": 500000
+      }
+    },
+    {
+      "case_id": "final-report-lost-ack",
+      "synthetic_fixture": true,
+      "regression_owner": "ResearchDeliveryPublicationTest",
+      "acceptance": "Exact saved packet and report restore without another writer; stale or mismatched reports are rejected.",
+      "reported_boundary": {}
+    },
+    {
+      "case_id": "backup-drawn-receipt",
+      "synthetic_fixture": true,
+      "regression_owner": "ResearchTaskRecoverySnapshotTest",
+      "acceptance": "Imported DRAWN report becomes SAVED; debt survives and missing ledger remains blocked.",
+      "reported_boundary": {}
+    },
+    {
+      "case_id": "cohort-overlap",
+      "synthetic_fixture": true,
+      "regression_owner": "ResearchCohortOverlapIndexTest",
+      "acceptance": "Only explicit capture-grounded registry/cohort IDs establish relationships; distinct works remain distinct.",
+      "reported_boundary": {}
+    }
+  ]
+}

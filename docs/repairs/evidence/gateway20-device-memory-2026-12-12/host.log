@@ -1,0 +1,13 @@
+test_default_observer_uses_exact_qualified_gpu_and_preserves_host_domain (test_gateway_device_memory_observer.DeviceMemoryObserverTests.test_default_observer_uses_exact_qualified_gpu_and_preserves_host_domain) ... ok
+test_driver_command_is_read_only_bounded_and_does_not_inherit_credentials (test_gateway_device_memory_observer.DeviceMemoryObserverTests.test_driver_command_is_read_only_bounded_and_does_not_inherit_credentials) ... ok
+test_missing_wrong_multiple_or_invalid_driver_observation_never_qualifies (test_gateway_device_memory_observer.DeviceMemoryObserverTests.test_missing_wrong_multiple_or_invalid_driver_observation_never_qualifies) ... ok
+test_remote_backend_unqualified_uuid_and_changed_route_do_not_query_local_gpu (test_gateway_device_memory_observer.DeviceMemoryObserverTests.test_remote_backend_unqualified_uuid_and_changed_route_do_not_query_local_gpu) ... ok
+test_profile_replacement_invalidates_cache_and_inflight_measurement (test_gateway_device_memory_observer.DeviceMemoryObserverTests.test_profile_replacement_invalidates_cache_and_inflight_measurement) ... ok
+test_timeout_or_slow_driver_result_cannot_reuse_previous_capacity (test_gateway_device_memory_observer.DeviceMemoryObserverTests.test_timeout_or_slow_driver_result_cannot_reuse_previous_capacity) ... ok
+test_real_scheduler_reserves_device_headroom_for_each_active_request (test_gateway_device_memory_observer.DeviceMemoryObserverTests.test_real_scheduler_reserves_device_headroom_for_each_active_request) ... ok
+test_default_device_observer_blocks_real_http_and_releases_waiting_request (test_gateway_device_memory_observer.DevicePhysicalDispatchTests.test_default_device_observer_blocks_real_http_and_releases_waiting_request) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 1.111s
+
+OK

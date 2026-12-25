@@ -17,6 +17,21 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class CompleteBackupDatabaseTest {
+    @Test fun portableRestoreQuarantinesMemoryWaitsWithoutReplayingTheirOriginalOwners() {
+        helper(chatSchema(), agentSchema, agentPolicyRefSchema).use { source ->
+            helper(chatSchema(), agentSchema, agentPolicyRefSchema).use { target ->
+                source.writableDatabase.execSQL("INSERT INTO chats_v2(chat_id,title) VALUES (7,'Saved task')")
+                source.writableDatabase.execSQL("INSERT INTO agent_runs(run_id,chat_id,user_message_id,assistant_message_id,profile_uid,provider_snapshot,model_snapshot,status) VALUES ('memory-run',7,1,2,'p','CUSTOM','model','WAITING_MEMORY')")
+                CompleteBackupDatabase.restore(source.writableDatabase, target.writableDatabase)
+                target.writableDatabase.query("SELECT status,terminal_error FROM agent_runs WHERE run_id='memory-run'").use { rows ->
+                    assertTrue(rows.moveToFirst())
+                    assertEquals("INTERRUPTED", rows.getString(0))
+                    assertEquals("BACKUP_RESTORED", rows.getString(1))
+                }
+            }
+        }
+    }
+
     @Test
     fun reorderedColumnsAndAdditiveDefaultsRestoreByNameWithoutLosingTypedValues() {
         helper("CREATE TABLE records (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, body TEXT NOT NULL, payload BLOB, retired TEXT)").use { source ->

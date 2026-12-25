@@ -1,0 +1,77 @@
+{
+  "schema": "gateway.host-evidence.v1",
+  "outcome": "PASSED",
+  "environment": "Linux",
+  "scope": "Portable Kotlin policy and JUnit tests only. Android network transport, view models, catalog wiring and device UI are excluded.",
+  "source_revision": "91f5637dccf4371553deaa5e5fdabe30306c45ff",
+  "ending_source_revision": "91f5637dccf4371553deaa5e5fdabe30306c45ff",
+  "source_hashes": {
+    "scripts/validation/gateway_ui_planner_host.py": "ed04ef4f74805e444dcb144564cedd63a1db4a410b3aa821135c91ab7bb2fba3",
+    "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
+    "gradle/verification-metadata.xml": "57b1a7777a6abba9a825969a318d1cac424967fa2b386951486be7deb2a1a157",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/RunProgressFrames.kt": "7063ad7e6328ef2ead13d069751be6650620cb84dd9f66fc96eb93e088a5fd4c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/RunProgressFramesTest.kt": "1c45b1a619d5cd2449a32ec2ff5c69d277c122e86840d36b954d2d85ba3ea64d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt": "29ebb9509665c602a64bc888e16a5918b3799876aa2e2b73cdf7c582c57f9f20",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeViewModel.kt": "64df93988f3001080a54e9ee780a779a462c4473c7033d12fd5bccfd8081a41e"
+  },
+  "changed_inputs": [],
+  "compiled": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/RunProgressFrames.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/RunProgressFramesTest.kt"
+  ],
+  "inspected_only": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeViewModel.kt"
+  ],
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-coroutines-test-jvm-1.11.0.jar": "d4f7ee71da708af4719dceb6d3200c8f9dc5146ea1a812cb628ed53c64196f96",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
+  },
+  "runner": {
+    "path": "scripts/validation/gateway_ui_planner_host.py",
+    "sha256": "ed04ef4f74805e444dcb144564cedd63a1db4a410b3aa821135c91ab7bb2fba3"
+  },
+  "log": {
+    "path": "docs/repairs/evidence/gateway20-model-credentials-2026-12-12/progress.log",
+    "sha256": "a5954958436f477ef139efcfdb867776b1bdabb0d688df9b7d8b25dea155162e"
+  },
+  "cases": {
+    "android-progress-sustainedProgressRendersAtMostTenTimedFramesPerSecondWithoutStarvingTheLastUpdate": {
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/RunProgressFramesTest.kt",
+      "case": "sustainedProgressRendersAtMostTenTimedFramesPerSecondWithoutStarvingTheLastUpdate",
+      "outcome": "PASSED"
+    },
+    "android-progress-startRecoveryReplacementAndStopSupersedePendingFramesImmediately": {
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/RunProgressFramesTest.kt",
+      "case": "startRecoveryReplacementAndStopSupersedePendingFramesImmediately",
+      "outcome": "PASSED"
+    },
+    "android-progress-aPhaseChangeOnAnyRunFlushesTheWholeCurrentSnapshot": {
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/RunProgressFramesTest.kt",
+      "case": "aPhaseChangeOnAnyRunFlushesTheWholeCurrentSnapshot",
+      "outcome": "PASSED"
+    },
+    "android-progress-returningToTheRenderedValueDiscardsAnObsoletePendingCounter": {
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/RunProgressFramesTest.kt",
+      "case": "returningToTheRenderedValueDiscardsAnObsoletePendingCounter",
+      "outcome": "PASSED"
+    },
+    "android-progress-cancellationClearsPendingWorkAndClosesUpstream": {
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/RunProgressFramesTest.kt",
+      "case": "cancellationClearsPendingWorkAndClosesUpstream",
+      "outcome": "PASSED"
+    },
+    "android-progress-upstreamFailureDoesNotDeliverStaleProgressAfterTheFailure": {
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/RunProgressFramesTest.kt",
+      "case": "upstreamFailureDoesNotDeliverStaleProgressAfterTheFailure",
+      "outcome": "PASSED"
+    }
+  }
+}

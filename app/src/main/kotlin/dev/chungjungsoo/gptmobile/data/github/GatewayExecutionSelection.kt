@@ -1,7 +1,13 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.context.LlamaReasoningOptions
+import dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy
+import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
+import dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ProviderConnection
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.ClientType
 import java.net.URI
 import java.security.MessageDigest
 import kotlinx.serialization.SerialName
@@ -62,7 +68,44 @@ data class GatewayExecutionAdmission(val binding: JsonObject, val capabilities: 
     }
 }
 
-internal fun executionSelection(profile: PlatformV2, connection: ProviderConnection?, privacyScope: String): GatewayExecutionSelection {
+/** Resolve once per admission. Existing jobs keep the parameter set they accepted. */
+internal data class GatewayLlamaPolicy(val mode: ReasoningMode, val controls: LlamaReasoningOptions)
+
+internal fun AppFeatureSettings.gatewayLlamaPolicy(profile: PlatformV2, chatId: Int? = null): GatewayLlamaPolicy? {
+    if (profile.compatibleType != ClientType.LLAMA) return null
+    val preference = profileReasoningPreferences[profile.uid] ?: return null
+    // The old boolean remains part of legacy job identities. An explicit
+    // Auto choice lets the template decide and must not force thinking on.
+    if (preference.llama == null && preference.origin != ReasoningPreferenceOrigin.USER) return null
+    val options = preference.llama ?: LlamaReasoningOptions()
+    val slider = chatId?.let { conversationIntelligenceEffort[it] }
+    val mode = ProfileReasoningPolicy.forRequest(
+        profile.reasoning,
+        ProfileReasoningPolicy.forSlider(preference, slider),
+        llamaReasoningModes[profile.uid],
+        chatId?.let { conversationReasoning[it] }
+    )
+    return GatewayLlamaPolicy(mode, options.resolve(mode, slider))
+}
+
+private fun instructionDigest(message: String): String =
+    MessageDigest.getInstance("SHA-256").digest(message.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+
+/** Replace the digest only in the private admission request. Never persist this copy. */
+internal fun GatewayExecutionSelection.forAdmission(budgetMessage: String?): GatewayExecutionSelection {
+    val digest = generationParameters["reasoning_budget_message_sha256"]
+    if (budgetMessage == null && digest == null) return this
+    check(providerKind == ClientType.LLAMA.name && budgetMessage != null && digest == JsonPrimitive(instructionDigest(budgetMessage))) {
+        "The selected reasoning instruction changed before Gateway admission."
+    }
+    return copy(
+        generationParameters = JsonObject(
+            generationParameters - "reasoning_budget_message_sha256" + ("reasoning_budget_message" to JsonPrimitive(budgetMessage))
+        )
+    )
+}
+
+internal fun executionSelection(profile: PlatformV2, connection: ProviderConnection?, privacyScope: String, llama: GatewayLlamaPolicy? = null): GatewayExecutionSelection {
     require(GitHubAutonomousEngineeringPolicy.supportsSavedJobs(profile))
     check(profile.providerConnectionUid == null || connection?.uid == profile.providerConnectionUid) { "The selected provider connection is unavailable." }
     val endpoint = selectedEndpoint(profile.apiUrl)
@@ -74,7 +117,16 @@ internal fun executionSelection(profile: PlatformV2, connection: ProviderConnect
         profile.topP?.let { put("top_p", it) }
         profile.topK?.let { put("top_k", it) }
         profile.maxTokens?.let { put("max_tokens", it) }
-        put("reasoning", profile.reasoning)
+        if (llama == null) {
+            put("reasoning", profile.reasoning)
+        } else {
+            require(profile.compatibleType == ClientType.LLAMA)
+            if (llama.mode != ReasoningMode.AUTO) put("reasoning", llama.mode == ReasoningMode.ON)
+            llama.controls.effort?.let { put("reasoning_effort", it) }
+            llama.controls.budgetTokens?.let { put("reasoning_budget_tokens", it) }
+            llama.controls.preserve?.let { put("preserve_reasoning", it) }
+            llama.controls.budgetMessage?.let { put("reasoning_budget_message_sha256", instructionDigest(it)) }
+        }
         profile.ollamaOptions?.takeIf(String::isNotBlank)?.let { raw ->
             require(raw.length <= 8192) { "Selected model options exceed their bound." }
             val options = Json.parseToJsonElement(raw) as? JsonObject ?: error("Selected model options are invalid.")

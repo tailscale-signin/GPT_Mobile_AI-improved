@@ -9,6 +9,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ResearchExtractionPacketTest {
+    @Test fun sentenceAndUnicodeBoundariesRetainExactNumericRelationship() {
+        val first = "The reported improvement was 12 mg after treatment. "
+        val text = first + "A second finding contains an emoji 🧪 and additional context."
+        val proposed = first.length + 17
+        val boundary = researchExtractionBoundary(text, 0, proposed)
+        assertEquals(first.trimEnd(), text.substring(0, boundary))
+        assertTrue("12 mg after treatment." in text.substring(0, boundary))
+        val emoji = text.indexOf("🧪")
+        val safe = researchExtractionBoundary(text, first.length, emoji + 1)
+        assertFalse(safe > 0 && Character.isHighSurrogate(text[safe - 1]))
+        assertEquals(text.substring(first.length, safe), text.substring(first.length, safe).toByteArray(Charsets.UTF_8).toString(Charsets.UTF_8))
+    }
+
     private val passage = "The device supports two parallel requests. The complete finding includes its observed limitations and contrary evidence. ".repeat(40)
     private val source = ResearchSource("S1", "https://example.org/source", "Source", "Read", passage, versionId = "v1")
     private val questions = listOf(ResearchQuestion("Q1", "What are the documented limits?"))

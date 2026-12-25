@@ -1,0 +1,39 @@
+{
+  "scope": "Focused JVM code graph repair; original compiler run precedes final validation of already-packed schema 3, final wire and 50-case Gateway runs cover that delta. Full current Android artifact size remains unqualified.",
+  "source_parent": "5e75b3f74368722941472de0f176931098d7a0b9",
+  "reviewed_commit": "2f2a431ec81f6cb18b5197683f4482847a294f26",
+  "source_sha256": {
+    "gateway/v14/code_graph/engine.py": "ad6592db8de69775a38d05b97bb299eaf49fb728eb21e36f9b5c7736b9ee791c",
+    "gateway/v14/code_graph/jvm_impact.py": "082535e9890174172b1386f0dc9fd481577ed2c0d5dd4ee352c07afcc405beb0",
+    "gateway/v14/code_graph/jvm_reachability.py": "ceb429ab25fc4318c4be53271953229ee322145884d124019c09d96619824d02",
+    "gateway/v14/code_graph/jvm_index_wire.py": "eec8f203e61488876e1954f0e60e8fd3a61e9b6c312c5baf961797471e6391c4",
+    "gateway/v14/code_graph/source_roles.py": "ca9e04742b48a5ab9bc8a167d4337e2836d4f049a236cacbe05c066d17a0ca40",
+    "gateway/tests/test_gateway_jvm_impact.py": "6619ca7bc534435533792179a50a50da3990ca3d26fa19c5e85e14e488306e36",
+    "scripts/build_jvm_call_index.py": "f2d1e9acfc1c417b13f034d6550fe7b4852685defe7ceb08e6c221f59ee42f28",
+    "scripts/tests/test_jvm_call_index.py": "6570e379fb68bd1df365f81b2699ec83440c636c009cfd5efd53673d6028eb7b",
+    "scripts/tests/test_jvm_provenance.py": "00335c9c3f35961874996eee1b9b0c0d4ca0b4315e55190f869a4b5e602f2c3a",
+    "scripts/tests/test_jvm_index_wire.py": "bd3f78a8575e77463cd5ec1e796b7f1d04c21903a69f2d67707e5ec6aadc69a9"
+  },
+  "observed_runs": {
+    "compiler_parent": {
+      "run": 26,
+      "passed": 25,
+      "skipped": 1
+    },
+    "final_wire": {
+      "passed": 8
+    },
+    "gateway": {
+      "passed": 50
+    }
+  },
+  "overlapping_populations": true,
+  "unchanged_json_limit": 134217728,
+  "synthetic_size": {
+    "original": 6631943,
+    "compact": 123175,
+    "methods": 2,
+    "calls": 4000,
+    "full_android_artifact": false
+  }
+}

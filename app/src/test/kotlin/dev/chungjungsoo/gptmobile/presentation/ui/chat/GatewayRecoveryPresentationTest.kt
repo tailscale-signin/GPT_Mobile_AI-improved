@@ -52,10 +52,62 @@ class GatewayRecoveryPresentationTest {
     }
 
     @Test fun emittedUnknownOperationOutcomeRequiresReconciliation() {
-        val job = GatewayEngineeringJob("saved", "owner/repo", "work", state = "NEEDS_INPUT", revision = 7, createdAt = 1.0, deadline = 500.0, message = "Write result unknown", blockedReason = buildJsonObject { put("code", "EXECUTION_OPERATION_UNKNOWN_OUTCOME") })
+        val job = GatewayEngineeringJob(
+            "saved", "owner/repo", "work", state = "NEEDS_INPUT", revision = 7, createdAt = 1.0, deadline = 500.0, message = "Write result unknown",
+            blockedReason = buildJsonObject {
+                put("code", "EXECUTION_OPERATION_UNKNOWN_OUTCOME")
+                put("failure_classification", buildJsonObject {})
+            }
+        )
         val saved = gatewayRecoveryPresentation(binding.copy(job = job))
         assertTrue(saved.nextAction.contains("reconcile the remote result"))
         assertFalse(saved.canReconcileRequest)
+    }
+
+    @Test fun acceptedStalledJobKeepsOriginalSelectionAndOffersCheckpointInspection() {
+        val job = GatewayEngineeringJob(
+            "saved", "owner/repo", "work", state = "NEEDS_INPUT", revision = 9, createdAt = 1.0, deadline = 500.0, message = "Private model suggestion to reset all work",
+            blockedReason = buildJsonObject {
+                put("code", "ENGINEERING_NO_SUBSTANTIVE_PROGRESS")
+                put("failed_stage", "IMPLEMENT")
+                put("retryable", false)
+                put("recovery_action", "RUN_UNTRUSTED_COMMAND")
+            }
+        )
+        val saved = gatewayRecoveryPresentation(binding.copy(job = job))
+        assertEquals("NEEDS_INPUT", saved.stage)
+        assertEquals("original-profile", saved.profileUid)
+        assertEquals("chosen-model", saved.requestedModel)
+        assertTrue(saved.nextAction.contains("original task's limits"))
+        assertFalse(saved.nextAction.contains("RUN_UNTRUSTED_COMMAND"))
+        assertFalse(saved.nextAction.contains("Private model"))
+        assertFalse(saved.canReconcileRequest)
+        assertTrue(saved.canCancel)
+    }
+
+    @Test fun genericHostFailureUsesItsTypedCauseAndPrioritizesUncertainMutations() {
+        fun blocked(category: String, condition: String, action: String) = buildJsonObject {
+            put("error_code", "ENGINEERING_STEP_FAILED")
+            put(
+                "failure_classification",
+                buildJsonObject {
+                    put("schema_version", 1)
+                    put("category", category)
+                    put("condition", condition)
+                    put("recovery_action", action)
+                    put("requires_reconciliation", category == "MUTATION_OUTCOME")
+                    put("authorizes_retry", false)
+                    put("requires_original_criterion_verification", true)
+                }
+            )
+        }
+        val job = GatewayEngineeringJob("saved", "owner/repo", "work", state = "NEEDS_INPUT", revision = 9, createdAt = 1.0, deadline = 500.0, message = "Retained failure", blockedReason = blocked("DURABLE_STORAGE", "PREREQUISITE", "RESTORE_DURABLE_STORAGE"))
+        assertEquals("ENGINEERING_STEP_FAILED", gatewayRecoveryPresentation(binding.copy(job = job)).reason)
+        assertTrue(gatewayRecoveryPresentation(binding.copy(job = job)).nextAction.contains("verify its retained checkpoint"))
+        val uncertain = gatewayRecoveryPresentation(binding.copy(job = job.copy(blockedReason = blocked("MUTATION_OUTCOME", "UNKNOWN", "RECONCILE_REMOTE_OUTCOME"))))
+        assertTrue(uncertain.nextAction.contains("reconcile the remote result"))
+        assertFalse(uncertain.canReconcileRequest)
+        assertTrue(uncertain.canCancel)
     }
 
     @Test fun actualGatewayHardwareReceiptDisplaysProviderReportedEvidence() {

@@ -25,9 +25,11 @@ import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.github.GatewayAgentWorkspace
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringBinding
 import dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceCommandReceipt
+import dev.chungjungsoo.gptmobile.data.github.workspaceFlag
 import dev.chungjungsoo.gptmobile.data.github.workspaceText
 import dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubCodeDiff
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -37,6 +39,11 @@ internal fun GatewayAgentWorkspaceSection(binding: GatewayEngineeringBinding, se
     val observed = state.workspace?.takeIf { state.workspaceRequestId == binding.request.requestId && it.jobId == binding.job?.id }
     val board = observed?.copy(availableActions = observed.availableActions.filter { observed.canRunWithUnresolvedCommands(binding, it) })
     val stale = board != null && board.headSha != binding.job?.headSha
+    if (board?.historicalObservation != null) {
+        TextButton(onClick = { model.openWorkspace(binding) }, enabled = !state.busy) { Text("Refresh from Gateway") }
+        GatewayHistoricalWorkspacePanel(board)
+        return
+    }
     val pending = binding.workspaceCommand
     val receipt = state.workspaceReceipt?.takeIf { it.commandId == pending?.commandId && it.jobId == pending.jobId } ?: pending?.receipt
     val enabled = !state.busy && !stale && pending?.settled != false
@@ -73,13 +80,26 @@ internal fun GatewayAgentWorkspaceSection(binding: GatewayEngineeringBinding, se
         return
     }
     Text("Source ${board.headSha.take(12)} · observation ${board.revision}", style = MaterialTheme.typography.labelSmall)
+    if (board.observationRetained == false) Text("This workspace observation could not be saved for offline viewing.", style = MaterialTheme.typography.bodySmall)
     if (stale) Text("This view belongs to the previous source. Refresh before applying changes.", color = MaterialTheme.colorScheme.error)
+    if (!stale) {
+        GatewayWorkspaceOverview(board)
+        val trace = remember(board, binding) { board.executionTrace(binding) }
+        if (trace != null) GatewayWorkspaceReceipt("Task trace and latest provider events", trace)
+    }
+    if (board.projection.isNotEmpty() && !board.projection.workspaceFlag("complete")) {
+        Text("This preview omits some details to keep the workspace responsive. Full evidence remains retained.", style = MaterialTheme.typography.bodySmall)
+        GatewayWorkspaceReceipt("Preview coverage", board.projection.toString())
+    }
     when (section) {
         "Workers" -> GatewayWorkerBoard(board, binding, enabled, model)
         "Agents" -> GatewayAgentBackendPanel(board, binding, enabled, model)
         "Review" -> GatewayWorkspaceReview(board, binding, state, enabled, model)
         "Environment" -> GatewayWorkspaceEnvironment(board, binding, enabled, model)
-        "Tools" -> GatewayWorkspaceTools(board, binding, enabled, model)
+        "Tools" -> {
+            GatewayWorkspaceTools(board, binding, enabled, model)
+            GatewayNativeGitWorkspace(board, binding, enabled, model, receipt?.result as? JsonObject)
+        }
     }
     if (section in setOf("Tools", "Agents", "Environment")) {
         receipt?.result?.let { GatewayWorkspaceReceipt("Latest command evidence", it.toString()) }
@@ -123,6 +143,11 @@ private fun GatewayWorkerBoard(board: GatewayAgentWorkspace, binding: GatewayEng
             worker.workspaceText("objective")?.let { Text(it) }
             listOf("head_sha", "source_sha", "candidate_check_id", "test_status", "blocked_reason", "findings").forEach { key -> worker.workspaceText(key)?.let { Text("${key.replace('_', ' ')} · $it", style = MaterialTheme.typography.bodySmall) } }
             GatewayWorkspaceReceipt("Worker tools and evidence", worker.toString())
+            if (board.canRun("worker_cancel") && worker.workspaceText("state") == "ACTIVE" && id.isNotBlank()) {
+                TextButton(enabled = enabled, onClick = {
+                    model.workspaceCommand(binding, "worker_cancel", buildJsonObject { put("worker_id", id) })
+                }) { Text("Cancel worker") }
+            }
             if (board.canRun("worker_wave") && worker.workspaceText("state") == "ACTIVE") {
                 TextButton(enabled = enabled, onClick = {
                     model.workspaceCommand(binding, "worker_wave", buildJsonObject { put("workers", JsonArray(listOf(buildJsonObject { put("worker_id", id) }))) })

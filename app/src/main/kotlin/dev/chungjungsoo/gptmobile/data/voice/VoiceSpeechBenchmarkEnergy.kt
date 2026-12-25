@@ -74,7 +74,7 @@ internal data class VoiceSpeechBenchmarkEnergyObservation(
             }
         }
 
-    /** An unchanged/coarse counter is not evidence of zero consumption. Never used for ranking. */
+    /** An unchanged/coarse counter is not evidence of zero consumption and cannot qualify a workload comparison. */
     val observedCounterDecreaseNanowattHours: Long?
         get() = if (status == VoiceSpeechEnergyStatus.COUNTER_DECREASE_OBSERVED) checkNotNull(start.remainingNanowattHours) - checkNotNull(end?.remainingNanowattHours) else null
 

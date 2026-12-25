@@ -1,0 +1,62 @@
+{
+  "scope": "Canonical recovery priority/permission regression; whole recovery object, exact native failure classifier and typed vocabularies",
+  "baseline": false,
+  "sourceRevision": "f8210017ac9fb15bb5e4bad0658822aaa6173826",
+  "sources": [
+    {
+      "compiledFile": "GitHubEffectiveRecovery.kt",
+      "compiledSha256": "6d1af883272bc992254e224122015c89ff65c332eca09a417f7c2f13300cceb4",
+      "scope": "Complete production recovery object; f821 source in negative control",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt",
+      "sourceSha256": "6d1af883272bc992254e224122015c89ff65c332eca09a417f7c2f13300cceb4"
+    },
+    {
+      "compiledFile": "GitHubRecoveryProjectionTest.kt",
+      "compiledSha256": "4f7ddeadd281fa9f82760ab4df06a1eff89b56fe90fc3dd93a01dbfbf719c02f",
+      "scope": "Complete actual regression test class",
+      "source": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt",
+      "sourceSha256": "4f7ddeadd281fa9f82760ab4df06a1eff89b56fe90fc3dd93a01dbfbf719c02f"
+    },
+    {
+      "compiledFile": "GitHubExecutionLedger.kt",
+      "compiledSha256": "c9f6b4fc46c95040496000ffdd1002762eb059988c5a51c4b985af13632295a1",
+      "scope": "Exact hasPrimaryFailure and its text helper only; full ledger attach remains hosted",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLedger.kt",
+      "sourceSha256": "5d73edabc1e681e5f550853787b2a230c1405f0e99f1f8eb23c16be744ec5d70"
+    },
+    {
+      "compiledFile": "GitHubTransportRecovery.kt",
+      "compiledSha256": "b84cc631b06503c2a0cbd2698fc0067e0086cae251f04a768006b8da848c6344",
+      "scope": "Exact transport failure vocabulary",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportRecovery.kt",
+      "sourceSha256": "ed8ba03922f6aba0ef42874ab99adc3e9c99975bb3322b7a5b2f3964e378abdc"
+    },
+    {
+      "compiledFile": "ProviderRecoveryFailure.kt",
+      "compiledSha256": "c4f8e76fef78c1aabc9f4ea7e2b244f3a7af7d448a873e1a79f09fba3daa9731",
+      "scope": "Exact local recovery failure vocabulary",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderRecoveryFailure.kt",
+      "sourceSha256": "71cc39e78f0b214aa1ff80660a9553f11a78612759d59f0e7ab78ae443f09e22"
+    },
+    {
+      "compiledFile": "GitHubEvidenceBook.kt",
+      "compiledSha256": "22fe3c4fd99f9a059318f03681ba7bd80d03b5d1b69ad90900632d81b83d41e3",
+      "scope": "Exact digest declaration",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+      "sourceSha256": "a925dc9916ccadf3744dcc5536f52da1b782e5b211cb7de4ab6d9a8e3216312d"
+    },
+    {
+      "compiledFile": "UnexercisedReviewComparison.kt",
+      "compiledSha256": "296ccd5573af4f171b09ef766da8d7870d0b9b66bf5c91ec2e58a21ec6f7ca64",
+      "scope": "Failing port for an unexercised independent inventory branch"
+    },
+    {
+      "compiledFile": "UnexercisedReadBoundary.kt",
+      "compiledSha256": "f73c456c82ba251a43c4414a4369ba055bb5d7e8f6c825191e2ad71c4ab75fbf",
+      "scope": "Failing port used only by publicationText, which this scope does not exercise"
+    }
+  ],
+  "fullLedgerSessionAndRoomExecution": "HOSTED_PENDING",
+  "compileExit": 0,
+  "junitExit": 0
+}

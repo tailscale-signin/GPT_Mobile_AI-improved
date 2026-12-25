@@ -1,6 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityReadContext
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPairedRequestSource
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewaySignedRequest
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -10,6 +13,7 @@ import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -19,6 +23,88 @@ import org.junit.Test
 
 class GatewayJobClientTest {
     private val config = ProviderRequestConfig("http://192.168.1.9:8090/v1", null)
+
+    @Test fun passiveConsumersShareRecentIdentityButAdmissionAndOwnedAuditsStayFresh() = runBlocking {
+        var calls = 0
+        var now = 0L
+        HttpClient(
+            MockEngine {
+                calls++
+                respond("""{"schema_version":1,"protocol_version":1,"gateway_id":"canonical","principal_id":"owner"}""")
+            }
+        ) { install(HttpTimeout) }.use { http ->
+            val client = GatewayJobClient(http, now = { now })
+            client.observeIdentity(config)
+            client.observeIdentity(config)
+            assertEquals(1, calls)
+            client.identity(config)
+            assertEquals(2, calls)
+            client.observeIdentity(config)
+            assertEquals(2, calls)
+            withContext(GatewayCapabilityReadContext()) { client.observeIdentity(config) }
+            assertEquals(3, calls)
+            now = 1_000
+            client.observeIdentity(config)
+            assertEquals(4, calls)
+            for (changed in listOf(config.copy(token = "other"), config.copy(apiUrl = "http://192.168.1.10:8090/v1"), config.copy(profileRevision = "changed"))) {
+                client.observeIdentity(changed)
+            }
+            assertEquals(7, calls)
+        }
+    }
+
+    @Test fun pairedAuthorityChangedDuringPassiveReadCannotSupplyAnIdentity() = runBlocking {
+        var authority = "first-session"
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val paired = object : GatewayPairedRequestSource {
+            override suspend fun identity(config: ProviderRequestConfig) = authority
+            override suspend fun prepare(config: ProviderRequestConfig, method: String, path: String, body: String): GatewaySignedRequest? = null
+        }
+        HttpClient(
+            MockEngine {
+                entered.complete(Unit)
+                release.await()
+                respond("""{"schema_version":1,"protocol_version":1,"gateway_id":"canonical","principal_id":"old-owner"}""")
+            }
+        ) { install(HttpTimeout) }.use { http ->
+            val client = GatewayJobClient(http, pairedRequests = paired)
+            val read = async { runCatching { client.observeIdentity(config) } }
+            entered.await()
+            authority = "replacement-session"
+            release.complete(Unit)
+            val failure = read.await().exceptionOrNull()
+            assertTrue(failure is GatewayAdmissionException)
+            assertEquals(GatewayAdmissionReason.IDENTITY_MISMATCH, (failure as GatewayAdmissionException).reason)
+        }
+    }
+
+    @Test fun overlappingIdentityReadsNeverShareAcrossCredentialsOrProfileRevisions() = runBlocking {
+        for (changed in listOf(config.copy(token = "different-test-authority"), config.copy(profileRevision = "b".repeat(64)))) {
+            var calls = 0
+            val entered = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            HttpClient(
+                MockEngine {
+                    calls++
+                    if (calls == 1) {
+                        entered.complete(Unit)
+                        release.await()
+                    }
+                    respond("""{"schema_version":1,"protocol_version":1,"gateway_id":"canonical","principal_id":"owner"}""")
+                }
+            ) { install(HttpTimeout) }.use { http ->
+                val client = GatewayJobClient(http)
+                val first = async { client.identity(config) }
+                entered.await()
+                val separate = async { client.identity(changed) }
+                assertEquals("canonical", separate.await().gatewayId)
+                assertEquals(2, calls)
+                release.complete(Unit)
+                first.await()
+            }
+        }
+    }
 
     @Test fun overlappingIdentityReadsShareOnlyTheSameAuthenticatedInFlightObservation() = runBlocking {
         var calls = 0

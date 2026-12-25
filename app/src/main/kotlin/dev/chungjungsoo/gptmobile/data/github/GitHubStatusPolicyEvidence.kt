@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -11,6 +12,22 @@ import kotlinx.serialization.json.put
 
 /** Observations from the selected policy receipt, never authority or inferred absence. */
 internal object GitHubStatusPolicyEvidence {
+    fun completeClassicProtection(protection: JsonObject): Boolean {
+        if (protection["available"] != JsonPrimitive(true)) return false
+        val data = protection["data"] as? JsonObject ?: return false
+        val checks = data["required_status_checks"] ?: return false
+        if (checks == JsonNull) return true
+        val policy = checks as? JsonObject ?: return false
+        val contexts = policy["contexts"]
+        val producers = policy["checks"]
+        if (contexts == null && producers == null) return false
+        fun validName(value: kotlinx.serialization.json.JsonElement?): Boolean =
+            (value as? JsonPrimitive)?.let { it.isString && it.content.isNotBlank() } == true
+        if (contexts != null && (contexts !is JsonArray || contexts.any { !validName(it) })) return false
+        if (producers != null && (producers !is JsonArray || producers.any { !validName((it as? JsonObject)?.get("context")) })) return false
+        return true
+    }
+
     fun completeRuleRows(rules: JsonObject): Boolean = rules["available"] == JsonPrimitive(true) &&
         rules["complete"] != JsonPrimitive(false) &&
         (rules["data"] as? JsonArray)?.all { rule ->
@@ -29,11 +46,10 @@ internal object GitHubStatusPolicyEvidence {
         fun sourceState(key: String, expectsArray: Boolean): String {
             val observation = policy?.get(key) as? JsonObject ?: return "UNOBSERVED"
             if (observation["available"] == JsonPrimitive(true)) {
-                val data = observation["data"]
                 val valid = if (expectsArray) {
                     completeRuleRows(observation)
                 } else {
-                    data is JsonObject
+                    completeClassicProtection(observation)
                 }
                 return if (valid) "OBSERVED" else "INVALID_RESPONSE"
             }

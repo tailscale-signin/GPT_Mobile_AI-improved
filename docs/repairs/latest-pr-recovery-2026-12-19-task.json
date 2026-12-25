@@ -1,0 +1,20 @@
+{
+  "schema": "gptmobile.engineering-task.v1",
+  "task": "latest-pr-recovery-2026-12-19",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "baseBranch": "feature/windows-native-benchmark-kit",
+  "baseSha": "b6ea9a84903ff12df3325984f612eee1f416a09e",
+  "baseTree": "bcda9d5af1a90f8a31f1b35a8a2c939cce785e33",
+  "workingBranch": "feature/windows-native-benchmark-kit",
+  "parentPullRequest": 2651,
+  "intent": "Implement the latest audit's recoverable execution, evidence, efficiency and qualification improvements while preserving current authority and concurrent work.",
+  "checkpointScope": "Development checkpoint; hosted and physical qualification require independent evidence.",
+  "state": "SCOPED_HOST_VERIFIED",
+  "integratedOn": "29dcf9141050128f5f3ae5f4f01088a85437bf7e",
+  "validationReceipt": "docs/repairs/evidence/latest-pr-recovery-2026-12-19/host.json",
+  "qualificationLimits": [
+    "Android integration and physical device execution pending",
+    "Windows installation and live-provider quality pending",
+    "Signed publication pending exact-head and merged-main verification"
+  ]
+}

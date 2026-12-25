@@ -1,5 +1,7 @@
 """Focused durable action-ledger tests; intentionally independent of FastAPI."""
 from contextlib import closing
+import hashlib
+import json
 import sqlite3
 import sys
 import tempfile
@@ -8,11 +10,12 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from contextvars import ContextVar
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from v14.actions import (
     ActionConflict,
     ActionLedger,
+    ActionLedgerUnavailable,
     ActionReplay,
     ExternalOutcomeUnknown,
     IdempotencyConflict,
@@ -56,6 +59,77 @@ class ActionLedgerTests(unittest.TestCase):
         self.ledger.uncertain("owner", "job", "call")
         with self.assertRaises(ExternalOutcomeUnknown):
             self.ledger.begin("owner", "job", "call", self.binding, {"sku": "A"})
+
+    def test_legacy_check_migration_preserves_receipts_and_unknown_attempts(self):
+        binding = json.dumps(self.binding, sort_keys=True, separators=(',', ':'))
+        binding_digest = hashlib.sha256(binding.encode()).hexdigest()
+        argument_digest = hashlib.sha256(b'{}').hexdigest()
+        with closing(self.runtime._durable_connect()) as db, db:
+            db.execute("""CREATE TABLE gateway_actions (
+                principal_id TEXT NOT NULL, job_id TEXT NOT NULL, action_id TEXT NOT NULL,
+                binding_json TEXT NOT NULL, binding_digest TEXT NOT NULL, argument_digest TEXT NOT NULL,
+                state TEXT NOT NULL CHECK(state IN ('dispatching','completed','completed_omitted','uncertain')),
+                certainty TEXT NOT NULL CHECK(certainty IN ('known','unknown')), result_json TEXT,
+                created_at REAL NOT NULL, updated_at REAL NOT NULL,
+                PRIMARY KEY(principal_id,job_id,action_id))""")
+            db.execute("CREATE INDEX index_gateway_actions_updated ON gateway_actions(updated_at)")
+            for identity, state, certainty, result in [('saved', 'completed', 'known', '{"ok":true}'),
+                                                       ('lost', 'uncertain', 'unknown', None)]:
+                db.execute('INSERT INTO gateway_actions VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+                           ('owner', 'job', identity, binding, binding_digest, argument_digest, state, certainty, result, 1, 2))
+            db.execute("""CREATE TABLE gateway_action_attempts (attempt INTEGER PRIMARY KEY AUTOINCREMENT,
+                principal_id TEXT NOT NULL,job_id TEXT NOT NULL,action_id TEXT NOT NULL,
+                operation_kind TEXT NOT NULL,state TEXT NOT NULL,started_at REAL NOT NULL,finished_at REAL)""")
+            db.execute("INSERT INTO gateway_action_attempts VALUES (7,'owner','job','lost','mutation','uncertain',1,2)")
+        class FailedMigration(sqlite3.Connection):
+            def execute(self, sql, *args):
+                if sql.startswith('INSERT INTO gateway_actions ('):
+                    raise sqlite3.OperationalError('migration copy failed')
+                return super().execute(sql, *args)
+        with patch.object(self.runtime, '_durable_connect', side_effect=lambda: sqlite3.connect(Path(self.temp.name) / 'journal.db', factory=FailedMigration)):
+            with self.assertRaises(ActionLedgerUnavailable):
+                self.ledger.begin('owner', 'job', 'saved', self.binding, {})
+        with closing(self.runtime._durable_connect()) as db:
+            self.assertEqual(2, db.execute('SELECT COUNT(*) FROM gateway_actions').fetchone()[0])
+            self.assertEqual([], db.execute("SELECT name FROM sqlite_master WHERE name='gateway_actions_before_admission'").fetchall())
+        self.assertEqual({'ok': True}, self.ledger.begin('owner', 'job', 'saved', self.binding, {}).result)
+        with self.assertRaises(ExternalOutcomeUnknown):
+            self.ledger.begin('owner', 'job', 'lost', self.binding, {})
+        self.ledger.begin('owner', 'new-job', 'held', self.binding, {})
+        self.ledger.reject_before_dispatch('owner', 'new-job', 'held', 'GITHUB_CREDENTIALS_SUSPENDED')
+        self.assertIsNone(ActionLedger(self.runtime).begin('owner', 'new-job', 'held', self.binding, {}))
+        with closing(self.runtime._durable_connect()) as db:
+            self.assertEqual([(7, 'uncertain', 1.0, 2.0)], db.execute("SELECT attempt,state,started_at,finished_at FROM gateway_action_attempts WHERE action_id='lost'").fetchall())
+            self.assertEqual(2, db.execute("SELECT COUNT(*) FROM gateway_actions WHERE job_id='job'").fetchone()[0])
+
+    def test_known_non_dispatch_cannot_rebind_or_bypass_an_unknown_sibling_write(self):
+        self.ledger.begin('owner', 'job', 'held', self.binding, {})
+        self.ledger.reject_before_dispatch('owner', 'job', 'held', 'GITHUB_CREDENTIALS_SUSPENDED')
+        with self.assertRaises(ActionConflict):
+            self.ledger.begin('owner', 'job', 'held', self.binding, {'changed': True})
+        with closing(self.runtime._durable_connect()) as db, db:
+            retained = db.execute("SELECT result_json FROM gateway_actions WHERE action_id='held'").fetchone()[0]
+            db.execute("UPDATE gateway_actions SET result_json=? WHERE action_id='held'", ('{"dispatched":true}',))
+        with self.assertRaises(ExternalOutcomeUnknown):
+            self.ledger.begin('owner', 'job', 'held', self.binding, {})
+        with closing(self.runtime._durable_connect()) as db, db:
+            db.execute("UPDATE gateway_actions SET result_json=? WHERE action_id='held'", (retained,))
+        self.ledger.begin('owner', 'job', 'other', self.binding, {})
+        self.ledger.uncertain('owner', 'job', 'other')
+        with self.assertRaises(ExternalOutcomeUnknown):
+            self.ledger.begin('owner', 'job', 'held', self.binding, {})
+        with self.assertRaises(ActionLedgerUnavailable):
+            self.ledger.reject_before_dispatch('owner', 'job', 'other', 'GITHUB_CREDENTIALS_SUSPENDED')
+        with self.assertRaises(ExternalOutcomeUnknown):
+            self.ledger.begin('owner', 'job', 'other', self.binding, {})
+
+    def test_failed_non_dispatch_receipt_cannot_release_a_pending_intent(self):
+        self.ledger.begin('owner', 'job', 'held', self.binding, {})
+        with patch.object(self.runtime, '_durable_connect', side_effect=OSError('disk unavailable')):
+            with self.assertRaises(ActionLedgerUnavailable):
+                self.ledger.reject_before_dispatch('owner', 'job', 'held', 'GITHUB_CREDENTIALS_SUSPENDED')
+        with self.assertRaises(ExternalOutcomeUnknown):
+            self.ledger.begin('owner', 'job', 'held', self.binding, {})
 
     def test_result_commit_failure_after_external_success_stays_unknown(self):
         base_connect = self.runtime._durable_connect

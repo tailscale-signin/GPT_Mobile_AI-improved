@@ -37,7 +37,7 @@ class ChatDatabaseV2MigrationsTest {
     }
 
     @Test
-    fun `new platform defaults max tool calls to fifty`() {
+    fun `new platform defaults to unlimited tool calls`() {
         val platform = PlatformV2(
             name = "OpenAI",
             compatibleType = ClientType.OPENAI,
@@ -45,7 +45,7 @@ class ChatDatabaseV2MigrationsTest {
             model = "gpt-5.6"
         )
 
-        assertEquals(50, platform.maxToolCalls)
+        assertEquals(Int.MAX_VALUE, platform.maxToolCalls)
     }
 
     @Test
@@ -97,7 +97,7 @@ class ChatDatabaseV2MigrationsTest {
             }
         }
 
-        assertEquals(10, ChatDatabaseV2Migrations.ALL_MIGRATIONS.first().startVersion)
+        assertEquals(1, ChatDatabaseV2Migrations.ALL_MIGRATIONS.first().startVersion)
         assertEquals(54, ChatDatabaseV2Migrations.ALL_MIGRATIONS.last().endVersion)
 
         assertEquals(10, ChatDatabaseV2Migrations.MIGRATION_10_11.startVersion)

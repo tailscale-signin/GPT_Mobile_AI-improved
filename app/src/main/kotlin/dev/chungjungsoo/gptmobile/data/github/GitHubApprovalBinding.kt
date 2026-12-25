@@ -33,8 +33,15 @@ internal object GitHubApprovalBinding {
     suspend fun automaticallyApproved(store: GitHubRepositoryStateStore, taskId: String): Boolean =
         store.read(SCOPE, key(taskId))?.get("automatic_approval") == JsonPrimitive(true)
 
+    suspend fun fixturePatchConsent(store: GitHubRepositoryStateStore, taskId: String): JsonObject? =
+        store.read(SCOPE, key(taskId))?.get("fixture_patch_consent") as? JsonObject
+
+    /** New cards retain their accepted mode; an old card never inherits a newly selected preference. */
+    suspend fun effectiveIntegrationTask(store: GitHubRepositoryStateStore, taskId: String, original: String): String =
+        GitHubIntegrationTestMode.effectiveTask(original, store.read(SCOPE, key(taskId)))
+
     fun isApprovalPause(failure: String?): Boolean = failure != null &&
-        (failure.trim() == "Review the saved change to continue." || dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord.classify(failure).category == "WAITING_FOR_APPROVAL")
+        (failure.trim() in setOf("Review the saved change to continue.", GitHubFixturePatchConsent.PENDING_MESSAGE) || dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord.classify(failure).category == "WAITING_FOR_APPROVAL")
 
     suspend fun bind(
         store: GitHubRepositoryStateStore,
@@ -47,10 +54,21 @@ internal object GitHubApprovalBinding {
         profileContract: String = "",
         expectedHeadSha: String? = null,
         patchDigest: String? = null,
-        requireSameSource: Boolean = false
+        requireSameSource: Boolean = false,
+        integrationTestMode: GitHubIntegrationTestMode? = null,
+        integrationPaginationMode: String? = null,
+        fixturePatchConsent: JsonObject? = null
     ): String? {
         require(expectedHeadSha == null || expectedHeadSha.matches(Regex("[a-fA-F0-9]{40}")))
         require(patchDigest == null || patchDigest.matches(Regex("[a-fA-F0-9]{64}")))
+        require(
+            fixturePatchConsent == null ||
+                fixturePatchConsent["schema"] == JsonPrimitive("github.fixture-patch-consent.v1") &&
+                fixturePatchConsent["engineering_task_id"] == JsonPrimitive(taskId) &&
+                fixturePatchConsent["branch"] == JsonPrimitive(branch) &&
+                fixturePatchConsent["expected_head_sha"] == JsonPrimitive(expectedHeadSha) &&
+                fixturePatchConsent["patch_digest"] == JsonPrimitive(patchDigest)
+        )
         val approvalBindingDigest = if (expectedHeadSha != null && patchDigest != null) {
             dedupeKey(chatId, "${workspace.owner}/${workspace.repo}", branch, expectedHeadSha, patchDigest, taskId)
         } else {
@@ -71,6 +89,9 @@ internal object GitHubApprovalBinding {
             put("status", "WAITING_FOR_APPROVAL")
             put("requested_model", model)
             put("profile_contract", profileContract)
+            integrationTestMode?.let { put("integration_test_mode", it.name) }
+            integrationPaginationMode?.let { put("integration_pagination_mode", it) }
+            fixturePatchConsent?.let { put("fixture_patch_consent", it) }
             expectedHeadSha?.let { put("expected_head_sha", it.lowercase(java.util.Locale.ROOT)) }
             patchDigest?.let { put("patch_digest", it.lowercase(java.util.Locale.ROOT)) }
             approvalBindingDigest?.let { put("approval_binding_sha256", it) }
@@ -119,7 +140,9 @@ internal object GitHubApprovalBinding {
         bind(
             store, replacementTaskId, workspace, branch, source.chatId, source.messageId,
             source.model, source.profileContract, expectedHeadSha, replacementPatchDigest,
-            requireSameSource = true
+            requireSameSource = true,
+            integrationTestMode = (original["integration_test_mode"] as? JsonPrimitive)?.contentOrNull?.let { mode -> GitHubIntegrationTestMode.entries.firstOrNull { it.name == mode } },
+            integrationPaginationMode = (original["integration_pagination_mode"] as? JsonPrimitive)?.contentOrNull
         )
         if (original["keep_fixture"] == JsonPrimitive(true)) keepFixture(store, replacementTaskId, workspace, branch)
         recordEvent(store, replacementTaskId, "approval_card_created", buildJsonObject { put("replaces_task_id", taskId) })
@@ -177,7 +200,8 @@ internal object GitHubApprovalBinding {
         workspace: GitHubConversationContext,
         branch: String,
         automatic: Boolean,
-        cancellationConfirmed: Boolean = false
+        cancellationConfirmed: Boolean = false,
+        approvalSource: String? = null
     ) {
         val field = if (automatic) "automatic_approval" else "user_rejected"
         if (!belongs(store, taskId, workspace, branch)) return
@@ -194,7 +218,16 @@ internal object GitHubApprovalBinding {
                 withDecision,
                 if (automatic) "approval_card_approved" else "approval_card_rejected",
                 buildJsonObject {
-                    put("decision_source", if (automatic) "AUTOMATIC_POLICY" else "USER")
+                    put(
+                        "decision_source",
+                        if (automatic && approvalSource in GitHubFixturePatchConsent.sources) {
+                            requireNotNull(approvalSource)
+                        } else if (automatic) {
+                            "AUTOMATIC_POLICY"
+                        } else {
+                            "USER"
+                        }
+                    )
                     if (!automatic) put("cancellation_confirmed", cancellationConfirmed)
                 }
             )
@@ -404,7 +437,7 @@ internal object GitHubApprovalBinding {
     suspend fun receipt(store: GitHubRepositoryStateStore, taskId: String, workspace: GitHubConversationContext, branch: String, summary: String, publication: JsonObject?, cancelledBeforePublication: Boolean): GitHubNativeDecisionReceipt? {
         val binding = store.read(SCOPE, key(taskId))?.takeIf { matches(it, taskId, workspace, branch) } ?: return null
         val (chatId, messageId) = source(binding) ?: return null
-        val sha = publication?.let { verifiedSha(taskId, branch, it) }
+        val sha = publication?.let { verifiedSha(taskId, branch, binding, it) }
         if (sha == null && (!cancelledBeforePublication || binding["user_rejected"] != JsonPrimitive(true))) return null
         return GitHubNativeDecisionReceipt(taskId, chatId, messageId, branch, summary, sha, sha != null && binding["automatic_approval"] == JsonPrimitive(true))
     }
@@ -413,20 +446,26 @@ internal object GitHubApprovalBinding {
     suspend fun continuation(store: GitHubRepositoryStateStore, taskId: String, workspace: GitHubConversationContext, branch: String, publication: JsonObject): Continuation? {
         val binding = store.read(SCOPE, key(taskId)) ?: return null
         if (!matches(binding, taskId, workspace, branch) || binding["continuation_queued_sha"] != null) return null
-        val sha = verifiedSha(taskId, branch, publication) ?: return null
+        val sha = verifiedSha(taskId, branch, binding, publication) ?: return null
         val (chatId, messageId) = source(binding) ?: return null
         return Continuation(taskId, chatId, messageId, branch, sha, binding.text("requested_model"), binding.text("profile_contract"))
     }
 
-    private fun verifiedSha(taskId: String, branch: String, publication: JsonObject): String? {
+    private fun verifiedSha(taskId: String, branch: String, binding: JsonObject, publication: JsonObject): String? {
         val sha = publication.text("sha")
+        val parent = publication.text("parent_sha")
+        val expected = binding.text("expected_head_sha")
+        val patch = binding.text("patch_digest")
         if (
             publication.text("engineering_task_id") != taskId ||
             publication.text("branch") != branch ||
             publication.text("approval_state") != "PUBLISHED" ||
             publication["remote_state_verified"] != JsonPrimitive(true) ||
             !sha.matches(Regex("[a-fA-F0-9]{40}")) ||
-            !publication.text("parent_sha").matches(Regex("[a-fA-F0-9]{40}"))
+            !parent.matches(Regex("[a-fA-F0-9]{40}")) ||
+            sha.equals(parent, ignoreCase = true) ||
+            (expected.isNotBlank() && !parent.equals(expected, ignoreCase = true)) ||
+            (patch.isNotBlank() && !publication.text("patch_digest").equals(patch, ignoreCase = true))
         ) {
             return null
         }

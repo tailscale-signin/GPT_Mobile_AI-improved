@@ -34,12 +34,14 @@ internal fun gatewayChatJobs(bindings: List<GatewayEngineeringBinding>, chatId: 
 
 internal fun gatewayRecoveryPresentation(binding: GatewayEngineeringBinding): GatewayRecoveryPresentation {
     val job = binding.job
-    val reason = job?.blockedReason?.string("code")
+    val reason = job?.blockedReason?.string("code") ?: job?.blockedReason?.string("error_code")
     val identity = job?.latestExecutionReceipt?.string("identity_status") ?: "UNAVAILABLE"
     val canReconcile = job == null && binding.executionAdmission != null && binding.executionSelection != null
+    val guidance = dev.chungjungsoo.gptmobile.data.github.ExecutionRecoveryGuidance.from(reason, job?.message.orEmpty(), job?.blockedReason)
     val next = when {
         job == null && !canReconcile -> "The saved request has no verified execution binding. Keep its evidence and explicitly select a profile before starting new work."
         job == null -> "Reconcile this saved request using its original route and request identity before considering another submission."
+        guidance != null -> guidance.explanation
         reason?.contains("UNCERTAIN", true) == true || reason?.contains("UNKNOWN_WRITE", true) == true || reason?.contains("UNKNOWN_OUTCOME", true) == true -> "Inspect the retained operation receipt and reconcile the remote result before retrying a write."
         reason?.contains("PRIVACY", true) == true -> "Review the privacy decision for this retained job. Its saved output remains available."
         reason?.contains("BUDGET", true) == true || reason?.contains("CAPACITY", true) == true -> "Review the exhausted budget or unavailable capacity. The selected model and route remain unchanged."

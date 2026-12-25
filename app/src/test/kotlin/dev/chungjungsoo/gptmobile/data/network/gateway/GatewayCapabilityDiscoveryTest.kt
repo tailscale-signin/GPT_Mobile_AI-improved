@@ -23,6 +23,49 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GatewayCapabilityDiscoveryTest {
+    @Test fun waitingOwnersShareOneFreshReadWithoutReusingTheCachedFailure() = runBlocking {
+        val selected = config.copy(apiUrl = "https://waiting-capability.example/v1", profileUid = "p", profileRevision = "revision", selectedModel = "model", providerType = "LLAMA")
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        var failed = true
+        // Late owners start their own read, so hold the shared one until every owner has joined it.
+        val joined = kotlinx.coroutines.CompletableDeferred<Unit>()
+        HttpClient(
+            MockEngine {
+                calls.incrementAndGet()
+                if (failed) throw SocketTimeoutException("private")
+                joined.await()
+                respond("""{"gatewayVersion":"18.1.6","instanceId":"${"c".repeat(32)}"}""")
+            }
+        ).use { http ->
+            val network = mockk<NetworkClient>()
+            every { network.gatewayReadClient() } returns http
+            coEvery { network.evictIdleConnections() } returns Unit
+            val api = GatewayAPIImpl(network)
+            assertTrue(runCatching { api.getCapabilities(selected) }.isFailure)
+            val previous = calls.get()
+            assertEquals(2, previous)
+            failed = false
+            val checkpoint = GatewayCapabilityWaitCheckpoint(
+                routeDigest = dev.chungjungsoo.gptmobile.data.research.researchHash(GatewayClientDiagnostics.routeIdentity(selected)),
+                profileDigest = dev.chungjungsoo.gptmobile.data.research.researchHash(selected.profileRevision.orEmpty()),
+                modelDigest = dev.chungjungsoo.gptmobile.data.research.researchHash("model"),
+                observedNetworkEpoch = LocalServiceHealth.networkEpoch,
+                taskDeadlineMillis = System.currentTimeMillis() + 90_000
+            )
+            val resumed = kotlinx.coroutines.coroutineScope {
+                (1..10).map {
+                    async(GatewayCapabilityResumeContext(checkpoint), kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                        val capabilities = api.getCapabilities(selected)
+                        kotlinx.coroutines.currentCoroutineContext()[GatewayCapabilityResumeContext]!!.beforeDispatch(selected)
+                        capabilities
+                    }
+                }.also { joined.complete(Unit) }.map { it.await() }
+            }
+            assertTrue(resumed.all { it?.gatewayVersion == "18.1.6" })
+            assertEquals(previous + 1, calls.get())
+        }
+    }
+
     @Test fun concurrentCapabilityObserversShareOneReadButAuditsKeepTheirOwnReceipt() = kotlinx.coroutines.test.runTest {
         val selected = config.copy(apiUrl = "https://coalesced-capability.example/v1", profileRevision = "a".repeat(64))
         val calls = java.util.concurrent.atomic.AtomicInteger()

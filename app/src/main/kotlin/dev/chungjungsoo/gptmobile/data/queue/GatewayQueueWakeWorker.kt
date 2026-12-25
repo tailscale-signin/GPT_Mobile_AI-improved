@@ -16,6 +16,24 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+
+/** Periodic and network-triggered workers share one in-process reconciliation window. */
+internal class GatewayQueueWakeGate {
+    private val mutex = Mutex()
+
+    suspend fun runIfIdle(block: suspend () -> Unit): Boolean {
+        if (!mutex.tryLock()) return false
+        return try {
+            block()
+            true
+        } finally {
+            mutex.unlock()
+        }
+    }
+}
+
+private val gatewayQueueWakeGate = GatewayQueueWakeGate()
 
 /** Android may defer this wake; the durable queue, rather than its timer, owns the work. */
 @HiltWorker
@@ -26,11 +44,16 @@ class GatewayQueueWakeWorker @AssistedInject constructor(
 ) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await()
-        queue.wake()
-        // Give shared readiness/reconciliation a bounded observation window. The
-        // coordinator retains its Android foreground-service admission checks.
-        delay(4_000)
-        if (!queue.hasGatewayWork()) {
+        var hasWork = true
+        val acquired = gatewayQueueWakeGate.runIfIdle {
+            queue.wake()
+            // Give shared readiness/reconciliation a bounded observation window. The
+            // coordinator retains its Android foreground-service admission checks.
+            delay(4_000)
+            hasWork = queue.hasGatewayWork()
+        }
+        if (!acquired) return Result.success()
+        if (!hasWork) {
             WorkManager.getInstance(applicationContext).cancelUniqueWork(PERIODIC)
             return Result.success()
         }

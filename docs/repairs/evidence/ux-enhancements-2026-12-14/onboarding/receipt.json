@@ -1,0 +1,142 @@
+{
+  "scope": "Execute production welcome routing, exact voice-plan presentation and scoped settings policies.\n\nCompiles unchanged Android-independent owners and explicit source slices of pinned\nvoice catalogs. Android storage/Compose, backup transactions, the durable installer\nand actual audio playback remain separate integration gates. The receipt binds every\nproduction file, slice, test and dependency; no network or model download is used.\n",
+  "source_revision": "2a0d6f37b7285b4303f27b4c22592721e536fd85",
+  "source_binding": "Exact working-tree hashes; source_revision is the starting commit.",
+  "whole_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/OnboardingProgress.kt": "7a41f4a1ce1bd1e4a54622c03cf736b4dcc8e94a8d5e3cd9f76213a3adc09aad",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/FeatureMaturity.kt": "2359481b89aad3c8fdc916fac6626707384dccb7938029ff31731e5bf78f77c0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ProfileDisplayName.kt": "0df2cfa893f1ae1515abb27751be4f6d93ba13d947ee026e6c6c70f596629f49",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/PluginRecommendations.kt": "42c1ff898a1951a54999f29451a735c3780f2731f10b51ee7a216307713ff1fe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/PluginExecutionSettings.kt": "d352a92b8f79e8f587d6e0f1a6d713406ce62f4fc78abbdaf2271443c1184cac",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/RetrievalIntelligenceSettings.kt": "80ff50448277c6af793c1692dbd24ade656e39061ec4f39e45bb2fe3be380275",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/SearchSafeSearch.kt": "72367a4dec7c3612ab999d20002215d6012ff912c9f658447749fe570074a237",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/amazon/AmazonProducts.kt": "f5a7a7722d0bad7667ecf3f408a87e88151bfb534a75e505ef2dc183a822ef75",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPresentation.kt": "cdc12187935faed21c5ad0c8b7eda381ee8ebfdeb847d03cd8f9d01c672f9e76",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInstallPlan.kt": "592da271c654197c70bea7cade5576765e0b78176789f89abed588e4d73aa5fa",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeSpeechCatalog.kt": "767be5bf9a4ec057012b5870adbb340c1a154fe3522988684aadbacd9b5b92e4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeSpeechVoices.kt": "67daac74c5f730c68b6ff79b0e62c6343436a513b16a55d105f755fbe5f19ea6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionModelCatalog.kt": "f9528fb751f21f88b1d3550fcdc9c36ad422f40e6a02f41d8d2a8144d629fbce",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechBackend.kt": "b8f6c0e34dd69d05798cc91272ebb2332261689c442405f5b797860d0d328a66",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroModelVariant.kt": "38f375f0ebcd31a3069ca611704e188a25b138b4b363dc7ee991d217f6321fb4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/CrawlerIntelligenceSettings.kt": "7f54a9225fa275e916f599f5f96f2821f14dc6172e153a868e643674595b1e05",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AppFeatureSettings.kt": "b43eae121d6fd12e5f4432b06836dbed8448b9c47827bb370f7036585ddb8d79",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionModel.kt": "87387743f77a663e3885e7a301d3ef49ec63ec61923f35a387178b762170c2a6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionConfiguration.kt": "1c4bbfb0329625328ba953b6e34d51807a10cbffc84bb8e09ea6ff667aeba273",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInstallObservation.kt": "4546840e36c10b8790e7152297b0b68adcb466183abef1f1c97a39baf38733e8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/LocalVoiceModelStore.kt": "510e4f93f08f86ff57e119ff6c30b11fc7e4dfee80ae9f1f5505f59a92d2f4c4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentModelStore.kt": "7076b1768ce9d1983719f7b88922fa61d78ac0cd791ef664c2b26438287a3356",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketPortugal.kt": "3144f22a6a27f92d2a81634af3e06c7c6af37b69bf1f61e33125dc6fafa839ce",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroModelPack.kt": "58dbf4b8895485e57b1b198ea634a0c0d572374d43fa76a15b59de658dc3f358",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SpeechLanguages.kt": "9bc6cab17657b6158e13ac83268a7192dde8ef9f26c15828e39f3a2fc89f0fb6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPlan.kt": "3fa644b1e5e3428399e8f056fb1f5ffe9dde951908cd5e3a1d1804bdeaef54c8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPreset.kt": "98391db88dfb793f00cda4296a35cc5b37d67d48bddd6d8e2bb94e944651bbad",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/OnboardingProgressTest.kt": "dda2141479d6751ac5c62a7146b011c6302ea5d00eb3b23aeb5f0a0c0e3cfb5e",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPresentationTest.kt": "2ce549384597e82d8fd07be2ea79a52dfddefe5c7d40b4ab606410dab3b2cfb6",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/PluginRecommendationsTest.kt": "ca2249df9e633e9ed4c55ea1356119f133639699eb5379b9475d2daef438170a",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/ProfileDisplayNameTest.kt": "5195890671e0cad1dd8e654b54085e687a5989743f57033961066ff38bd7c558"
+  },
+  "slices": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/CrawlerIntelligenceSettings.kt": {
+      "description": "Exact versioned schema, policy composition and serializer; unrelated AppFeatureSettings extension excluded.",
+      "sha256": "c214ee207bc93142b053a0d8131d6372beda2afc088a0d395dc852ba63a626d3"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AppFeatureSettings.kt": {
+      "description": "Exact ToolPluginId object only; broader settings schema is not substituted.",
+      "sha256": "157d9c98a01c86f505c27ca17acd423b6b36055533a8a8a33ce8543b35e24190"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionModel.kt": {
+      "description": "All enum identities, supported locales and behavior unchanged. Only unused Moonshine JNI architecture constants use inert compiler ports; no recognizer is executed.",
+      "sha256": "e2c1c9c64f41b4bea39d6dfb22b53e0e483e8b737227513d045ac8be98368237"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionConfiguration.kt": {
+      "description": "Exact recognition configuration data class; Android recognizer excluded.",
+      "sha256": "23a6488e86497628d69ecd3b6bc0ba2452de272d9dfb942d40ecc5cb9bb9c33f"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInstallObservation.kt": {
+      "description": "Exact transfer and failure enums; network behavior excluded.",
+      "sha256": "25529dda25ebfb2dae0b19cd7313bfc212cfc723f64b9ea39c9a75fcabbd94fd"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/LocalVoiceModelStore.kt": {
+      "description": "Exact state schema, immutable Tiny catalog and LocalVoiceAsset; install/storage owner excluded.",
+      "sha256": "5a4966a76ff3c47e64ff3167aad1779fcde247c8173b7cde6a4ce9aa1c0c82d4"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentModelStore.kt": {
+      "description": "Exact immutable alignment manifest, bytes and language set; file/lease methods excluded.",
+      "sha256": "4fb607666bdd39bcc5d4f0e3d97f346bdfe3e135255eba8765891d588ef02800"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketPortugal.kt": {
+      "description": "Exact Portugal catalog, hashes, byte calculation and locale; Android store constructor excluded.",
+      "sha256": "bbf23a0edcfd0ffa64812f680914de2c50cf225b3c79f8582488de4146563944"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroModelPack.kt": {
+      "description": "Exact immutable native pack constants referenced by legacy install identities; archive I/O excluded.",
+      "sha256": "ec31d6928d36cbb0d8d9cbf6153a51e8973a4c49aa9e54d458d2346bb38c9f73"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SpeechLanguages.kt": {
+      "description": "Exact SpeechLanguage schema and synthesis catalog; preference and recognizer helpers excluded.",
+      "sha256": "2ee66009c914ca2b2c03cfa6d7037cd803f43790977296a17989a8f06a322e2a"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPlan.kt": {
+      "description": "Exact accepted plan validation and presentation accessors; durable preference restoration is a separate integration gate.",
+      "sha256": "03bd2a143431632bca039036e89de47cb54e794e57bbe908c695772a8f3c5ec3"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPreset.kt": {
+      "description": "Exact selection enum, preset constructors and install-plan creation; preference mutation and backend routing excluded.",
+      "sha256": "d53ce84e65acee52c21f06e5d303ef6d5b457e6a7c7ad026a7af2f43013253a4"
+    }
+  },
+  "ports": {},
+  "tests": {
+    "dev.chungjungsoo.gptmobile.presentation.ui.startscreen.OnboardingProgressTest": [
+      "aFreshInstallStartsAtTheRestoreLanding",
+      "completionSurvivesDeletingEveryProfileAndRoutesToSetup",
+      "tourProgressDoesNotPretendThatSetupOrRestoreFinished",
+      "aSavedIncompleteJournalKeepsTheTourEvenWhenProfilesExist",
+      "establishedInstallationsMigrateOnlyWhileTheJournalIsAbsent",
+      "selectingOrCancellingAFileNeverCompletesTheTour",
+      "aNewCommittedRestoreCompletesExactlyOnceAfterProcessRecovery",
+      "unrelatedRestoreHistoryDoesNotSilentlyCompleteAnUnstartedTour",
+      "savedPagesAreBoundedAndTourVersionsDoNotDowngradeCompletion"
+    ],
+    "dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceSetupPresentationTest": [
+      "theEnglishAndMultiCardsAdvertiseTheirActualSpokenLocales",
+      "recognitionSupportCannotBeMistakenForSpokenLanguageSupport",
+      "everyAcceptedMultilingualPackContributesToCountAndDownloadTotal",
+      "missingOrFailedPortugalCannotBecomeReadyWhenOtherPacksAreReady",
+      "aggregateBytesAreCatalogBoundedDuringDownloadsAndVerification",
+      "legacyPlansNeitherAddPortugalNorRequireUnselectedAlignment",
+      "continuingAfterAProcessorChangeRequiresAReviewedChoice"
+    ],
+    "dev.chungjungsoo.gptmobile.data.model.PluginRecommendationsTest": [
+      "githubBehaviorDefaultsCannotResetLimitsOrOtherPluginChoices",
+      "executionDefaultsPreserveSavedRoutesVersionedPoliciesAndBehavior",
+      "undoRestoresTheSelectedGroupAndKeepsLaterUnrelatedEdits",
+      "unavailableBehaviorGroupsPreserveVersionedPoliciesAndRegions",
+      "amazonRecommendationsRetainMarketplaceAndCloudProcessingAuthority",
+      "unavailableGroupsAreNotOfferedAndStrictSearchIsNotWeakened"
+    ],
+    "dev.chungjungsoo.gptmobile.data.model.ProfileDisplayNameTest": [
+      "displayNamesRetainTheUsersNameWithoutTechnicalFallbacks",
+      "betaDisplayMetadataDoesNotChangeTheRawName"
+    ]
+  },
+  "verification_metadata_sha256": "57b1a7777a6abba9a825969a318d1cac424967fa2b386951486be7deb2a1a157",
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+    "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52"
+  },
+  "junit_runner_sha256": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
+  "outcome": "PASSED",
+  "tests_executed": 24,
+  "tests_skipped": 0,
+  "runner_sha256": "d0e8e44d152e521a5ace7c1a38879210a884ad94754271ff6c0696dbff0b25c5"
+}

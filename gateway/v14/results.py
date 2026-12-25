@@ -3,6 +3,15 @@ import hashlib
 import json
 import re
 
+_CONTINUATION_KEYS = frozenset({
+    'nextCursor', 'next_cursor', 'cursor', 'endCursor', 'view_cursor', 'continuation', 'search_id',
+    'index_cursor', 'next_index_cursor', 'next_page', 'nextPage', 'next_page_token', 'nextPageToken',
+    'next_line', 'nextLine', 'next_offset', 'nextOffset', 'next_result_offset',
+})
+_ASSEMBLED_CONTINUATION = re.compile(
+    r'"(' + '|'.join(sorted(_CONTINUATION_KEYS)) + r')"\s*:\s*("(?:[^"\\]|\\.)*"|[0-9]{1,18}(?![.0-9eE]))')
+
+
 class ToolViewCapacity(ValueError):
     pass
 
@@ -17,10 +26,10 @@ def bound_result(value,maximum):
             if depth>64 or visited>100000: raise ToolViewCapacity('TOOL_VIEW_CAPACITY: result structure exceeds receipt traversal bound')
             if isinstance(current,dict):
                 for key,item in current.items():
-                    if key in {'nextCursor','next_cursor','cursor','endCursor','view_cursor','continuation','search_id','index_cursor','next_index_cursor'} and isinstance(item,(str,int)) and not isinstance(item,bool) and item != '':
+                    if key in _CONTINUATION_KEYS and isinstance(item,(str,int)) and not isinstance(item,bool) and item != '':
                         if len(str(item))>4096: raise ToolViewCapacity('TOOL_VIEW_CAPACITY: continuation exceeds safe receipt limit')
                         continuations.append({'key':key,'value':item})
-                    if (key == 'continuation_call' or key == 'correction_call' or key == 'continuation' or key.endswith('_continuation')) and isinstance(item,dict):
+                    if (key in {'continuation_call', 'correction_call', 'continuation', 'nextCursor', 'next_cursor'} or key.endswith('_continuation')) and isinstance(item,dict):
                         encoded=json.dumps(item,ensure_ascii=False,separators=(',',':'))
                         if len(encoded)>16384: raise ToolViewCapacity('TOOL_VIEW_CAPACITY: structured continuation exceeds receipt bound')
                         continuations.append({'key':key,'value':item})
@@ -32,8 +41,12 @@ def bound_result(value,maximum):
     except RecursionError as error:
         raise ToolViewCapacity("TOOL_VIEW_CAPACITY: result nesting exceeds safe parser bound") from error
     except json.JSONDecodeError:
-        for match in re.finditer(r'"(nextCursor|next_cursor|endCursor|view_cursor|continuation)"\s*:\s*("(?:[^"\\]|\\.)*")',text):
-            retain({match.group(1):json.loads(match.group(2))})
+        for match in _ASSEMBLED_CONTINUATION.finditer(text):
+            try:
+                position = json.loads(match.group(2))
+            except json.JSONDecodeError:
+                continue
+            retain({match.group(1):position})
         identities.extend({'key':'sha','value':match.group()} for match in re.finditer(r'\b[0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?\b',text))
     envelope={'schema':'gateway.bounded-result.v1','complete':False,'truncated':True,
               'source_sha256':hashlib.sha256(text.encode()).hexdigest(),'source_characters':len(text),

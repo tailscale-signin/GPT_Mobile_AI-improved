@@ -1,0 +1,33 @@
+JUnit version 4.13.2
+.E.E.E.E.
+Time: 0.01
+There were 4 failures:
+1) noVerifiedPackCannotOfferReplayEvenWithStaleSelectedReadyState(dev.chungjungsoo.gptmobile.presentation.ui.voice.PortugueseReplayModelAvailabilityTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at org.junit.Assert.assertFalse(Assert.java:75)
+	at dev.chungjungsoo.gptmobile.presentation.ui.voice.PortugueseReplayModelAvailabilityTest.noVerifiedPackCannotOfferReplayEvenWithStaleSelectedReadyState(PortugueseReplayModelAvailabilityTest.kt:26)
+2) unknownVoiceCannotQualifyPortugueseReplay(dev.chungjungsoo.gptmobile.presentation.ui.voice.PortugueseReplayModelAvailabilityTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at org.junit.Assert.assertFalse(Assert.java:75)
+	at dev.chungjungsoo.gptmobile.presentation.ui.voice.PortugueseReplayModelAvailabilityTest.unknownVoiceCannotQualifyPortugueseReplay(PortugueseReplayModelAvailabilityTest.kt:31)
+3) missingEnhancedSelectionDoesNotHideReplayOfAnInstalledLegacyVoice(dev.chungjungsoo.gptmobile.presentation.ui.voice.PortugueseReplayModelAvailabilityTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.presentation.ui.voice.PortugueseReplayModelAvailabilityTest.missingEnhancedSelectionDoesNotHideReplayOfAnInstalledLegacyVoice(PortugueseReplayModelAvailabilityTest.kt:15)
+4) missingLegacySelectionDoesNotHideReplayOfAnInstalledEnhancedVoice(dev.chungjungsoo.gptmobile.presentation.ui.voice.PortugueseReplayModelAvailabilityTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.presentation.ui.voice.PortugueseReplayModelAvailabilityTest.missingLegacySelectionDoesNotHideReplayOfAnInstalledEnhancedVoice(PortugueseReplayModelAvailabilityTest.kt:20)
+
+FAILURES!!!
+Tests run: 5,  Failures: 4

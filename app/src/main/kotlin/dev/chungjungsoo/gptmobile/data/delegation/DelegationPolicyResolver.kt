@@ -33,6 +33,11 @@ enum class DelegationBlockReason {
 
 /** Metadata inspection only: no network, native load, or billable request. */
 object DelegationPolicyResolver {
+    /** Explicit policy and narrower pinned-helper consent must both permit an automatic switch. */
+    fun allowsAutomaticFallback(config: ModelDelegationSettings): Boolean =
+        config.fallbackPolicy !in setOf(DelegationFallback.NONE, DelegationFallback.ASK) &&
+            (config.targetProfileUid.isBlank() || config.fallbackToAnotherProfile)
+
     fun resolve(features: AppFeatureSettings, primaryUid: String, chat: ConversationDelegationSettings?, combined: CombinedExecutionContext? = null): ModelDelegationSettings {
         val defaults = features.delegationFor(primaryUid).normalized()
         return suppressForCombined(chat?.applyTo(defaults) ?: defaults, combined)
@@ -60,8 +65,16 @@ object DelegationPolicyResolver {
                 CanonicalModelIdentity.resolve(first).deployment == CanonicalModelIdentity.resolve(second).deployment
             )
 
+    /** An admitted self-check can use the exact primary deployment. All other restrictions remain live. */
+    internal fun workerReasons(candidate: PlatformV2, config: ModelDelegationSettings, primary: PlatformV2?, reviewer: PlatformV2? = null): List<DelegationBlockReason> {
+        val reasons = reasons(candidate, config, primary, reviewer)
+        if (primary == null || !config.taskPlan.usesSelectedProfile(candidate.uid, primary.uid)) return reasons
+        if (CanonicalModelIdentity.resolve(candidate).deployment != CanonicalModelIdentity.resolve(primary).deployment) return reasons
+        return reasons - DelegationBlockReason.PRIMARY_CONFLICT
+    }
+
     fun ranked(profiles: List<PlatformV2>, config: ModelDelegationSettings, primary: PlatformV2? = null, reviewer: PlatformV2? = null): List<PlatformV2> =
-        profiles.filter { reasons(it, config, primary, reviewer).isEmpty() }.sortedWith(
+        profiles.filter { workerReasons(it, config, primary, reviewer).isEmpty() }.sortedWith(
             compareBy<PlatformV2> { config.approvedWorkerUids?.indexOf(it.uid)?.takeIf { index -> index >= 0 } ?: Int.MAX_VALUE }
                 .thenBy {
                     if (it.compatibleType == ClientType.LITERT_LM) {
@@ -95,7 +108,7 @@ object DelegationPolicyResolver {
             }
             appendLine(
                 if (!policy.enabled) {
-                    "Delegation is off."
+                    "ULTRA is off."
                 } else if (selected == null) {
                     "Blocked: choose an eligible helper."
                 } else {
@@ -108,7 +121,7 @@ object DelegationPolicyResolver {
             appendLine("Logical research operations: ${policy.maxCallsPerTurn} requested → ${policy.effectiveResearchCalls()} ceiling")
             appendLine("Physical model sessions: ${policy.maxLocalModelCalls} requested → ${policy.effectiveLocalModelCalls()} ceiling")
             val research = dev.chungjungsoo.gptmobile.data.model.effectiveResearchPlan(policy.deepResearch)
-            appendLine("Research depth: ${policy.deepResearch.effort}; effective source goal: ${research.sourceGoal}; legacy delegation depth: ${policy.strategy}. Source collection does not imply question coverage.")
+            appendLine("Research depth: ${policy.deepResearch.effort}; effective source goal: ${research.sourceGoal}; helper depth: ${policy.strategy}. Source collection does not imply question coverage.")
             appendLine("Output: ${policy.maxOutputTokens} tokens; provider/profile may lower this.")
             appendLine("Preparation: ${policy.preparationTimeoutSeconds}s; retries share the deadline.")
             appendLine("Tools: intersection of parent, profile, conversation and current authorization.")

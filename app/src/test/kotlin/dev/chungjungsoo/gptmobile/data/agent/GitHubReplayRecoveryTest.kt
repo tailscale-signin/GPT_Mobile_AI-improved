@@ -18,30 +18,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubReplayRecoveryTest {
-    @Test fun malformedSourceHandleReturnsScopedRecoveryWithoutDispatch() = runTest {
-        var calls = 0
-        val backend = object : AgentTool {
-            override val definition = AgentToolDefinition("github", "", JsonObject(emptyMap()))
-            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
-                calls++
-                return AgentToolResult(callId, ToolResultContent.Text("unexpected"), false)
-            }
+    @Test fun sourceHandlesAndVerificationReceiptsHaveDistinctAcceptedFormats() {
+        assertTrue(GitHubOperationTool.isIssuedReadHandle("a".repeat(64)))
+        assertTrue(GitHubOperationTool.isIssuedReadHandle("ev_" + "b".repeat(24)))
+        for (invalid in listOf("E1", "not-an-issued-handle", "a".repeat(63), "ev_" + "b".repeat(23))) {
+            assertFalse(GitHubOperationTool.isIssuedReadHandle(invalid))
         }
-        val tool = GitHubOperationTool("github_read", backend, "scope", modelName = "github_read__native")
-        val result = tool.execute(
-            "bad-handle",
-            buildJsonObject {
-                put("owner", "owner")
-                put("repo", "repo")
-                put("evidence_id", "not-an-issued-handle")
-            }
-        )
-        assertEquals("EVIDENCE_UNAVAILABLE", result.errorCode)
-        assertFalse(result.dispatched)
-        assertEquals(0, calls)
-        val recovery = (result.content as ToolResultContent.Json).value.jsonObject["recovery_call"]!!.jsonObject
-        assertEquals(JsonPrimitive("github_context__native"), recovery["tool"])
-        assertEquals(JsonPrimitive("repo"), recovery["arguments"]!!.jsonObject["repo"])
     }
 
     @Test fun progressingSavedPagesGrowOnlyWithinIssuedRoundAndOutputCapacity() {

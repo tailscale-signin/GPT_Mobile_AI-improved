@@ -1,4 +1,4 @@
-# Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
+# Nexus AI for Android 0.9.66.20 (154) and Windows Gateway 18.1.7
 
 ## December 25 · Welcome, plugins and Gateway Marketplace
 
@@ -6,7 +6,9 @@
 - Manage search engines, readers, crawlers and specialist sources under Web Search. Amazon offers public search without an API key and can use an authorized SerpApi connection.
 - Enable Memory to recall relevant details across eligible conversations. Virtual Assist can schedule reminders and public follow-up searches, with a briefing in a regular chat.
 - Install and verify Gateway web tools from the Windows Marketplace or an authorized Android owner connection. Home separates everyday actions from hardware details.
-- Show supported chart data and simple flow diagrams in chat. High through Ultra prefer visual explanations when the evidence supports them. Popups switch to an opaque background when blur is unavailable.
+- Show supported chart data and simple flow diagrams in chat. High through Ultra prefer visual explanations when the evidence supports them.
+- Keep the translucent tint when blur is switched off. Paused or overloaded windows use a solid surface for readability.
+- Virtual Assist keeps a blocked reminder or search available for review. Chat recognizes timeline data that has already been rendered.
 
 Virtual Assist uses Android background scheduling, so delivery times can vary. Search briefings summarize public results and can miss updates. Gateway add-ons need Docker Desktop. Windows installation, physical phone pairing, notifications and live blur performance still need device qualification.
 
@@ -1084,7 +1086,7 @@ New diagnostic cause values require an updated report receiver; clients verify s
 - Keep Pocket captions synchronized through word-end corrections, speech-rate changes, trimmed pauses and updated playback clocks. Require complete lexical cue coverage in native smoke checks. Corrections that move behind playback retain observed timing boundaries; unusable caption intervals are omitted without interrupting valid audio.
 - Add local final-audio caption alignment for compiled Pocket GPU/NPU with an explicitly installed caption pack, a bounded background analysis copy and separate alignment provenance. Unmatched words remain untimed instead of receiving invented durations.
 
-Android build **153** and Windows Gateway **18.1.6** use the Gateway 18 contract.
+Android build **154** and Windows Gateway **18.1.7** use the Gateway 18 contract.
 
 This version pair supersedes Android 0.9.66.18 (build 152) and Gateway 18.1.5 for the intelligence upgrade in PR #2651. PR #2646 requested the earlier versions from main commit `6435462ac6f306d63b720205a9f2aafc33de1e4d`. This release keeps its sixteen build-151 runtime repairs and adds the changes listed below.
 

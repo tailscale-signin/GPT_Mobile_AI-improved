@@ -1,6 +1,6 @@
 {
-  "version": "0.9.66.19",
-  "versionCode": 153,
+  "version": "0.9.66.20",
+  "versionCode": 154,
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
@@ -9,7 +9,8 @@
     "Manage search engines, readers, crawlers and specialist sources under Web Search. Amazon offers public search without an API key and can use an authorized SerpApi connection.",
     "Enable Memory to recall relevant details across eligible conversations. Virtual Assist can schedule reminders and public follow-up searches, with a briefing in a regular chat.",
     "Install and verify Gateway web tools from the Windows Marketplace or an authorized Android owner connection. Home separates everyday actions from hardware details.",
-    "Show supported chart data and simple flow diagrams in chat. High through Ultra prefer visual explanations when the evidence supports them. Popups switch to an opaque background when blur is unavailable.",
+    "Virtual Assist keeps a blocked reminder or search available for review. Chat recognizes timeline data that has already been rendered.",
+    "Show supported chart data and simple flow diagrams in chat. High through Ultra prefer visual explanations when the evidence supports them.",
     "Pull up the message field to see queued prompts. In GitHub chat, typing replaces Workflows with Send in the same spot.",
     "Reopen pending questions from the preview and review saved choices. Adjust how often Nexus asks in Advanced → Questions. The default is More.",
     "Choose language support on first use and tap a pack to download it. Speech defaults to 1.0× and keeps your chosen speed. Unread replies have a bright dot after the conversation title until the reply appears on screen.",
@@ -10048,8 +10049,8 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/common/StreamingGlassPolicyTest.kt"
   ],
   "publicationRequest": {
-    "android": "0.9.66.19",
-    "versionCode": 153,
-    "gateway": "18.1.6"
+    "android": "0.9.66.20",
+    "versionCode": 154,
+    "gateway": "18.1.7"
   }
 }

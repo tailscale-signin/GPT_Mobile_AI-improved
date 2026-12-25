@@ -40,6 +40,20 @@ class ContinuationTextProgressTest {
         }
     }
 
+    @Test fun preservesLiteralWordsEndingInWhileAtEveryPacketSize() {
+        for ((left, right) in listOf(
+            "The first group stayed home. Mean" to "while, the second group traveled onward.",
+            "This is worth" to "while for the whole group.",
+            "An erst" to "while rival returned."
+        )) {
+            for (size in listOf(1, 7, 20, 512)) {
+                val stream = ContinuationTextProgress(left)
+                val result = right.chunked(size).joinToString("") { stream.append(it) } + stream.finish()
+                assertEquals("size=$size", left + right, left + result)
+            }
+        }
+    }
+
     private val names = "**Molière**, **Racine**, **Corneille**, **La Fontaine**, "
 
     @Test fun capturedFourNameLoopKeepsOneOccurrenceForEveryChunkBoundary() {

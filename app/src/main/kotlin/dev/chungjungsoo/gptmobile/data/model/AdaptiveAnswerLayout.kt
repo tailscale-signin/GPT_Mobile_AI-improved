@@ -16,7 +16,9 @@ internal object AdaptiveAnswerLayout {
     fun plan(request: String): Layout? {
         val bounded = request.take(4096)
         if (explicit.containsMatchIn(bounded)) return null
-        return patterns.firstOrNull { it.second.containsMatchIn(bounded) }?.first
+        val layout = patterns.firstOrNull { it.second.containsMatchIn(bounded) }?.first
+        if (layout == Layout.TIMELINE && !AnswerDataset.allowsAutomaticVisuals(bounded)) return null
+        return layout
     }
 
     fun instruction(request: String): String {

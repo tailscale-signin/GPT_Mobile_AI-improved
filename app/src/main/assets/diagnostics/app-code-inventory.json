@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "8dbad2275828e4208d88fcadfd1440295b013358f8609087632377c3a49f7d9f",
+  "source_digest": "17dc0492e00131b9a8c97573b32aee578afb7517189bf50969eb23b6740944fb",
   "file_count": 4309,
-  "indexed_line_count": 751562,
+  "indexed_line_count": 751566,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -70,7 +70,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 387,
-      "indexed_line_count": 76659
+      "indexed_line_count": 76660
     },
     {
       "id": "agent_tools",
@@ -100,7 +100,7 @@
       "id": "models_and_profiles",
       "label": "Model profiles and settings",
       "file_count": 61,
-      "indexed_line_count": 6088
+      "indexed_line_count": 6091
     },
     {
       "id": "local_inference",
@@ -1617,8 +1617,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ContinuationBoundary.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "51bd0b2e329620aed54fda20a28574447433250a8244465a37ef3d60b570c524",
-      "indexed_lines": 90
+      "sha256": "d4eba5d70c0e089f2786fd4fe57cb50a1e947bfd544464387dc2570c6edbcd33",
+      "indexed_lines": 91
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ContinuationTextProgress.kt",
@@ -13587,8 +13587,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AdaptiveAnswerLayout.kt",
       "area_id": "models_and_profiles",
       "kind": "source",
-      "sha256": "d150da0d0dafb5fb8a846b00ee214bdac589435b1f238add4c1dc65b0a4cd34b",
-      "indexed_lines": 33
+      "sha256": "89decfe90d92d11bd6fe0cda9b0c0b4beee12375893a46a0a747cb5491bdfd92",
+      "indexed_lines": 35
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDataset.kt",
@@ -13909,8 +13909,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/TimelinePanels.kt",
       "area_id": "models_and_profiles",
       "kind": "source",
-      "sha256": "7d17fbcd4c1c441da48393aeb360a0a05866402b13ce32bb1db28fb2b9d00aac",
-      "indexed_lines": 105
+      "sha256": "247c45b4807a09a7f6d19c15cd72e871d4ada6f69bce9664e656d813084ba571",
+      "indexed_lines": 106
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ToolServiceCatalog.kt",

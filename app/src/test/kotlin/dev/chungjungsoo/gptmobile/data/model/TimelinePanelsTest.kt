@@ -20,6 +20,16 @@ class TimelinePanelsTest {
         sources = listOf(AnswerDatasetSource("Record", "https://example.org/log"))
     )
 
+    @Test fun explicitFormatsSuppressTimelineHintsAndCompletionRepairs() {
+        for (format in listOf("in plain text, without visuals", "as a Markdown table", "without any visuals", "in CSV", "as a numbered list")) {
+            val prompt = "Give me a timeline of Apollo missions $format."
+            assertFalse(prompt, TimelinePanels.required(prompt))
+            assertEquals(prompt, "", AdaptiveAnswerLayout.instruction(prompt))
+            assertTrue(prompt, AnswerVisualCompletion.failures(prompt, "1968 Apollo 8. 1969 Apollo 11.").isEmpty())
+        }
+        assertTrue(TimelinePanels.required("Give me a timeline of Apollo missions."))
+    }
+
     @Test fun promptAndRendererAgreeAndNoSingleRowIsStranded() {
         val prompt = AdaptiveAnswerLayout.instruction(request)
         assertTrue(prompt.contains("2 to 12") && prompt.contains("80") && prompt.contains("200") && prompt.contains("4 to 6"))

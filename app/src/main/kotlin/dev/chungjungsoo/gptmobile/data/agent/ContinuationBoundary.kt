@@ -76,7 +76,8 @@ internal object ContinuationBoundary {
         if (left.length < 3 || right.length < 2 || line.endsWith("_$left") || "@" in line) return next
         val separate = right in joiners &&
             left.endsWith('s') ||
-            right in setOf("but", "while", "which", "because") &&
+            // A bare "while" can complete an interrupted word such as "meanwhile".
+            right in setOf("but", "which", "because") &&
             left.length >= 4 ||
             left.length >= 5 &&
             left.endsWith("ist") &&

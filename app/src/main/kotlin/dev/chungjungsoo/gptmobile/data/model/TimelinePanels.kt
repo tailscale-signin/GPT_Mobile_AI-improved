@@ -17,7 +17,8 @@ internal object TimelinePanels {
 
     private val negated = Regex("""(?i)\b(?:no|without|avoid|omit|do not|don['’]t|never)\s+(?:(?:give|show|make|draw|create|include|provide|build|produce|use|add|me|a|the|an|any|short|brief|detailed)\s+)*timeline\b""")
 
-    fun required(request: String) = requested.containsMatchIn(negated.replace(request, " "))
+    fun required(request: String) =
+        AnswerDataset.allowsAutomaticVisuals(request) && requested.containsMatchIn(negated.replace(request, " "))
 
     data class Repair(val text: String, val detail: String, val omitted: Boolean)
 

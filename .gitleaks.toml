@@ -625,6 +625,7 @@ regexes = [
     '''^InvocationTokenCalibrationTest\.kt":\s*"375c504a7ef2392abde4dfda87f6e3744b9385d1"$''',
     '''^ProviderTokenCalibrationTest\.kt":\s*"8c86efbe396acf2cfd4a619d956e5d569f4cdd41"$''',
     '''^PocketCompiledTokenizerTest\.kt":\s*"38619ae6c3431a2eef88033a26041cb4c924f54c"$''',
+    '''^OpenAIAPIImpl\.kt":\s*"15d86d6178bb3c36dfa980c5fceede6eec2d592b"$''',
     '''^check_mediapipe_android_smoke\.py":\s*"e9d5650b4cb937beeafd86f23f43958bc0bb5752"$''',
     '''^smoke_mediapipe_speech\.py":\s*"888f1b9249fdf7e5afa5154aaa9b344fe6d0b4c8"$''',
     '''^test_mediapipe_android_smoke\.py":\s*"818c42834d7274090b4335830d7686661d5ee972"$'''

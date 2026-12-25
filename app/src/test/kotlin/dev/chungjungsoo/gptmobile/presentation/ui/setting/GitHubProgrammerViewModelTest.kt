@@ -35,6 +35,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -72,9 +73,8 @@ class GitHubProgrammerViewModelTest {
         coEvery { settings.getFeatureSettings() } answers { features.value }
         coEvery { settings.providerActivationRequired(any()) } returns false
         coEvery { settings.mutateFeatureSettings(any()) } coAnswers {
-            val transform = firstArg<(AppFeatureSettings) -> AppFeatureSettings>()
-            features.value = transform(features.value)
-            features.value
+            // Two callers can save at the same moment. The real store applies one change after the other.
+            features.updateAndGet(firstArg<(AppFeatureSettings) -> AppFeatureSettings>())
         }
         coEvery { connections.getConnection("github") } returns ToolConnection("github", "GitHub", "github", "GITHUB", null, "OAUTH", "credential-reference", null)
         coEvery { drafts.read(any()) } returns null
@@ -89,6 +89,8 @@ class GitHubProgrammerViewModelTest {
         every { approvals.pending } returns MutableStateFlow(emptyList())
         model = GitHubProgrammerViewModel(settings, chats, database, queue, mockk(relaxed = true), approvals, connections, drafts, mockk(relaxed = true))
         model.bind(GitHubWorkspaceState(connection = ToolConnection("github", "GitHub", "github", "GITHUB", null, "OAUTH", "credential-reference", null), selection = GitHubRepositoryContext("owner", "repo", "feature"), headSha = "a".repeat(40)))
+        // This dispatcher does not run main-thread work one after the other, so the first pass has to end here.
+        runBlocking { withTimeout(5000) { model.state.first { it.draftLoaded && it.conversationResolved } } }
     }
 
     @After fun cleanup() = runBlocking {

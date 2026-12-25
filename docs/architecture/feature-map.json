@@ -1176,7 +1176,7 @@
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubGatewayStatusViewModelTest.kt":"367827590c916473b726007b84f3ae4b017de2f5",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubHeaderStateTest.kt":"bc46e2a4fe84c426335940d4b80dd3bec9290c60",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubProgrammerHomeTest.kt":"1eb90500def52b3e9aa012d93dd8808bd0481fb2",
-"app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubProgrammerViewModelTest.kt":"6901cdc8d7eba8df50c126a824d0b4966677876a",
+"app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubProgrammerViewModelTest.kt":"f63dbb986b58808f6686e878aafb2e91f1bb7bc4",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubWorkspaceAdmissionTest.kt":"3bff6b5126ba25fa6fa3740efda87009540d20f8",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubWorkspaceConversationPresentationTest.kt":"ef60fe4ace62785feaa77d5d86e3d215d1283e46",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubWorkspacePickerTest.kt":"769e2d5baf64a770012b0838d824dcb667e514c0",

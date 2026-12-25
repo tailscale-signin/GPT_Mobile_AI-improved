@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "8fe76bc34c6c879e9f1008d50afa55e26c3f6ccd0dc5c23ca501d9d33ba60439",
+  "source_digest": "9e5aa69f5de96351f936c82b4e982f94bba4ce4bfe338b7e52a7202d8621931f",
   "file_count": 4315,
-  "indexed_line_count": 753156,
+  "indexed_line_count": 753176,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -124,7 +124,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 531,
-      "indexed_line_count": 102915
+      "indexed_line_count": 102935
     },
     {
       "id": "research",
@@ -13615,7 +13615,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerVisualCompletion.kt",
       "area_id": "models_and_profiles",
       "kind": "source",
-      "sha256": "a45f6e3c1a113bce3340f7c0acea9e346257d240bcf51d16129aa1d919d44620",
+      "sha256": "fe631e4c1be9c8694d9b6d16adffc17d798deaf15080b254b1aa3b39de6b5c70",
       "indexed_lines": 60
     },
     {
@@ -19495,8 +19495,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/VirtualAssist.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "f54b939b28b906bfb717b57d14e7543bc386abe7cdf8c6b8bb658beb5247cba5",
-      "indexed_lines": 370
+      "sha256": "48a0d7b2695ec7a871fcfddc3ee59984dd29885a4284c6429096c18c30064b1d",
+      "indexed_lines": 390
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticCriteria.kt",

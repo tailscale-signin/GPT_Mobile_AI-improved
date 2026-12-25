@@ -20,6 +20,18 @@ class TimelinePanelsTest {
         sources = listOf(AnswerDatasetSource("Record", "https://example.org/log"))
     )
 
+    @Test fun supportedJsonTimelinesMeetTheRequestWithoutASecondWriterPass() {
+        val prompt = "Give me a timeline of Apollo missions."
+        val json = Json.encodeToString(AnswerDataset.serializer(), data(2))
+        for (language in listOf("json", "")) {
+            val text = "```$language\n$json\n```"
+            assertEquals(data(2), VisualFenceAdapter.parse(language, json))
+            assertTrue(AnswerVisualCompletion.failures(prompt, text).isEmpty())
+            assertEquals(listOf("REQUESTED_TIMELINE_MISSING"), AnswerVisualCompletion.failures(prompt, text.replace(json, "{}")))
+            assertEquals(listOf("REQUESTED_GRAPH_MISSING"), AnswerVisualCompletion.failures("Show a graph of these results", text))
+        }
+    }
+
     @Test fun explicitFormatsSuppressTimelineHintsAndCompletionRepairs() {
         for (format in listOf("in plain text, without visuals", "as a Markdown table", "without any visuals", "in CSV", "as a numbered list")) {
             val prompt = "Give me a timeline of Apollo missions $format."

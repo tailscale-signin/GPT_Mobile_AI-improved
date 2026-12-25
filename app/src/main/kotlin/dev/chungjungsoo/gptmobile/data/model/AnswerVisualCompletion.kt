@@ -26,7 +26,7 @@ internal object AnswerVisualCompletion {
                         fence = marker
                         val language = line.drop(marker.length).trim().lowercase()
                         visual = AnswerDataset.isVisualFence(language)
-                        candidate = required && language in setOf("json", "")
+                        candidate = (required || timeline) && language in setOf("json", "")
                         payload.clear()
                         continue
                     }

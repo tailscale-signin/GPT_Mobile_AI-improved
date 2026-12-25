@@ -29,6 +29,7 @@ import dev.chungjungsoo.gptmobile.data.network.NetworkClient
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
+import dev.chungjungsoo.gptmobile.data.security.SecretVaultException
 import dev.chungjungsoo.gptmobile.util.NotificationManager
 import java.net.URI
 import java.util.UUID
@@ -295,23 +296,40 @@ class AssistWorker @AssistedInject constructor(
         val manual = inputData.getBoolean("manual", false)
         val options = store.options.value
         if (!options.enabled) return Result.success()
+        val retry = runAttemptCount < 3
+        val entry = try {
+            workspace.dao.get(id) ?: return Result.success()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return if (retry) Result.retry() else Result.failure()
+        }
+        val task = store.decode(entry) ?: return Result.success()
+        suspend fun deferred(message: String): Result {
+            val pause = !retry && task.hours == 0L
+            try {
+                // Only the same still-pending record may be updated. A delivered or edited task wins.
+                store.publish(entry, task.copy(status = message, paused = pause), "", null, "", options)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                return if (retry) Result.retry() else Result.failure()
+            }
+            return if (retry) Result.retry() else Result.success()
+        }
         try {
-            val entry = workspace.dao.get(id) ?: return Result.success()
-            val task = store.decode(entry) ?: return Result.success()
             val now = System.currentTimeMillis()
             if (!task.eligible(now, manual)) {
                 // Periodic jobs use the OS schedule. A late prior run must not skip the next interval.
                 if (!task.search || task.paused || task.completed || task.hours == 0L || manual) return Result.success()
                 if (now + TimeUnit.MINUTES.toMillis(15) < task.due) return Result.retry()
             }
-            suspend fun deferred(message: String): Result {
-                val retry = runAttemptCount < 3
-                val pause = !retry && task.hours == 0L
-                store.publish(entry, task.copy(status = message, paused = pause), "", null, "", options)
-                return if (retry) Result.retry() else Result.success()
-            }
             if (privacy.snapshot().enabled) return deferred("Paused by Privacy Mode")
-            val subject = store.topic(id) ?: return deferred("Recreate this task on this device")
+            val subject = try {
+                store.topic(id)
+            } catch (_: SecretVaultException) {
+                null
+            } ?: return deferred("Recreate this task on this device")
             val profile = settings.fetchPlatformV2s().firstOrNull { it.uid == task.profile && it.enabled } ?: return deferred("Profile unavailable")
             val features = settings.getFeatureSettings()
             val sources = if (task.search) {
@@ -364,7 +382,9 @@ class AssistWorker @AssistedInject constructor(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            return if (runAttemptCount < 3) Result.retry() else Result.failure()
+            if (retry) return Result.retry()
+            deferred("Check this task and try again")
+            return Result.failure()
         }
     }
 }

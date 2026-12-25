@@ -859,7 +859,23 @@ internal data class IssueReportDiagnostics(
                 val candidates = values.filterKeys { it !in criterionFloor }
                 if (candidates.isEmpty()) break
                 val optional = if (version == 3) candidates.filterKeys { it !in IssueReportIncidentCapsule.priorityFields && it !in incidentDetailFields && it !in replayBudgetFields && it !in searchFailureFields && it !in readerRunFields && it !in acceptanceScopeFields && it !in acceptanceBlockerTotals && it !in githubPrerequisiteFields && it !in GitHubAcceptanceRecoveryEvidence.fields && it !in voiceCapturePlaybackFields && it !in githubSchemaBudgetFields && it !in profileSelectionFields && it !in githubCooldownFields && it !in PrivacyFailureEvidence.fields && it !in PrivacyFinalRequestFailureEvidence.fields } else candidates
-                val key = (optional.ifEmpty { candidates }).maxBy { it.key.length + it.value.toString().length }.key
+                // Once the optional fields are gone, keep the observed deadline and counts together.
+                // A long source label must not be discarded before secondary report details.
+                val removable = optional.ifEmpty {
+                    if (version == 3 && area == "ACCEPTANCE") {
+                        candidates.filterKeys {
+                            !it.startsWith("task_deadline_") &&
+                                it !in acceptanceBlockerTotals &&
+                                it !in IssueReportIncidentCapsule.qualificationCounts &&
+                                it != "required_capability_count" &&
+                                it != "verified_capability_count" &&
+                                it != "causal_failure_code"
+                        }.ifEmpty { candidates }
+                    } else {
+                        candidates
+                    }
+                }
+                val key = removable.maxBy { it.key.length + it.value.toString().length }.key
                 val criterionSize = (values[key] as? JsonArray)?.size ?: 0
                 if (version == 3 && key in criterionFields && criterionSize > 1) {
                     // Keep a useful aligned sample when the capsule consumes space;

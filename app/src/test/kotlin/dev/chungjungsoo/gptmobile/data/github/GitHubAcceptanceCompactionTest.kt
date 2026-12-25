@@ -149,6 +149,20 @@ class GitHubAcceptanceCompactionTest {
             assertEquals(key, fields[key], captured.values[key])
             assertFalse(key in captured.omittedFields)
         }
+        val withPasses = source + buildJsonObject {
+            put("required_capability_count", 145)
+            put("observed_capability_pass_count", 134)
+            put("qualification_downgrade_count", 12)
+            put("verified_capability_count", 122)
+        }
+        val compact = requireNotNull(IssueReportDiagnostics.fromFields("CHAT_FAILURE", withPasses, 1_800_000_000_000))
+        val summary = totals + listOf("required_capability_count", "observed_capability_pass_count", "qualification_downgrade_count", "verified_capability_count", "causal_failure_code")
+        for (key in summary + withPasses.keys.filter { it.startsWith("task_deadline_") }) {
+            assertEquals(key, withPasses.getValue(key), compact.values[key])
+        }
+        val compactText = IssueReport.json.encodeToString(IssueReportDiagnostics.serializer(), compact)
+        assertTrue(compactText.toByteArray().size <= 3072)
+        assertEquals(compact, IssueReportDiagnostics.fromJson(IssueReport.json.parseToJsonElement(compactText)))
         val missing = requireNotNull(IssueReportDiagnostics.fromFields("CHAT_FAILURE", source.filterKeys { it !in totals }, 1_800_000_000_000))
         assertTrue(totals.none { it in missing.values || it in missing.omittedFields })
     }

@@ -29,6 +29,39 @@ import org.junit.Test
 class ToolReportIncidentProjectionTest {
     @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
 
+    @Test fun compactCriticalEventsRetainAttemptAndUsefulBytesButNoRawOutput() {
+        val event = mapOf(
+            "runId" to "run123",
+            "physicalAttemptId" to "attempt2",
+            "providerTransportComplete" to true,
+            "transportConflict" to true,
+            "transport_outcome" to "FAILED",
+            "visibleBytes" to 311,
+            "outputCap" to 512,
+            "errorCode" to "OUTPUT_LIMIT",
+            "output" to "Private",
+            "reasoning" to "Private"
+        )
+        for (reason in listOf(DiagnosticProcessingBudget.Reason.PRODUCER_BUSY, DiagnosticProcessingBudget.Reason.PRESSURE_CONSTRAINED)) {
+            val compact = DiagnosticEventEnvelope.criticalEvent("INVOCATION_FINISHED", event, reason)
+            assertTrue(compact.contains("physicalAttemptId=attempt2"))
+            assertTrue(compact.contains("visibleBytes=311"))
+            assertTrue(compact.contains("outputCap=512"))
+            assertTrue(compact.contains("transportConflict=true"))
+            assertFalse(compact.contains("Private"))
+            assertFalse(DiagnosticEventEnvelope.criticalEvent("INVOCATION_FINISHED", mapOf("outputCap" to "Private"), reason).contains("Private"))
+        }
+    }
+
+    @Test fun githubResponseLimitKeepsItsNativeReason() {
+        val call = event("""{"action":"index"}""").copy(modelToolName = "github_context")
+        val failure = AgentToolResult(call.callId, ToolResultContent.Text("private path"), true, errorCode = "GITHUB_RESPONSE_TOO_LARGE", dispatched = true)
+        val fields = ToolReportDiagnostics.fields(call, failure)
+        assertEquals("GITHUB_RESPONSE_TOO_LARGE", fields["tool_reason_code"])
+        assertFalse(fields.toString().contains("private path"))
+        assertNull(ToolReportDiagnostics.fields(call, failure.copy(dispatched = false))["tool_reason_code"])
+    }
+
     @Test fun unsupportedMcpSchemaKeepsAvailabilityFailureAndDoesNotInferARequest() {
         val call = event("""{"query":"private query"}""").copy(modelToolName = "mcp__selected_search")
         val result = AgentToolResult(call.callId, ToolResultContent.Text("private schema details"), true, errorCode = "UNSUPPORTED_TOOL_SCHEMA", dispatched = false)

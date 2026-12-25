@@ -5,11 +5,13 @@ internal object AnswerVisualCompletion {
     private val noData = Regex("""(?i)\b(?:insufficient|not enough|no reliable|no numerical|no usable|no comparable|not available|unavailable)\b[^.!?\n]{0,100}\b(?:data|values|figures|observations|measurements)\b|\b(?:data|values|figures|observations|measurements)\b[^.!?\n]{0,100}\b(?:unavailable|insufficient|not available|not provided)\b""")
     fun failures(request: String, answer: String): List<String> {
         val required = AnswerDataset.requiresGraph(request)
-        if (!required && !answer.contains("gptmobile-visual", true) && !answer.contains("gpt-ui", true)) return emptyList()
+        val timeline = TimelinePanels.required(request)
+        if (!timeline && !required && !answer.contains("gptmobile-visual", true) && !answer.contains("gpt-ui", true)) return emptyList()
         var fence = ""
         var visual = false
         var invalid = false
         var graphs = 0
+        var timelines = 0
         val payload = StringBuilder()
         val prose = StringBuilder()
         for (raw in answer.lineSequence()) {
@@ -32,6 +34,8 @@ internal object AnswerVisualCompletion {
                     val data = if (payload.length <= 32768) AnswerDataset.parse(payload.toString()) else null
                     if (data == null) {
                         invalid = true
+                    } else if (data.type == "timeline") {
+                        timelines++
                     } else if (data.supportsStatisticalChart || data.supportsSeriesChart || data.type == "bars" || data.type == "distribution") {
                         graphs++
                     }
@@ -44,6 +48,7 @@ internal object AnswerVisualCompletion {
         }
         return buildList {
             if (invalid || visual) add("INVALID_OR_INCOMPLETE_VISUAL")
+            if (timeline && timelines == 0 && !noData.containsMatchIn(prose)) add("REQUESTED_TIMELINE_MISSING")
             // Permit a transparent lack-of-data response; never require fabricated values.
             if (required && graphs == 0 && !noData.containsMatchIn(prose)) add("REQUESTED_GRAPH_MISSING")
         }

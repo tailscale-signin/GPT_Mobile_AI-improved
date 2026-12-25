@@ -26,6 +26,47 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubPersistentEvidenceTest {
+    @Test fun oversizedCommitAndMapFallBackToBoundedPinnedMetadataAndWorkflowReads() = runTest {
+        val requests = mutableListOf<String>()
+        fun directory(path: String, id: Int) = JsonObject(item(path, sha(id), 0) + mapOf("type" to JsonPrimitive("tree"), "mode" to JsonPrimitive("040000")))
+        fun pinned(id: Int, vararg entries: JsonObject) = JsonObject(tree(entries.toList()) + ("sha" to JsonPrimitive(sha(id))))
+        val client = session(GitHubRepositoryStateStore(), request = { path ->
+            requests += path
+            when (path.removePrefix("/repos/o/r/")) {
+                "commits/work", "git/trees/${sha(2)}?recursive=1" -> throw GitHubResponseTooLarge()
+                "commits?sha=work&per_page=1" -> JsonArray(listOf(commit(sha(1), sha(2))))
+                "git/trees/${sha(2)}" -> pinned(2, item("README.md", sha(3), 20), directory(".github", 4), directory("other", 7))
+                "git/trees/${sha(4)}" -> pinned(4, directory("workflows", 5))
+                "git/trees/${sha(5)}" -> pinned(5, item("build.yml", sha(6), 60))
+                "git/blobs/${sha(6)}" -> blob(sha(6), "name: Build\non: push\njobs: {}\n")
+                else -> error("Unrelated read $path")
+            }
+        })
+        val resolved = client.execute("resolve_context", "o", "r", args()).jsonObject
+        assertEquals(JsonPrimitive(sha(1)), resolved["commit_sha"])
+        val index = client.execute("index_status", "o", "r", args()).jsonObject
+        assertEquals(JsonPrimitive(false), index["complete"])
+        assertEquals(JsonPrimitive("README.md"), index.getValue("sample_source").jsonObject["path"])
+        val search = client.execute("search_repository", "o", "r", args("query" to JsonPrimitive("README"), "mode" to JsonPrimitive("paths"))).jsonObject
+        assertTrue(search.toString().contains("README.md"))
+        assertEquals(JsonPrimitive(false), search["complete"])
+        val workflows = client.execute("workflow_catalog", "o", "r", args()).jsonObject
+        assertEquals(JsonPrimitive("PINNED_WORKFLOW_DIRECTORY"), workflows["coverage_basis"])
+        assertEquals(JsonPrimitive(1), workflows["captured_definition_count"])
+        assertEquals(JsonPrimitive(".github/workflows/build.yml"), workflows.getValue("workflows").jsonArray.single().jsonObject["path"])
+        assertEquals(1, requests.count { it.endsWith("?recursive=1") })
+        assertEquals(JsonPrimitive(false), client.execute("index_status", "o", "r", args()).jsonObject["tree_complete"])
+    }
+
+    @Test fun largeCommitMetadataCannotSwitchAnImmutableRevision() = runTest {
+        val client = session(GitHubRepositoryStateStore(), request = { path ->
+            if ('?' !in path) throw GitHubResponseTooLarge()
+            JsonArray(listOf(commit(sha(9), sha(5))))
+        })
+        val failure = runCatching { client.resolve("o", "r", args("commit_sha" to JsonPrimitive(sha(1)))) }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+    }
+
     private val fetchCounterLock = Any()
 
     @Test fun workflowDefinitionSelectionHonorsFilenameAndNumericWorkflowId() = runTest {

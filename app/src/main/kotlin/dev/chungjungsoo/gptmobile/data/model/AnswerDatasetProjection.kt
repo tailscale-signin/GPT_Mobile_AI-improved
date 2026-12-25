@@ -36,7 +36,7 @@ internal object AnswerDatasetProjection {
     }
 
     /** Track ordinary outer code fences, too. A negative payload end means the fence is still open. */
-    private inline fun scan(text: String, visit: (Int, Int, Int, Int) -> Unit) {
+    internal inline fun scan(text: String, visit: (Int, Int, Int, Int) -> Unit) {
         if (!text.contains("gpt-ui", ignoreCase = true) && !text.contains("gptmobile-visual", ignoreCase = true)) return
         var offset = 0
         var openingStart = 0

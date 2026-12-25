@@ -6,6 +6,40 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ContinuationTextProgressTest {
+    @Test fun repairsOnlySupportedProseSeamsAtEveryDeltaSplit() {
+        val cases = listOf(
+            Triple("They stayed months", "of their own accord.", " of their own accord."),
+            Triple("It shook the regime", "but it survived.", " but it survived."),
+            Triple("The local schools", "..., and the hospital.", ", and the hospital."),
+            Triple("The city (1870–1940) then", "- **City:** The city (1870–1940) then grew.", " grew."),
+            Triple("The changes set", "France on a new path.", " France on a new path."),
+            Triple("Gaullist", "dominance returned.", " dominance returned."),
+            Triple("Western Europe.", "**Later periods:** more context.", "\n\n**Later periods:** more context."),
+            Triple("- **19th century:**", "-  **19th century:** The next event.", " The next event."),
+            Triple("Louis XIV (1643–", "- **Early Modern:** Louis XIV (1643–1715) ruled.", "1715) ruled."),
+            Triple("See the record for the most recent", "...and for the most recent political developments.", " political developments.")
+        )
+        val protected = listOf(
+            "Char" to "lemagne was crowned.",
+            "18" to "94",
+            "post" to "war",
+            "A thous" to "and days.",
+            "The profess" to "or left.",
+            "On the mainl" to "and.",
+            "```kt\nval set" to "France = true\n```",
+            "https://example.org/set" to "France",
+            "> The regime" to "but",
+            "| The regime" to "but",
+            "\"The regime" to "but\""
+        )
+        for ((left, right, expected) in cases + protected.map { Triple(it.first, it.second, it.second) }) {
+            for (split in 0..right.length) {
+                val stream = ContinuationTextProgress(left)
+                assertEquals("$left / $split", expected, stream.append(right.take(split)) + stream.append(right.drop(split)) + stream.finish())
+            }
+        }
+    }
+
     private val names = "**Molière**, **Racine**, **Corneille**, **La Fontaine**, "
 
     @Test fun capturedFourNameLoopKeepsOneOccurrenceForEveryChunkBoundary() {

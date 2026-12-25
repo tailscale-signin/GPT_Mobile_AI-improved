@@ -26,7 +26,9 @@ internal class OutputLimitRecoverySession(
     private val adaptToObservedOutput: Boolean = false,
     private val requestedRepetitionCharacters: Int = 0,
     private val saveProgress: suspend (draft: String, index: Int, outputCap: Int?, reason: String) -> Unit = { _, _, _, _ -> },
+    private val onBoundary: (offset: Int, added: Int, usefulBytes: Int, elapsedMillis: Long?) -> Unit = { _, _, _, _ -> },
     private val onContinuationTrigger: (ContinuationTrigger) -> Unit = {},
+    private val instantBudget: InstantAnswerBudget? = null,
     private val activeControlOwner: Boolean = true,
     private val continuation: suspend (String, List<AgentToolExchange>) -> AgentProviderSession
 ) : AgentProviderSession {
@@ -97,7 +99,7 @@ internal class OutputLimitRecoverySession(
         if (resumePending) {
             resumePending = false
             emit(ProviderEvent.TextDelta(answer.toString(), dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.RETAINED_CONTENT)))
-            if (continuationLimit == 0) {
+            if (continuationLimit == 0 || instantBudget?.acquire() == false) {
                 saveProgress(answer.toString(), continuations, effectiveOutputCap, "PARTIAL")
                 emit(ProviderEvent.Failed("OUTPUT_CONTINUATION_DISABLED: The saved answer is retained after 0 continuation requests; automatic continuation is disabled.", errorCode = "OUTPUT_CONTINUATION_DISABLED"))
                 return@flow
@@ -127,6 +129,7 @@ internal class OutputLimitRecoverySession(
             var failure: ProviderEvent.Failed? = null
             var completed = false
             var reportedOutputTokens: Int? = null
+            var reportedReasoningTokens: Int? = null
             var reportedFinishReason: String? = null
             val pendingCalls = mutableListOf<ProviderEvent.ToolCall>()
             val admission = ToolRoundAdmission()
@@ -169,6 +172,7 @@ internal class OutputLimitRecoverySession(
                                 emit(event)
                             }
                             is ProviderEvent.Usage -> {
+                                reportedReasoningTokens = event.reasoningTokens ?: reportedReasoningTokens
                                 reportedOutputTokens = event.outputTokens ?: reportedOutputTokens
                                 reportedFinishReason = event.finishReason ?: reportedFinishReason
                                 emit(event)
@@ -208,8 +212,10 @@ internal class OutputLimitRecoverySession(
                 throw failure
             }
             val novel = segment.toString()
+            instantBudget?.observe(reportedOutputTokens, reportedReasoningTokens, ReplayUtf8.byteCount(novel).toInt())
             answer.append(novel)
             saveProgress(answer.toString(), continuations, effectiveOutputCap, "SEGMENT_COMMITTED")
+            if (continuing) onBoundary(answer.length - novel.length, novel.length, ReplayUtf8.byteCount(novel).toInt(), instantBudget?.elapsedMillis)
             failure?.takeIf { GatewayOutcomeRecovery.requiresReconciliation(it.message, it.errorCode) }?.let { unresolved ->
                 saveProgress(answer.toString(), continuations, effectiveOutputCap, if (answer.isNotEmpty()) "PARTIAL" else "FAILED")
                 emit(unresolved.copy(errorCode = GatewayOutcomeRecovery.ERROR_CODE))
@@ -256,7 +262,7 @@ internal class OutputLimitRecoverySession(
             // cap still establishes the budget; absent usage must not disable the
             // visible-progress guard and fund repeated reasoning-only requests.
             val outputBudget = reportedOutputTokens ?: effectiveOutputCap ?: 0
-            lowYieldLimitRounds = if (limitFailure && (outputBudget >= 1024 || answer.isBlank()) && ReplayUtf8.byteCount(novel) <= 256) lowYieldLimitRounds + 1 else 0
+            lowYieldLimitRounds = if (limitFailure && (outputBudget >= 1024 || answer.isBlank() || outputBudget > 0 && (reportedReasoningTokens ?: 0).toLong() * 4 >= outputBudget.toLong() * 3) && ReplayUtf8.byteCount(novel) <= 256) lowYieldLimitRounds + 1 else 0
             if (lowYieldLimitRounds >= 2) {
                 saveProgress(answer.toString(), continuations, effectiveOutputCap, "PARTIAL")
                 retainedFailure(ProviderEvent.Failed("OUTPUT_CONTINUATION_NO_VISIBLE_PROGRESS: Two output-limited requests produced negligible visible output. The partial answer and evidence are saved. Check the profile's reasoning and output settings before explicitly retrying."))
@@ -351,7 +357,7 @@ internal class OutputLimitRecoverySession(
                 } ?: 0
                 continuationLimit = maxOf(continuationLimit, basedOnYield, LongResponsePolicy.continuationLimit(targetWords, effectiveOutputCap))
             }
-            if ((!transientFailure && continuations >= continuationLimit) || answer.length >= retainedCharacterLimit) {
+            if ((!transientFailure && continuations >= continuationLimit) || answer.length >= retainedCharacterLimit || instantBudget?.acquire() == false) {
                 saveProgress(answer.toString(), continuations, effectiveOutputCap, "PARTIAL")
                 val reason = if (continuationLimit == 0) "OUTPUT_CONTINUATION_DISABLED" else "OUTPUT_CONTINUATION_BUDGET_EXHAUSTED"
                 retainedFailure(

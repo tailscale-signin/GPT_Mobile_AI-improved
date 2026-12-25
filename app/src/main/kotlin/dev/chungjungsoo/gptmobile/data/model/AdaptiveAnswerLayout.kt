@@ -22,7 +22,7 @@ internal object AdaptiveAnswerLayout {
     fun instruction(request: String): String {
         val layout = plan(request) ?: return ""
         val detail = when (layout) {
-            Layout.TIMELINE -> """For multiple dated events, use a compact gptmobile-visual fenced JSON block with version 1, type "timeline", title, columns ["Date","Event"], and rows of date/event strings in chronological order. Use only supported dates and label approximate dates."""
+            Layout.TIMELINE -> """For multiple dated events, use a compact gptmobile-visual fenced JSON block with version 1, type "timeline", title, columns ["Date","Event"], and rows of date/event strings in chronological order. ${TimelinePanels.INSTRUCTION} Use only supported dates and label approximate dates."""
             Layout.COMPARISON -> "For comparable attributes, use a compact table or a native chart when reliable numbers share a unit. Explain the deciding differences."
             Layout.DIAGNOSIS -> "Lead with the likely issue and supporting observations. Group actionable steps by priority and mark uncertainty."
             Layout.RESEARCH -> "Lead with the finding, then group distinct supported claims and their adjacent citations. Explain material disagreements and avoid repeating background."

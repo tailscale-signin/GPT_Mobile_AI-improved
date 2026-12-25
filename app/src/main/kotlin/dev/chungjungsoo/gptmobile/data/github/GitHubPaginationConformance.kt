@@ -179,6 +179,51 @@ internal object GitHubPaginationConformance {
      *
      * The refusal of an issue list already names its own restart.
      */
+    fun overlappingRunRefresh(receipt: JsonObject): JsonObject? {
+        if (!eligible(receipt) ||
+            receipt.text("tool").githubOperationFamily() != "github_ci" ||
+            receipt["success"] != JsonPrimitive(false) ||
+            receipt["dispatched"] != JsonPrimitive(true) ||
+            receipt.text("error_code") != "GITHUB_PAGINATION_INCOMPLETE" ||
+            receipt["shared_result"] == JsonPrimitive(true) ||
+            receipt["source_observation_receipt_id"] != null ||
+            receipt.text("binding").isBlank() ||
+            receipt.text("repository").isBlank()
+        ) {
+            return null
+        }
+        val args = receipt["arguments"] as? JsonObject ?: return null
+        val page = args.number("page") ?: return null
+        val size = args.number("per_page") ?: return null
+        if (args.text("action") != "runs" ||
+            page !in 2L..1000L ||
+            size !in 1L..99L ||
+            listOf("view_cursor", "index_cursor", "cursor", "after").any { it in args }
+        ) {
+            return null
+        }
+        val body = data(receipt) ?: return null
+        val progress = progress(receipt) ?: return null
+        val total = progress.number("reported_total") ?: return null
+        val seen = progress.number("unique_records_observed") ?: return null
+        if (body.text("reason") != "INCOMPLETE_REMOTE_COVERAGE" ||
+            body.text("traversal_state") != "INCOMPLETE" ||
+            progress["complete"] != JsonPrimitive(false) ||
+            progress["contiguous_from_first_page"] != JsonPrimitive(true) ||
+            progress["upstream_changed_during_traversal"] != JsonPrimitive(false) ||
+            progress.number("terminal_page") != page ||
+            progress.number("remote_page") != page ||
+            total !in (size + 1)..100L ||
+            seen !in 1 until total ||
+            (progress.number("duplicate_records_on_page") ?: 0) < 1
+        ) {
+            return null
+        }
+        // One live page can fit the entire observed total. Preserve all original selectors.
+        val first = JsonObject(args + mapOf("page" to JsonPrimitive(1), "per_page" to JsonPrimitive(100), "verify_live" to JsonPrimitive(true)))
+        return JsonObject(recipe(receipt) + ("arguments" to first))
+    }
+
     fun freshFirstPage(task: String, receipt: JsonObject, observations: List<JsonObject>): JsonObject? {
         if (receipt["success"] != JsonPrimitive(true) || !sampledLapse(task, receipt)) return null
         val page = recipe(receipt)

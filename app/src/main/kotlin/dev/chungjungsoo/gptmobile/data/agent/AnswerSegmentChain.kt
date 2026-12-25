@@ -52,6 +52,7 @@ internal object AnswerSegmentChain {
             previous = digest
             offset = end
         }
+        if (final) check(offset == draft.length) { "A final answer must cover the entire accepted draft." }
         return appended
     }
 }

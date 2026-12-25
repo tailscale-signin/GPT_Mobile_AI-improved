@@ -6,6 +6,33 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IntelligenceEffortTest {
+    @Test fun ordinaryInstantKeepsRoomForReasoningAndSharesOneTurnLimit() {
+        assertTrue(InstantAnswerBudget.simple("History of France"))
+        assertFalse(InstantAnswerBudget.simple("Write a comprehensive history of France in 3000 words"))
+        val budget = IntelligenceEffort.INSTANT.budget
+        assertEquals(1024, budget.generation(8192, 4096, 40, concise = true, reserveReasoning = true).second)
+        assertEquals(400, budget.generation(8192, 400, 40, concise = true, reserveReasoning = true).second)
+        var now = 0L
+        val turn = InstantAnswerBudget { now }
+        turn.observe(512, 397, 201)
+        assertEquals(781, turn.recoveryTokens(4096))
+        assertEquals(201L, turn.usefulBytes)
+        assertEquals(300, turn.recoveryTokens(300))
+        now = 30_000_000_000
+        assertFalse(turn.acquire())
+        val full = InstantAnswerBudget()
+        full.observe(2048, 1024, 1024)
+        assertFalse(full.acquire())
+        for (effort in listOf(IntelligenceEffort.INSTANT, IntelligenceEffort.ULTRA)) {
+            val primary = dev.chungjungsoo.gptmobile.data.agent.provider.RequestConstraints(intelligenceEffort = effort)
+            for (role in listOf("provider_output_limit_continuation", "answer_contract_rewrite")) {
+                val recovery = primary.copy(requestRole = role)
+                assertEquals(primary.preferredIntelligenceEffort(), recovery.preferredIntelligenceEffort())
+                assertEquals(null, recovery.copy(allowReasoning = false).preferredIntelligenceEffort())
+            }
+        }
+    }
+
     @Test
     fun lookupDemandRespectsEveryModeAndSmallerHardLimits() {
         IntelligenceEffort.entries.forEach { effort ->

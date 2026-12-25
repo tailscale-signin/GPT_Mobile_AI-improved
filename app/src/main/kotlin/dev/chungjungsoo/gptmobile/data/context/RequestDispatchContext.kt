@@ -181,7 +181,7 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
                         "runId" to owner,
                         "invocationId" to invocation,
                         "physicalAttemptId" to attempt,
-                        "transport_outcome" to if (successful) "COMPLETED" else "FAILED",
+                        "transport_outcome" to trace.outcome,
                         "elapsedMs" to elapsed.coerceAtLeast(0),
                         "inference_success" to "NOT_MEASURED"
                     ),
@@ -198,6 +198,8 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
         httpTrace.set(trace)
     }
     fun takeHttpTrace(): dev.chungjungsoo.gptmobile.data.network.HttpAttemptTrace? = httpTrace.getAndSet(null)
+    fun httpTerminal(attemptId: String?): String? = attemptId?.let { attemptTraces[it]?.outcome }
+
     fun latestHttpAttemptEvidence(): dev.chungjungsoo.gptmobile.data.network.HttpAttemptEvidence? =
         currentHttpTrace?.evidence()
     fun transportWait(kind: dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind, elapsed: Long) {

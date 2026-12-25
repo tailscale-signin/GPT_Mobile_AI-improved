@@ -14,6 +14,40 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OutputLimitRecoverySessionTest {
+    @Test fun oneInstantRecoveryCommitsTheSameSeamForStreamingAndRestore() = runTest {
+        var calls = 0
+        val budget = InstantAnswerBudget()
+        var saved = ""
+        var offset = -1
+        val first = session {
+            emit(ProviderEvent.TextDelta("The changes set"))
+            emit(ProviderEvent.Usage(outputTokens = 512, reasoningTokens = 398, finishReason = "length"))
+            emit(ProviderEvent.Failed("Output limit", errorCode = "OUTPUT_LIMIT", transportComplete = true))
+        }
+        val wrapper = OutputLimitRecoverySession(
+            first,
+            maxContinuations = Int.MAX_VALUE,
+            instantBudget = budget,
+            saveProgress = { text, _, _, _ -> saved = text },
+            onBoundary = { start, _, _, _ -> offset = start }
+        ) { _, _ ->
+            calls++
+            assertEquals(782, budget.recoveryTokens(1024))
+            session {
+                emit(ProviderEvent.TextDelta("France on a new path."))
+                emit(ProviderEvent.Usage(outputTokens = 512, finishReason = "length"))
+                emit(ProviderEvent.Failed("Output limit", errorCode = "OUTPUT_LIMIT", transportComplete = true))
+            }
+        }
+        val events = wrapper.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(1, calls)
+        assertFalse(budget.acquire())
+        assertEquals("The changes set".length, offset)
+        assertEquals("The changes set France on a new path.", saved)
+        assertEquals(saved, events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
+        assertTrue(events.last() is ProviderEvent.Failed)
+    }
+
     @Test fun providerVetoSurvivesSimultaneousLengthSignal() = runTest {
         for (flag in listOf("requires_reconciliation", "logical_continuation_allowed", "request_replay_allowed")) {
             val veto = ProviderEvent.Failed(

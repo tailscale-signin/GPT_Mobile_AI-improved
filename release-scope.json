@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Recover long timeline panels locally, bound short Instant follow-ups, preserve continuation boundaries and distinguish visible draws, provider outcomes and GitHub qualification. Fall back to pinned metadata and workflow directory reads when GitHub responses exceed the inspection limit.",
     "Keep the review decision of large pull requests in saved evidence, let readings of a finished CI attempt stay valid, include the last output of a failed step, prepare the phone map once, accept one following page of a changing list under either tool name, continue an interrupted map index, list Gateway-only checks as not run, and compare the default branch with its previous state in the review preset.",
     "Deliver finished Combined answers with a coverage verdict instead of a wording check, keep a finished answer when a source ID is wrong, start the merge without models that no longer exist, give every reply its planned output, send the writer a short guide beside the full replies, save only the newest draft, and keep causes outside the app out of automatic issue reports.",
     "Show one row for each task with an animated or contextual icon, dynamic text and an expandable timeline in ordinary, GitHub, Gateway, Research, Multi and Combined chats, and summarize published findings without another model request.",
@@ -684,6 +685,7 @@
     "Add review and implementation rules for coding agents, one file per component, and check that they are present."
   ],
   "limitations": [
+    "Live provider latency, device frame presentation, process restart and repository-wide GitHub conformance still require qualification on the selected build.",
     "The combined branch of December 24 was checked with host tests, not on a phone. The full Gateway suite of the audit branch was not repeated after its last corrections.",
     "Engine 28 was checked with host tests, not on a phone or with live providers. At Deep, Pro and Ultra a GitHub task can send more tokens per request.",
     "Engine 27 was checked with host tests and a private replay of four recorded GitHub tasks. The shorter runs were not measured on a phone or with live providers.",
@@ -9987,7 +9989,20 @@
     "local-gguf-runtime/AGENTS.md",
     "local-kokoro-runtime/AGENTS.md",
     "maps-plugin/AGENTS.md",
-    "gateway/tests/test_gateway_workspace_git_conflicts.py"
+    "gateway/tests/test_gateway_workspace_git_conflicts.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerBlockRepair.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ContinuationBoundary.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ContinuationTextProgress.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/InstantAnswerBudget.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/TimelinePanels.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/FollowUpContext.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerDrawCallback.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ContinuationTextProgressTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/WebSearchResultsTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/TimelinePanelsTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerViewportTest.kt",
+    "authentication/test_failure_details.py",
+    "docs/repairs/answer-delivery-github-2026-12-25.md"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

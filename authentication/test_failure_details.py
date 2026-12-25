@@ -4,6 +4,21 @@ from authentication.issue_report_diagnostics import CORE_FIELDS, validate_diagno
 
 
 class FailureDetailsTest(unittest.TestCase):
+    def test_github_limits_and_distinct_qualification_counts(self):
+        from authentication import incident_report_contract as capsule
+
+        for area, fields in (
+            ("ACCEPTANCE", {"observed_capability_pass_count": 43, "qualification_downgrade_count": 2,
+                            "verified_capability_count": 41, "required_capability_count": 51}),
+            ("TOOL", {"tool_reason_code": "GITHUB_RESPONSE_TOO_LARGE"}),
+        ):
+            capture = {**self.snapshot(area, fields), "schemaVersion": 3,
+                       "unavailableFields": sorted((CORE_FIELDS[area] | capsule.CORE) - fields.keys())}
+            self.assertEqual(capture, validate_diagnostics(capture))
+            for key in fields:
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    validate_diagnostics({**capture, "values": {**capture["values"], key: "private/path"}})
+
     def test_catalog_rejections_carry_only_a_bounded_missing_tool_fingerprint(self):
         values = {"catalog_revision_hash": "a" * 64, "missing_tool_hash": "b" * 64,
                   "catalog_rejection_count": 2}

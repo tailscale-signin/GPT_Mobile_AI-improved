@@ -37,7 +37,9 @@ private class ContinuationOverlap(private val previous: String) {
             pending.append(text, offset, end)
             offset = end
             if (pending.length < nextProbe) continue
-            if (!previous.contains(pending)) {
+            if (ContinuationBoundary.lookahead(previous, pending)) {
+                nextProbe = 192
+            } else if (!previous.contains(pending)) {
                 resolved = true
             } else if (pending.length >= MAXIMUM_AMBIGUOUS_PREFIX) {
                 repeatedPrefix = true
@@ -49,9 +51,9 @@ private class ContinuationOverlap(private val previous: String) {
         // A provider may pause after any delta. The coarse probes bound work within
         // a large chunk; they must not withhold already distinguishable new text
         // merely because this chunk ended a few characters before the next probe.
-        if (!resolved && !repeatedPrefix && pending.length >= MINIMUM_OVERLAP && !previous.contains(pending)) resolved = true
+        if (!resolved && !repeatedPrefix && pending.length >= MINIMUM_OVERLAP && !ContinuationBoundary.lookahead(previous, pending) && !previous.contains(pending)) resolved = true
         if (!resolved) return ""
-        val result = continuationSuffix(previous, pending.toString()) + text.substring(offset)
+        val result = ContinuationBoundary.reconcile(previous, continuationSuffix(previous, pending.toString())) + text.substring(offset)
         pending.clear()
         return result
     }
@@ -59,7 +61,7 @@ private class ContinuationOverlap(private val previous: String) {
     fun finish(): String {
         if (resolved || repeatedPrefix) return ""
         resolved = true
-        return continuationSuffix(previous, pending.toString()).also { pending.clear() }
+        return ContinuationBoundary.reconcile(previous, continuationSuffix(previous, pending.toString())).also { pending.clear() }
     }
 
     companion object {

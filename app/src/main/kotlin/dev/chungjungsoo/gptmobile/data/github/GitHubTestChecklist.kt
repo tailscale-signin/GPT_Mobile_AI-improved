@@ -292,7 +292,7 @@ internal object GitHubTestChecklist {
     /** An argument repair is admissible only for an exact local cursor returned by this facade. */
     private fun savedReadRecovery(receipt: JsonObject): JsonObject? {
         if (receipt["success"] == JsonPrimitive(true)) return null
-        if (receipt.text("error_code") == "GITHUB_PAGINATION_INCOMPLETE") return remotePageCorrection(receipt)
+        if (receipt.text("error_code") == "GITHUB_PAGINATION_INCOMPLETE") return remotePageCorrection(receipt) ?: GitHubPaginationConformance.overlappingRunRefresh(receipt)
         val root = data(receipt) ?: return null
         val recovery = (root["correction_call"] ?: root["recovery_call"] ?: root["source_recovery_call"]) as? JsonObject ?: return null
         val args = recovery["arguments"] as? JsonObject ?: return null

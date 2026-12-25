@@ -1,5 +1,10 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 25 · Answer delivery and GitHub recovery
+
+- Recover long timeline panels locally, bound short Instant follow-ups, preserve continuation boundaries and distinguish visible draws, provider outcomes and GitHub qualification. Fall back to pinned metadata and workflow directory reads when GitHub responses exceed the inspection limit.
+- Live provider latency, device frame presentation, process restart and repository-wide GitHub conformance still require qualification on the selected build.
+
 ## December 24 · Safer Gateway tools and repaired app parts
 
 - **Changed behavior:** a phone that reaches the Gateway over the network without a key can no longer merge, write or delete. It keeps the reviewed read tools and web search. To allow more, pair the phone, or list the exact tools in `data/tool-access.json`.

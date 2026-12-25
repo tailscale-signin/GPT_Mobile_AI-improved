@@ -416,7 +416,7 @@ internal class IntelligenceWorkflowSession(
                         RequestedNumericAnswer.failure(task, candidate) != null ||
                         finalOutputContract.kind !in setOf("FREE_FORM", "UNRESOLVED") &&
                         finalOutputContract.failure(candidate) != null
-                    val visualFailure = candidateFailures.any { it in setOf("REQUESTED_GRAPH_MISSING", "INVALID_OR_INCOMPLETE_VISUAL") }
+                    val visualFailure = candidateFailures.any { it in setOf("REQUESTED_GRAPH_MISSING", "REQUESTED_TIMELINE_MISSING", "INVALID_OR_INCOMPLETE_VISUAL") }
                     if (explicitFormatFailure || visualFailure) {
                         reasons += "CHECK_OUTPUT_CONTRACT_CONFLICT"
                         reviewStatus = "NOT_COMPLETED"

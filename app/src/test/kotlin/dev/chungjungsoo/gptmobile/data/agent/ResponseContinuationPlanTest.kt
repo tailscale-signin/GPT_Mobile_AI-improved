@@ -15,6 +15,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ResponseContinuationPlanTest {
+    @Test fun compactReplayOnlyElidesAnExactAdjacentStandaloneRepeat() {
+        val now = current("History of France")
+        val previous = now.copy(assistantMessage = now.userMessage.copy(content = "Earlier explanation. ".repeat(100)), isCurrentTurn = false)
+        assertEquals(listOf(now), InstantAnswerBudget.distinctTurns(listOf(previous, now)))
+        val different = listOf(previous, current("History of Italy"))
+        assertEquals(different, InstantAnswerBudget.distinctTurns(different))
+        val sourced = listOf(previous.copy(sourceArtifactDigests = setOf("evidence")), now)
+        assertEquals(sourced, InstantAnswerBudget.distinctTurns(sourced))
+        val prompt = dev.chungjungsoo.gptmobile.data.queue.appendFollowUpContext(listOf(now), "Repair only this block.", "draft").single().userMessage.content
+        assertTrue(prompt.startsWith("History of France\n\nRepair only this block."))
+    }
+
     private fun current(request: String) = ConversationTurn(MessageV2(id = 1, chatId = 1, platformType = null, content = request), null, isCurrentTurn = true)
 
     @Test fun oneTurnContinuationSeparatesTheOriginalGoalAndKeepsTheWorkingFindingWithinAdmission() {

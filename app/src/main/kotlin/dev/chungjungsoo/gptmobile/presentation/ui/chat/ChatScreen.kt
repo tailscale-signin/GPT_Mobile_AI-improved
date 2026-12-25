@@ -3087,6 +3087,7 @@ internal fun ChatMessagePair(
                     FeaturedSourceIndex()
                 }
                 androidx.compose.runtime.CompositionLocalProvider(
+                    LocalDrawProfile provides selectedPlatformUid,
                     LocalStructureProgress provides sourceProgress,
                     LocalFeaturedSources provides featured,
                     LocalGitHubAssistantReferences provides receiptScopedGitHubReferences,

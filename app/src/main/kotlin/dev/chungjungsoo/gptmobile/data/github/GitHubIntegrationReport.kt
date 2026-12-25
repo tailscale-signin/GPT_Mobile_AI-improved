@@ -258,6 +258,7 @@ internal object GitHubIntegrationReport {
             return@buildString
         }
         if (detailsConsistent) appendStatusSummary(checkpoint) else appendUnqualifiedDetails()
+        append(GitHubAcceptanceReportDiagnostics.qualificationNote(checkpoint))
         append("**Task outcome: ${outcomeLabel(taskOutcome(stop))}.** $accepted/${requiredCriteria.size} required task criteria verified. ")
         append("${passedCapabilities.size}/${requiredCapabilities.size} required API capabilities verified; ${capabilities.size - requiredCapabilities.size} capability rows are excluded from that denominator. Task criteria and API capabilities are independent counts.\n\n")
         if (checkpoint["coverage_scope"] == JsonPrimitive("REPRESENTATIVE_SAMPLE_WITH_FULL_CATALOG_INVENTORY")) {
@@ -485,6 +486,7 @@ internal object GitHubIntegrationReport {
         val budget = checkpoint["stage_budget"] as JsonObject
         val catalog = checkpoint["authorized_catalog"] as JsonObject
         if (detailsConsistent) appendStatusSummary(checkpoint) else appendUnqualifiedDetails()
+        append(GitHubAcceptanceReportDiagnostics.qualificationNote(checkpoint))
         append("**Task outcome: ${outcomeLabel(taskOutcome(stop))}.** ${criteria.count { it.text("acceptance_state") == "PASS" }}/${criteria.size} required task criteria verified. ")
         append("$passed/${required.size} required API capabilities verified; ${capabilities.size - required.size} capability rows are excluded from that denominator.\n\n")
         if (detailsConsistent) appendConformance(checkpoint)

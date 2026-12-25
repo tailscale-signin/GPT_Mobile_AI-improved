@@ -31,6 +31,7 @@ internal object PhoneRepositoryTreeDiscovery {
         retained: JsonObject,
         fetch: suspend (String) -> JsonObject,
         retryFailed: Boolean = false,
+        directoryLimit: Int = 4,
         checkpoint: suspend (JsonObject) -> Unit
     ): JsonObject {
         if (retained["truncated"] != JsonPrimitive(true) || retained["tree_capacity_reached"] == JsonPrimitive(true) || (!retryFailed && retained["tree_discovery_blocked"] == JsonPrimitive(true))) return retained
@@ -38,7 +39,7 @@ internal object PhoneRepositoryTreeDiscovery {
             ?: mutableListOf(directory("", retained.text("tree_sha")))
         val entries = requireNotNull(retained["tree"] as? JsonArray).associateByTo(linkedMapOf()) { it.jsonObject.text("path") }
         var result = if (retryFailed) JsonObject(retained - "tree_discovery_blocked") else retained
-        repeat(4) {
+        repeat(directoryLimit.coerceIn(1, 4)) {
             currentCoroutineContext().ensureActive()
             if (frontier.isEmpty()) return result
             val next = frontier.first()

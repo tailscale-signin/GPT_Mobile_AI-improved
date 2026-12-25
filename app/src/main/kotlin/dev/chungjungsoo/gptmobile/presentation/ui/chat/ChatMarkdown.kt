@@ -168,15 +168,11 @@ private fun contentDrawCallback(
     owner: dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner?,
     contentDigest: String?,
     onContentDrawn: (() -> Unit)?
-): () -> Unit {
-    val firstDrawn = remember(owner?.runId, owner?.fence, owner?.origin, owner?.invocationId) { java.util.concurrent.atomic.AtomicBoolean() }
+): AnswerDrawCallback {
     val researchDrawObserver = LocalResearchReportDrawObserver.current
-    return {
+    return rememberAnswerDrawCallback(owner) {
         onContentDrawn?.invoke()
         if (owner != null && contentDigest != null) researchDrawObserver?.invoke(ResearchReportDrawObservation(owner, contentDigest))
-        if (owner != null && firstDrawn.compareAndSet(false, true)) {
-            dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.firstVisibleDraw(owner)
-        }
     }
 }
 
@@ -838,7 +834,7 @@ private fun ChatMarkdownContent(
                                     onTextLayout = rememberGitHubTextLayout("fallback:$index", range.first, firstAppearanceAddsLines = index == 0),
                                     style = answerBodyStyle(),
                                     color = normalTextColor,
-                                    modifier = Modifier.drawWithContent {
+                                    modifier = fallbackContentDrawn.bounds.drawWithContent {
                                         drawContent()
                                         if (size.width > 0 && size.height > 0 && page.isNotBlank()) fallbackContentDrawn()
                                     }
@@ -873,7 +869,7 @@ private fun ChatMarkdownContent(
                                 plain,
                                 style = answerBodyStyle(),
                                 color = normalTextColor,
-                                modifier = modifier.drawWithContent {
+                                modifier = modifier.then(drawn.bounds).drawWithContent {
                                     drawContent()
                                     if (size.width > 0 && size.height > 0 && visible.isNotBlank()) drawn()
                                 }
@@ -893,7 +889,7 @@ private fun ChatMarkdownContent(
                                 components = components,
                                 typography = markdownTextStyle,
                                 animations = animations,
-                                modifier = modifier.then(measurementModifier).drawWithContent {
+                                modifier = modifier.then(measurementModifier).then(contentDrawn.bounds).drawWithContent {
                                     drawContent()
                                     if (size.width > 0 && size.height > 0 && interactionOwner.accepts(renderedDigest) && !awaitingContent && parserState is MarkdownParseState.Success && combinedMarkdown.isNotBlank()) {
                                         contentDrawn()

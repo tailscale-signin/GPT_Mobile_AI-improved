@@ -19,6 +19,45 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubPaginationBoundaryTest {
+    @Test fun overlappingRunPagesRemainIncompleteUntilOneIndependentLiveTraversal() {
+        val boundary = GitHubPaginationBoundary()
+        val initial = json("""{"action":"list_workflow_runs","owner":"o","repo":"r","branch":"work","page":1,"per_page":10}""")
+        val second = JsonObject(initial + ("page" to JsonPrimitive(2)))
+        fun body(ids: IntRange, more: Boolean) = buildJsonObject {
+            put("total_count", 12)
+            put("has_more", more)
+            put("workflow_runs", JsonArray(ids.map { buildJsonObject { put("id", it) } }))
+        }
+        boundary.assessPage("github_ci", initial, body(1..10, true))
+        val observed = boundary.assessPage("github_ci", second, body(10..11, false))
+        assertEquals("GITHUB_PAGINATION_INCOMPLETE", observed.errorCode)
+        val progress = observed.data.getValue("pagination_progress").jsonObject
+        assertEquals(JsonPrimitive(11), progress["unique_records_observed"])
+        assertEquals(JsonPrimitive(false), progress["complete"])
+        val failed = buildJsonObject {
+            put("trusted", true)
+            put("dispatched", true)
+            put("success", false)
+            put("tool", "github_ci")
+            put("binding", "account")
+            put("repository", "o/r")
+            put("error_code", "GITHUB_PAGINATION_INCOMPLETE")
+            put("arguments", JsonObject(second + ("action" to JsonPrimitive("runs"))))
+            put("result", observed.data)
+        }
+        val correction = requireNotNull(dev.chungjungsoo.gptmobile.data.github.GitHubPaginationConformance.overlappingRunRefresh(failed)).getValue("arguments").jsonObject
+        assertEquals(JsonPrimitive(true), correction["verify_live"])
+        assertEquals(JsonPrimitive("work"), correction["branch"])
+        assertEquals(JsonPrimitive(1), correction["page"])
+        assertEquals(JsonPrimitive(100), correction["per_page"])
+        for (change in listOf("trusted" to JsonPrimitive(false), "shared_result" to JsonPrimitive(true), "arguments" to correction, "tool" to JsonPrimitive("github_write"))) {
+            assertEquals(null, dev.chungjungsoo.gptmobile.data.github.GitHubPaginationConformance.overlappingRunRefresh(JsonObject(failed + change)))
+        }
+        val full = boundary.assessPage("github_ci", JsonObject(correction + ("action" to JsonPrimitive("list_workflow_runs"))), body(1..12, false))
+        assertEquals(null, full.errorCode)
+        assertEquals(JsonPrimitive(true), full.data.getValue("pagination_progress").jsonObject["complete"])
+    }
+
     @Test fun checkContinuationPreservesCoverageWhenItAddsAnExplicitRef() {
         val sha = "a".repeat(40)
         val first = json("""{"action":"get_commit_status_summary","owner":"o","repo":"r","commit_sha":"$sha","verify_live":true}""")

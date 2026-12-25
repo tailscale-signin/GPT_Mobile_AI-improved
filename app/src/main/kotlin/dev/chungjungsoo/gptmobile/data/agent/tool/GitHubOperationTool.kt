@@ -699,7 +699,25 @@ internal class GitHubOperationTool(
         var effectiveArguments = arguments
         var executed = try {
             val shared = currentCoroutineContext()[SharedGitHubRead]
-            if (shared == null || backend !is GitHubTool) {
+            val evidenceId = (arguments["evidence_id"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            if (backend is GitHubTool &&
+                operation == "github_read" &&
+                "view_cursor" !in arguments &&
+                evidenceId != null &&
+                !isIssuedReadHandle(evidenceId)
+            ) {
+                AgentToolResult(
+                    callId,
+                    ToolResultContent.Text("Noncanonical source handle. Recover an exact source handle from the authorized repository or read pinned ranges."),
+                    true,
+                    errorCode = "EVIDENCE_UNAVAILABLE",
+                    dispatched = false,
+                    executionReceipt = buildJsonObject {
+                        put("reason_code", "EVIDENCE_UNAVAILABLE")
+                        put("phase", "PREFLIGHT_REJECTED")
+                    }
+                )
+            } else if (shared == null || backend !is GitHubTool) {
                 backend.execute(callId, native)
             } else {
                 shared.read(definition.name, callId, arguments, native) { backend.execute(callId, native) }
@@ -1259,6 +1277,10 @@ internal class GitHubOperationTool(
                 else -> false
             }
         }
+
+        /** Source digests and typed search receipts have distinct issued formats. */
+        internal fun isIssuedReadHandle(value: String): Boolean =
+            value.matches(Regex("[a-f0-9]{64}")) || value.matches(Regex("ev_[a-f0-9]{24}"))
 
         fun nativeArguments(name: String, args: JsonObject): JsonObject? {
             val op = operationName(name) ?: return null

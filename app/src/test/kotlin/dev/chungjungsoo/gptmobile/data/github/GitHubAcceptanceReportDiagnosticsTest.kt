@@ -663,6 +663,8 @@ class GitHubAcceptanceReportDiagnosticsTest {
         )
         for (entry in invalid) {
             val fields = GitHubAcceptanceReportDiagnostics.fields(entry, retainedReport = false)
+            assertEquals(JsonPrimitive(1), fields["observed_capability_pass_count"])
+            assertEquals(JsonPrimitive(1), fields["qualification_downgrade_count"])
             assertEquals(JsonPrimitive(0), fields["verified_capability_count"])
             assertEquals(JsonPrimitive(1), fields["unmet_capability_count"])
             assertFalse(fields.toString().contains("private-receipt"))

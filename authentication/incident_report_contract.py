@@ -355,6 +355,8 @@ ACCEPTANCE_FIELDS = {
     'task_kind',
     'untested_capability_count',
     'verified_capability_count',
+    'observed_capability_pass_count',
+    'qualification_downgrade_count',
 }
 
 COMBINED_FIELDS = {'combined_requirement_gap', 'combined_issue_count', 'combined_failed_check_count', 'combined_unverified_check_count', 'combined_repair_rounds', 'combined_repair_stop', 'pending_tool_count', 'pending_tool_identity_hashes', 'pending_tool_receipt_state', 'local_readiness_failure'}
@@ -486,6 +488,8 @@ COUNTS = {
     'unknown_field_count',
     'untested_capability_count',
     'verified_capability_count',
+    'observed_capability_pass_count',
+    'qualification_downgrade_count',
 } | REMOTE_PAGINATION_COUNTS | POLICY_COUNTS | ACCEPTANCE_BLOCKER_FIELDS | CHAT_DELIVERY_COUNTS | ACCEPTANCE_PUBLICATION_COUNTS | TOOL_REPEAT_COUNTS | {
     'pr_context_read_requests', 'pr_context_read_responses',
     'voice_focus_transition_count', 'voice_pronunciation_unknown_words', 'voice_pronunciation_initialisms'

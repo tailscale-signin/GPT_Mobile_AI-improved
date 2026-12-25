@@ -3792,6 +3792,9 @@ class GitHubWorkspaceClient(
             if (mutation) GitHubMutationAttempts.rejected()
         }
         val answered = (failure as? GitHubResponseTooLarge)?.status
+        if (failure is GitHubResponseTooLarge) {
+            dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.recordEvent("GitHub", "GITHUB_INSPECTION_LIMIT", failure.metadata(observationId, mutation), "W")
+        }
         if (answered != null && !mutation) {
             // GitHub answered this read; only its body exceeded the inspection limit. Callers
             // such as pinned tree discovery recover with smaller reads, so leaving the answered

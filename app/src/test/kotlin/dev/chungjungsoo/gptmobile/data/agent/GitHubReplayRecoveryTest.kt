@@ -18,6 +18,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubReplayRecoveryTest {
+    @Test fun sourceHandlesAndVerificationReceiptsHaveDistinctAcceptedFormats() {
+        assertTrue(GitHubOperationTool.isIssuedReadHandle("a".repeat(64)))
+        assertTrue(GitHubOperationTool.isIssuedReadHandle("ev_" + "b".repeat(24)))
+        for (invalid in listOf("E1", "not-an-issued-handle", "a".repeat(63), "ev_" + "b".repeat(23))) {
+            assertFalse(GitHubOperationTool.isIssuedReadHandle(invalid))
+        }
+    }
+
     @Test fun progressingSavedPagesGrowOnlyWithinIssuedRoundAndOutputCapacity() {
         val views = GitHubResultViews()
         val request = buildJsonObject {

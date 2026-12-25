@@ -115,8 +115,9 @@ internal data class EffortBudget(
         return minOf(limit.takeIf { it > 0 } ?: output, output, demand)
     }
 
-    fun generation(contextLimit: Int, outputLimit: Int, requiredInput: Int, requiredWords: Int = 0, concise: Boolean = false, detailed: Boolean = false): Pair<Int, Int> {
+    fun generation(contextLimit: Int, outputLimit: Int, requiredInput: Int, requiredWords: Int = 0, concise: Boolean = false, detailed: Boolean = false, reserveReasoning: Boolean = false): Pair<Int, Int> {
         val preferred = when {
+            concise && reserveReasoning -> output
             concise -> output / 2
             detailed -> output * 2
             else -> output

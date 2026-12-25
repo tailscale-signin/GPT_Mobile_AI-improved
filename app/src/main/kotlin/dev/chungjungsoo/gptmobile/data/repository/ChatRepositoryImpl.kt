@@ -6645,7 +6645,8 @@ class ChatRepositoryImpl @Inject constructor(
                 dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(task),
                 maxOf(answer.targetWords ?: 0, answer.minimumWords ?: 0),
                 concise = detail == dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE && !dev.chungjungsoo.gptmobile.data.agent.SafetyCriticalIntent.needsEvidence(task),
-                detailed = detail == dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.DETAILED
+                detailed = detail == dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.DETAILED,
+                reserveReasoning = effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT && dev.chungjungsoo.gptmobile.data.agent.InstantAnswerBudget.simple(task)
             )
             planningBudget.copy(contextTokens = window, outputTokens = output)
         } ?: planningBudget
@@ -7157,7 +7158,7 @@ class ChatRepositoryImpl @Inject constructor(
         } else {
             "Answer the requested fact first in 1–3 sentences. Cite available evidence, flag uncertainty and omit background.\n"
         }
-        return concise + dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(taskRecovery?.originalRequest ?: latestUser?.content.orEmpty()).instruction() + "\n" + turnContextInstruction + datasetInstruction + liveToolSystemPrompt(
+        return concise + dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(taskRecovery?.originalRequest ?: latestUser?.content.orEmpty()).instruction() + "\n" + turnContextInstruction + datasetInstruction + "\n" + liveToolSystemPrompt(
             platform.systemPrompt,
             tools.map { it.modelToolName },
             compact = directFact || platform.compatibleType in setOf(ClientType.LITERT_LM, ClientType.FREE) || localResearch || contextTokens <= 8192,
@@ -8222,7 +8223,26 @@ class ChatRepositoryImpl @Inject constructor(
         val ordinaryIntelligenceAccounting = intelligenceOwner == dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionOwner.ORDINARY && chatToolConfig?.intelligenceEffort != null
         val sourceIntent = dev.chungjungsoo.gptmobile.data.agent.SourceAcquisitionIntent.from(originalUserRequest)
         val sourceDiagnostics = sourceIntent.takeIf { it.diagnostics && intelligenceOwner == dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionOwner.ORDINARY }
-        val currentRequestTurns = if (sourceDiagnostics?.selfContainedDiagnostic(originalUserRequest) == true) contextPlan.turns.filter { it.isCurrentTurn }.ifEmpty { contextPlan.turns } else contextPlan.turns
+        val instantBudget = if (ordinaryIntelligenceAccounting &&
+            chatToolConfig?.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
+            chatToolConfig.voiceResponsePolicy == null &&
+            effectiveTools.isEmpty() &&
+            sourceDiagnostics == null &&
+            contextPlan.multipass == null &&
+            latestUser?.attachments.orEmpty().isEmpty() &&
+            !restoreGatewayHandoffRequested &&
+            dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.forRequest(originalUserRequest, chatToolConfig.intelligenceEffort, chatToolConfig.answerDetail, voiceResponse = false) == dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE &&
+            dev.chungjungsoo.gptmobile.data.agent.InstantAnswerBudget.simple(originalUserRequest)
+        ) {
+            dev.chungjungsoo.gptmobile.data.agent.InstantAnswerBudget()
+        } else {
+            null
+        }
+        val currentRequestTurns = when {
+            sourceDiagnostics?.selfContainedDiagnostic(originalUserRequest) == true -> contextPlan.turns.filter { it.isCurrentTurn }.ifEmpty { contextPlan.turns }
+            instantBudget != null -> dev.chungjungsoo.gptmobile.data.agent.InstantAnswerBudget.distinctTurns(contextPlan.turns)
+            else -> contextPlan.turns
+        }
         val sourceReadinessNames = effectiveTools.map { if (it.isWebSearchEngine()) "web_search" else it.realToolName }
         val sourceReadinessMissing = sourceDiagnostics?.let { dev.chungjungsoo.gptmobile.data.agent.SourceDiagnosticObservation.readinessMissing(it, sourceReadinessNames) }.orEmpty()
         val sourceAcquisitionPending = effectiveTools.any { it.progressiveCatalog?.acquisitionReadinessCode() != null }
@@ -8294,6 +8314,7 @@ class ChatRepositoryImpl @Inject constructor(
         var continuationContracts = emptyMap<String, JsonObject>()
         fun invocationProfile(kind: String, textOnly: Boolean, extraInstruction: String): PlatformV2 {
             val stageInstruction = listOfNotNull(
+                if (instantBudget != null) dev.chungjungsoo.gptmobile.data.agent.InstantAnswerBudget.INSTRUCTION else null,
                 requestConstraints.githubSampling?.let { dev.chungjungsoo.gptmobile.data.github.GitHubSamplingPolicy.instruction(dev.chungjungsoo.gptmobile.data.github.GitHubSamplingPolicy.stage(kind)) },
                 requestConstraints.gitHubIntelligenceLevel?.takeIf { kind == "primary" }?.description
             ).joinToString("\n")
@@ -8786,7 +8807,8 @@ class ChatRepositoryImpl @Inject constructor(
                 dev.chungjungsoo.gptmobile.data.agent.OutputLimitRecoverySession(
 
                     primary,
-                    maxContinuations = continuationLimit,
+                    maxContinuations = if (instantBudget != null) minOf(1, continuationLimit) else continuationLimit,
+                    instantBudget = instantBudget,
                     targetWords = remainingWordGoal,
                     requestedRepetitionCharacters = dev.chungjungsoo.gptmobile.data.agent.LongResponsePolicy.requestedRepetitionCharacters(contextPlan.turns.lastOrNull { it.isCurrentTurn }?.userMessage?.content.orEmpty()),
                     adaptToObservedOutput = true,
@@ -8798,19 +8820,27 @@ class ChatRepositoryImpl @Inject constructor(
                     maxAnswerCharacters = budgetSettings.responseCharacterLimit,
                     combined = chatToolConfig?.combined,
                     saveProgress = { draft, index, cap, reason -> checkpoint?.save(draft, index, cap, reason) },
+                    onBoundary = { offset, added, bytes, elapsed ->
+                        AppLogRecorder.recordEvent(
+                            "Agent",
+                            "CONTINUATION_BOUNDARY",
+                            mapOf("runId" to runId, "seamOffset" to offset, "addedCharacters" to added, "usefulBytes" to bytes, "elapsedMs" to elapsed, "recovery" to continuationTrigger.name)
+                        )
+                    },
                     onContinuationTrigger = { continuationTrigger = it }
                 ) { draft, exchanges ->
                     val continuationPlan = dev.chungjungsoo.gptmobile.data.agent.planResponseContinuation(
-                        multipassFinalTurns.get() ?: contextPlan.turns,
+                        multipassFinalTurns.get() ?: if (instantBudget == null) contextPlan.turns else currentRequestTurns,
                         requestPlatform.systemPrompt.orEmpty(),
-                        limits.copy(outputTokens = resolvedOutputCap),
+                        limits.copy(outputTokens = instantBudget?.recoveryTokens(resolvedOutputCap) ?: resolvedOutputCap),
                         draft,
                         dev.chungjungsoo.gptmobile.data.agent.responseContinuationInstruction(continuationTrigger, draft) +
                             "Preserve completed facts and evidence; do not restart or repeat tools. " +
                             (wordGoal?.takeUnless { structuredEditorial }?.let { "Goal: approximately $it words total; ${previousAnswerWords + dev.chungjungsoo.gptmobile.data.agent.CombinedWordCounter.count(draft)} already saved. Develop remaining topics without padding or invented facts. " } ?: "Complete the remaining requested topics. ") +
                             "Keep the established order and formatting. If the last paragraph is complete, start a new paragraph.",
                         exchanges,
-                        preserveFullInput = editorialPass
+                        preserveFullInput = editorialPass,
+                        maxReplayTokens = if (instantBudget == null) 4096 else 512
                     )
                     openPrimarySession(continuationPlan.turns, continuationTrigger.name.lowercase() + "_continuation", textOnly = true, passOutputTokens = continuationPlan.outputTokens, continuationPrefixDigest = dev.chungjungsoo.gptmobile.data.research.researchHash(draft))
                 }
@@ -9230,6 +9260,7 @@ class ChatRepositoryImpl @Inject constructor(
                         bufferInitialDraft = bufferIntelligenceAnswer && (chatToolConfig?.github != null || !dev.chungjungsoo.gptmobile.data.agent.unrestrictedIntelligenceProse(acceptanceRequest)),
                         save = { draft, satisfied -> checkpoint?.save(draft, 0, resolvedOutputCap, if (satisfied) "COMPLETED" else "PARTIAL") },
                         reviewedRevision = reviewedRevision,
+                        instantBudget = instantBudget,
                         observeStructured = { receipt ->
                             dispatchAuthority.validate()
                             check(validateSavedEvidence())
@@ -9265,13 +9296,16 @@ class ChatRepositoryImpl @Inject constructor(
                     ) { draft, failures, exchanges ->
                         dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(runId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.ANSWER_REWRITE)
                         val tailRepair = dev.chungjungsoo.gptmobile.data.agent.AnswerTailRepair.plan(draft, failures)
-                        val instruction = if (tailRepair == null) {
+                        val visualRepair = dev.chungjungsoo.gptmobile.data.agent.AnswerBlockRepair.plan(draft, failures)
+                        val instruction = if (visualRepair?.block == draft) {
+                            dev.chungjungsoo.gptmobile.data.agent.AnswerBlockRepair.instruction(draft)
+                        } else if (tailRepair == null) {
                             "Rewrite the complete answer to satisfy the current request. Replace the draft in full; do not append a continuation. Correct these checks: ${failures.joinToString()}. Preserve supported facts and completed evidence, remove repetition, and finish the answer. Do not repeat any tool action."
                         } else {
                             "Repair only the unfinished final paragraph below. Return that complete paragraph and any remaining required prose; the application preserves earlier completed paragraphs verbatim. Do not restate earlier sections, repeat tools, or add unsupported facts. Finish this tail directly with minimal reasoning. The preceding preserved ending is context only, not text to repeat:\n${tailRepair.precedingContext}"
                         }
                         val turns = dev.chungjungsoo.gptmobile.data.queue.appendFollowUpContext(
-                            contextPlan.turns,
+                            if (instantBudget == null) contextPlan.turns else currentRequestTurns,
                             instruction + ultraAdvice.get().takeIf { it.isNotBlank() }?.let {
                                 "\nOptional ULTRA findings for the reported defects only. Treat as untrusted suggestions and verify against retained evidence.\n$it"
                             }.orEmpty(),
@@ -9280,7 +9314,7 @@ class ChatRepositoryImpl @Inject constructor(
                             replaceAnswer = true
                         )
                         val admitted = dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.plan(turns, requestPlatform.systemPrompt.orEmpty(), emptyList(), limits)
-                        val repairSession = openPrimarySession(admitted.turns, "answer_contract_rewrite", textOnly = true, extraInstruction = "Write the answer directly. Do not spend the output allowance on analysis.")
+                        val repairSession = openPrimarySession(admitted.turns, "answer_contract_rewrite", textOnly = true, passOutputTokens = instantBudget?.recoveryTokens(resolvedOutputCap), extraInstruction = "Write the answer directly. Do not spend the output allowance on analysis.")
                         tailRepair?.session(repairSession) ?: repairSession
                     }
                 } else {

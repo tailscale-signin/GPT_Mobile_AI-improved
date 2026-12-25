@@ -8,6 +8,7 @@ import dev.chungjungsoo.gptmobile.data.research.ResearchStageTrace
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.put
 
 /** Invocation-local state keeps stream event accounting out of the collecting coroutine. */
 internal class InvocationRoundAccounting(
@@ -58,6 +59,7 @@ internal class InvocationRoundAccounting(
     var hasVisibleAnswer = false
     var completedWithoutAnswer = false
     private var providerGenerationCompleted = false
+    private var failureTransportComplete: Boolean? = null
     val inputCounter = ProviderUsageCounter()
     val outputCounter = ProviderUsageCounter()
     private val recoveryAttempts = linkedMapOf<String, GatewayRecoveryUsage>()
@@ -361,6 +363,7 @@ internal class InvocationRoundAccounting(
                 }
             }
             is ProviderEvent.Failed -> {
+                failureTransportComplete = event.transportComplete
                 if (event.invocationId == null || event.invocationId == record.id) {
                     GatewayRecoveryEvidence.fromDetails(event.failureDetails)?.let(::recordRecoveryEvidence)
                     GatewayRecoveryUsage.from(event.failureDetails)?.takeIf { savedResultJobId == null }?.let { usage ->
@@ -522,6 +525,8 @@ internal class InvocationRoundAccounting(
         }
         val receiptScope = if (inferenceDispatched != null) "UPSTREAM_INFERENCE" else diagnosticFailure?.dispatchScope ?: "HTTP_REQUEST".takeIf { httpDispatched != null }
         val scopedDispatched = if (receiptScope == "UPSTREAM_INFERENCE") inferenceDispatched else httpDispatched
+        val transport = dispatch.httpTerminal(admission?.physicalAttemptId)
+        val transportConflict = if (failureTransportComplete == true && transport != null) transport != "COMPLETED" else null
         val completedReceipt = ProviderCallReceipt(
             clientRequestId = record.id,
             serverRequestId = serverRequestId,
@@ -561,6 +566,10 @@ internal class InvocationRoundAccounting(
             usageObservations = kotlinx.serialization.json.buildJsonObject {
                 put("input", inputCounter.evidence())
                 put("output", outputCounter.evidence())
+                admission?.physicalAttemptId?.let { put("physical_attempt_id", it) }
+                transport?.let { put("http_terminal", it) }
+                failureTransportComplete?.let { put("provider_transport_complete", it) }
+                transportConflict?.let { put("transport_conflict", it) }
                 recoveryUsage()?.let { put("gateway_recovery", it.evidence) }
                 recoveryEvidence()?.let { put("gateway_attempt_evidence", it) }
             }
@@ -574,6 +583,11 @@ internal class InvocationRoundAccounting(
                 "runId" to parentRunId,
                 "invocationId" to record.id,
                 "incidentId" to record.id,
+                "physicalAttemptId" to admission?.physicalAttemptId,
+                "transport_outcome" to transport,
+                "providerTransportComplete" to failureTransportComplete,
+                "transportConflict" to transportConflict,
+                "outputCap" to (admission?.outputTokens ?: serializedOutputCap ?: outputLimit),
                 "status" to status,
                 "completionDisposition" to roundOutcome,
                 "errorCode" to diagnosticFailure?.category,

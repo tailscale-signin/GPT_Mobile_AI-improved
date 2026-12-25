@@ -19,7 +19,9 @@ internal class HttpAttemptTrace(private val record: (RunDiagnosticKind, Long) ->
     private val callStarted = AtomicBoolean()
     private val connectionOrRequestStarted = AtomicBoolean()
     private val unsentDnsFailure = AtomicBoolean()
-    private val finished = AtomicBoolean()
+    private val cancellation = AtomicBoolean()
+    private val terminal = java.util.concurrent.atomic.AtomicReference<String?>()
+    val outcome: String? get() = terminal.get()
 
     @Volatile private var completionObserver: ((Boolean, Long) -> Unit)? = null
     private val transport = HttpAttemptEvidenceCollector()
@@ -34,13 +36,20 @@ internal class HttpAttemptTrace(private val record: (RunDiagnosticKind, Long) ->
         completionObserver = observer
     }
 
-    fun completed(successful: Boolean) {
-        if (finished.compareAndSet(false, true)) runCatching { completionObserver?.invoke(successful, (System.nanoTime() - started) / 1_000_000) }
+    fun completed(successful: Boolean, cancelled: Boolean = false) {
+        val observation = when {
+            successful -> "COMPLETED"
+            cancelled -> "CANCELLED"
+            else -> "FAILED"
+        }
+        if (terminal.compareAndSet(null, observation)) runCatching { completionObserver?.invoke(successful, (System.nanoTime() - started) / 1_000_000) }
     }
 
     fun connectionOrRequestStarted() {
         connectionOrRequestStarted.set(true)
     }
+
+    fun cancelled() = cancellation.set(true)
 
     fun failed(error: IOException) {
         val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
@@ -53,7 +62,7 @@ internal class HttpAttemptTrace(private val record: (RunDiagnosticKind, Long) ->
             }
             current = current.cause
         }
-        completed(false)
+        completed(false, cancellation.get())
     }
 
     fun mark(kind: RunDiagnosticKind, requestBodyBytes: Long? = null) {
@@ -110,6 +119,9 @@ internal object ReadinessHttpTrace {
             override fun requestBodyStart(call: Call) {
                 trace?.connectionOrRequestStarted()
                 trace?.phase(HttpAttemptPhase.REQUEST_BODY)
+            }
+            override fun canceled(call: Call) {
+                trace?.cancelled()
             }
             override fun callFailed(call: Call, ioe: IOException) {
                 trace?.failed(ioe)

@@ -212,7 +212,7 @@ internal fun CrawlerJobsPanel(viewModel: CrawlerJobsViewModel = hiltViewModel(),
                 }
             }
         }
-        Text("Web Intelligence activity", style = MaterialTheme.typography.titleMedium)
+        Text("Web Search activity", style = MaterialTheme.typography.titleMedium)
         CrawlerMetricRow(
             listOf(
                 "Saved jobs" to jobs.size.toString(),

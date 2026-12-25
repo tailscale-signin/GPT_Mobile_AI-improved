@@ -89,17 +89,39 @@ internal object AssistBriefing {
             AssistSource(title, url, snippet)
         }.distinctBy { it.identity }.distinctBy { it.title.lowercase() }.filterNot { it.identity in seen }.take(3)
 
+    /** Revise the extract locally. Rank complete sentences and keep attribution on the lead. */
+    internal fun lead(subject: String, items: List<AssistSource>): Pair<Int, String>? {
+        fun words(text: String) = text.lowercase().split(Regex("""[^\p{L}\p{N}]+""")).filter { it.length > 2 }.toSet()
+        val keywords = words(subject)
+        return items.flatMapIndexed { index, item ->
+            item.summary.split(Regex("""(?<=[.!?])\s+""")).map { it.trim() }
+                .filter { it.length in 36..260 && it.last() in ".!?" && !it.endsWith("...") && !it.contains("http", true) }
+                .map { index to it }
+        }.maxByOrNull { (index, sentence) ->
+            words(sentence).intersect(keywords).size * 10 - index
+        }
+    }
+
     fun compose(subject: String, items: List<AssistSource>): String = buildString {
         append("**Virtual Assist · ")
         if (items.isEmpty()) {
             append("Reminder**\n\n").append(plain(subject)).append("\n\nWhat would you like to do next?")
         } else {
             append("Search update**\n\n")
-            append("I found ").append(items.size).append(if (items.size == 1) " new result" else " new results")
-            append(" for **").append(plain(subject)).append("**. These are excerpts from public sources.\n")
+            val lead = lead(subject, items)
+            append("**").append(plain(subject)).append("**\n\n")
+            if (lead != null) {
+                val source = items[lead.first]
+                append("According to [").append(URI(source.url).host).append("](").append(source.url).append("), “").append(lead.second).append("”\n\n")
+            }
+            append(if (items.size == 1) "One new public result" else "${items.size} new public results")
+            val printed = mutableSetOf<String>()
             items.forEach { item ->
                 append("\n- [").append(item.title).append("](").append(item.url).append(")")
-                if (item.summary.isNotBlank()) append(" — ").append(item.summary)
+                val detail = item.summary.removePrefix(lead?.second.orEmpty()).trim()
+                if (detail.isNotBlank() && (lead == null || !detail.contains(lead.second)) && printed.add(detail.lowercase())) {
+                    append(" — ").append(detail)
+                }
             }
             append("\n\nAsk a follow-up to explore these findings.")
         }
@@ -283,8 +305,10 @@ class AssistWorker @AssistedInject constructor(
                 if (now + TimeUnit.MINUTES.toMillis(15) < task.due) return Result.retry()
             }
             suspend fun deferred(message: String): Result {
-                store.publish(entry, task.copy(status = message), "", null, "", options)
-                return if (runAttemptCount < 3) Result.retry() else Result.success()
+                val retry = runAttemptCount < 3
+                val pause = !retry && task.hours == 0L
+                store.publish(entry, task.copy(status = message, paused = pause), "", null, "", options)
+                return if (retry) Result.retry() else Result.success()
             }
             if (privacy.snapshot().enabled) return deferred("Paused by Privacy Mode")
             val subject = store.topic(id) ?: return deferred("Recreate this task on this device")
@@ -300,7 +324,8 @@ class AssistWorker @AssistedInject constructor(
                 }
                 val safe = (features.pluginExecution[ToolPluginId.WEB_SEARCH] ?: PluginExecutionSettings()).searchSafeSearch
                 val search = WebSearchTool(WebSearchProviderConfig(WebSearchProvider.AUTO, "", "", safeSearch = safe), network)
-                if (store.options.value != options || workspace.dao.get(id) != entry || privacy.snapshot().enabled) return Result.success()
+                if (store.options.value != options || workspace.dao.get(id) != entry) return Result.success()
+                if (privacy.snapshot().enabled) return deferred("Paused by Privacy Mode")
                 val result = search.execute(
                     id,
                     buildJsonObject {
@@ -315,7 +340,12 @@ class AssistWorker @AssistedInject constructor(
             } else {
                 emptyList()
             }
-            if (privacy.snapshot().enabled || settings.fetchPlatformV2s().none { it == profile } || task.search && !settings.getFeatureSettings().isToolPluginEnabledForProfile(profile.uid, ToolPluginId.WEB_SEARCH)) return Result.success()
+            if (privacy.snapshot().enabled) return deferred("Paused by Privacy Mode")
+            if (settings.fetchPlatformV2s().none { it == profile }) return deferred("Profile changed")
+            if (task.search) {
+                val latest = settings.getFeatureSettings()
+                if (!latest.backgroundGeneration || !latest.isToolPluginEnabledForProfile(profile.uid, ToolPluginId.WEB_SEARCH)) return deferred("Check Web Search and background work")
+            }
             val deliver = !task.search || sources.isNotEmpty()
             val next = task.copy(
                 completed = task.hours == 0L,

@@ -454,7 +454,7 @@ internal fun GitHubExecutionDashboard(
                                 it.title in setOf("web_search", "web_read", "web_crawl", "web_extract", "web_research", "web_verify", "web_evidence", "web_job_status", "crawler", "read_url")
                             }
                             if (webCalls.isNotEmpty()) {
-                                Text("Web Intelligence", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                                Text("Web Search", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     DashboardMetric("Web calls", webCalls.size.toString(), MaterialTheme.colorScheme.primary, Modifier.weight(1f))
                                     DashboardMetric("Completed", webCalls.count { it.state == ExecutionState.COMPLETED || it.state == ExecutionState.VERIFIED }.toString(), MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))

@@ -14,6 +14,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NexusRedesignTest {
+    @Test fun freeStarterReusesTheSavedProviderAndLeavesOtherProfilesIntact() {
+        val provider = FreeAiProvider.default
+        val unrelated = dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2(name = "Cloud")
+        val saved = provider.applyTo(unrelated.copy(uid = "personal")).copy(secretRef = "vault_ref")
+        val builtIn = saved.copy(uid = "builtin-free-${provider.name.lowercase()}")
+        assertNull(dev.chungjungsoo.gptmobile.presentation.ui.setting.freeStarter(listOf(unrelated)))
+        assertEquals(saved, dev.chungjungsoo.gptmobile.presentation.ui.setting.freeStarter(listOf(unrelated, saved)))
+        assertEquals(builtIn, dev.chungjungsoo.gptmobile.presentation.ui.setting.freeStarter(listOf(saved, builtIn)))
+    }
+
+    @Test fun briefingRanksRelevantSentencesAndQuotesEachOnlyOnce() {
+        val sentence = "Material previews are now faster in the newest Blender release."
+        val sources = listOf(
+            dev.chungjungsoo.gptmobile.data.workspace.AssistSource("News", "https://news.example.org", "The latest event will take place early next week."),
+            dev.chungjungsoo.gptmobile.data.workspace.AssistSource("Update", "https://tools.example.org", sentence)
+        )
+        val result = AssistBriefing.compose("Blender", sources)
+        assertTrue(result.contains("[tools.example.org]"))
+        assertEquals(2, result.split(sentence).size)
+    }
+
     @Test fun backdropStopsWithWindowVisibilityOrPerformanceGuard() {
         assertTrue(dev.chungjungsoo.gptmobile.presentation.common.backdropAvailable(true, false, false))
         assertFalse(dev.chungjungsoo.gptmobile.presentation.common.backdropAvailable(false, false, false))

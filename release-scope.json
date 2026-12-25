@@ -10036,7 +10036,12 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/VirtualAssistPanel.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/NexusRedesignTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/VirtualAssistPersistenceTest.kt",
-    "gateway/desktop/marketplace.py"
+    "gateway/desktop/marketplace.py",
+    "gateway/desktop/native/ConversationReading.cs",
+    "gateway/desktop/native/ConversationVisual.cs",
+    "gateway/desktop/native/Core/AnswerVisual.cs",
+    "gateway/desktop/native/MainWindow.Conversation.cs",
+    "gateway/desktop/native/MainWindow.Saved.cs"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

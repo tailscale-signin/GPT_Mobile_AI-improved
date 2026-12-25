@@ -229,12 +229,17 @@ private fun LocalFreeServerCard(name: String, port: Int, viewModel: SettingViewM
 }
 
 /** One reversible switch for the starter route. Never change an unrelated user profile. */
+internal fun freeStarter(profiles: List<PlatformV2>): PlatformV2? {
+    val provider = FreeAiProvider.default
+    val matching = profiles.filter { it.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.FREE && FreeAiProvider.fromApiUrl(it.apiUrl) == provider }
+    return matching.firstOrNull { it.uid == "builtin-free-${provider.name.lowercase()}" } ?: matching.firstOrNull()
+}
+
 @Composable
 internal fun FreeQuickStart(viewModel: SettingViewModelV2, enabled: Boolean = true) {
     val profiles by viewModel.platformState.collectAsStateWithLifecycle()
     val provider = FreeAiProvider.default
-    val candidate = profiles.firstOrNull { it.uid == "builtin-free-${provider.name.lowercase()}" && FreeAiProvider.fromApiUrl(it.apiUrl) == provider && it.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.FREE }
-        ?: profiles.firstOrNull { it.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.FREE && FreeAiProvider.fromApiUrl(it.apiUrl) == provider }
+    val candidate = freeStarter(profiles)
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer) {
         Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {

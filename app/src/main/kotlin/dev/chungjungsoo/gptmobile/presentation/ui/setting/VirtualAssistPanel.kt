@@ -51,6 +51,7 @@ import java.util.Date
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -63,10 +64,10 @@ class VirtualAssistViewModel @Inject constructor(
     memory: FactVaultRepository
 ) : ViewModel() {
     val options = store.options
-    val items = store.items.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val items = store.items.combine(privacy.state) { tasks, policy -> if (policy.enabled) emptyList() else tasks }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val profiles = settings.observePlatformV2s().map { list -> list.filter { it.enabled }.map { it.uid to it.name } }
-    val topics = memory.state.map { snapshot ->
-        if (!snapshot.enabled || !snapshot.settings.learnRecurringTopics || snapshot.settings.sameChatOnly || privacy.snapshot().enabled) {
+    val topics = memory.state.combine(privacy.state) { snapshot, policy ->
+        if (!snapshot.enabled || !snapshot.settings.learnRecurringTopics || snapshot.settings.sameChatOnly || policy.enabled) {
             emptyList()
         } else {
             snapshot.topics.filter { it.scope == "personal" && it.messageKeys.size >= snapshot.settings.topicRepetitions }.sortedByDescending { it.lastSeenMillis }.map { it.label }.distinct().take(4)
@@ -103,7 +104,7 @@ class VirtualAssistViewModel @Inject constructor(
     }
     fun dismiss(item: AssistItem) = perform { store.change(item.id) { if (it.chat == item.task.chat) it.copy(unread = false) else it } }
     fun remove(item: AssistItem) = perform { store.change(item.id) { null } }
-    fun pause(item: AssistItem) = perform { store.change(item.id) { it.copy(paused = !it.paused) } }
+    fun pause(item: AssistItem) = perform { store.change(item.id) { it.copy(paused = !it.paused, status = if (it.paused) "Scheduled" else "Paused") } }
     fun check(item: AssistItem) = perform { store.checkNow(item.id) }
     fun snooze(item: AssistItem) = perform { store.change(item.id) { it.copy(completed = false, paused = false, unread = false, due = System.currentTimeMillis() + 3600000L, status = "Snoozed") } }
 }
@@ -197,7 +198,7 @@ internal fun VirtualAssistPanel(vm: VirtualAssistViewModel = hiltViewModel()) {
                 Text(item.text, style = MaterialTheme.typography.titleMedium)
                 Text(
                     if (task.paused) {
-                        "Paused"
+                        task.status
                     } else if (task.completed) {
                         task.status
                     } else {

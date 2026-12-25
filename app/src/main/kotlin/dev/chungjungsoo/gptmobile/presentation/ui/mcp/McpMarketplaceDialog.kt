@@ -207,7 +207,13 @@ fun McpMarketplaceScreen(
     }
     val pluginScroll = rememberLazyListState()
     val mcpScroll = rememberLazyListState()
-    val presets = remember { GitHubMarketplaceCatalog.allPresets.filterNot { it.id == "builtin-model-delegation" } }
+    val memory = hiltViewModel<dev.chungjungsoo.gptmobile.presentation.ui.setting.FactVaultViewModel>()
+    val memoryState by memory.vault.collectAsStateWithLifecycle()
+    val presets = remember {
+        GitHubMarketplaceCatalog.allPresets.filterNot { it.id in setOf("builtin-model-delegation", "builtin-crawlers") }.map {
+            if (it.id == "builtin-web") it.copy(name = "Web Search", description = "Search engines, page reading and crawlers. Choose sources in Plugins → Web Search.") else it
+        }
+    }
     fun added(preset: McpPreset) = preset.isPreinstalled ||
         resolveMarketplaceConnections(preset, connectionsState.connections).isNotEmpty()
     val addedIds = presets.filter(::added).map { it.id }.toSet() + downloaded + installations.keys
@@ -439,7 +445,13 @@ fun McpMarketplaceScreen(
                         "device-location" -> ToolPluginId.DEVICE_LOCATION
                         else -> null
                     }
-                    val enabled = if (native) installation?.enabled else (connection?.let { ToolPluginId.connection(it.connectionUid) } ?: builtinId)?.let { features.isToolPluginEnabled(it) }
+                    val enabled = if (builtinId == ToolPluginId.LOCAL_MEMORY) {
+                        memoryState.enabled && features.isToolPluginEnabled(builtinId)
+                    } else if (native) {
+                        installation?.enabled
+                    } else {
+                        (connection?.let { ToolPluginId.connection(it.connectionUid) } ?: builtinId)?.let { features.isToolPluginEnabled(it) }
+                    }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         MarketplacePackageCard(
                             preset, added(preset), onAddClick = {
@@ -470,7 +482,7 @@ fun McpMarketplaceScreen(
                                     marketplaceViewModel.setEnabled(entry, value)
                                 } else {
                                     (connection?.let { ToolPluginId.connection(it.connectionUid) } ?: builtinId)?.let { id ->
-                                        connectionsViewModel.setPluginsEnabled(if (preset.id == "builtin-web") setOf(id, ToolPluginId.READ_URL) else setOf(id), value)
+                                        if (id == ToolPluginId.LOCAL_MEMORY) memory.setEnabled(value) else connectionsViewModel.setPluginsEnabled(setOf(id), value)
                                     }
                                 }
                             },
@@ -584,7 +596,23 @@ fun McpMarketplaceScreen(
     }
     configuring?.let { preset ->
         val native = preset.integratedTool
-        if (preset.id == "airbnb-native" || native == "crawlers") {
+        if (preset.id == "builtin-web") {
+            val profiles by connectionsViewModel.retrievalProfiles.collectAsStateWithLifecycle()
+            dev.chungjungsoo.gptmobile.presentation.ui.setting.PluginConfigurationDialog(
+                id = ToolPluginId.WEB_SEARCH,
+                name = "Web Search",
+                features = features,
+                profiles = profiles,
+                onFeature = connectionsViewModel::updateFeature,
+                onSave = { connectionsViewModel.configurePlugin(ToolPluginId.WEB_SEARCH, it) },
+                onConnection = {
+                    configuring = null
+                    section = MarketplaceSection.MCP
+                    query = "Search"
+                },
+                onDismiss = { configuring = null }
+            )
+        } else if (preset.id == "airbnb-native" || native == "crawlers") {
             val retrievalProfiles = if (native == "crawlers") connectionsViewModel.retrievalProfiles.collectAsStateWithLifecycle().value else emptyList()
             dev.chungjungsoo.gptmobile.presentation.ui.setting.PluginConfigurationDialog(
                 id = if (native == "crawlers") ToolPluginId.CRAWLERS else ToolPluginId.AIRBNB,

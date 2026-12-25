@@ -58,7 +58,7 @@ public partial class MainWindow
             actions.Children.Add(Ui.Button(conv.Flag("archived")?"Restore":"Archive",()=>Run(()=>Change("archived"))));
             var messages=receipt.Array("messages").OfType<JsonObject>();
             if(filter.SelectedIndex==3)messages=messages.Where(m=>m.Text("message_id")==r.Value.Text("message_id"));
-            foreach(var msg in messages.TakeLast(12)){detail.Children.Add(Ui.Text(msg.Text("role"),12,"PrimaryBrush",true));detail.Children.Add(ConversationReading.Message(msg.Text("content",""),OpenWeb));}
+            foreach(var msg in messages.TakeLast(12)){detail.Children.Add(Ui.Text(msg.Text("role"),12,"PrimaryBrush",true));detail.Children.Add(ConversationReading.Message(msg.Text("content",""),OpenWeb, msg.Text("role") != "user"));}
             if(!conv.Flag("history_complete"))detail.Children.Add(Ui.Text(conv.Text("history_limitation","Retained history is partial."),14,"MutedBrush"));
         }
         list.SelectionChanged+=(_,_)=>Run(Preview);list.MouseDoubleClick+=(_,_)=>Run(Open);

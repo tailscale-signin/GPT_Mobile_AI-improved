@@ -439,6 +439,18 @@ Check(!GatewayPalette.ValidAccent("#123456\n") && !GatewayPalette.ValidAccent("#
 Check(GatewayPalette.Resolve("Midnight", "#000000", false, false)["PrimaryTextBrush"] == "#FFFFFF", "Dark accent readable");
 Check(GatewayPalette.Resolve("Midnight", "#FFFFFF", true, false)["PrimaryTextBrush"] == "#10131A", "Light accent readable");
 Check(GatewayPalette.Resolve("Midnight", "", true, false)["PanelBrush"].StartsWith("#F2"), "Panel transparency");
+const string lineVisual = """{"version":2,"type":"line","title":"Demand","columns":["Day","Power"],"rows":[["A",1],["B",""],["C",-2.5]],"valueUnit":"W"}""";
+var plotted = AnswerVisual.Parse("gptmobile-visual", lineVisual);
+Check(plotted?.Rows[1][1] == "" && plotted.Rows[2][1] == "-2.5" && plotted.Note == "W", "Series preserve units, gaps and negative values");
+Check(AnswerVisual.Parse("python", lineVisual) == null, "Ordinary code is never a visual");
+Check(AnswerVisual.Parse("json", """{"type":"bar","data":{"labels":["A","B"],"datasets":[{"label":"Count","data":[3,4]}]}}""")?.Rows[1][1] == "4", "Chart.js numeric rows");
+Check(AnswerVisual.Parse("chart", """{"type":"bar","data":{"labels":["A","B"],"datasets":[{"data":[3]}]}}""") == null, "Uneven series rejected");
+Check(AnswerVisual.Parse("graph", lineVisual.Replace("-2.5", "1e500")) == null, "Unbounded scales rejected");
+Check(AnswerVisual.Parse("mermaid", "flowchart LR\nA[Start] --> B\nB[End] --> C")?.Rows[0][1] == "End", "Flow resolves forward labels");
+Check(AnswerVisual.Parse("mermaid", "flowchart TD\nA --> B\nclick B foo()") == null, "No callbacks in flow diagrams");
+Check(AnswerVisual.Preview("Intro\n~~~chart\n{") == "Intro\nPreparing visual…", "Pending visual hides incomplete JSON");
+Check(AnswerVisual.Preview("Intro\n~~~chart\n{}\n~~~\nText") == "Intro\nPreparing visual…\nText", "Streaming shows prose after visual");
+Check(AnswerVisual.Preview("~~~csharp\ncode\n~~~") == "~~~csharp\ncode\n~~~", "Streaming leaves normal code unchanged");
 Console.WriteLine($"{count} native bridge contract assertions passed.");
 
 sealed class RepeatedReader(int count) : TextReader

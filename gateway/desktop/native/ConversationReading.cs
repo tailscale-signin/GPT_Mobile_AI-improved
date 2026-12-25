@@ -95,7 +95,7 @@ internal sealed class ActivityText : TextBlock
 
 internal static class ConversationReading
 {
-    public static FrameworkElement Message(string text,Action<string> open)
+    public static FrameworkElement Message(string text,Action<string> open, bool assistant = true)
     {
         var doc=new FlowDocument{PagePadding=new Thickness(0),FontFamily=new FontFamily("Segoe UI"),FontSize=15};
         void Para(string value,bool code=false){
@@ -111,10 +111,33 @@ internal static class ConversationReading
             }
             doc.Blocks.Add(p);
         }
+        bool Visual(string language, string payload)
+        {
+            if (!assistant || AnswerVisual.Parse(language, payload) is not { } data) return false;
+            doc.Blocks.Add(new BlockUIContainer(ConversationVisual.Render(data, payload)));
+            return true;
+        }
+        string language = "", marker = "";
+        if (text.Length <= 32768 && text.TrimStart().StartsWith('{') && Visual("json", text)) text = "";
         var lines=text.Replace("\r\n","\n").Split('\n');var code=new List<string>();bool fence=false;
         for(int i=0;i<lines.Length;i++){
             string line=lines[i];
-            if(line.TrimStart().StartsWith("```")){if(fence){Para(string.Join("\n",code),true);code.Clear();}fence=!fence;continue;}
+            var trimmed = line.Trim();
+            if (!fence && (trimmed.StartsWith("~~~") || trimmed.StartsWith("```")))
+            {
+                marker = new string(trimmed.TakeWhile(ch => ch == trimmed[0]).ToArray());
+                language = trimmed[marker.Length..].Trim();
+                fence = true;
+                continue;
+            }
+            if (fence && trimmed.Length >= marker.Length && trimmed.All(c => c == marker[0]))
+            {
+                string payload = string.Join("\n", code);
+                if (!Visual(language, payload)) Para(payload, true);
+                code.Clear();
+                fence = false;
+                continue;
+            }
             if(fence){code.Add(line);continue;}
             if(line.Contains('|')&&i+1<lines.Length&&Regex.IsMatch(lines[i+1],@"^\s*\|?\s*:?-{3,}")){
                 var table=new Table{CellSpacing=3};var group=new TableRowGroup();table.RowGroups.Add(group);

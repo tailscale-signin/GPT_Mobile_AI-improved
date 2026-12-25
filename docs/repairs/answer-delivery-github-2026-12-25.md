@@ -66,3 +66,9 @@ The Android debug production and unit-test Kotlin and Java builds passed using J
 Three additional build-153 reports arrived during testing. #4262 records one rejected catalog selector without exposing its literal value. Preserve the exact selector in a local inspection proposal. #4263 records a noncanonical source handle. Only issued handle formats can pass the local check and downstream evidence checks still apply. #4264 records expired mutable evidence and three unverified requirements. Refresh only the relevant observation and retain unaffected claims. The reports do not prove a successful live retry or authorize a write.
 
 A separate run passed all 281 tests in ten more classes, including ToolCatalogSelectorRecoveryTest, ProgressiveToolCatalogRecoveryTest, GitHubOperationToolTest, GitHubReadRecoveryTest, GitHubEvidencePolicyTest, GitHubVerificationCatalogTest and IssueReportIncidentCapsuleTest. The two disjoint runs total 1,340 passing Android JVM tests across 100 classes with zero skipped.
+
+## Continuation integration follow-up
+
+The first hosted Android run also exercised ChatRepositoryImplTest. The longer continuation prompt exceeded a small context and lost the established continuation instruction. The revised wording keeps the saved-answer boundary, literal split-word and date guidance, and the no-restart rule within the previous prompt budget. No limits, test assertions or admission checks were relaxed.
+
+The final local Gradle run passed 1,513 tests across 110 classes with no skips, including both previously failing integration cases. The 1,024-token context retained the same 256-token allowance in admission, provider requests and accounting. Long-answer continuation passed for ordinary and Combined contributor chat. This run includes the 100 classes above. The compiled validator also passed all six archived replays again.

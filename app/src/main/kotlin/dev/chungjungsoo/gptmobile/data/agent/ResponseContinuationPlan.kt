@@ -14,7 +14,7 @@ internal fun responseContinuationInstruction(trigger: ContinuationTrigger, draft
     trigger == ContinuationTrigger.REPETITIVE_OUTPUT -> "\n\nThe previous stream was stopped because it repeated the same prose without progress. Continue after the saved useful text with the next unfinished topic. Do not repeat the last list, names, phrase or earlier sections; do not restart the answer. This is the one permitted repair attempt. "
     trigger == ContinuationTrigger.NO_PROGRESS -> "\n\nThe prior continuation added no new answer. Regenerate only new continuation after the exact saved tail; never restart or duplicate earlier sections. "
     draft.isBlank() -> "\n\nThe previous packet contained no visible answer. Write the first substantive section now with minimal reasoning. "
-    else -> "\n\nContinue exactly at the saved boundary. Complete a split word or date literally. Otherwise include the leading space or line break. Finish the current sentence or list item before starting the next. Do not repeat its heading or add an ellipsis. "
+    else -> "\n\nContinue the same answer. Preserve spacing. "
 }
 
 /**

@@ -8224,7 +8224,7 @@ class ChatRepositoryImpl @Inject constructor(
         val sourceIntent = dev.chungjungsoo.gptmobile.data.agent.SourceAcquisitionIntent.from(originalUserRequest)
         val sourceDiagnostics = sourceIntent.takeIf { it.diagnostics && intelligenceOwner == dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionOwner.ORDINARY }
         val instantBudget = if (ordinaryIntelligenceAccounting &&
-            chatToolConfig?.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
+            chatToolConfig.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
             chatToolConfig.voiceResponsePolicy == null &&
             effectiveTools.isEmpty() &&
             sourceDiagnostics == null &&
@@ -8835,9 +8835,9 @@ class ChatRepositoryImpl @Inject constructor(
                         limits.copy(outputTokens = instantBudget?.recoveryTokens(resolvedOutputCap) ?: resolvedOutputCap),
                         draft,
                         dev.chungjungsoo.gptmobile.data.agent.responseContinuationInstruction(continuationTrigger, draft) +
-                            "Preserve completed facts and evidence; do not restart or repeat tools. " +
-                            (wordGoal?.takeUnless { structuredEditorial }?.let { "Goal: approximately $it words total; ${previousAnswerWords + dev.chungjungsoo.gptmobile.data.agent.CombinedWordCounter.count(draft)} already saved. Develop remaining topics without padding or invented facts. " } ?: "Complete the remaining requested topics. ") +
-                            "Keep the established order and formatting. If the last paragraph is complete, start a new paragraph.",
+                            "Keep facts and evidence. No repeated tools or headings. " +
+                            (wordGoal?.takeUnless { structuredEditorial }?.let { "Goal: approximately $it words total, ${previousAnswerWords + dev.chungjungsoo.gptmobile.data.agent.CombinedWordCounter.count(draft)} saved. Finish without padding or invented facts. " } ?: "Cover remaining topics. ") +
+                            "Keep order and format. Finish split words or dates directly, otherwise include the space or newline. Finish the current item first.",
                         exchanges,
                         preserveFullInput = editorialPass,
                         maxReplayTokens = if (instantBudget == null) 4096 else 512

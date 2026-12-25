@@ -28,6 +28,28 @@ class GitHubAcceptanceWorkTest {
         assertTrue(GitHubAcceptanceWork.step(approval)?.tools?.isEmpty() == true)
     }
 
+    @Test fun unmatchedRequestSpecificClaimsRequireExplicitMappingWithoutDispatch() {
+        val missing = JsonObject(
+            row("answer", producer = "REQUEST_SPECIFIC") + mapOf(
+                "acceptance_evaluator_branch" to JsonPrimitive("ACCEPTANCE_MAPPING_REQUIRED"),
+                "acceptance_mismatch" to JsonPrimitive("NO_MATCHING_CLAIMS"),
+                "eligible_receipt_count" to JsonPrimitive(0)
+            )
+        )
+        val step = requireNotNull(GitHubAcceptanceWork.step(missing))
+        assertTrue(step.action.contains("exact accepted clause"))
+        assertTrue(step.tools.isEmpty())
+        val denied = JsonObject(missing + ("blocker_code" to JsonPrimitive("APPROVAL_REQUIRED")))
+        assertTrue(GitHubAcceptanceWork.step(denied)?.action?.contains("permission") == true)
+    }
+
+    @Test fun unknownOperationBlockerRequiresInspectionBeforeRetry() {
+        val blocked = JsonObject(row("operation") + ("blocker_code" to JsonPrimitive("BLOCKER_DETAIL_NOT_RECORDED")))
+        val step = requireNotNull(GitHubAcceptanceWork.step(blocked))
+        assertTrue(step.action.contains("operation receipts"))
+        assertTrue(step.tools.isEmpty())
+    }
+
     @Test fun incompleteMessageNamesBlockedWorkflowPrerequisiteInsteadOfGenericFailure() {
         val blocked = JsonObject(row("ci") + ("blocker_code" to JsonPrimitive("WORKFLOW_RUN_OR_JOB_REQUIRED")))
         val report = buildJsonObject {

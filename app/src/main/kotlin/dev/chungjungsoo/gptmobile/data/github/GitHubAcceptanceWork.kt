@@ -243,6 +243,8 @@ internal object GitHubAcceptanceWork {
                 return Step("Resolve the exact operation from the authorized catalog before dispatch.")
             GitHubCriterionBlocker.CONTINUATION_REQUIRED ->
                 return Step("Follow the exact retained continuation without repeating completed operations.")
+            GitHubCriterionBlocker.BLOCKER_DETAIL_NOT_RECORDED ->
+                return Step("Inspect the exact retained criterion and its operation receipts to identify the missing prerequisite. Keep the criterion blocked until its evidence is established.")
             GitHubCriterionBlocker.OPERATION_FAILED ->
                 return Step("Inspect the exact failed operation and reconcile its outcome before retrying.")
             GitHubCriterionBlocker.LIVE_EVIDENCE_REQUIRED, GitHubCriterionBlocker.EXECUTION_NOT_EXERCISED ->
@@ -282,8 +284,11 @@ internal object GitHubAcceptanceWork {
             "VALIDATION_JOBS" -> Step("Read executed test jobs at the implementation revision and latest workflow attempt.", listOf("github_ci"))
             "DRAFT_PULL_REQUEST" -> Step("Find the matching pull request by head and base and verify its current draft state.", listOf("github_pr"))
             "EVIDENCE_REPORT" -> Step("Synthesize verified outcomes with their source observations and identify any unverified work.")
-            "REQUEST_SPECIFIC" -> if (row.text("acceptance_evaluator_branch") == "ACCEPTANCE_MAPPING_REQUIRED") {
-                Step("Identify an observation that would establish the accepted clause under its existing conditions and permissions.")
+            "REQUEST_SPECIFIC" -> if (
+                row.text("acceptance_evaluator_branch") == "ACCEPTANCE_MAPPING_REQUIRED" ||
+                row.text("acceptance_mismatch") in setOf("NO_MATCHING_CLAIMS", "ACCEPTANCE_EVIDENCE_MISSING", "UNSUPPORTED_CLAIMS")
+            ) {
+                Step("Inspect the exact accepted clause and its retained receipts. Link matching observations to the clause, or identify the specific authorized read needed. Keep unsupported claims unverified.")
             } else {
                 null
             }

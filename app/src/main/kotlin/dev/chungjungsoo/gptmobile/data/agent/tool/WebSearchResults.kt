@@ -22,11 +22,47 @@ internal fun normalizedSearchSources(value: JsonElement?): List<JsonObject> = ex
 /** Handles structured MCP content, JSON text blocks, and the providers' labeled text/YAML. */
 internal fun parseSearchPayload(text: String): JsonElement {
     runCatching { Json.parseToJsonElement(text) }.getOrNull()?.let { return it }
-    // Brave returns one compact JSON object per MCP text block.
-    val jsonLines = text.lineSequence().mapNotNull { line ->
+    // MCP providers may wrap pretty-printed JSON in Markdown fences. Parse
+    // each complete block once and keep fenced error text out of the label parser.
+    val blocks = mutableListOf<JsonElement>()
+    val outside = StringBuilder()
+    val block = StringBuilder()
+    val fenceMarker = "```"
+    var fenced = false
+    var oversized = false
+    for (line in text.lineSequence()) {
+        val marker = line.trim()
+        if (fenced) {
+            if (marker == fenceMarker) {
+                if (!oversized && blocks.size < 16) {
+                    runCatching { Json.parseToJsonElement(block.toString()) }.getOrNull()
+                        ?.takeIf { it is JsonObject || it is JsonArray }?.let(blocks::add)
+                }
+                fenced = false
+                block.clear()
+                oversized = false
+            } else if (!oversized) {
+                if (block.length + line.length > 262_144) {
+                    oversized = true
+                    block.clear()
+                } else {
+                    block.appendLine(line)
+                }
+            }
+            continue
+        }
+        if (marker.equals(fenceMarker + "json", ignoreCase = true) || marker == fenceMarker) {
+            fenced = true
+        } else {
+            outside.appendLine(line)
+        }
+    }
+    val plain = outside.toString()
+    // Brave also returns one compact JSON object per MCP text block.
+    val jsonLines = plain.lineSequence().mapNotNull { line ->
         runCatching { Json.parseToJsonElement(line) }.getOrNull()?.takeIf { it is JsonObject || it is JsonArray }
     }.toList()
-    return JsonArray(jsonLines + labeledSearchSources(text))
+    return JsonArray(blocks + jsonLines + labeledSearchSources(plain))
 }
 
 /** Preserve provider diagnostics through the MCP text/structured envelope. */

@@ -300,6 +300,25 @@ These instructions apply to human and automated reviewers, including Codex. Revi
 - **Modular plugins:** preserve remote-first base operation with missing/disabled plugins. Check installation, update/uninstall, version/ABI compatibility, signatures/hashes, storage and interrupted downloads, runtime admission, dependency isolation and graceful fallback across Local AI, Image Studio, Voice, Offline Memory, Document Studio and Maps. Distinguish packaging from device-qualified usability; do not bypass Android/Play distribution constraints.
 - **Release scope:** retain the canonical Required verification aggregate, local memory admission guards, exact-source tests, generated metadata, Android/Windows compatibility and existing release-scope disclosures. Require applicable Android emulator/device, Gateway, security and modular qualification; host fixtures alone do not prove live-model, physical-device or release performance.
 
+
+## Implementation and acceptance protocol
+
+These requirements apply to coding agents as well as reviewers.
+
+1. Before editing, record the task scope, current remote head/base, affected feature owners, existing tests and acceptance criteria. Read applicable nested instructions. Use a separate worktree or branch for overlapping work; coordinate ownership before editing shared files.
+2. Preserve unrelated implementations and user data. Trace changed behavior from UI/configuration through persistence, dispatch, backend and result handling. Add a regression test that fails before the fix where practical; never delete or weaken assertions to hide a failure.
+3. Maintain a task ledger mapping each requirement to changed paths, tests, observed results and outstanding limitations. Distinguish implemented, tested, integrated, merged, published and installed. A commit or successful build alone is not completion.
+4. Fetch before integration and push; reconcile concurrent changes without force or destructive reset. Keep long-running qualification candidates frozen until their checks settle; batch incoming changes between runs. Requalify any changed candidate and coordinate with the designated release owner.
+5. Use bounded recovery for transient failures, preserve completed work and report precise blockers for unavailable capabilities. Respect cancellation and authorization; never blindly replay an uncertain mutation.
+6. Record exact revision, test commands, exit results, skips and relevant artifact identities. Compare performance against equivalent baseline workloads; report unmeasured device behavior explicitly. Never fabricate evidence.
+7. Before merge, inspect all applicable required checks and live rules against the current head/base. Before publication, verify resulting-main checks, version progression, artifact hashes, signing continuity and actual release assets. Do not bypass existing gates.
+8. Prefer existing CI and regression harnesses. If a safeguard lacks executable coverage, add a targeted check with a negative control when modifying that subsystem; document remaining gaps. Instructions alone are not an automated enforcement mechanism.
+
+### Intelligence and Gateway acceptance
+- Exercise ordinary chat and Gateway chat, not just benchmarks; verify model preflight terminates, queued jobs dispatch, streaming reconnects, and each accepted job reaches an explicit terminal or actionable blocked state.
+- Test Instant-to-PRO differentiation, usable final-answer token reservation, retained evidence, bounded tool recovery, and no false completion. Preserve Research, Combined, Voice, Privacy and GitHub modes and existing plugin contracts.
+- Keep credentials out of provider payloads and diagnostics unless explicitly authorized and necessary; enforce privacy policy across Android, Gateway and plugins. Test missing/disabled plugins and mixed compatible versions.
+
 ## Generated build facts
 
 <!-- BEGIN GENERATED BUILD FACTS -->

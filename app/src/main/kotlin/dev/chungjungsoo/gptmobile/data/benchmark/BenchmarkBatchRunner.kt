@@ -548,53 +548,72 @@ class BenchmarkBatchRunner @Inject constructor(
             }
             return run
         } catch (error: Exception) {
-            if (error is BenchmarkStorageFailure) throw error
-            if (run.samples.any { it.engineeringCleanupPending() }) {
-                if (error is CancellationException) throw error
-                return run.awaitingEngineeringReconciliation()
-            }
-            val failureStage = if (stage == "preflight") run.preparation?.stage ?: "preflight" else stage
-            val eventId = when (stage) {
-                "preflight" -> requireNotNull(run.preparation).eventId
-                "readiness" -> run.readiness?.probes?.lastOrNull()?.sample?.failure?.eventId ?: "${run.id}:readiness:failure"
-                else -> currentCaseFailureEventId ?: "${run.id}:profile-failure"
-            }
-            val failure = terminationFailure(error, failureStage, eventId)
-            if (stage == "readiness") run = run.copy(readiness = run.readiness?.terminalReadiness(System.currentTimeMillis(), eventId, failure))
-            if (stage == "preflight" && failure.stage == "admission" && primary.compatibleType == ClientType.LLAMA) {
-                val checkId = if (failure.code.startsWith("SELECTED_MODEL_")) "initialization" else "reasoning_control"
-                val finishedAt = System.currentTimeMillis()
-                run = run.copy(
-                    readiness = BenchmarkReadinessReceipt(
-                        run.startedAt,
-                        finishedAt,
-                        listOf(BenchmarkReadinessCheck(checkId, BenchmarkReadinessStatus.FAILED, failure.message)),
-                        setOf(checkId),
-                        executionPolicy = policy
-                    )
+            return retainProfileFailure(
+                batch, run, stage, currentCaseFailureEventId, error, primary, policy, plan,
+                preparationQueueStarted, ::preparationElapsedMs
+            )
+        }
+    }
+
+    private suspend fun retainProfileFailure(
+        batch: BenchmarkBatch,
+        current: BenchmarkRun,
+        stage: String,
+        currentCaseFailureEventId: String?,
+        error: Exception,
+        primary: PlatformV2,
+        policy: BenchmarkExecutionPolicy,
+        plan: List<BenchmarkCase>,
+        preparationQueueStarted: Long?,
+        preparationElapsedMs: () -> Long?
+    ): BenchmarkRun {
+        var run = current
+        if (error is BenchmarkStorageFailure) throw error
+        if (run.samples.any { it.engineeringCleanupPending() }) {
+            if (error is CancellationException) throw error
+            return run.awaitingEngineeringReconciliation()
+        }
+        val failureStage = if (stage == "preflight") run.preparation?.stage ?: "preflight" else stage
+        val eventId = when (stage) {
+            "preflight" -> requireNotNull(run.preparation).eventId
+            "readiness" -> run.readiness?.probes?.lastOrNull()?.sample?.failure?.eventId ?: "${run.id}:readiness:failure"
+            else -> currentCaseFailureEventId ?: "${run.id}:profile-failure"
+        }
+        val failure = terminationFailure(error, failureStage, eventId)
+        if (stage == "readiness") run = run.copy(readiness = run.readiness?.terminalReadiness(System.currentTimeMillis(), eventId, failure))
+        if (stage == "preflight" && failure.stage == "admission" && primary.compatibleType == ClientType.LLAMA) {
+            val checkId = if (failure.code.startsWith("SELECTED_MODEL_")) "initialization" else "reasoning_control"
+            val finishedAt = System.currentTimeMillis()
+            run = run.copy(
+                readiness = BenchmarkReadinessReceipt(
+                    run.startedAt,
+                    finishedAt,
+                    listOf(BenchmarkReadinessCheck(checkId, BenchmarkReadinessStatus.FAILED, failure.message)),
+                    setOf(checkId),
+                    executionPolicy = policy
+                )
+            )
+        }
+        val retained = if (stage == "preflight") {
+            val elapsed = preparationElapsedMs()
+            val preparation = requireNotNull(run.preparation).let { receipt ->
+                receipt.copy(
+                    status = benchmarkPreparationStatus(failure),
+                    endedAt = System.currentTimeMillis(),
+                    elapsedMs = elapsed,
+                    queueWaitMs = if (receipt.stage == "admission") preparationQueueStarted?.let { (android.os.SystemClock.elapsedRealtime() - it).coerceAtLeast(0) } else receipt.queueWaitMs,
+                    failure = failure
                 )
             }
-            val retained = if (stage == "preflight") {
-                val elapsed = preparationElapsedMs()
-                val preparation = requireNotNull(run.preparation).let { receipt ->
-                    receipt.copy(
-                        status = benchmarkPreparationStatus(failure),
-                        endedAt = System.currentTimeMillis(),
-                        elapsedMs = elapsed,
-                        queueWaitMs = if (receipt.stage == "admission") preparationQueueStarted?.let { (android.os.SystemClock.elapsedRealtime() - it).coerceAtLeast(0) } else receipt.queueWaitMs,
-                        failure = failure
-                    )
-                }
-                appendDependentSkips(run.copy(preflightDurationMs = elapsed, preparation = preparation, stoppedReason = failure.message), plan, failure)
-            } else {
-                if (stage == "readiness" || run.samples.lastOrNull()?.executionFailure() == true) appendDependentSkips(run.copy(stoppedReason = failure.message), benchmarkSuiteForRun(run), failure) else appendFailure(run, benchmarkSuiteForRun(run), failure)
-            }
-            if (error is CancellationException) {
-                checkpointAfterCleanup(batch.id, retained, event = if (stage == "request") "CASE_INTERRUPTED" else "PREPARATION_INTERRUPTED")
-                throw error
-            }
-            return retained
+            appendDependentSkips(run.copy(preflightDurationMs = elapsed, preparation = preparation, stoppedReason = failure.message), plan, failure)
+        } else {
+            if (stage == "readiness" || run.samples.lastOrNull()?.executionFailure() == true) appendDependentSkips(run.copy(stoppedReason = failure.message), benchmarkSuiteForRun(run), failure) else appendFailure(run, benchmarkSuiteForRun(run), failure)
         }
+        if (error is CancellationException) {
+            checkpointAfterCleanup(batch.id, retained, event = if (stage == "request") "CASE_INTERRUPTED" else "PREPARATION_INTERRUPTED")
+            throw error
+        }
+        return retained
     }
 
     private suspend fun executeProfileCase(

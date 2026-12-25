@@ -547,6 +547,10 @@ class BenchmarkBatchRunnerTest {
             val failed = store.history.value.single { it.id == accepted.items.first().runId }
             assertEquals("CHILD_OPERATION_ABORTED", failed.preparation?.failure?.code)
             assertEquals("FAILED", failed.preparation?.status)
+            val preparation = checkNotNull(failed.preparation)
+            assertEquals(preparation.eventId, preparation.failure?.eventId)
+            assertTrue(failed.samples.isNotEmpty())
+            assertTrue(failed.samples.all { it.causedByEventId == preparation.eventId && it.requestDispatched == false })
             assertFalse(failed.canceled)
             assertTrue(failed.samples.all { it.dispositionOnly })
             assertEquals(2, store.batch(accepted.id)?.items?.count { it.state == BenchmarkQueueState.COMPLETED })

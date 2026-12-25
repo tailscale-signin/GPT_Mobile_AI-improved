@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Keep the glass tint when blur is off and use a solid surface when effects are suspended. Separate benchmark failure handling to keep the Android method within the DEX size limit.",
     "Restore a backup or turn on a free starter model from Welcome. Browse Advanced by category and adjust Ultra mode from Settings.",
     "Manage search engines, readers, crawlers and specialist sources under Web Search. Amazon offers public search without an API key and can use an authorized SerpApi connection.",
     "Enable Memory to recall relevant details across eligible conversations. Virtual Assist can schedule reminders and public follow-up searches, with a briefing in a regular chat.",
@@ -10043,7 +10044,8 @@
     "gateway/desktop/native/MainWindow.Conversation.cs",
     "gateway/desktop/native/MainWindow.Saved.cs",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistRoundTripTest.kt",
-    "gateway/tests/test_gateway_desktop_native_bridge.py"
+    "gateway/tests/test_gateway_desktop_native_bridge.py",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/common/StreamingGlassPolicyTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

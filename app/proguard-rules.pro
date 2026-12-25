@@ -199,7 +199,8 @@
     *** buildExaminationSource(...);
 }
 
-# Preserve the admitted benchmark case as its own coroutine optimization boundary.
+# Keep benchmark execution and failure handling in separate coroutine methods after R8.
 -keepclassmembers,allowobfuscation class dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchRunner {
     *** executeProfileCase(...);
+    *** retainProfileFailure(...);
 }

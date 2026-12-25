@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "9e5aa69f5de96351f936c82b4e982f94bba4ce4bfe338b7e52a7202d8621931f",
+  "source_digest": "3099dca02f37fdc4e8e52b39d4aa16f7b71d92bb023e92b83cb252958ef172be",
   "file_count": 4315,
-  "indexed_line_count": 753176,
+  "indexed_line_count": 753197,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -58,7 +58,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 794,
-      "indexed_line_count": 141289
+      "indexed_line_count": 141291
     },
     {
       "id": "accessibility_and_localization",
@@ -154,7 +154,7 @@
       "id": "benchmark",
       "label": "Benchmarks and app audit",
       "file_count": 199,
-      "indexed_line_count": 35819
+      "indexed_line_count": 35838
     },
     {
       "id": "auth_and_security",
@@ -5327,8 +5327,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchRunner.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "0d956e2efb28a22c2e112c306044ce83b74b7a3a6fd1423a3855b206f5966ed0",
-      "indexed_lines": 1278
+      "sha256": "577e2fe6d8678f8f4a0bf4a1ed3481bedcdcc0501451f93e5cb643a5487bd540",
+      "indexed_lines": 1297
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBookkeeping.kt",
@@ -19817,8 +19817,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/AppGlassSurface.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "006a671002add804e829c188f3ec1b4a35a8cba85bd4b70e16394290866f669f",
-      "indexed_lines": 57
+      "sha256": "98881cd6937e20ddad913777a3d32de5b4381c22166f24203a5c0fd4bc72170c",
+      "indexed_lines": 59
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/BackFade.kt",

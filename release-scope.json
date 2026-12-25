@@ -8,6 +8,7 @@
     "Reopen pending questions from the preview and review saved choices. Adjust how often Nexus asks in Advanced → Questions. The default is More.",
     "Choose language support on first use and tap a pack to download it. Speech defaults to 1.0× and keeps your chosen speed. Unread replies have a bright dot after the conversation title until the reply appears on screen.",
     "Recover long timeline panels locally, bound short Instant follow-ups, preserve continuation boundaries and distinguish visible draws, provider outcomes and GitHub qualification. Fall back to pinned metadata and workflow directory reads when GitHub responses exceed the inspection limit.",
+    "Provide scoped recovery for malformed source handles, clarify missing acceptance evidence, and parse bounded fenced search results from MCP responses.",
     "Keep the review decision of large pull requests in saved evidence, let readings of a finished CI attempt stay valid, include the last output of a failed step, prepare the phone map once, accept one following page of a changing list under either tool name, continue an interrupted map index, list Gateway-only checks as not run, and compare the default branch with its previous state in the review preset.",
     "Deliver finished Combined answers with a coverage verdict instead of a wording check, keep a finished answer when a source ID is wrong, start the merge without models that no longer exist, give every reply its planned output, send the writer a short guide beside the full replies, save only the newest draft, and keep causes outside the app out of automatic issue reports.",
     "Show one row for each task with an animated or contextual icon, dynamic text and an expandable timeline in ordinary, GitHub, Gateway, Research, Multi and Combined chats, and summarize published findings without another model request.",
@@ -10017,7 +10018,8 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/MessageQueueDrawerTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/ConversationSubjectTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/QuestionFrequencyTest.kt",
-    "docs/repairs/nexus-chat-interactions-2026-12-25.md"
+    "docs/repairs/nexus-chat-interactions-2026-12-25.md",
+    "docs/repairs/open-issues-followup-2026-12-25.md"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

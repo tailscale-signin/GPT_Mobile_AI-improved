@@ -75,7 +75,7 @@ class LiveHTTPTests(unittest.TestCase):
     def test_shared_lan_receipt_requires_an_independent_observation_key(self):
         self._exercise_listener('open_network')
 
-    def _exercise_shared_turn(self, base, temp):
+    def _exercise_shared_turn(self, base):
         trace, key = str(uuid.uuid4()), uuid.uuid4().hex
         monitor = {'X-Nexus-Execution-ID': trace}
         endpoint = base + '/gateway/telemetry'
@@ -97,6 +97,7 @@ class LiveHTTPTests(unittest.TestCase):
         self.assertTrue(sample['localOnly'])
         self.assertNotIn('gpuScope', sample)
         monitor['X-Nexus-Observation-Key'] = uuid.uuid4().hex
+        keys = [key, monitor['X-Nexus-Observation-Key']]
         other = requests.get(endpoint, headers=monitor, timeout=4).json()
         self.assertEqual('IDLE', other['state'])
         self.assertNotIn('model', other)
@@ -106,6 +107,7 @@ class LiveHTTPTests(unittest.TestCase):
         for attempt_number in range(2):
             headers = {'X-Nexus-Execution-ID': str(uuid.uuid4()), 'X-Nexus-Observation-Key': uuid.uuid4().hex,
                        'X-Gateway-Attempt-ID': attempt, 'X-Nexus-Local-Only': '1'}
+            keys.append(headers['X-Nexus-Observation-Key'])
             repeat = requests.post(base + '/v1/chat/completions', json=dict(body, stream=True),
                                    headers=headers, timeout=(3, 30))
             self.assertEqual(200, repeat.status_code, repeat.text)
@@ -115,9 +117,12 @@ class LiveHTTPTests(unittest.TestCase):
             observed = requests.get(endpoint, headers=read, timeout=4)
             self.assertEqual(200, observed.status_code, observed.text)
             self.assertEqual('VERIFIED' if attempt_number == 0 else 'IDLE', observed.json()['state'])
-        for file in temp.iterdir():
-            if file.is_file():
-                self.assertNotIn(key.encode(), file.read_bytes(), file.name)
+        return keys
+
+    def _assert_no_observation_keys(self, file, keys):
+        data = file.read_bytes()
+        for key in keys:
+            self.assertFalse(key.encode() in data, f'Observation key persisted in {file.name}')
 
     @patch.dict(os.environ, {'NO_PROXY': '127.0.0.1,localhost', 'no_proxy': '127.0.0.1,localhost'})
     def _exercise_listener(self, mode):
@@ -144,6 +149,8 @@ class LiveHTTPTests(unittest.TestCase):
             with (temp/'server.log').open('w+') as log:
                 process = subprocess.Popen([sys.executable, str(root/'gateway.py')], env=env,
                                            stdout=log, stderr=subprocess.STDOUT)
+                observation_keys = []
+                locked_files = set()
                 try:
                     deadline = time.monotonic() + 15
                     while True:
@@ -163,7 +170,18 @@ class LiveHTTPTests(unittest.TestCase):
                     self.assertEqual(200, capabilities.status_code, capabilities.text)
                     self.assertTrue(capabilities.json()['features']['execution_telemetry_v1'])
                     if mode == 'open_network':
-                        return self._exercise_shared_turn(base, temp)
+                        observation_keys = self._exercise_shared_turn(base)
+                        self.assertEqual(4, len(observation_keys))
+                        for file in temp.iterdir():
+                            if file.is_file():
+                                try:
+                                    self._assert_no_observation_keys(file, observation_keys)
+                                except PermissionError:
+                                    # Windows enforces live SQLite byte-range locks.
+                                    if os.name != 'nt':
+                                        raise
+                                    locked_files.add(file)
+                        return
                     limits = capabilities.json()['selectedModel']
                     self.assertTrue(limits['limitsVerified'])
                     self.assertEqual('fixture', limits['requestedModel'])
@@ -277,6 +295,11 @@ class LiveHTTPTests(unittest.TestCase):
                     backend.shutdown()
                     backend.server_close()
                     backend_thread.join(timeout=2)
+                    # Always inspect every file after the child releases its locks.
+                    if observation_keys:
+                        log.flush()
+                        for file in locked_files.union(f for f in temp.iterdir() if f.is_file()):
+                            self._assert_no_observation_keys(file, observation_keys)
 
 
 if __name__ == '__main__':

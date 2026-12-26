@@ -95,7 +95,9 @@ object NativeMarketplaceCatalog {
                 require(number != null && number.isFinite() && number in -bound..bound) { "Coordinates must be finite and in range." }
             } else {
                 require(value.isString && value.content.isNotBlank() && value.content.length <= 250 && value.content.none { it.code < 32 }) { "Invalid text argument." }
-                if (provider == PublicCatalogAdapter.POLY_HAVEN.provider) require(value.content.trim().lowercase().length <= 100) { "Poly Haven queries must be 100 characters or fewer." }
+                if (provider == PublicCatalogAdapter.POLY_HAVEN.provider) {
+                    require(value.content.length <= 100 && value.content.trim().lowercase().length <= 100) { "Poly Haven queries must be 100 characters or fewer." }
+                }
                 if (name == "organization_id") require(value.content.matches(Regex("[0-9]{1,30}"))) { "Organization ID must be numeric." }
                 if (name == "resource_id") require(value.content.matches(Regex("[A-Za-z0-9_-]{1,80}"))) { "Invalid resource ID." }
             }

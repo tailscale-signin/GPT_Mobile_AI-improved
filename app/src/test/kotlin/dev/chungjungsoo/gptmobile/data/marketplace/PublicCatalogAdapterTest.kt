@@ -17,6 +17,21 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+internal data class PublicCatalogFixture(val provider: String, val json: String, val expectedLink: String, val field: String, val value: String)
+
+internal val publicCatalogFixtures = listOf(
+    PublicCatalogFixture("polyhaven", """{"results":[{"slug":"rock_01","url":"unrelated"}]}""", "https://polyhaven.com/a/rock_01", "id", "rock_01"),
+    PublicCatalogFixture("ambientcg", """{"assets":[{"id":"Brick001","title":"Bricks","downloads":"unrelated"}]}""", "https://ambientcg.com/a/Brick001", "title", "Bricks"),
+    PublicCatalogFixture("cleveland-art", """{"data":[{"accession_number":"1998.78.14","title":"Lake","share_license_status":"CC0"}]}""", "https://www.clevelandart.org/art/1998.78.14", "title", "Lake"),
+    PublicCatalogFixture("nasa-images", """{"collection":{"items":[{"data":[{"nasa_id":"Apollo 11","center":"JSC"}],"links":["unrelated"]}]}}""", "https://images.nasa.gov/details/Apollo%2011", "center", "JSC"),
+    PublicCatalogFixture("wikisource", """{"query":{"search":[{"pageid":1775247,"title":"Water","wordcount":68}]}}""", "https://en.wikisource.org/wiki/Special:Redirect/page/1775247", "title", "Water"),
+    PublicCatalogFixture("wikidata", """{"search":[{"id":"Q42","label":"Douglas Adams","url":"unrelated"}]}""", "https://www.wikidata.org/wiki/Q42", "label", "Douglas Adams"),
+    PublicCatalogFixture("canada-data", """{"result":{"results":[{"id":"abc-1","title_translated":{"en":"Parks"},"resources":"unrelated"}]}}""", "https://open.canada.ca/data/en/dataset/abc-1", "title", "Parks"),
+    PublicCatalogFixture("gbif", """{"results":[{"key":"abc-2","title":"Birds","contacts":"unrelated"}]}""", "https://www.gbif.org/dataset/abc-2", "title", "Birds"),
+    PublicCatalogFixture("ror", """{"items":[{"id":"https://ror.org/012345678","names":[{"value":"unrelated"},{"value":"College","types":["ror_display"]}]}]}""", "https://ror.org/012345678", "name", "College"),
+    PublicCatalogFixture("usgs", """{"features":[{"id":"abc1","properties":{"time":123,"mag":3.5,"url":"unrelated"}}]}""", "https://earthquake.usgs.gov/earthquakes/eventpage/abc1", "timeEpochMillis", "123")
+)
+
 class PublicCatalogAdapterTest {
     private val expected = mapOf(
         "polyhaven" to "api.polyhaven.com/search",
@@ -88,12 +103,14 @@ class PublicCatalogAdapterTest {
             val injected = JsonObject(args + ("endpoint" to JsonPrimitive("https://evil.invalid")))
             assertThrows(IllegalArgumentException::class.java) { NativeMarketplaceRequests.build(entry, operation, injected, config) }
         }
-        assertThrows(IllegalArgumentException::class.java) { NativeMarketplaceCatalog.validate("polyhaven", "assets", buildJsonObject { put("query", "x".repeat(101)) }) }
+        for (invalid in listOf("x".repeat(101), "x".padEnd(101), "İ".repeat(51))) {
+            assertThrows(IllegalArgumentException::class.java) { NativeMarketplaceCatalog.validate("polyhaven", "assets", buildJsonObject { put("query", invalid) }) }
+        }
     }
 
     @Test
     fun publicLookupsProjectUsefulMetadataAndConstructLinksFromValidatedIdentifiers() {
-        fun check(provider: String, json: String, expectedLink: String, field: String, value: String) {
+        for ((provider, json, expectedLink, field, value) in publicCatalogFixtures) {
             val data = requireNotNull(PublicCatalogAdapter.find(provider)).evidence(Json.parseToJsonElement(json), 2)
             assertFalse(data.truncated)
             assertFalse(data.data.toString().contains("unrelated"))
@@ -101,16 +118,6 @@ class PublicCatalogAdapterTest {
             assertEquals(expectedLink, record.getValue("url").jsonPrimitive.content)
             assertEquals(value, record.getValue(field).jsonPrimitive.content)
         }
-        check("polyhaven", """{"results":[{"slug":"rock_01","url":"unrelated"}]}""", "https://polyhaven.com/a/rock_01", "id", "rock_01")
-        check("ambientcg", """{"assets":[{"id":"Brick001","title":"Bricks","downloads":"unrelated"}]}""", "https://ambientcg.com/a/Brick001", "title", "Bricks")
-        check("cleveland-art", """{"data":[{"accession_number":"1998.78.14","title":"Lake","share_license_status":"CC0"}]}""", "https://www.clevelandart.org/art/1998.78.14", "title", "Lake")
-        check("nasa-images", """{"collection":{"items":[{"data":[{"nasa_id":"Apollo 11","center":"JSC"}],"links":["unrelated"]}]}}""", "https://images.nasa.gov/details/Apollo%2011", "center", "JSC")
-        check("wikisource", """{"query":{"search":[{"pageid":1775247,"title":"Water","wordcount":68}]}}""", "https://en.wikisource.org/wiki/Special:Redirect/page/1775247", "title", "Water")
-        check("wikidata", """{"search":[{"id":"Q42","label":"Douglas Adams","url":"unrelated"}]}""", "https://www.wikidata.org/wiki/Q42", "label", "Douglas Adams")
-        check("canada-data", """{"result":{"results":[{"id":"abc-1","title_translated":{"en":"Parks"},"resources":"unrelated"}]}}""", "https://open.canada.ca/data/en/dataset/abc-1", "title", "Parks")
-        check("gbif", """{"results":[{"key":"abc-2","title":"Birds","contacts":"unrelated"}]}""", "https://www.gbif.org/dataset/abc-2", "title", "Birds")
-        check("ror", """{"items":[{"id":"https://ror.org/012345678","names":[{"value":"unrelated"},{"value":"College","types":["ror_display"]}]}]}""", "https://ror.org/012345678", "name", "College")
-        check("usgs", """{"features":[{"id":"abc1","properties":{"time":123,"mag":3.5,"url":"unrelated"}}]}""", "https://earthquake.usgs.gov/earthquakes/eventpage/abc1", "timeEpochMillis", "123")
     }
 
     @Test
@@ -120,7 +127,7 @@ class PublicCatalogAdapterTest {
         assertTrue(data.truncated)
         assertEquals(listOf("brick_02", "moss_01"), data.data.jsonObject.getValue("results").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content })
         assertTrue(adapter.evidence(Json.parseToJsonElement("""{"results":[]}"""), 2).data.jsonObject.getValue("results").jsonArray.isEmpty())
-        for (invalid in listOf("{}", """{"results":[{"slug":"../private"}]}""", """{"results":[{"slug":"a%2Fb"}]}""")) {
+        for (invalid in listOf("{}", """{"results":[{"slug":true}]}""", """{"results":[{"slug":12}]}""", """{"results":[{"slug":"../private"}]}""", """{"results":[{"slug":"a%2Fb"}]}""")) {
             assertThrows(NativeMarketplaceFailure::class.java) { adapter.evidence(Json.parseToJsonElement(invalid), 2) }
         }
         assertThrows(NativeMarketplaceFailure::class.java) {

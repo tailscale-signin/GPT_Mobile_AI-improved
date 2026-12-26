@@ -12,7 +12,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import dev.chungjungsoo.gptmobile.data.catalog.GitHubMarketplaceCatalog
+import dev.chungjungsoo.gptmobile.data.catalog.McpPresetCatalog
+import dev.chungjungsoo.gptmobile.data.marketplace.NativePluginInstallation
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot
@@ -39,11 +43,15 @@ class MarketplaceBrowserTest {
     private val connections = mockk<ToolConnectionsViewModel>(relaxed = true)
     private var amazonSettings = 0
 
+    private val installations = MutableStateFlow<Map<String, NativePluginInstallation>>(emptyMap())
+    private val packageState = MutableStateFlow(MarketplaceUiState())
+    private var savedConnection: List<Any>? = null
+
     private fun open() {
         val vault = mockk<FactVaultViewModel>()
         every { vault.vault } returns MutableStateFlow(FactVaultSnapshot())
-        every { marketplace.uiState } returns MutableStateFlow(MarketplaceUiState())
-        every { marketplace.installations } returns MutableStateFlow(emptyMap())
+        every { marketplace.uiState } returns packageState
+        every { marketplace.installations } returns installations
         every { connections.uiState } returns MutableStateFlow(ToolConnectionsViewModel.ToolConnectionsUiState())
         every { connections.features } returns features
         every { connections.setAmazonEnabled(any()) } answers { features.value = features.value.withAmazonEnabled(firstArg()) }
@@ -54,7 +62,9 @@ class MarketplaceBrowserTest {
             MaterialTheme {
                 McpMarketplaceScreen(
                     onNavigationClick = {},
-                    onInstallPresetWithConfig = { _, _, _, _, _, _, _ -> error("Unexpected connection save") },
+                    onInstallPresetWithConfig = { preset, name, alias, endpoint, auth, key, cleartext ->
+                        savedConnection = listOf(preset.id, name, alias, endpoint, auth, key, cleartext)
+                    },
                     onOpenWebSearch = {},
                     onOpenAmazon = { amazonSettings++ },
                     marketplaceViewModel = marketplace,
@@ -80,7 +90,36 @@ class MarketplaceBrowserTest {
         compose.onNodeWithContentDescription("Search marketplace").performTextInput("amazon")
         compose.onNodeWithText("Settings").performClick()
         assertEquals(1, amazonSettings)
+        assertEquals(null, savedConnection)
         verify(exactly = 0) { marketplace.download(any()) }
+    }
+
+    @Test
+    fun nativeIntegrationRequiresApprovalThenStartsOffAndCanBeToggledBothWays() {
+        val entry = requireNotNull(GitHubMarketplaceCatalog.find("optional-polyhaven"))
+        every { marketplace.download(entry) } answers {
+            installations.value = mapOf(entry.id to NativePluginInstallation())
+            packageState.value = MarketplaceUiState(downloadedIds = setOf(entry.id))
+        }
+        every { marketplace.setEnabled(entry, any()) } answers {
+            installations.value = mapOf(entry.id to installations.value.getValue(entry.id).copy(enabled = secondArg()))
+        }
+        open()
+        compose.onNodeWithContentDescription("Search marketplace").performTextInput("polyhaven")
+        compose.onNodeWithText("Poly Haven").assertIsDisplayed()
+        compose.onNodeWithText("Add").performClick()
+        compose.onNodeWithText("Add Poly Haven?").assertIsDisplayed()
+        verify(exactly = 0) { marketplace.download(any()) }
+        compose.onNodeWithText("Add integration").performClick()
+        val toggle = compose.onNodeWithContentDescription("Use Poly Haven")
+        toggle.assertIsDisplayed().assertIsOff()
+        verify(exactly = 1) { marketplace.download(entry) }
+        verify(exactly = 0) { marketplace.setEnabled(any(), any()) }
+        toggle.performClick().assertIsOn()
+        toggle.performClick().assertIsOff()
+        verify(exactly = 1) { marketplace.setEnabled(entry, true) }
+        verify(exactly = 1) { marketplace.setEnabled(entry, false) }
+        assertEquals(null, savedConnection)
     }
 
     @Test
@@ -95,6 +134,10 @@ class MarketplaceBrowserTest {
         compose.onNodeWithText("Meteostat").assertIsDisplayed()
         compose.onNodeWithText("Connect").performClick()
         compose.onNodeWithText("Set up Meteostat").assertIsDisplayed()
+        assertEquals(null, savedConnection)
+        compose.onNodeWithText("Add to connections").performScrollTo().performClick()
+        val preset = requireNotNull(McpPresetCatalog.findById("meteostat"))
+        assertEquals(listOf(preset.id, preset.name, preset.alias, preset.defaultEndpoint, "NONE", "", false), savedConnection)
         verify(exactly = 0) { marketplace.testConnection(any()) }
     }
 }

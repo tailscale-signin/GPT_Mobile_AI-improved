@@ -1351,7 +1351,13 @@ class AgentToolResolver @Inject constructor(
                     !current.disableLocalTools &&
                     listOf(entry.id, service, operation).all { live.isToolPluginEnabledForProfile(profileUid, it) } &&
                     chatToolConfig?.isToolEnabled(ids) != false &&
-                    nativeMarketplaceRegistry.load()[entry.id]?.enabled == true
+                    try {
+                        nativeMarketplaceRegistry.load()[entry.id]?.enabled == true
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        false
+                    }
             }
             if (allowed()) {
                 val tool = UniversalMarketplaceTool({ nativeMarketplaceRegistry.configuration(entry).installation.universalMarketplace }, allowed)

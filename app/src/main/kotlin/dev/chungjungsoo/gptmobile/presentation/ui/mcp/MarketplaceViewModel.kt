@@ -118,7 +118,7 @@ class MarketplaceViewModel @Inject constructor(
                 val resolver = agentToolResolver ?: throw IllegalStateException("Connection testing is unavailable.")
                 // Reuse the production discovery path so OAuth reauthorization and
                 // endpoint validation behave exactly as they do during setup.
-                val tools = resolver.discoverMcpTools(connection, forceRefresh = true)
+                val tools = resolver.discoverMcpTools(connection, forceRefresh = true, awaitCompletion = true)
                 _uiState.update { state ->
                     state.copy(
                         connectionTests = state.connectionTests + (

@@ -61,7 +61,7 @@ internal data class ProfileToolEntry(
     val recordDigest by lazy { GitHubRepositoryStateStore.digest(Json.encodeToString(serializer(), this)) }
 
     companion object {
-        private const val SCHEMA_DIALECT_VERSION = 1
+        private const val SCHEMA_DIALECT_VERSION = 2
     }
 }
 

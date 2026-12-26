@@ -62,7 +62,9 @@ class FreeMcpPresetsTest {
             emptySet()
         )
         assertEquals(listOf("meteostat"), results.map { it.id })
-        assertFalse(ToolServiceCatalog.isSearchPreset(results.single()))
-        assertFalse(ToolServiceCatalog.isSearchPreset(freeMcpPresets.single { it.id == "openai-docs" }))
+        freeMcpPresets.forEach { preset ->
+            assertFalse(preset.id, ToolServiceCatalog.isSearchPreset(preset))
+            assertFalse(preset.id, ToolServiceCatalog.isWebSource("service:${preset.id}"))
+        }
     }
 }

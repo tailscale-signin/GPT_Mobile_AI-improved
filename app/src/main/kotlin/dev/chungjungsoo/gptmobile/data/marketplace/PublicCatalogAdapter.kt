@@ -175,7 +175,7 @@ internal enum class PublicCatalogAdapter(
             POLY_HAVEN -> item.text("slug")
             CLEVELAND -> item.text("accession_number")
             NASA -> item.text("nasa_id")
-            WIKISOURCE -> item.text("pageid")
+            WIKISOURCE -> (item["pageid"] as? JsonPrimitive)?.contentOrNull
             GBIF -> item.text("key")
             ROR -> item.text("id")?.removePrefix("https://ror.org/")
             USGS -> row.text("id")
@@ -252,5 +252,5 @@ internal enum class PublicCatalogAdapter(
     }
 }
 
-private fun JsonObject.text(name: String): String? = (get(name) as? JsonPrimitive)?.contentOrNull
+private fun JsonObject.text(name: String): String? = (get(name) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
 private fun JsonObject.firstObject(name: String): JsonObject? = (get(name) as? JsonArray)?.firstOrNull() as? JsonObject

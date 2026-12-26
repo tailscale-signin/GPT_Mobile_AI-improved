@@ -41,12 +41,14 @@ class NativeMarketplaceTool(
     }
 
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+        var dispatched = false
         try {
             val operation = definition.name.substringAfterLast("__")
             NativeMarketplaceCatalog.validate(entry.provider, operation, arguments)
             val configuration = registry.configuration(entry)
             val request = NativeMarketplaceRequests.build(entry, operation, arguments, configuration)
             registry.reserve(entry)
+            dispatched = true
             val response = fetch(request)
             val adapter = PublicCatalogAdapter.find(entry.provider)
             val evidence = adapter?.evidence(response, configuration.installation.maxResults)
@@ -76,11 +78,11 @@ class NativeMarketplaceTool(
             throw cancelled
         } catch (error: NativeMarketplaceFailure) {
             if (error.status == 429) registry.rateLimited(entry, error.retryAfterMs ?: 60_000)
-            return AgentToolResult(callId, ToolResultContent.Text(error.message.orEmpty()), true)
+            return AgentToolResult(callId, ToolResultContent.Text(error.message.orEmpty()), true, dispatched = dispatched)
         } catch (error: IllegalArgumentException) {
-            return AgentToolResult(callId, ToolResultContent.Text("Invalid tool arguments. Check the required fields and coordinate ranges in the tool schema."), true)
+            return AgentToolResult(callId, ToolResultContent.Text("Invalid tool arguments. Check the required fields and coordinate ranges in the tool schema."), true, dispatched = dispatched)
         } catch (error: Exception) {
-            return AgentToolResult(callId, ToolResultContent.Text(dev.chungjungsoo.gptmobile.data.marketplace.marketplaceFailureMessage(error)), true)
+            return AgentToolResult(callId, ToolResultContent.Text(dev.chungjungsoo.gptmobile.data.marketplace.marketplaceFailureMessage(error)), true, dispatched = dispatched)
         }
     }
 }

@@ -357,7 +357,6 @@ class StreamingAsrInputsTest(unittest.TestCase):
                     patch.object(kokoro_host, "native_preparer", return_value=SimpleNamespace(prepare=asr_dependencies)), \
                     patch.object(kokoro_host, "prepare_asr"), \
                     patch.object(kokoro_host, "extract_ort"), \
-                    patch.object(kokoro_host, "extract_model"), \
                     patch.object(kokoro_host, "prepare_qnn", side_effect=qnn_libraries):
                 kokoro_host.prepare(output)
             self.assertEqual(["asr", "host"], [kind for kind, _ in observed])

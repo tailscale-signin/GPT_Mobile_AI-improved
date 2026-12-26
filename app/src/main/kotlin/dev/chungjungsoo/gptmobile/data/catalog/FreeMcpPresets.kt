@@ -34,7 +34,7 @@ private fun publicMcp(
 
 internal val freeMcpPresets: List<McpPreset> = listOf(
     publicMcp(
-        "artnap", "Artnap", "Artnap", McpCategory.SEARCH, "art",
+        "artnap", "Artnap", "Artnap", McpCategory.DATABASE, "art",
         "https://artnap.com/mcp", "https://artnap.com/developers",
         "Find museum art by artist, era, colour or format and check its source.",
         listOf("Search public domain artwork", "Look up museums and licences"),
@@ -125,7 +125,7 @@ internal val freeMcpPresets: List<McpPreset> = listOf(
         "Credit FAPD under CC BY 4.0 when reusing summaries. Today’s list is provisional."
     ),
     publicMcp(
-        "agi-picks", "AGIPicks", "AGIPicks", McpCategory.SEARCH, "search",
+        "agi-picks", "AGIPicks", "AGIPicks", McpCategory.DATABASE, "search",
         "https://agipicks.com/mcp", "https://agipicks.com/mcp/",
         "Find AI tools, compare free plans and see when listed prices were checked.",
         listOf("Find AI software", "Compare pricing history", "Check alternatives and availability"),

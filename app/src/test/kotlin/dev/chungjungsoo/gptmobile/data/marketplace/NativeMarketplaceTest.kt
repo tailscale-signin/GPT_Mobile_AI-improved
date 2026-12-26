@@ -1,25 +1,38 @@
 package dev.chungjungsoo.gptmobile.data.marketplace
 
 import android.app.Application
+import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.agent.tool.AgentToolResolver
 import dev.chungjungsoo.gptmobile.data.agent.tool.NativeMarketplaceTool
+import dev.chungjungsoo.gptmobile.data.agent.tool.executionAdmission
 import dev.chungjungsoo.gptmobile.data.catalog.GitHubMarketplaceCatalog
 import dev.chungjungsoo.gptmobile.data.catalog.MarketplaceRuntime
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.permissions.ToolApprovalDao
 import dev.chungjungsoo.gptmobile.data.permissions.ToolApprovalManager
+import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -333,6 +346,109 @@ class NativeMarketplaceTest {
         assertTrue(tool.execute("removed", args).isError)
         assertEquals(1, requests)
         assertTrue(registry().load().isEmpty())
+        assertTrue(vault.records.isEmpty())
+    }
+
+    @Test fun allPublicCataloguesRequireGrantsAndDispatchThroughTheResolverWithPersistedLimits() = runBlocking {
+        val fixtures = publicCatalogFixtures.associateBy { it.provider }
+        assertEquals(PublicCatalogAdapter.entries.map { it.provider }.toSet(), fixtures.keys)
+        val entries = fixtures.keys.map { entry(it) }
+        val installs = registry()
+        entries.forEach { source ->
+            installs.install(source)
+            installs.configure(source, "", "", 1, 1)
+        }
+        val registry = registry()
+        assertTrue(registry.load().values.all { !it.enabled && it.credentialRef == null })
+
+        val profile = PlatformV2(uid = "profile", name = "Profile", disableLocalTools = true)
+        var features = AppFeatureSettings().withToolPluginEnabled(ToolPluginId.GITHUB, false)
+        val settings = mockk<SettingRepository>()
+        coEvery { settings.fetchPlatformV2s() } returns listOf(profile)
+        coEvery { settings.getFeatureSettings() } answers { features }
+        val connections = mockk<ToolConnectionRepository>()
+        coEvery { connections.listConnections() } returns emptyList()
+        coEvery { connections.listBindingsWithConnections(profile.uid) } returns emptyList()
+        val database = mockk<ChatDatabaseV2>()
+        val dao = mockk<ToolApprovalDao>()
+        every { database.toolApprovalDao() } returns dao
+        every { dao.pending() } returns flowOf(emptyList())
+        val approvals = ToolApprovalManager(database, connections, nativeMarketplace = registry)
+        val client = mockk<NativeMarketplaceClient>()
+        val requests = mutableListOf<String>()
+        coEvery { client.fetch(any()) } answers {
+            val request = firstArg<Request>()
+            val adapter = requireNotNull(request.tag(PublicCatalogAdapter::class.java))
+            assertNull(request.header("Authorization"))
+            requests += adapter.provider
+            Json.parseToJsonElement(fixtures.getValue(adapter.provider).json)
+        }
+        val resolver = AgentToolResolver(
+            toolConnectionRepository = connections,
+            settingRepository = settings,
+            secretVault = vault,
+            networkClient = mockk(),
+            mcpClientManager = mockk(),
+            mcpOAuthCoordinator = mockk(),
+            deviceLocationTool = mockk(),
+            nativeMarketplaceRegistry = registry,
+            nativeMarketplaceClient = client
+        )
+        val ids = entries.map { it.id }.toSet()
+        assertFalse(resolver.resolve(profile.uid).any { it.connectionUid in ids })
+        entries.forEach { registry.setEnabled(it, true) }
+        registry.reload()
+        val blockedChat = ChatMcpToolConfig(allowAllByDefault = true, disabledToolIds = ids)
+        assertFalse(resolver.resolve(profile.uid, blockedChat).any { it.connectionUid in ids })
+        val resolved = resolver.resolve(profile.uid).filter { it.connectionUid in ids }
+        assertEquals(ids, resolved.map { it.connectionUid }.toSet())
+        entries.forEach { source ->
+            val tool = resolved.single { it.connectionUid == source.id }
+            assertTrue(source.id, tool.nativeMarketplace && tool.shareableReadOnly)
+            val arguments = buildJsonObject {
+                if (source.provider == "usgs") {
+                    put("latitude", 44.0)
+                    put("longitude", -79.0)
+                } else {
+                    put("query", "water")
+                }
+            }
+            val admitted = tool.executionAdmission(arguments)
+            val operation = ToolPluginId.nativeOperation(source.id, tool.realToolName)
+            features = features.withProfileToolPluginEnabled(profile.uid, operation, false)
+            assertFalse(source.id, admitted())
+            assertFalse(source.id, approvals.authorize(source.id, "run", "revoked", tool.realToolName, arguments, executionAllowed = admitted))
+            features = features.withProfileToolPluginEnabled(profile.uid, operation, true)
+            assertTrue(source.id, admitted())
+            assertFalse(source.id, approvals.authorize(source.id, "run", "invalid", tool.realToolName, buildJsonObject {}))
+            assertTrue(source.id, approvals.authorize(source.id, "run", "allowed", tool.realToolName, arguments, executionAllowed = admitted))
+            val result = tool.tool.execute("allowed", arguments)
+            assertFalse(source.id, result.isError)
+            assertTrue(source.id, result.dispatched)
+            val evidence = (result.content as ToolResultContent.Json).value.jsonObject
+            val record = evidence.getValue("data").jsonObject.getValue("results").jsonArray.single().jsonObject
+            assertEquals(fixtures.getValue(source.provider).expectedLink, record.getValue("url").jsonPrimitive.content)
+            assertEquals(source.preset.name, evidence.getValue("provider").jsonPrimitive.content)
+            assertEquals(1, evidence.getValue("maxResults").jsonPrimitive.content.toInt())
+            assertTrue(evidence.getValue("attribution").jsonPrimitive.content.isNotBlank())
+            assertFalse(evidence.toString().contains("unrelated"))
+            val limited = tool.tool.execute("over-limit", arguments)
+            assertTrue(source.id, limited.isError)
+            assertFalse(source.id, limited.dispatched)
+            val saved = registry.reload().getValue(source.id)
+            assertEquals(1, saved.usageCount)
+            assertEquals(1, saved.dailyLimit)
+            assertTrue(runCatching { registry.reserve(source, saved.nextRequestAt) }.isFailure)
+            registry.setEnabled(source, false)
+            assertFalse(source.id, admitted())
+            assertFalse(source.id, approvals.authorize(source.id, "run", "disabled", tool.realToolName, arguments))
+            registry.uninstall(source)
+            val removed = tool.tool.execute("removed", arguments)
+            assertTrue(source.id, removed.isError)
+            assertFalse(source.id, removed.dispatched)
+        }
+        assertEquals(fixtures.keys.toList(), requests)
+        assertTrue(registry.reload().isEmpty())
         assertTrue(vault.records.isEmpty())
     }
 

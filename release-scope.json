@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Recheck marketplace permissions and tool availability, keep saved profile selections during setup and fetch the original Kokoro models from fixed publisher revisions.",
     "Virtual Assist can greet you in Voice Chat, set reminders from spoken requests and read out your public follows. Enable recurring topics in Memory to rank approved interests using repeated questions and the updates you open.",
     "Browse Android plugins, MCP tools and companion engines in one marketplace. Find ten public searches and sixteen free MCP connections. Smartwatch Health Connect and Amazon start off and require your permission.",
     "Use lightweight backups, browse saved replies by folder, and open Ultra on its own page. Try the first-run tour, new default colours and tap-to-reveal reply controls.",
@@ -10241,7 +10242,14 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/VoiceReminderParserTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/VoiceRemindersTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/VoiceAssistantTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/FactVaultRepositoryTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/FactVaultRepositoryTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroModelPack.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroModelVariant.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mcp/MarketplaceViewModel.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpMarketplacePresetTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroModelVariantTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mcp/MarketplaceViewModelTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PlatformSettingViewModelTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.20",

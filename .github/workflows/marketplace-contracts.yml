@@ -33,6 +33,19 @@ on:
       - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ToolConnectionsViewModel.kt'
       - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/marketplace/**'
       - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpClientManager.kt'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CompiledToolContract.kt'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModernMcpTransport.kt'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolInventory.kt'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolApprovalManager.kt'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PlatformSettingViewModel.kt'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/McpToolsSelectionScreen.kt'
+      - 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CompiledToolContractTest.kt'
+      - 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModernMcpTransportTest.kt'
+      - 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpMarketplacePresetTest.kt'
+      - 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpAgentToolAvailabilityTest.kt'
+      - 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PlatformSettingViewModelTest.kt'
+      - 'gateway/contracts/tool-schema-v1.json'
+      - 'gateway/v14/contracts.py'
       - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mcp/McpMarketplaceDialog.kt'
       - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mcp/MarketplaceViewModel.kt'
       - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mcp/NativePluginSettings.kt'
@@ -148,6 +161,11 @@ jobs:
           --tests 'dev.chungjungsoo.gptmobile.data.model.ToolServicePolicyTest'
           --tests 'dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceAvailabilityTest'
           --tests 'dev.chungjungsoo.gptmobile.data.catalog.FreeMcpPresetsTest'
+          --tests 'dev.chungjungsoo.gptmobile.data.agent.CompiledToolContractTest'
+          --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.ModernMcpTransportTest'
+          --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.McpMarketplacePresetTest'
+          --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.McpAgentToolAvailabilityTest'
+          --tests 'dev.chungjungsoo.gptmobile.presentation.ui.setting.PlatformSettingViewModelTest'
           --tests 'dev.chungjungsoo.gptmobile.data.catalog.GitHubMarketplaceCatalogTest'
           --tests 'dev.chungjungsoo.gptmobile.data.catalog.MarketplaceBrowseTest'
           --tests 'dev.chungjungsoo.gptmobile.data.catalog.McpPresetCatalogTest'
@@ -180,6 +198,9 @@ jobs:
           npm test
           npm run prepare-upstreams
           npm run test:upstreams
+
+      - name: Check provider schemas against the Gateway
+        run: python3 -m unittest gateway.tests.test_gateway_v14_contracts
 
       - name: Test bounded academic router and source lock
         run: |

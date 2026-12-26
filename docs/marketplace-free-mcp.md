@@ -10,6 +10,14 @@ On 26 December 2026, 16 of 35 remote endpoints passed the selection criteria for
 - Tested one public, read-only operation per provider using a separate HTTPS client. All 16 returned useful data. Five timed out on the first attempt and succeeded on retry (Meteostat, What the Scope Shows, Colorbox, Colors.to and i6eal). These samples cover 16 of the 103 operations. They do not establish long-term availability or on-device performance.
 - Chose services with useful public reads or calculations, documented HTTP setup and no required subscription, key or account. A user still needs to choose a connection and grant its tools. Requests reach the named provider. Existing network, privacy and tool policies remain applicable. Model usage can still cost money.
 
+## Android client verification
+
+On 26 December 2026, all 16 sample calls in the table also returned data through the app’s Kotlin MCP client in a Robolectric host test. The test used each listed HTTPS endpoint, no credentials and a fresh catalogue before calling the advertised operation. It exercised both modern discovery and legacy initialization. The client rechecked the live declaration before dispatch. The test called the connection client directly with public inputs. Profile permissions were tested separately.
+
+All 103 captured input schemas and 46 published output schemas passed Android and Gateway validation. The generated model names were unique, including shared names such as `find_stations`. Eight operations originally failed local schema checks. The validators now recognize the four exact patterns used for time zones, timestamps, agency names and icon colours. Previously cached failures are checked again. The live tests cover the 16 listed operations.
+
+A manual connection check now allows up to 15 seconds for remote discovery. Background discovery retains the five-second limit. A slow or unavailable provider can still time out. Refresh a connection to retry discovery. Profile grants are independent of connection testing. Artnap and AGIPicks are specialist catalogues and remain separate from the general Web Search switch.
+
 ## Included services
 
 | Provider documentation | Observed protocol | Tools | Operation tested | Scope and limitations |

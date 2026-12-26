@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "266fa90f9e8eca29936c57d606ae020c0af520f2a1588fedf42b39eff9790207",
+  "source_digest": "71ed787292961c4000a0dc7200f5295c2c13129b3281de70a50616bdb490b684",
   "file_count": 4382,
-  "indexed_line_count": 767632,
+  "indexed_line_count": 767656,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 814,
-      "indexed_line_count": 146501
+      "indexed_line_count": 146524
     },
     {
       "id": "accessibility_and_localization",
@@ -73,25 +73,25 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 388,
-      "indexed_line_count": 76965
+      "indexed_line_count": 76976
     },
     {
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 143,
-      "indexed_line_count": 34402
+      "indexed_line_count": 34410
     },
     {
       "id": "mcp_plugins",
       "label": "MCP connections and tool catalogues",
       "file_count": 26,
-      "indexed_line_count": 4824
+      "indexed_line_count": 4832
     },
     {
       "id": "marketplace_plugins",
       "label": "Plugin marketplace",
       "file_count": 50,
-      "indexed_line_count": 4730
+      "indexed_line_count": 4732
     },
     {
       "id": "model_providers",
@@ -169,7 +169,7 @@
       "id": "voice_and_media",
       "label": "Voice and media",
       "file_count": 297,
-      "indexed_line_count": 51895
+      "indexed_line_count": 51857
     },
     {
       "id": "portable_domain",
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 424,
-      "indexed_line_count": 127178
+      "indexed_line_count": 127188
     },
     {
       "id": "authentication_service",
@@ -1606,8 +1606,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CompiledToolContract.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "0c1a7c2671b35e1de8a175fd4af303080a0127d55dda5baf756b6fff9dc4f006",
-      "indexed_lines": 491
+      "sha256": "98f19c71ed769586428e54aa859509123ff8218c7f4d71af521bd96f101cdeca",
+      "indexed_lines": 502
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ConflatedCheckpointWriter.kt",
@@ -3468,8 +3468,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "ead2fce9494420deacb317e3179590a658ba2bda9741f729e4f3094ead2d3648",
-      "indexed_lines": 3322
+      "sha256": "39e6e1e21d8b3dba4eea6383ea20ef934e6f72118efad1004234cf3a0ac6e082",
+      "indexed_lines": 3328
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AirbnbMcpResultTool.kt",
@@ -4133,8 +4133,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModernMcpTransport.kt",
       "area_id": "mcp_plugins",
       "kind": "source",
-      "sha256": "62abde5afa184eb8eefbfb6a9fad4c55dea7dcb09f843a0542caf5675e468a75",
-      "indexed_lines": 719
+      "sha256": "70ae122b07ff1eb0b41d072f561a120ceca3e99e2d9dd77739b129c5f939633a",
+      "indexed_lines": 727
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt",
@@ -4154,8 +4154,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/NativeMarketplaceTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "88489257092bf0ad9c925a1522851ac6d6dbf84545fb01109e7d6b816d845666",
-      "indexed_lines": 86
+      "sha256": "efa2c6cc71399be61f66b2e40052069ff74f79df93ff2df041bce04a005256b6",
+      "indexed_lines": 88
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/NearbyPlacesClient.kt",
@@ -4245,7 +4245,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolInventory.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "6a88536a110b2268a51558df8d2ed10e26e09d5af678a79eb52b705dd4091282",
+      "sha256": "741490c6fa6de9048aeee3ada35567a97e3dc3b99a30eb15f5b67c46781172e1",
       "indexed_lines": 101
     },
     {
@@ -6093,7 +6093,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/catalog/FreeMcpPresets.kt",
       "area_id": "models_and_profiles",
       "kind": "source",
-      "sha256": "0ebb638eaf7199bbe1ff2c272969d815523297168f750bb3f97daab33b22c395",
+      "sha256": "3652b39a77b76f42121ca3c3dbd3f6fa1eebef6f79809ec6486555dec62e6ce6",
       "indexed_lines": 148
     },
     {
@@ -13436,8 +13436,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/marketplace/NativeMarketplaceCatalog.kt",
       "area_id": "marketplace_plugins",
       "kind": "source",
-      "sha256": "6a52a8837b5d5056dfe87591656fb22797238ab73f2040baf8b7974edcbd2a2f",
-      "indexed_lines": 128
+      "sha256": "c958b9a3c7ca39efedc4d9bbf153a7f2172ad9241c568de807a13bf78593f4db",
+      "indexed_lines": 130
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/marketplace/NativeMarketplaceClient.kt",
@@ -13457,7 +13457,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/marketplace/PublicCatalogAdapter.kt",
       "area_id": "marketplace_plugins",
       "kind": "source",
-      "sha256": "1e327516475b14937034a9824f02169436083a9a5f008d2c98949010817697f1",
+      "sha256": "1da27ecb9c6603593483acbc0a58d8ef427592e7dba2b87ecc700db82441794b",
       "indexed_lines": 256
     },
     {
@@ -15480,7 +15480,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolApprovalManager.kt",
       "area_id": "auth_and_security",
       "kind": "source",
-      "sha256": "f86daf9fcbb290bb137518922123728c946de878e6a95bf88d2982540acba0fc",
+      "sha256": "49540b56c4d35841f90cd67b8052f4ad62ac09fa362b47f5c9c1d30ee98f292d",
       "indexed_lines": 457
     },
     {
@@ -17909,15 +17909,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroModelPack.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "58dbf4b8895485e57b1b198ea634a0c0d572374d43fa76a15b59de658dc3f358",
-      "indexed_lines": 80
+      "sha256": "6e35cebc2689472d6cd890dce87c52dafc4e7bc21fb225b8f959dba38a94c070",
+      "indexed_lines": 38
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroModelVariant.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "38f375f0ebcd31a3069ca611704e188a25b138b4b363dc7ee991d217f6321fb4",
-      "indexed_lines": 34
+      "sha256": "2b893585b01a996927a9c17acb00ae80c276d628de536529b6b67af76977b04b",
+      "indexed_lines": 38
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroPcmBatches.kt",
@@ -22606,7 +22606,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mcp/MarketplaceViewModel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "ec289642c4fa5c059a5d353229004562b0a6410e916b6da7f05c572107048731",
+      "sha256": "8d6c7c788f7a907f38c41645ed9c4d23aaad2685d9e7ddb4d14dd28bfefc920d",
       "indexed_lines": 336
     },
     {
@@ -23873,8 +23873,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/McpToolsSelectionScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "fe82fa824cfbb765bb031997496e91c004771520af743c07d30a6855f87b4137",
-      "indexed_lines": 159
+      "sha256": "9a9d3df3d5cde115d3c509cc65001c12ce737e71ce0fe2e7c1a3ac88bbad8324",
+      "indexed_lines": 169
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ModelDelegationSettingsPanel.kt",
@@ -23999,8 +23999,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PlatformSettingViewModel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "5d99572765b52a620fae2de42d36c2ad5efc632a556a7c7e656305d0947c5a4b",
-      "indexed_lines": 1109
+      "sha256": "081ea6b513970915f665957fb7af76feb896a29788d6f249909bf654daa4e767",
+      "indexed_lines": 1122
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PlatformSettingViewModelExtensions.kt",
@@ -28787,8 +28787,8 @@
       "path": "gateway/v14/contracts.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "58746b489c51a1bb705284c3806fd095ced97ec7a1f4ae39178bf5e8b305e11f",
-      "indexed_lines": 217
+      "sha256": "4e5358256900f3f6c0bd8b63af2e30042c3b103a31532c3801597d6a454ea156",
+      "indexed_lines": 227
     },
     {
       "path": "gateway/v14/control_settings.py",

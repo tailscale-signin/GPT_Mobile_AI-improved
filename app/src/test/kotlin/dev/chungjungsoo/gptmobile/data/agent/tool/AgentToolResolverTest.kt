@@ -701,6 +701,10 @@ class AgentToolResolverTest {
         assertFalse(resolver.resolve("profile").any { it.connectionUid in records.keys })
         coEvery { registry.load() } throws java.io.IOException("corrupt optional registry")
         assertTrue(resolver.resolve("profile").any { it.realToolName == "current_date" })
+        val active = ResolverFakeSettingRepository(listOf(PlatformV2(uid = "profile", name = "Active")))
+        val degraded = resolver(settings = active, nativeRegistry = registry, nativeClient = client).resolve("profile")
+        assertFalse(degraded.any { it.connectionUid in records.keys })
+        assertTrue(degraded.any { it.realToolName == "current_date" })
         coEvery { registry.load() } returns records
         val local = PlatformV2(uid = "local", name = "Local", disableRemoteTools = true)
         val localTools = resolver(settings = ResolverFakeSettingRepository(listOf(local)), nativeRegistry = registry, nativeClient = client).resolve(local.uid)

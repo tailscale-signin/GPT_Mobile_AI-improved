@@ -294,7 +294,7 @@ class ToolApprovalManager @Inject constructor(private val database: ChatDatabase
             return try {
                 nativeMarketplace?.configuration(nativeEntry) ?: return false
                 dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceCatalog.validate(nativeEntry.provider, tool, arguments)
-                true
+                executionAllowed?.invoke() != false
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

@@ -32,7 +32,18 @@ internal object CompiledToolContracts {
     private val types = setOf("object", "array", "string", "number", "integer", "boolean", "null")
     private val annotations = setOf("title", "description", "default", "examples", "\$schema", "\$id", "\$comment", "deprecated", "readOnly", "writeOnly", "format", "contentEncoding", "contentMediaType", "x-mcp-header", "enumNames")
     private val assertions = setOf("type", "properties", "required", "additionalProperties", "items", "enum", "const", "minLength", "maxLength", "pattern", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minItems", "maxItems", "uniqueItems", "minProperties", "maxProperties", "allOf", "anyOf", "oneOf", "not")
-    private val safeGroups = setOf("^(0|[1-9][0-9]*)$", "^[0-9]{1,9}(\\.[0-9]{1,2})?$", "^[a-z]{2}(-[A-Z]{2})?$")
+
+    // Exact, anchored exceptions to the general syntax filter, mirrored in Gateway.
+    // The MCP cases use a single character class or one optional fixed-width suffix.
+    private val reviewedPatterns = setOf(
+        "^(0|[1-9][0-9]*)$",
+        "^[0-9]{1,9}(\\.[0-9]{1,2})?$",
+        "^[a-z]{2}(-[A-Z]{2})?$",
+        "^[A-Za-z0-9_+\\-/]+$",
+        "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$",
+        "^[^\\x00-\\x1f\\x7f]{1,120}$",
+        "^#[0-9A-Fa-f]{3}([0-9A-Fa-f]{3})?$"
+    )
 
     @Synchronized fun compile(schema: JsonElement): Plan {
         var existing: Plan? = null
@@ -108,7 +119,7 @@ internal object CompiledToolContracts {
 
     private fun safePattern(pattern: String): Boolean {
         if (pattern.codePointCount(0, pattern.length) > 256) return false
-        if (pattern in safeGroups) return true
+        if (pattern in reviewedPatterns) return true
         if (Regex("[()|]|\\\\(?![Ssdw.\\\\])").containsMatchIn(pattern) || Regex("(?:\\*|\\+|\\?){2}").containsMatchIn(pattern)) return false
         val atoms = Regex("\\[(?:\\\\.|[^]\\\\])*\\]|\\\\.").replace(pattern, "X")
         val variable = Regex("[*+?]|\\{\\d+,\\d*\\}").findAll(atoms).count()

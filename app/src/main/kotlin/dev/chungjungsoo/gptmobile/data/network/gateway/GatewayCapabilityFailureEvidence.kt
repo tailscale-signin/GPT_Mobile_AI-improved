@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.network.gateway
 
+import dev.chungjungsoo.gptmobile.data.model.EndpointLocality
 import dev.chungjungsoo.gptmobile.data.network.ConnectionHealth
 import dev.chungjungsoo.gptmobile.data.network.LocalServiceUnavailableException
 import java.io.EOFException
@@ -140,10 +141,11 @@ internal object GatewayCapabilityFailureEvidence {
         value["schema"] == JsonPrimitive("provider.prepared-route.v1") &&
             listOf("profile_digest", "route_digest", "requested_model_digest").all { text(value[it])?.matches(Regex("[a-f0-9]{64}")) == true } &&
             text(value["model_selection"]) in setOf("GATEWAY_DEFAULT", "EXPLICIT") &&
+            ("destination" !in value || EndpointLocality.entries.any { it.name == text(value["destination"]) }) &&
             text(value["purpose"])?.matches(Regex("[a-zA-Z0-9_-]{1,100}")) == true &&
             value["evidence_scope"] == JsonPrimitive("PREPARED_NOT_DISPATCHED") &&
             (value["network_epoch"] as? JsonPrimitive)?.longOrNull?.let { it >= 0 } == true &&
-            value.keys.all { it in setOf("schema", "profile_digest", "route_digest", "requested_model_digest", "model_selection", "purpose", "network_epoch", "evidence_scope") }
+            value.keys.all { it in setOf("schema", "profile_digest", "route_digest", "requested_model_digest", "model_selection", "destination", "purpose", "network_epoch", "evidence_scope") }
 
     private fun text(value: JsonElement?): String? = (value as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
 }

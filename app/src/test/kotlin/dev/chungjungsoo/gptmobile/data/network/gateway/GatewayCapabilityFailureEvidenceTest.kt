@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.network.gateway
 
 import dev.chungjungsoo.gptmobile.data.network.ConnectionHealth
 import dev.chungjungsoo.gptmobile.data.network.LocalServiceUnavailableException
+import dev.chungjungsoo.gptmobile.data.network.ProviderInvocationIdentity
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import java.io.EOFException
 import java.net.ConnectException
@@ -98,6 +99,23 @@ class GatewayCapabilityFailureEvidenceTest {
         assertTrue(GatewayCapabilityFailureEvidence.retained("GATEWAY_ISOLATION_UNAVAILABLE", isolation).isNotEmpty())
         assertTrue(GatewayCapabilityFailureEvidence.retained("GATEWAY_CAPABILITY_UNAVAILABLE", isolation).isEmpty())
         assertTrue(GatewayCapabilityFailureEvidence.retained("GATEWAY_OUTCOME_UNKNOWN", denied).isEmpty())
+    }
+
+    @Test fun preparedIdentityAllowsOnlyOptionalDestinationLocality() {
+        val legacy = ProviderInvocationIdentity.onDevice("profile", "model", "primary")
+        fun retained(identity: JsonObject): Boolean {
+            val failure = GatewayCapabilityDiscoveryException("unavailable", requestedIdentity = identity)
+            val details = GatewayCapabilityFailureEvidence.failureDetails(failure, partialOutput = false)
+            return GatewayCapabilityFailureEvidence.retained(failure.code, details)[GatewayCapabilityFailureEvidence.REQUESTED] == identity
+        }
+        assertTrue(retained(legacy))
+        for (locality in listOf("ON_DEVICE", "PRIVATE_NETWORK", "EXTERNAL")) {
+            assertTrue(retained(JsonObject(legacy + ("destination" to JsonPrimitive(locality)))))
+        }
+        for (invalid in listOf(JsonNull, JsonPrimitive(1), JsonPrimitive(false), JsonPrimitive("https://private.example"))) {
+            assertFalse(retained(JsonObject(legacy + ("destination" to invalid))))
+        }
+        assertFalse(retained(JsonObject(legacy + ("endpoint" to JsonPrimitive("https://private.example")))))
     }
 
     @Test fun malformedOrUnboundDiagnosticFieldsAreNotRetained() {

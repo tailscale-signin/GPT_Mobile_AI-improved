@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** The existing capture/synthesis workers remain in control of the model lease and timeout. */
-private class VoiceSession private constructor(private val context: Context) :
+private class VoiceCompanionSession private constructor(private val context: Context) :
     ServiceConnection,
     AutoCloseable {
     private val connected = CountDownLatch(1)
@@ -118,14 +118,14 @@ private class VoiceSession private constructor(private val context: Context) :
     }
 
     companion object {
-        fun open(operation: Int, files: List<File>, configure: Parcel.() -> Unit = {}): VoiceSession =
-            VoiceSession(checkNotNull(RuntimePlugin.companionContext)).apply { connect(operation, files, configure) }
+        fun open(operation: Int, files: List<File>, configure: Parcel.() -> Unit = {}): VoiceCompanionSession =
+            VoiceCompanionSession(checkNotNull(RuntimePlugin.companionContext)).apply { connect(operation, files, configure) }
     }
 }
 
 internal fun companionSpeechEngine(directory: File, lexicon: String, variant: KokoroModelVariant, threads: Int): VoicePhraseEngine {
     val files = listOf(variant.modelFile, KokoroModelPack.VOICES, KokoroModelPack.TOKENS, lexicon).map { File(directory, it) }
-    val session = VoiceSession.open(Wire.OPEN_SPEECH, files) { writeInt(threads) }
+    val session = VoiceCompanionSession.open(Wire.OPEN_SPEECH, files) { writeInt(threads) }
     return object : VoicePhraseEngine {
         override fun generate(text: String, speaker: Int, speed: Float): VoicePhraseAudio {
             Wire.validateSynthesis(text, speaker, speed)
@@ -163,7 +163,7 @@ internal data class GatewayPronunciation(val tokenIds: LongArray, val wordTokens
 internal class GatewayPronunciationEngine(directory: File, lexicon: String) : AutoCloseable {
     private val files = listOf(File(directory, KokoroModelPack.TOKENS), File(directory, lexicon))
     private val local = if (RuntimePlugin.VOICE.bundled) KokoroFrontend(files[0].absolutePath, files[1].absolutePath) else null
-    private val companion = if (local == null) VoiceSession.open(Wire.OPEN_FRONTEND, files) else null
+    private val companion = if (local == null) VoiceCompanionSession.open(Wire.OPEN_FRONTEND, files) else null
 
     fun encode(text: String): GatewayPronunciation {
         local?.encode(text)?.let { return GatewayPronunciation(it.tokenIds, it.wordTokens) }
@@ -182,11 +182,11 @@ internal class GatewayPronunciationEngine(directory: File, lexicon: String) : Au
 /** Moonshine stream handles are private to the service. Unchanged decoder logic still owns
  * cadence, partial/final reconciliation, vocabulary and absolute word timestamps. */
 internal class VoiceCompanionRecognition(private val architecture: Int, private val wordTimings: Boolean) : MoonshineNativeApi {
-    private lateinit var session: VoiceSession
+    private lateinit var session: VoiceCompanionSession
 
     override fun load(directory: File, style: VoiceListeningStyle): Int {
         val files = Wire.listeningFiles(wordTimings).map { File(directory, it) }
-        session = VoiceSession.open(Wire.OPEN_LISTENING, files) {
+        session = VoiceCompanionSession.open(Wire.OPEN_LISTENING, files) {
             writeInt(architecture)
             writeBoolean(wordTimings)
             writeLong(style.updateIntervalMillis)

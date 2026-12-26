@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "8020c744cfc543df6fb1f10fd67e76023068321429b050b9fb12bd49d722c35f",
+  "source_digest": "0051fcbf3cfb7f3a5ee12c8a38589b895f9fc8e8e16592f2214da05c43f3e538",
   "file_count": 4353,
   "indexed_line_count": 759474,
   "line_coverage_available": false,
@@ -18672,7 +18672,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCompanionClient.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "7ae1d8f58ba477c17cd5c48178b313c46b684e6832d2c1684ff80867d9555976",
+      "sha256": "44cd2638223ed4eaf8f963c114612ad5f97f735f90a8fa8a591265da6726a17a",
       "indexed_lines": 233
     },
     {

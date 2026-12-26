@@ -2,3 +2,5 @@ self-hosted-runner:
   labels:
     - android-device
     - android-modular
+    # GitHub-hosted Intel label added after actionlint 1.7.7. This extends lint recognition only.
+    - macos-26-intel

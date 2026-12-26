@@ -1,5 +1,8 @@
 {
   "accepted_request_headers": [
+    "X-Nexus-Execution-ID",
+    "X-Nexus-Local-Only",
+    "X-Nexus-Observation-Key",
     "X-Gateway-Job-ID",
     "X-Gateway-Performance-Profile",
     "X-Gateway-Slot-Pinning",
@@ -155,6 +158,7 @@
     "empty_result_is_success": true,
     "engineeringSupervisor": true,
     "exact_llama_input_token_count": true,
+    "execution_telemetry_v1": true,
     "explicit_reasoning_passthrough": true,
     "fastapi_lifespan": true,
     "flat_android_contract": true,

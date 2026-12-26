@@ -459,6 +459,7 @@ for test in ('shortHoldDoesNotOpenMenuAndOneSecondHoldPreservesAction', 'movingT
     check_instrumentation(folder / 'bubble-actions-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.BubbleActionMenuInstrumentedTest', test)
 for test in (
     'favoritePreviewRendersTheOriginalResponseInsteadOfTheSearchSnippet',
+    'promptTapShowsItsOwnTimeWithoutMovingEitherBubbleLayer',
     'shortTapRevealsActionButChildTapAndLongPressDoNot',
     'markingOnlySecondOccurrencePreservesTextAndChangingRevisionClearsTemporaryMark',
 ):

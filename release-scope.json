@@ -534,6 +534,7 @@
     "scripts/modular/test_publish_companions.py",
     "scripts/modular/test_qualification.py",
     "scripts/prepare_kokoro_native_host.py",
+    "scripts/run_release0950_acceptance.sh",
     "scripts/tests/test_kokoro_native_host_inputs.py",
     "scripts/tests/test_published_release.py",
     "scripts/tests/test_release_signing_inputs.py",

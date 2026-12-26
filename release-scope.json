@@ -208,6 +208,7 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManager.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupSelection.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/LegacyBackupConverter.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubProfileAuditSuite.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/catalog/FreeMcpPresets.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/catalog/GitHubMarketplaceCatalog.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/catalog/MarketplaceBrowse.kt",

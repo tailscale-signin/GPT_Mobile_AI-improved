@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "1d5d9863a8b4e56baaf91992718eb84fdd2cb1838cb7f1210ce3d6b9a8734acd",
+  "source_digest": "a4f969ef034fddc68fbc5e3445220aa45cceb441512341fe7ea1bf798bfd6da3",
   "file_count": 4417,
   "indexed_line_count": 776238,
   "line_coverage_available": false,
@@ -2845,7 +2845,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "117a492cae3e6aab38bed96dc365588bb89033a4a5b9dcbfb52865dd4a5d617c",
+      "sha256": "4a0ce5e32a64db26d85541e74fe83f77dd98e87defc5b6ad07e97956afbc5742",
       "indexed_lines": 951
     },
     {
@@ -6037,7 +6037,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubProfileAuditSuite.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "bd02a563b428ed21598de50309dcf512c30da6016e5fe5dcb960e2f18d1ccbdd",
+      "sha256": "1e71d6b5c11ec31c56555bb80b93039eb2f6be1382bf3029881c1eb1e252a2ff",
       "indexed_lines": 681
     },
     {

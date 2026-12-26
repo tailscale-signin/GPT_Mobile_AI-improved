@@ -69,7 +69,7 @@ internal object ToolArgumentValidator {
                     "Use recommended only as a zero-based index. Keep the original question, choices and order. "
             "github_context" ->
                 "For action=changes, provide the observed base_sha and pin commit_sha to the intended head. Discover the changes action if the current schema omits it. " +
-                    "For repositories or commit_search, supply query. For a known owner, repo and ref, use status to inspect that exact target. " +
+                    "For repositories or commit_search, a non-blank query is required. For a known owner, repo and ref, use status to inspect that exact target. " +
                     "For saved content use the exact view_cursor from continuation_call, optionally with the declared view_query to query captured records. " +
                     "For a fresh page use per_page=1..100. Do not copy an action from a different request. "
             "github_issue" ->

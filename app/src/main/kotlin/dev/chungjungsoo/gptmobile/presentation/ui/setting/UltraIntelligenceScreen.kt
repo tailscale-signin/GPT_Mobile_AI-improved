@@ -1,7 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -40,22 +38,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.IntelligenceSliderTrack
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ProNavy
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ProTint
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ultraPurple
-import dev.chungjungsoo.gptmobile.presentation.ui.chat.ultraStars
+import dev.chungjungsoo.gptmobile.presentation.ui.voice.voiceMotionEnabled
 
 internal fun ultraTeamSummary(settings: AppFeatureSettings): String {
     val team = settings.delegation.normalized()
@@ -146,32 +142,12 @@ internal fun UltraIntelligenceScreen(
 private fun UltraModePreview(enabled: Boolean) {
     val scheme = MaterialTheme.colorScheme
     val purple = ultraPurple(scheme.surface)
-    Canvas(
-        Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(48.dp)
-            .ultraStars(IntelligenceEffort.ULTRA, purple, enabled)
-    ) {
-        val rtl = layoutDirection == LayoutDirection.Rtl
-        fun x(fraction: Float) = size.width * if (rtl) 1f - fraction else fraction
-        val y = size.height / 2f
-        drawLine(
-            Brush.horizontalGradient(if (rtl) listOf(purple, ProNavy) else listOf(ProNavy, purple)),
-            Offset(x(0f), y),
-            Offset(x(1f), y),
-            6.dp.toPx(),
-            StrokeCap.Round
-        )
-        repeat(6) { index ->
-            val point = Offset(x(index / 5f), y)
-            val markerColor = when (index) {
-                4 -> ProTint
-                5 -> purple
-                else -> scheme.surface
-            }
-            drawCircle(markerColor, 3.dp.toPx(), point)
-        }
-        drawCircle(purple, 9.dp.toPx(), Offset(x(1f), y))
-        drawCircle(scheme.surface, 3.dp.toPx(), Offset(x(1f), y))
-    }
+    IntelligenceSliderTrack(
+        effort = IntelligenceEffort.ULTRA,
+        last = IntelligenceEffort.entries.lastIndex,
+        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+        motionEnabled = enabled && voiceMotionEnabled()
+    )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(stringResource(R.string.ultra_preview_instant), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
         Text("PRO", Modifier.background(ProTint, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp), style = MaterialTheme.typography.labelMedium, color = ProNavy)

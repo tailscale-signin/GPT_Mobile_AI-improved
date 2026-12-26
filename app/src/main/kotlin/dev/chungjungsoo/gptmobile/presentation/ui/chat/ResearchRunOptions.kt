@@ -42,7 +42,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,8 +53,9 @@ import dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings
 import dev.chungjungsoo.gptmobile.data.model.minimumResearchMinutes
 import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.retrievalProfileLabel
-import kotlin.math.roundToInt
+import dev.chungjungsoo.gptmobile.presentation.ui.voice.voiceMotionEnabled
 
 internal fun ResearchContentScope.displayName(): String = when (this) {
     ResearchContentScope.WEB_AND_PAPERS -> "Web + papers"
@@ -111,40 +111,26 @@ internal fun ResearchRunOptions(
             }
         }
         HorizontalDivider(color = colors.outlineVariant)
+        val motionEnabled = voiceMotionEnabled() && !LocalReadingComfort.current.reduceDecorativeEffects
+        val selectEffort: (IntelligenceEffort) -> Unit = { next ->
+            onChange(current.withEffortPreset(next))
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Research depth", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-            Text(effort.composerTitle(), style = MaterialTheme.typography.labelLarge, color = ultraSliderColor(effort, colors.primary, colors.surface), fontWeight = FontWeight.Bold)
+            IntelligenceSliderTitle(effort, colors.surface, motionEnabled, Modifier.weight(1f))
         }
-        Column {
-            UltraDecoratedSlider(
+        Column(Modifier.padding(top = 16.dp)) {
+            IntelligenceSlider(
                 effort = effort,
-                value = effort.ordinal.toFloat(),
-                onValueChange = { position ->
-                    val next = IntelligenceEffort.fromSlider(position.roundToInt(), ultraEnabled)
-                    if (next != effort) onChange(current.withEffortPreset(next))
-                },
+                onSelect = selectEffort,
                 enabled = editable,
-                valueRange = 0f..levels.lastIndex.toFloat(),
-                steps = levels.size - 2,
-                modifier = Modifier.fillMaxWidth().testTag("research_depth").semantics {
+                motionEnabled = motionEnabled,
+                modifier = Modifier.testTag("research_depth").semantics {
                     contentDescription = "Research depth"
                     stateDescription = "${effort.composerTitle()}, $count sources total"
                 }
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                levels.forEach { stop ->
-                    Text(
-                        stop.composerTitle(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = when (stop) {
-                            IntelligenceEffort.PRO -> ProNavy
-                            IntelligenceEffort.ULTRA -> ultraPurple(colors.surface)
-                            else -> if (stop == effort) colors.primary else colors.onSurfaceVariant
-                        },
-                        fontWeight = if (stop == effort) FontWeight.Bold else FontWeight.Normal
-                    )
-                }
-            }
+            IntelligenceSliderLabels(effort, colors.surface, editable, motionEnabled, "research_effort_", selectEffort)
         }
         HorizontalDivider(color = colors.outlineVariant)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

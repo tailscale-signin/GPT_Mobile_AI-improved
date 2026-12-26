@@ -69,14 +69,16 @@ import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.common.ThemedAppIcon
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.IntelligenceSlider
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.IntelligenceSliderTitle
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.LocalUltraEnabled
-import dev.chungjungsoo.gptmobile.presentation.ui.chat.UltraDecoratedSlider
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.composerTitle
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.BackupRestoreHost
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.GatewayControlSettingsDialog
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.SettingViewModelV2
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.ThemeSettingsScreen
-import kotlin.math.roundToInt
+import dev.chungjungsoo.gptmobile.presentation.ui.voice.voiceMotionEnabled
 
 @Composable
 fun StartScreen(
@@ -395,24 +397,11 @@ private fun IntelligencePractice(enabled: Boolean) {
     val sliderDescription = stringResource(R.string.onboarding_effort_practice)
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                effort.composerTitle(),
-                modifier = if (effort == IntelligenceEffort.PRO) Modifier.background(dev.chungjungsoo.gptmobile.presentation.ui.chat.ProTint, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp) else Modifier,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = when (effort) {
-                    IntelligenceEffort.PRO -> dev.chungjungsoo.gptmobile.presentation.ui.chat.ProNavy
-                    IntelligenceEffort.ULTRA -> dev.chungjungsoo.gptmobile.presentation.ui.chat.ultraPurple(MaterialTheme.colorScheme.surface)
-                    else -> MaterialTheme.colorScheme.primary
-                }
-            )
+            IntelligenceSliderTitle(effort, MaterialTheme.colorScheme.surfaceContainerLow, voiceMotionEnabled() && !LocalReadingComfort.current.reduceDecorativeEffects)
             Text(stringResource(description), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            UltraDecoratedSlider(
+            IntelligenceSlider(
                 effort = effort,
-                value = effort.ordinal.toFloat(),
-                onValueChange = { selected = it.roundToInt() },
-                valueRange = 0f..levels.lastIndex.toFloat(),
-                steps = levels.size - 2,
+                onSelect = { selected = it.ordinal },
                 enabled = enabled,
                 modifier = Modifier.fillMaxWidth().testTag("introduction_effort_slider").semantics { contentDescription = sliderDescription }
             )

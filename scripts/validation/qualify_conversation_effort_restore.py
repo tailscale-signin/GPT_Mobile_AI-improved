@@ -48,6 +48,7 @@ def main() -> int:
         main_dir + "model/ConversationCombinedSettings.kt",
         main_dir + "model/CombinedChatSettingsDraft.kt",
         main_dir + "model/FeatureSettingsJson.kt",
+        main_dir + "model/QuestionFrequency.kt",
         main_dir + "model/CrawlerIntelligenceSettings.kt",
         main_dir + "model/SettingsHomeConfiguration.kt",
         main_dir + "assist/LocalAssistConfig.kt",

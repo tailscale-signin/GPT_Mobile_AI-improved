@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -45,11 +46,13 @@ class ResearchRunOptionsInstrumentedTest {
             .withEffortPreset(IntelligenceEffort.BALANCED)
     )
 
-    private fun options() {
+    private fun options(ultraEnabled: Boolean = false) {
         compose.setContent {
             MaterialTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    ResearchRunOptions(selection, defaults = null, profiles = listOf(profile), onChange = { selection = it })
+                    CompositionLocalProvider(LocalUltraEnabled provides ultraEnabled) {
+                        ResearchRunOptions(selection, defaults = null, profiles = listOf(profile), onChange = { selection = it })
+                    }
                 }
             }
         }
@@ -76,6 +79,22 @@ class ResearchRunOptionsInstrumentedTest {
             assertEquals(IntelligenceEffort.FAST, selection.effortPreset)
             assertEquals(5, selection.presetSourceTarget)
         }
+    }
+
+    @Test fun researchKeepsUltraDistinctFromProAtTheSameSourceTotal() {
+        options(ultraEnabled = true)
+        click("research_effort_pro")
+        compose.runOnIdle { assertEquals(IntelligenceEffort.PRO, selection.effortPreset) }
+        compose.onNodeWithTag("research_depth").performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(5f) }
+        compose.onNodeWithTag("research_sources").assertTextEquals("100 sources")
+        compose.runOnIdle {
+            assertEquals(IntelligenceEffort.ULTRA, selection.effortPreset)
+            assertEquals(original, selection.intelligence)
+        }
+        click("research_effort_instant")
+        compose.onNodeWithTag("research_sources").assertTextEquals("2 sources")
+        compose.runOnIdle { assertEquals(IntelligenceEffort.INSTANT, selection.effortPreset) }
     }
 
     @Test fun scopeTimeAndProcessingRoutePreserveTheTargetAndOtherLimits() {

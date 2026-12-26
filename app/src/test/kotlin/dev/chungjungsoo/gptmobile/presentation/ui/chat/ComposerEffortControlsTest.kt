@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -196,7 +197,7 @@ class ComposerEffortControlsTest {
         lateinit var inputMode: InputModeManager
     }
 
-    private fun mount(text: String = "Saved draft"): Fixture {
+    private fun mount(text: String = "Saved draft", ultraEnabled: Boolean = false): Fixture {
         val fixture = Fixture(text)
         compose.setContent {
             fixture.focus = LocalFocusManager.current
@@ -211,15 +212,17 @@ class ComposerEffortControlsTest {
                         modifier = Modifier.align(Alignment.BottomCenter),
                         inputState = fixture.input,
                         composerActions = { leading, trailing ->
-                            IntelligenceEffortControls(
-                                fixture.effort.value,
-                                onSelect = {
-                                    fixture.effort.value = it
-                                    fixture.selections += it
-                                },
-                                leadingActions = leading,
-                                trailingActions = trailing
-                            )
+                            CompositionLocalProvider(LocalUltraEnabled provides ultraEnabled) {
+                                IntelligenceEffortControls(
+                                    fixture.effort.value,
+                                    onSelect = {
+                                        fixture.effort.value = it
+                                        fixture.selections += it
+                                    },
+                                    leadingActions = leading,
+                                    trailingActions = trailing
+                                )
+                            }
                         }
                     )
                 }
@@ -310,6 +313,43 @@ class ComposerEffortControlsTest {
             assertEquals(1, fixture.outsideClicks)
             assertEquals(listOf(IntelligenceEffort.PRO), fixture.selections)
         }
+    }
+
+    @Test fun allSixStopsShareOnePendingSelectionAndOutsideTapPreservesTheDraft() {
+        val fixture = mount("First line\nSecond line\nThird line", ultraEnabled = true)
+        val original = fixture.input.text.toString()
+        compose.onNodeWithTag("chat_message_input").performClick()
+        compose.onNodeWithTag("chat_intelligence_effort").performClick()
+        val slider = compose.onNodeWithTag("chat_intelligence_slider")
+        IntelligenceEffort.entries.forEachIndexed { index, level ->
+            slider.performTouchInput {
+                click(Offset(width * (111f + 228.8f * index) / 1366f, center.y))
+            }
+            slider.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, level.title))
+        }
+        compose.runOnIdle { assertTrue(fixture.selections.isEmpty()) }
+        tapOutsideOverAnAction()
+        compose.onNodeWithTag("chat_intelligence_panel").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(listOf(IntelligenceEffort.ULTRA), fixture.selections)
+            assertEquals(original, fixture.input.text.toString())
+        }
+    }
+
+    @Test fun optOutClampsUltraAndDisabledInputRejectsTouches() {
+        val enabled = mutableStateOf(true)
+        val effort = mutableStateOf(IntelligenceEffort.FAST)
+        compose.setContent {
+            CompositionLocalProvider(LocalUltraEnabled provides false) {
+                IntelligenceSlider(effort.value, { effort.value = it }, Modifier.testTag("effort"), enabled.value, motionEnabled = false)
+            }
+        }
+        val slider = compose.onNodeWithTag("effort")
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { it(5f) }
+        slider.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "PRO"))
+        compose.runOnIdle { enabled.value = false }
+        slider.assertIsNotEnabled().performTouchInput { click(Offset(8f, center.y)) }
+        compose.runOnIdle { assertEquals(IntelligenceEffort.PRO, effort.value) }
     }
 
     @Test fun tapsInsideThePanelAndModeLabelsDoNotDismissOrCommit() {

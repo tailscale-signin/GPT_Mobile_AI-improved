@@ -1342,7 +1342,9 @@ class AgentToolResolver @Inject constructor(
         }
         return try {
             suspend fun selection(): JsonObject? {
-                if (settingRepository.fetchPlatformV2s().singleOrNull { it.uid == profile.uid } != profile) return null
+                val saved = settingRepository.fetchPlatformV2s().singleOrNull { it.uid == profile.uid } ?: return null
+                // Gateway queues apply the conversation's selected model and explicit reasoning preference.
+                if (saved.copy(model = profile.model, reasoning = chat?.reasoning ?: saved.reasoning) != profile) return null
                 return gatewayMarketplaceSelection(
                     profile,
                     settingRepository.getFeatureSettings(),

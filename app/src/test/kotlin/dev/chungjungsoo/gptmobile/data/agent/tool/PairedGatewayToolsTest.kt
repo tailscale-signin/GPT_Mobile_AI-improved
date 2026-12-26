@@ -7,12 +7,20 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionAuthType
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionType
+import dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceRegistry
 import dev.chungjungsoo.gptmobile.data.marketplace.NativePluginInstallation
 import dev.chungjungsoo.gptmobile.data.marketplace.PublicCatalogAdapter
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.data.network.gateway.PairedMarketplaceSync
 import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey
+import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.mockk
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,6 +47,50 @@ class PairedGatewayToolsTest {
         marketplaceInstallationId = "install-art"
     )
     private val grant = AgentToolBinding("binding", profile.uid, connection.connectionUid, "list_museums")
+
+    @Test
+    fun queuedChatOverridesPreserveGrantsButProfileChangesBlockThem() = runBlocking {
+        val saved = mockk<SettingRepository>()
+        val registry = mockk<NativeMarketplaceRegistry>()
+        val tools = mockk<ToolConnectionRepository>()
+        val sync = mockk<PairedMarketplaceSync>()
+        var current = profile
+        coEvery { saved.fetchPlatformV2s() } answers { listOf(current) }
+        coEvery { saved.getFeatureSettings() } returns settings
+        coEvery { registry.load() } returns native
+        coEvery { tools.listBindingsWithConnections(profile.uid) } returns emptyList()
+        coEvery { sync.availableSelection(profile.uid, any()) } answers { secondArg() }
+        val resolver = AgentToolResolver(
+            toolConnectionRepository = tools,
+            settingRepository = saved,
+            secretVault = mockk(),
+            networkClient = mockk(),
+            mcpClientManager = mockk(),
+            mcpOAuthCoordinator = mockk(),
+            deviceLocationTool = mockk(),
+            nativeMarketplaceRegistry = registry,
+            pairedMarketplace = { sync }
+        )
+        val chat = ChatMcpToolConfig(reasoning = true)
+        val selected = profile.copy(model = "other", reasoning = true)
+        val expected = Json.parseToJsonElement("""{"polyhaven":{"tools":["assets"],"maxResults":3,"dailyLimit":7}}""")
+        assertEquals(expected, resolver.pairedSelection(selected, chat))
+        current = profile.copy(apiUrl = "https://another.example/v1")
+        assertNull(resolver.pairedSelection(selected, chat))
+        current = profile.copy(enabled = false)
+        assertNull(resolver.pairedSelection(selected, chat))
+        current = profile.copy(disableRemoteTools = true)
+        assertNull(resolver.pairedSelection(selected, chat))
+        coVerify(exactly = 1) { sync.availableSelection(profile.uid, any()) }
+
+        current = profile
+        coEvery { sync.availableSelection(profile.uid, any()) } answers {
+            current = profile.copy(disableAllTools = true)
+            secondArg()
+        }
+        assertNull(resolver.pairedSelection(selected, chat))
+        coVerify(exactly = 2) { sync.availableSelection(profile.uid, any()) }
+    }
 
     @Test
     fun rememberedRouteIsSpecificToTheProfileAndEndpoint() {

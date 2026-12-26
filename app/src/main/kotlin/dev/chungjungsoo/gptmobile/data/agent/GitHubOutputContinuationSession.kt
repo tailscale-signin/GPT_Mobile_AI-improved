@@ -54,12 +54,22 @@ internal class GitHubOutputContinuationSession(
         true
     },
     private val initialContinuationAttempts: Int = 0,
-    private val reopen: suspend (String, List<AgentToolExchange>, List<AgentToolDefinition>) -> AgentProviderSession
+    private val reopen: suspend GitHubSynthesisPlan.(String, List<AgentToolExchange>, List<AgentToolDefinition>) -> AgentProviderSession
 ) : AgentProviderSession by delegate {
     private var currentCheckpoint: JsonObject? = null
     private var observedContinuationAttempts = initialContinuationAttempts
     private var providerCheckpointValidated = false
     private val checkpointMutex = Mutex()
+
+    // A verifier can consume only this live round's safe text boundary. Failure
+    // metadata and terminal receipt reporting never carry private model text.
+    private var exhaustedBoundary: ProviderEvent.Failed? = null
+
+    fun takeExhaustedDraft(failure: ProviderEvent.Failed): String? {
+        if (failure !== exhaustedBoundary) return null
+        exhaustedBoundary = null
+        return (currentCheckpoint?.get("draft") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+    }
 
     /** A tool-transport owner retains spent output requests without reopening their provider state. */
     suspend fun continuationAttemptsUsed(): Int = checkpointMutex.withLock {
@@ -185,7 +195,7 @@ internal class GitHubOutputContinuationSession(
     private fun outputContinuationBudgetFailure(attempts: Int): ProviderEvent.Failed =
         ProviderRecoveryFailure.withInterruption(
             ProviderEvent.Failed(
-                "OUTPUT_CONTINUATION_BUDGET_EXHAUSTED: The saved GitHub draft and operation receipts are retained after $attempts output-length continuation requests. Tool rounds have a separate allowance. Narrow the remaining request or increase the supported output capacity.",
+                "The answer reached its length limit after $attempts of $maxContinuations continuations. The draft and GitHub results are saved. Ask for just the remaining findings or increase the model's output limit.",
                 errorCode = "OUTPUT_CONTINUATION_BUDGET_EXHAUSTED",
                 taskOutcome = "BLOCKED",
                 failureDetails = buildJsonObject {
@@ -285,7 +295,11 @@ internal class GitHubOutputContinuationSession(
         ) {
             emit(
                 ProviderEvent.Failed(
-                    "The saved provider request requires its recorded recovery action before continuation. Saved text and tool receipts remain available.",
+                    if (previous["failure_code"] == JsonPrimitive("OUTPUT_CONTINUATION_BUDGET_EXHAUSTED")) {
+                        "The saved draft has no larger verified output window. Send a new request for just the remaining findings. Completed GitHub results are retained."
+                    } else {
+                        "The saved provider request requires its recorded recovery action before continuation. Saved text and tool receipts remain available."
+                    },
                     errorCode = (previous["failure_code"] as? JsonPrimitive)?.contentOrNull ?: "OUTPUT_CONTINUATION_UNAVAILABLE",
                     taskOutcome = "BLOCKED",
                     failureDetails = previous["failure_details"] as? JsonObject
@@ -338,7 +352,16 @@ internal class GitHubOutputContinuationSession(
         val handoff = previous?.takeIf {
             it["state"] in GitHubToolHandoff.states
         }
-        if (stopAtSavedCheckpoint(previous, sameEvidence, revised, handoff, loaded.handoffEvidence)) return null
+        val exhausted = sameEvidence &&
+            previous?.get("state") == JsonPrimitive("OUTPUT_LIMIT") &&
+            previous["resume_allowed"] == JsonPrimitive(false) &&
+            previous["failure_code"] == JsonPrimitive("OUTPUT_CONTINUATION_BUDGET_EXHAUSTED")
+        val largerWindow = exhausted &&
+            revised &&
+            maxContinuations > 0 &&
+            continuationCount(previous) == maxContinuations &&
+            GitHubSynthesisPlan.canResume(requireNotNull(previous), checkpointContext)
+        if (stopAtSavedCheckpoint(previous, sameEvidence, revised && (!exhausted || largerWindow), handoff, loaded.handoffEvidence)) return null
 
         // A normal first tool round has no answer draft to continue. Its next
         // round must still use the original session with the now-confirmed results.
@@ -356,14 +379,21 @@ internal class GitHubOutputContinuationSession(
             }
         } else {
             previous?.takeIf {
-                it["state"] == JsonPrimitive("BLOCKED_CONTEXT_CAPACITY") &&
+                largerWindow ||
+                    it["state"] == JsonPrimitive("BLOCKED_CONTEXT_CAPACITY") &&
                     (revised || !sameEvidence) ||
                     sameEvidence &&
                     (it["resume_allowed"] != JsonPrimitive(false) && (it["state"] == JsonPrimitive("OUTPUT_LIMIT") || it["resume_allowed"] == JsonPrimitive(true)) || revised && it["state"] == JsonPrimitive("BLOCKED_NO_PROGRESS"))
             }
         }
         val draft = (restored?.get("draft") as? JsonPrimitive)?.contentOrNull.orEmpty()
-        val attempts = maxOf(initialContinuationAttempts, observedContinuationAttempts, if (revised) 0 else continuationCount(restored))
+        // A larger effective window permits one new closing request, not a fresh run.
+        val retainedAttempts = when {
+            largerWindow -> maxContinuations - 1
+            revised -> 0
+            else -> continuationCount(restored)
+        }
+        val attempts = maxOf(initialContinuationAttempts, observedContinuationAttempts, retainedAttempts)
         val noOutputProgress = GitHubNoOutputProgress(restored, revised, maxNoOutputRepairs)
         require(draft.length <= maxCharacters && attempts in 0..maxContinuations) { "Saved GitHub continuation is invalid; no generation was dispatched." }
         observedContinuationAttempts = maxOf(observedContinuationAttempts, attempts)
@@ -388,6 +418,7 @@ internal class GitHubOutputContinuationSession(
             emitAll(delegate.streamRound(tools, exchanges))
             return@flow
         }
+        exhaustedBoundary = null
         val prepared = prepareContinuationRound(exchanges) ?: return@flow
         val evidenceDigest = prepared.evidenceDigest
         val providerEvidenceDigest = prepared.providerEvidenceDigest
@@ -504,7 +535,7 @@ internal class GitHubOutputContinuationSession(
                     if (noOutputProgress.visibleOutputRepairPending) {
                         requireNotNull(reopenForVisibleOutput)(draft, exchanges, tools)
                     } else {
-                        reopen(draft, exchanges, tools)
+                        reopen(GitHubSynthesisPlan(attempts, maxContinuations, claimContinuation), draft, exchanges, tools)
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -524,7 +555,10 @@ internal class GitHubOutputContinuationSession(
                     val (contextBlocked, failure) = classifyReopenFailure(error, draft, providerEvidenceDigest)
                     // Planning failed before a physical request existed. Retain the
                     // prefix and budget so changed evidence can produce one new plan.
-                    if (contextBlocked && claimContinuation) attempts--
+                    if (contextBlocked && claimContinuation) {
+                        attempts--
+                        observedContinuationAttempts = maxOf(initialContinuationAttempts, attempts)
+                    }
                     save(if (contextBlocked) "BLOCKED_CONTEXT_CAPACITY" else "INTERRUPTED", resumable = !contextBlocked, failure = failure)
                     emit(failure)
                     return@flow
@@ -579,10 +613,20 @@ internal class GitHubOutputContinuationSession(
                 return@flow
             }
             if (limited && safeBoundary && draft.isNotBlank() && novel.isNotBlank()) {
+                val consumedLengthRequest = needsContinuation && claimContinuation
                 recovery.completedBoundary(toolHandoff = false)
                 needsContinuation = true
                 claimContinuation = true
                 interruptedContinuation = false
+                if (attempts == maxContinuations) {
+                    // Save the terminal checkpoint atomically. A process stop here
+                    // must never expose a resumable request with zero allowance.
+                    val exhausted = outputContinuationBudgetFailure(attempts)
+                    save("OUTPUT_LIMIT", resumable = false, failure = exhausted)
+                    if (consumedLengthRequest && !active.allowsControlJsonText && !ToolControlOutput.requestedJson(userRequest)) exhaustedBoundary = exhausted
+                    emit(exhausted)
+                    return@flow
+                }
                 save("OUTPUT_LIMIT")
                 continue
             }

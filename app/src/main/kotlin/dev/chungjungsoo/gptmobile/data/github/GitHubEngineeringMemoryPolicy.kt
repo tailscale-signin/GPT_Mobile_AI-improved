@@ -63,11 +63,17 @@ internal object GitHubEngineeringMemoryPolicy {
 
     /** Model-facing orientation only; durable receipts and approval/ownership fences remain authoritative. */
     fun workingBrief(task: String, context: GitHubConversationContext?, receipts: Map<String, JsonObject>): String {
+        val comparison = GitHubReviewComparison.plan(task, emptyList(), receipts, acquireSource = false)?.checkpoint
         val selected = buildJsonObject {
             context?.let {
                 put("repository", "${it.owner}/${it.repo}")
                 put("selected_ref", it.ref)
                 put("recorded_head_sha", it.commitSha)
+            }
+            // The selected branch can differ from both endpoints of an incident review.
+            // Keep the native comparison even when every optional observation is evicted.
+            if (comparison != null && (context == null || comparison["repository"] == JsonPrimitive("${context.owner}/${context.repo}"))) {
+                put("review", reviewScope(comparison))
             }
         }
         val relevance = GitHubEvidenceRelevance(task)
@@ -114,6 +120,21 @@ internal object GitHubEngineeringMemoryPolicy {
             if (next.toString().length <= 5800) retained += candidate
         }
         return JsonObject(base + mapOf("findings" to JsonArray(retained), "omitted_observations" to JsonPrimitive(eligible.size - retained.size))).toString()
+    }
+
+    private fun reviewScope(checkpoint: JsonObject) = buildJsonObject {
+        val fields = listOf(
+            "state", "comparison_policy", "comparison_scope", "pull_number", "base_sha", "head_sha", "pr_base_sha",
+            "comparison_verified", "source_review_verified", "whole_pr_inventory_verified", "whole_pr_review_verified",
+            "head_observation_receipt_id", "comparison_receipt_count"
+        )
+        for (key in fields) (checkpoint[key] as? JsonPrimitive)?.takeIf { it.content.length <= 96 }?.let { put(key, it) }
+        val ids = (checkpoint["comparison_receipt_ids"] as? JsonArray).orEmpty().filterIsInstance<JsonPrimitive>()
+        put("comparison_receipt_sample", JsonArray(ids.filter { it.isString && it.content.length in 1..96 }.take(3)))
+        val counts = setOf("pages_complete", "changed_files_observed", "changed_file_metadata_presented", "changed_files_with_source_observation", "changed_files_without_source_observation")
+        (checkpoint["comparison_coverage"] as? JsonObject)?.let { coverage ->
+            put("coverage", JsonObject(coverage.filter { (key, value) -> key in counts && value is JsonPrimitive && !value.isString }))
+        }
     }
 
     /** The highest-ranked finding is mandatory; a caller must replan or refuse if it cannot fit. */

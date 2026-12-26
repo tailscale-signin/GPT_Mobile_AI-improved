@@ -294,6 +294,10 @@ internal object GitHubEffectiveRecovery {
             // Some saved reports carry the approval gate only as their current
             // action. Keep that gate when a primary failure becomes the headline.
             if (report.text("recovery_action") == "WAITING_FOR_APPROVAL") put("user_input_required", true)
+            if (decision.kind == Kind.INSPECT_FAILURE && decision.action == "UPDATE_OUTPUT_CAPACITY_OR_REMAINING_REQUEST") {
+                put("user_input_required", true)
+                put("retryable_without_new_input", false)
+            }
             put("recovery_action", decision.action)
             put("resume_allowed", decision.continueWork)
             put("user_verification_retry_allowed", decision.verificationOnly)
@@ -392,6 +396,7 @@ internal object GitHubEffectiveRecovery {
             "RESTORE_REVIEW_COMPARISON_EVIDENCE" -> "Restore the revision-bound review comparison"
             "RETRY_AFTER_CONFIGURATION_CHANGE" -> "Review the required configuration"
             "CHANGE_CONTEXT_PLAN", "REPLAN_REQUEST_BUDGET" -> "Review the request context budget"
+            "UPDATE_OUTPUT_CAPACITY_OR_REMAINING_REQUEST" -> "Narrow the remaining request or increase the output limit"
             "CHANGE_REPOSITORY" -> "Verify the authorized repository and branch"
             else -> "Review recovery details"
         }

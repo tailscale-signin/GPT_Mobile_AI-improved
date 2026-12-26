@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Keep GitHub review reads tied to the selected revision. Recover verified findings if an answer reaches its length limit and show what remains to be checked.",
     "Keep the glass tint when blur is off and use a solid surface when effects are suspended. Separate benchmark failure handling to keep the Android method within the DEX size limit.",
     "Turn specialist access back on in Ultra settings and choose which profiles can make requests. Each profile keeps its own permissions.",
     "Retry a reminder after making room for it. Chat also accepts standalone timeline and chart data and preserves more words across interrupted replies.",
@@ -10049,7 +10050,13 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistRoundTripTest.kt",
     "gateway/tests/test_gateway_desktop_native_bridge.py",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/common/StreamingGlassPolicyTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/DelegationSettingsContentTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/DelegationSettingsContentTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSynthesisPlan.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputContinuationDiagnosis.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSynthesisPlanTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTruncatedReviewTest.kt",
+    "docs/repairs/evidence/github-continuation-2026-12-25/public-diagnosis.json",
+    "docs/repairs/github-continuation-2026-12-25.md"
   ],
   "publicationRequest": {
     "android": "0.9.66.20",

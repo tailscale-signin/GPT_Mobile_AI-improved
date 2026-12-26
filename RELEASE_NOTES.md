@@ -23,6 +23,7 @@ Virtual Assist uses Android background scheduling, so delivery times can vary. S
 
 ## December 25 · Answer delivery and GitHub recovery
 
+- Keep GitHub review reads tied to the selected revision. Recover verified findings if an answer reaches its length limit and show what remains to be checked.
 - Recover long timeline panels locally, bound short Instant follow-ups, preserve continuation boundaries and distinguish visible draws, provider outcomes and GitHub qualification. Fall back to pinned metadata and workflow directory reads when GitHub responses exceed the inspection limit.
 - Live provider latency, device frame presentation, process restart and repository-wide GitHub conformance still require qualification on the selected build.
 

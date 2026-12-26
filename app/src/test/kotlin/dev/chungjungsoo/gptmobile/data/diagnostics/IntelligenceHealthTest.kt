@@ -45,6 +45,14 @@ class IntelligenceHealthTest {
     }
 
     @Test
+    fun outputAllowanceAndToolBudgetRemainSeparateWithoutProviderUsage() {
+        assertEquals(ExecutionFailureCause.OUTPUT, ExecutionFailureCause.from("OUTPUT_CONTINUATION_BUDGET_EXHAUSTED"))
+        assertEquals(ExecutionFailureCause.OUTPUT, ExecutionFailureCause.from("OUTPUT_LENGTH_CONTINUATION_LIMIT"))
+        assertEquals(ExecutionFailureCause.BUDGET, ExecutionFailureCause.from("TOOL_BUDGET_EXHAUSTED"))
+        assertEquals(ExecutionFailureCause.QUOTA, ExecutionFailureCause.from("OUTPUT_CONTINUATION_BUDGET_EXHAUSTED", 429))
+    }
+
+    @Test
     fun recurringToolBudgetFailuresCountRunsAndPreserveUnresolvedCalls() {
         val bad = event(1, RunDiagnosticKind.TOOL_RESULT).copy(
             successful = false,

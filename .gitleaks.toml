@@ -67,6 +67,16 @@ paths = ['''^docs/repairs/evidence/gateway-exclusive-continuation-2026-12-16/del
 regexTarget = "line"
 regexes = ['''^\s*"kotlin-build-tools-api-2\.4\.20\.jar":\s*"47a622dce7231b1916334b69a00bc1094adf6577e6492f9f06b3d9c2450fe459",\s*$''']
 
+# Exact Kotlin source blob IDs for the Gateway telemetry revisions a253b41d and 0bc0ab9d.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature-map\.json$''']
+regexTarget = "line"
+regexes = [
+    '''^"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIAPIImpl\.kt":"dcff099f27746ef449125db5ac891a6d3287378d",$''',
+    '''^"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIAPIImpl\.kt":"f53c21daeb8e9dbabc72eee9df39e935a92fd771",$''',
+]
+
 # BEGIN VERIFIED DECEMBER 14 PUBLIC DECLARATIONS
 # Exact paths and complete lines only: approved dependency digests, source blob IDs,
 # immutable producer-bound class digests, and one verified public JAR filename list.

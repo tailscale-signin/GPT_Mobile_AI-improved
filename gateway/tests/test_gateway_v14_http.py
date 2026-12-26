@@ -119,6 +119,21 @@ class LiveHTTPTests(unittest.TestCase):
             self.assertEqual('VERIFIED' if attempt_number == 0 else 'IDLE', observed.json()['state'])
         return keys
 
+    @staticmethod
+    def _observation_files(root):
+        return (path for path in root.rglob('*') if path.is_file())
+
+    def test_observation_storage_detects_a_key_in_a_nested_journal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'data').mkdir()
+            keys = [uuid.uuid4().hex for _ in range(4)]
+            journal = root / 'data' / 'fixture.db-wal'
+            journal.write_bytes(b'before' + keys[-1].encode() + b'after')
+            self.assertEqual([journal], list(self._observation_files(root)))
+            with self.assertRaisesRegex(AssertionError, 'Observation key persisted'):
+                self._assert_no_observation_keys(journal, keys)
+
     def _assert_no_observation_keys(self, file, keys):
         data = file.read_bytes()
         for key in keys:
@@ -172,15 +187,14 @@ class LiveHTTPTests(unittest.TestCase):
                     if mode == 'open_network':
                         observation_keys = self._exercise_shared_turn(base)
                         self.assertEqual(4, len(observation_keys))
-                        for file in temp.iterdir():
-                            if file.is_file():
-                                try:
-                                    self._assert_no_observation_keys(file, observation_keys)
-                                except PermissionError:
-                                    # Windows enforces live SQLite byte-range locks.
-                                    if os.name != 'nt':
-                                        raise
-                                    locked_files.add(file)
+                        for file in self._observation_files(temp):
+                            try:
+                                self._assert_no_observation_keys(file, observation_keys)
+                            except PermissionError:
+                                # Windows enforces live SQLite byte-range locks.
+                                if os.name != 'nt':
+                                    raise
+                                locked_files.add(file)
                         return
                     limits = capabilities.json()['selectedModel']
                     self.assertTrue(limits['limitsVerified'])
@@ -298,7 +312,7 @@ class LiveHTTPTests(unittest.TestCase):
                     # Always inspect every file after the child releases its locks.
                     if observation_keys:
                         log.flush()
-                        for file in locked_files.union(f for f in temp.iterdir() if f.is_file()):
+                        for file in locked_files.union(self._observation_files(temp)):
                             self._assert_no_observation_keys(file, observation_keys)
 
 

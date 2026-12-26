@@ -17,6 +17,9 @@ import dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import dev.chungjungsoo.gptmobile.data.security.SecretVaultException
+import dev.chungjungsoo.gptmobile.presentation.common.Route
+import dev.chungjungsoo.gptmobile.presentation.ui.main.MainActivity
+import dev.chungjungsoo.gptmobile.presentation.ui.main.assistHighlightDestination
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.VirtualAssistViewModel
 import dev.chungjungsoo.gptmobile.util.NotificationManager
 import io.ktor.client.HttpClient
@@ -46,6 +49,23 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class AssistRoundTripTest {
+    @Test fun highlightNotificationOpensHomeWithOnlyAnOpaqueEventId() {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val manager = NotificationManager(app)
+        val system = requireNotNull(app.getSystemService(android.app.NotificationManager::class.java))
+        fun post(): UUID {
+            manager.showAssistHighlights()
+            val alert = system.activeNotifications.single { it.tag == "virtual-assist" }.notification
+            val intent = shadowOf(requireNotNull(alert.contentIntent)).savedIntent
+            assertEquals(MainActivity::class.java.name, intent.component?.className)
+            assertEquals(Route.CHAT_LIST, assistHighlightDestination(intent.action, homeAvailable = true))
+            assertEquals(setOf(MainActivity.EXTRA_NOTIFICATION_EVENT_ID), intent.extras?.keySet())
+            return UUID.fromString(requireNotNull(intent.getStringExtra(MainActivity.EXTRA_NOTIFICATION_EVENT_ID)))
+        }
+        assertTrue(post() != post())
+    }
+
     @Test fun reminder() = runScenario(false)
 
     @Test fun automaticPublicSearch() = runScenario(true)

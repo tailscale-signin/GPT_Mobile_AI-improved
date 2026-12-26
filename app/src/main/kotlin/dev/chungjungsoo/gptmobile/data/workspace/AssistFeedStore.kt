@@ -15,6 +15,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
+import dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -22,6 +23,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -202,7 +204,7 @@ class AssistFeedStore @Inject constructor(
         }
     }
 
-    suspend fun ask(item: AssistHighlight, profile: PlatformV2): Int = mutex.withLock {
+    suspend fun ask(item: AssistHighlight, profile: PlatformV2, memory: StateFlow<FactVaultSnapshot>): Int = mutex.withLock {
         loadLocked()
         require(tasks.options.value.enabled && profile.enabled && !privacy.snapshot().enabled)
         val now = System.currentTimeMillis()
@@ -210,7 +212,9 @@ class AssistFeedStore @Inject constructor(
         if (item.kind == "calendar") {
             require((data.value.preferences.regional || data.value.preferences.holidays) && item.url.isEmpty())
         } else {
-            require(item in data.value.visible(now).highlights)
+            require(item in data.value.visible(now, memory.value).highlights)
+            val follow = data.value.follows.firstOrNull { it.id == item.followId && it.learned }
+            if (follow != null) require(originalTeam(follow.sourceChat, follow.sourceMessage)?.id == follow.id)
         }
         val db = workspace.database
         db.withTransaction {
@@ -231,6 +235,8 @@ class AssistFeedStore @Inject constructor(
             }
             messages.addMessages(MessageV2(chatId = chat, content = body, platformType = profile.uid, linkedMessageId = parent))
             check(!privacy.snapshot().enabled)
+            // A source may be forgotten while Room is waiting for its transaction.
+            if (item.kind != "calendar") check(item in data.value.visible(System.currentTimeMillis(), memory.value).highlights)
             chat
         }
     }

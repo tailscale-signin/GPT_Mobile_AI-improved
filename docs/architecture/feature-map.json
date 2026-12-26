@@ -624,7 +624,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/NewChatProfileScreen.kt":"cd753a04fb6c133aed5d3bfbc094f614e52a5c32",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/NewChatViewModel.kt":"a65bd04f5f89c653f9ab83cb6de30618c062ad74",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/main/FeaturePreparationHost.kt":"5cc7227daf204641945740c31debf6f744e7581d",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/main/MainActivity.kt":"7789acda1d2e2e32686dfbcaa359d45b37f6bb68",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/main/MainActivity.kt":"4554bc102c95a0d698404124539546f6b96bd17a",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BackupRestoreHost.kt":"8b711b1f38bafe4163f95c25a845574dec43cb6f",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkControls.kt":"ec4d5a01a336b4ebb62122abaa02219bcaf7ee4d",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkEffortComparisonCard.kt":"9e92a1d40de2081ee3203ed1f22e6f108ab35f75",

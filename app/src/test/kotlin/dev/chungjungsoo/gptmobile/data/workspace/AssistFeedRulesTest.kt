@@ -58,12 +58,31 @@ class AssistFeedRulesTest {
         val (same, card) = AssistFeedRules.games(follow, emptyList(), item, now)
         assertEquals(follow, same)
         val snapshot = state.copy(highlights = listOf(requireNotNull(card)))
-        assertEquals(listOf(item), snapshot.visible(now).highlights)
-        assertTrue(snapshot.copy(dismissed = listOf(item.id)).visible(now).highlights.isEmpty())
-        assertTrue(snapshot.visible(item.expires).highlights.isEmpty())
-        assertTrue(snapshot.visible(now, memoryReady = false).highlights.isEmpty())
+        val memory = FactVaultSnapshot(enabled = true)
+        assertEquals(listOf(item), snapshot.visible(now, memory).highlights)
+        assertTrue(snapshot.copy(dismissed = listOf(item.id)).visible(now, memory).highlights.isEmpty())
+        assertTrue(snapshot.visible(item.expires, memory).highlights.isEmpty())
+        assertTrue(snapshot.visible(now, FactVaultSnapshot()).highlights.isEmpty())
         assertTrue(snapshot.withPreferences(auto.copy(news = false)).highlights.isEmpty())
-        assertTrue(snapshot.withPreferences(auto.copy(learning = false)).visible(now).highlights.isEmpty())
+        assertTrue(snapshot.withPreferences(auto.copy(learning = false)).visible(now, memory).highlights.isEmpty())
+    }
+
+    @Test fun forgettingASourceImmediatelyHidesEvenFinishedFollowsAndPreservesPinnedChoices() {
+        val (finished, score) = AssistFeedRules.games(follow.copy(limit = 1), listOf(event(1)), null, now)
+        assertTrue(finished.finished)
+        val saved = state.copy(follows = listOf(finished), highlights = listOf(requireNotNull(score)))
+        val pinned = saved.copy(follows = listOf(finished.copy(pinned = true)))
+        val facts = FactVaultSnapshot(enabled = true)
+        assertEquals(saved, saved.visible(now, facts.copy(suppressedMessages = setOf("personal:23:99"))))
+        for (memory in listOf(facts.copy(suppressedChats = setOf(23)), facts.copy(suppressedMessages = setOf("personal:23:12")))) {
+            assertTrue(saved.visible(now, memory).follows.isEmpty())
+            assertTrue(saved.visible(now, memory).highlights.isEmpty())
+            assertEquals(pinned, pinned.visible(now, memory))
+            val manual = state.withoutForgottenSources(memory).addTeam(team, now)
+            assertEquals(team.id, manual.follows.single().id)
+            assertFalse(manual.follows.single().learned)
+            assertEquals(manual, manual.visible(now, memory))
+        }
     }
 
     @Test fun explicitFollowsAreIndependentOfMemoryAndAutomaticExpiry() {

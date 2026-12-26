@@ -24,6 +24,7 @@ import dev.chungjungsoo.gptmobile.data.workspace.addTeam
 import dev.chungjungsoo.gptmobile.data.workspace.permitsAssist
 import dev.chungjungsoo.gptmobile.data.workspace.visible
 import dev.chungjungsoo.gptmobile.data.workspace.withPreferences
+import dev.chungjungsoo.gptmobile.data.workspace.withoutForgottenSources
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -49,11 +50,11 @@ class VirtualAssistViewModel @Inject constructor(
         it.deviceLocationTool && it.isToolPluginEnabled(ToolPluginId.DEVICE_LOCATION)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
-    val feed = combine(updates.state, privacy.state, options, memoryReady) { snapshot, protection, config, ready ->
+    val feed = combine(updates.state, privacy.state, options, memory.state) { snapshot, protection, config, facts ->
         if (protection.enabled || !config.enabled) {
             AssistFeedState(configured = snapshot.configured)
         } else {
-            snapshot.visible(System.currentTimeMillis(), ready)
+            snapshot.visible(System.currentTimeMillis(), facts)
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, AssistFeedState())
 
@@ -144,14 +145,15 @@ class VirtualAssistViewModel @Inject constructor(
         if (team == null) {
             error = "Use the full team name. If the team is unavailable, follow its news as a public topic."
         } else {
-            updates.edit(refresh = true) { it.addTeam(team, System.currentTimeMillis()) }
+            updates.edit(refresh = true) { it.withoutForgottenSources(memory.state.value).addTeam(team, System.currentTimeMillis()) }
         }
     }
 
     fun followTopic(name: String) = perform {
         val label = name.trim()
         require(label.length in 1..100 && !privacy.snapshot().enabled)
-        updates.edit(refresh = true) { state ->
+        updates.edit(refresh = true) { saved ->
+            val state = saved.withoutForgottenSources(memory.state.value)
             if (state.follows.any { it.name.equals(label, true) }) {
                 state
             } else {
@@ -165,7 +167,8 @@ class VirtualAssistViewModel @Inject constructor(
 
     private fun change(id: String, update: (AssistFollow) -> AssistFollow) = perform {
         updates.edit(refresh = true) { state ->
-            state.copy(follows = state.follows.map { if (it.id == id) update(it) else it })
+            val current = state.withoutForgottenSources(memory.state.value)
+            current.copy(follows = current.follows.map { if (it.id == id) update(it) else it })
         }
     }
 
@@ -213,7 +216,7 @@ class VirtualAssistViewModel @Inject constructor(
                 if (profile == null) {
                     error = "Choose an enabled reply profile in Virtual Assist."
                 } else {
-                    open(updates.ask(item, profile))
+                    open(updates.ask(item, profile, memory.state))
                 }
             } finally {
                 opening = false

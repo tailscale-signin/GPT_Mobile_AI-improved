@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "067756a8a612808d81cb5ba7541db4f8f142e56724c41bc8588feb5e6a329c6b",
+  "source_digest": "6880b32aa4bc425e9893ec68073dbba8e9ac6b70a616474b2a38545e75d66d88",
   "file_count": 4357,
-  "indexed_line_count": 761107,
+  "indexed_line_count": 761148,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -55,13 +55,13 @@
       "id": "android_shell",
       "label": "Android application and lifecycle",
       "file_count": 70,
-      "indexed_line_count": 9006
+      "indexed_line_count": 9009
     },
     {
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 807,
-      "indexed_line_count": 144018
+      "indexed_line_count": 144037
     },
     {
       "id": "accessibility_and_localization",
@@ -127,7 +127,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 537,
-      "indexed_line_count": 104536
+      "indexed_line_count": 104555
     },
     {
       "id": "research",
@@ -19484,22 +19484,22 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistFeedRules.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "59f55ec075e85ac4a72a5c06bd8ceadca36c5cf5f5b933dce56f7d7b101ef40c",
-      "indexed_lines": 169
+      "sha256": "7d3f59d3aae00fa9c73bc5810ecfa226b950c9d4e7f217887ba298cdaa8a214b",
+      "indexed_lines": 183
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistFeedStore.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "bd39d272065e44b39b6dcf91a9600b11d4b6cd8dd8819b51d654c6d572b044a5",
-      "indexed_lines": 248
+      "sha256": "6ecabff85ee36e8d5e78d024caabcba76ac4bd23e31fb4e3a96a29225e2a59c6",
+      "indexed_lines": 254
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistFeedWorker.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "bd6aed703a6bef68c66946ea0f400f288370a05b94cb0713d9b7e27a125cbe4d",
-      "indexed_lines": 213
+      "sha256": "d053ad298d2df787511fdada24a88dd4f24f6742bc52d964e4dd096361859957",
+      "indexed_lines": 212
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistFollowNotice.kt",
@@ -22466,8 +22466,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/main/MainActivity.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "720d667caf8d2188d621452d1e247b6406239731ac0328d72cdf64f86d45b568",
-      "indexed_lines": 263
+      "sha256": "1f503da2aac289e1d53caf3d9afee85a9c593d1cdfeb42b7a1aca26288e2e8a3",
+      "indexed_lines": 274
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/main/MainViewModel.kt",
@@ -22501,8 +22501,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/main/StartupChatNavigation.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "9ce277c82218e1f9bcd220e318539e9fabd0e8eb31794561713e243831c66285",
-      "indexed_lines": 10
+      "sha256": "fa5e4435f530ca878dbcf99defa2bbdf07e63635e7ba3315a8df815e2037c585",
+      "indexed_lines": 15
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/main/StartupRecoveryScreen.kt",
@@ -24265,8 +24265,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/VirtualAssistViewModel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "d568780ef4d7d81700b9ba3a9d7eeacb823194242a690c1a3a7a4ecfb4275497",
-      "indexed_lines": 245
+      "sha256": "bc8a07681bbc9ce624caf713794711c1c4b536d0289b4ee6780be452c791645e",
+      "indexed_lines": 248
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/VisualIntelligenceSettingsPanel.kt",
@@ -25287,8 +25287,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/NotificationManager.kt",
       "area_id": "android_shell",
       "kind": "source",
-      "sha256": "2b7f8357448fcde7a0f24f3c0ed22cb327e659fff5f6297756a86446bc05ebf5",
-      "indexed_lines": 245
+      "sha256": "3fa0e7659ef3d6aef87003cab946ef0d2996a17f8e8ce0527ffa2dc67a5d6333",
+      "indexed_lines": 248
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/PinnedExitUntilCollapsedScrollBehavior.kt",

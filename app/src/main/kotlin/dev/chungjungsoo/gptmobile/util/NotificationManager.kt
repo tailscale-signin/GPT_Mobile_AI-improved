@@ -12,6 +12,7 @@ import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.chungjungsoo.gptmobile.R
+import dev.chungjungsoo.gptmobile.presentation.ui.main.ACTION_ASSIST_HIGHLIGHTS
 import dev.chungjungsoo.gptmobile.presentation.ui.main.MainActivity
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -35,7 +36,9 @@ class NotificationManager @Inject constructor(
     /** No topic, score, location or synthetic conversation ID is exposed on the lock screen. */
     fun showAssistHighlights() {
         val intent = Intent(context, MainActivity::class.java).apply {
+            action = ACTION_ASSIST_HIGHLIGHTS
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(MainActivity.EXTRA_NOTIFICATION_EVENT_ID, java.util.UUID.randomUUID().toString())
         }
         val target = PendingIntent.getActivity(context, 881042, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)

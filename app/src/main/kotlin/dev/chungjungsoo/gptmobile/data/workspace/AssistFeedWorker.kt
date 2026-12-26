@@ -54,25 +54,25 @@ class AssistFeedWorker @AssistedInject constructor(
     private suspend fun validSource(f: AssistFollow): Boolean {
         if (!f.learned) return true
         val snapshot = memory.state.value
-        if (!snapshot.permitsAssist() ||
-            f.sourceChat in snapshot.suppressedChats ||
-            "personal:${f.sourceChat}:${f.sourceMessage}" in snapshot.suppressedMessages
-        ) {
-            return false
-        }
+        if (!snapshot.permitsAssist() || f.suppressedBy(snapshot)) return false
         val scope = memory.scopeForChat(f.sourceChat)
         if (scope.key != "personal" || scope.isTemporary || scope.privacyLocked || f.sourceChat in scope.privateChatIds) return false
-        return feed.originalTeam(f.sourceChat, f.sourceMessage)?.id == f.id
+        if (feed.originalTeam(f.sourceChat, f.sourceMessage)?.id != f.id) return false
+        val latest = memory.state.value
+        return latest.permitsAssist() && !f.suppressedBy(latest)
     }
 
     private suspend fun refresh(): Result {
         val now = System.currentTimeMillis()
         val policy = privacy.snapshot()
-        val (token, start) = feed.read()
-        val p = start.preferences
+        val (token, saved) = feed.read()
         val options = tasks.options.value
         if (policy.enabled || !options.enabled) return Result.success()
+        if (saved.follows.any { it.learned }) memory.load()
+        val start = saved.withoutForgottenSources(memory.state.value)
+        val p = start.preferences
         if (!start.hasWork(now)) {
+            if (start !== saved) feed.publish(token, policy.revision, start)
             feed.stopWhenIdle()
             return Result.success()
         }
@@ -98,8 +98,8 @@ class AssistFeedWorker @AssistedInject constructor(
         }
         val search = WebSearchTool(WebSearchProviderConfig(WebSearchProvider.AUTO, "", "", safeSearch = safe), network)
         var unavailable = false
-        suspend fun stories(topic: String): List<AssistSource> {
-            if (!allowed()) return emptyList()
+        suspend fun stories(topic: String, follow: AssistFollow? = null): List<AssistSource> {
+            if (!allowed() || (follow != null && !validSource(follow))) return emptyList()
             try {
                 val results = withTimeoutOrNull(18_000) {
                     search.execute(
@@ -128,7 +128,6 @@ class AssistFeedWorker @AssistedInject constructor(
         val due = start.follows.filter {
             it.eligible(p, now) && (manual || now - it.lastCheck >= if (it.team) 2 * 3_600_000L else 7 * ASSIST_DAY)
         }.sortedBy { it.lastCheck }.take(4)
-        if (due.any { it.learned }) memory.load()
         for (follow in due) {
             if (!allowed()) return Result.success()
             val id = follow.id
@@ -155,9 +154,9 @@ class AssistFeedWorker @AssistedInject constructor(
                 updated = progress.first
                 card = progress.second
             }
-            if (!updated.finished && (team == null || p.news) && validSource(follow)) {
+            if (!updated.finished && (team == null || p.news)) {
                 val query = if (team == null) "${follow.name} latest news" else "${team.name} ${team.league} team news"
-                val article = AssistFeedRules.story(follow, stories(query), now)
+                val article = AssistFeedRules.story(follow, stories(query, follow), now)
                 if (article != null) {
                     updated = updated.copy(lastNews = article.id)
                     card = if (card != null && card.kind == "score") {
@@ -193,13 +192,13 @@ class AssistFeedWorker @AssistedInject constructor(
         )
         if (!feed.publish(token, policy.revision, next)) return Result.success()
         val quiet = options.quiet && LocalTime.now().hour !in 8..21
-        val changed = next.visible(now).highlights.filter { card -> start.highlights.none { it.id == card.id } }
+        val changed = next.visible(now, memory.state.value).highlights.filter { card -> start.highlights.none { it.id == card.id } }
         if (changed.isNotEmpty() &&
             options.notifications &&
             !quiet &&
             tasks.options.value == options &&
             privacy.snapshot() == policy &&
-            feed.state.value.visible(System.currentTimeMillis()).highlights.any { it in changed }
+            feed.state.value.visible(System.currentTimeMillis(), memory.state.value).highlights.any { it in changed }
         ) {
             try {
                 notifications.showAssistHighlights()

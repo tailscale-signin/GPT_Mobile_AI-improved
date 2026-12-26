@@ -90,10 +90,18 @@ class AssistFeedIntegrationTest {
             val item = requireNotNull(AssistFeedRules.story(follow, listOf(source), now))
             assertTrue(feed.publish(revision, 0L, learned.copy(highlights = listOf(item))))
             val count = db.chatRoomDao().getChatRooms().size
-            val chat = feed.ask(item, PlatformV2(uid = "profile", name = "Test", enabled = true, model = "chat"))
+            val profile = PlatformV2(uid = "profile", name = "Test", enabled = true, model = "chat")
+            val chat = feed.ask(item, profile, memory.state)
             assertEquals(count + 1, db.chatRoomDao().getChatRooms().size)
             assertEquals(2, db.messageDao().rawLoadMessages(chat).size)
             assertTrue(db.messageDao().rawLoadMessages(chat).any { source.url in it.content })
+            memory.forgetChat(follow.sourceChat)
+            val visible = feed.state.value.visible(now, memory.state.value)
+            assertTrue(visible.follows.isEmpty())
+            assertTrue(visible.highlights.isEmpty())
+            val stale = runCatching { feed.ask(item, profile, memory.state) }
+            assertTrue(stale.exceptionOrNull() is IllegalArgumentException)
+            assertEquals(count + 1, db.chatRoomDao().getChatRooms().size)
         } finally {
             db.close()
         }

@@ -50,12 +50,26 @@ internal fun AssistFeedState.withPreferences(value: AssistPreferences): AssistFe
     )
 }
 
-internal fun AssistFeedState.visible(now: Long, memoryReady: Boolean = true): AssistFeedState {
-    val permitted = follows.filter { f ->
-        !f.paused && (!f.learned || (memoryReady && preferences.learning && preferences.autoTeams))
-    }.map { it.id }.toSet()
+internal fun AssistFollow.suppressedBy(memory: FactVaultSnapshot): Boolean =
+    learned && (sourceChat in memory.suppressedChats || "personal:$sourceChat:$sourceMessage" in memory.suppressedMessages)
+
+/** Include paused and finished automatic follows. They may never be due for another refresh. */
+internal fun AssistFeedState.withoutForgottenSources(memory: FactVaultSnapshot): AssistFeedState {
+    val forgotten = follows.filter { it.suppressedBy(memory) }.map { it.id }.toSet()
+    if (forgotten.isEmpty()) return this
     return copy(
-        highlights = highlights.filter {
+        follows = follows.filterNot { it.id in forgotten },
+        highlights = highlights.filterNot { it.followId in forgotten }
+    )
+}
+
+internal fun AssistFeedState.visible(now: Long, memory: FactVaultSnapshot): AssistFeedState {
+    val current = withoutForgottenSources(memory)
+    val permitted = current.follows.filter { f ->
+        !f.paused && (!f.learned || (memory.permitsAssist() && preferences.learning && preferences.autoTeams))
+    }.map { it.id }.toSet()
+    return current.copy(
+        highlights = current.highlights.filter {
             it.expires > now && it.id !in dismissed && (it.followId.isEmpty() || it.followId in permitted)
         }.sortedWith(compareBy<AssistHighlight> { it.kind == "deal" }.thenByDescending { it.at })
     )

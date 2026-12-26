@@ -27,6 +27,36 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GatewayControlNegotiationTest {
+    @Test
+    fun verifiedExclusiveTurnCarriesPluginGrantsToTheChatRequestOnly() = kotlinx.coroutines.test.runTest {
+        val capabilities = GatewayCapabilities(
+            gatewayVersion = "18.1.8",
+            contracts = mapOf("exclusiveTools" to listOf(GATEWAY_EXCLUSIVE_TOOLS_CONTRACT)),
+            features = mapOf("conversation_sync_v1" to JsonPrimitive(true))
+        )
+        val api = Fake(capabilities)
+        val negotiation = GatewayControlNegotiation(api, diagnostic = {})
+        val request = ProviderRequestConfig(
+            "https://paired-catalog.example/v1", null, providerType = "LLAMA", profileUid = "profile",
+            queueScope = "turn", queuePersistent = true, gatewayConversationKey = "conversation",
+            requireGatewayConversation = true, gatewayExclusiveLevel = "medium",
+            onGatewayCommandPrepared = {}, onGatewayCommandDispatching = {}
+        )
+        val grant = Json.parseToJsonElement("""{"artnap":{"tools":["list_museums"]}}""").jsonObject
+        val payload = """{"model":"selected","messages":[{"role":"user","content":"hello"}]}"""
+        val turn = GatewayExclusiveTurn("medium", marketplace = grant, marketplaceCallLimit = 2)
+        val selected = kotlinx.coroutines.withContext(turn) { negotiation.prepare(request) }
+        val metadata = Json.parseToJsonElement(gatewayConversationRequest(payload, selected).payload).jsonObject.getValue("gateway").jsonObject
+        val intent = metadata.getValue("exclusive_execution").jsonObject
+        assertEquals(grant, intent["marketplace"])
+        assertEquals(JsonPrimitive(2), intent["max_calls"])
+        assertTrue(api.configurations.isNotEmpty())
+        assertTrue(api.configurations.all { it.gatewayMarketplace == null && it.gatewayMarketplaceCallLimit == null })
+        assertNull(negotiation.prepare(request).gatewayMarketplace)
+        val ordinary = request.copy(requireGatewayConversation = false, gatewayExclusiveLevel = null)
+        assertNull(kotlinx.coroutines.withContext(turn) { negotiation.prepare(ordinary) }.gatewayMarketplace)
+    }
+
     @Test fun transientCapabilityFailureRechecksTheSameRoute() = kotlinx.coroutines.test.runTest {
         val calls = mutableListOf<Pair<ProviderRequestConfig, Boolean>>()
         val api = object : GatewayAPI by Fake() {

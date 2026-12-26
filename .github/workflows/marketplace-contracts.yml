@@ -187,6 +187,7 @@ jobs:
           --tests 'dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlRepositoryTest'
           --tests 'dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginCatalogTest'
           --tests 'dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusivePolicyTest'
+          --tests 'dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlNegotiationTest'
           --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.PairedGatewayToolsTest'
           --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatMarkdownWordingTest'
           --tests 'dev.chungjungsoo.gptmobile.data.agent.CompiledToolContractTest'

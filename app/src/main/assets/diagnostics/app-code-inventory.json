@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "11c08282f691b670a573cbbd45f627b4522d0b05c3de7d3001b19c96e66f4989",
+  "source_digest": "6eb0d0696410f804440ccabcf1ec7129a8343934885c8420c1d5ad4230473b1a",
   "file_count": 4414,
-  "indexed_line_count": 775501,
+  "indexed_line_count": 775507,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -73,7 +73,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 388,
-      "indexed_line_count": 77048
+      "indexed_line_count": 77046
     },
     {
       "id": "agent_tools",
@@ -115,7 +115,7 @@
       "id": "gateway_client",
       "label": "Android gateway client",
       "file_count": 59,
-      "indexed_line_count": 10653
+      "indexed_line_count": 10661
     },
     {
       "id": "network",
@@ -14899,8 +14899,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlNegotiation.kt",
       "area_id": "gateway_client",
       "kind": "source",
-      "sha256": "958123edafd7c7d5136b1e17d1f085566db54e14ae205cdd2f5cb5bad83feded",
-      "indexed_lines": 180
+      "sha256": "212a9fd0d64d9f7ec13f85dbeb7f2b2aa92796f689ac416db6aaf6fb1ce2c9b1",
+      "indexed_lines": 188
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlRepository.kt",
@@ -16341,8 +16341,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "390907234dfa42a4f404c4536529fad4912789eb67d6bd184aad9af2ec54a319",
-      "indexed_lines": 12312
+      "sha256": "90151feb238826e6fc65a986dd1cd4e199348061400e9c132767488ca59fb853",
+      "indexed_lines": 12310
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/CombinedSettingsSaveJournal.kt",

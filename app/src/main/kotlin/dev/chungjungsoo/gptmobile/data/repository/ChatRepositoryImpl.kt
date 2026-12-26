@@ -7822,8 +7822,6 @@ class ChatRepositoryImpl @Inject constructor(
                 ?.let { settingRepository.ensureConversationIdentity(it.chatId) },
             gatewayConversationId = savedGatewayConversation?.conversationId,
             requireGatewayConversation = latestUser?.let { agentPersistenceDao.getChatRoom(it.chatId)?.conversationMode == dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.GATEWAY } == true,
-            gatewayMarketplaceCallLimit = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn]?.marketplaceCallLimit,
-            gatewayMarketplace = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn]?.marketplace,
             gatewayExclusiveLevel = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn]?.level,
             onGatewayCommandNotDispatched = gatewayConversations?.let { conversations -> { commandId -> conversations.ordinaryNotDispatched(commandId, runId) } },
             onGatewayCommandDispatching = gatewayConversations?.let { conversations -> { commandId -> conversations.ordinaryDispatching(commandId, runId) } },

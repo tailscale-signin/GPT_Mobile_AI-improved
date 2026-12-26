@@ -542,8 +542,10 @@ class OpenAICompatibleAdapter @Inject constructor(
         }
         val turnRouting = resolveRouting(constraints)
         val officialRouter = isOpenRouter &&
-            (dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.officialEndpoint(platform.apiUrl) ||
-                platform.apiUrl.orEmpty().trim().trimEnd('/') in dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterIdentity.endpoints)
+            (
+                dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.officialEndpoint(platform.apiUrl) ||
+                    platform.apiUrl.orEmpty().trim().trimEnd('/') in dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterIdentity.endpoints
+                )
         // A tool-capable session may send an answer-only round. Resolve its policy and
         // affinity from the actual wire requirements, retaining all inherited restrictions.
         val answerRouting = if (constraints.allowTools && turnRouting != null) resolveRouting(constraints.withoutTools()) else turnRouting

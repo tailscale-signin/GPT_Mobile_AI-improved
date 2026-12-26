@@ -41,9 +41,15 @@ private fun ModelInvocation.finalCharges(): ProviderReportedChargeEvidence? {
         return null
     }
     val receipts = evidence.receipts
-    if (evidence.status != "COMPLETE" || evidence.captureTruncated || evidence.exclusions.isNotEmpty() ||
-        receipts.size !in 1..64 || receipts.size != evidence.expectedPhysicalRequests || receipts.size != evidence.finalReportedRequests
-    ) return null
+    if (evidence.status != "COMPLETE" ||
+        evidence.captureTruncated ||
+        evidence.exclusions.isNotEmpty() ||
+        receipts.size !in 1..64 ||
+        receipts.size != evidence.expectedPhysicalRequests ||
+        receipts.size != evidence.finalReportedRequests
+    ) {
+        return null
+    }
     if (receipts.any { !it.finalObservation || it.validationProblem(it.physicalAttemptIdHash.orEmpty()) != null }) return null
     val sum = receipts.sumOf { requireNotNull(it.amount).toBigDecimal() }.stripTrailingZeros().toPlainString()
     return evidence.takeIf { sum == providerChargeDecimal(it.completeTotal) && sum == providerChargeDecimal(it.observedSubtotal) }

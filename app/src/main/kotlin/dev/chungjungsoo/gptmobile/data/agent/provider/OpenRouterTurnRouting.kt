@@ -61,8 +61,10 @@ internal data class OpenRouterTurnRouting(
             // Sorting hosts is a preference. Requiring every optional sampler as well
             // can leave no eligible host for a simple answer. Never relax an explicit
             // setting, a tool or schema contract, or a privacy restriction.
-            val plainAnswer = !constraints.allowTools && !constraints.voiceLatencyRouting &&
-                constraints.finalResponseSchemaJson == null && constraints.combined == null &&
+            val plainAnswer = !constraints.allowTools &&
+                !constraints.voiceLatencyRouting &&
+                constraints.finalResponseSchemaJson == null &&
+                constraints.combined == null &&
                 role in setOf("primary", "provider_output_limit_continuation")
             val provider = when {
                 constraints.lockSelectedRoute -> policy.copy(allowFallbacks = false)

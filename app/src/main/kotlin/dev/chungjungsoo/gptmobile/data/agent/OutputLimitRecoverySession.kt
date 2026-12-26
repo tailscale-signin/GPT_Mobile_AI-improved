@@ -265,17 +265,29 @@ internal class OutputLimitRecoverySession(
                 // Only a completed, metered generation can prove that thinking spent the
                 // entire allowance. Never infer this from a timeout, error text or silence.
                 val exhausted = failure?.takeIf {
-                    it.transportComplete && it.errorCode == "OUTPUT_LIMIT" && it.providerLimit == null &&
-                        it.progressDeadline == null && it.taskOutcome == null &&
+                    it.transportComplete &&
+                        it.errorCode == "OUTPUT_LIMIT" &&
+                        it.providerLimit == null &&
+                        it.progressDeadline == null &&
+                        it.taskOutcome == null &&
                         it.failureDetails?.get("command_outcome_unknown") != JsonPrimitive(true) &&
                         it.failureDetails?.get("remote_acceptance") != JsonPrimitive("UNKNOWN") &&
                         it.failureDetails?.get("dispatch_state") !in setOf(JsonPrimitive("UNKNOWN"), JsonPrimitive("UNKNOWN_OUTCOME")) &&
-                        reportedFinishReason == "length" && (reportedOutputTokens ?: 0) > 0 &&
-                        reportedOutputTokens == measuredHiddenCompletion && reportedOutputTokens == reportedReasoningTokens
+                        reportedFinishReason == "length" &&
+                        (reportedOutputTokens ?: 0) > 0 &&
+                        reportedOutputTokens == measuredHiddenCompletion &&
+                        reportedOutputTokens == reportedReasoningTokens
                 }
-                if (exhausted == null || !recoverReasoningOnly || continuing || continuationLimit == 0 ||
-                    combined != null || isSourceTranslation || handlesToolsInternally ||
-                    tools.isNotEmpty() || pendingCalls.isNotEmpty() || receivedToolResult
+                if (exhausted == null ||
+                    !recoverReasoningOnly ||
+                    continuing ||
+                    continuationLimit == 0 ||
+                    combined != null ||
+                    isSourceTranslation ||
+                    handlesToolsInternally ||
+                    tools.isNotEmpty() ||
+                    pendingCalls.isNotEmpty() ||
+                    receivedToolResult
                 ) {
                     saveProgress(answer.toString(), continuations, effectiveOutputCap, "FAILED")
                     emit(

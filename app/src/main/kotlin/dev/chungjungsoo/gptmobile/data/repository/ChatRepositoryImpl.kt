@@ -8523,8 +8523,10 @@ class ChatRepositoryImpl @Inject constructor(
             val search = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
             val checked = openPrimarySessionRoute(turns, kind, textOnly, invocationPlatform, constraints, objectiveScope, advertisedTools, privateTurn)
                 .withCheckedLinks(kind, turns, search, acceptanceRequest)
-            val freshAnswer = (kind == "primary" || kind == "answer_contract_rewrite") && continuationPrefixDigest == null ||
-                kind == "provider_output_limit_continuation" && continuationPrefixDigest == dev.chungjungsoo.gptmobile.data.research.researchHash("")
+            val freshAnswer = (kind == "primary" || kind == "answer_contract_rewrite") &&
+                continuationPrefixDigest == null ||
+                kind == "provider_output_limit_continuation" &&
+                continuationPrefixDigest == dev.chungjungsoo.gptmobile.data.research.researchHash("")
             val raw = SearchTaskRecovery.protectStatus(
                 checked,
                 acceptanceRequest,
@@ -8863,8 +8865,10 @@ class ChatRepositoryImpl @Inject constructor(
                     initialDraft = restoredDraft,
                     allowInternalToolRecovery = editorialPass,
                     continueEmptyOutput = editorialPass || platform.compatibleType == ClientType.FREE || recoverEmptyContributor,
-                    recoverReasoningOnly = ordinaryIntelligenceAccounting && platform.compatibleType == ClientType.OPENROUTER &&
-                        requestConstraints.allowReasoning && !requestConstraints.maximizeReasoning &&
+                    recoverReasoningOnly = ordinaryIntelligenceAccounting &&
+                        platform.compatibleType == ClientType.OPENROUTER &&
+                        requestConstraints.allowReasoning &&
+                        !requestConstraints.maximizeReasoning &&
                         requestConstraints.profileReasoningPreference?.mode != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON &&
                         requestConstraints.reasoningModeOverride == null,
                     effectiveOutputCap = resolvedOutputCap,

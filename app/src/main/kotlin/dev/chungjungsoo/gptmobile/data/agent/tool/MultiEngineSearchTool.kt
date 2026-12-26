@@ -625,6 +625,7 @@ class MultiEngineSearchTool(
             val focusLimit = minOf(selected.size, effort?.let { (it.dispatches - it.usedSearches).coerceAtLeast(0) } ?: selected.size)
             var dispatched = 0
             val evidence = mutableListOf<JsonObject>()
+
             // A list of links alone cannot answer a status question. Leave the
             // remaining selected providers eligible until a passage arrives.
             fun hasPassage(sources: List<JsonObject>) = sources.any { source ->
@@ -1310,7 +1311,11 @@ internal fun aggregateWebSearch(
         ?.takeIf { policy.reuseIdenticalRequests && afterSearch == null && selected.operationEffect == ToolOperationEffect.READ_ONLY }
         ?.scoped(policy, configurationRevision)
     return available.filterNot { it in engines } + ResolvedAgentTool(
-        aggregate, null, "Multi-engine search", "web_search", "web_search",
+        aggregate,
+        null,
+        "Multi-engine search",
+        "web_search",
+        "web_search",
         operationEffect = selected.operationEffect,
         turnSearch = turnSearch
     )

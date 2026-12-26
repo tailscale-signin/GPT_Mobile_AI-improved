@@ -17,7 +17,8 @@ internal class StatusAnswerPolicy(acceptedAtMillis: Long, zone: ZoneId = ZoneId.
         if (!future.containsMatchIn(review)) return false
         val reported = dates(candidate)
         val challenged = dates(review)
-        return reported.isNotEmpty() && reported.none { it > today } &&
+        return reported.isNotEmpty() &&
+            reported.none { it > today } &&
             (challenged.isEmpty() || challenged.all { it in reported })
     }
 

@@ -124,8 +124,14 @@ internal object ProviderRejectionDiagnostics {
         // The router names a different reason after this opening each time: tools, images, parameters or
         // the model. All of them mean that no provider matches, not that the model ID is wrong.
         val noMatchingEndpoint = routerMessage.startsWith("No endpoints ", ignoreCase = true)
-        val configurationRequired = policyMismatch || billing || missingModel || status == 401 || status == 410 ||
-            schemaRejected || noMatchingEndpoint || rejectedSampler != null
+        val configurationRequired = policyMismatch ||
+            billing ||
+            missingModel ||
+            status == 401 ||
+            status == 410 ||
+            schemaRejected ||
+            noMatchingEndpoint ||
+            rejectedSampler != null
         if (!configurationRequired && status != 404 && status != 429) return fields
         return JsonObject(
             fields + buildJsonObject {

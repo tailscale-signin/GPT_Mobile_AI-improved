@@ -363,7 +363,9 @@ class WebSearchToolTest {
         val client = NetworkClient(CIO).also { networkClients += it }
         val search = WebSearchTool(
             WebSearchProviderConfig(WebSearchProvider.AUTO, "", ""),
-            client, clock, autoSearchEndpointTemplates = listOf(lite.url("/previews?q={query}")),
+            client,
+            clock,
+            autoSearchEndpointTemplates = listOf(lite.url("/previews?q={query}")),
             autoSearchBlockedUntilMs = AtomicLong(0L)
         ).owned()
         for (level in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
@@ -382,7 +384,9 @@ class WebSearchToolTest {
         val client = NetworkClient(CIO).also { networkClients += it }
         val search = WebSearchTool(
             WebSearchProviderConfig(WebSearchProvider.AUTO, "", ""),
-            client, clock, autoSearchEndpointTemplates = listOf(blocked.url("/captcha?q={query}"), second.url("/second?q={query}")),
+            client,
+            clock,
+            autoSearchEndpointTemplates = listOf(blocked.url("/captcha?q={query}"), second.url("/second?q={query}")),
             autoSearchBlockedUntilMs = AtomicLong(0L)
         ).owned()
         val result = search.execute("blocked", arguments())

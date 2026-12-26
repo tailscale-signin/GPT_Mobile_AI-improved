@@ -16,6 +16,7 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.InstantSourceSelection
 import dev.chungjungsoo.gptmobile.data.agent.tool.OfficialDiscovery
 import dev.chungjungsoo.gptmobile.data.agent.tool.PageClutter
 import dev.chungjungsoo.gptmobile.data.agent.tool.PassageSelection
+import dev.chungjungsoo.gptmobile.data.agent.tool.PreferAlternatePage
 import dev.chungjungsoo.gptmobile.data.agent.tool.PublicSearchPage
 import dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlDeadline
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResearchAcquisitionPlan
@@ -1142,8 +1143,10 @@ internal object AppAssistedSearch {
         } else {
             AdaptiveIntelligenceController.allocate(request, policy.effort.name)
         }
-        val focusedStatus = simpleStatusLookup.matches(task.trim()) && !request.explicitDepth &&
-            contract.requestedSources == 0 && contract.requestedPublishers == 0
+        val focusedStatus = simpleStatusLookup.matches(task.trim()) &&
+            !request.explicitDepth &&
+            contract.requestedSources == 0 &&
+            contract.requestedPublishers == 0
         val limit = if (contract.focusedFact || focusedStatus) {
             2
         } else if (policy.effort == IntelligenceEffort.ULTRA) {
@@ -1208,7 +1211,8 @@ internal object AppAssistedSearch {
                                 val timeout = minOf(plan.timeout(usable[index], pageWindow, slow), remainingMillis())
                                 enrichPages(
                                     listOf(usable[index]), reader, 1, task, contract, policy, trace, runId,
-                                    { events.send(it) }, remainingCalls, index, lock, false, timeout, alternate
+                                    { events.send(it) }, remainingCalls, index, lock, false, timeout, alternate,
+                                    reserveLead = !explicit && graph.conflicts == 0 && pending.isNotEmpty()
                                 ).also { if (it.terminal) stopped.set(true) }
                             }
                         }.awaitAll()
@@ -1249,7 +1253,8 @@ internal object AppAssistedSearch {
             // Ultra opens its pages for one question in a single wave, so a few that fail cost no
             // second wait as long as PRO's number of pages arrived.
             val enoughPages = when {
-                focusedStatus && !AuthoritativeSearchEvidence.conflicts(task, updated) &&
+                focusedStatus &&
+                    !AuthoritativeSearchEvidence.conflicts(task, updated) &&
                     distinct.count { source ->
                         AuthoritativeSearchEvidence.sufficient(task, listOf(JsonObject(source + ("snippet" to source.getValue("pageText")))))
                     } >= 2 -> 2
@@ -1410,7 +1415,8 @@ internal object AppAssistedSearch {
         traceLock: Mutex? = null,
         parallel: Boolean = true,
         timeoutMillis: Long? = null,
-        alternate: ResolvedAgentTool? = null
+        alternate: ResolvedAgentTool? = null,
+        reserveLead: Boolean = false
     ): Enrichment {
         if (parallel && policy != null && policy.effort in setOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA) && reader != null && readLimit > 1) {
             return acquirePageWaves(usable, reader, readLimit, task, contract, policy, trace, runId, emit, remainingCalls, alternate)
@@ -1482,7 +1488,13 @@ internal object AppAssistedSearch {
                     executionReceipt = if (nativeRead) readUrlFailureReceipt(readCall.callId, true, null, "TIMEOUT") else null
                 )
                 suspend fun readWithin(millis: Long) = withTimeoutOrNull(millis) {
-                    withContext(ReadUrlDeadline(millis)) { reader.tool.execute(readCall.callId, readArguments) }
+                    val canSwitch = nativeRead &&
+                        !AuthoritativeSearchEvidence.verificationRequested(task) &&
+                        (reserveLead || parallel && contract.requestedSources == 0 && contract.requestedPublishers == 0 && history.select(pendingReads, 1).isNotEmpty())
+                    val window = ReadUrlDeadline(millis)
+                    withContext(if (canSwitch) window + PreferAlternatePage() else window) {
+                        reader.tool.execute(readCall.callId, readArguments)
+                    }
                 } ?: timedOut()
                 var page = try {
                     if (policy != null) {
@@ -1521,8 +1533,12 @@ internal object AppAssistedSearch {
                     page.executionReceipt?.suppressedPage(readCall.callId, page.errorCode) == true
                 // A peer's failed read spent no page request here. Leave the physical
                 // slot available for a different URL, never retry the same failed lead.
-                val unavailableSharedPage = nativeRead && page.isError && !page.dispatched &&
-                    page.sharedResult && page.callId == readCall.callId && page.errorCode == "SHARED_READ_UNAVAILABLE"
+                val unavailableSharedPage = nativeRead &&
+                    page.isError &&
+                    !page.dispatched &&
+                    page.sharedResult &&
+                    page.callId == readCall.callId &&
+                    page.errorCode == "SHARED_READ_UNAVAILABLE"
                 if (!suppressed && !unavailableSharedPage) attemptedReads++
                 val finished = if (traceLock != null) traceLock.withLock { trace.finish(readCall, page) } else trace.finish(readCall, page)
                 finished?.let { emit(it) }

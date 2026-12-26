@@ -32,7 +32,8 @@ internal object OpenRouterTurnReasoning {
                 "primary" -> outputAllowance != null && outputAllowance in 1..1024
                 else -> false
             }
-            if (shortOutput && constraints.intelligenceEffort != null &&
+            if (shortOutput &&
+                constraints.intelligenceEffort != null &&
                 constraints.reasoningModeOverride != ReasoningMode.ON &&
                 constraints.profileReasoningPreference?.mode != ReasoningMode.ON
             ) {

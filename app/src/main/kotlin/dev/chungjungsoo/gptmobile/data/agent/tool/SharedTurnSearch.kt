@@ -30,10 +30,15 @@ class SharedTurnSearch internal constructor(
         val effort = context[AdaptiveWebSearch]
         val query = (arguments["query"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
         val freshness = AuthoritativeSearchEvidence.freshnessMillis(query)
-        if (query.isBlank() || freshness <= 0L || effort?.searchAllowed == false ||
+        if (query.isBlank() ||
+            freshness <= 0L ||
+            effort?.searchAllowed == false ||
             context[PersonalDataContext]?.snapshot()?.isNotEmpty() == true ||
-            !researchCaptureCachingAllowed() || arguments.keys.any { it !in fields }
-        ) return execute()
+            !researchCaptureCachingAllowed() ||
+            arguments.keys.any { it !in fields }
+        ) {
+            return execute()
+        }
         if (!authorized()) throw SecurityException("Tool permission changed")
         val captured = revision()
         val discovery = context[OfficialDiscovery]?.domains.orEmpty().sorted()
@@ -67,15 +72,24 @@ class SharedTurnSearch internal constructor(
     private fun publicPreviews(result: AgentToolResult): AgentToolResult {
         val body = (result.content as? ToolResultContent.Json)?.value as? JsonObject
         val sources = normalizedSearchSources(body)
-        if (result.isError || result.errorCode != null || result.toolCallBudgetExhausted ||
-            result.outputBudgetExhausted || result.combinedWorkBudgetExhausted ||
-            result.personalData.isNotEmpty() || result.media.isNotEmpty() || result.savedPageReading != null ||
+        if (result.isError ||
+            result.errorCode != null ||
+            result.toolCallBudgetExhausted ||
+            result.outputBudgetExhausted ||
+            result.combinedWorkBudgetExhausted ||
+            result.personalData.isNotEmpty() ||
+            result.media.isNotEmpty() ||
+            result.savedPageReading != null ||
             (body?.get("merge") as? JsonObject)?.get("partial") == JsonPrimitive(true) ||
-            SearchFailureRecovery.requiresReconciliation(result) || SearchFailureRecovery.settledReadEvidenceVeto(result) ||
-            sources.isEmpty() || !AuthoritativeSearchEvidence.cacheable(sources)
+            SearchFailureRecovery.requiresReconciliation(result) ||
+            SearchFailureRecovery.settledReadEvidenceVeto(result) ||
+            sources.isEmpty() ||
+            !AuthoritativeSearchEvidence.cacheable(sources)
         ) {
             return AgentToolResult(
-                result.callId, ToolResultContent.Text("No reusable search previews were available."), true,
+                result.callId,
+                ToolResultContent.Text("No reusable search previews were available."),
+                true,
                 errorCode = result.errorCode?.takeIf { it in setOf("CHALLENGE", "PROVIDER_COOLDOWN", "RATE_LIMITED", "RETRIEVAL_BUDGET_EXHAUSTED") }
                     ?: "SHARED_READ_UNAVAILABLE",
                 dispatched = false,
@@ -88,7 +102,8 @@ class SharedTurnSearch internal constructor(
         return AgentToolResult(
             result.callId,
             ToolResultContent.Json(buildJsonObject { put("sources", JsonArray(previews)) }),
-            false, dispatched = false
+            false,
+            dispatched = false
         )
     }
 

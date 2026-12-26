@@ -49,7 +49,8 @@ class RetrievalIntelligenceToolTest {
         var calls = 0
         var acquisitionOnlyCalls = 0
         override val definition = AgentToolDefinition(
-            "web_search", "test",
+            "web_search",
+            "test",
             buildJsonObject {
                 put("properties", buildJsonObject { put("query", buildJsonObject { put("type", "string") }) })
                 put("required", JsonArray(listOf(JsonPrimitive("query"))))
@@ -90,17 +91,27 @@ class RetrievalIntelligenceToolTest {
             val budget = RetrievalBudget(queryLimit = 1)
             val broker = SharedToolCallBroker()
             val resolved = ResolvedAgentTool(
-                search, null, null, "web_search", "web_search", true,
-                canReuseResult = { true }, operationEffect = ToolOperationEffect.READ_ONLY
+                search,
+                null,
+                null,
+                "web_search",
+                "web_search",
+                true,
+                canReuseResult = { true },
+                operationEffect = ToolOperationEffect.READ_ONLY
             )
             fun tool(): RetrievalIntelligenceTool {
                 val grant = SharedTurnReads(broker, "accepted-turn") { true }
                 val accepted = resolved.copy(turnSearch = grant.publicSearch(resolved, "builtin:web_search"))
                 val aggregate = aggregateWebSearch(listOf(accepted)).single()
                 val runtime = RetrievalRuntime(
-                    settings, RetrievalLimits.forEffort(effort, settings), { true },
+                    settings,
+                    RetrievalLimits.forEffort(effort, settings),
+                    { true },
                     generate = { _, _, _ -> error("An unavailable route must not start a worker") },
-                    budget = budget, turnSearch = requireNotNull(aggregate.turnSearch), hasHelperRoutes = false
+                    budget = budget,
+                    turnSearch = requireNotNull(aggregate.turnSearch),
+                    hasHelperRoutes = false
                 )
                 return RetrievalIntelligenceTool(aggregate.tool, runtime, "task", true)
             }
@@ -141,8 +152,14 @@ class RetrievalIntelligenceToolTest {
         var authorized = true
         val grant = SharedTurnReads(SharedToolCallBroker(), "turn") { authorized }
         val resolved = ResolvedAgentTool(
-            search, null, null, "web_search", "web_search", true,
-            canReuseResult = { true }, operationEffect = ToolOperationEffect.READ_ONLY
+            search,
+            null,
+            null,
+            "web_search",
+            "web_search",
+            true,
+            canReuseResult = { true },
+            operationEffect = ToolOperationEffect.READ_ONLY
         )
         val sharing = requireNotNull(grant.publicSearch(resolved, "builtin:web_search"))
         assertEquals(null, grant.publicSearch(resolved.copy(connectionUid = "remote"), "remote"))

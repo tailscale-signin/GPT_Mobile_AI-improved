@@ -169,8 +169,11 @@ data class ProfileFailureRecord(
             }
             val retainedCode = retainedProviderCode(errorCode)
             val code = providerStatusCode?.takeIf {
-                retainedCode == null || it != "SERVICE_UNAVAILABLE" && retainedCode in setOf("PROVIDER_INVOCATION_FAILED", "PROVIDER_GENERATION_FAILED") ||
-                    it in routeRejections && retainedCode == "REQUEST_REJECTED"
+                retainedCode == null ||
+                    it != "SERVICE_UNAVAILABLE" &&
+                    retainedCode in setOf("PROVIDER_INVOCATION_FAILED", "PROVIDER_GENERATION_FAILED") ||
+                    it in routeRejections &&
+                    retainedCode == "REQUEST_REJECTED"
             }
                 ?: retainedCode ?: "REQUEST_REJECTED".takeIf { rejectedStatus }
                 ?: "429".takeIf { errorCode == "429" || details?.get("http_status") == JsonPrimitive(429) }
@@ -489,8 +492,23 @@ data class ProfileFailureRecord(
             }
             return ProfileFailureRecord(
                 category,
-                category !in routeRejections && category !in deliveryLimits &&
-                    category !in dev.chungjungsoo.gptmobile.data.repository.ProviderReadinessFailure.entries.map { it.name } && !incompatible && !unavailablePolicy && answerValidationCode == null && engineeringPreflight == null && repositoryAdmission == null && githubSchemaAdmission == null && capacityCode == null && gatewayAdmission == null && (continuationCode == null || continuationCode == "OUTPUT_CONTINUATION_UNAVAILABLE") && verificationCode == null && (readinessCode == null || readinessCode == "REQUIRED_TOOL_ACQUISITION_TIMED_OUT") && contract == null && githubCode?.let { dev.chungjungsoo.gptmobile.data.github.GitHubFailurePolicy.requiresCorrection(it) } != true && category !in setOf("CONTEXT_SUBJECT_INCOMPLETE", "GITHUB_CHOICE_PENDING", "GITHUB_TASK_IDENTITY_CHANGED", "WORKSPACE_EVIDENCE_CONFLICT", "PROVIDER_CONTENT_POLICY", "PROVIDER_GENERATION_FAILED", "PROVIDER_PAYLOAD_ERROR", "TASK_INCOMPLETE", "EVIDENCE_REQUIRED", "REQUEST_REJECTED", "POLICY_STALE", "STALE_INVENTORY", "REVIEW_INPUT_REQUIRED", "PRIVACY_CONFIGURATION", "PRIVACY_PROVIDER_INELIGIBLE", "PRIVACY_FINAL_REQUEST_REJECTED", "QUEUED_JOB", "CACHED_UNUSABLE_RESPONSE", "ENDPOINT_RETIRED", "BILLING_UNAVAILABLE", "TOOL_OUTCOME_UNKNOWN", "TLS_FAILURE", "CLIENT_CANCELLED", "AUTHENTICATION_FAILED", "ACCESS_FORBIDDEN", "SERIALIZATION_ERROR", "WAITING_FOR_APPROVAL"),
+                category !in routeRejections &&
+                    category !in deliveryLimits &&
+                    category !in dev.chungjungsoo.gptmobile.data.repository.ProviderReadinessFailure.entries.map { it.name } &&
+                    !incompatible &&
+                    !unavailablePolicy &&
+                    answerValidationCode == null &&
+                    engineeringPreflight == null &&
+                    repositoryAdmission == null &&
+                    githubSchemaAdmission == null &&
+                    capacityCode == null &&
+                    gatewayAdmission == null &&
+                    (continuationCode == null || continuationCode == "OUTPUT_CONTINUATION_UNAVAILABLE") &&
+                    verificationCode == null &&
+                    (readinessCode == null || readinessCode == "REQUIRED_TOOL_ACQUISITION_TIMED_OUT") &&
+                    contract == null &&
+                    githubCode?.let { dev.chungjungsoo.gptmobile.data.github.GitHubFailurePolicy.requiresCorrection(it) } != true &&
+                    category !in setOf("CONTEXT_SUBJECT_INCOMPLETE", "GITHUB_CHOICE_PENDING", "GITHUB_TASK_IDENTITY_CHANGED", "WORKSPACE_EVIDENCE_CONFLICT", "PROVIDER_CONTENT_POLICY", "PROVIDER_GENERATION_FAILED", "PROVIDER_PAYLOAD_ERROR", "TASK_INCOMPLETE", "EVIDENCE_REQUIRED", "REQUEST_REJECTED", "POLICY_STALE", "STALE_INVENTORY", "REVIEW_INPUT_REQUIRED", "PRIVACY_CONFIGURATION", "PRIVACY_PROVIDER_INELIGIBLE", "PRIVACY_FINAL_REQUEST_REJECTED", "QUEUED_JOB", "CACHED_UNUSABLE_RESPONSE", "ENDPOINT_RETIRED", "BILLING_UNAVAILABLE", "TOOL_OUTCOME_UNKNOWN", "TLS_FAILURE", "CLIENT_CANCELLED", "AUTHENTICATION_FAILED", "ACCESS_FORBIDDEN", "SERIALIZATION_ERROR", "WAITING_FOR_APPROVAL"),
                 retryAt.takeUnless { category in setOf("TASK_INCOMPLETE", "EVIDENCE_REQUIRED", "PRIVACY_PROVIDER_INELIGIBLE", "PRIVACY_FINAL_REQUEST_REJECTED") },
                 dispatched = false.takeIf { !circuit && category !in setOf("POLICY_STALE", "STALE_INVENTORY", "PRIVACY_PROVIDER_INELIGIBLE", "PRIVACY_FINAL_REQUEST_REJECTED") && (details.contains("dispatched=false", true) || details.contains("No request was dispatched", true)) },
                 phase = when {

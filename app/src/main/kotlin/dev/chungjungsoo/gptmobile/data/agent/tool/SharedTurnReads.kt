@@ -40,7 +40,9 @@ internal class SharedTurnReads(
             resolved.requiresPrivateServiceConsent ||
             resolved.canExecuteArguments != null ||
             resolved.operationEffect != ToolOperationEffect.READ_ONLY
-        ) return null
+        ) {
+            return null
+        }
         val definition = resolved.tool.definition
         val key = digest(scope, identity, definition.name, definition.contractSchema.toString(), definition.searchSafeSearchPolicy)
         return SharedTurnSearch(broker, key) {

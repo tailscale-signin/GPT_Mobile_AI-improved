@@ -216,25 +216,29 @@ internal object CompleteBackupCrypto {
                 var remaining = size
                 var index = 0
                 var lastReportNs = System.nanoTime()
-                while (remaining > 0) {
-                    val count = minOf(remaining, CHUNK.toLong()).toInt()
-                    val encrypted = ByteArray(count + GCM_TAG_BYTES).also(data::readFully)
-                    val bytes = try {
-                        cipher(Cipher.DECRYPT_MODE, rawKey, prefix, header, index++).doFinal(encrypted)
-                    } finally {
-                        encrypted.fill(0)
+                // Older full backups can contain thousands of 1 MiB media/model chunks.
+                // Keep a fixed pair of buffers, authenticating each frame before writing it.
+                val frameSize = minOf(size, CHUNK.toLong()).toInt() + GCM_TAG_BYTES
+                val encrypted = ByteArray(frameSize)
+                val clear = ByteArray(frameSize)
+                try {
+                    while (remaining > 0) {
+                        val count = minOf(remaining, CHUNK.toLong()).toInt()
+                        data.readFully(encrypted, 0, count + GCM_TAG_BYTES)
+                        val decoded = cipher(Cipher.DECRYPT_MODE, rawKey, prefix, header, index++)
+                            .doFinal(encrypted, 0, count + GCM_TAG_BYTES, clear, 0)
+                        check(decoded == count) { "Incomplete backup chunk." }
+                        output.write(clear, 0, count)
+                        remaining -= count
+                        val now = System.nanoTime()
+                        if (remaining == 0L || now - lastReportNs >= 150_000_000L) {
+                            onProgress?.invoke(size - remaining, size)
+                            lastReportNs = now
+                        }
                     }
-                    try {
-                        output.write(bytes)
-                    } finally {
-                        bytes.fill(0)
-                    }
-                    remaining -= count
-                    val now = System.nanoTime()
-                    if (remaining == 0L || now - lastReportNs >= 150_000_000L) {
-                        onProgress?.invoke(size - remaining, size)
-                        lastReportNs = now
-                    }
+                } finally {
+                    clear.fill(0)
+                    encrypted.fill(0)
                 }
                 require(data.read() == -1) { "Unexpected data after the backup." }
             }

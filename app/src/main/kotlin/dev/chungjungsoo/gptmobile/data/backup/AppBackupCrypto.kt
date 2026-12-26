@@ -9,9 +9,11 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
-import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromStream
 
 object AppBackupCrypto {
     private val MAGIC = byteArrayOf(0x47, 0x50, 0x54, 0x42, 0x4B, 0x55, 0x50) // "GPTBKUP"
@@ -53,6 +55,9 @@ object AppBackupCrypto {
         encodeDefaults = true
     }
 
+    // Some historical JSON exports omitted nullable fields such as MessageV2.platformType.
+    private val reader = Json(json) { explicitNulls = false }
+
     private fun deriveKey(
         salt: ByteArray,
         passphrase: String?,
@@ -85,29 +90,25 @@ object AppBackupCrypto {
         encryptSerialized(PAYLOAD_CONFIG, json.encodeToString(payload), outputStream, passphrase)
     }
 
-    fun decryptConfig(inputStream: InputStream, passphrase: String? = null): ConfigBackupPayload =
-        decryptSerialized(PAYLOAD_CONFIG, inputStream, passphrase)
+    fun decryptConfig(inputStream: InputStream, passphrase: String? = null): ConfigBackupPayload = decryptSerialized(PAYLOAD_CONFIG, inputStream, passphrase)
 
     fun encryptDatabase(payload: DatabaseBackupPayload, outputStream: OutputStream, passphrase: String? = null) {
         encryptSerialized(PAYLOAD_DATABASE, json.encodeToString(payload), outputStream, passphrase)
     }
 
-    fun decryptDatabase(inputStream: InputStream, passphrase: String? = null): DatabaseBackupPayload =
-        decryptSerialized(PAYLOAD_DATABASE, inputStream, passphrase)
+    fun decryptDatabase(inputStream: InputStream, passphrase: String? = null): DatabaseBackupPayload = decryptSerialized(PAYLOAD_DATABASE, inputStream, passphrase)
 
     fun encryptFavorites(payload: FavoritesBackupPayload, outputStream: OutputStream, passphrase: String? = null) {
         encryptSerialized(PAYLOAD_FAVORITES, json.encodeToString(payload), outputStream, passphrase)
     }
 
-    fun decryptFavorites(inputStream: InputStream, passphrase: String? = null): FavoritesBackupPayload =
-        decryptSerialized(PAYLOAD_FAVORITES, inputStream, passphrase)
+    fun decryptFavorites(inputStream: InputStream, passphrase: String? = null): FavoritesBackupPayload = decryptSerialized(PAYLOAD_FAVORITES, inputStream, passphrase)
 
     fun encryptUserBackup(payload: UserBackupData, outputStream: OutputStream, passphrase: String? = null) {
         encryptSerialized(PAYLOAD_USER_BACKUP, json.encodeToString(payload), outputStream, passphrase)
     }
 
-    fun decryptUserBackup(inputStream: InputStream, passphrase: String? = null): UserBackupData =
-        decryptSerialized(PAYLOAD_USER_BACKUP, inputStream, passphrase)
+    fun decryptUserBackup(inputStream: InputStream, passphrase: String? = null): UserBackupData = decryptSerialized(PAYLOAD_USER_BACKUP, inputStream, passphrase)
 
     private fun encryptSerialized(
         payloadType: Byte,
@@ -124,6 +125,7 @@ object AppBackupCrypto {
         }
     }
 
+    @OptIn(ExperimentalSerializationApi::class)
     private inline fun <reified T> decryptSerialized(
         expectedPayloadType: Byte,
         inputStream: InputStream,
@@ -132,7 +134,11 @@ object AppBackupCrypto {
         val (type, plaintext) = decryptBytes(inputStream, passphrase)
         try {
             require(type == expectedPayloadType) { payloadTypeError(expectedPayloadType) }
-            return json.decodeFromString(plaintext.decodeToString())
+            // Avoid retaining a second, potentially 128 MiB UTF-8 payload as a String.
+            // The entire message has already passed GCM authentication.
+            return reader.decodeFromStream(plaintext.inputStream())
+        } catch (_: SerializationException) {
+            throw IllegalArgumentException("This older backup has missing or unsupported data.")
         } finally {
             plaintext.fill(0)
         }

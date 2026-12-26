@@ -10,6 +10,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 internal data class OnboardingUiState(
@@ -28,12 +29,14 @@ internal class OnboardingViewModel @Inject constructor(
 ) : ViewModel() {
     private val mutable = MutableStateFlow(OnboardingUiState())
     val state = mutable.asStateFlow()
+    private var reloading = false
+    private var restoreAfterReload: ((WelcomeDestination) -> Unit)? = null
 
     init {
         reload()
     }
 
-    fun reload() = runChange {
+    fun reload() = runChange(reload = true) {
         val progress = store.read()
         mutable.value = mutable.value.copy(
             progress = progress,
@@ -70,14 +73,23 @@ internal class OnboardingViewModel @Inject constructor(
     }
 
     /** Called only by the existing importer's committed completion event, never by a file picker. */
-    fun restored(onFinished: (WelcomeDestination) -> Unit) = runChange {
-        val progress = store.update { it.complete() }
-        mutable.value = mutable.value.copy(progress = progress, hasLocalData = true)
-        onFinished(welcomeDestination(progress, settings.fetchPlatformV2s().any { it.enabled }, settings.fetchPlatforms().any { it.enabled || it.token != null }))
+    fun restored(onFinished: (WelcomeDestination) -> Unit) {
+        // A host recreated during restore can receive the commit while ON_RESUME
+        // reloads the old tour state. Route once that read can no longer overwrite it.
+        if (reloading) {
+            restoreAfterReload = onFinished
+            return
+        }
+        runChange {
+            val progress = store.update { it.complete() }
+            mutable.value = mutable.value.copy(progress = progress, hasLocalData = true)
+            onFinished(welcomeDestination(progress, settings.fetchPlatformV2s().any { it.enabled }, settings.fetchPlatforms().any { it.enabled || it.token != null }))
+        }
     }
 
-    private fun runChange(block: suspend () -> Unit) {
+    private fun runChange(reload: Boolean = false, block: suspend () -> Unit) {
         if (mutable.value.saving) return
+        reloading = reload
         mutable.value = mutable.value.copy(saving = true, error = null)
         viewModelScope.launch {
             try {
@@ -87,7 +99,11 @@ internal class OnboardingViewModel @Inject constructor(
             } catch (_: Exception) {
                 mutable.value = mutable.value.copy(error = "Introduction progress could not be saved. Please try again.")
             } finally {
+                reloading = false
+                val committed = restoreAfterReload
+                restoreAfterReload = null
                 mutable.value = mutable.value.copy(saving = false)
+                if (committed != null && isActive) restored(committed)
             }
         }
     }

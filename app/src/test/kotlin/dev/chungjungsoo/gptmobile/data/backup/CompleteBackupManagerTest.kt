@@ -43,6 +43,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -1270,5 +1271,193 @@ class CompleteBackupManagerTest {
             db.execSQL("DROP TABLE `$table`")
             db.execSQL("ALTER TABLE roadmap_old_table RENAME TO `$table`")
         }
+    }
+
+    @Test
+    fun originalGzipRestoreAuthenticatesReviewedBytesAndKeepsUnselectedSettings() = runBlocking {
+        val file = File(context.cacheDir, "history.json.gz")
+        val data = """{"version":1,"exportedAt":1,"chatRooms":[{"id":3,"title":"Old chat"}],"messages":[{"id":21,"chatId":3,"content":"Saved","platformType":null}],"models":[],"localModels":[],"platforms":[],"toolConnections":[]}"""
+        java.util.zip.GZIPOutputStream(file.outputStream()).use { it.write(data.encodeToByteArray()) }
+        val uri = Uri.fromFile(file)
+        assertEquals(RestoreRequirement.NONE, manager.restoreRequirement(uri))
+        val phases = mutableListOf<RestoreProgress>()
+        val preview = manager.previewRestore(uri, onProgress = phases::add)
+        assertFalse(preview.encrypted)
+        assertTrue(preview.convertedLegacy)
+        assertEquals(setOf(CompleteBackupSection.CONVERSATIONS), preview.available.sections)
+        assertTrue(phases.any { it.phase == RestorePhase.READING && it.completedBytes > 0L })
+        assertFalse(phases.any { it.phase == RestorePhase.CONVERTING || it.phase == RestorePhase.APPLYING })
+        assertTrue(database.chatRoomDao().getChatRooms().isEmpty())
+        val keep = intPreferencesKey("theme_mode")
+        preferences.edit { it[keep] = 1 }
+        val result = manager.restoreReviewedWithProgress(uri, null, preview.available, null, preview, phases::add)
+        assertTrue(result.message, result.success)
+        assertEquals("Saved", database.messageDao().loadMessages(3).single().content)
+        assertEquals(1, preferences.data.first()[keep])
+        assertEquals(1, phases.count { it.phase == RestorePhase.CONVERTING })
+        assertFalse(context.cacheDir.listFiles().orEmpty().any { it.name.startsWith("complete-backup-") })
+    }
+
+    @Test
+    fun favouritesOnlyMarksMatchingRepliesWithoutReplacingAttachmentsOrHistory() = runBlocking {
+        val photo = File(context.cacheDir, "original.jpg").apply { writeText("original bytes") }
+        seed(photo)
+        database.agentRunDao().updateStatus("run", "COMPLETED", null, null, null)
+        val file = File(context.cacheDir, "favourites.gptbackup")
+        val payload = FavoritesBackupPayload(
+            favoriteIds = listOf(12, 99),
+            favoriteMessages = listOf(FavoriteItemBackupDto(12, 7, "answer", "profile"))
+        )
+        file.outputStream().use { AppBackupCrypto.encryptFavorites(payload, it, "test-pass") }
+        val uri = Uri.fromFile(file)
+        val preview = manager.previewRestore(uri, "test-pass")
+        assertTrue(preview.favoritesOnly)
+        assertTrue(preview.encrypted)
+        assertFalse(database.messageDao().message(12)!!.isFavorite)
+        val result = manager.restoreReviewedWithProgress(uri, "test-pass", preview.available, null, preview) {}
+        assertTrue(result.message, result.success)
+        assertTrue(result.message.contains("1 of 2"))
+        assertTrue(database.messageDao().message(12)!!.isFavorite)
+        assertEquals(photo.absolutePath, database.messageDao().message(11)!!.attachments.single().localFilePath)
+        assertEquals("COMPLETED", database.agentRunDao().getById("run")!!.status)
+        assertEquals("draft", database.chatRoomDao().getChatRooms().single().draftText)
+    }
+
+    @Test
+    fun supportedOlderPasswordHeaderIsDistinctFromMandatoryPasswordAndInvalidFiles() = runBlocking {
+        val file = File(context.cacheDir, "header.gptbackup")
+        val uri = Uri.fromFile(file)
+        file.writeBytes("GPTBKUP".encodeToByteArray() + byteArrayOf(1, 2))
+        assertEquals(RestoreRequirement.OPTIONAL_PASSWORD, manager.restoreRequirement(uri))
+        file.writeBytes("GPTBKUP".encodeToByteArray() + byteArrayOf(2, 2))
+        assertEquals(RestoreRequirement.PASSWORD, manager.restoreRequirement(uri))
+        file.writeBytes("GPT".encodeToByteArray())
+        assertTrue(runCatching { manager.restoreRequirement(uri) }.isFailure)
+        assertFalse(manager.restore(uri).success)
+    }
+
+    @Test
+    fun cancellingABlockedDocumentOpenSignalsItsProviderAndDoesNotHoldRestoreLock() = runBlocking {
+        val waiting = java.util.concurrent.CountDownLatch(1)
+        val stopped = java.util.concurrent.CountDownLatch(1)
+        val resolver = mockk<android.content.ContentResolver>()
+        val uri = Uri.parse("content://test-backup/waiting")
+        io.mockk.every { resolver.openAssetFileDescriptor(uri, "r", any()) } answers {
+            thirdArg<android.os.CancellationSignal>().setOnCancelListener { stopped.countDown() }
+            waiting.countDown()
+            stopped.await(15L, java.util.concurrent.TimeUnit.SECONDS)
+            null
+        }
+        val local = File(context.cacheDir, "available.gptbackup")
+        val localUri = Uri.fromFile(local)
+        val selected = CompleteBackupSelection(setOf(CompleteBackupSection.CONVERSATIONS))
+        assertTrue(manager.backup(localUri, selected, encrypt = false).success)
+        io.mockk.every { resolver.openAssetFileDescriptor(localUri, "r", any()) } answers {
+            context.contentResolver.openAssetFileDescriptor(localUri, "r", thirdArg<android.os.CancellationSignal>())
+        }
+        val remote = object : android.content.ContextWrapper(context) {
+            override fun getContentResolver() = resolver
+        }
+        val blockedManager = CompleteBackupManager(remote, database, preferences, vault, settings, legacy, benchmarkStore = benchmarkStore)
+        val task = launch(Dispatchers.IO) {
+            runCatching { blockedManager.previewRestore(uri) }
+        }
+        try {
+            assertTrue(waiting.await(10L, java.util.concurrent.TimeUnit.SECONDS))
+            val preview = kotlinx.coroutines.withTimeout(5_000L) { blockedManager.previewRestore(localUri) }
+            assertTrue(preview.available.includes(CompleteBackupSection.CONVERSATIONS))
+            task.cancel()
+            assertTrue(stopped.await(5L, java.util.concurrent.TimeUnit.SECONDS))
+        } finally {
+            stopped.countDown()
+            task.join()
+        }
+        assertFalse(context.cacheDir.listFiles().orEmpty().any { it.name.startsWith("complete-backup-preview-") })
+    }
+
+    @Test
+    fun blockedExportDoesNotOwnTheRestoreLockOrReportASuccessfulBackup() = runBlocking {
+        val uri = Uri.parse("content://test-backup/blocked-output")
+        val selected = CompleteBackupSelection(setOf(CompleteBackupSection.CONVERSATIONS))
+        val local = Uri.fromFile(File(context.cacheDir, "restore-while-exporting.gptbackup"))
+        assertTrue(manager.backup(local, selected, encrypt = false).success)
+        val waiting = java.util.concurrent.CountDownLatch(1)
+        val stopped = java.util.concurrent.CountDownLatch(1)
+        val resolver = mockk<android.content.ContentResolver>()
+        io.mockk.every { resolver.openAssetFileDescriptor(uri, "wt", any()) } answers {
+            thirdArg<android.os.CancellationSignal>().setOnCancelListener { stopped.countDown() }
+            waiting.countDown()
+            stopped.await(20L, java.util.concurrent.TimeUnit.SECONDS)
+            null
+        }
+        io.mockk.every { resolver.openAssetFileDescriptor(local, "r", any()) } answers {
+            context.contentResolver.openAssetFileDescriptor(local, "r", thirdArg<android.os.CancellationSignal>())
+        }
+        val remote = object : android.content.ContextWrapper(context) {
+            override fun getContentResolver() = resolver
+        }
+        val blocked = CompleteBackupManager(remote, database, preferences, vault, settings, legacy, benchmarkStore = benchmarkStore)
+        val task = launch(Dispatchers.IO) {
+            assertFalse(blocked.backup(uri, selected, encrypt = false).success)
+        }
+        try {
+            assertTrue(waiting.await(10L, java.util.concurrent.TimeUnit.SECONDS))
+            kotlinx.coroutines.withTimeout(10_000L) {
+                assertFalse(blocked.backup(uri, selected, encrypt = false).success)
+                val result = blocked.restore(local, selection = selected)
+                assertTrue(result.message, result.success)
+            }
+            task.cancel()
+            assertTrue(stopped.await(5L, java.util.concurrent.TimeUnit.SECONDS))
+        } finally {
+            stopped.countDown()
+            task.join()
+        }
+        assertFalse(blocked.recentBackups().any { it.uri == uri.toString() })
+    }
+
+    @Test
+    fun profilesRestoredWithoutCredentialsCannotReuseAnExistingProviderSecret() = runBlocking {
+        val provider = dev.chungjungsoo.gptmobile.data.database.entity.ProviderConnection(
+            uid = "archived-provider",
+            name = "Archived",
+            compatibleType = dev.chungjungsoo.gptmobile.data.model.ClientType.OPENAI,
+            secretRef = "provider_key"
+        )
+        val dao = database.providerConnectionDao()
+        dao.upsert(provider)
+        val uri = Uri.fromFile(File(context.cacheDir, "profiles.gptbackup"))
+        val selection = CompleteBackupSelection(setOf(CompleteBackupSection.PLATFORMS))
+        val backup = manager.backup(uri, selection, encrypt = false)
+        assertTrue(backup.message, backup.success)
+        dao.delete(provider)
+        vault.put("provider_key", "unrelated".encodeToByteArray())
+        val result = manager.restore(uri, selection = selection)
+        assertTrue(result.message, result.success)
+        assertEquals(null, requireNotNull(dao.getConnection(provider.uid)).secretRef)
+        assertEquals("unrelated", vault.read("provider_key")?.decodeToString())
+    }
+
+    @Test
+    fun unselectedOldPhotoPathsAreNotExpandedEvenOutsideTheModernAttachmentsFolder() = runBlocking {
+        val base = File(context.cacheDir, "small.gptbackup")
+        val selection = CompleteBackupSelection(setOf(CompleteBackupSection.CONVERSATIONS))
+        database.chatRoomDao().addChatRoom(ChatRoomV2(id = 1, title = "Saved"))
+        assertTrue(manager.backup(Uri.fromFile(base), selection, encrypt = false).success)
+        val stage = File(context.cacheDir, "make-old").apply { mkdirs() }
+        val contents = CompleteBackupArchive.read(base, stage, Long.MAX_VALUE)
+        val photo = File(context.cacheDir, "legacy.jpg").apply { writeBytes(ByteArray(2 * 1024 * 1024)) }
+        val files = contents.files.mapValues { File(stage, it.key) } + ("external/old-cache/media.jpg" to photo)
+        val oldFile = File(context.cacheDir, "old-full.gptbackup")
+        CompleteBackupArchive.write(oldFile, contents.copy(version = 1, sections = emptySet(), files = files.mapValues { it.value.length() }), files)
+        val uri = Uri.fromFile(oldFile)
+        val preview = manager.previewRestore(uri)
+        assertTrue(preview.available.includes(CompleteBackupSection.ATTACHMENTS))
+        val stages = mutableListOf<RestoreProgress>()
+        val restored = manager.restoreReviewedWithProgress(uri, null, selection, null, preview, stages::add)
+        assertTrue(restored.message, restored.success)
+        assertEquals(contents.files.values.sum(), stages.last { it.phase == RestorePhase.EXTRACTING }.totalBytes)
+        assertFalse(File(context.getExternalFilesDir(null), "old-cache/media.jpg").exists())
+        assertEquals("Saved", database.chatRoomDao().getChatRooms().single().title)
     }
 }

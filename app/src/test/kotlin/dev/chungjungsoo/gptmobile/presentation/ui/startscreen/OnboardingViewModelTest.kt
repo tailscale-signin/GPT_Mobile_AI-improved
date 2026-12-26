@@ -92,6 +92,31 @@ class OnboardingViewModelTest {
         assertEquals(true, progress.completed)
     }
 
+    @Test fun committedRestoreDuringResumeReloadRoutesOnceAfterTheReloadFinishes() = runTest(dispatcher) {
+        val model = OnboardingViewModel(store, settings, chats, backups)
+        advanceUntilIdle()
+        model.openBackupRestore {}
+        advanceUntilIdle()
+        val read = CompletableDeferred<OnboardingProgress>()
+        coEvery { store.read() } coAnswers { read.await() }
+        model.reload()
+        runCurrent()
+        val destinations = mutableListOf<WelcomeDestination>()
+        model.restored { destinations.add(it) }
+        model.restored { destinations.add(it) }
+        runCurrent()
+        assertFalse(progress.completed)
+        assertEquals(emptyList<WelcomeDestination>(), destinations)
+
+        coEvery { settings.fetchPlatformV2s() } returns listOf(PlatformV2(name = "Restored"))
+        read.complete(progress)
+        advanceUntilIdle()
+        assertEquals(listOf(WelcomeDestination.HOME), destinations)
+        assertEquals(true, progress.completed)
+        assertFalse(progress.restorePending)
+        assertFalse(model.state.value.saving)
+    }
+
     @Test fun restoredDisabledProfileCountsAsLocalDataButNeedsSetup() = runTest(dispatcher) {
         coEvery { settings.fetchPlatformV2s() } returns listOf(PlatformV2(name = "Free", enabled = false))
         val model = OnboardingViewModel(store, settings, chats, backups)

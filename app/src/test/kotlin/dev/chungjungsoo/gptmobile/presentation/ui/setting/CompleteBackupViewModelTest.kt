@@ -9,6 +9,7 @@ import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupManager
 import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSection
 import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSelection
 import dev.chungjungsoo.gptmobile.data.backup.RestorePhase
+import dev.chungjungsoo.gptmobile.data.backup.RestoreProgress
 import dev.chungjungsoo.gptmobile.data.backup.RestoreRequirement
 import dev.chungjungsoo.gptmobile.data.model.LocalRuntimeBackend
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
@@ -16,12 +17,15 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -56,7 +60,7 @@ class CompleteBackupViewModelTest {
         coEvery { manager.savedProtection() } returns BackupProtection()
         coEvery { manager.savedSelection() } returns CompleteBackupSelection.ALL
         coEvery { manager.restoreRequirement(any()) } returns RestoreRequirement.NONE
-        coEvery { manager.previewRestore(any(), any(), any()) } returns preview
+        coEvery { manager.previewRestore(any(), any(), any(), any()) } returns preview
         viewModel = SettingViewModelV2(settings, manager, dev.chungjungsoo.gptmobile.data.localruntime.FakeLocalRuntime())
         dispatcher.scheduler.advanceUntilIdle()
     }
@@ -74,7 +78,7 @@ class CompleteBackupViewModelTest {
         assertFalse(viewModel.prepareBackupPicker(restoring = true))
         viewModel.backupDestinationSelected(null)
         assertTrue(viewModel.backupUi.value.canBackup)
-        coVerify(exactly = 0) { manager.backup(any()) }
+        coVerify(exactly = 0) { manager.backup(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -86,14 +90,14 @@ class CompleteBackupViewModelTest {
         viewModel.updateBackupSection(CompleteBackupSection.SETTINGS, true)
         assertEquals(selection, viewModel.backupUi.value.selection)
         assertFalse(selection.requiresEncryption)
-        coEvery { manager.backup(uri, selection, null, encrypt = false) } returns BackupRestoreResult(true, "Saved")
+        coEvery { manager.backup(uri, selection, null, encrypt = false, onBytesWritten = any()) } returns BackupRestoreResult(true, "Saved")
         coEvery { manager.restoreReviewedWithProgress(uri, null, CompleteBackupSelection.ALL.forExport(), null, preview, any()) } returns BackupRestoreResult(true, "Restored")
 
         assertTrue(viewModel.prepareBackupPicker(restoring = false))
         viewModel.backupDestinationSelected(uri)
         advanceUntilIdle()
         assertFalse(viewModel.backupUi.value.isWorking)
-        coVerify(exactly = 1) { manager.backup(uri, selection, null, encrypt = false) }
+        coVerify(exactly = 1) { manager.backup(uri, selection, null, encrypt = false, onBytesWritten = any()) }
         assertEquals("Saved", viewModel.backupUi.value.message)
 
         viewModel.selectAllBackupSections()
@@ -111,6 +115,51 @@ class CompleteBackupViewModelTest {
     }
 
     @Test
+    fun stalledDestinationReleasesActionsAndLateSuccessCannotReplaceANewOperation() = runTest(dispatcher) {
+        val stale = CompletableDeferred<BackupRestoreResult>()
+        val first = mockk<Uri>()
+        val second = mockk<Uri>()
+        viewModel.clearBackupSections()
+        viewModel.updateBackupSection(CompleteBackupSection.SETTINGS, true)
+        coEvery { manager.backup(first, any(), any(), any(), any(), any()) } coAnswers {
+            val progress = arg<(Long) -> Unit>(5)
+            progress(0L)
+            kotlinx.coroutines.delay(150_000L)
+            progress(8192L)
+            withContext(NonCancellable) { stale.await() }
+        }
+        coEvery { manager.backup(second, any(), any(), any(), any(), any()) } returns BackupRestoreResult(true, "Saved locally")
+        viewModel.backupDestinationSelected(first)
+        advanceTimeBy(190_000L)
+        assertTrue(viewModel.backupUi.value.isWorking)
+        assertEquals(8192L, viewModel.backupUi.value.bytesWritten)
+        advanceTimeBy(150_000L)
+        assertTrue(viewModel.backupUi.value.canBackup)
+        assertTrue(viewModel.backupUi.value.isError)
+        viewModel.backupDestinationSelected(second)
+        runCurrent()
+        stale.complete(BackupRestoreResult(true, "Old destination"))
+        advanceUntilIdle()
+        assertEquals("Saved locally", viewModel.backupUi.value.message)
+        assertEquals(null, viewModel.backupUi.value.bytesWritten)
+    }
+
+    @Test
+    fun cancellingAnExportAllowsAnotherRestoreImmediately() = runTest(dispatcher) {
+        viewModel.clearBackupSections()
+        viewModel.updateBackupSection(CompleteBackupSection.CONVERSATIONS, true)
+        coEvery { manager.backup(any(), any(), any(), any(), any(), any()) } coAnswers { kotlinx.coroutines.awaitCancellation() }
+        viewModel.backupDestinationSelected(mockk<Uri>())
+        runCurrent()
+        assertTrue(viewModel.backupUi.value.isWorking)
+        viewModel.cancelExport()
+        assertTrue(viewModel.prepareBackupPicker(restoring = true))
+        viewModel.restoreSourceSelected(mockk<Uri>())
+        advanceUntilIdle()
+        assertEquals(preview, viewModel.backupUi.value.restorePreview)
+    }
+
+    @Test
     fun healthBackupRequiresPasswordBeforePickingDestination() = runTest(dispatcher) {
         val uri = mockk<Uri>()
         viewModel.clearBackupSections()
@@ -121,7 +170,7 @@ class CompleteBackupViewModelTest {
         assertFalse(viewModel.prepareBackupPicker(restoring = false))
         viewModel.backupDestinationSelected(uri)
         advanceUntilIdle()
-        coVerify(exactly = 0) { manager.backup(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { manager.backup(any(), any(), any(), any(), any(), any()) }
         assertFalse(viewModel.backupUi.value.isBusy)
         viewModel.updateBackupPassword("health-password")
         assertTrue(viewModel.prepareBackupPicker(restoring = false))
@@ -138,11 +187,11 @@ class CompleteBackupViewModelTest {
         assertTrue(viewModel.backupUi.value.requiresRecoveryKey)
         viewModel.restoreRecoveryKeySelected(null)
         viewModel.confirmRestore()
-        coVerify(exactly = 0) { manager.previewRestore(any(), any(), any()) }
+        coVerify(exactly = 0) { manager.previewRestore(any(), any(), any(), any()) }
         coVerify(exactly = 0) { manager.restoreReviewedWithProgress(any(), any(), any(), any(), any(), any()) }
         viewModel.restoreRecoveryKeySelected(key)
         advanceUntilIdle()
-        coVerify(exactly = 1) { manager.previewRestore(uri, null, key) }
+        coVerify(exactly = 1) { manager.previewRestore(uri, null, key, any()) }
         viewModel.confirmRestore()
         advanceUntilIdle()
         coVerify(exactly = 1) { manager.restoreReviewedWithProgress(uri, null, CompleteBackupSelection.ALL.forExport(), key, preview, any()) }
@@ -158,12 +207,12 @@ class CompleteBackupViewModelTest {
         viewModel.updateBackupPasswordProtection(true)
         viewModel.updateBackupPassword("health-password")
         advanceUntilIdle()
-        coEvery { manager.backup(uri, selection, "health-password", encrypt = true) } returns BackupRestoreResult(true, "Health saved")
+        coEvery { manager.backup(uri, selection, "health-password", encrypt = true, onBytesWritten = any()) } returns BackupRestoreResult(true, "Health saved")
 
         assertTrue(viewModel.prepareBackupPicker(restoring = false))
         viewModel.backupDestinationSelected(uri)
         advanceUntilIdle()
-        coVerify(exactly = 1) { manager.backup(uri, selection, "health-password", encrypt = true) }
+        coVerify(exactly = 1) { manager.backup(uri, selection, "health-password", encrypt = true, onBytesWritten = any()) }
         assertFalse(viewModel.backupUi.value.isWorking)
         assertFalse(viewModel.backupUi.value.isBusy)
         assertEquals("Health saved", viewModel.backupUi.value.message)
@@ -178,7 +227,7 @@ class CompleteBackupViewModelTest {
         advanceUntilIdle()
         assertTrue(viewModel.backupUi.value.isError)
         assertFalse(viewModel.backupUi.value.isBusy)
-        coVerify(exactly = 0) { manager.backup(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { manager.backup(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -204,10 +253,10 @@ class CompleteBackupViewModelTest {
         viewModel.inspectRestore()
         viewModel.confirmRestore()
         advanceUntilIdle()
-        coVerify(exactly = 0) { manager.previewRestore(any(), any(), any()) }
+        coVerify(exactly = 0) { manager.previewRestore(any(), any(), any(), any()) }
         coVerify(exactly = 0) { manager.restoreReviewedWithProgress(any(), any(), any(), any(), any(), any()) }
         viewModel.updateLegacyBackupPassword("wrong-password")
-        coEvery { manager.previewRestore(uri, "wrong-password", null) } throws IllegalArgumentException("Wrong password")
+        coEvery { manager.previewRestore(uri, "wrong-password", null, any()) } throws IllegalArgumentException("Wrong password")
         viewModel.inspectRestore()
         advanceUntilIdle()
         assertTrue(viewModel.backupUi.value.isError)
@@ -229,12 +278,12 @@ class CompleteBackupViewModelTest {
         viewModel.updateBackupPassword("new-password")
         advanceUntilIdle()
         val uri = mockk<Uri>()
-        coEvery { manager.backup(uri, CompleteBackupSelection.ALL.forExport(), "new-password", encrypt = true) } returns BackupRestoreResult(true, "Saved")
+        coEvery { manager.backup(uri, CompleteBackupSelection.ALL.forExport(), "new-password", encrypt = true, onBytesWritten = any()) } returns BackupRestoreResult(true, "Saved")
         assertTrue(viewModel.prepareBackupPicker(restoring = false))
         viewModel.backupDestinationSelected(uri)
         advanceUntilIdle()
         coVerify { manager.saveProtection(BackupProtection(true, "new-password")) }
-        coVerify { manager.backup(uri, CompleteBackupSelection.ALL.forExport(), "new-password", encrypt = true) }
+        coVerify { manager.backup(uri, CompleteBackupSelection.ALL.forExport(), "new-password", encrypt = true, onBytesWritten = any()) }
         assertFalse(viewModel.backupUi.value.isBusy)
     }
 
@@ -291,7 +340,7 @@ class CompleteBackupViewModelTest {
     @Test
     fun failedPreviewNeverAllowsRestorationAndShowsAnActionableError() = runTest(dispatcher) {
         val uri = mockk<Uri>()
-        coEvery { manager.previewRestore(uri, null, null) } throws IllegalArgumentException("This backup requires a newer app version.")
+        coEvery { manager.previewRestore(uri, null, null, any()) } throws IllegalArgumentException("This backup requires a newer app version.")
         assertTrue(viewModel.prepareBackupPicker(restoring = true))
         viewModel.restoreSourceSelected(uri)
         advanceUntilIdle()
@@ -307,7 +356,7 @@ class CompleteBackupViewModelTest {
     fun cancellingDuringPreviewDoesNotResurrectTheSelectedFileOrAuthorizeRestore() = runTest(dispatcher) {
         val uri = mockk<Uri>()
         val result = CompletableDeferred<BackupRestorePreview>()
-        coEvery { manager.previewRestore(uri, null, null) } coAnswers { result.await() }
+        coEvery { manager.previewRestore(uri, null, null, any()) } coAnswers { result.await() }
         assertTrue(viewModel.prepareBackupPicker(restoring = true))
         viewModel.restoreSourceSelected(uri)
         runCurrent()
@@ -324,7 +373,7 @@ class CompleteBackupViewModelTest {
     @Test
     fun selectingOnlyMissingSectionsCannotReportSuccessfulRestore() = runTest(dispatcher) {
         val uri = mockk<Uri>()
-        coEvery { manager.previewRestore(uri, null, null) } returns preview.copy(available = CompleteBackupSelection(setOf(CompleteBackupSection.SETTINGS)))
+        coEvery { manager.previewRestore(uri, null, null, any()) } returns preview.copy(available = CompleteBackupSelection(setOf(CompleteBackupSection.SETTINGS)))
         viewModel.clearBackupSections()
         viewModel.updateBackupSection(CompleteBackupSection.CONVERSATIONS, true)
         assertTrue(viewModel.prepareBackupPicker(restoring = true))
@@ -351,7 +400,7 @@ class CompleteBackupViewModelTest {
         assertTrue(viewModel.prepareBackupPicker(restoring = true))
         header.complete(RestoreRequirement.NONE)
         advanceUntilIdle()
-        coVerify(exactly = 0) { manager.previewRestore(any(), any(), any()) }
+        coVerify(exactly = 0) { manager.previewRestore(any(), any(), any(), any()) }
     }
 
     @Test
@@ -417,6 +466,24 @@ class CompleteBackupViewModelTest {
     }
 
     @Test
+    fun slowSavedPasswordDoesNotBlockSelectingABackupOrDisableEncryption() = runTest(dispatcher) {
+        val pending = CompletableDeferred<BackupProtection>()
+        coEvery { manager.savedProtection() } coAnswers { withContext(NonCancellable) { pending.await() } }
+        viewModel.openBackupRestoreDialog()
+        advanceTimeBy(15_001L)
+        val state = viewModel.backupUi.value
+        assertFalse(state.isBusy)
+        assertFalse(state.isLoadingProtection)
+        assertTrue(state.passwordProtectionEnabled)
+        assertTrue(viewModel.prepareBackupPicker(restoring = true))
+        pending.complete(BackupProtection(false, "stale"))
+        runCurrent()
+        assertEquals("", viewModel.backupUi.value.backupPassword)
+        assertTrue(viewModel.backupUi.value.isBusy)
+        viewModel.cancelBackupPicker()
+    }
+
+    @Test
     fun closingWhileLoadingProtectionUnlocksUiAndRejectsStaleInput() = runTest(dispatcher) {
         val pending = CompletableDeferred<BackupProtection>()
         coEvery { manager.savedProtection() } coAnswers { withContext(NonCancellable) { pending.await() } }
@@ -429,5 +496,147 @@ class CompleteBackupViewModelTest {
         pending.complete(BackupProtection(true, "stale-password"))
         advanceUntilIdle()
         assertEquals("", viewModel.backupUi.value.backupPassword)
+    }
+
+    @Test
+    fun firstGenerationBackupAcceptsNoPasswordOrTheOriginalShortPassword() = runTest(dispatcher) {
+        val uri = mockk<Uri>()
+        coEvery { manager.restoreRequirement(uri) } returns RestoreRequirement.OPTIONAL_PASSWORD
+        coEvery { manager.previewRestore(uri, null, null, any()) } throws IllegalStateException("Check the original password.")
+        viewModel.restoreSourceSelected(uri)
+        advanceUntilIdle()
+        assertTrue(viewModel.backupUi.value.optionalLegacyPassword)
+        assertFalse(viewModel.backupUi.value.requiresLegacyPassword)
+        coVerify(exactly = 0) { manager.previewRestore(any(), any(), any(), any()) }
+        viewModel.inspectRestore()
+        advanceUntilIdle()
+        assertTrue(viewModel.backupUi.value.isError)
+        viewModel.updateLegacyBackupPassword("old")
+        viewModel.inspectRestore()
+        advanceUntilIdle()
+        coVerify(exactly = 1) { manager.previewRestore(uri, "old", null, any()) }
+        assertEquals(preview, viewModel.backupUi.value.restorePreview)
+        coVerify(exactly = 0) { manager.restoreReviewedWithProgress(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun restoreGroupsAffectOnlyAvailableSectionsAndNeverChangeExportSettings() = runTest(dispatcher) {
+        val uri = mockk<Uri>()
+        val export = viewModel.backupUi.value.selection
+        val contents = CompleteBackupSelection(setOf(CompleteBackupSection.CONVERSATIONS, CompleteBackupSection.ATTACHMENTS))
+        coEvery { manager.previewRestore(uri, null, null, any()) } returns preview.copy(available = contents)
+        viewModel.restoreSourceSelected(uri)
+        advanceUntilIdle()
+        assertEquals(setOf(CompleteBackupSection.CONVERSATIONS), viewModel.backupUi.value.selection.sections)
+        viewModel.clearBackupSections()
+        viewModel.updateBackupGroup(dev.chungjungsoo.gptmobile.data.backup.CompleteBackupGroup.CONVERSATIONS, true)
+        assertEquals(contents, viewModel.backupUi.value.selection)
+        viewModel.cancelBackupPicker()
+        advanceUntilIdle()
+        assertEquals(export, viewModel.backupUi.value.selection)
+        coVerify(exactly = 0) { manager.saveSelection(any()) }
+    }
+
+    @Test
+    fun inspectionContinuesWhileProgressAdvancesAndOnlyTimesOutWhenIdle() = runTest(dispatcher) {
+        val uri = mockk<Uri>()
+        coEvery { manager.previewRestore(uri, null, null, any()) } coAnswers {
+            val report = arg<(RestoreProgress) -> Unit>(3)
+            repeat(4) {
+                kotlinx.coroutines.delay(75_000L)
+                report(RestoreProgress(RestorePhase.DECRYPTING, (it + 1L) * 10L, 100L))
+            }
+            kotlinx.coroutines.awaitCancellation()
+        }
+        viewModel.restoreSourceSelected(uri)
+        advanceTimeBy(305_000L)
+        assertEquals(40L, viewModel.backupUi.value.restoreProgress?.completedBytes)
+        assertTrue(viewModel.backupUi.value.isInspectingRestore)
+        advanceUntilIdle()
+        assertFalse(viewModel.backupUi.value.isBusy)
+        assertTrue(viewModel.backupUi.value.isError)
+        assertEquals(null, viewModel.backupUi.value.restoreUri)
+        assertTrue(viewModel.prepareBackupPicker(restoring = true))
+    }
+
+    @Test
+    fun interruptedHeaderAndPreviewReleaseThePickerForRetry() = runTest(dispatcher) {
+        val uri = mockk<Uri>()
+        coEvery { manager.restoreRequirement(uri) } throws CancellationException("Interrupted open")
+        viewModel.restoreSourceSelected(uri)
+        runCurrent()
+        assertFalse(viewModel.backupUi.value.isBusy)
+        assertFalse(viewModel.backupUi.value.isInspectingRestore)
+        assertTrue(viewModel.backupUi.value.isError)
+        assertEquals(null, viewModel.backupUi.value.restoreUri)
+        assertTrue(viewModel.prepareBackupPicker(restoring = true))
+        coEvery { manager.restoreRequirement(uri) } returns RestoreRequirement.NONE
+        coEvery { manager.previewRestore(uri, null, null, any()) } throws CancellationException("Interrupted preview")
+        viewModel.restoreSourceSelected(uri)
+        runCurrent()
+        assertFalse(viewModel.backupUi.value.isBusy)
+        assertFalse(viewModel.backupUi.value.isInspectingRestore)
+        assertTrue(viewModel.backupUi.value.isError)
+        assertEquals(null, viewModel.backupUi.value.restoreProgress)
+        assertEquals(null, viewModel.backupUi.value.restorePreview)
+        assertTrue(viewModel.prepareBackupPicker(restoring = true))
+        coVerify(exactly = 0) { manager.restoreReviewedWithProgress(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun commitDoesNotWaitForProtectionAndRecreatedHostConsumesTheResultOnce() = runTest(dispatcher) {
+        viewModel.openBackupRestoreDialog()
+        runCurrent()
+        val uri = mockk<Uri>()
+        val result = BackupRestoreResult(true, "Restored conversations. Statistics were skipped.")
+        coEvery { manager.savedProtection() } coAnswers { kotlinx.coroutines.awaitCancellation() }
+        coEvery { manager.restoreReviewedWithProgress(any(), any(), any(), any(), any(), any()) } coAnswers {
+            arg<(RestoreProgress) -> Unit>(5)(RestoreProgress(RestorePhase.FINALIZING))
+            result
+        }
+        viewModel.restoreSourceSelected(uri)
+        runCurrent()
+        viewModel.confirmRestore()
+        runCurrent()
+        assertFalse(viewModel.backupUi.value.isBusy)
+        assertFalse(viewModel.backupUi.value.isWorking)
+        assertEquals(result.message, viewModel.backupUi.value.message)
+        coVerify(exactly = 1) { manager.savedProtection() }
+        // No collector existed during the commit. A replacement host must see the full
+        // result, including warnings, even if the previous collector disappeared.
+        assertEquals(result, viewModel.restoreCompleted.first())
+        assertEquals(result, viewModel.restoreCompleted.first())
+        assertTrue(viewModel.consumeRestoreCompletion(result))
+        assertFalse(viewModel.consumeRestoreCompletion(result))
+        assertEquals(null, viewModel.restoreCompleted.first())
+    }
+
+    @Test
+    fun confirmedRestoreTimesOutOnlyBeforeTheLiveTransaction() = runTest(dispatcher) {
+        val uri = mockk<Uri>()
+        coEvery { manager.restoreReviewedWithProgress(any(), any(), any(), any(), any(), any()) } coAnswers {
+            kotlinx.coroutines.awaitCancellation()
+        }
+        viewModel.restoreSourceSelected(uri)
+        advanceUntilIdle()
+        viewModel.confirmRestore()
+        advanceUntilIdle()
+        assertTrue(viewModel.backupUi.value.isError)
+        assertFalse(viewModel.backupUi.value.isBusy)
+        val completed = CompletableDeferred<BackupRestoreResult>()
+        coEvery { manager.restoreReviewedWithProgress(any(), any(), any(), any(), any(), any()) } coAnswers {
+            arg<(RestoreProgress) -> Unit>(5)(RestoreProgress(RestorePhase.APPLYING))
+            completed.await()
+        }
+        viewModel.restoreSourceSelected(uri)
+        advanceUntilIdle()
+        viewModel.confirmRestore()
+        advanceTimeBy(400_000L)
+        viewModel.cancelRestorePreparation()
+        assertTrue(viewModel.backupUi.value.isWorking)
+        assertFalse(viewModel.backupUi.value.canCancelRestore)
+        completed.complete(BackupRestoreResult(true, "Done"))
+        advanceUntilIdle()
+        assertEquals("Done", viewModel.backupUi.value.message)
     }
 }

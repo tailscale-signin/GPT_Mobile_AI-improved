@@ -11,10 +11,11 @@ import java.io.File
 internal object CompleteBackupDatabase {
     fun snapshot(source: SupportSQLiteDatabase, target: File, selection: CompleteBackupSelection? = null) {
         // Retain the full schema but avoid copying heavy rows just to delete them in retainSections.
-        // Standalone snapshots and the legacy converter still receive the full database.
+        // Standalone snapshots still receive the full database.
         val selectedTables = selection?.let { tablesFor(it) + setOf("android_metadata", "room_master_table") }
-        RunPolicySnapshotDatabase.validateReferences(source)
-        dev.chungjungsoo.gptmobile.data.database.CombinedDocumentDatabase.validateReferences(source)
+        // Profile/settings-only merges must not scan every conversation and its revision history.
+        if (selectedTables == null || "agent_runs" in selectedTables) RunPolicySnapshotDatabase.validateReferences(source)
+        if (selectedTables == null || "messages_v2" in selectedTables) dev.chungjungsoo.gptmobile.data.database.CombinedDocumentDatabase.validateReferences(source)
         SQLiteDatabase.openOrCreateDatabase(target, null).use { copy ->
             copy.execSQL("DROP TABLE IF EXISTS android_metadata")
             copy.beginTransaction()
@@ -27,15 +28,7 @@ internal object CompleteBackupDatabase {
                 tables(source, includeMetadata = true).filterNot { it in AMAZON_OPERATIONAL }.forEach { table ->
                     if (selectedTables != null && table !in selectedTables) return@forEach
                     // Never copy excluded local paths into pages of the portable SQLite file.
-                    val excluded = if (selection != null && !selection.includes(CompleteBackupSection.ATTACHMENTS)) {
-                        when (table) {
-                            "messages_v2" -> "attachments"
-                            "chats_v2" -> "draft_attachments"
-                            else -> null
-                        }
-                    } else {
-                        null
-                    }
+                    val excluded = excludedAttachmentColumn(table, selection)
                     val projection = if (excluded == null) {
                         "*"
                     } else {
@@ -85,16 +78,23 @@ internal object CompleteBackupDatabase {
         }
     }
 
-    fun validate(source: SupportSQLiteDatabase, destination: SupportSQLiteDatabase) {
+    fun validate(source: SupportSQLiteDatabase, destination: SupportSQLiteDatabase, checkActive: () -> Unit = {}) {
+        checkActive()
         require(source.version == destination.version) { "Unsupported backup database version." }
         val sourceTables = tables(source).toSet()
         val destinationTables = tables(destination)
-        require(sourceTables.none { it.startsWith("retained_v50_gateway_") && it !in destinationTables }) { "This backup includes retained gateway evidence from an earlier database format. Its archive schema is unavailable in this installation, so restoration was stopped before changing any data. Keep the complete backup and reconnect to the original gateway to recover its canonical transcript." }
-        val missingTables = destinationTables.filterNot { it in sourceTables }
+
+        // The alternate v50 migration creates these side tables even on phones that
+        // never used Gateway. Only an empty side table can be absent at either end.
+        fun emptyRetainedTable(db: SupportSQLiteDatabase, name: String): Boolean =
+            name.startsWith("retained_v50_gateway_") && db.query("SELECT 1 FROM ${quote(name)} LIMIT 1").use { !it.moveToFirst() }
+        require(sourceTables.none { it.startsWith("retained_v50_gateway_") && it !in destinationTables && !emptyRetainedTable(source, it) }) { "This backup includes retained gateway evidence from an earlier database format. Its archive schema is unavailable in this installation, so restoration was stopped before changing any data. Keep the complete backup and reconnect to the original gateway to recover its canonical transcript." }
+        val missingTables = destinationTables.filterNot { it in sourceTables || emptyRetainedTable(destination, it) }
         require(missingTables.isEmpty()) {
             "The backup is missing required records (${missingTables.joinToString()}). Your current data has not been changed."
         }
         destinationTables.filter { it in sourceTables }.forEach { table ->
+            checkActive()
             val incoming = columns(source, table)
             val target = columns(destination, table)
             val hasRows = source.query("SELECT 1 FROM ${quote(table)} LIMIT 1").use { it.moveToFirst() }
@@ -108,19 +108,32 @@ internal object CompleteBackupDatabase {
                 }
             }
         }
+        checkActive()
         source.query("PRAGMA integrity_check").use { require(it.moveToFirst() && it.getString(0) == "ok") { "Damaged backup database." } }
+        checkActive()
         source.query("PRAGMA foreign_key_check").use { require(!it.moveToFirst()) { "Backup contains broken data relationships." } }
+        checkActive()
         RunPolicySnapshotDatabase.validateReferences(source)
+        checkActive()
         dev.chungjungsoo.gptmobile.data.database.CombinedDocumentDatabase.validateReferences(source)
+        checkActive()
     }
 
-    fun restore(source: SupportSQLiteDatabase, destination: SupportSQLiteDatabase) {
-        validate(source, destination)
+    fun restore(
+        source: SupportSQLiteDatabase,
+        destination: SupportSQLiteDatabase,
+        selection: CompleteBackupSelection? = null,
+        checkActive: () -> Unit = {}
+    ) {
+        // Build the fresh Room database from the requested sections only. Reuse
+        // section ownership and dependency rules, including Combined/Gateway runs.
+        if (selection != null) return restoreSections(source, destination, selection, checkActive)
+        validate(source, destination, checkActive)
         val protectedChatIds = lockedConversationIds(destination)
         val order = dependencyOrder(destination).filterNot { it in AMAZON_OPERATIONAL }
         order.asReversed().forEach { destination.execSQL("DELETE FROM ${quote(it)}") }
         order.forEach { table ->
-            copyCompatibleRows(source, destination, table)
+            copyCompatibleRows(source, destination, table, null, checkActive)
         }
         preserveConversationPrivacy(destination, protectedChatIds)
         destination.execSQL("DELETE FROM sqlite_sequence WHERE name NOT GLOB 'conversation_search_*'")
@@ -164,9 +177,10 @@ internal object CompleteBackupDatabase {
     fun restoreSections(
         source: SupportSQLiteDatabase,
         destination: SupportSQLiteDatabase,
-        selection: CompleteBackupSelection
+        selection: CompleteBackupSelection,
+        checkActive: () -> Unit = {}
     ) {
-        validate(source, destination)
+        validate(source, destination, checkActive)
         val selectedTables = tablesFor(selection.normalized())
         if (selectedTables.isEmpty()) return
         val protectedChatIds = if ("chats_v2" in selectedTables) lockedConversationIds(destination) else emptyList()
@@ -177,8 +191,9 @@ internal object CompleteBackupDatabase {
             .forEach { destination.execSQL("DELETE FROM ${quote(it)}") }
 
         order.filter { it in selectedTables }.forEach { table ->
-            copyCompatibleRows(source, destination, table)
+            copyCompatibleRows(source, destination, table, selection, checkActive)
         }
+        checkActive()
         preserveConversationPrivacy(destination, protectedChatIds)
 
         selectedTables.forEach { table ->
@@ -365,19 +380,57 @@ internal object CompleteBackupDatabase {
 
     private fun quote(name: String): String = "\"${name.replace("\"", "\"\"")}\""
 
+    private fun excludedAttachmentColumn(table: String, selection: CompleteBackupSelection?): String? {
+        if (selection == null || selection.includes(CompleteBackupSection.ATTACHMENTS)) return null
+        return when (table) {
+            "messages_v2" -> "attachments"
+            "chats_v2" -> "draft_attachments"
+            else -> null
+        }
+    }
+
     /** Import into the current schema, allowing new nullable/defaulted columns and ignoring retired fields. */
-    private fun copyCompatibleRows(source: SupportSQLiteDatabase, destination: SupportSQLiteDatabase, table: String) {
-        if (table !in tables(source)) return
+    private fun copyCompatibleRows(
+        source: SupportSQLiteDatabase,
+        destination: SupportSQLiteDatabase,
+        table: String,
+        selection: CompleteBackupSelection?,
+        checkActive: () -> Unit
+    ) {
+        checkActive()
         val incoming = columns(source, table)
         val target = columns(destination, table)
         val names = target.keys.filter { it in incoming }
         if (names.isEmpty()) return
+        // An older archive may have megabytes of media metadata in one row.
+        // Project it out before Android tries to fit the row in a CursorWindow.
+        val excluded = excludedAttachmentColumn(table, selection)
         val projection = names.joinToString { name ->
             val column = target.getValue(name)
-            if (column.required && column.defaultValue != null) "COALESCE(${quote(name)}, ${column.defaultValue}) AS ${quote(name)}" else quote(name)
+            when {
+                name == excluded -> "'[]' AS ${quote(name)}"
+                column.required && column.defaultValue != null -> "COALESCE(${quote(name)}, ${column.defaultValue}) AS ${quote(name)}"
+                else -> quote(name)
+            }
         }
         source.query("SELECT $projection FROM ${quote(table)}").use { rows ->
-            copyRows(table, rows) { sql, values -> destination.execSQL(sql, values) }
+            if (!rows.moveToFirst()) return
+            val sql = "INSERT INTO ${quote(table)} (${names.joinToString { quote(it) }}) VALUES (${names.joinToString { "?" }})"
+            destination.compileStatement(sql).use { statement ->
+                do {
+                    if (rows.position % 128 == 0) checkActive()
+                    for (index in names.indices) {
+                        when (rows.getType(index)) {
+                            Cursor.FIELD_TYPE_NULL -> statement.bindNull(index + 1)
+                            Cursor.FIELD_TYPE_INTEGER -> statement.bindLong(index + 1, rows.getLong(index))
+                            Cursor.FIELD_TYPE_FLOAT -> statement.bindDouble(index + 1, rows.getDouble(index))
+                            Cursor.FIELD_TYPE_BLOB -> statement.bindBlob(index + 1, rows.getBlob(index))
+                            else -> statement.bindString(index + 1, rows.getString(index))
+                        }
+                    }
+                    statement.executeInsert()
+                } while (rows.moveToNext())
+            }
         }
     }
 

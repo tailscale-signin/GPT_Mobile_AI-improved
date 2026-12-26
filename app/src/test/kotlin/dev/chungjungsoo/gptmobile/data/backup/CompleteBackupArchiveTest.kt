@@ -1,9 +1,11 @@
 package dev.chungjungsoo.gptmobile.data.backup
 
 import android.app.Application
+import android.net.Uri
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,12 +15,28 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class CompleteBackupArchiveTest {
     @get:Rule val temp = TemporaryFolder()
+
+    @Test
+    fun documentWriterTruncatesAnOlderFileAndReaderGetsTheSameBytes() = runBlocking {
+        val file = temp.newFile("prior.gptbackup").apply { writeBytes(ByteArray(400_000)) }
+        val uri = Uri.fromFile(file)
+        val resolver = RuntimeEnvironment.getApplication().contentResolver
+        val bytes = ByteArray(132_011) { (it % 239).toByte() }
+        val totals = mutableListOf<Long>()
+        RestoreDocument.write(resolver, uri, totals::add) { it.write(bytes) }
+        assertEquals(bytes.size.toLong(), totals.last())
+        assertEquals(bytes.size.toLong(), file.length())
+        RestoreDocument.read(resolver, uri) { input, _ ->
+            org.junit.Assert.assertArrayEquals(bytes, input.readBytes())
+        }
+    }
 
     @Test
     fun archivePreservesFilesAndExplicitPreferenceValues() {
@@ -103,6 +121,78 @@ class CompleteBackupArchiveTest {
         storage.recoverInterruptedRestore(committedTransactionId = null)
 
         assertEquals("original", original.readText())
+        assertFalse(journal.exists())
+    }
+
+    @Test
+    fun interruptedBatchUsesOnePlanAndRollsBackOnlyStartedFiles() {
+        val internal = temp.newFolder("batch")
+        val journal = File(temp.root, "batch.json")
+        val staging = temp.newFolder("batch-stage")
+        val paths = (0 until 128).mapTo(linkedSetOf()) { "internal/photos/$it" }
+        paths.forEach { path ->
+            File(staging, path).apply {
+                parentFile!!.mkdirs()
+                writeText("from backup")
+            }
+        }
+        val original = File(internal, "photos/0").apply {
+            parentFile!!.mkdirs()
+            writeText("original")
+        }
+        val conflict = File(internal, "directory/keep").apply {
+            parentFile!!.mkdirs()
+            writeText("unrelated")
+        }
+        File(staging, "internal/directory").writeText("must not replace a directory")
+        paths += "internal/directory"
+        paths += "internal/later"
+        fun storage() = CompleteBackupFiles(mapOf("internal" to internal), transactionJournal = journal)
+
+        assertThrows(IllegalStateException::class.java) {
+            storage().replacement(staging, paths, "batch").apply()
+        }
+        assertEquals("from backup", original.readText())
+        assertEquals("from backup", File(internal, "photos/127").readText())
+        // Progress no longer rewrites every entry in the plan as the batch advances.
+        assertFalse(journal.readText().contains("\"started\":true"))
+        val later = File(internal, "later").apply { writeText("created independently") }
+        storage().recoverInterruptedRestore(committedTransactionId = null)
+
+        assertEquals("original", original.readText())
+        assertEquals(listOf("0"), original.parentFile!!.list().orEmpty().toList())
+        assertEquals("unrelated", conflict.readText())
+        assertEquals("created independently", later.readText())
+        assertFalse(journal.exists())
+        assertFalse(temp.root.walkTopDown().any { it.name.startsWith(".full-restore-") })
+    }
+
+    @Test
+    fun previousJournalFormatStillRecoversStartedFilesAndLeavesUnstartedFilesAlone() {
+        val internal = temp.newFolder("legacy")
+        val original = File(internal, ".full-restore-old/existing").apply {
+            parentFile!!.mkdirs()
+            writeText("original")
+        }
+        val restored = File(internal, "existing").apply { writeText("restored") }
+        val added = File(internal, "added").apply { writeText("new") }
+        val later = File(internal, "later").apply { writeText("independent") }
+        val journal = temp.newFile("old.json").apply {
+            writeText(
+                """{"id":"old","entries":[
+                    {"path":"internal/existing","existedBefore":true,"started":true},
+                    {"path":"internal/added","existedBefore":false,"started":true},
+                    {"path":"internal/later","existedBefore":false,"started":false}
+                ]}"""
+            )
+        }
+        CompleteBackupFiles(mapOf("internal" to internal), transactionJournal = journal)
+            .recoverInterruptedRestore(committedTransactionId = null)
+
+        assertEquals("original", restored.readText())
+        assertFalse(original.exists())
+        assertFalse(added.exists())
+        assertEquals("independent", later.readText())
         assertFalse(journal.exists())
     }
 

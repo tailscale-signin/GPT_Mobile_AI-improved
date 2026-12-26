@@ -2,6 +2,8 @@ package dev.chungjungsoo.gptmobile.data.backup
 
 import android.util.AtomicFile
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption
 import java.util.UUID
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -96,16 +98,21 @@ internal class CompleteBackupFiles(
         val atomic = AtomicFile(file)
         val journal = atomic.openRead().bufferedReader().use { Json.decodeFromString<RestoreJournal>(it.readText()) }
         if (committedTransactionId != journal.id) {
-            journal.entries.asReversed().forEach { entry ->
+            val markers = markerDirectory(file, journal.id)
+            for (index in journal.entries.indices.reversed()) {
+                val entry = journal.entries[index]
+                // Older versions wrote started into the plan. New files use individual
+                // intent markers. An existing file's preserved original is its own marker.
+                if (!entry.existedBefore && !entry.started && !File(markers, index.toString()).isFile) continue
                 val target = target(entry.path)
                 val previous = previousFile(journal.id, entry.path)
                 when {
-                    previous.exists() -> {
-                        check(!target.exists() || target.deleteRecursively()) { "Could not remove an interrupted restore file." }
+                    previous.isFile || (entry.started && previous.isDirectory) -> {
+                        check(!target.exists() || (target.isFile && target.delete())) { "Could not remove an interrupted restore file." }
                         check(target.parentFile!!.mkdirs() || target.parentFile!!.isDirectory)
                         check(previous.renameTo(target)) { "Could not recover a file interrupted during restore." }
                     }
-                    !entry.existedBefore && entry.started -> check(!target.exists() || target.deleteRecursively()) { "Could not remove an interrupted restore file." }
+                    !entry.existedBefore && target.isFile -> check(target.delete()) { "Could not remove an interrupted restore file." }
                 }
             }
         }
@@ -113,23 +120,27 @@ internal class CompleteBackupFiles(
         atomic.delete()
     }
 
-    inner class Replacement(private val staging: File, private val paths: Set<String>, private val id: String) {
+    inner class Replacement(private val staging: File, paths: Set<String>, private val id: String) {
         private val originals = mutableMapOf<File, File>()
         private val installed = mutableListOf<File>()
         private val createdDirectories = mutableListOf<File>()
-        private val entries = paths.map { path -> RestoreJournalEntry(path, target(path).exists(), false) }.toMutableList()
+        private val entries = paths.map { path -> RestoreJournalEntry(path, target(path).exists(), false) }
 
         fun apply() {
-            require(paths.map(::target).toSet().size == paths.size) { "Conflicting backup file locations." }
+            require(entries.mapTo(hashSetOf()) { target(it.path) }.size == entries.size) { "Conflicting backup file locations." }
+            // Publish the plan once. Rewriting and syncing all N entries for each
+            // restored file made large archives quadratic inside the Room transaction.
             persistJournal()
+            val markers = transactionJournal?.let { markerDirectory(it, id) }
+            if (markers != null && entries.any { !it.existedBefore }) {
+                check(markers.mkdir()) { "Could not create restore progress storage." }
+            }
 
-            // Restore only files explicitly selected from the archive so a partial
-            // restore never deletes unrelated models, attachments or app files.
-            paths.forEachIndexed { index, path ->
+            entries.forEachIndexed { index, entry ->
+                val path = entry.path
                 val file = target(path)
-                entries[index] = entries[index].copy(started = true)
-                persistJournal()
-                if (file.exists()) {
+                check(if (entry.existedBefore) file.isFile else !file.exists()) { "A restore destination changed or is a directory." }
+                if (entry.existedBefore) {
                     val previous = previousFile(id, path)
                     check(previous.parentFile!!.mkdirs() || previous.parentFile!!.isDirectory)
                     check(file.renameTo(previous)) { "Could not preserve existing app files." }
@@ -137,14 +148,25 @@ internal class CompleteBackupFiles(
                 }
 
                 createParent(file.parentFile!!)
-                if (file.isDirectory && file.list()?.isEmpty() == true) check(file.delete())
-                installed += file
-                File(staging, path).copyTo(file, overwrite = false)
+                File(staging, path).inputStream().use { input ->
+                    val marker = if (!entry.existedBefore && markers != null) File(markers, index.toString()) else null
+                    if (marker != null) check(marker.createNewFile()) { "Could not record restore progress." }
+                    val output = try {
+                        Files.newOutputStream(file.toPath(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+                    } catch (error: Exception) {
+                        marker?.delete()
+                        throw error
+                    }
+                    output.use {
+                        installed += file
+                        input.copyTo(it)
+                    }
+                }
             }
         }
 
         fun rollback() {
-            installed.asReversed().forEach { check(!it.exists() || it.deleteRecursively()) }
+            installed.asReversed().forEach { check(!it.exists() || (it.isFile && it.delete())) }
             createdDirectories.asReversed().forEach { check(!it.exists() || it.delete()) }
             originals.forEach { (target, previous) ->
                 check(target.parentFile!!.mkdirs() || target.parentFile!!.isDirectory)
@@ -185,8 +207,11 @@ internal class CompleteBackupFiles(
         return File(root, ".full-restore-$id/${destination.relativeTo(root)}")
     }
 
+    private fun markerDirectory(journal: File, id: String) = File(journal.parentFile, ".full-restore-started-$id")
+
     private fun removeTransactionCopies(id: String) {
         (roots.values + listOfNotNull(pluginRoot?.canonicalFile)).distinct().forEach { File(it, ".full-restore-$id").deleteRecursively() }
+        transactionJournal?.let { markerDirectory(it, id).deleteRecursively() }
     }
 
     @Serializable

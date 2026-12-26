@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
+    "Preview and restore older backups, including original JSON and compressed exports. Cancel slow preparation or file transfers and retry without waiting for a stalled file provider.",
     "Create and edit images in chat with Image Studio. Choose the destination before sending a prompt or an image. Image-only conversations keep their own history.",
     "Show active chat previews at full opacity, fade completed steps to 40% and fold previews into the delivered answer. Tap a reply to see its controls and reopen the preview history.",
     "Browse 26 optional marketplace integrations. Compatible paired Gateways can sync these connections and run approved lookups on the PC. Amazon and Smartwatch Health Connect start off and require permission.",
@@ -539,7 +540,18 @@
     "scripts/tests/test_published_release.py",
     "scripts/tests/test_release_signing_inputs.py",
     "scripts/tests/test_streaming_asr_inputs.py",
-    "voice-plugin/build.gradle.kts"
+    "voice-plugin/build.gradle.kts",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/AppBackupCrypto.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/BackupRestorePreview.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupCrypto.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupFiles.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/RestoreDocument.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/RestoreProgress.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/OnboardingViewModel.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/LegacyBackupConverterTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/LegacyBackupDatabaseTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/RestoreInputTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/OnboardingViewModelTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

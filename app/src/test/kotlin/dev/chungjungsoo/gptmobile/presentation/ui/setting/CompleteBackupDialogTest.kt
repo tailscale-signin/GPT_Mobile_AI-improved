@@ -13,14 +13,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
+import dev.chungjungsoo.gptmobile.data.backup.BackupRestorePreview
 import dev.chungjungsoo.gptmobile.data.backup.BackupStatus
 import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSection
+import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSelection
 import dev.chungjungsoo.gptmobile.data.backup.RestorePhase
 import dev.chungjungsoo.gptmobile.data.backup.RestoreProgress
 import org.junit.Assert.assertEquals
@@ -122,6 +127,30 @@ class CompleteBackupDialogTest {
     }
 
     @Test
+    fun backupShowsCompletedWritesAndKeepsHideSeparateFromCancel() {
+        var cancelled = 0
+        var hidden = 0
+        compose.setContent {
+            MaterialTheme {
+                CompleteBackupDialog(
+                    state = SettingViewModelV2.BackupUiState(isBusy = true, isWorking = true, bytesWritten = 8192L),
+                    backupStatus = BackupStatus(),
+                    onBackup = {},
+                    onRestore = {},
+                    onCancelExport = { cancelled++ },
+                    onDismiss = { hidden++ }
+                )
+            }
+        }
+        compose.onNodeWithTag("backup_written").assertIsDisplayed()
+        compose.onNodeWithTag("backup_cancel").performClick()
+        assertEquals(1, cancelled)
+        assertEquals(0, hidden)
+        compose.onNodeWithTag("backup_hide").performClick()
+        assertEquals(1, hidden)
+    }
+
+    @Test
     fun restorePopupShowsCurrentTaskAndRealPercentageWithoutExtraActions() {
         compose.setContent {
             MaterialTheme {
@@ -215,5 +244,152 @@ class CompleteBackupDialogTest {
         }
         compose.onNodeWithTag("backup_close").performScrollTo().performClick()
         assertEquals(true, closed)
+    }
+
+    @Test
+    fun inspectionReportsBytesWithoutGuessingTotalAndAllowsCancellation() {
+        var cancelled = 0
+        compose.setContent {
+            MaterialTheme {
+                CompleteBackupDialog(
+                    state = SettingViewModelV2.BackupUiState(
+                        isBusy = true,
+                        isInspectingRestore = true,
+                        restoreProgress = RestoreProgress(RestorePhase.READING, 512)
+                    ),
+                    backupStatus = BackupStatus(),
+                    onBackup = {},
+                    onRestore = {},
+                    onDismiss = {},
+                    onCancelPreparation = { cancelled++ }
+                )
+            }
+        }
+        compose.onNodeWithTag("restore_bytes").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("restore_percentage").assertDoesNotExist()
+        compose.onNodeWithTag("restore_inspecting").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("restore_confirm").assertDoesNotExist()
+        compose.onNodeWithTag("restore_cancel").performScrollTo().performClick()
+        assertEquals(1, cancelled)
+    }
+
+    @Test
+    fun restoreOnlyKeepsErrorsAndPickerAccessibleWithoutExportSettings() {
+        var picked = 0
+        compose.setContent {
+            MaterialTheme {
+                CompleteBackupDialog(
+                    state = SettingViewModelV2.BackupUiState(isError = true, message = "Please choose the file again."),
+                    backupStatus = BackupStatus(),
+                    restoreOnly = true,
+                    onBackup = {},
+                    onRestore = { picked++ },
+                    onDismiss = {}
+                )
+            }
+        }
+        compose.onNodeWithText("Please choose the file again.").assertIsDisplayed()
+        compose.onNodeWithTag("backup_encrypt").assertDoesNotExist()
+        compose.onNodeWithTag("backup_all").assertDoesNotExist()
+        compose.onNodeWithTag("restore_all").performScrollTo().performClick()
+        assertEquals(1, picked)
+    }
+
+    @Test
+    fun optionalLegacyPasswordAllowsBlankButRequiredPasswordNeedsUserInputBeforePreview() {
+        var state by androidx.compose.runtime.mutableStateOf(SettingViewModelV2.BackupUiState(optionalLegacyPassword = true))
+        var previews = 0
+        showReview(state = { state }, onPasswordChange = { state = state.copy(legacyPassword = it) }, onPreview = { previews++ })
+        compose.onNodeWithTag("restore_password").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("restore_inspect").assertIsEnabled().performClick()
+        assertEquals(1, previews)
+        compose.runOnIdle {
+            state = state.copy(optionalLegacyPassword = false, requiresLegacyPassword = true, backupPassword = "saved-export")
+        }
+        compose.onNodeWithTag("restore_confirm").assertDoesNotExist()
+        compose.onNodeWithTag("restore_inspect").assertIsNotEnabled()
+        compose.onNodeWithTag("restore_password").performScrollTo().performTextInput("original-password")
+        compose.onNodeWithTag("restore_inspect").assertIsEnabled().performClick()
+        assertEquals(2, previews)
+    }
+
+    @Test
+    fun failedKeyInspectionOffersAnotherKeyOrAnotherBackupWithoutConfirming() {
+        var keys = 0
+        var backups = 0
+        showReview(
+            state = { SettingViewModelV2.BackupUiState(requiresRecoveryKey = true, isError = true, message = "Choose the matching key.") },
+            onChooseKey = { keys++ },
+            onChooseAnother = { backups++ }
+        )
+        compose.onNodeWithTag("restore_error").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("restore_password").assertDoesNotExist()
+        compose.onNodeWithTag("restore_confirm").assertDoesNotExist()
+        compose.onNodeWithTag("restore_inspect").performClick()
+        compose.onNodeWithTag("restore_pick_another").performScrollTo().performClick()
+        assertEquals(1, keys)
+        assertEquals(1, backups)
+    }
+
+    @Test
+    fun reviewScopesSectionsAndAllowsSkippingBothLargeFileTypesBeforeConfirmation() {
+        val available = CompleteBackupSelection(setOf(CompleteBackupSection.CONVERSATIONS, CompleteBackupSection.ATTACHMENTS, CompleteBackupSection.LOCAL_MODELS))
+        val preview = BackupRestorePreview(available, 3, 8192, false, true, "a".repeat(64))
+        var state by androidx.compose.runtime.mutableStateOf(SettingViewModelV2.BackupUiState(restorePreview = preview, selection = available))
+        var confirmed = 0
+        showReview(
+            state = { state },
+            onSectionChange = { section, enabled -> state = state.copy(selection = state.selection.toggled(section, enabled)) },
+            onRestore = { confirmed++ }
+        )
+        compose.onNodeWithTag("restore_skip_large_files").performScrollTo().performClick()
+        compose.onNodeWithTag("restore_skip_models").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("restore_skip_attachments").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("backup_group_select_RESEARCH").assertDoesNotExist()
+        assertEquals(setOf(CompleteBackupSection.CONVERSATIONS), state.selection.sections)
+        compose.onNodeWithTag("restore_confirm").assertIsEnabled().performClick()
+        assertEquals(1, confirmed)
+        compose.runOnIdle { state = state.copy(selection = CompleteBackupSelection(emptySet())) }
+        compose.onNodeWithTag("restore_confirm").assertIsNotEnabled()
+    }
+
+    @Test
+    fun previewSeparatesSkippedChatWarningFromFavouritesOnlyUpdates() {
+        val available = CompleteBackupSelection(setOf(CompleteBackupSection.CONVERSATIONS))
+        val preview = BackupRestorePreview(available, 1, 150, true, true, "a".repeat(64), skippedChatCount = 2)
+        var state by androidx.compose.runtime.mutableStateOf(SettingViewModelV2.BackupUiState(restorePreview = preview, selection = available))
+        showReview(state = { state })
+        compose.onNodeWithTag("restore_skipped_chats").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("restore_favourites").assertDoesNotExist()
+        compose.runOnIdle { state = state.copy(restorePreview = preview.copy(skippedChatCount = 0, favoritesOnly = true)) }
+        compose.onNodeWithTag("restore_favourites").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("restore_skipped_chats").assertDoesNotExist()
+        compose.onNodeWithText("Restoring chats replaces", substring = true).assertDoesNotExist()
+    }
+
+    private fun showReview(
+        state: () -> SettingViewModelV2.BackupUiState,
+        onPasswordChange: (String) -> Unit = {},
+        onPreview: () -> Unit = {},
+        onChooseKey: () -> Unit = {},
+        onChooseAnother: () -> Unit = {},
+        onSectionChange: (CompleteBackupSection, Boolean) -> Unit = { _, _ -> },
+        onRestore: () -> Unit = { error("Restore requires explicit confirmation") }
+    ) {
+        compose.setContent {
+            MaterialTheme {
+                RestoreReviewDialog(
+                    state = state(),
+                    onPasswordChange = onPasswordChange,
+                    onChooseKey = onChooseKey,
+                    onSectionChange = onSectionChange,
+                    onGroupChange = { _, _ -> },
+                    onPreview = onPreview,
+                    onRestore = onRestore,
+                    onCancel = {},
+                    onChooseAnother = onChooseAnother
+                )
+            }
+        }
     }
 }

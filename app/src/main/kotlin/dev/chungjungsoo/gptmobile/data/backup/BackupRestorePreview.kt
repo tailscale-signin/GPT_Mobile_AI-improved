@@ -7,10 +7,12 @@ data class BackupRestorePreview(
     val expandedBytes: Long,
     val convertedLegacy: Boolean,
     val encrypted: Boolean,
-    val sourceSha256: String
+    val sourceSha256: String,
+    val skippedChatCount: Int = 0,
+    val favoritesOnly: Boolean = false
 ) {
     init {
-        require(fileCount >= 0 && expandedBytes >= 0L)
+        require(fileCount >= 0 && expandedBytes >= 0L && skippedChatCount >= 0)
         require(sourceSha256.matches(Regex("[a-f0-9]{64}")))
     }
 

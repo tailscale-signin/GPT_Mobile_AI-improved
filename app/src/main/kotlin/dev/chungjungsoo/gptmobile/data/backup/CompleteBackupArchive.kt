@@ -100,19 +100,24 @@ internal object CompleteBackupArchive {
         file: File,
         maxFileBytes: Long,
         databaseTarget: File? = null,
+        onProgress: ((Long, Long) -> Unit)? = null,
         includePath: (String) -> Boolean = { true }
     ): CompleteBackupManifest = ZipFile(file).use { zip ->
         val manifest = readManifest(zip, maxFileBytes) { path -> (databaseTarget != null && path == "database.sqlite") || includePath(path) }
         if (databaseTarget != null && "database.sqlite" in manifest.files) {
             zip.getInputStream(requireNotNull(zip.getEntry("database.sqlite"))).use { input ->
-                databaseTarget.outputStream().buffered().use { output -> copyExactly(input, output, manifest.files.getValue("database.sqlite")) }
+                val size = manifest.files.getValue("database.sqlite")
+                onProgress?.invoke(0L, size)
+                databaseTarget.outputStream().buffered().use { output ->
+                    copyExactly(input, output, size) { copied -> onProgress?.invoke(copied, size) }
+                }
             }
         }
         LegacyBackupConverter.upgrade(manifest)
     }
 
     private fun readManifest(zip: ZipFile, maxFileBytes: Long, includePath: (String) -> Boolean): CompleteBackupManifest {
-        val entries = zip.entries().asSequence().toList()
+        val entries = zip.entries().asSequence().take(100_001).toList()
         require(entries.size <= 100_000 && entries.map { it.name }.toSet().size == entries.size) { "Invalid or duplicate archive entries." }
         val metadata = requireNotNull(zip.getEntry(MANIFEST)) { "This file is not a complete backup." }
         require(metadata.size in 1..MAX_MANIFEST) { "Invalid backup metadata." }

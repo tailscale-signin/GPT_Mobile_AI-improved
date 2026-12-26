@@ -14,11 +14,12 @@ enum class RestorePhase(val label: String) {
     FINALIZING("Finishing restore")
 }
 
-/** Byte counts are real only for decrypt/extract; other stages remain indeterminate. */
+/** Byte progress is used for transfers. Database work has no reliable total. */
 data class RestoreProgress(
     val phase: RestorePhase,
     val completedBytes: Long = 0L,
-    val totalBytes: Long = 0L
+    val totalBytes: Long = 0L,
+    val databaseCheckpoint: Long = 0L
 ) {
     val fraction: Float?
         get() = if (totalBytes > 0L) {

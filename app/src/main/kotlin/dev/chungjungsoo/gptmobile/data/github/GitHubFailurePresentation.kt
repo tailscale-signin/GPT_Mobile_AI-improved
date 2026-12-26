@@ -97,6 +97,11 @@ internal object GitHubFailurePresentation {
                 "The dependent work is blocked.",
                 "Restore the required authorized capability on the selected connection, then continue the saved task from the missing step."
             )
+            "OUTPUT_CONTINUATION_BUDGET_EXHAUSTED" -> Explanation(
+                "The answer reached its length limit.",
+                "The unfinished draft still needs verification.",
+                "Ask for the remaining findings in a shorter answer or increase the model's output limit."
+            )
             "OUTPUT_CONTINUATION_PENDING_TOOLS" -> Explanation(
                 "The saved tool batch still has results that need reconciliation.",
                 "A final answer cannot treat those operations as settled; uncertain writes must not be repeated.",

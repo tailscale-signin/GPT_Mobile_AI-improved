@@ -358,6 +358,16 @@ class GitHubReviewContinuationTest {
         assertEquals(JsonPrimitive(false), scoped.checkpoint["whole_pr_review_verified"])
         assertEquals(JsonPrimitive(false), scoped.checkpoint["source_review_verified"])
         assertEquals(JsonPrimitive(1), scoped.checkpoint.getValue("comparison_coverage").jsonObject["changed_files_observed"])
+        val brief = GitHubEngineeringMemoryPolicy.workingBrief(request, null, rows)
+        val review = json(GitHubEngineeringMemoryPolicy.minimumWorkingBrief(brief)).getValue("selection").jsonObject.getValue("review").jsonObject
+        assertEquals(JsonPrimitive("RUNNING_BUILD_DELTA"), review["comparison_scope"])
+        assertEquals(JsonPrimitive(installed), review["base_sha"])
+        assertEquals(JsonPrimitive(base), review["pr_base_sha"])
+        assertEquals(JsonPrimitive(head), review["head_sha"])
+        assertEquals(JsonPrimitive(true), review["comparison_verified"])
+        assertEquals(JsonPrimitive(false), review["whole_pr_inventory_verified"])
+        assertEquals(JsonPrimitive(1), review.getValue("coverage").jsonObject["changed_files_without_source_observation"])
+        assertFalse(review.toString().contains("src/AgentRunner.kt"))
         for (suffix in listOf(" Review every changed file.", " Review the whole PR.", " Review exhaustively.", " Make an exhaustive review.")) {
             val whole = requireNotNull(GitHubReviewComparison.plan(request + suffix, tools, rows, acquireSource = false))
             assertNotEquals(JsonPrimitive("RUNNING_BUILD_DELTA"), whole.checkpoint["comparison_scope"])
@@ -367,6 +377,31 @@ class GitHubReviewContinuationTest {
         assertNotEquals(JsonPrimitive("RUNNING_BUILD_DELTA"), GitHubReviewComparison.plan(request, tools, partial, acquireSource = false)?.checkpoint?.get("comparison_scope"))
         val foreign = rows + ("metadata" to JsonObject(rows.getValue("metadata") + ("runtime_identity" to json("""{"identity_source":"RUNNING_PROCESS_BUILD_CONFIG","app_source_sha":"$installed","app_source_repository":"another/repo"}"""))))
         assertNotEquals(JsonPrimitive("RUNNING_BUILD_DELTA"), GitHubReviewComparison.plan(request, tools, foreign, acquireSource = false)?.checkpoint?.get("comparison_scope"))
+    }
+
+    @Test fun incidentHeaderHandoffDoesNotMarkUnobservedSourceOrTheWholePullAsReviewed() {
+        val request = "Analyze this current GitHub interaction compared to the latest PR branch."
+        val rows = linkedMapOf<String, JsonObject>()
+        fun plan() = requireNotNull(GitHubReviewComparison.plan(request, tools, rows))
+        rows["list"] = receipt(requireNotNull(plan().nextCall), json("""{"items":[{"number":2651,"state":"open"}],"has_more":false}"""))
+        val identity = json("""{"identity_source":"RUNNING_PROCESS_BUILD_CONFIG","app_source_sha":"$installed","app_source_repository":"owner/repo"}""")
+        rows["metadata"] = JsonObject(receipt(requireNotNull(plan().nextCall), metadata()) + ("runtime_identity" to identity))
+        val files = JsonArray((1..12).map { json("""{"filename":"src/Module$it.kt","status":"modified"}""") })
+        rows["delta"] = receipt(requireNotNull(plan().nextCall), json("""{"base_sha":"$installed","head_sha":"$head","files":$files,"files_total":12,"has_more":false}"""))
+        repeat(4) {
+            val next = plan().nextCalls
+            assertTrue(next.all { it.name == reader.name })
+            next.forEach { call -> rows[call.callId] = receipt(call, json("{}")) }
+        }
+        val handoff = plan()
+        assertNull(handoff.nextCall)
+        val queue = handoff.checkpoint.getValue("source_work_queue").jsonObject
+        assertEquals(JsonPrimitive(8), queue["attempted_windows"])
+        assertEquals(JsonPrimitive(16), queue["deferred_header_windows"])
+        assertEquals(JsonPrimitive(false), handoff.checkpoint["source_review_verified"])
+        assertEquals(JsonPrimitive(false), handoff.checkpoint["whole_pr_review_verified"])
+        assertEquals(JsonPrimitive(12), handoff.checkpoint.getValue("comparison_coverage").jsonObject["changed_files_without_source_observation"])
+        assertTrue(GitHubReviewComparison.incompleteReason(request, rows) != null)
     }
 
     @Test fun ordinaryVerifiedSessionDoesNotReadTheOptionalReviewCatalog() = runBlocking {

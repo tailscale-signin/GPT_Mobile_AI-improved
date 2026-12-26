@@ -1,0 +1,15 @@
+{
+  "parent_sha": "3ef6571830ac98ff3b6ca9f4867b230b6955e548",
+  "scope": "Host JVM diagnosis ledger regression with the production EvidenceBook, ReplayUtf8 and output continuation projection.",
+  "limitations": "Scoped JVM run using cached Android dependency classes. Device storage, app packaging, live providers and release qualification remain unverified.",
+  "compiler": "Kotlin 2.4.20, JVM 21, Compose and serialization compiler plugins",
+  "runner": "org.junit.runner.JUnitCore dev.chungjungsoo.gptmobile.data.github.GitHubDiagnosisLedgerTest",
+  "output": "JUnit version 4.13.2\n.......\nTime: 0.227\n\nOK (7 tests)",
+  "source_binding": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "7d646210270ffcf079a4da5e0513ed4327e605bdabc3031a0a57027eac8d3c20",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputContinuationDiagnosis.kt": "cb9a40dc90edd658156603d5241a7df8f39eda40ea873d6fb1e67799448b5038"
+  }
+}

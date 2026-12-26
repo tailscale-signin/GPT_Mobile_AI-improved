@@ -23,7 +23,7 @@ internal enum class ExecutionFailureCause(val label: String) {
                 status == 401 || status == 403 || "AUTH" in key || "PERMISSION" in key -> AUTHORIZATION
                 status == 413 || "CONTEXT" in key || "PROMPT_TOO_LONG" in key -> CONTEXT
                 "STORAGE" in key || "DATABASE" in key || "SQLITE" in key -> STORAGE
-                limited || "OUTPUT_LIMIT" in key -> OUTPUT
+                limited || "OUTPUT_LIMIT" in key || key == OutputContinuationDiagnosis.FAILURE || key == OutputContinuationDiagnosis.STOP -> OUTPUT
                 "BUDGET" in key -> BUDGET
                 status == 408 || status == 504 || "TIMEOUT" in key || "DEADLINE" in key -> TIMEOUT
                 "STREAM" in key || "TRANSPORT" in key || "NETWORK" in key -> TRANSPORT

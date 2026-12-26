@@ -479,6 +479,55 @@ class DiagnosticFailureSummaryTest {
         assertFalse(summary.containsKey("dispatched"))
     }
 
+    @Test fun legacyCompactOutputStopKeepsPolicySeparateFromEarlierProviderActivity() {
+        val event = DiagnosticFailureEvidence(
+            "event",
+            "VERIFICATION_EVENT",
+            Json.parseToJsonElement(
+                """{"failure_code":"OUTPUT_CONTINUATION_BUDGET_EXHAUSTED","stop_code":"OUTPUT_LENGTH_CONTINUATION_LIMIT","task_outcome":"BLOCKED","completion_verified":false}"""
+            ).jsonObject
+        )
+        val prior = DiagnosticFailureEvidence(
+            "output",
+            "OUTPUT_CHECKPOINT",
+            Json.parseToJsonElement(
+                """{"failure_code":"HTTP_ERROR","failed_stage":"model_invocation","invocation_id":"earlier","next_action":"REPLAY","dispatched":true,"request_replay_allowed":true,"continuations_used":3,"continuation_limit":3}"""
+            ).jsonObject
+        )
+        val result = diagnosticFailureSummary("run", "BLOCKED", null, "test", 153, "build", listOf(event, prior))
+        assertEquals(JsonPrimitive("OUTPUT_LENGTH_CONTINUATION_LIMIT"), result["stop_code"])
+        assertEquals(JsonPrimitive("final_synthesis"), result["failed_stage"])
+        assertEquals(JsonPrimitive("UPDATE_OUTPUT_CAPACITY_OR_REMAINING_REQUEST"), result["recovery_action"])
+        assertEquals(JsonPrimitive("FAILURE_CODE_POLICY"), result.getValue("field_sources").jsonObject["failed_stage"])
+        assertEquals(JsonPrimitive("FAILURE_CODE_POLICY"), result.getValue("field_sources").jsonObject["recovery_action"])
+        assertEquals(JsonNull, result["invocation_id"])
+        assertFalse(result.containsKey("dispatched"))
+        assertFalse(result.containsKey("request_replay_allowed"))
+        assertFalse(result.containsKey("continuations_used"))
+        assertFalse(result.containsKey("continuation_limit"))
+
+        val different = event.copy(payload = JsonObject(event.payload + ("stop_code" to JsonPrimitive("ANOTHER_STOP"))))
+        val unrelated = diagnosticFailureSummary("run", "BLOCKED", null, "test", 153, "build", listOf(different))
+        assertEquals(JsonNull, unrelated["recovery_action"])
+        assertEquals(JsonNull, unrelated["failed_stage"])
+    }
+
+    @Test fun continuationEvidenceRefusesMalformedPairsUnknownActionsAndCompletedWork() {
+        val row = Json.parseToJsonElement(
+            """{"failure_code":"OUTPUT_CONTINUATION_BUDGET_EXHAUSTED","stop_code":"OUTPUT_LENGTH_CONTINUATION_LIMIT","task_outcome":"BLOCKED","completion_verified":false,"recovery_action":"private-action","failed_stage":"private-stage","detail":"private-detail","request_replay_allowed":true}"""
+        ).jsonObject
+        for (counts in listOf("{}", """{"continuations_used":2}""", """{"continuations_used":"2","continuation_limit":2}""", """{"continuations_used":1,"continuation_limit":2}""", """{"continuations_used":-1,"continuation_limit":-1}""", """{"continuations_used":999,"continuation_limit":999}""")) {
+            val projected = requireNotNull(OutputContinuationDiagnosis.project(JsonObject(row + Json.parseToJsonElement(counts).jsonObject)))
+            assertEquals(setOf("stop_code"), projected.keys)
+        }
+        val event = DiagnosticFailureEvidence("event", "VERIFICATION_EVENT", row)
+        val result = diagnosticFailureSummary("run", "BLOCKED", null, "test", 153, "build", listOf(event))
+        assertFalse(result.toString().contains("private-"))
+        assertFalse(result.containsKey("request_replay_allowed"))
+        assertEquals(null, OutputContinuationDiagnosis.project(JsonObject(row + ("completion_verified" to JsonPrimitive(true)))))
+        assertEquals(null, OutputContinuationDiagnosis.project(JsonObject(row + ("task_outcome" to JsonPrimitive("COMPLETED")))))
+    }
+
     @Test fun recordedRecoveryAndOutputStageRemainDistinctFromCompactEventPhase() {
         val event = DiagnosticFailureEvidence(
             "event",

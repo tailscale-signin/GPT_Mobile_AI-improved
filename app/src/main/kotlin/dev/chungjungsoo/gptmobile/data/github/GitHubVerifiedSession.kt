@@ -1896,9 +1896,47 @@ internal class GitHubVerifiedSession(
         return true
     }
 
+    /**
+     * Only the current direct writer can offer this one-shot candidate to the normal verifier.
+     * A reviewed provider, restored failure or provider-supplied error code cannot opt in.
+     */
+    private suspend fun exhaustedReviewCandidate(failure: ProviderEvent.Failed): String? {
+        val writer = delegate as? dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession ?: return null
+        val text = writer.takeExhaustedDraft(failure) ?: return null
+        if (!GitHubRequestCompletion.informational(task) ||
+            GitHubTaskCoverage.matches(task) ||
+            !evidence.complete() ||
+            evidence.taskAdmissionFailure() != null ||
+            evidence.remainingTaskMillis() == 0L
+        ) {
+            return null
+        }
+        val receipts = evidence.snapshot().first
+        if (unsettledOperations(receipts) ||
+            GitHubPendingApproval.snapshot(receipts).isNotEmpty() ||
+            receipts.values.none { it["trusted"] == JsonPrimitive(true) && it["success"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) }
+        ) {
+            return null
+        }
+        return withContext(computationDispatcher) {
+            // Exclude the unfinished last block. Only the verifier's receipt-backed facts can render.
+            val end = text.lastIndexOf("\n\n")
+            if (end <= 0 || text.trimStart().firstOrNull() in listOf('{', '[', '<')) return@withContext null
+            val prefix = dev.chungjungsoo.gptmobile.data.agent.GitHubAssistantPresentation.candidate(text.substring(0, end), task)
+            GitHubCandidateBlocks.select(prefix, GitHubRequestCompletion.requirements(task)).takeIf { it.isNotBlank() }
+        }
+    }
+
     private suspend fun FlowCollector<ProviderEvent>.deliverDraftRound(round: DraftRound, tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) {
         val (draft, calls, completed, failed, providerFailure) = round
         if (failed || !completed) {
+            if (!calls && providerFailure?.errorCode == "OUTPUT_CONTINUATION_BUDGET_EXHAUSTED") {
+                val candidate = exhaustedReviewCandidate(providerFailure)
+                if (candidate != null) {
+                    emitAll(publish(candidate, GitHubAcceptancePublicationEvidence.Entry.RETAINED_FAILURE, providerFailure.errorCode, providerFailure))
+                    return
+                }
+            }
             // The runner owns retries and protocol repair. Do not turn a transient
             // failure into completion before that policy has had a chance to run.
             // Failure prose is published by retainedFailureResponse after the
@@ -2394,7 +2432,9 @@ internal class GitHubVerifiedSession(
                 }
                 put("task_outcome", outcome)
             }
-            put("model_round_finished", draft != null || originalFailure?.failureDetails?.get("draft_retained") == JsonPrimitive(true))
+            val truncated = originalFailure?.errorCode == "OUTPUT_CONTINUATION_BUDGET_EXHAUSTED" && draft != null
+            put("model_round_finished", !truncated && (draft != null || originalFailure?.failureDetails?.get("draft_retained") == JsonPrimitive(true)))
+            if (truncated) put("truncated_draft_candidate", true)
             if (originalFailure?.let(::reviewOriginFailure) == true) {
                 put("review_candidate_retained", privateReviewCandidate()?.isNotBlank() == true || originalFailure.failureDetails?.get("draft_retained") == JsonPrimitive(true))
                 put("delivery_mode", "DETERMINISTIC_RECEIPT_PARTIAL")
@@ -2536,7 +2576,7 @@ internal class GitHubVerifiedSession(
             val coverage = renderPublicationCoverage(receipts, epoch, originalFailure, fixturePreflight)
             verificationPhase = GitHubVerificationFault.Phase.CLAIM_PLANNING
             val verifyPackagingDraft = pendingPackagingRepair(ciObservation?.second) && !draft.isNullOrBlank()
-            val specialistReview = if (descendantsSettled && draft != null && status == null && coverage == null && lookupObservation == null && ciObservation == null) {
+            val specialistReview = if (descendantsSettled && originalFailure == null && draft != null && status == null && coverage == null && lookupObservation == null && ciObservation == null) {
                 independentSpecialistReview?.invoke(receipts, epoch).also { validatePublication() }
             } else {
                 null

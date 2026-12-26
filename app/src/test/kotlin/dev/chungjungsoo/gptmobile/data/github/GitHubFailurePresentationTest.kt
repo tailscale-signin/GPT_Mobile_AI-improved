@@ -8,6 +8,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubFailurePresentationTest {
+    @Test fun answerLimitKeepsUncertaintyAndPermissionChangesAheadOfCapacityAdvice() {
+        val code = "OUTPUT_CONTINUATION_BUDGET_EXHAUSTED"
+        val result = GitHubFailurePresentation.explain(code, null, false, false)
+        assertTrue(result.nextStep.contains("remaining findings"))
+        assertTrue(result.impact.contains("verification"))
+        assertFalse(GitHubFailurePresentation.explain(code, null, true, false).text().contains("output limit"))
+        assertFalse(GitHubFailurePresentation.explain(code, null, false, true).text().contains("output limit"))
+    }
+
     @Test fun catalogRecoveryDistinguishesDefinitionsFromExecutionWithoutGrantingReplay() {
         val missing = GitHubFailurePresentation.explain("REQUIRED_TOOL_SCHEMA_UNAVAILABLE", null, false, false)
         val unbound = GitHubFailurePresentation.explain("REQUIRED_TOOL_EXECUTOR_UNAVAILABLE", null, false, false)

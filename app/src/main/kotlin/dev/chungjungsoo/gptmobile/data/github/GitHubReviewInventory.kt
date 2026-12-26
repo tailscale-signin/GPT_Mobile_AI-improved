@@ -207,7 +207,7 @@ internal object GitHubReviewInventory {
                 val hash = GitHubRepositoryStateStore.digest(file.text("filename"))
                 if (indexed(pathIndex, hash) || !addedPaths.add(hash)) reject("DUPLICATE_OR_INVALID_PR_PATH")
                 files += file
-                if (incidentPath.containsMatchIn(file.text("filename").substringAfterLast('/'))) incidentFiles += file
+                if (incidentCandidate(file.text("filename"))) incidentFiles += file
             }
             pages += GitHubRepositoryStateStore.digest(rows.toString())
         }
@@ -283,7 +283,8 @@ internal object GitHubReviewInventory {
     }
 
     private val incidentPath = Regex("(?i)(?:GitHub(?:Review|Evidence|Verified|Execution|Claim|Task|Read|Checklist|PrRead|RunIncident)|Diagnostic(?:Capture|Database|Failure)|StagedChatDebug|ToolReportDiagnostic|ChatRepositoryImpl|IssueReportIncident)")
-    private fun incidentSample(files: List<JsonObject>): List<JsonObject> = sample(files.filter { incidentPath.containsMatchIn(it.text("filename").substringAfterLast('/')) })
+    fun incidentCandidate(path: String): Boolean = incidentPath.containsMatchIn(path.substringAfterLast('/'))
+    private fun incidentSample(files: List<JsonObject>): List<JsonObject> = sample(files.filter { incidentCandidate(it.text("filename")) })
 
     private fun sample(files: List<JsonObject>): List<JsonObject> {
         val ranked = files.sortedWith(

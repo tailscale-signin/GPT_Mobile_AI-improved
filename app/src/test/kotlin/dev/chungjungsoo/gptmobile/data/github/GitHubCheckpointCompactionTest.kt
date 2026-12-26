@@ -4,6 +4,8 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticFailureEvidence
+import dev.chungjungsoo.gptmobile.data.diagnostics.diagnosticFailureSummary
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import io.mockk.verify
@@ -179,6 +181,43 @@ class GitHubCheckpointCompactionTest {
         restored.restore()
         assertEquals(receipts, restored.snapshot().first)
         assertEquals(data, restored.snapshot().first.values.single()["result"])
+    }
+
+    @Test fun compactAndFullVerificationPreserveTheSameOutputStopWithoutDraftContent() = runTest {
+        val saved = linkedMapOf<String, JsonObject>()
+        val book = GitHubEvidenceBook("binding", "owner/repo", "main", emptySet(), load = { saved[it] }, save = { id, value -> saved[id] = value })
+        val failure = Json.parseToJsonElement(
+            """{
+                "task_outcome":"BLOCKED","completion_verified":false,"response_delivered":true,
+                "failure_code":"OUTPUT_CONTINUATION_BUDGET_EXHAUSTED","verification_failure":"OUTPUT_CONTINUATION_BUDGET_EXHAUSTED",
+                "stop_code":"OUTPUT_CONTINUATION_BUDGET_EXHAUSTED","stop_reason":{"code":"OUTPUT_LENGTH_CONTINUATION_LIMIT","detail":"private-detail"},
+                "failed_stage":"final_synthesis","failed_stage_dispatched":false,"remote_acceptance":"UNKNOWN","continuations_used":2,"continuation_limit":2,
+                "original_failure":{"code":"OUTPUT_CONTINUATION_BUDGET_EXHAUSTED","next_action":"UPDATE_OUTPUT_CAPACITY_OR_REMAINING_REQUEST"}
+            }"""
+        ).jsonObject
+        book.retainVerdict(JsonObject(failure + ("draft" to JsonPrimitive("private-draft".repeat(3000)))))
+        val full = saved.filterKeys { it.startsWith("verification_current_") }.values.single()
+        val event = saved.filterKeys { it.startsWith("verification_event_") }.values.single()
+        assertTrue(full.toString().length > 32 * 1024)
+        assertTrue(event.toString().length < 32 * 1024)
+        assertFalse(event.toString().contains("private-"))
+        for ((source, row) in listOf("VERIFICATION_CURRENT" to full, "VERIFICATION_EVENT" to event)) {
+            val evidence = DiagnosticFailureEvidence("checkpoint", source, row)
+            val summary = diagnosticFailureSummary("run", "BLOCKED", null, "test", 153, "build", listOf(evidence))
+            assertEquals(JsonPrimitive("OUTPUT_CONTINUATION_BUDGET_EXHAUSTED"), summary["failure_code"])
+            assertEquals(JsonPrimitive("OUTPUT_LENGTH_CONTINUATION_LIMIT"), summary["stop_code"])
+            assertEquals(JsonPrimitive("final_synthesis"), summary["failed_stage"])
+            assertEquals(JsonPrimitive("UPDATE_OUTPUT_CAPACITY_OR_REMAINING_REQUEST"), summary["recovery_action"])
+            assertEquals(JsonPrimitive(2), summary["continuations_used"])
+            assertEquals(JsonPrimitive(2), summary["continuation_limit"])
+            assertEquals(JsonPrimitive(false), summary["failed_stage_dispatched"])
+            assertEquals(JsonPrimitive("UNKNOWN"), summary["remote_acceptance"])
+            assertEquals(JsonPrimitive(false), summary["request_replay_allowed"])
+            for (key in listOf("failed_stage", "recovery_action", "continuations_used", "continuation_limit", "failed_stage_dispatched")) {
+                assertEquals(JsonPrimitive(source), summary.getValue("field_sources").jsonObject[key])
+            }
+            assertFalse(summary.toString().contains("private-"))
+        }
     }
 
     @Test fun identicalCurrentSnapshotsDoNotAppendJournalWrites() = runTest {

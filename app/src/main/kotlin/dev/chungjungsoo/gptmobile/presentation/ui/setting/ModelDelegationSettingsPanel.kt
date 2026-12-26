@@ -60,6 +60,7 @@ fun ModelDelegationSettingsPanel(
     memoryViewModel: FactVaultViewModel = hiltViewModel()
 ) {
     val config by viewModel.delegation.collectAsStateWithLifecycle()
+    val access by viewModel.specialistAccess.collectAsStateWithLifecycle()
     val profiles by viewModel.profiles.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
@@ -73,6 +74,8 @@ fun ModelDelegationSettingsPanel(
         error = error,
         onChange = viewModel::update,
         onReset = viewModel::resetDelegationDefaults,
+        specialistAccess = access,
+        onAccessChange = viewModel::setSpecialistAccess,
         modelScores = modelScores,
         cloudRecallEnabled = vault.settings.allowCloudRecall,
         cloudRecallBusy = memoryBusy,
@@ -94,7 +97,9 @@ internal fun ModelDelegationSettingsContent(
     modelScores: Map<String, Int> = emptyMap(),
     cloudRecallEnabled: Boolean? = null,
     cloudRecallBusy: Boolean = false,
-    onCloudRecallChange: (Boolean) -> Unit = {}
+    onCloudRecallChange: (Boolean) -> Unit = {},
+    specialistAccess: Boolean? = null,
+    onAccessChange: (Boolean) -> Unit = {}
 ) {
     var previewPlan by rememberSaveable { mutableStateOf(false) }
     var previewPrimaryUid by rememberSaveable { mutableStateOf("") }
@@ -171,6 +176,10 @@ internal fun ModelDelegationSettingsContent(
         }
         if (settingsTab == 0) {
             Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_global_defaults_ordinary_changes_apply_to_the_389ee), style = MaterialTheme.typography.bodySmall)
+            if (specialistAccess != null) {
+                LocalToolToggle("Allow specialist requests", specialistAccess, !busy, "Individual profiles can still block specialist requests in their Ultra settings.", onAccessChange)
+                if (!specialistAccess) Text("Specialist requests are blocked for all profiles.", color = MaterialTheme.colorScheme.error)
+            }
             Text("Preview for primary profile", style = MaterialTheme.typography.labelLarge)
             DelegateModelDropdown(profiles = profiles, selectedProfileUid = previewPrimaryUid, enabled = !busy, onSelected = { previewPrimaryUid = it?.uid.orEmpty() }, scores = modelScores)
             LocalToolToggle("Run Ultra mode agents", config.orchestrationEnabled, !busy, "Turning this off stops new delegated dispatch. Saved evidence stays available; use primary-only recovery explicitly.") { value -> onChange { it.copy(orchestrationEnabled = value) } }

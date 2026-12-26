@@ -592,7 +592,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/BoundedAssistantDocument.kt":"d340ed0ff9a62d1479cbaac7d7370603fc900088",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatDialogs.kt":"79509e529db607c577ec61375454bdddc2eb7dd2",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatExportContent.kt":"54d9bcf5d4e1133089076f49e9c308eeab67847d",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdown.kt":"cbd82967a85a14c0375bb7b478580dfe1dadc1fa",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdown.kt":"ed2d743e942693e1104bc4c84ae3ae98f3c2312e",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdownParser.kt":"61a660662ed8bb2c46687d55448caa5ab7cf6b68",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatPendingInteractions.kt":"6a1643153d9c447e8e7baf479f8f51d4e279eb27",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt":"2afa9e134cfb6cd09fba9c7a86bbf153f487a374",

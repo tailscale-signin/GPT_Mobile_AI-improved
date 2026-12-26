@@ -13,9 +13,20 @@ internal object AnswerVisualCompletion {
         var invalid = false
         var graphs = 0
         var timelines = 0
+        fun count(data: AnswerDataset) {
+            if (data.type == "timeline") {
+                timelines++
+            } else if (data.supportsStatisticalChart || data.supportsSeriesChart || data.type == "bars" || data.type == "distribution") {
+                graphs++
+            }
+        }
+
+        val body = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(answer)
+        val standalone = if (timeline || required) VisualFenceAdapter.standalone(body.trim()) else null
+        if (standalone != null) count(standalone)
         val payload = StringBuilder()
         val prose = StringBuilder()
-        for (raw in answer.lineSequence()) {
+        for (raw in if (standalone == null) body.lineSequence() else emptySequence()) {
             val line = raw.trimStart(' ')
             val indented = raw.length - line.length > 3
             if (fence.isEmpty()) {
@@ -37,10 +48,8 @@ internal object AnswerVisualCompletion {
                     val data = if (payload.length <= 32768) VisualFenceAdapter.parse(null, payload.toString()) else null
                     if (data == null) {
                         if (visual) invalid = true
-                    } else if (data.type == "timeline") {
-                        timelines++
-                    } else if (data.supportsStatisticalChart || data.supportsSeriesChart || data.type == "bars" || data.type == "distribution") {
-                        graphs++
+                    } else {
+                        count(data)
                     }
                 }
                 fence = ""

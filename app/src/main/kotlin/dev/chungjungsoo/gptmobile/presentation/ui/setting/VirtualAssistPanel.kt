@@ -73,6 +73,8 @@ class VirtualAssistViewModel @Inject constructor(
             snapshot.topics.filter { it.scope == "personal" && it.messageKeys.size >= snapshot.settings.topicRepetitions }.sortedByDescending { it.lastSeenMillis }.map { it.label }.distinct().take(4)
         }
     }
+    var adding by mutableStateOf(false)
+        private set
     var error by mutableStateOf("")
         private set
 
@@ -94,12 +96,20 @@ class VirtualAssistViewModel @Inject constructor(
     }
 
     fun configure(value: AssistOptions) = perform { store.configure(value) }
-    fun add(text: String, task: AssistTask, saved: () -> Unit) = perform {
-        if (privacy.snapshot().enabled) {
-            error = "Turn off Privacy Mode to schedule Virtual Assist."
-        } else {
-            store.add(text, task)
-            saved()
+    fun add(text: String, task: AssistTask, saved: () -> Unit) {
+        if (adding) return
+        adding = true
+        perform {
+            try {
+                if (privacy.snapshot().enabled) {
+                    error = "Turn off Privacy Mode to schedule Virtual Assist."
+                } else {
+                    store.add(text, task)
+                    saved()
+                }
+            } finally {
+                adding = false
+            }
         }
     }
     fun dismiss(item: AssistItem) = perform { store.change(item.id) { if (it.chat == item.task.chat) it.copy(unread = false) else it } }
@@ -146,7 +156,6 @@ internal fun VirtualAssistPanel(vm: VirtualAssistViewModel = hiltViewModel()) {
     var draft by remember(kind) { mutableStateOf("") }
     var minutes by remember(kind) { mutableStateOf(if (kind == "Follow topic") "0" else "60") }
     var cadence by remember { mutableStateOf(24L) }
-    var saving by remember { mutableStateOf(false) }
     AssistSwitch("Android notifications", settings.notifications) { checked ->
         if (checked && Build.VERSION.SDK_INT >= 33) {
             permission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -179,12 +188,11 @@ internal fun VirtualAssistPanel(vm: VirtualAssistViewModel = hiltViewModel()) {
                 Text("Continue the chat with", style = MaterialTheme.typography.labelMedium)
                 AssistChoices(profiles, current.first) { profile = it }
                 Button(onClick = {
-                    saving = true
-                    vm.add(draft, AssistTask(current.first, System.currentTimeMillis() + minutes.toLong() * 60000L, if (kind == "Follow topic") cadence else 0L, search)) {
-                        draft = ""
-                        saving = false
+                    val submitted = draft
+                    vm.add(submitted, AssistTask(current.first, System.currentTimeMillis() + minutes.toLong() * 60000L, if (kind == "Follow topic") cadence else 0L, search)) {
+                        if (draft == submitted) draft = ""
                     }
-                }, enabled = (!saving || vm.error.isNotBlank()) && draft.isNotBlank() && (minutes.toLongOrNull() ?: -1) in 0L..525600L) {
+                }, enabled = !vm.adding && draft.isNotBlank() && (minutes.toLongOrNull() ?: -1) in 0L..525600L) {
                     Text(if (search) "Allow search and schedule" else "Set reminder")
                 }
             }

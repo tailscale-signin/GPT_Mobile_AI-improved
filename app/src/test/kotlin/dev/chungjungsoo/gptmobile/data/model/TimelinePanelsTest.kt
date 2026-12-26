@@ -32,6 +32,20 @@ class TimelinePanelsTest {
         }
     }
 
+    @Test fun standaloneVisualsCountOnlyForTheRequestedKind() {
+        val prompt = "Give me a timeline of Apollo missions."
+        val graph = "Show a graph of these results"
+        val timeline = Json.encodeToString(AnswerDataset.serializer(), data(2))
+        val bars = """{"type":"bar","data":{"labels":["A","B"],"datasets":[{"data":[1,2]}]}}"""
+        assertTrue(AnswerVisualCompletion.failures(prompt, "  $timeline\n").isEmpty())
+        assertTrue(AnswerVisualCompletion.failures(prompt, "<!-- chat_subject: Apollo missions -->\n$timeline").isEmpty())
+        assertTrue(AnswerVisualCompletion.failures(graph, bars).isEmpty())
+        assertEquals(listOf("REQUESTED_TIMELINE_MISSING"), AnswerVisualCompletion.failures(prompt, bars))
+        assertEquals(listOf("REQUESTED_GRAPH_MISSING"), AnswerVisualCompletion.failures(graph, timeline))
+        assertEquals(listOf("REQUESTED_TIMELINE_MISSING"), AnswerVisualCompletion.failures(prompt, "{}"))
+        assertEquals(listOf("REQUESTED_TIMELINE_MISSING"), AnswerVisualCompletion.failures(prompt, "Example $timeline"))
+    }
+
     @Test fun explicitFormatsSuppressTimelineHintsAndCompletionRepairs() {
         for (format in listOf("in plain text, without visuals", "as a Markdown table", "without any visuals", "in CSV", "as a numbered list")) {
             val prompt = "Give me a timeline of Apollo missions $format."

@@ -8,6 +8,8 @@
 - Install and verify Gateway web tools from the Windows Marketplace or an authorized Android owner connection. Home separates everyday actions from hardware details.
 - Show supported chart data and simple flow diagrams in chat. High through Ultra prefer visual explanations when the evidence supports them.
 - Keep the translucent tint when blur is switched off. Paused or overloaded windows use a solid surface for readability.
+- Turn specialist access back on in Ultra settings and choose which profiles can make requests. Each profile keeps its own permissions.
+- Retry a reminder after making room for it. Chat also accepts standalone timeline and chart data and preserves more words across interrupted replies.
 - Virtual Assist keeps a blocked reminder or search available for review. Chat recognizes timeline data that has already been rendered.
 
 Virtual Assist uses Android background scheduling, so delivery times can vary. Search briefings summarize public results and can miss updates. Gateway add-ons need Docker Desktop. Windows installation, physical phone pairing, notifications and live blur performance still need device qualification.

@@ -29,6 +29,9 @@ internal object VisualFenceAdapter {
         return AnswerDataset(1, "diagram", "Flow", listOf("From", "To"), links.map { pair -> pair.map { names[it] ?: it } })
     }
 
+    fun standalone(payload: String): AnswerDataset? =
+        if (payload.length in 2..32768 && payload.startsWith("{")) parse("json", payload) else null
+
     fun parse(language: String?, payload: String): AnswerDataset? {
         if (payload.length !in 2..32768) return null
         if (language == "mermaid") return diagram(payload)?.validated()

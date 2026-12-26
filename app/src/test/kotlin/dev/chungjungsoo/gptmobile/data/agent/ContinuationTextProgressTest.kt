@@ -21,6 +21,9 @@ class ContinuationTextProgressTest {
         )
         val protected = listOf(
             "Char" to "lemagne was crowned.",
+            "There was growing resist" to "ance to the invasion.",
+            "They needed assist" to "ance at home.",
+            "An important dist" to "inction remains.",
             "18" to "94",
             "post" to "war",
             "A thous" to "and days.",

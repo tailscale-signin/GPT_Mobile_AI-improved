@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "4ba187b67d573cfcfe03c3c819380321d2769d75afce4dc288e1f7bc0e72c606"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "4a9cb7a6aa0d438f26f82d9533083a06959454d5aa26b4a01ee41b2abf529fdc"
+    val sourceDigest: String = "0772df92a9b8d75fc3a4e70354f6a93b0f795987a8be26c62a7429de38e26c2d"
     val fileCount: Int = 4315
-    val lineCount: Int = 753197
+    val lineCount: Int = 753244
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -43,14 +43,14 @@ object AppAuditSourceInventory {
     )
     val areas: List<AppAuditSourceArea> = listOf(
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 70, 8983),
-        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 794, 141291),
+        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 794, 141323),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 211, 8337),
-        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 387, 76666),
+        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 387, 76669),
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 143, 34339),
         AppAuditSourceArea("mcp_plugins", "MCP connections and tool catalogues", 26, 4824),
         AppAuditSourceArea("marketplace_plugins", "Plugin marketplace", 37, 3104),
         AppAuditSourceArea("model_providers", "Model providers and adapters", 85, 12069),
-        AppAuditSourceArea("models_and_profiles", "Model profiles and settings", 62, 6202),
+        AppAuditSourceArea("models_and_profiles", "Model profiles and settings", 62, 6214),
         AppAuditSourceArea("local_inference", "Local inference and admission", 119, 15320),
         AppAuditSourceArea("gateway_client", "Android gateway client", 55, 9784),
         AppAuditSourceArea("network", "Networking and readiness", 133, 14546),

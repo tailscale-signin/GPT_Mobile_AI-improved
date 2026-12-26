@@ -282,9 +282,7 @@ private fun ChatMarkdownContent(
                         val standalone = !request.streaming &&
                             request.wording == null &&
                             request.provenance == null &&
-                            nativePayload.length in 2..32768 &&
-                            nativePayload.startsWith("{") &&
-                            dev.chungjungsoo.gptmobile.data.model.VisualFenceAdapter.parse("json", nativePayload) != null
+                            dev.chungjungsoo.gptmobile.data.model.VisualFenceAdapter.standalone(nativePayload) != null
                         val visibleSource = if (standalone) {
                             "```json\n$nativePayload\n```"
                         } else {

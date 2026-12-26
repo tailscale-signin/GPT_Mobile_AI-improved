@@ -45,6 +45,10 @@ import kotlin.random.Random
 
 @Composable
 internal fun AssistGreetingPreview(preferences: AssistPreferences, now: LocalDateTime = LocalDateTime.now()) {
+    if (preferences.stackedHome) {
+        AssistWelcomeGreeting(AssistCalendar.welcome(preferences, now), Modifier.heightIn(min = 124.dp))
+        return
+    }
     GreetingScene(preferences, now, Modifier.clip(RoundedCornerShape(24.dp))) {
         GreetingText(preferences, now, Modifier.heightIn(min = 124.dp))
     }

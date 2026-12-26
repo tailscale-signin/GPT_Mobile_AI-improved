@@ -203,7 +203,15 @@ private fun AssistOverview(vm: VirtualAssistViewModel, options: AssistOptions, f
     AssistBanner("Assist is on", if (p.showHighlights) "Highlights on Home" else "Highlights hidden", true) { vm.configure(options.copy(enabled = it)) }
     AssistGroup("Personalisation") {
         AssistLink(Icons.Rounded.AutoAwesome, AssistPage.TOPICS.title, if (activeCount == 0) "Choose interests and teams" else "$activeCount active") { navigate(AssistPage.TOPICS) }
-        AssistLink(Icons.Rounded.WbSunny, AssistPage.DATES.title, if (p.greeting) AssistCalendar.greeting(p) else "Greeting off") { navigate(AssistPage.DATES) }
+        AssistLink(
+            Icons.Rounded.WbSunny,
+            AssistPage.DATES.title,
+            when {
+                !p.greeting -> "Greeting off"
+                p.stackedHome -> AssistCalendar.welcome(p, java.time.LocalDateTime.now()).title
+                else -> AssistCalendar.greeting(p)
+            }
+        ) { navigate(AssistPage.DATES) }
         AssistLink(Icons.Rounded.LocationOn, AssistPage.NEARBY.title, if (p.nearby) p.area else "Neighbourhood off") { navigate(AssistPage.NEARBY) }
     }
     AssistGroup("Activity") {

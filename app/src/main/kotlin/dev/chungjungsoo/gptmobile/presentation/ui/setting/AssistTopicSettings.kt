@@ -221,7 +221,7 @@ internal fun AssistTopics(vm: VirtualAssistViewModel, feed: AssistFeedState) {
 internal fun AssistHomeOptions(vm: VirtualAssistViewModel, feed: AssistFeedState) {
     val p = feed.preferences
     AssistGroup("On Home") {
-        AssistToggle("Show highlights", "Below the chat list", p.showHighlights) { value -> vm.preferences { it.copy(showHighlights = value) } }
+        AssistToggle("Show highlights", if (p.stackedHome) "Above the chat list" else "Below the chat list", p.showHighlights) { value -> vm.preferences { it.copy(showHighlights = value) } }
         AssistToggle("Update bubble", "Tap a new briefing to continue in chat", p.showBubbles, p.showHighlights) { value -> vm.preferences { it.copy(showBubbles = value) } }
         AssistToggle("Compact view", "Show one row with See all", p.compact, p.showHighlights) { value -> vm.preferences { it.copy(compact = value) } }
         AssistToggle("Hide scores", "Reveal each result with a tap", p.hideScores) { value -> vm.preferences { it.copy(hideScores = value) } }

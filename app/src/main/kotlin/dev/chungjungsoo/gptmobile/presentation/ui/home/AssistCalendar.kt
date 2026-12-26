@@ -9,6 +9,8 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 
+internal data class AssistGreeting(val title: String, val question: String)
+
 /** Fixed observances only. These dates make no claims about business closures or observed days off. */
 internal object AssistCalendar {
     private val holidays = mapOf("01-01" to "New Year’s Day", "12-25" to "Christmas")
@@ -55,6 +57,18 @@ internal object AssistCalendar {
         }
         val name = preferences.name.trim()
         return if (name.isBlank()) greeting else "$greeting, $name"
+    }
+
+    fun welcome(preferences: AssistPreferences, now: LocalDateTime): AssistGreeting {
+        val title = greeting(preferences, now)
+        val occasion = occasion(preferences, now.toLocalDate())
+        return when {
+            occasion != null -> AssistGreeting("$title ✨", "What’s on your mind today?")
+            now.hour in 5..11 -> AssistGreeting("$title ☀️", "What’s first on your list?")
+            now.hour in 12..16 -> AssistGreeting("$title 👋", "What are you working on?")
+            now.hour in 17..22 -> AssistGreeting("$title 🌙", "What’s on your mind?")
+            else -> AssistGreeting("Hey, ${preferences.name.trim().ifEmpty { "night owl" }} 🥱", "What’s keeping you up?")
+        }
     }
 
     fun next(

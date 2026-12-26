@@ -152,6 +152,7 @@ internal fun ChatStartupOverlay(
                 CircularProgressIndicator()
             } else {
                 ChatStartupContent(
+                    welcome = rememberAssistChatWelcome(state, model),
                     mode = state.selection.mode,
                     modes = state.modes,
                     profiles = state.profiles,

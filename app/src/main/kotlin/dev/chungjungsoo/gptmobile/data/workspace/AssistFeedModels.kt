@@ -23,7 +23,9 @@ data class AssistPreferences(
     val deals: Boolean = false,
     val profile: String = "",
     val showBubbles: Boolean = true,
-    val autoTopics: Boolean = false
+    val autoTopics: Boolean = false,
+    val stackedHome: Boolean = true,
+    val newChatWelcome: Boolean = true
 )
 
 @Serializable

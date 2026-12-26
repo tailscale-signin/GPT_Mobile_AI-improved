@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -123,31 +124,9 @@ internal fun rememberAssistHome(): AssistHomeState? {
     if (!ready) return null
     val feed by vm.feed.collectAsStateWithLifecycle()
     val tasks by vm.items.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    var now by remember { mutableStateOf(ZonedDateTime.now()) }
+    var now by rememberAssistClock()
     var settings by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(owner, context) {
-        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            val ticks = object : BroadcastReceiver() {
-                override fun onReceive(context: Context, intent: Intent) {
-                    now = ZonedDateTime.now()
-                }
-            }
-            val filter = IntentFilter(Intent.ACTION_TIME_TICK).apply {
-                addAction(Intent.ACTION_TIMEZONE_CHANGED)
-                addAction(Intent.ACTION_DATE_CHANGED)
-                addAction(Intent.ACTION_TIME_CHANGED)
-            }
-            ContextCompat.registerReceiver(context, ticks, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-            try {
-                now = ZonedDateTime.now()
-                kotlinx.coroutines.awaitCancellation()
-            } finally {
-                context.unregisterReceiver(ticks)
-            }
-        }
-    }
     val cards = remember(feed, tasks, now) { assistHomeCards(feed, tasks, now) }
     val expiry = cards.minOfOrNull { it.item.expires }
     if (expiry != null && expiry != Long.MAX_VALUE) {
@@ -164,4 +143,33 @@ internal fun rememberAssistHome(): AssistHomeState? {
         }
     }
     return AssistHomeState(vm, feed.preferences, now, cards, assistBubble(cards, feed.preferences, feed.opened)) { settings = true }
+}
+
+@Composable
+internal fun rememberAssistClock(): MutableState<ZonedDateTime> {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val clock = remember { mutableStateOf(ZonedDateTime.now()) }
+    LaunchedEffect(owner, context) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val ticks = object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    clock.value = ZonedDateTime.now()
+                }
+            }
+            val filter = IntentFilter(Intent.ACTION_TIME_TICK).apply {
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                addAction(Intent.ACTION_DATE_CHANGED)
+                addAction(Intent.ACTION_TIME_CHANGED)
+            }
+            ContextCompat.registerReceiver(context, ticks, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            try {
+                clock.value = ZonedDateTime.now()
+                kotlinx.coroutines.awaitCancellation()
+            } finally {
+                context.unregisterReceiver(ticks)
+            }
+        }
+    }
+    return clock
 }

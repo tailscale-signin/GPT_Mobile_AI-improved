@@ -57,7 +57,10 @@ internal fun AssistGreetingSettings(vm: VirtualAssistViewModel, p: AssistPrefere
     val today = LocalDate.now()
     val sample = when (preview) {
         "Now" -> java.time.LocalDateTime.now()
-        "Morning", "Evening" -> today.atTime(if (preview == "Morning") 8 else 19, 0)
+        "Morning" -> today.atTime(8, 0)
+        "Afternoon" -> today.atTime(14, 0)
+        "Evening" -> today.atTime(19, 0)
+        "Late night" -> today.atTime(1, 0)
         else -> if (preview in occasions) MonthDay.parse("--$preview").atYear(today.year).atTime(10, 0) else today.atTime(12, 0)
     }
     val example = calendar.copy(
@@ -68,9 +71,15 @@ internal fun AssistGreetingSettings(vm: VirtualAssistViewModel, p: AssistPrefere
     )
     AssistGreetingPreview(example, sample)
     AssistNote("Preview only · Choose a date to try its greeting")
-    AssistChoices(listOf("Now", "Morning", "Evening").map { it to it } + occasions.toList(), preview) { preview = it }
-    AssistGroup("On Home") {
+    AssistChoices(listOf("Now", "Morning", "Afternoon", "Evening", "Late night").map { it to it } + occasions.toList(), preview) { preview = it }
+    AssistGroup("Welcome") {
         AssistToggle("Personal greeting", "Follow your device clock", p.greeting) { on -> vm.preferences { it.copy(greeting = on) } }
+        AssistToggle("Stacked cards on Home", "Turn off to use the skyline and the original highlights layout", p.stackedHome) { on ->
+            vm.preferences { it.copy(stackedHome = on) }
+        }
+        AssistToggle("New Chat welcome", "Show the greeting and editable suggestions in regular chats", p.newChatWelcome, p.greeting) { on ->
+            vm.preferences { it.copy(newChatWelcome = on) }
+        }
         AssistToggle("Holiday greetings", "Christmas and New Year", p.holidays) { on -> vm.preferences { it.copy(holidays = on) } }
         AssistToggle("Important local dates", "Use a regional calendar without GPS", p.regional) { on -> vm.preferences { it.copy(regional = on) } }
     }

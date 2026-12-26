@@ -104,7 +104,8 @@ internal fun ChatStartupContent(
     profileModifier: Modifier = Modifier,
     savingSelection: Boolean = false,
     onRemoveUnavailable: (() -> Unit)? = null,
-    privacyContent: (@Composable () -> Unit)? = null
+    privacyContent: (@Composable () -> Unit)? = null,
+    welcome: AssistChatWelcome? = null
 ) {
     val motionEnabled = startupMotionEnabled(animate)
     val fontScale = LocalDensity.current.fontScale
@@ -134,38 +135,42 @@ internal fun ChatStartupContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp, Alignment.CenterVertically)
         ) {
-            if (!compact) {
-                Box(
-                    Modifier.size(80.dp).background(
-                        Brush.radialGradient(listOf(startupModeAccent(mode).copy(alpha = 0.13f), Color.Transparent)),
-                        CircleShape
-                    ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    ThemedAppIcon(
-                        Modifier.size(52.dp).graphicsLayer {
-                            scaleX = emblemScale
-                            scaleY = emblemScale
-                        }.clearAndSetSemantics {}
-                    )
-                }
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    stringResource(R.string.chat_startup_welcome),
-                    modifier = Modifier.semantics { heading() },
-                    style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    textAlign = TextAlign.Center
-                )
+            if (welcome != null) {
+                AssistChatHeader(welcome, enabled, compact)
+            } else {
                 if (!compact) {
+                    Box(
+                        Modifier.size(80.dp).background(
+                            Brush.radialGradient(listOf(startupModeAccent(mode).copy(alpha = 0.13f), Color.Transparent)),
+                            CircleShape
+                        ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ThemedAppIcon(
+                            Modifier.size(52.dp).graphicsLayer {
+                                scaleX = emblemScale
+                                scaleY = emblemScale
+                            }.clearAndSetSemantics {}
+                        )
+                    }
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        stringResource(R.string.chat_startup_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        stringResource(R.string.chat_startup_welcome),
+                        modifier = Modifier.semantics { heading() },
+                        style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground,
                         textAlign = TextAlign.Center
                     )
+                    if (!compact) {
+                        Text(
+                            stringResource(R.string.chat_startup_subtitle),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
             StartupProfileDropdown(

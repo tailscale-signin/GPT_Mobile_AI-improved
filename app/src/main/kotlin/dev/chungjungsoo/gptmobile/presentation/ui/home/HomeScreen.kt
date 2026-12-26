@@ -355,7 +355,8 @@ fun HomeScreen(
     val height = with(LocalDensity.current) { windowHeight.toDp() }
     val fontScale = LocalDensity.current.fontScale
     val hasHighlights = !assist?.cards.isNullOrEmpty()
-    val docked = hasHighlights && height >= 540.dp
+    val stacked = assist?.preferences?.stackedHome == true
+    val docked = !stacked && hasHighlights && height >= 540.dp
     val compact = height < 750.dp || fontScale > 1.15f || assist?.preferences?.compact == true
     val openAssistChat: (Int) -> Unit = { id ->
         homeViewModel.getChatRoom(id) { room -> if (room != null) homeViewModel.openConversation(room, openExistingChat) }
@@ -389,7 +390,7 @@ fun HomeScreen(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(archiveSnackbarState) },
         topBar = {
-            if (assist != null && assist.preferences.greeting && height >= 600.dp && fontScale <= 1.4f) {
+            if (!stacked && assist != null && assist.preferences.greeting && height >= 600.dp && fontScale <= 1.4f) {
                 AssistGreetingBar(
                     preferences = assist.preferences,
                     now = assist.now.toLocalDateTime(),
@@ -400,7 +401,7 @@ fun HomeScreen(
             } else {
                 HomeTopBar(
                     highlights = {
-                        if (assist != null && hasHighlights && !docked) AssistHighlights(assist, true, openAssistChat)
+                        if (!stacked && assist != null && hasHighlights && !docked) AssistHighlights(assist, true, openAssistChat)
                     },
                     selectionActions = selectionActions,
                     chatListState = chatListState,
@@ -515,6 +516,17 @@ fun HomeScreen(
                             if (unassignedResearchRecovery.isNotEmpty()) {
                                 item(key = "home-unassigned-research-recovery", contentType = "recovery-notice") {
                                     dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchStorageRecoveryCard(unassignedResearchRecovery)
+                                }
+                            }
+                            if (stacked && (assist.preferences.greeting || hasHighlights)) {
+                                item(key = "assist-welcome", contentType = "assist") {
+                                    val center = chatListState.chats.isEmpty() && archivedChats.isEmpty() && unassignedResearchRecovery.isEmpty()
+                                    Box(
+                                        if (center) Modifier.fillParentMaxHeight().fillMaxWidth() else Modifier.fillMaxWidth(),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        AssistHomeWelcome(assist, openAssistChat) { navigateToNewChat(Offset.Unspecified) }
+                                    }
                                 }
                             }
                             if (chatListState.isSearchMode && chatListState.chats.isEmpty() && searchQuery.isNotEmpty() && !searchState.loading) {

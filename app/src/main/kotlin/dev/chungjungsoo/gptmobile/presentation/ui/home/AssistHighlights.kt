@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Notifications
@@ -37,6 +40,7 @@ import androidx.compose.material.icons.rounded.SportsBasketball
 import androidx.compose.material.icons.rounded.SportsHockey
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
@@ -77,9 +81,63 @@ import java.net.URI
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 
+@Composable
+internal fun AssistHomeWelcome(state: AssistHomeState, open: (Int) -> Unit, newChat: () -> Unit) {
+    val preferences = state.preferences
+    Column(
+        Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        if (preferences.greeting) {
+            AssistWelcomeGreeting(
+                AssistCalendar.welcome(preferences, state.now.toLocalDateTime()),
+                Modifier.clickable(onClickLabel = "Personalize Virtual Assist", onClick = state.settings)
+            )
+        }
+        if (state.cards.isNotEmpty()) {
+            AssistHighlights(state, preferences.compact, open, stacked = true)
+        } else if (preferences.showHighlights && !preferences.compact) {
+            AssistWelcomeStack(
+                listOf(
+                    AssistWelcomeCard("start", Icons.Rounded.ChatBubbleOutline, "Start a conversation", "Try a new question or explore an idea", "New chat", newChat),
+                    AssistWelcomeCard("settings", Icons.Rounded.Tune, "Personalize your updates", "Choose topics, teams and reminders", "Virtual Assist settings", state.settings)
+                )
+            )
+        }
+    }
+}
+
+internal fun assistStackCards(state: AssistHomeState, open: (Int) -> Unit, details: (String) -> Unit): List<AssistWelcomeCard> {
+    val latest = state.bubble
+    val ordered = if (latest == null) state.cards else listOf(latest) + state.cards.filterNot { it.key == latest.key }
+    return assistShelfCards(ordered).map { card ->
+        val item = card.display(state.preferences.hideScores)
+        val hidden = item !== card.item
+        val direct = !hidden && card == latest
+        val reminder = card.reminder
+        AssistWelcomeCard(
+            key = card.key,
+            icon = if (hidden) Icons.Rounded.VisibilityOff else style(card).icon,
+            title = if (reminder == null) item.title else item.detail,
+            subtitle = if (reminder == null) item.detail.ifBlank { item.source } else item.title,
+            action = if (direct) "Open in chat" else "View highlight"
+        ) {
+            when {
+                !direct -> details(item.id)
+                reminder == null -> state.vm.ask(item, open)
+                else -> reminder.task.chat?.let { id ->
+                    state.vm.dismiss(reminder)
+                    open(id)
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AssistHighlights(state: AssistHomeState, compact: Boolean, open: (Int) -> Unit) {
+internal fun AssistHighlights(state: AssistHomeState, compact: Boolean, open: (Int) -> Unit, stacked: Boolean = false) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var showAll by rememberSaveable { mutableStateOf(false) }
     val selected = state.cards.firstOrNull { it.item.id == selectedId }
@@ -91,46 +149,18 @@ internal fun AssistHighlights(state: AssistHomeState, compact: Boolean, open: (I
         close()
         state.settings()
     }
-    val cards = remember(state.cards) { assistShelfCards(state.cards) }
-    val list = rememberLazyListState()
-
-    Column(Modifier.fillMaxWidth().testTag("assist_home_highlights")) {
-        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-            Text(
-                "Highlights",
-                Modifier.padding(start = 8.dp).weight(1f).semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            TextButton(onClick = { showAll = true }) { Text("See all", maxLines = 1) }
-            IconButton(onClick = settings) { Icon(Icons.Rounded.Tune, "Virtual Assist settings") }
-        }
-        val latest = state.bubble
-        if (latest != null) {
-            AssistUpdateBubble(latest, state, open) { selectedId = latest.item.id }
+    if (stacked) {
+        Column(Modifier.fillMaxWidth().testTag("assist_home_highlights"), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (!compact || state.bubble != null) {
+                AssistWelcomeStack(assistStackCards(state, open) { selectedId = it })
+            }
             if (state.vm.error.isNotBlank()) {
-                Text(state.vm.error, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                Text(state.vm.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
-        } else if (!compact) {
-            LazyRow(
-                state = list,
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                flingBehavior = rememberSnapFlingBehavior(lazyListState = list)
-            ) {
-                items(cards, key = { it.key }) { card ->
-                    HighlightCard(
-                        card,
-                        state,
-                        modifier = Modifier.fillParentMaxWidth(if (cards.size == 1) 1f else 0.91f),
-                        onClick = { selectedId = card.item.id }
-                    )
-                }
-            }
+            TextButton(onClick = { showAll = true }) { Text(if (compact) "See all highlights" else "See all") }
         }
+    } else {
+        ClassicHighlights(state, compact, open, settings, { showAll = true }) { selectedId = it }
     }
 
     if (showAll || selected != null) {
@@ -401,5 +431,57 @@ private fun ViewSource(url: String) {
     }) {
         Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(18.dp))
         Text("View source · ${uri.host}", Modifier.padding(start = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun ClassicHighlights(
+    state: AssistHomeState,
+    compact: Boolean,
+    open: (Int) -> Unit,
+    settings: () -> Unit,
+    seeAll: () -> Unit,
+    details: (String) -> Unit
+) {
+    val cards = remember(state.cards) { assistShelfCards(state.cards) }
+    val list = rememberLazyListState()
+
+    Column(Modifier.fillMaxWidth().testTag("assist_home_highlights")) {
+        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            Text(
+                "Highlights",
+                Modifier.padding(start = 8.dp).weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            TextButton(onClick = seeAll) { Text("See all", maxLines = 1) }
+            IconButton(onClick = settings) { Icon(Icons.Rounded.Tune, "Virtual Assist settings") }
+        }
+        val latest = state.bubble
+        if (latest != null) {
+            AssistUpdateBubble(latest, state, open) { details(latest.item.id) }
+            if (state.vm.error.isNotBlank()) {
+                Text(state.vm.error, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+        } else if (!compact) {
+            LazyRow(
+                state = list,
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                flingBehavior = rememberSnapFlingBehavior(lazyListState = list)
+            ) {
+                items(cards, key = { it.key }) { card ->
+                    HighlightCard(
+                        card,
+                        state,
+                        modifier = Modifier.fillParentMaxWidth(if (cards.size == 1) 1f else 0.91f),
+                        onClick = { details(card.item.id) }
+                    )
+                }
+            }
+        }
     }
 }

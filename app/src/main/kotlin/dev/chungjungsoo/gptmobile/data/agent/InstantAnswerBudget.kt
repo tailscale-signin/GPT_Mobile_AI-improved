@@ -33,6 +33,12 @@ internal class InstantAnswerBudget(private val now: () -> Long = System::nanoTim
         private val standalone = Regex("""(?i)^(?:(?:give me |tell me |explain |describe |summarize )?(?:a |the )?history of |what (?:is|was|are) |who (?:is|was) )[\p{L}\p{N} ,'’-]{2,160}[?.!]?$""")
         private val referential = Regex("""(?i)\b(?:that|it|this|these|they|them|their|those|my|our|its|his|her|he|she|same)\b""")
 
+        // Lookup requests retain their search/evidence policy. They still need room for
+        // visible output when hidden reasoning shares the completion allowance.
+        fun reserveReasoning(effort: IntelligenceEffort, request: String, profileReasoning: Boolean, hasReasoningPreference: Boolean): Boolean =
+            effort == IntelligenceEffort.INSTANT &&
+                (simple(request) || (profileReasoning || hasReasoningPreference) && IntelligenceExecutionPolicy.briefLookup(request.trim()))
+
         fun simple(request: String): Boolean = request.length in 3..320 &&
             !more.containsMatchIn(request) &&
             !SafetyCriticalIntent.needsEvidence(request) &&

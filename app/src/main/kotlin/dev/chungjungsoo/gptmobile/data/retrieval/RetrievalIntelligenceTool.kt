@@ -72,7 +72,7 @@ internal class RetrievalIntelligenceTool(
                 put("effectiveSources", runtime.limits.sources)
                 put("effectiveWorkers", runtime.limits.workers)
                 put("effectiveRounds", runtime.limits.rounds)
-                put("effectiveInferenceSlots", runtime.limits.slots)
+                put("effectiveInferenceSlots", if (runtime.hasHelperRoutes) runtime.limits.slots else 0)
                 put("routeConfiguration", runtime.trialConfiguration)
             },
             requestedRoutes = JsonArray(listOfNotNull(runtime.settings.defaultProfile, runtime.settings.fallbackProfile).map { Json.encodeToJsonElement(it) })
@@ -108,8 +108,11 @@ internal class RetrievalIntelligenceTool(
 
     private suspend fun search(callId: String, arguments: JsonObject): AgentToolResult {
         val query = arguments.string("query").ifBlank { userQuery }.take(3000)
-        if (!runtime.reserveQuery()) return exhausted(callId)
-        val initial = acquire(callId, arguments)
+        suspend fun physicalSearch() = if (runtime.reserveQuery()) acquire(callId, arguments) else exhausted(callId)
+        // Join the accepted turn before admission, so a peer cannot spend another
+        // reservation (or reject an already-running search at the query ceiling).
+        val initial = runtime.turnSearch?.acquire(callId, arguments, ::physicalSearch) ?: physicalSearch()
+        if (initial.sharedResult && !initial.isError) currentCoroutineContext()[RetrievalTrialReceipt]?.acquisitionCacheHits(1)
         if (initial.isError) {
             // Preserve the original failure, dispatch flags and retry policy. Do not run helpers.
             runtime.observe("ACQUISITION_FAILED")
@@ -136,7 +139,7 @@ internal class RetrievalIntelligenceTool(
         val instant = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceEffortScope]?.effort ==
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT
         val complete = runtime.optionalWork {
-            if (!instant && runtime.limits.queries > 1) {
+            if (!instant && runtime.hasHelperRoutes && runtime.limits.queries > 1) {
                 val plan = runtime.infer(
                     RetrievalStage.PLAN,
                     buildJsonObject {
@@ -198,7 +201,7 @@ internal class RetrievalIntelligenceTool(
                 // Instant can deliver the acquired, ranked evidence directly.
                 // Keep page acquisition available when needed, while avoiding
                 // optional ranking, extraction and review model round trips.
-                if (instant) break
+                if (instant || !runtime.hasHelperRoutes || currentCoroutineContext()[RetrievalCallProgress]?.modelUnavailable == true) break
                 ranked = rerank(query, ranked)
                 runtime.publish("EXTRACTION", ranked.size)
                 val evidence = ranked.map(::evidence)

@@ -39,6 +39,31 @@ class OpenRouterTurnRoutingTest {
         url: String? = "https://openrouter.ai/api/v1"
     ) = OpenRouterTurnRouting.resolve(policy, model, url, request, backups, "opaque")
 
+    @Test fun automaticSortingWithoutToolsDoesNotTurnOptionalSamplingIntoAHostRequirement() {
+        val policy = OpenRouterProviderRouting(only = listOf("selected"), dataCollection = "deny", zdr = true, allowFallbacks = false)
+        for (level in IntelligenceEffort.entries) {
+            val plain = RequestConstraints(allowTools = false, intelligenceEffort = level)
+            val expectedSort = when (level) {
+                IntelligenceEffort.INSTANT -> "latency"
+                IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> "price"
+                else -> null
+            }
+            val decision = route(plain, policy)
+            assertEquals(policy.copy(sort = expectedSort), decision.provider)
+            assertTrue(decision.fallbackModels.isEmpty())
+            val wire = Json.encodeToJsonElement(OpenRouterProviderRouting.serializer(), decision.provider).jsonObject
+            assertFalse("require_parameters" in wire)
+            for (explicit in listOf(true, false)) {
+                assertEquals(explicit, route(plain, policy.copy(requireParameters = explicit)).provider.requireParameters)
+            }
+            val strict = plain.copy(requestRole = "intelligence-review", finalResponseSchemaJson = """{"type":"object"}""")
+            assertEquals(true, route(strict, policy).provider.requireParameters)
+            if (expectedSort != null) {
+                assertEquals(true, route(plain.copy(allowTools = true), policy).provider.requireParameters)
+            }
+        }
+    }
+
     @Test fun automaticRoutesRequireTheirSerializedParametersByDefault() {
         for (request in listOf(instant, pro, RequestConstraints(voiceLatencyRouting = true))) {
             val policy = OpenRouterProviderRouting(only = listOf("selected-host"), zdr = true, allowFallbacks = false)

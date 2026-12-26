@@ -20,6 +20,30 @@ import org.junit.Test
 class OpenRouterTurnReasoningTest {
     private val advertised = OpenRouterCatalogLimits.Limits(32768, 8192, reasoningControlAdvertised = true, reasoningEfforts = setOf("minimal", "low", "medium", "high", "xhigh"))
 
+    @Test fun shortAnswersAndReviewersProtectTheirVisibleOutputWithoutChangingExplicitControls() {
+        val google = advertised.copy(reasoningEfforts = setOf("low", "high"), reasoningMandatory = true)
+        val optional = advertised.copy(reasoningEfforts = setOf("none", "low", "high"), reasoningMandatory = false)
+        val binary = advertised.copy(reasoningEfforts = emptySet(), reasoningObjectAdvertised = true, reasoningMandatory = false)
+        for (effort in IntelligenceEffort.entries) {
+            val selected = RequestConstraints(intelligenceEffort = effort, reasoningModeOverride = ReasoningMode.AUTO)
+            val primary = selected.copy(maxOutputTokens = 1024)
+            val review = selected.forRole("intelligence-review").copy(maxOutputTokens = 2048)
+            val recovery = selected.withoutTools().forRole("provider_output_limit_continuation").copy(maxOutputTokens = 4096)
+            for (request in listOf(primary, review, recovery)) {
+                assertEquals("low", OpenRouterTurnReasoning.request(true, request, google, false)?.effort)
+                assertEquals("minimal", OpenRouterTurnReasoning.request(true, request, advertised, false)?.effort)
+                assertEquals("none", OpenRouterTurnReasoning.request(true, request, optional, false)?.effort)
+                assertEquals(false, OpenRouterTurnReasoning.request(true, request, binary, false)?.enabled)
+                assertNull(OpenRouterTurnReasoning.request(true, request, binary.copy(reasoningMandatory = true), false))
+                assertNull(OpenRouterTurnReasoning.request(true, request, advertised, true))
+                assertEquals(false, OpenRouterTurnReasoning.request(true, request.copy(reasoningModeOverride = ReasoningMode.OFF), advertised, false)?.enabled)
+            }
+            assertEquals("minimal", OpenRouterTurnReasoning.request(true, selected.copy(maxOutputTokens = 8192), advertised, false, outputAllowance = 512)?.effort)
+            val on = selected.copy(reasoningModeOverride = ReasoningMode.ON)
+            assertEquals(OpenRouterTurnReasoning.request(true, on, advertised, false), OpenRouterTurnReasoning.request(true, on, advertised, false, outputAllowance = 512))
+        }
+    }
+
     @Test fun explicitOnAndFollowSliderSelectFiveSupportedIntensitiesEvenAfterLegacyOff() {
         for (mode in listOf(ReasoningMode.AUTO, ReasoningMode.ON)) {
             for (legacy in listOf(false, true)) {

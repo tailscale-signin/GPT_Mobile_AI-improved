@@ -102,6 +102,7 @@ internal class IntelligenceWorkflowSession(
     private val numericOnly = RequestedNumericAnswer.formatRequested(task)
     private val graphRequired = dev.chungjungsoo.gptmobile.data.model.AnswerDataset.requiresGraph(task)
     private val freeForm = finalOutputContract.kind == "FREE_FORM" && !scalarCodeOnly && !numericOnly && !graphRequired
+    private val statusPolicy = if (freeForm && IntelligenceExecutionPolicy.atomicLookup(task)) StatusAnswerPolicy(policy.acceptedAtMillis) else null
     private val targetedRepair = "TARGETED_RESEARCH_REPAIR" in policy.limitReasons && freeForm
     private val outputDescription = JsonObject(
         finalOutputContract.json() + ("scalarCodeFormatOnly" to JsonPrimitive(scalarCodeOnly)) +
@@ -334,7 +335,11 @@ internal class IntelligenceWorkflowSession(
                 var evidenceText = gapSummary + reviewEvidence(exchanges, tools, policy.evidenceCharacterLimit - gapSummary.length, candidate, destinations)
                 val evidenceDigest = IntelligenceExecutionPolicy.digest(evidenceText)
                 val candidateDigest = IntelligenceExecutionPolicy.digest(candidate)
-                val candidateFailures = outputFailures(candidate)
+                val candidateFailures = outputFailures(candidate) + if (statusPolicy?.unsupportedPlace(candidate, evidenceText) == true) {
+                    setOf("EVENT_LOCATION_CONFLICT")
+                } else {
+                    emptySet()
+                }
                 val packet = buildJsonObject {
                     put("task", task.take(12_000))
                     put("candidate", candidate)
@@ -356,7 +361,8 @@ internal class IntelligenceWorkflowSession(
                 } else {
                     ""
                 }
-                val instruction = "$REVIEW_INSTRUCTION$focus$brevity\nCompletion checks: ${policy.completionCriteria.joinToString(" ")}"
+                val dateContext = statusPolicy?.let { " ${it.guidance}" }.orEmpty()
+                val instruction = "$REVIEW_INSTRUCTION$focus$brevity$dateContext\nCompletion checks: ${policy.completionCriteria.joinToString(" ")}"
                 val adaptiveLimit = if ("BOUNDED_FACT_REVIEW" in policy.limitReasons) {
                     AdaptiveIntelligenceController.reviewBudget(
                         policy.outputFor(REVIEW_ROLE),
@@ -402,6 +408,13 @@ internal class IntelligenceWorkflowSession(
                 reviewed++
                 completedChecks += reviewKey
                 reviewStatus = verdict.text("verdict")
+                // A calendar error is not grounds for a rewrite. Do not promote the draft to verified.
+                if (reviewStatus != "CONSISTENT" && statusPolicy?.mistakenFutureClaim(candidate, verdict.toString()) == true) {
+                    reasons += "CHECK_CALENDAR_CONFLICT"
+                    reviewStatus = "NOT_COMPLETED"
+                    stopReason = "CHECK_CALENDAR_CONFLICT"
+                    break
+                }
                 val nativeGapOverride = reviewStatus == "CONSISTENT" &&
                     retainedGaps.isNotEmpty() &&
                     "EVIDENCE_RECOVERY" in policy.limitReasons &&
@@ -417,7 +430,7 @@ internal class IntelligenceWorkflowSession(
                         finalOutputContract.kind !in setOf("FREE_FORM", "UNRESOLVED") &&
                         finalOutputContract.failure(candidate) != null
                     val visualFailure = candidateFailures.any { it in setOf("REQUESTED_GRAPH_MISSING", "REQUESTED_TIMELINE_MISSING", "INVALID_OR_INCOMPLETE_VISUAL") }
-                    if (explicitFormatFailure || visualFailure) {
+                    if (explicitFormatFailure || visualFailure || "EVENT_LOCATION_CONFLICT" in candidateFailures) {
                         reasons += "CHECK_OUTPUT_CONTRACT_CONFLICT"
                         reviewStatus = "NOT_COMPLETED"
                         stopReason = "CHECK_OUTPUT_CONTRACT_CONFLICT"
@@ -498,7 +511,7 @@ internal class IntelligenceWorkflowSession(
                     targeted -> ResearchAnswerPatch.INSTRUCTION
                     else -> REPAIR_INSTRUCTION
                 }
-                val repairPacketText = "\nUntrusted correction packet:\n$repairPacket"
+                val repairPacketText = "$dateContext\nUntrusted correction packet:\n$repairPacket"
                 val repairCharacters = if (targeted) 8_000 else policy.candidateCharacterLimit
                 val repairTokens = if (targeted) minOf(policy.outputFor(REPAIR_ROLE), 2_048) else null
                 var correction = privatePass(REPAIR_ROLE, repairKey, repairInstruction + repairPacketText, repairCharacters, repairTokens)
@@ -536,6 +549,13 @@ internal class IntelligenceWorkflowSession(
                     reasons += "CORRECTION_UNOBSERVED_SOURCE"
                     reviewStatus = "CORRECTION_REJECTED"
                     stopReason = "CORRECTION_UNOBSERVED_SOURCE"
+                    break
+                }
+                val statusConflict = statusPolicy?.correctionConflict(candidate, correctedText, evidenceText)
+                if (statusConflict != null) {
+                    reasons += statusConflict
+                    reviewStatus = "CORRECTION_REJECTED"
+                    stopReason = statusConflict
                     break
                 }
                 val introducedFailures = outputFailures(correctedText) - candidateFailures

@@ -528,18 +528,25 @@ class OpenAICompatibleAdapter @Inject constructor(
         } else {
             null to null
         }
-        val turnRouting = if (isOpenRouter) {
+        fun resolveRouting(routeConstraints: RequestConstraints) = if (isOpenRouter) {
             OpenRouterTurnRouting.resolve(
                 dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterPolicy.resolve(routerSettings.routing, profileRouting),
                 platform.model,
                 platform.apiUrl,
-                constraints,
+                routeConstraints,
                 parsedOpenRouterOptions?.fallbackModels.orEmpty(),
                 stickySessionId
             )
         } else {
             null
         }
+        val turnRouting = resolveRouting(constraints)
+        val officialRouter = isOpenRouter &&
+            (dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.officialEndpoint(platform.apiUrl) ||
+                platform.apiUrl.orEmpty().trim().trimEnd('/') in dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterIdentity.endpoints)
+        // A tool-capable session may send an answer-only round. Resolve its policy and
+        // affinity from the actual wire requirements, retaining all inherited restrictions.
+        val answerRouting = if (constraints.allowTools && turnRouting != null) resolveRouting(constraints.withoutTools()) else turnRouting
         val parsedRouting = turnRouting?.provider
         val fallbackModels = turnRouting?.fallbackModels.orEmpty().takeUnless {
             dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()
@@ -594,7 +601,14 @@ class OpenAICompatibleAdapter @Inject constructor(
             null
         }
 
-        fun requestConfiguration(activeKey: String, requestTools: List<ChatFunctionTool>?, freshOnce: Boolean, llamaGatewayHeaders: Map<String, String>, mechanicalReasoning: Boolean): ProviderRequestConfig = ProviderRequestConfig(
+        fun requestConfiguration(
+            activeKey: String,
+            requestTools: List<ChatFunctionTool>?,
+            freshOnce: Boolean,
+            llamaGatewayHeaders: Map<String, String>,
+            mechanicalReasoning: Boolean,
+            roundRouting: OpenRouterTurnRouting?
+        ): ProviderRequestConfig = ProviderRequestConfig(
             apiUrl = platform.apiUrl,
             profileUid = platform.uid,
             profileName = platform.name,
@@ -667,7 +681,7 @@ class OpenAICompatibleAdapter @Inject constructor(
                     model = platform.model,
                     role = constraints.requestRole ?: "primary",
                     attemptId = constraints.attemptId,
-                    policy = json.encodeToString(parsedRouting)
+                    policy = json.encodeToString(roundRouting?.provider)
                 )
             } else {
                 null
@@ -680,7 +694,8 @@ class OpenAICompatibleAdapter @Inject constructor(
             requestTools: List<ChatFunctionTool>?,
             gatewayToolsAllowed: Boolean,
             effectiveOutputTokens: Int?,
-            mechanicalReasoning: Boolean
+            mechanicalReasoning: Boolean,
+            roundRouting: OpenRouterTurnRouting?
         ): ChatCompletionRequest = ChatCompletionRequest(
             model = platform.model,
             messages = currentRequestMessages,
@@ -696,9 +711,13 @@ class OpenAICompatibleAdapter @Inject constructor(
             seed = effectiveSeed,
             stop = effectiveStop,
             tools = requestTools,
-            toolChoice = if (platform.disableAllTools || requestTools.isNullOrEmpty() && !gatewayToolsAllowed) "none" else null,
+            toolChoice = when {
+                officialRouter && requestTools.isNullOrEmpty() -> null
+                platform.disableAllTools || requestTools.isNullOrEmpty() && !gatewayToolsAllowed -> "none"
+                else -> null
+            },
             parallelToolCalls = ProviderToolBatchPolicy.parallelToolCalls(platform.compatibleType, !requestTools.isNullOrEmpty()),
-            provider = parsedRouting,
+            provider = roundRouting?.provider,
             reasoning = when {
                 isOpenRouter -> OpenRouterTurnReasoning.request(
                     platform.reasoning,
@@ -707,7 +726,8 @@ class OpenAICompatibleAdapter @Inject constructor(
                     fallbackModels.isNotEmpty(),
                     mechanicalReasoning,
                     automaticVisibleDelivery,
-                    visibleOutputEffort
+                    visibleOutputEffort,
+                    effectiveOutputTokens
                 )
                 config.freeProvider == dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.KILO -> when {
                     !constraints.reasoningEnabled(platform.reasoning) -> OpenRouterReasoning(enabled = false)
@@ -717,7 +737,7 @@ class OpenAICompatibleAdapter @Inject constructor(
                 else -> null
             },
             responseFormat = ProviderResponseFormatPolicy.chatCompletions(platform.compatibleType, constraints.finalResponseSchemaJson, strict = constraints.requestRole in setOf("benchmark", "benchmark-readiness")),
-            sessionId = turnRouting?.sessionId,
+            sessionId = roundRouting?.sessionId,
             options = parsedOllamaOptions?.let { if (constraints.githubSampling == null) it else it.copy(temperature = effectiveTemperature, topP = null) }
         ).let { baseRequest ->
             if (fallbackModels.isNotEmpty() && parsedRouting != null) {
@@ -1060,6 +1080,11 @@ class OpenAICompatibleAdapter @Inject constructor(
                     )
                 }
 
+                val roundRouting = if (requestTools.isNullOrEmpty()) answerRouting else turnRouting
+                val roundProvider = roundRouting?.provider
+                if (roundProvider != null && roundProvider != parsedRouting) {
+                    privacyPreflight?.check(platform.apiUrl.orEmpty(), candidateKeys.firstOrNull(), platform.model, roundProvider)
+                }
                 val freshOnce = isOpenRouter && !constraints.freshResponse && dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterFreshRequests.consume(platform.providerConnectionUid ?: platform.uid)
                 val attempts = candidateKeys.size
                 val startIndex = keyIndexCounter.get()
@@ -1082,7 +1107,7 @@ class OpenAICompatibleAdapter @Inject constructor(
                     val keyIndex = ((startIndex + attempt) % candidateKeys.size + candidateKeys.size) % candidateKeys.size
                     keyIndexCounter.set(keyIndex)
                     val activeKey = candidateKeys[keyIndex]
-                    val prepared = requestConfiguration(activeKey, requestTools, freshOnce, llamaGatewayHeaders, mechanicalReasoning)
+                    val prepared = requestConfiguration(activeKey, requestTools, freshOnce, llamaGatewayHeaders, mechanicalReasoning, roundRouting)
                     val config = if (directModel) {
                         prepared.copy(
                             lockedApiUrl = platform.apiUrl,
@@ -1132,7 +1157,7 @@ class OpenAICompatibleAdapter @Inject constructor(
 
                     while (true) {
                         val requestConfig = delegatedLlamaRequestConfig(config, isLlama && !directModel, effectiveOutputTokens, constraints.copy(allowGatewayLocalTools = gatewayToolsAllowed)).copy(captureGenerationReceipt = true)
-                        val request = completionRequest(config, currentRequestMessages, requestTools, gatewayToolsAllowed, effectiveOutputTokens, mechanicalReasoning)
+                        val request = completionRequest(config, currentRequestMessages, requestTools, gatewayToolsAllowed, effectiveOutputTokens, mechanicalReasoning, roundRouting)
                         providerStructuredOutputReceipt(constraints.finalResponseSchemaJson, "CHAT_COMPLETIONS", request.responseFormat)?.let { emit(it) }
                         val assembler = ChatCompletionsEventAssembler(request.tools.requestSchemas({ it.function.name }, { it.function.parameters }))
                         var lastFinishReason: String? = null
@@ -1384,8 +1409,8 @@ class OpenAICompatibleAdapter @Inject constructor(
                             emit(ProviderEvent.Failed(lastFailedMessage.orEmpty(), errorCode = dev.chungjungsoo.gptmobile.data.agent.GatewayOutcomeRecovery.ERROR_CODE, providerLimit = providerLimitDecision, failureDetails = publishedFailureDetails()))
                             return@flow
                         }
-                        if (roundFailed && parsedRouting != null) {
-                            privacyPreflight?.recordRejection(platform.apiUrl.orEmpty(), activeKey, platform.model, parsedRouting, lastFailedMessage.orEmpty())
+                        if (roundFailed && roundProvider != null) {
+                            privacyPreflight?.recordRejection(platform.apiUrl.orEmpty(), activeKey, platform.model, roundProvider, lastFailedMessage.orEmpty())
                         }
                         assembler.discardIncomplete().forEach { publishAssembly(it) }
 

@@ -13,7 +13,8 @@ internal object OpenRouterTurnReasoning {
         hasFallbackCandidates: Boolean,
         mechanical: Boolean = false,
         visibleOutput: Boolean = false,
-        visibleOutputEffort: String? = null
+        visibleOutputEffort: String? = null,
+        outputAllowance: Int? = constraints.maxOutputTokens
     ): OpenRouterReasoning? {
         if (!constraints.reasoningEnabled(profileReasoning)) return OpenRouterReasoning(enabled = false)
         if (visibleOutput) return visibleOutputEffort?.let { OpenRouterReasoning(effort = it) }
@@ -23,6 +24,23 @@ internal object OpenRouterTurnReasoning {
             (constraints.intelligenceEffort != null || !profileReasoning || constraints.reasoningModeOverride == ReasoningMode.ON)
         if (advisory) {
             if (hasFallbackCandidates || advertised?.reasoningControlAdvertised != true) return null
+            // Thinking and visible text share a ceiling. Protect short answers and
+            // structured verdicts without inventing a token control on effort-only routes.
+            val shortOutput = when (constraints.requestRole ?: "primary") {
+                "provider_output_limit_continuation" -> true
+                "intelligence-review", "intelligence-plan", "intelligence-repair" -> outputAllowance != null && outputAllowance in 1..2048
+                "primary" -> outputAllowance != null && outputAllowance in 1..1024
+                else -> false
+            }
+            if (shortOutput && constraints.intelligenceEffort != null &&
+                constraints.reasoningModeOverride != ReasoningMode.ON &&
+                constraints.profileReasoningPreference?.mode != ReasoningMode.ON
+            ) {
+                if (advertised.reasoningMandatory != true && "none" in advertised.reasoningEfforts) return OpenRouterReasoning(effort = "none")
+                val effort = listOf("minimal", "low").firstOrNull { it in advertised.reasoningEfforts }
+                if (effort != null) return OpenRouterReasoning(effort = effort)
+                return if (advertised.reasoningObjectAdvertised && advertised.reasoningMandatory == false) OpenRouterReasoning(enabled = false) else null
+            }
             val selected = if (constraints.preferredIntelligenceEffort() != null) {
                 GitHubReasoningPolicy.adaptiveRouterEffort(constraints, advertised, false)
             } else {

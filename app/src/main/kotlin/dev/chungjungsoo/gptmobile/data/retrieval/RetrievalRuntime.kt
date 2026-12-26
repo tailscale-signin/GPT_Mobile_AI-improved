@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.retrieval
 
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.tool.SharedTurnSearch
 import dev.chungjungsoo.gptmobile.data.model.RetrievalIntelligenceSettings
 import dev.chungjungsoo.gptmobile.data.model.RetrievalStrategy
 import java.util.concurrent.atomic.AtomicInteger
@@ -94,7 +95,9 @@ internal class RetrievalRuntime(
     val trialAuthority: JsonObject? = null,
     val trialConfiguration: JsonObject = JsonObject(emptyMap()),
     private val stageTimeoutMillis: Long = 5_000,
-    private val optionalTimeoutMillis: Long = 30_000
+    private val optionalTimeoutMillis: Long = 30_000,
+    val turnSearch: SharedTurnSearch? = null,
+    val hasHelperRoutes: Boolean = true
 ) {
     private val permits = Semaphore(limits.slots)
     private val admissions = Mutex()
@@ -163,7 +166,7 @@ internal class RetrievalRuntime(
     }
 
     suspend fun infer(stage: RetrievalStage, data: String): JsonObject? {
-        if (helperStopReason != null) return null
+        if (!hasHelperRoutes || helperStopReason != null) return null
         val allowance = minOf(stageTimeoutMillis, currentCoroutineContext()[RetrievalDeadline]?.optionalMillis() ?: stageTimeoutMillis)
         var complete = false
         val result = withTimeoutOrNull(allowance) {
@@ -252,6 +255,11 @@ internal class RetrievalRuntime(
         // An earlier deadline can stop optional work for the rest of this plugin turn.
         helperStopReason?.let { call?.observe(it) }
         put("state", call?.state ?: status)
+        if (!hasHelperRoutes) {
+            put("helperFallback", "SOURCES_ONLY")
+            put("effectiveInferenceRoutes", 0)
+            put("routeStatus", "OPTIONAL_ROUTE_UNAVAILABLE")
+        }
         put("stage", stage)
         put("queries", queries.get())
         put("acquiredPages", pages.get())
@@ -268,7 +276,7 @@ internal class RetrievalRuntime(
         put("configuredMaximumPages", settings.maxPages)
         put("effectiveMaximumPages", limits.pages)
         put("effectiveMaximumSources", limits.sources)
-        put("admittedInferenceSlots", limits.slots)
+        put("admittedInferenceSlots", if (hasHelperRoutes) limits.slots else 0)
         put("observedPeakInference", peak.get())
         put("observedPeakWorkerStages", peak.get())
         put("inferencePeakBasis", "CLIENT_INFLIGHT_REQUESTS_NOT_BACKEND_SLOTS")

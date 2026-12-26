@@ -1,16 +1,26 @@
 package dev.chungjungsoo.gptmobile.data.network
 
+import dev.chungjungsoo.gptmobile.data.agent.provider.anthropicSupportsSampling
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ChatCompletionRequest
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ResponsesRequest
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits
+import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterIdentity
 import java.net.URI
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 
-/** NVIDIA's Kimi K3 endpoint fixes nucleus sampling and penalties server-side. */
+/** Omit incompatible sampling parameters before wire admission for the exact endpoint and model. */
 internal fun ChatCompletionRequest.withEndpointSamplingPolicy(apiUrl: String): ChatCompletionRequest {
     if (openAIModelOmitsSampling(model)) return copy(temperature = null, topP = null)
+    if (OpenRouterCatalogLimits.officialEndpoint(apiUrl) || apiUrl.trim().trimEnd('/') in OpenRouterIdentity.endpoints) {
+        // On Mistral 5 Flash reasoning effort controls nucleus sampling even in Auto.
+        if (model.substringBefore(':') == "mistralai/mistral-5-flash") return copy(topP = null)
+        if (model.startsWith("anthropic/") && !anthropicSupportsSampling(model)) {
+            return copy(temperature = null, topP = null, topK = null)
+        }
+    }
     val host = runCatching { URI(apiUrl).host }.getOrNull()
     if (!host.equals("integrate.api.nvidia.com", ignoreCase = true) || model != "moonshotai/kimi-k3") return this
     // https://docs.api.nvidia.com/nim/reference/moonshotai-kimi-k3-infer
@@ -57,6 +67,7 @@ internal fun ChatCompletionRequest.repairCustomOutputField(errorBody: String, ad
 /** Only retry explicit unsupported-sampling errors; never strip tools or output budgets. */
 internal fun rejectedSamplingParameter(error: String): String? {
     val message = error.lowercase()
+    if ("top_p is controlled by reasoning_effort for this model" in message) return "top_p"
     if (!listOf("unsupported", "not supported", "does not support").any { it in message }) return null
     return listOf("temperature", "top_p").firstOrNull { parameter ->
         Regex("[\"']$parameter[\"']").containsMatchIn(message) || "parameter: $parameter" in message

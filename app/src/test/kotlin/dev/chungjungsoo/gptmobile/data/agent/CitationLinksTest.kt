@@ -29,6 +29,18 @@ class CitationLinksTest {
         assertEquals(answer, CitationLinks.check(answer, observed))
     }
 
+    @Test fun compactLinksKeepAttributionAcrossEverySplitWithoutDroppingDistinctSections() {
+        val garbled = "https://apnews.com/article/orion-example-dead-3f1c0a97be5d4d8a6e00"
+        val answer = "Reported by [AP]($garbled). [The wire]($report) also reported this. See [section]($report#timeline)."
+        val sources = observed + "$report#timeline"
+        assertEquals(answer.replace(garbled, report), CitationLinks.check(answer, sources))
+        for (size in 1..answer.length) {
+            val links = CitationLinks(sources, compact = true)
+            val streamed = answer.chunked(size).joinToString("") { links.accept(it) } + links.finish()
+            assertEquals("Reported by [AP]($report). The wire also reported this. See [section]($report#timeline).", streamed)
+        }
+    }
+
     @Test fun anAddressBetweenTwoEquallyCloseSourcesIsNotGuessed() {
         val sources = listOf("https://news.example.org/story-1a", "https://news.example.org/story-1b")
         assertEquals("See this.", CitationLinks.check("See [this](https://news.example.org/story-1c).", sources))

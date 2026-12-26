@@ -1,17 +1,22 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import android.app.Application
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import dev.chungjungsoo.gptmobile.data.agent.CombinedDocumentBlock
 import dev.chungjungsoo.gptmobile.data.database.entity.CombinedManifestReference
 import dev.chungjungsoo.gptmobile.data.research.researchHash
@@ -45,6 +50,39 @@ class BoundedAssistantDocumentTransitionTest {
             compose.onNodeWithTag("inline_assistant_document").isDisplayed()
         }
         compose.onNodeWithTag("combined_document").assertDoesNotExist()
+    }
+
+    @Test fun longAnswerOnlyComposesPagesNearTheViewportAndReopensThemWhenScrolling() {
+        val answer = "START_PAGE\n\n" + "Some ordinary prose for this paragraph. ".repeat(420) + "\n\nEND_PAGE"
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("Before answer")
+                    BoundedInlineAssistantDocument(
+                        identity = "paged",
+                        text = answer,
+                        wording = null,
+                        proseColor = null,
+                        articleCards = { block ->
+                            if (block.contains("START_PAGE")) Text("First page mounted")
+                            if (block.contains("END_PAGE")) Text("Last page mounted")
+                        }
+                    )
+                    Text("After answer")
+                }
+            }
+        }
+        fun awaitPage(label: String) {
+            compose.waitUntil(10_000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+        }
+        awaitPage("First page mounted")
+        compose.onNodeWithText("Last page mounted").assertDoesNotExist()
+        compose.onNodeWithText("After answer").performScrollTo()
+        awaitPage("Last page mounted")
+        compose.onNodeWithText("First page mounted").assertDoesNotExist()
+        compose.onNodeWithText("Before answer").performScrollTo()
+        awaitPage("First page mounted")
+        compose.onNodeWithText("Last page mounted").assertDoesNotExist()
     }
 
     @Test fun changedRevisionHidesTheOldPageUntilTheNewBoundedReadCompletes() {

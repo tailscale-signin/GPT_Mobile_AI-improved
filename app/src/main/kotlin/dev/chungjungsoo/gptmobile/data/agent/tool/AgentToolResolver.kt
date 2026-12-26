@@ -82,7 +82,8 @@ data class ResolvedAgentTool(
     val historicalReliability: Int = 50,
     val operationEffect: dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffects.of(tool),
     val searchPreflight: (() -> String?)? = null,
-    val temporaryGitHub: TemporaryGitHubAccess? = null
+    val temporaryGitHub: TemporaryGitHubAccess? = null,
+    val turnSearch: SharedTurnSearch? = null
 ) {
     internal fun permissionId() = temporaryGitHub?.privateGrantId ?: connectionUid?.let { "$it:$realToolName" } ?: realToolName
 }

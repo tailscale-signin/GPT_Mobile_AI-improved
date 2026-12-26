@@ -29,6 +29,7 @@ internal class OutputLimitRecoverySession(
     private val onBoundary: (offset: Int, added: Int, usefulBytes: Int, elapsedMillis: Long?) -> Unit = { _, _, _, _ -> },
     private val onContinuationTrigger: (ContinuationTrigger) -> Unit = {},
     private val instantBudget: InstantAnswerBudget? = null,
+    private val recoverReasoningOnly: Boolean = false,
     private val activeControlOwner: Boolean = true,
     private val continuation: suspend (String, List<AgentToolExchange>) -> AgentProviderSession
 ) : AgentProviderSession {
@@ -124,6 +125,7 @@ internal class OutputLimitRecoverySession(
             continuations = 1
         }
         var repairingSilentClose = false
+        var repairingReasoning = false
         while (true) {
             val continuing = continuations > 0 || transientRetries > 0
             var failure: ProviderEvent.Failed? = null
@@ -131,6 +133,8 @@ internal class OutputLimitRecoverySession(
             var reportedOutputTokens: Int? = null
             var reportedReasoningTokens: Int? = null
             var reportedFinishReason: String? = null
+            var receivedToolResult = false
+            var measuredHiddenCompletion: Int? = null
             val pendingCalls = mutableListOf<ProviderEvent.ToolCall>()
             val admission = ToolRoundAdmission()
             val segment = StringBuilder()
@@ -141,6 +145,13 @@ internal class OutputLimitRecoverySession(
                 active.streamRound(if (continuing) emptyList() else tools, if (continuing) emptyList() else exchanges)
                     .stopAtUnknownGatewayOutcome().withAssistantTextMarkupGuard(validateSearchClaims = false)
                     .transformWhile { event ->
+                        // Capture the breakdown before summing. A final total cannot
+                        // certify an estimate or a different request's reasoning count.
+                        if (event is ProviderEvent.Usage && event.advisoryRole == null && event.outputTokens != null) {
+                            measuredHiddenCompletion = event.outputTokens.takeIf {
+                                measuredUsageSource(event.outputSource, event.phase) && it == event.reasoningTokens
+                            }
+                        }
                         if (event is ProviderEvent.TextDelta) {
                             if (event.text.isNotEmpty()) textLineage.append(event.lineage)
                             val confirmed = progress.append(event.text)
@@ -161,10 +172,13 @@ internal class OutputLimitRecoverySession(
                                 if (!admission.admit(event)) throw requireNotNull(admission.rejection)
                                 if (continuing) failure = ProviderEvent.Failed("The continuation requested a tool despite tools being disabled. No action was repeated.") else pendingCalls += event
                             }
-                            is ProviderEvent.ToolResult -> if (continuing) {
-                                failure = ProviderEvent.Failed("The continuation returned a tool result despite tools being disabled. No action was repeated.")
-                            } else {
-                                emit(event)
+                            is ProviderEvent.ToolResult -> {
+                                receivedToolResult = true
+                                if (continuing) {
+                                    failure = ProviderEvent.Failed("The continuation returned a tool result despite tools being disabled. No action was repeated.")
+                                } else {
+                                    emit(event)
+                                }
                             }
                             is ProviderEvent.RequestConfigured -> {
                                 effectiveOutputCap = listOfNotNull(event.effectiveOutputTokens, event.serializedOutputTokens, event.providerOutputCeiling)
@@ -221,7 +235,8 @@ internal class OutputLimitRecoverySession(
                 emit(unresolved.copy(errorCode = GatewayOutcomeRecovery.ERROR_CODE))
                 return@flow
             }
-            val limitFailure = failure?.let { dev.chungjungsoo.gptmobile.data.agent.tool.isProviderOutputLimitFailure(it.message) } == true ||
+            val limitFailure = failure?.let { it.transportComplete && it.errorCode == "OUTPUT_LIMIT" } == true ||
+                failure?.let { dev.chungjungsoo.gptmobile.data.agent.tool.isProviderOutputLimitFailure(it.message) } == true ||
                 reportedFinishReason?.lowercase() in setOf("length", "max_tokens", "output_limit") ||
                 (pendingCalls.isEmpty() && LongResponsePolicy.unfinishedQueuedPacket(segment.toString(), reportedFinishReason, effectiveOutputCap))
             if (completed && !limitFailure && failure == null && !progress.stopped && pendingCalls.isEmpty() && answer.isNotBlank() && (!continuing || novel.isNotBlank())) completedAnswerLength = answer.length
@@ -247,9 +262,32 @@ internal class OutputLimitRecoverySession(
                 return@flow
             }
             if (limitFailure && answer.isBlank() && !continueEmptyOutput) {
-                saveProgress(answer.toString(), continuations, effectiveOutputCap, "FAILED")
-                emit(failure ?: ProviderEvent.Failed("The model reached its output limit without a visible answer. Check reasoning and output settings before retrying."))
-                return@flow
+                // Only a completed, metered generation can prove that thinking spent the
+                // entire allowance. Never infer this from a timeout, error text or silence.
+                val exhausted = failure?.takeIf {
+                    it.transportComplete && it.errorCode == "OUTPUT_LIMIT" && it.providerLimit == null &&
+                        it.progressDeadline == null && it.taskOutcome == null &&
+                        it.failureDetails?.get("command_outcome_unknown") != JsonPrimitive(true) &&
+                        it.failureDetails?.get("remote_acceptance") != JsonPrimitive("UNKNOWN") &&
+                        it.failureDetails?.get("dispatch_state") !in setOf(JsonPrimitive("UNKNOWN"), JsonPrimitive("UNKNOWN_OUTCOME")) &&
+                        reportedFinishReason == "length" && (reportedOutputTokens ?: 0) > 0 &&
+                        reportedOutputTokens == measuredHiddenCompletion && reportedOutputTokens == reportedReasoningTokens
+                }
+                if (exhausted == null || !recoverReasoningOnly || continuing || continuationLimit == 0 ||
+                    combined != null || isSourceTranslation || handlesToolsInternally ||
+                    tools.isNotEmpty() || pendingCalls.isNotEmpty() || receivedToolResult
+                ) {
+                    saveProgress(answer.toString(), continuations, effectiveOutputCap, "FAILED")
+                    emit(
+                        exhausted?.copy(
+                            message = "The model used its entire output allowance for reasoning. Reduce reasoning or raise the output limit.",
+                            errorCode = "REASONING_BUDGET_EXHAUSTED"
+                        ) ?: failure ?: ProviderEvent.Failed("The model reached its output limit without a visible answer. Check reasoning and output settings before retrying.", errorCode = "OUTPUT_LIMIT")
+                    )
+                    return@flow
+                }
+                repairingReasoning = true
+                continuationLimit = 1
             }
             // A restored draft has already spent its first continuation request.
             // Stop if it produced no visible text instead of retrying the same draft.
@@ -297,6 +335,7 @@ internal class OutputLimitRecoverySession(
             val failedEvent = failure
             val transientProviderFailure = failedEvent != null &&
                 !repairingSilentClose &&
+                !repairingReasoning &&
                 !limitFailure &&
                 recoverTransientFailures &&
                 // A watchdog expiry with no saved answer or evidence cannot resume anything.
@@ -345,7 +384,7 @@ internal class OutputLimitRecoverySession(
                 if (completed) emit(ProviderEvent.Completed)
                 return@flow
             }
-            if (adaptToObservedOutput && continuationLimit > 0 && needsMore && novel.isNotBlank()) {
+            if (!repairingReasoning && adaptToObservedOutput && continuationLimit > 0 && needsMore && novel.isNotBlank()) {
                 val words = LongResponsePolicy.countWords(novel).takeIf { it > 0 }
                 if (words != null) observedWordYield = minOf(observedWordYield ?: words, words)
                 // The serialized cap and observed yield can be much lower than the profile's
@@ -379,6 +418,8 @@ internal class OutputLimitRecoverySession(
             }
             if (regenerateNoProgress) {
                 emit(ProviderEvent.Notice(if (progress.repetitive) "Stopped a repetitive response. Trying the unfinished answer once from its saved useful text; completed actions will not repeat." else "The continuation added no new text. Regenerating the unfinished continuation once from the saved answer; completed actions will not repeat.", false))
+            } else if (repairingReasoning) {
+                emit(ProviderEvent.Notice("Reasoning used the entire output allowance. Requesting the answer once without tools.", false))
             } else if (!transientFailure) {
                 emit(ProviderEvent.Notice("Continuing the response (part ${continuations + 1}) from the saved answer and completed evidence.", false))
             }

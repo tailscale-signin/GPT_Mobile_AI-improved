@@ -98,7 +98,12 @@ internal object ProviderRejectionDiagnostics {
             contract == Contract.ANTHROPIC_MESSAGES &&
             text("type") == "invalid_request_error" &&
             text("message")?.startsWith("Your credit balance is too low to access the Anthropic API", ignoreCase = true) == true
-        val fields = typed(status, text("type"), text("param") ?: text("parameter"), contract, code)
+        val rejectedSampler = if (status == 400 && contract == Contract.CHAT_COMPLETIONS) {
+            rejectedSamplingParameter(text("message").orEmpty())
+        } else {
+            null
+        }
+        val fields = typed(status, text("type"), text("param") ?: text("parameter") ?: rejectedSampler, contract, code)
         val schemaParameter = text("param") ?: text("parameter")
         val schemaRejected = status == 400 &&
             contract in setOf(Contract.CHAT_COMPLETIONS, Contract.OPENAI_RESPONSES) &&
@@ -119,7 +124,8 @@ internal object ProviderRejectionDiagnostics {
         // The router names a different reason after this opening each time: tools, images, parameters or
         // the model. All of them mean that no provider matches, not that the model ID is wrong.
         val noMatchingEndpoint = routerMessage.startsWith("No endpoints ", ignoreCase = true)
-        val configurationRequired = policyMismatch || billing || missingModel || status == 401 || status == 410 || schemaRejected
+        val configurationRequired = policyMismatch || billing || missingModel || status == 401 || status == 410 ||
+            schemaRejected || noMatchingEndpoint || rejectedSampler != null
         if (!configurationRequired && status != 404 && status != 429) return fields
         return JsonObject(
             fields + buildJsonObject {

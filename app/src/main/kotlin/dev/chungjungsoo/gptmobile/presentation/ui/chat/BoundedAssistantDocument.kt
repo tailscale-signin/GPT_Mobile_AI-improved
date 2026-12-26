@@ -192,7 +192,7 @@ private fun DocumentViewport(
 ) {
     if (count == 0) return
     val viewport = (LocalConfiguration.current.screenHeightDp * 0.7f).coerceAtLeast(240f).dp
-    val renderPage: @Composable (Int) -> Unit = { index ->
+    val renderPage: @Composable (Int, androidx.compose.ui.unit.Dp) -> Unit = { index, pendingHeight ->
         val latestPage by rememberUpdatedState(page)
         // Restarting only a producer preserves its previous value while a
         // new page loads. Key the state too, so old bytes/attribution never
@@ -229,11 +229,11 @@ private fun DocumentViewport(
                         }
                     )
                 }
-                ChatMarkdown(adaptiveAnswerLength = if (count == 1) display.length else 1200, content = display, contentIdentity = "$identity:$index", wording = presentation, outputTrace = outputTrace?.copy(partId = "${outputTrace.partId}:block:$index:${block.digest}"), proseColor = proseColor, streaming = streaming && index == count - 1, animateStreaming = !streaming, modifier = Modifier.padding(vertical = 8.dp), minimumPendingHeight = if (inline) 0.dp else viewport, onContentDrawn = onVisiblePage)
+                ChatMarkdown(adaptiveAnswerLength = if (count == 1) display.length else 1200, content = display, contentIdentity = "$identity:$index", wording = presentation, outputTrace = outputTrace?.copy(partId = "${outputTrace.partId}:block:$index:${block.digest}"), proseColor = proseColor, streaming = streaming && index == count - 1, animateStreaming = !streaming, modifier = Modifier.padding(vertical = 8.dp), minimumPendingHeight = pendingHeight, onContentDrawn = onVisiblePage)
                 articleCards(block.text)
             }
             loaded.failed -> Text("This part of the saved answer could not be opened.", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 12.dp))
-            else -> Box(Modifier.fillMaxWidth().height(if (inline) 24.dp else viewport)) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            else -> Box(Modifier.fillMaxWidth().height(if (pendingHeight > 0.dp) pendingHeight else 24.dp)) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         }
     }
     if (inline) {
@@ -241,7 +241,16 @@ private fun DocumentViewport(
         // Keep page identities and incremental Markdown preparation without a nested viewport.
         Column(Modifier.fillMaxWidth().testTag("inline_assistant_document")) {
             repeat(count) { index ->
-                key(identity, index) { renderPage(index) }
+                key(identity, index) {
+                    if (count <= 2) {
+                        renderPage(index, 0.dp)
+                    } else {
+                        // Retain geometry while loading or scrolling. No inner scroller and no focus request.
+                        VisibleDocumentPage(viewport, reveal = false) { pendingHeight ->
+                            renderPage(index, pendingHeight)
+                        }
+                    }
+                }
             }
         }
     } else {
@@ -250,8 +259,8 @@ private fun DocumentViewport(
         Column(Modifier.fillMaxWidth().testTag("combined_document")) {
             repeat(count) { index ->
                 key(identity, index) {
-                    VisibleDocumentPage(viewport, index == initialBlock && initialBlock in 1 until count) {
-                        renderPage(index)
+                    VisibleDocumentPage(viewport, index == initialBlock && initialBlock in 1 until count) { pendingHeight ->
+                        renderPage(index, pendingHeight)
                     }
                 }
             }
@@ -264,7 +273,7 @@ private fun DocumentViewport(
 private fun VisibleDocumentPage(
     estimatedHeight: androidx.compose.ui.unit.Dp,
     reveal: Boolean,
-    content: @Composable () -> Unit
+    content: @Composable (androidx.compose.ui.unit.Dp) -> Unit
 ) {
     val density = LocalDensity.current
     var visible by remember { mutableStateOf(false) }
@@ -286,7 +295,7 @@ private fun VisibleDocumentPage(
                 Modifier.fillMaxWidth().onSizeChanged { size ->
                     measuredHeight = with(density) { size.height.toDp() }
                 }
-            ) { content() }
+            ) { content(measuredHeight ?: estimatedHeight) }
         } else {
             Box(Modifier.fillMaxWidth().height(measuredHeight ?: estimatedHeight))
         }

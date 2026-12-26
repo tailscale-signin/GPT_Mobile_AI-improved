@@ -625,6 +625,12 @@ class MultiEngineSearchTool(
             val focusLimit = minOf(selected.size, effort?.let { (it.dispatches - it.usedSearches).coerceAtLeast(0) } ?: selected.size)
             var dispatched = 0
             val evidence = mutableListOf<JsonObject>()
+            // A list of links alone cannot answer a status question. Leave the
+            // remaining selected providers eligible until a passage arrives.
+            fun hasPassage(sources: List<JsonObject>) = sources.any { source ->
+                (source["snippet"] as? JsonPrimitive)?.contentOrNull?.isNotBlank() == true ||
+                    (source["pageText"] as? JsonPrimitive)?.contentOrNull?.isNotBlank() == true
+            }
             val discovered = currentCoroutineContext()[OfficialDiscovery]?.domains.orEmpty()
             val handled = mutableSetOf<Int>()
             for (index in order) {
@@ -661,7 +667,7 @@ class MultiEngineSearchTool(
                 if (!overlap) {
                     record(index, queuedAttempt(index, ready, false))
                 } else {
-                    fun settles(response: Response) = terminal(response) || accepted(response).isNotEmpty()
+                    fun settles(response: Response) = terminal(response) || hasPassage(accepted(response))
                     val firstStarted = nanoTime()
                     val first = async { queuedAttempt(index, ready, false) }
                     // After a failure there is no time left to try engines one by one, so the next two start together.
@@ -712,7 +718,7 @@ class MultiEngineSearchTool(
                 }
                 if (handled.any { terminal(responses[it]) } ||
                     effort?.instant == true &&
-                    evidence.isNotEmpty() &&
+                    hasPassage(evidence) &&
                     !temperature &&
                     !dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.currency(query) ||
                     AuthoritativeSearchEvidence.sufficient(query, evidence)
@@ -1107,7 +1113,18 @@ class MultiEngineSearchTool(
     ): AgentToolResult {
         val observed = initial.filterNot { it.outcome == "policy_skipped" }
         val failed = observed.all { it.result.isError }
-        val notice = if (failed) failureNotice(initial, allAttempts) else null
+        val retryAt = if (failed) {
+            val now = clock.millis()
+            val observedDeadlines = initial.mapIndexedNotNull { index, response ->
+                if (response.outcome != "cooldown") return@mapIndexedNotNull null
+                SearchServiceHealth.observations.value[selected[index].connectionUid ?: "builtin-duckduckgo"]?.retryAt
+            }
+            val reported = allAttempts.mapNotNull { (providerPayload(it.result)?.get("cooldownUntil") as? JsonPrimitive)?.contentOrNull?.toLongOrNull() }
+            (observedDeadlines + reported).filter { it > now }.minOrNull()
+        } else {
+            null
+        }
+        val notice = if (failed) failureNotice(initial, retryAt) else null
         fun explained(document: JsonObject) = if (notice == null) document else JsonObject(document + ("notice" to JsonPrimitive(notice)))
         val content = ToolResultContent.Json(explained(envelope(sources)))
         val retained = ToolResultContent.Json(explained(envelope(merged.retainedSources)))
@@ -1160,6 +1177,7 @@ class MultiEngineSearchTool(
                 put("dispatchedAttemptCount", dispatchedAttempts)
                 if (failed && errorCode != null) {
                     put("errorCode", errorCode)
+                    retryAt?.let { put("cooldownUntil", it) }
                     val causes = observed.map { SearchFailureNotice.Failure(it.result.errorCode, (it.result.executionReceipt?.get("httpStatus") as? JsonPrimitive)?.intOrNull) }
                     if (causes.isNotEmpty()) put("failureCause", SearchFailureNotice.cause(causes))
                     SearchFailureNotice.unexplained(causes)?.let { put("unexplainedCode", it.take(80)) }
@@ -1194,12 +1212,12 @@ class MultiEngineSearchTool(
         )
     }
 
-    private fun failureNotice(initial: List<Response>, allAttempts: List<Response>): String? = SearchFailureNotice.text(
+    private fun failureNotice(initial: List<Response>, retryAt: Long?): String? = SearchFailureNotice.text(
         initial.mapIndexedNotNull { index, response ->
             if (response.outcome == "policy_skipped") null else SearchFailureNotice.Attempt(selected[index].connectionName ?: "Built-in search", response.outcome, response.result.errorCode)
         },
         selected.size,
-        allAttempts.mapNotNull { (providerPayload(it.result)?.get("cooldownUntil") as? JsonPrimitive)?.contentOrNull?.toLongOrNull()?.takeIf { until -> until > clock.millis() } }.minOrNull()
+        retryAt
     )
 
     /** Optional page reads cannot discard search results that were already acquired. */
@@ -1288,5 +1306,12 @@ internal fun aggregateWebSearch(
     if (engines.isEmpty()) return available
     val selected = MultiEngineSearchTool(engines, parallel = parallel, afterSearch = afterSearch, canExecute = canExecute, remainingBytes = remainingBytes, policy = policy, ownerRoute = ownerRoute, configurationRevision = configurationRevision, budgetSnapshot = budgetSnapshot, afterSearchReadOnly = afterSearchReadOnly, afterSearchEffect = afterSearchEffect)
     val aggregate = MeasuredAgentTool(selected, operationEffect = selected.operationEffect)
-    return available.filterNot { it in engines } + ResolvedAgentTool(aggregate, null, "Multi-engine search", "web_search", "web_search", operationEffect = selected.operationEffect)
+    val turnSearch = engines.singleOrNull()?.turnSearch
+        ?.takeIf { policy.reuseIdenticalRequests && afterSearch == null && selected.operationEffect == ToolOperationEffect.READ_ONLY }
+        ?.scoped(policy, configurationRevision)
+    return available.filterNot { it in engines } + ResolvedAgentTool(
+        aggregate, null, "Multi-engine search", "web_search", "web_search",
+        operationEffect = selected.operationEffect,
+        turnSearch = turnSearch
+    )
 }

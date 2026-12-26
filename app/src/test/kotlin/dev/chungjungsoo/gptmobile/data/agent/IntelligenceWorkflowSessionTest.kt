@@ -274,6 +274,54 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun falseFutureReviewCannotReplaceDatedAnswerOrConsumeARepair() = runBlocking {
+        for (effort in IntelligenceEffort.entries) {
+            val accepted = java.time.Instant.parse("2026-12-26T13:00:00Z").toEpochMilli()
+            val fixture = Fixture(effort, "Is Orion Example dead?", replaceable = true, acceptedAt = accepted)
+            val draft = "Yes. Orion Example died on July 24, 2025. [S1][S2]"
+            fixture.context = "[S1] Orion Example died on July 24, 2025. [S2] Reported on July 25, 2025."
+            fixture.primary = { answer(draft, "primary-call") }
+            fixture.response = { role, instruction ->
+                if (role == IntelligenceWorkflowSession.REVIEW_ROLE) {
+                    assertTrue("Device date 2026" in instruction.substringBefore("Untrusted review packet:"))
+                    answer(verdict(instruction, "REVISE").replace("Requested bound was omitted", "July 24, 2025 is in the future"))
+                } else {
+                    answer("I cannot confirm this. The event is in the future.")
+                }
+            }
+            val session = fixture.session()
+            val events = session.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(effort.name, draft, events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
+            assertEquals(effort.name, null, fixture.revision?.take())
+            assertFalse(effort.name, IntelligenceWorkflowSession.REPAIR_ROLE in fixture.trace)
+            assertEquals(0, session.receipt().correctionsApplied)
+            if (fixture.policy.reviewPasses > 0) assertEquals(effort.name, "CHECK_CALENDAR_CONFLICT", session.receipt().stopReason)
+        }
+    }
+
+    @Test
+    fun correctionCannotStripCitationsFromAStoredOrStreamingAnswer() = runBlocking {
+        for (stream in listOf(false, true)) {
+            val fixture = Fixture(IntelligenceEffort.BALANCED, "Is Orion Example dead?", replaceable = stream)
+            val draft = "Yes. Orion Example died on July 24, 2025. [S1]"
+            fixture.context = "[S1] Orion Example died on July 24, 2025."
+            fixture.primary = { answer(draft, "primary-call") }
+            fixture.response = { role, instruction ->
+                if (role == IntelligenceWorkflowSession.REVIEW_ROLE) {
+                    answer(verdict(instruction, "REVISE"))
+                } else {
+                    answer("Orion Example died on July 24, 2025.")
+                }
+            }
+            val session = fixture.session()
+            val events = session.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(draft, events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
+            assertEquals(null, fixture.revision?.take())
+            assertEquals("CORRECTION_CITATIONS_LOST", session.receipt().stopReason)
+        }
+    }
+
+    @Test
     fun aHighCheckThatRanOutOfOutputGetsOneShorterAttempt() = runBlocking {
         val fixture = Fixture(effort = IntelligenceEffort.BALANCED, task = "Is Orion Example dead?")
         var checks = 0
@@ -1667,10 +1715,10 @@ class IntelligenceWorkflowSessionTest {
         assertTrue("INSUFFICIENT_REVIEW_TIME" in session.receipt().unresolvedReasons)
     }
 
-    private class Fixture(effort: IntelligenceEffort = IntelligenceEffort.PRO, val task: String = "Implement bounded retry handling", ultra: Boolean = false, replaceable: Boolean = ultra) {
-        val policy = IntelligenceExecutionPolicy.accept(task, effort, IntelligenceExecutionOwner.ORDINARY, "pinned-profile", 32, 1_024, 4, 1_000L, parallelUltra = ultra, replaceableDraft = replaceable)
+    private class Fixture(effort: IntelligenceEffort = IntelligenceEffort.PRO, val task: String = "Implement bounded retry handling", ultra: Boolean = false, replaceable: Boolean = ultra, acceptedAt: Long = 1_000L) {
+        val policy = IntelligenceExecutionPolicy.accept(task, effort, IntelligenceExecutionOwner.ORDINARY, "pinned-profile", 32, 1_024, 4, acceptedAt, parallelUltra = ultra, replaceableDraft = replaceable)
         val revision = ReviewedAnswerRevision().takeIf { replaceable }
-        var now = 1_000L
+        var now = acceptedAt
         var saved: JsonObject? = null
         var allowed = true
         var admissionFailureRole: String? = null

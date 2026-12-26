@@ -22,6 +22,10 @@ import dev.chungjungsoo.gptmobile.data.privacy.effectivePrivacyProtectedValues
 
 internal fun combinedFailureHelp(category: String?, details: String?): String = when {
     category == "ENDPOINT_RETIRED" -> "This model is no longer available. Choose another model in the profile settings."
+    category == "ROUTE_UNAVAILABLE" -> "Check endpoint availability and routing requirements for this model."
+    category == "SAMPLING_PARAMETER_REJECTED" -> "Check the model’s Top P and temperature settings."
+    category == "OUTPUT_LIMIT" -> "Check the maximum output size in this profile."
+    category == "REASONING_BUDGET_EXHAUSTED" -> "Reduce reasoning or raise the profile’s output limit."
     category == "MODEL_UNAVAILABLE" -> "The provider does not offer this model to your account. Choose another model in the profile settings."
     category == "BILLING_UNAVAILABLE" -> "The provider could not use the current allowance. Check the provider account or choose another profile."
     category == "RATE_LIMIT" -> "The provider received too many requests. Wait before trying this profile again."

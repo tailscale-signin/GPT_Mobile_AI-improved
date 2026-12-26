@@ -671,70 +671,42 @@ class WebSearchTool(
     }
 
     private fun parseDuckDuckGoHtml(html: String, maxResults: Int): List<JsonObject> {
+        val document = org.jsoup.Jsoup.parse(html)
+        if (document.selectFirst("#challenge-form, form[action*=anomaly], .anomaly-modal, .anomaly-modal__modal") != null) {
+            throw RouteFailure(SearchEvidenceOutcome.CHALLENGE, 200)
+        }
         val results = mutableListOf<JsonObject>()
-
-        val resultBlockRegex = Regex(
-            """(?:class="[^"]*(?:web-result|result\b|result__body)[^"]*"|data-testid="result")[^>]*>(.*?)(?=(?:class="[^"]*(?:web-result|result\b|result__body)[^"]*"|data-testid="result")|</body>|</html>|$)""",
-            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
-        )
-        val blocks = resultBlockRegex.findAll(html).map { it.groupValues[1] }.toList()
-
-        if (blocks.isEmpty()) {
-            val liteResults = Regex("""<a\b([^>]*)>(.*?)</a>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-                .findAll(html)
-                .mapNotNull { match ->
-                    val attributes = match.groupValues[1]
-                    if (!attributes.contains("result-link", ignoreCase = true)) return@mapNotNull null
-                    val rawUrl = Regex("""href\s*=\s*['\"]([^'\"]+)['\"]""", RegexOption.IGNORE_CASE)
-                        .find(attributes)?.groupValues?.get(1).orEmpty()
-                    val url = extractActualUrl(rawUrl)
-                    val title = cleanHtml(match.groupValues[2])
-                    if (url.isBlank() || title.isBlank()) return@mapNotNull null
-                    buildJsonObject {
-                        put("title", title)
-                        put("url", url)
-                        put("snippet", "")
-                    }
-                }
-                .take(maxResults)
-                .toList()
-            if (liteResults.isNotEmpty()) return liteResults
-        }
-
-        val candidateBlocks = if (blocks.isNotEmpty()) blocks else html.split(Regex("""<div[^>]+class="[^"]*result[^"]*"[^>]*>""", RegexOption.IGNORE_CASE)).drop(1)
-
-        val titleRegex = Regex("""<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>(.*?)</a>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-        val fallbackTitleRegex = Regex("""<a[^>]+href="([^"]+)"[^>]+data-testid="result-title-a"[^>]*>(.*?)</a>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-        val h2TitleRegex = Regex("""<h2[^>]*>\s*<a[^>]*href="([^"]+)"[^>]*>(.*?)</a>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-
-        val snippetRegex = Regex("""<(?:a|div|span)[^>]+class="[^"]*(?:result__snippet|snippet)[^"]*"[^>]*>(.*?)</(?:a|div|span)>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-        val fallbackSnippetRegex = Regex("""<(?:div|span|p)[^>]+data-testid="result-snippet"[^>]*>(.*?)</(?:div|span|p)>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-
-        for (block in candidateBlocks) {
-            val titleMatch = titleRegex.find(block) ?: fallbackTitleRegex.find(block) ?: h2TitleRegex.find(block)
-            val rawUrl = titleMatch?.groupValues?.get(1).orEmpty()
-            val rawTitle = titleMatch?.groupValues?.get(2).orEmpty()
-
-            val url = extractActualUrl(rawUrl)
-            val title = cleanHtml(rawTitle)
-
-            val snippetMatch = snippetRegex.find(block) ?: fallbackSnippetRegex.find(block)
-            val rawSnippet = snippetMatch?.groupValues?.get(1).orEmpty()
-            val snippet = cleanHtml(rawSnippet)
-
-            if (url.isNotBlank() && title.isNotBlank()) {
-                results += buildJsonObject {
-                    put("title", title)
-                    put("url", url)
-                    put("snippet", snippet)
-                }
-            }
-
-            if (results.size >= maxResults) {
-                break
+        fun add(link: org.jsoup.nodes.Element, preview: org.jsoup.nodes.Element?) {
+            val title = link.text().trim()
+            val url = extractActualUrl(link.attr("href"))
+            if (title.isBlank() || SearchUrlIdentity.parse(url) == null) return
+            results += buildJsonObject {
+                put("title", title)
+                put("url", url)
+                put("snippet", preview?.text().orEmpty().take(4000))
             }
         }
 
+        // Lite puts the title and passage in separate table rows. Pair only adjacent
+        // records in the same table so a missing passage cannot borrow the next one.
+        val lite = document.select("a.result-link[href], .result-snippet")
+        for ((index, link) in lite.withIndex()) {
+            if (!link.hasClass("result-link")) continue
+            val preview = lite.getOrNull(index + 1)?.takeIf {
+                it.hasClass("result-snippet") && it.closest("table") === link.closest("table")
+            }
+            add(link, preview)
+            if (results.size >= maxResults) return results
+        }
+        if (results.isNotEmpty()) return results
+
+        // HTML results keep a title and its passage together, independent of attribute order.
+        for (block in document.select(".web-result, .result, .result__body, [data-testid=result]")) {
+            val link = block.selectFirst("a.result__a[href], a[data-testid=result-title-a][href], h2 a[href]") ?: continue
+            if (results.any { it["url"] == JsonPrimitive(extractActualUrl(link.attr("href"))) }) continue
+            add(link, block.selectFirst(".result__snippet, .snippet, [data-testid=result-snippet]"))
+            if (results.size >= maxResults) break
+        }
         return results
     }
 

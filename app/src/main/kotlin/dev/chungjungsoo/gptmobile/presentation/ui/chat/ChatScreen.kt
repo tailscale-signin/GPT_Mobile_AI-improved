@@ -483,29 +483,19 @@ private fun ChatScreenContent(
     val githubWaiting by observations.decisions.githubWaiting
     ChatGatewayConversationEffects(chatViewModel, chatRoom.id, chatRoom.isTemporary, chatToolConfig.github != null)
     val githubDecisionScope = chatToolConfig.github?.let(dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions::workspaceKey)
-    val scopedGitHubDecisions = remember(githubDecisions, chatRoom.id, githubDecisionScope) { githubDecisions.filter { it.chatId == chatRoom.id && it.workspace == githubDecisionScope } }
-    val visibleGitHubDecisions = remember(scopedGitHubDecisions) { scopedGitHubDecisions.filter { it.requiresAnswer } }
-    val designRuns = remember(groupedMessages.userMessages, agentRunsById, chatRoom.id) {
-        val references = groupedMessages.userMessages.filter { it.chatId == chatRoom.id }.mapNotNull { message ->
-            message.content.lineSequence().lastOrNull { it.startsWith("Design tracking: ") }
-                ?.removePrefix("Design tracking: ")?.let { message.id to it }
-        }.toMap()
-        agentRunsById.values.filter { it.chatId == chatRoom.id && it.userMessageId in references }
-            .sortedBy { it.createdAt }
-            .associate { references.getValue(it.userMessageId) to it }
-    }
-    val designResponses = remember(groupedMessages.assistantMessages) {
-        groupedMessages.assistantMessages.flatten().associateBy { it.id }
-    }
-    val historyMessageIds = remember(groupedMessages.userMessages) { groupedMessages.userMessages.map { it.id }.toSet() }
-    LaunchedEffect(chatRoom.id, githubDecisionScope, featureSettings.conversationIdentities[chatRoom.id], historyMessageIds) {
-        if (githubDecisionScope != null) chatViewModel.loadGitHubDecisionHistory(chatRoom.id, githubDecisionScope, historyMessageIds)
-    }
-    val transcriptDecisions = remember(githubDecisionHistory, scopedGitHubDecisions, chatRoom.id, githubDecisionScope) { (githubDecisionHistory.filter { it.chatId == chatRoom.id && it.workspace == githubDecisionScope } + scopedGitHubDecisions).associateBy { it.id }.values.toList() }
+    val (visibleGitHubDecisions, choicesByMessage) = rememberChatDecisions(
+        chatViewModel,
+        chatRoom.id,
+        githubDecisionScope,
+        featureSettings.conversationIdentities[chatRoom.id],
+        groupedMessages.userMessages,
+        githubDecisions,
+        githubDecisionHistory
+    )
+    val (designRuns, designResponses) = rememberDesignTracking(chatRoom.id, groupedMessages.userMessages, groupedMessages.assistantMessages, agentRunsById)
     val nativeDecisions = LocalGitHubNativeDecisions.current
     val turnDecisions = rememberGitHubTurnDecisions(nativeDecisions, groupedMessages.userMessages, pendingPrompts)
     var reopenChoice by remember(chatRoom.id, githubDecisionScope) { mutableStateOf<Pair<String, Int>?>(null) }
-    val choicesByMessage = remember(transcriptDecisions) { transcriptDecisions.filter { it.requiresAnswer || it.answer != null }.groupBy { it.sourceMessageId } }
     val showResearchPanels = researchPanelsVisible(allowResearchPanels, chatToolConfig)
     val context = LocalContext.current
     val researchLanding = when {
@@ -1268,7 +1258,7 @@ private fun ChatScreenContent(
                     val rowMessageIds = remember(rowMessages) { rowMessages.mapTo(mutableSetOf()) { it.id } }
                     val rowReplies = remember(pairKey) { ChatReplyProjection() }.select(chatRoom.id, rowMessageIds, pendingReplies)
                     val rowReasoningRecoveries = remember(pairKey) { ChatRunProjection<ReasoningRecoveryUiState>() }.select(rowRunIds, reasoningRecoveries)
-                    val reportRevisions = rowMessages.associate { item -> item.id to item.effectiveTimeline().lastOrNull { it.researchDeliveryReceipt != null }?.researchDeliveryReceipt?.revisionId }
+                    val reportRevisions = remember(rowMessages) { rowMessages.associate { item -> item.id to item.effectiveTimeline().lastOrNull { it.researchDeliveryReceipt != null }?.researchDeliveryReceipt?.revisionId } }
                     androidx.compose.runtime.key(reportRevisions) {
                         androidx.compose.runtime.CompositionLocalProvider(
                             LocalResearchReportDrawObserver provides { drawn ->
@@ -2046,6 +2036,50 @@ private fun ChatScreenContent(
         ChatEditingOverlays(chatViewModel, messageEditSession, isSelectTextSheetOpen)
     }
     ChatStartupFlight(startup)
+}
+
+/** Keep per-turn lookups out of the hot transcript method and skip the response index for ordinary chats. */
+@Composable
+private fun rememberDesignTracking(
+    chatId: Int,
+    userMessages: List<MessageV2>,
+    assistantMessages: List<List<MessageV2>>,
+    agentRunsById: Map<String, AgentRun>
+): Pair<Map<String, AgentRun>, Map<Int, MessageV2>> {
+    val designRuns = remember(userMessages, agentRunsById, chatId) {
+        val references = userMessages.filter { it.chatId == chatId }.mapNotNull { message ->
+            message.content.lineSequence().lastOrNull { it.startsWith("Design tracking: ") }
+                ?.removePrefix("Design tracking: ")?.let { message.id to it }
+        }.toMap()
+        agentRunsById.values.filter { it.chatId == chatId && it.userMessageId in references }
+            .sortedBy { it.createdAt }
+            .associate { references.getValue(it.userMessageId) to it }
+    }
+    val designResponses = remember(assistantMessages, designRuns.isEmpty()) {
+        if (designRuns.isEmpty()) emptyMap() else assistantMessages.flatten().associateBy { it.id }
+    }
+    return designRuns to designResponses
+}
+
+@Composable
+private fun rememberChatDecisions(
+    chatViewModel: ChatViewModel,
+    chatId: Int,
+    githubDecisionScope: String?,
+    conversationIdentity: String?,
+    userMessages: List<MessageV2>,
+    githubDecisions: List<dev.chungjungsoo.gptmobile.data.github.GitHubChatDecision>,
+    githubDecisionHistory: List<dev.chungjungsoo.gptmobile.data.github.GitHubChatDecision>
+): Pair<List<dev.chungjungsoo.gptmobile.data.github.GitHubChatDecision>, Map<Int, List<dev.chungjungsoo.gptmobile.data.github.GitHubChatDecision>>> {
+    val scopedGitHubDecisions = remember(githubDecisions, chatId, githubDecisionScope) { githubDecisions.filter { it.chatId == chatId && it.workspace == githubDecisionScope } }
+    val visibleGitHubDecisions = remember(scopedGitHubDecisions) { scopedGitHubDecisions.filter { it.requiresAnswer } }
+    val historyMessageIds = remember(userMessages) { userMessages.map { it.id }.toSet() }
+    LaunchedEffect(chatId, githubDecisionScope, conversationIdentity, historyMessageIds) {
+        if (githubDecisionScope != null) chatViewModel.loadGitHubDecisionHistory(chatId, githubDecisionScope, historyMessageIds)
+    }
+    val transcriptDecisions = remember(githubDecisionHistory, scopedGitHubDecisions, chatId, githubDecisionScope) { (githubDecisionHistory.filter { it.chatId == chatId && it.workspace == githubDecisionScope } + scopedGitHubDecisions).associateBy { it.id }.values.toList() }
+    val choicesByMessage = remember(transcriptDecisions) { transcriptDecisions.filter { it.requiresAnswer || it.answer != null }.groupBy { it.sourceMessageId } }
+    return visibleGitHubDecisions to choicesByMessage
 }
 
 /** Independent composition groups keep lifecycle and dialog code outside the oversized screen method. */

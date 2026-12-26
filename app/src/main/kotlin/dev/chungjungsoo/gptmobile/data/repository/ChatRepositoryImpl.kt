@@ -4317,9 +4317,9 @@ class ChatRepositoryImpl @Inject constructor(
     }
 
     /** App search supplied the sources, so an address outside them and this conversation was not observed. */
-    private fun AgentProviderSession.withCheckedLinks(kind: String, turns: List<ConversationTurn>, search: AppSearchContext?): AgentProviderSession {
-        if (kind != "primary" || search == null || search.preparedSources.isEmpty()) return this
-        return dev.chungjungsoo.gptmobile.data.agent.CitationCheckedSession(this) {
+    private fun AgentProviderSession.withCheckedLinks(kind: String, turns: List<ConversationTurn>, search: AppSearchContext?, task: String): AgentProviderSession {
+        if (kind !in setOf("primary", "answer_contract_rewrite", "provider_output_limit_continuation") || search == null || search.preparedSources.isEmpty()) return this
+        return dev.chungjungsoo.gptmobile.data.agent.CitationCheckedSession(this, compact = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.atomicLookup(task)) {
             val links = dev.chungjungsoo.gptmobile.data.agent.CitationLinks.Companion
             links.observedIn(search.preparedEvidence) +
                 search.acquiredSources.mapNotNull { (it["url"] as? kotlinx.serialization.json.JsonPrimitive)?.content } +
@@ -6680,7 +6680,7 @@ class ChatRepositoryImpl @Inject constructor(
                 maxOf(answer.targetWords ?: 0, answer.minimumWords ?: 0),
                 concise = detail == dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE && !dev.chungjungsoo.gptmobile.data.agent.SafetyCriticalIntent.needsEvidence(task),
                 detailed = detail == dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.DETAILED,
-                reserveReasoning = effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT && dev.chungjungsoo.gptmobile.data.agent.InstantAnswerBudget.simple(task)
+                reserveReasoning = dev.chungjungsoo.gptmobile.data.agent.InstantAnswerBudget.reserveReasoning(effort, task, platform.reasoning, chatToolConfig?.reasoning != null || chatToolConfig?.profileReasoningPreferences?.get(platform.uid) != null)
             )
             planningBudget.copy(contextTokens = window, outputTokens = output)
         } ?: planningBudget
@@ -6935,6 +6935,7 @@ class ChatRepositoryImpl @Inject constructor(
             return catalog.map { resolved ->
                 val executor = recovery?.reuseCompletedTool(resolved.tool, resolved.realToolName, resolved.connectionUid, resolved.shareableReadOnly, resolved.canReuseResult) ?: resolved.tool
                 resolved.copy(
+                    turnSearch = sharing?.publicSearch(resolved, buildSharedToolIdentity(resolved)),
                     tool = MeasuredAgentTool(
                         sharing?.bind(resolved, buildSharedToolIdentity(resolved)) ?: executor,
                         approvedReadOnly = resolved.shareableReadOnly,
@@ -8519,8 +8520,17 @@ class ChatRepositoryImpl @Inject constructor(
                 }
             }
             AppLogRecorder.record("Context", "REQUEST_BUDGET · runId=$runId · requestKind=$kind · phase=initial_advertisement · authorizedTools=${if (textOnly) 0 else preparedContext.authorizedTools.size} · advertisedSchema=see_WIRE_SCHEMA · pendingProtocolTokens=$protocolTokens · preparedPromptTokens=$preparedPromptTokens · nextToolResultReserveTokens=${constraints.nextToolResultReserveTokens} · ${costs.diagnostic()}", if (preparedPromptTokens > 131_072) "W" else "I")
-            val raw = openPrimarySessionRoute(turns, kind, textOnly, invocationPlatform, constraints, objectiveScope, advertisedTools, privateTurn)
-                .withCheckedLinks(kind, turns, kotlinx.coroutines.currentCoroutineContext()[AppSearchContext])
+            val search = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
+            val checked = openPrimarySessionRoute(turns, kind, textOnly, invocationPlatform, constraints, objectiveScope, advertisedTools, privateTurn)
+                .withCheckedLinks(kind, turns, search, acceptanceRequest)
+            val freshAnswer = (kind == "primary" || kind == "answer_contract_rewrite") && continuationPrefixDigest == null ||
+                kind == "provider_output_limit_continuation" && continuationPrefixDigest == dev.chungjungsoo.gptmobile.data.research.researchHash("")
+            val raw = SearchTaskRecovery.protectStatus(
+                checked,
+                acceptanceRequest,
+                search,
+                freshAnswer && ordinaryIntelligenceAccounting && constraints.finalResponseSchemaJson == null && !constraints.sourceTranslation
+            )
             val preparedSearch = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]?.sourceCount?.let { it > 0 } == true
             val searchDelivery = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]?.preparedSources
                 ?.takeIf { it.isNotEmpty() && kind !in dev.chungjungsoo.gptmobile.data.agent.IntelligenceWorkflowSession.ROLES }
@@ -8853,6 +8863,10 @@ class ChatRepositoryImpl @Inject constructor(
                     initialDraft = restoredDraft,
                     allowInternalToolRecovery = editorialPass,
                     continueEmptyOutput = editorialPass || platform.compatibleType == ClientType.FREE || recoverEmptyContributor,
+                    recoverReasoningOnly = ordinaryIntelligenceAccounting && platform.compatibleType == ClientType.OPENROUTER &&
+                        requestConstraints.allowReasoning && !requestConstraints.maximizeReasoning &&
+                        requestConstraints.profileReasoningPreference?.mode != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON &&
+                        requestConstraints.reasoningModeOverride == null,
                     effectiveOutputCap = resolvedOutputCap,
                     maxAnswerCharacters = budgetSettings.responseCharacterLimit,
                     combined = chatToolConfig?.combined,

@@ -1142,7 +1142,9 @@ internal object AppAssistedSearch {
         } else {
             AdaptiveIntelligenceController.allocate(request, policy.effort.name)
         }
-        val limit = if (contract.focusedFact) {
+        val focusedStatus = simpleStatusLookup.matches(task.trim()) && !request.explicitDepth &&
+            contract.requestedSources == 0 && contract.requestedPublishers == 0
+        val limit = if (contract.focusedFact || focusedStatus) {
             2
         } else if (policy.effort == IntelligenceEffort.ULTRA) {
             12
@@ -1247,6 +1249,10 @@ internal object AppAssistedSearch {
             // Ultra opens its pages for one question in a single wave, so a few that fail cost no
             // second wait as long as PRO's number of pages arrived.
             val enoughPages = when {
+                focusedStatus && !AuthoritativeSearchEvidence.conflicts(task, updated) &&
+                    distinct.count { source ->
+                        AuthoritativeSearchEvidence.sufficient(task, listOf(JsonObject(source + ("snippet" to source.getValue("pageText")))))
+                    } >= 2 -> 2
                 oneQuestion -> minOf(initial.reads, 5)
                 policy.effort == IntelligenceEffort.ULTRA -> ULTRA_PAGES
                 else -> Int.MAX_VALUE
@@ -1513,7 +1519,11 @@ internal object AppAssistedSearch {
                     !page.sharedResult &&
                     page.callId == readCall.callId &&
                     page.executionReceipt?.suppressedPage(readCall.callId, page.errorCode) == true
-                if (!suppressed) attemptedReads++
+                // A peer's failed read spent no page request here. Leave the physical
+                // slot available for a different URL, never retry the same failed lead.
+                val unavailableSharedPage = nativeRead && page.isError && !page.dispatched &&
+                    page.sharedResult && page.callId == readCall.callId && page.errorCode == "SHARED_READ_UNAVAILABLE"
+                if (!suppressed && !unavailableSharedPage) attemptedReads++
                 val finished = if (traceLock != null) traceLock.withLock { trace.finish(readCall, page) } else trace.finish(readCall, page)
                 finished?.let { emit(it) }
                 dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "APP_PAGE_READ · run=$runId · index=$index · elapsedMs=${(System.nanoTime() - pageStarted) / 1_000_000L} · success=${!page.isError}")
@@ -1627,7 +1637,21 @@ internal object AppAssistedSearch {
         val timeout = result.errorCode == "TIMEOUT" || code in setOf("NETWORK_TIMEOUT", "CONNECTION_TIMEOUT", "READ_TIMEOUT")
         val permission = result.errorCode in setOf("PERMISSION_DENIED", "AUTH_REQUIRED") || code in setOf("PERMISSION_DENIED", "AUTH_REQUIRED")
         val resultBudget = result.outputBudgetExhausted
-        val searchAllowance = result.errorCode == "SEARCH_EFFORT_EXHAUSTED"
+        val searchAllowance = result.errorCode in setOf("SEARCH_EFFORT_EXHAUSTED", "RETRIEVAL_BUDGET_EXHAUSTED")
+        val refusal = if (result.errorCode in setOf("CHALLENGE", "PROVIDER_COOLDOWN", "RATE_LIMITED")) {
+            val receipt = result.executionReceipt
+            val retryAt = (receipt?.get("cooldownUntil") as? JsonPrimitive)?.content?.toLongOrNull()
+                ?.takeIf { it > System.currentTimeMillis() }
+            val retry = if (retryAt == null) "Try again later." else "Try again after ${java.time.Instant.ofEpochMilli(retryAt)}."
+            val alternative = if (receipt?.get("providerCount") == JsonPrimitive(1)) {
+                " You can select a second search engine in Settings › Plugins & Tools."
+            } else {
+                ""
+            }
+            "Search is temporarily blocked by the selected provider. $retry$alternative"
+        } else {
+            null
+        }
         val reconciliation = SearchFailureRecovery.requiresReconciliation(result)
         val recoveryBlocked = reconciliation || result.isError && SearchFailureRecovery.blocked(result)
         val budgetOnly = resultBudget && (!result.isError || code == "TOOL_BUDGET_EXHAUSTED" || !result.dispatched && code == null)
@@ -1639,6 +1663,7 @@ internal object AppAssistedSearch {
             resultBudget -> "Web search returned no usable sources and this turn's tool-result budget is exhausted. Review the recorded engine error before starting another turn."
             permission -> "Web search was blocked by the selected tool's authorization. Review this chat's approved search connection and permissions, then retry."
             malformed -> "The search service returned a response that could not be read as usable source records. The response is retained in the tool trace; review the engine or result format before retrying."
+            refusal != null -> refusal
             recoveryBlocked -> "The search stopped and its execution receipt does not allow another attempt. Review the retained tool result and its recovery requirements before continuing."
             dns -> "The search service hostname could not be resolved. Retry when the connection is available."
             timeout -> "Web search reached its time limit before usable sources could be delivered. Retry in a new turn when the search service is available."
@@ -1651,7 +1676,7 @@ internal object AppAssistedSearch {
         // Public incident grouping folds effort into TOOL_BUDGET_EXHAUSTED.
         // Keep the specific cause in diagnostics, outside the writer packet.
         val failureCode = when {
-            searchAllowance -> "SEARCH_EFFORT_EXHAUSTED"
+            searchAllowance -> result.errorCode ?: "SEARCH_EFFORT_EXHAUSTED"
             budgetOnly -> "TOOL_BUDGET_EXHAUSTED"
             else -> code ?: result.errorCode ?: if (malformed) "OUTPUT_PROTOCOL_INVALID" else "NO_RESULTS"
         }
@@ -1668,6 +1693,7 @@ internal object AppAssistedSearch {
         if (fallbackAllowed) {
             val outcome = when {
                 searchAllowance -> "The search allowance was reached before more sources could be checked."
+                refusal != null -> "The search provider temporarily blocked access."
                 dns -> "The search service could not be reached."
                 timeout -> "The search reached its time limit."
                 malformed -> "The search results could not be read."
@@ -1682,7 +1708,7 @@ internal object AppAssistedSearch {
             state?.searchFailureCode = failureCode
             state?.preparedEvidence = fallback
             state?.preparedSources = emptyList()
-            emit(ApiState.Notice("Search did not return usable sources. Continuing with a qualified response.", persistent = false))
+            emit(ApiState.Notice(refusal ?: "Search did not return usable sources. Continuing with a qualified response.", persistent = false))
             return fallback
         }
         emit(

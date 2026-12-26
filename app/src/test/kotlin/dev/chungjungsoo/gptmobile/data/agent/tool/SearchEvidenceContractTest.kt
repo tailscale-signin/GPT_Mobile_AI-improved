@@ -11,6 +11,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SearchEvidenceContractTest {
+    @Test fun everyEffortGetsCalendarPlaceAndCitationGuidanceForShortStatusLookupsOnly() {
+        for (effort in IntelligenceEffort.entries) {
+            val policy = contract(effort, "Is Orion Example dead?", emptyList())
+            val text = policy.guidance(policy.assess(emptyList()))
+            assertTrue(effort.name, "Device date " in text)
+            assertTrue(effort.name, "place of collapse" in text)
+            assertTrue(effort.name, "publication or update dates" in text)
+            assertTrue(effort.name, "Cite each source once" in text)
+            val other = contract(effort, "Compare ceramic turbine manufacturing techniques", emptyList())
+            assertFalse("place of collapse" in other.guidance(other.assess(emptyList())))
+        }
+    }
+
     @Test fun generalEvidenceReuseRequiresDistinctRelevantSubstantivePublishers() {
         val query = "ceramic turbine manufacturing"
         val first = source("https://first.example/one", "Ceramic turbine manufacturing uses carefully controlled sintering and precision finishing processes.")

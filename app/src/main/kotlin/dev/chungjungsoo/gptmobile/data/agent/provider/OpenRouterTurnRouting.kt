@@ -58,9 +58,19 @@ internal data class OpenRouterTurnRouting(
                 policy.order.isNullOrEmpty() &&
                 !model.endsWith(":nitro") &&
                 !model.endsWith(":floor")
+            // Sorting hosts is a preference. Requiring every optional sampler as well
+            // can leave no eligible host for a simple answer. Never relax an explicit
+            // setting, a tool or schema contract, or a privacy restriction.
+            val plainAnswer = !constraints.allowTools && !constraints.voiceLatencyRouting &&
+                constraints.finalResponseSchemaJson == null && constraints.combined == null &&
+                role in setOf("primary", "provider_output_limit_continuation")
             val provider = when {
                 constraints.lockSelectedRoute -> policy.copy(allowFallbacks = false)
-                automatic -> policy.copy(sort = requestedSort, allowFallbacks = policy.allowFallbacks ?: true, requireParameters = policy.requireParameters ?: true)
+                automatic -> policy.copy(
+                    sort = requestedSort,
+                    allowFallbacks = policy.allowFallbacks ?: true,
+                    requireParameters = policy.requireParameters ?: true.takeUnless { plainAnswer }
+                )
                 else -> policy
             }
             val strictSchema = constraints.finalResponseSchemaJson != null && role in setOf("benchmark", "benchmark-readiness", "intelligence-plan", "intelligence-review", "intelligence-repair")

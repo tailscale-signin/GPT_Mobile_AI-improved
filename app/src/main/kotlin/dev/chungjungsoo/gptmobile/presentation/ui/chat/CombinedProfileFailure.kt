@@ -43,6 +43,9 @@ private fun CombinedProfileFailure.shortStatusWithoutSetup(now: Long): String = 
     retrying -> "Retrying…"
     category == "WAITING_FOR_APPROVAL" -> "Waiting for approval"
     category == "ENDPOINT_RETIRED" -> "Endpoint retired"
+    category == "ROUTE_UNAVAILABLE" -> "No matching provider endpoint"
+    category == "SAMPLING_PARAMETER_REJECTED" -> "Sampling setting rejected"
+    category == "OUTPUT_LIMIT" -> "Output limit reached"
     category == "MODEL_UNAVAILABLE" -> "Model not available"
     category == "BILLING_UNAVAILABLE" -> when (budgetKind) {
         ProviderBudgetKind.ACCOUNT_CREDITS -> "Provider credits unavailable"
@@ -137,6 +140,10 @@ internal fun combinedProfileFailures(
     val retryAt = savedDeadline?.effectiveRetryAt ?: classified.retryAfterMillis
     val reason = when {
         classified.category == "ENDPOINT_RETIRED" -> "The provider retired this endpoint. Update the endpoint or model before starting a new turn."
+        classified.category == "ROUTE_UNAVAILABLE" -> "No endpoint matched this model and request. Check provider availability and routing requirements."
+        classified.category == "SAMPLING_PARAMETER_REJECTED" -> "The model rejected a sampling setting. Check Top P and temperature for this model."
+        classified.category == "OUTPUT_LIMIT" -> "The response reached its output limit. Check the profile’s maximum output size."
+        classified.category == "REASONING_BUDGET_EXHAUSTED" -> "Reasoning used the output allowance. Reduce reasoning or raise the profile’s output limit."
         classified.category == "MODEL_UNAVAILABLE" -> "The provider does not offer this model to your account. Choose another model in the profile, or check the model and privacy settings at the provider."
         classified.category == "BILLING_UNAVAILABLE" -> PROVIDER_ALLOWANCE_GUIDANCE
         waitingForLimit -> "This profile is paused by a provider limit. Wait for its allowance or combine the available replies without this profile for this turn."

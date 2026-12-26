@@ -59,7 +59,7 @@ internal fun UniversalChatActivityFeed(
     val presentation = taskProgressPresentation(input.runStatus, input.active, hasError, LocalTaskWaitKind.current)
     // This is a source-backed execution visualization, not model-generated facts.
     // Show it only in expanded activity to keep everyday chats uncluttered.
-    val receiptSummary = remember(input.toolEvents) { observedToolReceiptSummary(input.toolEvents) }
+    val receiptSummary = if (expanded) remember(input.toolEvents) { observedToolReceiptSummary(input.toolEvents) } else null
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (showOutcome && (expanded || presentation.showCollapsed)) TaskProgressHeading(presentation)
         PreviewTaskFeedView(input, animate, Modifier.padding(vertical = 4.dp))

@@ -451,7 +451,10 @@ private fun RecipeEditor(model: WorkspaceViewModel, entry: WorkspaceRecord?, dis
 private fun BudgetPanel(model: WorkspaceViewModel) {
     val features by model.features.collectAsStateWithLifecycle()
     val profiles by model.profiles.collectAsStateWithLifecycle()
-    val spending by model.spending.collectAsStateWithLifecycle()
+    val spendSnapshot by model.spending.collectAsStateWithLifecycle()
+    val (spending, reported) = spendSnapshot
+    fun estimatedCost(rows: List<dev.chungjungsoo.gptmobile.data.accounting.ModelInvocation>): String =
+        rows.mapNotNull { it.costMicros }.takeIf { it.isNotEmpty() }?.let { "%.4f".format(it.sum() / 1000000.0) } ?: "unavailable"
     var currency by remember(features.spendBudget.currency) { mutableStateOf(features.spendBudget.currency) }
     var turn by remember(features.spendBudget.perTurnMicros) { mutableStateOf((features.spendBudget.perTurnMicros / 1000000.0).toString()) }
     var daily by remember(features.spendBudget.perDayMicros) { mutableStateOf((features.spendBudget.perDayMicros / 1000000.0).toString()) }
@@ -482,11 +485,15 @@ private fun BudgetPanel(model: WorkspaceViewModel) {
         item {
             WorkspaceCard("Recorded model spend") {
                 Text("Recent 10,000 invocations · reservations and settled estimates. Daily enforcement uses the full ledger.", style = MaterialTheme.typography.bodySmall)
+                if (reported.eligible > 0) {
+                    val amount = reported.amountUsd?.let { "USD $it" } ?: "unavailable"
+                    val coverage = if (reported.confirmed == reported.eligible) "complete" else "partial"
+                    Text("OpenRouter reported $amount · ${reported.confirmed} of ${reported.eligible} finished invocations · $coverage")
+                }
                 spending.groupBy { it.currency ?: "Unknown currency" }.forEach { (unit, rows) ->
-                    val known = rows.mapNotNull { it.costMicros }.sum() / 1000000.0
-                    Text("$unit ${"%.4f".format(known)} · ${rows.count { it.costMicros == null }} unknown-price requests")
+                    Text("Estimated $unit ${estimatedCost(rows)} · ${rows.count { it.costMicros == null }} unknown-price requests")
                     rows.groupBy { it.profileUid?.let { uid -> profiles.firstOrNull { it.uid == uid }?.name } ?: it.provider }.forEach { (name, requests) ->
-                        Text("$name · ${requests.groupBy { it.kind }.entries.joinToString { (role, items) -> "$role: ${"%.4f".format(items.mapNotNull { it.costMicros }.sum() / 1000000.0)}" }}", style = MaterialTheme.typography.bodySmall)
+                        Text("$name · ${requests.groupBy { it.kind }.entries.joinToString { (role, items) -> "$role: ${estimatedCost(items)}" }}", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }

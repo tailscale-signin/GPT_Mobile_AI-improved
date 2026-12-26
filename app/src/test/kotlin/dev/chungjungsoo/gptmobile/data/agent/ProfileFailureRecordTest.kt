@@ -6,6 +6,42 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProfileFailureRecordTest {
+    @Test fun providerRouteAndSamplerFailuresNeedAConfigurationCheckInsteadOfBlindReplay() {
+        fun rejection(status: Int, extra: String) = ProfileFailureRecord.fromProvider(
+            "Provider returned error",
+            "PROVIDER_GENERATION_FAILED",
+            kotlinx.serialization.json.Json.parseToJsonElement(
+                """{"failed_stage":"model_invocation","http_status":$status,"payload_contract":"CHAT_COMPLETIONS","dispatched":true,"remote_acceptance":"NO",$extra}"""
+            ) as kotlinx.serialization.json.JsonObject
+        )
+        val route = rejection(404, """"provider_rejection_category":"UNAVAILABLE"""")
+        val sampling = rejection(400, """"provider_rejection_category":"INVALID_REQUEST","provider_parameter":"top_p"""")
+        assertEquals("ROUTE_UNAVAILABLE", route.category)
+        assertEquals("SAMPLING_PARAMETER_REJECTED", sampling.category)
+        assertEquals(route.category, ProfileFailureRecord.classify("OpenRouter found no matching provider endpoint (HTTP 404).").category)
+        for (failure in listOf(route, sampling)) {
+            assertFalse(failure.retryAllowed)
+            assertEquals(false, failure.requestReplayAllowed)
+            assertEquals("model_invocation", failure.phase)
+            assertEquals(RemoteRequestAcceptance.NO, failure.remoteAcceptance)
+            assertTrue("RETRY_AFTER_CONFIGURATION_CHANGE" in failure.recoveryActions)
+        }
+    }
+
+    @Test fun outputLimitsAndReasoningExhaustionKeepTheirOwnTypedFailure() {
+        for (code in listOf("OUTPUT_LIMIT", "REASONING_BUDGET_EXHAUSTED")) {
+            val failure = ProfileFailureRecord.fromProvider(
+                "The response reached its output limit.",
+                code,
+                kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"response_stream","request_replay_allowed":true}""") as kotlinx.serialization.json.JsonObject
+            )
+            assertEquals(code, failure.category)
+            assertEquals("response_stream", failure.phase)
+            assertEquals(false, failure.requestReplayAllowed)
+            assertFalse(failure.retryAllowed)
+        }
+    }
+
     @Test fun providerReadinessFailuresRemainDistinctFromPrivacyRejections() {
         for (reason in dev.chungjungsoo.gptmobile.data.repository.ProviderReadinessFailure.entries) {
             val failure = ProfileFailureRecord.fromProvider(reason.guidance, reason.name)

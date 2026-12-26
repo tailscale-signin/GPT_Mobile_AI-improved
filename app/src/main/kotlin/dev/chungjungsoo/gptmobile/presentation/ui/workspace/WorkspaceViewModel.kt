@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -59,7 +60,10 @@ class WorkspaceViewModel @Inject constructor(
     val records = workspace.records.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val runs = workspace.database.agentRunDao().observeRecent(150).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val approvals = workspace.database.toolApprovalDao().attention().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val spending = workspace.database.invocationDao().statistics().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    internal val spending = workspace.database.invocationDao().statistics()
+        .map { rows -> rows to dev.chungjungsoo.gptmobile.data.accounting.reportedSpendSummary(rows) }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList<dev.chungjungsoo.gptmobile.data.accounting.ModelInvocation>() to dev.chungjungsoo.gptmobile.data.accounting.ReportedSpendSummary(0, 0, null))
     val pending = workspace.database.pendingPromptDao().observePending().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val features = settings.observeFeatureSettings().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings())
     val notice = MutableStateFlow<String?>(null)

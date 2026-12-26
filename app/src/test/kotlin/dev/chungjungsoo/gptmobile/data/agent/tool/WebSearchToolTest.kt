@@ -349,6 +349,49 @@ class WebSearchToolTest {
         assertTrue(content.toString().toByteArray().size < 8000)
     }
 
+    @Test fun litePreviewsStayWithTheirOwnLinksAtEveryEffort() = runBlocking {
+        val lite = server(
+            "/previews",
+            """<html><table>
+                <tr><td><a class="result-link" href="https://allowed.example/one">First</a></td></tr>
+                <tr><td class="result-snippet">First <b>passage</b> &amp; context.</td></tr>
+                <tr><td><a href="https://allowed.example/two" class='result-link'>Title only</a></td></tr>
+                <tr><td><a href="https://allowed.example/three" class='result-link'>Third</a></td></tr>
+                <tr><td class='result-snippet'>Third passage.</td></tr>
+            </table></html>"""
+        )
+        val client = NetworkClient(CIO).also { networkClients += it }
+        val search = WebSearchTool(
+            WebSearchProviderConfig(WebSearchProvider.AUTO, "", ""),
+            client, clock, autoSearchEndpointTemplates = listOf(lite.url("/previews?q={query}")),
+            autoSearchBlockedUntilMs = AtomicLong(0L)
+        ).owned()
+        for (level in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+            val result = kotlinx.coroutines.withContext(requireNotNull(AdaptiveWebSearch.forEffort(level))) {
+                search.execute(level.name, arguments())
+            }
+            assertTrue(!result.isError)
+            val items = (result.content as ToolResultContent.Json).value.jsonObject.getValue("results").jsonArray
+            assertEquals(listOf("First passage & context.", "", "Third passage."), items.map { it.jsonObject.getValue("snippet").jsonPrimitive.content })
+        }
+    }
+
+    @Test fun challengeInSuccessfulHttpResponseStopsOtherFrontendsOfTheSameProvider() = runBlocking {
+        val blocked = server("/captcha", """<html><form id="challenge-form"></form></html>""")
+        val second = server("/second", """<html>No results found</html>""")
+        val client = NetworkClient(CIO).also { networkClients += it }
+        val search = WebSearchTool(
+            WebSearchProviderConfig(WebSearchProvider.AUTO, "", ""),
+            client, clock, autoSearchEndpointTemplates = listOf(blocked.url("/captcha?q={query}"), second.url("/second?q={query}")),
+            autoSearchBlockedUntilMs = AtomicLong(0L)
+        ).owned()
+        val result = search.execute("blocked", arguments())
+        assertEquals("CHALLENGE", result.errorCode)
+        search.execute("during-cooldown", arguments())
+        assertEquals(1, blocked.requestCount)
+        assertEquals(0, second.requestCount)
+    }
+
     @Test
     fun `automatic search parses Lite results and backs off after provider blocking`() = runBlocking {
         val lite = server(

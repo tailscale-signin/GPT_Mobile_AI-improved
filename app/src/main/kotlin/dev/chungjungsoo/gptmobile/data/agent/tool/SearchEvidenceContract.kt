@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy
+import dev.chungjungsoo.gptmobile.data.agent.StatusAnswerPolicy
 import dev.chungjungsoo.gptmobile.data.diagnostics.SearchEvidenceReceipt
 import java.net.URI
 import java.util.Locale
@@ -242,7 +244,10 @@ internal data class SearchEvidenceContract(
 
     fun guidance(receipt: SearchEvidenceReceipt): String = buildString {
         if (!focusedFact && effort?.isProOrUltra == true) append(ProResearchPresentation.guidance(task))
-        if (discoveryDirections.isNotEmpty()) {
+        if (IntelligenceExecutionPolicy.atomicLookup(task)) {
+            append(StatusAnswerPolicy(System.currentTimeMillis()).guidance).append(' ')
+            append("Lead with the direct answer in a short paragraph. Include only distinct, relevant context. Cite each source once near its claim. Avoid repeated links, long biographies and duplicate source lists. ")
+        } else if (discoveryDirections.isNotEmpty()) {
             append("Lead with the direct answer. Develop all material, distinct findings supported by the retained passages. Include documented prior history, dated events, relevant symptoms or conditions, later investigations, corrections, consequences and remaining questions when applicable. Attribute reported claims to their sources. Separate observed history from proven causes. Do not infer warning signs or causation from a later outcome. Respect explicit brevity. Never count syndicated versions, translations or the same statement as independent confirmation. ")
         }
         append("Acquired evidence before context fitting: ").append(receipt.sourceCount).append(" URLs, ")

@@ -31,6 +31,25 @@ internal class SharedTurnReads(
     private val scope: String,
     private val current: suspend () -> Boolean
 ) {
+    /** Admission for the built-in public search only. Never share a credentialed engine or a crawl. */
+    fun publicSearch(resolved: ResolvedAgentTool, identity: String): SharedTurnSearch? {
+        val check = resolved.canReuseResult ?: return null
+        if (resolved.realToolName != "web_search" ||
+            resolved.connectionUid != null ||
+            !resolved.shareableReadOnly ||
+            resolved.requiresPrivateServiceConsent ||
+            resolved.canExecuteArguments != null ||
+            resolved.operationEffect != ToolOperationEffect.READ_ONLY
+        ) return null
+        val definition = resolved.tool.definition
+        val key = digest(scope, identity, definition.name, definition.contractSchema.toString(), definition.searchSafeSearchPolicy)
+        return SharedTurnSearch(broker, key) {
+            val context = currentCoroutineContext()
+            context[RequestAuthorizationGuard]?.validate?.invoke()
+            context[PrivateTurn.Key] == null && context[GatewayExclusiveTurn] == null && current() && check()
+        }
+    }
+
     fun bind(resolved: ResolvedAgentTool, identity: String): AgentTool {
         val tool = resolved.tool
         val check = resolved.canReuseResult ?: return tool

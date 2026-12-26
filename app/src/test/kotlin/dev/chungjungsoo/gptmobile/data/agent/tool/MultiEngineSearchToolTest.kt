@@ -1122,6 +1122,68 @@ class MultiEngineSearchToolTest {
         assertEquals(1, policy.usedSearches)
     }
 
+    @Test fun instantTitleOnlySearchLeavesAnAuthorizedBackupEligible() = runBlocking {
+        var backups = 0
+        val first = readEngine("instant-title-only") { id ->
+            AgentToolResult(id, ToolResultContent.Text("Title: Orion Example\nURL: https://apnews.com/article/title-only"), false)
+        }
+        val backup = readEngine("instant-preview") { id ->
+            backups++
+            AgentToolResult(id, ToolResultContent.Text(orionReport), false)
+        }
+        val result = withContext(requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))) {
+            MultiEngineSearchTool(listOf(first, backup)).execute("lookup", buildJsonObject { put("query", "Is Orion Example dead?") })
+        }
+        assertEquals(1, backups)
+        assertFalse(result.isError)
+        assertTrue((result.content as ToolResultContent.Json).value.toString().contains("AP reports"))
+    }
+
+    @Test fun challengeAndPreflightCooldownKeepAnIndependentRouteAvailableAtEveryEffort() = runBlocking {
+        for (level in IntelligenceEffort.entries) {
+            var challenges = 0
+            var backups = 0
+            val primary = readEngine("refused-$level") { id ->
+                challenges++
+                AgentToolResult(id, ToolResultContent.Text("HTTP 202 challenge"), true, errorCode = "CHALLENGE")
+            }
+            val backup = readEngine("independent-$level") { id ->
+                backups++
+                AgentToolResult(id, ToolResultContent.Text(orionReport), false)
+            }
+            val tool = MultiEngineSearchTool(listOf(primary, backup))
+            for (query in listOf("Is Orion Example dead?", "Did Orion Example die?")) {
+                val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
+                val result = withContext(policy) { tool.execute(query, buildJsonObject { put("query", query) }) }
+                assertFalse("$level ${result.errorCode}", result.isError)
+                assertTrue((result.content as ToolResultContent.Json).value.toString().contains("AP reports"))
+                assertTrue(policy.usedSearches <= policy.dispatches)
+            }
+            assertEquals(1, challenges)
+            assertEquals(2, backups)
+        }
+    }
+
+    @Test fun singleCoolingProviderReportsTheRealRetryTimeWithoutDispatch() = runBlocking {
+        val now = Instant.parse("2026-08-01T12:00:00Z")
+        val until = now.plusSeconds(120)
+        val engine = readEngine("only-cooling-provider") { error("A blocked route cannot dispatch") }
+        SearchServiceHealth.record(
+            requireNotNull(engine.connectionUid),
+            SearchServiceObservation("Example", "https://example.org", "CHALLENGE", 202, true, true, now.toEpochMilli(), until.toEpochMilli(), "")
+        )
+        val search = MultiEngineSearchTool(listOf(engine), clock = Clock.fixed(now, ZoneOffset.UTC))
+        for (level in IntelligenceEffort.entries) {
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
+            val result = withContext(policy) { search.execute("cooling-$level", buildJsonObject { put("query", "Is Orion Example dead?") }) }
+            assertEquals("PROVIDER_COOLDOWN", result.errorCode)
+            assertEquals(JsonPrimitive(until.toEpochMilli()), result.executionReceipt?.get("cooldownUntil"))
+            assertFalse(result.dispatched)
+            assertEquals(0, policy.usedSearches)
+            assertTrue((result.content as ToolResultContent.Json).value.toString().contains(until.toString()))
+        }
+    }
+
     @Test fun challengeCircuitSkipsBlockedEngineAndContinuesOtherAuthorizedEngines() = runBlocking {
         var challenged = 0
         var fallback = 0

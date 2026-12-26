@@ -2534,6 +2534,32 @@ internal class GitHubVerifiedSession(
         }
     )
 
+    private fun stalledChecklistText(checklist: JsonObject?, receiptCount: Int): String {
+        val blockers = (checklist?.get("capabilities") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it["blocker"] != null }
+        return "No new test evidence or changed blockers since the saved checkpoint. $receiptCount receipts retained. " +
+            "Send “Show the last useful report” to reopen earlier findings. Remaining dependencies:\n\n" + blockers.distinctBy { it["blocker"] }.joinToString("\n") { "- ${(it["blocker"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()}" }
+    }
+
+    private fun publicationWorkReport(execution: JsonObject, effectivePartial: Boolean, reconciliationRequired: Boolean): JsonObject {
+        val workReport = JsonObject(
+            execution + buildJsonObject {
+                put("response_delivered", false)
+                if (effectivePartial) {
+                    put("partial", true)
+                    put("resume_required", true)
+                    put("completion_verified", false)
+                    if (execution["task_outcome"] == kotlinx.serialization.json.JsonPrimitive("COMPLETED")) put("task_outcome", "PARTIAL")
+                }
+                if (reconciliationRequired && "verification_failure" !in execution) put("verification_failure", "RECONCILIATION_REQUIRED")
+            }
+        )
+        return if (GitHubTestChecklist.integration(task)) {
+            GitHubIntegrationParticipation.attach(GitHubIntegrationExecutionMode.from(task), workReport)
+        } else {
+            workReport
+        }
+    }
+
     private fun publish(
         draft: String?,
         entry: GitHubAcceptancePublicationEvidence.Entry,
@@ -2666,9 +2692,7 @@ internal class GitHubVerifiedSession(
             } else if (compactReview && savedFindings != null) {
                 "$renderedText\n\nSend “Show the last useful report” to read the earlier findings."
             } else if (stalled && originalFailure == null) {
-                val blockers = (checklist?.get("capabilities") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it["blocker"] != null }
-                "No new test evidence or changed blockers since the saved checkpoint. ${receipts.size} receipts retained. " +
-                    "Send “Show the last useful report” to reopen earlier findings. Remaining dependencies:\n\n" + blockers.distinctBy { it["blocker"] }.joinToString("\n") { "- ${(it["blocker"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()}" }
+                stalledChecklistText(checklist, receipts.size)
             } else {
                 renderedText
             }
@@ -2724,23 +2748,7 @@ internal class GitHubVerifiedSession(
             val unresolved = executionLedger?.get("unresolved_remote_outcomes") as? kotlinx.serialization.json.JsonPrimitive
             val reconciliationRequired = unresolved?.content?.toIntOrNull()?.let { it > 0 } == true
             val effectivePartial = partial || executionLedger?.get("requested_task") != kotlinx.serialization.json.JsonPrimitive("VERIFIED_COMPLETE") || execution["task_outcome"] != kotlinx.serialization.json.JsonPrimitive("COMPLETED")
-            val workReport = JsonObject(
-                execution + buildJsonObject {
-                    put("response_delivered", false)
-                    if (effectivePartial) {
-                        put("partial", true)
-                        put("resume_required", true)
-                        put("completion_verified", false)
-                        if (execution["task_outcome"] == kotlinx.serialization.json.JsonPrimitive("COMPLETED")) put("task_outcome", "PARTIAL")
-                    }
-                    if (reconciliationRequired && "verification_failure" !in execution) put("verification_failure", "RECONCILIATION_REQUIRED")
-                }
-            )
-            val effectiveReport = if (GitHubTestChecklist.integration(task)) {
-                GitHubIntegrationParticipation.attach(GitHubIntegrationExecutionMode.from(task), workReport)
-            } else {
-                workReport
-            }
+            val effectiveReport = publicationWorkReport(execution, effectivePartial, reconciliationRequired)
             if (evidence.retainVerdictIfCurrent(effectiveReport, publicationEpoch, publicationReceipts.keys) == null) {
                 if (restartPublication()) return@flow
                 emit(

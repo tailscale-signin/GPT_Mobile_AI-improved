@@ -2,7 +2,9 @@ package dev.chungjungsoo.gptmobile.presentation.ui.startscreen
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.datastore.preferences.preferencesDataStoreFile
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.chungjungsoo.gptmobile.di.TOKEN_PREF_FILE
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +25,13 @@ class OnboardingStore internal constructor(
         {
             @Suppress("DEPRECATION")
             val installed = context.packageManager.getPackageInfo(context.packageName, 0)
-            installed.firstInstallTime > 0L && installed.lastUpdateTime > installed.firstInstallTime
+            // An APK can be updated before the user ever opens it. Only pre-update app data
+            // indicates that a pre-journal installation was actually used.
+            hadSettingsBeforeUpdate(
+                installed.firstInstallTime,
+                installed.lastUpdateTime,
+                context.preferencesDataStoreFile(TOKEN_PREF_FILE).lastModified()
+            )
         }
     )
 

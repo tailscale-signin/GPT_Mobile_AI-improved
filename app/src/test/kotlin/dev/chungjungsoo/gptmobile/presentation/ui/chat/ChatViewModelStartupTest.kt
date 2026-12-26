@@ -208,6 +208,20 @@ class ChatViewModelStartupTest {
         verify(exactly = 0) { coordinator.start(any()) }
     }
 
+    @Test fun ordinaryStartupDoesNotInheritAnOldDevicePrivacyPreference() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val privacy = mockk<dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore>()
+        every { privacy.state } returns MutableStateFlow(dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeState(enabled = true))
+        val model = createViewModel(chatId = 0, startup = true, privacyMode = privacy)
+        withTimeout(5_000) { model.startupSelection.first { it.ready } }
+        assertFalse(model.startupSelection.value.privacySelected)
+        assertFalse(model.chatRoom.value.privacyModeLocked)
+        model.setComposerPrivacy(true)
+        assertTrue(model.startupSelection.value.privacySelected)
+        assertTrue(model.chatRoom.value.privacyModeLocked)
+        verify(exactly = 0) { privacy.requestEnabled(any()) }
+    }
+
     @Test fun privateShortcutStartsWithAFreshProtectedDraftWithoutChangingTheDefault() = runTest(dispatcher) {
         StartupRecoveryGate.start(backgroundScope) {}
         val state = SavedStateHandle(mapOf("chatRoomId" to 0, "startup" to true, "startupPrivate" to true, "enabledPlatforms" to ""))
@@ -2280,7 +2294,7 @@ class ChatViewModelStartupTest {
         activeRuns.value = runs.value.filter { it.status == AgentRunStatus.RUNNING }.associate { it.runId to ActiveAgentRun(it.runId, 7, it.profileUid, it.assistantMessageId) }
     }
 
-    private fun createViewModel(chatId: Int = 7, combined: Boolean = true, research: ResearchSessionStore? = null, combinedSettings: ConversationCombinedSettings? = null, toolConnections: ToolConnectionRepository = mockk(relaxed = true), testFeatures: AppFeatureSettings? = null, reasoningCapabilities: dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityRepository? = null, roomAvailable: Boolean = true, profileLoad: CompletableDeferred<List<PlatformV2>>? = null, modelPreparation: dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository? = null, settings: SettingRepository = mockk(relaxed = true), history: kotlinx.coroutines.flow.Flow<List<MessageV2>> = messages, windowed: Boolean = false, targetMessageId: Int = -1, searchRevision: String = "", startup: Boolean = false, restoredState: SavedStateHandle? = null, featureHistory: kotlinx.coroutines.flow.Flow<AppFeatureSettings>? = null, durableQueue: DurablePromptQueue? = null, knownGatewayProfiles: GatewayKnownProfileStore? = null, configureDependencies: () -> Unit = {}): ChatViewModel {
+    private fun createViewModel(chatId: Int = 7, combined: Boolean = true, research: ResearchSessionStore? = null, combinedSettings: ConversationCombinedSettings? = null, toolConnections: ToolConnectionRepository = mockk(relaxed = true), testFeatures: AppFeatureSettings? = null, reasoningCapabilities: dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityRepository? = null, roomAvailable: Boolean = true, profileLoad: CompletableDeferred<List<PlatformV2>>? = null, modelPreparation: dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository? = null, settings: SettingRepository = mockk(relaxed = true), history: kotlinx.coroutines.flow.Flow<List<MessageV2>> = messages, windowed: Boolean = false, targetMessageId: Int = -1, searchRevision: String = "", startup: Boolean = false, restoredState: SavedStateHandle? = null, featureHistory: kotlinx.coroutines.flow.Flow<AppFeatureSettings>? = null, durableQueue: DurablePromptQueue? = null, knownGatewayProfiles: GatewayKnownProfileStore? = null, privacyMode: dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore? = null, configureDependencies: () -> Unit = {}): ChatViewModel {
         val room = ChatRoomV2(id = chatId, title = "Saved chat", enabledPlatform = profiles.map { it.uid }, activePlatform = profiles.map { it.uid }, conversationMode = if (combined) ConversationMode.COMBINED else ConversationMode.STANDARD, draftText = "Saved draft")
         every { repository.observeMessageWindow(chatId, any()) } answers {
             val turns = secondArg<Int>()
@@ -2369,7 +2383,8 @@ class ChatViewModelStartupTest {
             reasoningCapabilities = reasoningCapabilities,
             modelPreparationRepository = modelPreparation,
             durablePromptQueue = durableQueue,
-            knownGatewayProfiles = knownGatewayProfiles
+            knownGatewayProfiles = knownGatewayProfiles,
+            privacyMode = privacyMode
         ).also {
             viewModelJobs += requireNotNull(it.viewModelScope.coroutineContext[Job])
             store.put("chat", it)

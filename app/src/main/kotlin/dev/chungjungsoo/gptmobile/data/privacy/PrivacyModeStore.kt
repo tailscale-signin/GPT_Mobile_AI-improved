@@ -91,7 +91,7 @@ class PrivacyModeStore @Inject constructor(
             requestedPolicy = null
         }
 
-        /** The new-chat default never changes an existing conversation. */
+        /** Background privacy never changes the visibility of a conversation. */
         fun active(): Boolean = ConversationPrivacyContext.currentOrNull()?.enabled == true
 
         /** Read-only diagnostic observation; unknown is not silently reported as disabled. */

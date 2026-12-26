@@ -1202,7 +1202,7 @@ class ChatViewModel @Inject constructor(
             savedStateHandle.get<String>("startupChatMode") ?: persistedMode?.name,
             savedStateHandle.get<List<String>>("startupProfileUids") ?: room.activePlatform.takeIf { room.id > 0 }
                 ?: initialPlatformUids.takeIf { requestedConversationMode == ConversationMode.GATEWAY },
-            defaultPrivate = savedStateHandle.get<Boolean>("startupPrivate") == true || privacyMode?.state?.value?.enabled == true,
+            privateShortcut = savedStateHandle.get<Boolean>("startupPrivate") == true,
             restoredPrivate = savedStateHandle.get<Boolean>("startupPrivacySelected"),
             persistedPrivate = (room.privacyModeLocked || room.privacyModeEnabled).takeIf { room.id > 0 }
         )
@@ -5143,21 +5143,23 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    fun toggleMessageFavorite(turnIndex: Int, platformIndex: Int) {
-        val message = _groupedMessages.value.assistantMessages
-            .getOrNull(turnIndex)
-            ?.getOrNull(platformIndex)
-            ?: return
-
-        val newFavorite = !message.isFavorite
-        _groupedMessages.update {
-            updateAssistantSlot(it, turnIndex, platformIndex) { assistantMessage ->
-                assistantMessage.copy(isFavorite = newFavorite)
-            }
-        }
-        if (message.id > 0) {
-            viewModelScope.launch {
-                chatRepository.setMessageFavorite(message.id, newFavorite)
+    fun toggleMessageFavorite(chatId: Int, messageId: Int) {
+        if (chatId <= 0 || messageId <= 0 || _chatRoom.value.id != chatId || _chatRoom.value.isTemporary) return
+        viewModelScope.launch {
+            transcriptEditMutex.withLock {
+                val reply = _groupedMessages.value.assistantMessages.asSequence().flatten()
+                    .firstOrNull { it.chatId == chatId && it.id == messageId && it.platformType != null } ?: return@withLock
+                val favorite = !reply.isFavorite
+                try {
+                    chatRepository.setMessageFavorite(messageId, favorite)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    _attachmentNotice.value = "Favourites could not be updated. Please try again."
+                    return@withLock
+                }
+                // Earlier turns can be loaded or a platform reordered during the write.
+                _groupedMessages.update { it.withSavedFavorite(chatId, messageId, favorite) }
             }
         }
     }
@@ -7470,6 +7472,15 @@ internal fun normalizeAssistantRow(
     val overflowMessages = assistantMessages.filterIndexed { index, _ -> index !in consumedIndexes }
 
     return normalizedMessages + overflowMessages
+}
+
+internal fun ChatViewModel.GroupedMessages.withSavedFavorite(chatId: Int, messageId: Int, favorite: Boolean): ChatViewModel.GroupedMessages {
+    if (chatId <= 0 || messageId <= 0) return this
+    assistantMessages.forEachIndexed { turn, replies ->
+        val slot = replies.indexOfFirst { it.chatId == chatId && it.id == messageId && it.platformType != null }
+        if (slot >= 0) return updateAssistantSlot(this, turn, slot) { it.copy(isFavorite = favorite) }
+    }
+    return this
 }
 
 internal fun updateAssistantSlot(

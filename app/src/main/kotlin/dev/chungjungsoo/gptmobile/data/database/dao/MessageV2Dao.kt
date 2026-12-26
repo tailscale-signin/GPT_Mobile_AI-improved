@@ -122,8 +122,15 @@ interface MessageV2Dao : CombinedDocumentDao {
     @Query("SELECT COUNT(*) FROM messages_v2 WHERE chat_id = :chatId AND platform_type IS NOT NULL")
     fun observeReplyCount(chatId: Int): Flow<Int>
 
-    @Query("UPDATE messages_v2 SET is_favorite = :isFavorite WHERE message_id = :messageId")
-    suspend fun updateFavorite(messageId: Int, isFavorite: Boolean)
+    @Query(
+        "UPDATE messages_v2 SET is_favorite = :isFavorite WHERE message_id = :messageId AND platform_type IS NOT NULL " +
+            "AND EXISTS(SELECT 1 FROM chats_v2 c WHERE c.chat_id = messages_v2.chat_id AND c.is_temporary = 0)"
+    )
+    suspend fun updateFavoriteIfPresent(messageId: Int, isFavorite: Boolean): Int
+
+    suspend fun updateFavorite(messageId: Int, isFavorite: Boolean) {
+        check(updateFavoriteIfPresent(messageId, isFavorite) == 1) { "The saved reply is unavailable." }
+    }
 
     @Query(
         "SELECT * FROM messages_v2 " +

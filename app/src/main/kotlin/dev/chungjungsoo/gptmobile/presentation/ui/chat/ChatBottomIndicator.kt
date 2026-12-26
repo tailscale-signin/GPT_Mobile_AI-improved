@@ -30,8 +30,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.R
+import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
+import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
+import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import kotlin.math.abs
 import kotlinx.coroutines.delay
+
+// Loading also covers queued jobs, provider cooldowns and memory waits.
+internal fun latestAnswerGenerating(replies: List<MessageV2>, activeIds: Set<String>, runs: Map<String, AgentRun>): Boolean =
+    replies.any { reply ->
+        val id = reply.currentRunId ?: return@any false
+        id in activeIds && runs[id]?.status == AgentRunStatus.RUNNING
+    }
 
 /** Follow intent has the same presentation after a button press or a deliberate bottom arrival. */
 @Composable
@@ -45,7 +55,7 @@ internal fun ChatBottomIndicator(
     onFollow: () -> Unit
 ) {
     val fadeMillis = chatScrollArrowFadeMillis(animate)
-    AnimatedVisibility(visible = showAnchorDots && following, enter = fadeIn(tween(fadeMillis)), exit = fadeOut(tween(fadeMillis))) {
+    if (showAnchorDots && following && generating) {
         val phase = rememberGitHubProgressMotion(animate)
         val color = MaterialTheme.colorScheme.primary
         Row(Modifier.size(48.dp).testTag("chat_anchor_dots"), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {

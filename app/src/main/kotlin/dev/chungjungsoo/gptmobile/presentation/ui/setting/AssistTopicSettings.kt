@@ -236,7 +236,7 @@ internal fun AssistHomeOptions(vm: VirtualAssistViewModel, feed: AssistFeedState
 @Composable
 internal fun AssistPrivacyControl(privacy: PrivacyModeViewModel = hiltViewModel()) {
     val state by privacy.state.collectAsStateWithLifecycle()
-    AssistToggle("Privacy Mode", "Applies to new chats throughout the app and pauses Virtual Assist", state.enabled, change = privacy::setEnabled)
+    AssistToggle("Background privacy", "Pause Virtual Assist. Choose Privacy Mode separately above Send in each new chat.", state.enabled, change = privacy::setEnabled)
 }
 
 @Composable

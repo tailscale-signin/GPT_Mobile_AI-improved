@@ -7,6 +7,7 @@ import dev.chungjungsoo.gptmobile.data.dto.ThemeSetting
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycle
 import dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettings
+import dev.chungjungsoo.gptmobile.data.model.FavoriteFolders
 import dev.chungjungsoo.gptmobile.data.model.LocalRuntimeBackend
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -84,6 +85,11 @@ interface SettingRepository {
     }
 
     // Favorite Groups & Message Groups persistence
+    suspend fun mutateFavoriteFolders(transform: (FavoriteFolders) -> FavoriteFolders) {
+        val next = transform(FavoriteFolders.fromStored(getFavoriteGroups(), getFavoriteMessageGroups()))
+        saveFavoriteGroups(next.storedGroups())
+        saveFavoriteMessageGroups(next.assignments)
+    }
     suspend fun getFavoriteGroups(): List<String>
     suspend fun saveFavoriteGroups(groups: List<String>)
     fun observeFavoriteGroups(): Flow<List<String>>

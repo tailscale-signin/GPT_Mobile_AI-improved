@@ -65,7 +65,6 @@ internal fun PreviewTaskRow(
     onOpen: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
-    val settled = remember(colors.onBackground, colors.background) { previewSettled(colors.onBackground, colors.background) }
     val accent = remember(colors.primary, colors.onBackground, colors.background) { previewAccent(colors.primary, colors.onBackground, colors.background) }
     val highlight = remember(accent, colors.onBackground, colors.background) { previewHighlight(accent, colors.onBackground, colors.background) }
     val motion = rememberGitHubActivityAnimationsEnabled()
@@ -85,25 +84,23 @@ internal fun PreviewTaskRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(PREVIEW_ICON_SIZE), contentAlignment = Alignment.Center) {
-                Crossfade(live, animationSpec = if (motion) tween(PREVIEW_SETTLE_MILLIS) else snap(), label = "preview_icon") { active ->
-                    if (active) {
-                        PreviewSquares(clock, accent, Modifier.testTag("preview_active_icon"))
-                    } else {
-                        Icon(previewIcon(operation), contentDescription = null, tint = settled, modifier = Modifier.size(PREVIEW_ICON_SIZE).testTag("preview_icon_${operation.name.lowercase()}"))
+            val sweep = if (live || strength.value > 0f) Modifier.previewGradient(clock, accent, highlight) { strength.value } else Modifier
+            Row(Modifier.weight(1f, fill = false).then(sweep), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(PREVIEW_ICON_SIZE), contentAlignment = Alignment.Center) {
+                    Crossfade(live, animationSpec = if (motion) tween(PREVIEW_SETTLE_MILLIS) else snap(), label = "preview_icon") { active ->
+                        if (active) {
+                            PreviewSquares(clock, accent, Modifier.testTag("preview_active_icon"))
+                        } else {
+                            Icon(previewIcon(operation), contentDescription = null, tint = accent, modifier = Modifier.size(PREVIEW_ICON_SIZE).testTag("preview_icon_${operation.name.lowercase()}"))
+                        }
                     }
                 }
-            }
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.weight(1f, fill = false)
-                        .then(if (live || strength.value > 0f) Modifier.previewGradient(clock, accent, highlight) { strength.value } else Modifier)
-                ) {
+                Box(Modifier.weight(1f, fill = false).padding(start = 10.dp)) {
                     PreviewTextCrossfade(displayed, motion) { shown, current ->
                         Text(
                             shown,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = settled,
+                            color = accent,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             onTextLayout = { if (current) reportLayout(it) },
@@ -114,7 +111,7 @@ internal fun PreviewTaskRow(
                 if (live) PreviewDots(clock, accent, Modifier.testTag("preview_dots"))
             }
             if (onOpen != null) {
-                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = settled.copy(alpha = 0.7f), modifier = Modifier.size(18.dp).testTag("preview_chevron"))
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = accent.copy(alpha = 0.7f), modifier = Modifier.size(18.dp).testTag("preview_chevron"))
             }
         }
         // Kept outside the row, so rapid visual updates are never announced one by one.

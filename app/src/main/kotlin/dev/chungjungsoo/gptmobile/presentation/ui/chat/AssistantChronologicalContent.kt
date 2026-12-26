@@ -144,10 +144,6 @@ internal fun AssistantChronologicalContent(
         }
     )
     val documentSource = originalSource?.source?.responseSource ?: timeline.uniformResponseSource()
-    val hasGatewaySource = ResponseSourceAppearance.isGateway(documentSource) ||
-        sourceItems.any {
-            it.type == AssistantTimelineItemType.TEXT && it.content.isNotEmpty() && ResponseSourceAppearance.isGateway(it.responseSource)
-        }
     CompositionLocalProvider(LocalAnswerSurface provides responseSurface, LocalCompleteMarkdownContent provides true) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             if (responseIcon != null || effectiveExecutionTrace || isLoading && !progressLivesInHeader) {
@@ -175,9 +171,10 @@ internal fun AssistantChronologicalContent(
                     }
                 }
             }
-            val authorship = sourceItems.responseAuthorshipLabel() ?: "Gateway used".takeIf { hasGatewaySource }
-            if (authorship != null) {
-                Text(authorship, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+            if (effectiveExecutionTrace && expanded) {
+                sourceItems.responseAuthorshipLabel()?.let { label ->
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                }
             }
             val route = timeline.lastOrNull { it.gatewayRoute != null }?.gatewayRoute
             val executionRequests = timeline.mapNotNull { it.executionRequest }.takeLast(4)

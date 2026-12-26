@@ -130,7 +130,7 @@ class ConversationSearchIndex @Inject constructor(private val database: ChatData
         val statement = favoritePageStatement(query, ids, cursor)
         val rows = storage().query(statement.sql, statement.arguments).use { result ->
             buildList {
-                while (result.moveToNext()) add(dev.chungjungsoo.gptmobile.data.database.entity.MessageV2(id = result.getInt(0), chatId = result.getInt(1), platformType = result.getString(2), createdAt = result.getLong(3), content = result.getString(4).orEmpty(), isFavorite = true))
+                while (result.moveToNext()) add(dev.chungjungsoo.gptmobile.data.database.entity.MessageV2(id = result.getInt(0), chatId = result.getInt(1), platformType = result.getString(2), createdAt = result.getLong(3), content = result.getString(4).orEmpty(), activeRevisionIndex = result.getInt(5), isFavorite = true))
             }
         }
         val selected = rows.take(40)

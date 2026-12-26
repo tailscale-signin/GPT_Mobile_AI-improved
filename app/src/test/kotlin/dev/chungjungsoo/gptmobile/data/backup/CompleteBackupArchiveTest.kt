@@ -124,4 +124,28 @@ class CompleteBackupArchiveTest {
         assertEquals("restored", File(internal, "new.bin").readText())
         assertFalse(journal.exists())
     }
+
+    @Test
+    fun oldMediaIsValidatedButOnlySelectedFilesUseStagingSpaceAndProgress() {
+        val files = mapOf(
+            "database.sqlite" to temp.newFile("db").apply { writeText("db") },
+            "internal/attachments/file" to temp.newFile("photo").apply { writeBytes(ByteArray(4096)) },
+            "external/models/pack/model.bin" to temp.newFile("model").apply { writeBytes(ByteArray(8192)) }
+        )
+        val manifest = CompleteBackupManifest(files = files.mapValues { it.value.length() })
+        val archive = temp.newFile("older.zip")
+        CompleteBackupArchive.write(archive, manifest, files)
+        val stage = temp.newFolder("small")
+        val progress = mutableListOf<Pair<Long, Long>>()
+        val restored = CompleteBackupArchive.read(archive, stage, 2, includePath = { it == "database.sqlite" }) { done, total ->
+            progress += done to total
+        }
+        assertEquals(manifest, restored)
+        assertEquals(2L to 2L, progress.last())
+        assertEquals(listOf("database.sqlite"), stage.list().orEmpty().toList())
+        assertEquals("db", File(stage, "database.sqlite").readText())
+        assertThrows(IllegalArgumentException::class.java) {
+            CompleteBackupArchive.read(archive, temp.newFolder("full"), 2)
+        }
+    }
 }

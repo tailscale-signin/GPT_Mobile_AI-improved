@@ -23,5 +23,17 @@ class GenerationWorkedTimeTest {
         assertNull(responseGenerationTiming(first.copy(startedAt = null, status = AgentRunStatus.QUEUED)))
     }
 
+    @Test fun onlyAnActiveRunningReplyForThisTurnShowsGenerationDots() {
+        val reply = dev.chungjungsoo.gptmobile.data.database.entity.MessageV2(id = 2, chatId = 1, content = "text", platformType = "p", currentRunId = "live")
+        val run = run("live", 100, 150).copy(status = AgentRunStatus.RUNNING, completedAt = null)
+        val tasks = mapOf("live" to run)
+        assertEquals(true, latestAnswerGenerating(listOf(reply), tasks.keys, tasks))
+        assertEquals(false, latestAnswerGenerating(listOf(reply), emptySet(), tasks))
+        assertEquals(false, latestAnswerGenerating(listOf(reply.copy(currentRunId = "old")), tasks.keys, tasks))
+        for (status in AgentRunStatus.terminal + listOf(AgentRunStatus.QUEUED, AgentRunStatus.WAITING_MEMORY, AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_REMOTE_JOB)) {
+            assertEquals(status, false, latestAnswerGenerating(listOf(reply), tasks.keys, mapOf("live" to run.copy(status = status))))
+        }
+    }
+
     private fun run(id: String, start: Long, end: Long) = AgentRun(id, 1, 1, 2, id, "provider", "model", AgentRunStatus.COMPLETED, createdAt = start, startedAt = start, completedAt = end)
 }

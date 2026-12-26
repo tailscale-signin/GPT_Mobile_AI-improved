@@ -70,4 +70,20 @@ class CompleteBackupSelectionTest {
         assertTrue(selection.requiresEncryption)
         assertFalse(selection.includes(CompleteBackupSection.CONVERSATIONS))
     }
+
+    @Test fun compactSelectionsDoNotPullInHistoryOrLocalAssetsThroughDependencies() {
+        val defaults = CompleteBackupSelection().normalized()
+        assertFalse(defaults.includes(CompleteBackupSection.AGENT_HISTORY))
+        assertFalse(defaults.includes(CompleteBackupSection.STATISTICS))
+        assertTrue(defaults.includes(CompleteBackupSection.CONVERSATIONS))
+        assertTrue(defaults.includes(CompleteBackupSection.PLATFORMS))
+        val selected = CompleteBackupSelection.ALL.forExport()
+        assertFalse(selected.includes(CompleteBackupSection.ATTACHMENTS))
+        assertFalse(selected.includes(CompleteBackupSection.LOCAL_MODELS))
+        assertEquals(selected, selected.normalized())
+        assertTrue(selected.includes(CompleteBackupSection.STATISTICS))
+        assertTrue(selected.includes(CompleteBackupSection.AGENT_HISTORY))
+        assertTrue(CompleteBackupSelection.ALL.includes(CompleteBackupSection.ATTACHMENTS))
+        assertTrue(CompleteBackupSelection.ALL.includes(CompleteBackupSection.LOCAL_MODELS))
+    }
 }

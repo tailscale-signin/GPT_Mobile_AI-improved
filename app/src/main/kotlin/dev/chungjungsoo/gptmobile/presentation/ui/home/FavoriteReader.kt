@@ -31,8 +31,11 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.R
+import dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore
+import dev.chungjungsoo.gptmobile.data.conversation.highlightOwner
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
@@ -77,7 +80,7 @@ internal suspend fun copyFavorite(context: android.content.Context, message: Mes
 }
 
 @Composable
-internal fun FavoriteReader(message: MessageV2, persistent: Boolean, tools: List<ToolEvent>, startHighlight: Boolean, startTools: Boolean) {
+internal fun FavoriteReplyContent(message: MessageV2, persistent: Boolean, tools: List<ToolEvent>, startHighlight: Boolean, startTools: Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val text = remember(message) { message.effectiveContent() }
@@ -148,13 +151,36 @@ internal fun FavoriteReader(message: MessageV2, persistent: Boolean, tools: List
 
 @Composable
 internal fun FavoriteCardPreview(message: MessageV2, load: suspend (MessageV2) -> FavoritePreview?) {
-    var preview by remember(message.chatId, message.id, message.content) { mutableStateOf<FavoritePreview?>(null) }
-    LaunchedEffect(message.chatId, message.id, message.content) {
-        preview = load(message)
+    val context = LocalContext.current.applicationContext
+    var preview by remember(message) { mutableStateOf<FavoritePreview?>(null) }
+    var snippet by remember(message) { mutableStateOf(message.content.take(240)) }
+    LaunchedEffect(message) {
+        // Avoid decoding a complete transcript for every visible card. Only marked replies
+        // need the original Markdown layout to position saved ranges correctly.
+        snippet = withContext(Dispatchers.Default) { favoritePlainText(message.content.take(240)) }
+        if (message.id <= 0 || message.chatId <= 0 || !chatRenderCacheRetentionAllowed()) return@LaunchedEffect
+        val hasMarks = withContext(Dispatchers.IO) {
+            val owner = highlightOwner("${message.id}:::${message.activeRevisionIndex}:")
+            try {
+                ResponseHighlightStore(context.noBackupFilesDir, message.chatId, owner).load().isNotEmpty()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+        }
+        if (hasMarks) {
+            preview = load(message)?.takeIf {
+                it.persistHighlights &&
+                    it.message.activeRevisionIndex == message.activeRevisionIndex &&
+                    it.message.effectiveContent().length <= 4096 &&
+                    it.message.effectiveTimeline().size <= 32
+            }
+        }
     }
     val full = preview
     if (full == null) {
-        Text(favoritePlainText(message.content), style = MaterialTheme.typography.bodyMedium)
+        Text(snippet.ifBlank { "Open saved reply" }, style = MaterialTheme.typography.bodyMedium, maxLines = 5, overflow = TextOverflow.Ellipsis)
     } else {
         FavoriteHighlightedPreview(full.message, full.persistHighlights)
     }

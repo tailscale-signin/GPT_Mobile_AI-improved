@@ -175,4 +175,45 @@ class CompleteBackupDialogTest {
         compose.onNodeWithTag("backup_group_expand_AI_PLATFORMS").performScrollTo().performClick()
         compose.onNodeWithTag("backup_section_CREDENTIALS").assertDoesNotExist()
     }
+
+    @Test
+    fun onlyPreparationCanBeCancelledAndFinalApplicationStaysVisible() {
+        var cancelled = 0
+        var phase by androidx.compose.runtime.mutableStateOf(RestorePhase.READING)
+        compose.setContent {
+            MaterialTheme {
+                CompleteBackupDialog(
+                    state = SettingViewModelV2.BackupUiState(isBusy = true, isWorking = true, isRestoring = true, restoreProgress = RestoreProgress(phase)),
+                    backupStatus = BackupStatus(),
+                    onBackup = {},
+                    onRestore = {},
+                    onDismiss = {},
+                    onCancelPreparation = { cancelled++ }
+                )
+            }
+        }
+        compose.onNodeWithTag("restore_cancel").performScrollTo().performClick()
+        assertEquals(1, cancelled)
+        compose.runOnIdle { phase = RestorePhase.APPLYING }
+        compose.onNodeWithTag("restore_cancel").assertDoesNotExist()
+        compose.onNodeWithText("Restoring selected data").assertIsDisplayed()
+    }
+
+    @Test
+    fun loadingProtectionKeepsCloseAvailable() {
+        var closed = false
+        compose.setContent {
+            MaterialTheme {
+                CompleteBackupDialog(
+                    state = SettingViewModelV2.BackupUiState(isBusy = true, isLoadingProtection = true),
+                    backupStatus = BackupStatus(),
+                    onBackup = {},
+                    onRestore = {},
+                    onDismiss = { closed = true }
+                )
+            }
+        }
+        compose.onNodeWithTag("backup_close").performScrollTo().performClick()
+        assertEquals(true, closed)
+    }
 }

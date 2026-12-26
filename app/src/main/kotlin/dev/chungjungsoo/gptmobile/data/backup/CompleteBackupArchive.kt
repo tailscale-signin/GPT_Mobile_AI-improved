@@ -36,6 +36,7 @@ internal object CompleteBackupArchive {
     fun write(file: File, manifest: CompleteBackupManifest, sources: Map<String, File>) {
         require(sources.keys == manifest.files.keys)
         ZipOutputStream(file.outputStream().buffered()).use { zip ->
+            zip.setLevel(java.util.zip.Deflater.BEST_SPEED)
             zip.putNextEntry(ZipEntry(MANIFEST))
             val metadata = json.encodeToString(manifest).toByteArray()
             require(metadata.size <= MAX_MANIFEST) { "Backup metadata exceeds the size limit." }
@@ -54,10 +55,12 @@ internal object CompleteBackupArchive {
         file: File,
         staging: File,
         maxFileBytes: Long,
+        includePath: (String) -> Boolean = { true },
         onProgress: ((Long, Long) -> Unit)? = null
     ): CompleteBackupManifest = ZipFile(file).use { zip ->
-        val manifest = readManifest(zip, maxFileBytes)
-        val totalBytes = manifest.files.values.sum()
+        val manifest = readManifest(zip, maxFileBytes, includePath)
+        val files = manifest.files.filterKeys(includePath)
+        val totalBytes = files.values.sum()
         var remaining = maxFileBytes
         var extractedBytes = 0L
         var lastReportedBytes = -1L
@@ -72,7 +75,7 @@ internal object CompleteBackupArchive {
             }
         }
         report(0L)
-        manifest.files.forEach { (path, size) ->
+        files.forEach { (path, size) ->
             validatePath(path)
             require(size >= 0 && size <= remaining) { "Insufficient space to restore the backup." }
             remaining -= size
@@ -93,8 +96,13 @@ internal object CompleteBackupArchive {
     }
 
     /** Validates archive metadata without extracting model packs or changing live data. */
-    fun inspect(file: File, maxFileBytes: Long, databaseTarget: File? = null): CompleteBackupManifest = ZipFile(file).use { zip ->
-        val manifest = readManifest(zip, maxFileBytes)
+    fun inspect(
+        file: File,
+        maxFileBytes: Long,
+        databaseTarget: File? = null,
+        includePath: (String) -> Boolean = { true }
+    ): CompleteBackupManifest = ZipFile(file).use { zip ->
+        val manifest = readManifest(zip, maxFileBytes) { path -> (databaseTarget != null && path == "database.sqlite") || includePath(path) }
         if (databaseTarget != null && "database.sqlite" in manifest.files) {
             zip.getInputStream(requireNotNull(zip.getEntry("database.sqlite"))).use { input ->
                 databaseTarget.outputStream().buffered().use { output -> copyExactly(input, output, manifest.files.getValue("database.sqlite")) }
@@ -103,7 +111,7 @@ internal object CompleteBackupArchive {
         LegacyBackupConverter.upgrade(manifest)
     }
 
-    private fun readManifest(zip: ZipFile, maxFileBytes: Long): CompleteBackupManifest {
+    private fun readManifest(zip: ZipFile, maxFileBytes: Long, includePath: (String) -> Boolean): CompleteBackupManifest {
         val entries = zip.entries().asSequence().toList()
         require(entries.size <= 100_000 && entries.map { it.name }.toSet().size == entries.size) { "Invalid or duplicate archive entries." }
         val metadata = requireNotNull(zip.getEntry(MANIFEST)) { "This file is not a complete backup." }
@@ -118,12 +126,16 @@ internal object CompleteBackupArchive {
             require("database.sqlite" in manifest.files) { "Incomplete legacy complete backup." }
         }
         require(entries.map { it.name }.toSet() == manifest.files.keys + MANIFEST) { "Incomplete backup archive." }
-        manifest.files.values.fold(0L) { sum, size ->
-            require(size >= 0 && size <= maxFileBytes - sum) { "Insufficient space to restore the backup." }
-            sum + size
-        }
+        var expandedBytes = 0L
+        var requiredBytes = 0L
         manifest.files.forEach { (path, size) ->
             validatePath(path)
+            require(size >= 0 && size <= Long.MAX_VALUE - expandedBytes) { "Invalid backup size." }
+            expandedBytes += size
+            if (includePath(path)) {
+                require(size <= maxFileBytes - requiredBytes) { "Insufficient space to restore the backup." }
+                requiredBytes += size
+            }
             val entry = requireNotNull(zip.getEntry(path))
             require(!entry.isDirectory && entry.size == size) { "Invalid file size in backup." }
         }

@@ -92,7 +92,7 @@ class PreviewTaskFeedViewTest {
         assertEquals("One line, with a comfortable touch target around it", 36f, compose.onNodeWithTag("preview_task_row").fetchSemanticsNode().boundsInRoot.height, 9f)
     }
 
-    @Test fun anActiveRowHasSquaresAndDotsAndASettledRowHasItsOwnGreyIcon() {
+    @Test fun anActiveRowHasSquaresAndDotsAndASettledRowHasItsOwnIcon() {
         compose.mainClock.autoAdvance = false
         val update = show(input(listOf(search, reading), active = true))
         compose.mainClock.advanceTimeBy(100)
@@ -292,7 +292,7 @@ class PreviewTaskFeedViewTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun theGradientPansInTheThemeColourAndFadesToTheSecondaryColour() {
+    fun theGradientPansAndSettlesOnTheThemeAccent() {
         compose.mainClock.autoAdvance = false
         var live by mutableStateOf(true)
         var accent by mutableStateOf(Color(0xFF0061A4))
@@ -334,7 +334,7 @@ class PreviewTaskFeedViewTest {
         compose.runOnIdle { live = false }
         compose.mainClock.advanceTimeBy(1000)
         val settled = pixels()
-        dominant(settled).let { (red, green, blue) -> assertTrue("Secondary grey: $red, $green, $blue", maxOf(red, green, blue) - minOf(red, green, blue) < 30) }
+        dominant(settled).let { (red, _, blue) -> assertTrue("The accent remains after completion", red > blue + 30) }
         compose.mainClock.advanceTimeBy(700)
         assertTrue("A settled row is still", settled.sameAs(pixels()))
     }

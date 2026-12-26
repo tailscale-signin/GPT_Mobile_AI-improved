@@ -1,14 +1,17 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -17,16 +20,24 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -41,7 +52,6 @@ import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
-import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ProNavy
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ProTint
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ultraPurple
@@ -64,15 +74,43 @@ internal fun ultraTeamSummary(settings: AppFeatureSettings): String {
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-internal fun UltraIntelligenceDialog(settings: AppFeatureSettings, onChange: (Boolean) -> Unit, onClose: () -> Unit, onAdvanced: () -> Unit) {
+internal fun UltraIntelligenceScreen(
+    settings: AppFeatureSettings,
+    onChange: (Boolean) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    teamContent: @Composable () -> Unit = { ModelDelegationSettingsPanel() }
+) {
+    var team by rememberSaveable { mutableStateOf(false) }
+    val overviewScroll = rememberScrollState()
+    val back: () -> Unit = { if (team) team = false else onClose() }
+    BackHandler(onBack = back)
     val enabled = settings.ultraIntelligenceEnabled
     val scheme = MaterialTheme.colorScheme
     val purple = ultraPurple(scheme.surface)
-    FadingModalBottomSheet(onDismissRequest = onClose) {
+    Scaffold(
+        modifier = modifier.fillMaxSize().testTag("ultra_settings_page"),
+        topBar = {
+            TopAppBar(
+                title = { Text(if (team) "Team and limits" else stringResource(R.string.ultra_slider_title)) },
+                navigationIcon = {
+                    IconButton(onClick = back, modifier = Modifier.testTag("ultra_back")) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.go_back))
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        val body = Modifier.fillMaxSize().padding(padding).imePadding()
+        if (team) {
+            Column(body.verticalScroll(rememberScrollState()).testTag("ultra_team")) { teamContent() }
+            return@Scaffold
+        }
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+            body.verticalScroll(overviewScroll).padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            UltraIntelligencePreference(enabled, onChange)
             Column(
                 Modifier.fillMaxWidth()
                     .background(
@@ -82,11 +120,10 @@ internal fun UltraIntelligenceDialog(settings: AppFeatureSettings, onChange: (Bo
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(stringResource(R.string.ultra_slider_title), style = MaterialTheme.typography.headlineMedium, color = scheme.onSurface)
+                Text(stringResource(R.string.ultra_slider_preview), style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
                 Text(stringResource(R.string.ultra_slider_enable_hint), style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant)
-                if (enabled) UltraModePreview(true)
+                UltraModePreview(enabled)
             }
-            UltraIntelligencePreference(enabled, onChange)
             if (enabled) {
                 Text("Automatic", style = MaterialTheme.typography.titleMedium)
                 Text("For harder questions, the selected model can check its approach and look for gaps before it answers.", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
@@ -95,7 +132,7 @@ internal fun UltraIntelligenceDialog(settings: AppFeatureSettings, onChange: (Bo
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("My team", style = MaterialTheme.typography.titleMedium)
                     Text(ultraTeamSummary(settings), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-                    OutlinedButton(onClick = onAdvanced, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    OutlinedButton(onClick = { team = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp))
                         Text("Team and limits", Modifier.padding(start = 8.dp))
                     }
@@ -110,7 +147,7 @@ private fun UltraModePreview(enabled: Boolean) {
     val scheme = MaterialTheme.colorScheme
     val purple = ultraPurple(scheme.surface)
     Canvas(
-        Modifier.fillMaxWidth().height(48.dp)
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(48.dp)
             .ultraStars(IntelligenceEffort.ULTRA, purple, enabled)
     ) {
         val rtl = layoutDirection == LayoutDirection.Rtl

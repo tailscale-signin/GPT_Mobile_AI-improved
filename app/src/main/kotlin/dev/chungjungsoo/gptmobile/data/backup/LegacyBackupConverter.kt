@@ -128,7 +128,7 @@ internal object LegacyBackupConverter {
             4 -> {
                 val payload = AppBackupCrypto.decryptFavorites(input, password)
                 require(payload.version == 1) { "This favorites backup requires a newer app." }
-                snapshot.withTransaction { payload.favoriteIds.filter { it > 0 }.forEach { snapshot.messageDao().updateFavorite(it, true) } }
+                snapshot.withTransaction { payload.favoriteIds.filter { it > 0 }.forEach { snapshot.messageDao().updateFavoriteIfPresent(it, true) } }
                 sections += CompleteBackupSection.CONVERSATIONS
                 favorites(payload.favoriteGroups, payload.messageGroups)
             }

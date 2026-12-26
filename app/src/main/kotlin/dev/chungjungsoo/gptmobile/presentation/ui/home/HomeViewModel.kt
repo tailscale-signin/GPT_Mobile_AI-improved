@@ -5,12 +5,15 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.chungjungsoo.gptmobile.data.agent.AgentRunCoordinator
 import dev.chungjungsoo.gptmobile.data.chat.GenerationCompletionStore
+import dev.chungjungsoo.gptmobile.data.chat.search.FavoriteConversationPage
+import dev.chungjungsoo.gptmobile.data.chat.search.FavoriteConversationSelection
 import dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository
 import dev.chungjungsoo.gptmobile.data.context.GatewayModelSelectionController
 import dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.model.FavoriteFolders
 import dev.chungjungsoo.gptmobile.data.repository.ChatRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.domain.usecase.ManagePlatformsUseCase
@@ -21,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -43,6 +47,16 @@ enum class HomeTab {
 }
 
 internal data class FavoritePreview(val message: MessageV2, val persistHighlights: Boolean)
+
+/** completionMessage can fall back to the latest reply when the requested one has gone away. */
+internal fun MessageV2.matchesFavorite(request: MessageV2): Boolean =
+    isFavorite &&
+        id > 0 &&
+        chatId > 0 &&
+        id == request.id &&
+        chatId == request.chatId &&
+        platformType != null &&
+        platformType == request.platformType
 
 internal fun automaticArchiveTargets(
     chats: List<ChatRoomV2>,
@@ -87,7 +101,7 @@ class HomeViewModel @Inject constructor(
     internal suspend fun loadFavoritePreview(message: MessageV2): FavoritePreview? = withContext(favoritePreviewDispatcher) {
         try {
             chatRepository.completionMessage(message.chatId, message.id)
-                ?.takeIf { it.id == message.id && it.chatId == message.chatId }
+                ?.takeIf { it.matchesFavorite(message) && serverOwnedChatIds.value?.contains(it.chatId) == false }
                 ?.let { full ->
                     FavoritePreview(full, chatRepository.conversationPrivacyLocked(full.chatId) == false)
                 }
@@ -104,10 +118,7 @@ class HomeViewModel @Inject constructor(
     companion object {
         private const val SEARCH_DEBOUNCE_MS = 300L
         private const val MAX_MAIN_CHAT_COUNT = 20
-        const val GROUP_ALL = "All"
-        private const val FAVORITE_GROUPS_INITIALIZED = "__favorite_groups_initialized__"
-        private const val SELECTED_GROUP_PREFIX = "__selected_favorite_group__:"
-        val DEFAULT_GROUPS = listOf(GROUP_ALL, "Starred", "Work", "Personal")
+        const val GROUP_ALL = FavoriteFolders.ALL
     }
 
     data class ChatListState(
@@ -261,59 +272,56 @@ class HomeViewModel @Inject constructor(
     private val _favoriteSearchQuery = MutableStateFlow("")
     val favoriteSearchQuery = _favoriteSearchQuery.asStateFlow()
 
-    private val rawFavoriteMessagesState = MutableStateFlow<List<MessageV2>>(emptyList())
-    private val favoriteController = conversationSearch?.let { source ->
-        FavoriteConversationController(viewModelScope) { selected, cursor -> source.favorites(selected.query, selected.messageIds, cursor) }
-    }
-    private val _favoritePage = MutableStateFlow(dev.chungjungsoo.gptmobile.data.chat.search.FavoriteConversationPage())
-    val favoritePage = _favoritePage.asStateFlow()
-    val favoritePageNumber = (favoriteController?.state?.map { it.pageNumber } ?: flowOf(1)).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1)
-    fun nextFavoritePage() = favoriteController?.next(currentFavoriteSelection())
-    fun previousFavoritePage() = favoriteController?.previous(currentFavoriteSelection())
-    private fun currentFavoriteSelection(): dev.chungjungsoo.gptmobile.data.chat.search.FavoriteConversationSelection {
-        val group = _selectedFavoriteGroup.value
-        return dev.chungjungsoo.gptmobile.data.chat.search.FavoriteConversationSelection(_favoriteSearchQuery.value, group, if (group == GROUP_ALL) null else _messageGroups.value.filterValues { it == group }.keys)
-    }
-    internal fun favoriteTools(chatId: Int, runId: String) =
-        chatRepository.observeToolEvents(chatId).map { events ->
-            events.filter { it.runId == runId }.sortedBy { it.sequence }
-        }
-
-    fun openFavorite(message: MessageV2, open: (MessageV2) -> Unit) = viewModelScope.launch {
-        try {
-            val complete = chatRepository.completionMessage(message.chatId, message.id)?.takeIf { it.id == message.id }
-            if (complete != null) open(complete) else _folderError.value = "This saved reply is no longer available."
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            _folderError.value = "This saved reply could not be opened. Try opening its conversation."
-        }
-    }
-
-    private val _favoriteGroups = MutableStateFlow<List<String>>(DEFAULT_GROUPS)
+    private val _favoriteGroups = MutableStateFlow(FavoriteFolders.defaults)
     val favoriteGroups = _favoriteGroups.asStateFlow()
-
     private val _selectedFavoriteGroup = MutableStateFlow(GROUP_ALL)
     val selectedFavoriteGroup = _selectedFavoriteGroup.asStateFlow()
-
     private val _messageGroups = MutableStateFlow<Map<Int, String>>(emptyMap())
     val messageGroups = _messageGroups.asStateFlow()
 
-    val favoriteMessages: StateFlow<List<MessageV2>> = combine(
-        rawFavoriteMessagesState,
-        _selectedFavoriteGroup,
-        _messageGroups,
-        serverOwnedChatIds
-    ) { allFavorites, selectedGroup, msgGroups, owned ->
-        val rawFavorites = if (owned == null) emptyList() else allFavorites.filterNot { it.chatId in owned }
-        if (selectedGroup == GROUP_ALL) {
-            rawFavorites
-        } else {
-            rawFavorites.filter { message ->
-                msgGroups[message.id] == selectedGroup
+    private val favoriteController = FavoriteConversationController(viewModelScope) { selected, cursor ->
+        conversationSearch?.favorites(selected.query, selected.messageIds, cursor) ?: run {
+            val rows = if (selected.query.isBlank()) chatRepository.observeFavoriteAssistantMessages() else chatRepository.searchFavoriteAssistantMessages(selected.query)
+            rows.map { messages ->
+                FavoriteConversationPage(messages.filter { selected.messageIds?.contains(it.id) != false }, query = selected.query)
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }
+
+    private fun favoriteSelection(query: String, group: String, groups: Map<Int, String>) =
+        FavoriteConversationSelection(query, group, if (group == GROUP_ALL) null else groups.filterValues { it == group }.keys)
+
+    private val requestedFavorites = combine(_favoriteSearchQuery, _selectedFavoriteGroup, _messageGroups, _currentTab) { query, group, groups, tab ->
+        if (tab == HomeTab.FAVORITES) favoriteSelection(query, group, groups) else null
+    }.distinctUntilChanged()
+
+    internal val favoriteState = combine(favoriteController.state, requestedFavorites, serverOwnedChatIds) { state, requested, owned ->
+        if (owned == null || requested == null || state.selection != requested) {
+            FavoriteConversationState(loading = requested != null)
+        } else {
+            state.copy(page = state.page.copy(messages = state.page.messages.filterNot { it.chatId in owned }))
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FavoriteConversationState())
+
+    private fun currentFavoriteSelection() = favoriteSelection(_favoriteSearchQuery.value, _selectedFavoriteGroup.value, _messageGroups.value)
+    fun nextFavoritePage() = favoriteController.next(currentFavoriteSelection())
+    fun previousFavoritePage() = favoriteController.previous(currentFavoriteSelection())
+    fun retryFavoritePage() = favoriteController.retry(currentFavoriteSelection())
+
+    internal fun favoriteTools(chatId: Int, runId: String) =
+        chatRepository.observeToolEvents(chatId).map { events ->
+            events.filter { it.runId == runId }.sortedBy { it.sequence }
+        }.catch {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            _folderError.value = "Tool history could not be loaded."
+            emit(emptyList())
+        }
+
+    internal suspend fun openFavorite(message: MessageV2): FavoritePreview? {
+        val full = loadFavoritePreview(message)
+        if (full == null) _folderError.value = "This saved reply is unavailable. Try opening its conversation."
+        return full
+    }
 
     private val _showSelectModelDialog = MutableStateFlow(false)
     val showSelectModelDialog: StateFlow<Boolean> = _showSelectModelDialog.asStateFlow()
@@ -457,59 +465,20 @@ class HomeViewModel @Inject constructor(
                 .launchIn(viewModelScope)
         }
 
-        if (conversationSearch != null) {
-            val controller = requireNotNull(favoriteController)
-            combine(_favoriteSearchQuery.debounce(SEARCH_DEBOUNCE_MS), _selectedFavoriteGroup, _messageGroups) { query, group, groups ->
-                dev.chungjungsoo.gptmobile.data.chat.search.FavoriteConversationSelection(query, group, if (group == GROUP_ALL) null else groups.filterValues { it == group }.keys)
-            }.onEach(controller::select).launchIn(viewModelScope)
-            controller.state.onEach { state ->
-                if (state.selection == currentFavoriteSelection()) {
-                    _favoritePage.value = state.page
-                    rawFavoriteMessagesState.value = state.page.messages
-                    state.error?.let { _folderError.value = it }
-                }
-            }.launchIn(viewModelScope)
-        } else {
-            // Set up debounced search / observation for favorite messages
-            _favoriteSearchQuery
-                .debounce(SEARCH_DEBOUNCE_MS)
-                .distinctUntilChanged()
-                .flatMapLatest { query ->
-                    if (query.isBlank()) {
-                        chatRepository.observeFavoriteAssistantMessages()
-                    } else {
-                        chatRepository.searchFavoriteAssistantMessages(query)
-                    }
-                }
-                .onEach { favorites -> rawFavoriteMessagesState.update { favorites } }
-                .launchIn(viewModelScope)
-        }
+        requestedFavorites.debounce { if (it?.query.isNullOrBlank()) 0L else SEARCH_DEBOUNCE_MS }
+            .onEach(favoriteController::select).launchIn(viewModelScope)
 
-        // Observe persisted favorite groups and message-to-group mappings
-        settingRepository.observeFavoriteGroups()
-            .onEach { savedGroups ->
-                val merged = if (savedGroups.isEmpty()) {
-                    viewModelScope.launch {
-                        settingRepository.saveFavoriteGroups(
-                            DEFAULT_GROUPS.filter { it != GROUP_ALL } + FAVORITE_GROUPS_INITIALIZED
-                        )
-                    }
-                    DEFAULT_GROUPS
-                } else {
-                    (listOf(GROUP_ALL) + savedGroups.filter { it != FAVORITE_GROUPS_INITIALIZED && !it.startsWith(SELECTED_GROUP_PREFIX) }).distinct()
-                }
-                _favoriteGroups.update { merged }
-                savedGroups.firstOrNull { it.startsWith(SELECTED_GROUP_PREFIX) }
-                    ?.removePrefix(SELECTED_GROUP_PREFIX)
-                    ?.takeIf { it in merged }
-                    ?.let { _selectedFavoriteGroup.value = it }
+        // Do not write defaults at startup. A slow initial read could overwrite the first edit.
+        settingRepository.observeFavoriteGroups().distinctUntilChanged()
+            .onEach { saved ->
+                val folders = FavoriteFolders.fromStored(saved)
+                _favoriteGroups.value = folders.names
+                _selectedFavoriteGroup.value = folders.selected
             }
             .launchIn(viewModelScope)
 
-        settingRepository.observeFavoriteMessageGroups()
-            .onEach { savedMappings ->
-                _messageGroups.update { savedMappings }
-            }
+        settingRepository.observeFavoriteMessageGroups().distinctUntilChanged()
+            .onEach { _messageGroups.value = it }
             .launchIn(viewModelScope)
 
         activeRunOwners.map { it.values.toSet() }.distinctUntilChanged()
@@ -537,83 +506,33 @@ class HomeViewModel @Inject constructor(
         _favoriteSearchQuery.update { query }
     }
 
-    fun selectFavoriteGroup(group: String) {
-        if (group !in _favoriteGroups.value) return
-        _selectedFavoriteGroup.update { group }
-        persistFavoriteGroups(_favoriteGroups.value)
-    }
-
-    private fun persistFavoriteGroups(groups: List<String>) {
+    private fun editFavoriteFolders(edit: (FavoriteFolders) -> FavoriteFolders) {
         viewModelScope.launch {
-            settingRepository.saveFavoriteGroups(
-                groups.filter { it != GROUP_ALL } +
-                    FAVORITE_GROUPS_INITIALIZED +
-                    (SELECTED_GROUP_PREFIX + _selectedFavoriteGroup.value)
-            )
+            try {
+                settingRepository.mutateFavoriteFolders(edit)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _folderError.value = "The folder change could not be saved. Please try again."
+            }
         }
     }
 
-    fun addFavoriteGroup(newGroup: String) {
-        val trimmed = newGroup.trim()
-        if (trimmed.isNotEmpty() && !_favoriteGroups.value.contains(trimmed)) {
-            val updated = _favoriteGroups.value + trimmed
-            _favoriteGroups.update { updated }
-            _selectedFavoriteGroup.update { trimmed }
-            persistFavoriteGroups(updated)
-        }
-    }
-
-    fun assignFavoriteMessageGroup(messageId: Int, groupName: String?) {
-        val updated = if (groupName != null) {
-            _messageGroups.value + (messageId to groupName)
-        } else {
-            _messageGroups.value - messageId
-        }
-        _messageGroups.update { updated }
-        viewModelScope.launch {
-            settingRepository.saveFavoriteMessageGroups(updated)
-        }
-    }
-
-    fun renameFavoriteGroup(groupName: String, newName: String) {
-        val normalized = newName.trim()
-        if (groupName == GROUP_ALL || normalized.isBlank() || normalized == groupName) return
-        if (_favoriteGroups.value.any { it.equals(normalized, ignoreCase = true) }) return
-
-        val updatedGroups = _favoriteGroups.value.map { if (it == groupName) normalized else it }
-        val updatedMappings = _messageGroups.value.mapValues { (_, value) ->
-            if (value == groupName) normalized else value
-        }
-        _favoriteGroups.value = updatedGroups
-        _messageGroups.value = updatedMappings
-        if (_selectedFavoriteGroup.value == groupName) {
-            _selectedFavoriteGroup.value = normalized
-        }
-        persistFavoriteGroups(updatedGroups)
-        viewModelScope.launch {
-            settingRepository.saveFavoriteMessageGroups(updatedMappings)
-        }
-    }
-
-    fun deleteFavoriteGroup(groupName: String) {
-        if (groupName == GROUP_ALL) return
-        val updatedGroups = _favoriteGroups.value.filterNot { it == groupName }
-        // Removing the assignment moves those favorites back to the general "All" view.
-        val updatedMappings = _messageGroups.value.filterValues { it != groupName }
-        _favoriteGroups.value = updatedGroups
-        _messageGroups.value = updatedMappings
-        if (_selectedFavoriteGroup.value == groupName) {
-            _selectedFavoriteGroup.value = GROUP_ALL
-        }
-        persistFavoriteGroups(updatedGroups)
-        viewModelScope.launch {
-            settingRepository.saveFavoriteMessageGroups(updatedMappings)
-        }
-    }
+    fun selectFavoriteGroup(group: String) = editFavoriteFolders { it.select(group) }
+    fun addFavoriteGroup(name: String, messageId: Int? = null) = editFavoriteFolders { it.create(name, messageId) }
+    fun assignFavoriteMessageGroup(messageId: Int, groupName: String?) = editFavoriteFolders { it.assign(messageId, groupName) }
+    fun renameFavoriteGroup(groupName: String, newName: String) = editFavoriteFolders { it.rename(groupName, newName) }
+    fun deleteFavoriteGroup(groupName: String) = editFavoriteFolders { it.remove(groupName) }
 
     fun toggleFavorite(messageId: Int, isFavorite: Boolean) {
         viewModelScope.launch {
-            chatRepository.setMessageFavorite(messageId, isFavorite)
+            try {
+                chatRepository.setMessageFavorite(messageId, isFavorite)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _folderError.value = "Favourites could not be updated. Please try again."
+            }
         }
     }
 

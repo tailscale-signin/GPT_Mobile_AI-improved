@@ -1294,7 +1294,7 @@ private fun ChatScreenContent(
                                     onInspectContext = onInspectContext?.let { inspect ->
                                         { run -> inspect(chatRoom.id, run) }
                                     },
-                                    onFavoriteClick = chatViewModel::toggleMessageFavorite,
+                                    onFavoriteClick = if (chatRoom.isTemporary) null else chatViewModel::toggleMessageFavorite,
                                     onFavoriteLongPress = {
                                         Toast.makeText(context, R.string.favorite, Toast.LENGTH_SHORT).show()
                                     },
@@ -1517,6 +1517,11 @@ private fun ChatScreenContent(
                         listState = listState,
                         following = followingAnswer,
                         generating = entryPositioned &&
+                            latestAnswerGenerating(
+                                groupedMessages.assistantMessages.getOrNull(lastMessageIndex).orEmpty(),
+                                activeAgentRuns.keys,
+                                agentRunsById
+                            ) &&
                             if (githubPromptMode && chatRoom.conversationMode != ConversationMode.COMBINED) {
                                 awaitingGitHubTurn && !pendingGitHubInput && (activeGitHubResponse || githubResponseStarting)
                             } else {
@@ -1708,7 +1713,31 @@ private fun ChatScreenContent(
                         onOpen = { inspectingQueue = true },
                         onClose = { inspectingQueue = false }
                     ) {
+                        val emptyDraft = !startup.destination &&
+                            isLoaded &&
+                            chatRoom.id >= 0 &&
+                            groupedMessages.userMessages.isEmpty() &&
+                            !hasOlderHistory &&
+                            !hasNewerHistory &&
+                            chatRoom.conversationMode in setOf(ConversationMode.STANDARD, ConversationMode.COMBINED) &&
+                            dev.chungjungsoo.gptmobile.data.privacy.PrivateWorkflowPolicy.supports(chatToolConfig)
                         ChatInputBox(
+                            privacyAction = if (startup.visible && startup.selection.ready || emptyDraft) {
+                                {
+                                    ComposerPrivacyControl(
+                                        selected = if (startup.visible) startup.selection.privacySelected else chatRoom.privacyModeLocked || chatRoom.privacyModeEnabled,
+                                        enabled = if (startup.visible) {
+                                            startup.interactive && StartupChatSelectionPolicy.canTogglePrivacy(startup.selection)
+                                        } else {
+                                            isIdle && sendPreparation.isEmpty() && pendingPrompts.isEmpty()
+                                        },
+                                        locked = startup.privacyLocked,
+                                        onChanged = chatViewModel::setComposerPrivacy
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                             outsideAction = if (combinedChat) {
                                 {
                                     SourceStructureButton(structureEnabled) { next ->
@@ -2660,7 +2689,7 @@ internal fun ChatMessagePair(
     onReviewWorkflow: ((dev.chungjungsoo.gptmobile.data.database.entity.AgentRun) -> Unit)? = null,
     onUseCombinedReply: (Int, String) -> Unit = { _, _ -> },
     onInspectContext: ((String) -> Unit)? = null,
-    onFavoriteClick: (Int, Int) -> Unit,
+    onFavoriteClick: ((chatId: Int, messageId: Int) -> Unit)?,
     onFavoriteLongPress: () -> Unit,
     onShowPreviousRevision: (Int, Int) -> Unit,
     onShowNextRevision: (Int, Int) -> Unit,
@@ -2811,11 +2840,6 @@ internal fun ChatMessagePair(
     val nativeDecisions = LocalGitHubNativeDecisions.current
     val approvalCardOrReceipt = LocalGitHubTurnApproval.current?.appliesTo(message) == true || nativeDecisions.any { it.chatId == message.chatId && it.sourceMessageId == message.id }
     val awaitingGitHubDelivery = awaitingGitHubTurn || githubTask != null && gitHubApprovalRetryBlock(savedFailure, approvalCardOrReceipt) != null
-    val readerAllowed = selectedAssistantMessage?.effectivePrivacyProtectedValues().orEmpty().isEmpty() &&
-        message.effectivePrivacyProtectedValues().isEmpty()
-    var readerText by remember(selectedAssistantMessage?.id, selectedRunId, readerAllowed) { mutableStateOf<String?>(null) }
-    var readerPage by rememberSaveable(selectedAssistantMessage?.id) { mutableIntStateOf(0) }
-    readerText?.let { ResponseReader(it, readerPage, { readerPage = it }) { readerText = null } }
     val readAssistantActionText: suspend () -> String = {
         val original = when {
             selectedSourceReader != null -> selectedSourceReader.readAll()
@@ -3200,7 +3224,9 @@ internal fun ChatMessagePair(
                         combinedManifest = selectedAssistantMessage?.effectiveCombinedManifest(),
                         originalSource = selectedSourceReader,
                         loadCombinedBlocks = loadCombinedBlocks,
-                        timestamp = selectedAssistantMessage?.let { it.createdAt * 1000L }?.takeIf { debugSettings.messageTimestamps },
+                        timestamp = selectedAssistantMessage?.let {
+                            (agentRun?.createdAt ?: it.revisions.getOrNull(it.activeRevisionIndex)?.createdAt ?: it.createdAt) * 1000L
+                        }?.takeIf { debugSettings.messageTimestamps },
                         thoughts = assistantThoughts,
                         timeline = assistantTimeline,
                         attachments = selectedAssistantMessage?.attachments.orEmpty().map { it.filePathForDisplay },
@@ -3245,31 +3271,16 @@ internal fun ChatMessagePair(
                         sourceToolEvents = provenanceToolEvents,
                         sourceProfilesByRun = remember(agentRunsById) { agentRunsById.mapValues { it.value.profileUid } },
                         contentIdentity = "${selectedAssistantMessage?.id ?: "turn:$messageIndex"}:$selectedPlatformUid:${selectedRunId.orEmpty()}:${selectedAssistantMessage?.activeRevisionIndex}:${selectedSource?.originalDocument?.digest.orEmpty()}",
-                        revisionIndexLabel = selectedAssistantMessage?.takeIf { !isSourceResponse && it.revisions.isNotEmpty() }?.let { assistantMessage ->
-                            val totalRevisions = assistantMessage.revisions.size + 1
-                            if (assistantMessage.activeRevisionIndex == ACTIVE_REVISION_LATEST) {
-                                stringResource(
-                                    R.string.revision_counter,
-                                    totalRevisions,
-                                    totalRevisions
-                                )
-                            } else {
-                                stringResource(
-                                    R.string.revision_counter,
-                                    assistantMessage.revisions.size - assistantMessage.activeRevisionIndex,
-                                    totalRevisions
-                                )
-                            }
+                        toolbarIdentity = "${message.chatId}:${selectedAssistantMessage?.id ?: message.id}:$selectedPlatformUid",
+                        revisionIndexLabel = selectedAssistantMessage?.takeUnless { isSourceResponse }?.let { reply ->
+                            val count = reply.revisions.size + 1
+                            val current = if (reply.hasHistoricalRevisionSelected()) count - 1 - reply.activeRevisionIndex else count
+                            stringResource(R.string.revision_counter, current, count)
                         },
                         canShowPreviousRevision = canShowPreviousRevision,
                         canShowNextRevision = canShowNextRevision,
                         onCopyClick = {
                             documentScope.launch { onCopyResponse(readAssistantActionText(), selectedAssistantMessage) }
-                        },
-                        onReaderClick = if (isResponseLoading) {
-                            null
-                        } else {
-                            { documentScope.launch { readerText = readAssistantActionText().takeIf(String::isNotBlank) } }
                         },
                         onRetryClick = {
                             if (needsAnswerCorrection) revisionTarget?.let { onReviseCombinedAnswer(messageIndex, it) } else onRetry(messageIndex, displayPlatformIndex)
@@ -3278,7 +3289,18 @@ internal fun ChatMessagePair(
                             onInspectContext?.let { inspect -> { inspect(id) } }
                         },
                         onEditClick = { onEditAssistant(messageIndex, displayPlatformIndex) },
-                        onFavoriteClick = { onFavoriteClick(messageIndex, displayPlatformIndex) },
+                        onFavoriteClick = onFavoriteClick?.let { save ->
+                            // A Combined source can be a projection of a different, stored synthesis.
+                            // Only offer a star when it will save the displayed reply.
+                            val stored = assistantMessages.getOrNull(displayPlatformIndex)
+                            selectedAssistantMessage?.takeIf {
+                                it.id > 0 &&
+                                    it.chatId == message.chatId &&
+                                    stored != null &&
+                                    stored.id == it.id &&
+                                    (!isSourceResponse || !stored.isCombinedSynthesis() && stored.effectiveRunId() == it.effectiveRunId())
+                            }?.let { reply -> { save(reply.chatId, reply.id) } }
+                        },
                         onFavoriteLongPress = onFavoriteLongPress,
                         onShowPreviousRevision = { onShowPreviousRevision(messageIndex, displayPlatformIndex) },
                         onShowNextRevision = { onShowNextRevision(messageIndex, displayPlatformIndex) },
@@ -4108,7 +4130,8 @@ fun ChatInputBox(
                 val besideStop = !showWorkflow && isRunning && composerSelected && expansion >= 0.99f && hasDraft
                 val trailingSlots = listOf(outsideAction != null, besideStop).count { it }
                 Row(
-                    Modifier.fillMaxWidth().padding(end = 48.dp * trailingSlots, bottom = 4.dp).testTag("chat_privacy_above_send"),
+                    // Centre the 52 dp switch on the 48 dp Send target, which has an 8 dp inset.
+                    Modifier.fillMaxWidth().padding(end = 6.dp + 48.dp * trailingSlots, bottom = 4.dp).testTag("chat_privacy_above_send"),
                     horizontalArrangement = Arrangement.End
                 ) { privacyAction() }
             }

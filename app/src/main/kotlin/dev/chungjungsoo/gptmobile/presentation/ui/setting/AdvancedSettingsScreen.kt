@@ -134,7 +134,9 @@ fun AdvancedSettingsScreen(
 ) {
     val settings by viewModel.featureSettings.collectAsStateWithLifecycle()
     val indexState = rememberLazyListState()
-    var focus by rememberSaveable(initialFocus) { mutableStateOf(initialFocus) }
+    val directUltra = initialFocus.substringBefore(':') == "ultra"
+    var ultraOpen by rememberSaveable(initialFocus) { mutableStateOf(directUltra) }
+    var focus by rememberSaveable(initialFocus) { mutableStateOf(if (directUltra) "" else initialFocus) }
     var query by rememberSaveable { mutableStateOf("") }
     var appearanceTab by rememberSaveable { mutableStateOf<Int?>(null) }
     val target = advancedTargets.firstOrNull { it.key == focus.substringBefore(':') }
@@ -143,10 +145,21 @@ fun AdvancedSettingsScreen(
     androidx.activity.compose.BackHandler(enabled = section != null, onBack = back)
     val open: (String) -> Unit = { key ->
         when (key) {
+            "ultra" -> ultraOpen = true
             "appearance" -> appearanceTab = 0
             "glass" -> appearanceTab = 2
             else -> focus = key
         }
+    }
+    val searchState = androidx.compose.runtime.key(query) { rememberLazyListState() }
+    val sectionState = androidx.compose.runtime.key(section) {
+        val controls = advancedTargets.filter { it.section == section }
+        rememberLazyListState(initialFirstVisibleItemIndex = controls.indexOf(target).coerceAtLeast(0))
+    }
+    if (ultraOpen) {
+        val close: () -> Unit = { if (directUltra) onNavigationClick() else ultraOpen = false }
+        UltraIntelligenceScreen(settings, viewModel::setUltraIntelligenceEnabled, close, modifier)
+        return
     }
     appearanceTab?.let { tab -> ThemeSettingsScreen(onDismiss = { appearanceTab = null }, initialTab = tab) }
     CompositionLocalProvider(LocalSettingSearchFocus provides focus.substringAfter(':', "")) {
@@ -172,7 +185,6 @@ fun AdvancedSettingsScreen(
                         placeholder = { Text("Find a setting") }
                     )
                     val matches = remember(query) { advancedResults(query) }
-                    val searchState = androidx.compose.runtime.key(query) { rememberLazyListState() }
                     LazyColumn(
                         state = if (query.isBlank()) indexState else searchState,
                         contentPadding = PaddingValues(AppSpacing.large),
@@ -206,15 +218,14 @@ fun AdvancedSettingsScreen(
                     }
                 } else {
                     val controls = remember(section) { advancedTargets.filter { it.section == section } }
-                    val state = rememberLazyListState(initialFirstVisibleItemIndex = controls.indexOf(target).coerceAtLeast(0))
-                    LazyColumn(state = state, contentPadding = PaddingValues(AppSpacing.large), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+                    LazyColumn(state = sectionState, contentPadding = PaddingValues(AppSpacing.large), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
                         controls.forEach { control ->
                             item(key = control.key) {
                                 when (control.key) {
                                     "privacy" -> SettingsPanel("Privacy & Storage") { PrivacyStoragePanel(embedded = true) }
                                     "question-frequency" -> QuestionFrequencyPanel(settings.questionFrequency, viewModel::updateQuestionFrequency)
                                     "smart-readiness" -> SmartReadinessPanel(settings.readiness, viewModel)
-                                    "ultra" -> UltraIntelligencePreference(settings.ultraIntelligenceEnabled, viewModel::setUltraIntelligenceEnabled)
+                                    "ultra" -> AdvancedLink(control.title, stringResource(R.string.ultra_slider_enable_hint), Icons.Rounded.Memory) { open(control.key) }
                                     "visual-intelligence" -> VisualIntelligenceSettingsPanel()
                                     "price-actions" -> SettingsPanel("Pricing & Discovery") { NewChatInsightsSettingsPanel() }
                                     "appearance" -> AdvancedLink(control.title, "Themes and colours", Icons.Rounded.Palette) { open(control.key) }

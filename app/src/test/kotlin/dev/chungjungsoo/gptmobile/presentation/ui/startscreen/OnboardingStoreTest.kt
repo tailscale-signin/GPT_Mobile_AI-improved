@@ -21,12 +21,12 @@ class OnboardingStoreTest {
         val preferences = context.getSharedPreferences("welcome-test-${UUID.randomUUID()}", Context.MODE_PRIVATE)
         val initial = OnboardingStore { preferences }
         assertFalse(initial.read().initialized)
-        val started = initial.update { it.initializeForStartup(false, false) }
+        val started = initial.update { it.initializeForStartup(existingInstallation = false) }
         assertTrue(started.initialized)
         assertFalse(started.completed)
         val recreated = OnboardingStore { preferences }
         assertEquals(started, recreated.read())
-        assertEquals(started, recreated.update { it.initializeForStartup(true, true) })
+        assertEquals(started, recreated.update { it.initializeForStartup(existingInstallation = true) })
         assertEquals(WelcomeDestination.INTRODUCTION, welcomeDestination(recreated.read(), true, true))
     }
 

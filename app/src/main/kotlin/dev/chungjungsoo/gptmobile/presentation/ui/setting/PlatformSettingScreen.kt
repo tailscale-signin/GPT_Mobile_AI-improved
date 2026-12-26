@@ -122,6 +122,7 @@ fun PlatformSettingScreen(
     onNavigateToLocalModels: () -> Unit = {},
     initialTab: Int = 0,
     initialFocus: String = "",
+    onNavigateToUltra: () -> Unit = {},
     onNavigateToMcpTools: () -> Unit = {}
 ) {
     val activationRequest by settingViewModel.pendingProviderActivation.collectAsStateWithLifecycle()
@@ -430,7 +431,7 @@ fun PlatformSettingScreen(
                         }
                         if (advanced) {
                             val profiles by settingViewModel.ultraProfiles.collectAsStateWithLifecycle()
-                            UltraProfilePanel(platformData, profiles, features, behavior, settingViewModel::updateProfileBehavior)
+                            UltraProfilePanel(platformData, profiles, features, behavior, onNavigateToUltra, settingViewModel::updateProfileBehavior)
                         }
                     }
                     if (profileTab == 2) {

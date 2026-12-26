@@ -28,10 +28,15 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+
+internal enum class RestoreRequirement { NONE, PASSWORD, RECOVERY_KEY }
 
 data class RecentBackup(
     val uri: String,
@@ -238,7 +243,7 @@ class CompleteBackupManager @Inject constructor(
                             }
                             conversationSettings = preferences.captureConversationSettings(ids)
                         }
-                        CompleteBackupDatabase.snapshot(database.openHelper.writableDatabase, dbFile)
+                        CompleteBackupDatabase.snapshot(database.openHelper.writableDatabase, dbFile, selected)
                     }
                 }
 
@@ -253,14 +258,7 @@ class CompleteBackupManager @Inject constructor(
                                 storage.archivePath(path, sources)
                             }
                         } else {
-                            snapshotDb.execSQL("UPDATE messages_v2 SET attachments = '[]'")
-                            snapshotDb.execSQL("UPDATE chats_v2 SET draft_attachments = '[]'")
-                            snapshotDb.query("SELECT id, payload FROM pending_prompts").use { rows ->
-                                while (rows.moveToNext()) {
-                                    val payload = json.decodeFromString<dev.chungjungsoo.gptmobile.data.queue.PendingPromptPayload>(rows.getString(1))
-                                    snapshotDb.execSQL("UPDATE pending_prompts SET payload = ? WHERE id = ?", arrayOf<Any>(json.encodeToString(payload.copy(attachments = emptyList())), rows.getString(0)))
-                                }
-                            }
+                            clearAttachments(snapshotDb)
                         }
                     }
 
@@ -374,7 +372,8 @@ class CompleteBackupManager @Inject constructor(
         )
 
         val archive = File(work, "archive.zip")
-        CompleteBackupArchive.write(archive, manifest, sources)
+        runInterruptible { CompleteBackupArchive.write(archive, manifest, sources) }
+        currentCoroutineContext().ensureActive()
 
         val protectionPassword = password?.takeIf(String::isNotBlank)
         val recoveryKey = if (encrypt && protectionPassword == null) CompleteBackupCrypto.generateRecoveryKey() else null
@@ -447,6 +446,7 @@ class CompleteBackupManager @Inject constructor(
         onProgress: (RestoreProgress) -> Unit
     ): BackupRestoreResult = operation { work ->
         dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.advance()
+        val operationContext = currentCoroutineContext()
         fun report(phase: RestorePhase, completedBytes: Long = 0L, totalBytes: Long = 0L) {
             onProgress(RestoreProgress(phase, completedBytes, totalBytes))
         }
@@ -465,7 +465,16 @@ class CompleteBackupManager @Inject constructor(
 
         val staging = File(work, "files").apply { mkdirs() }
         report(RestorePhase.EXTRACTING)
-        val manifest = CompleteBackupArchive.read(archive, staging, work.usableSpace - RESERVE) { done, total ->
+        // Older backups can contain gigabytes of local assets. Validate all entries, but only
+        // expand requested assets and count those bytes against the staging budget.
+        val manifest = CompleteBackupArchive.read(archive, staging, work.usableSpace - RESERVE, includePath = { path ->
+            when {
+                isModelArchivePath(path) -> requested.includes(CompleteBackupSection.LOCAL_MODELS)
+                path.startsWith("internal/attachments/") -> requested.includes(CompleteBackupSection.ATTACHMENTS)
+                else -> true
+            }
+        }) { done, total ->
+            operationContext.ensureActive()
             report(RestorePhase.EXTRACTING, done, total)
         }
         report(RestorePhase.VERIFYING)
@@ -596,8 +605,10 @@ class CompleteBackupManager @Inject constructor(
             null
         }
 
-        report(RestorePhase.APPLYING)
         try {
+            report(RestorePhase.APPLYING)
+            // A cancellation requested while preparing must win before any live mutation.
+            operationContext.ensureActive()
             val source = snapshot?.openHelper?.writableDatabase
             if (source != null) {
                 CompleteBackupDatabase.validate(source, database.openHelper.writableDatabase)
@@ -622,8 +633,7 @@ class CompleteBackupManager @Inject constructor(
                             }
                         }
                     } else {
-                        source.execSQL("UPDATE messages_v2 SET attachments = '[]'")
-                        source.execSQL("UPDATE chats_v2 SET draft_attachments = '[]'")
+                        clearAttachments(source)
                     }
                 }
 
@@ -637,7 +647,16 @@ class CompleteBackupManager @Inject constructor(
             try {
                 dev.chungjungsoo.gptmobile.data.repository.CombinedSettingsSaveJournal.withExclusiveMutation {
                     val oldPreferences = if (restorePreferences) preferences.read() else emptyMap()
-                    val oldShared = if (restorePreferences) preferences.readShared() else emptyMap()
+                    val oldShared = if (restorePreferences) {
+                        val current = preferences.readShared()
+                        if (effective.includes(CompleteBackupSection.STATISTICS)) {
+                            current + (PROFILE_STATISTICS_PREFERENCES to preferences.readSectionOwnedShared(PROFILE_STATISTICS_PREFERENCES))
+                        } else {
+                            current
+                        }
+                    } else {
+                        emptyMap()
+                    }
                     if (restoreSettings || restoreConversations) {
                         val currentFeatures = oldPreferences[ConversationCombinedPortable.FEATURE_KEY]?.value?.let(dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson::decode)
                         check(currentFeatures?.combinedSettingsJournal?.values?.none { !it.roomSettled } != false) { "Finish or recover the conversation settings save before restoring." }
@@ -725,7 +744,7 @@ class CompleteBackupManager @Inject constructor(
                                     profiles = database.platformDao().getPlatforms().map { it.uid }.toSet()
                                 )
                                 val nextShared = if (restoreSettings) {
-                                    manifest.sharedPreferences
+                                    if (effective.includes(CompleteBackupSection.STATISTICS)) manifest.sharedPreferences else manifest.sharedPreferences - PROFILE_STATISTICS_PREFERENCES
                                 } else if (CompleteBackupSection.STATISTICS in effective.sections) {
                                     oldShared + (dev.chungjungsoo.gptmobile.data.backup.PROFILE_STATISTICS_PREFERENCES to manifest.sharedPreferences[dev.chungjungsoo.gptmobile.data.backup.PROFILE_STATISTICS_PREFERENCES].orEmpty())
                                 } else {
@@ -814,8 +833,11 @@ class CompleteBackupManager @Inject constructor(
                 check(work.mkdirs()) { "Could not create temporary backup storage." }
                 val prepared = prepareRestoreArchive(uri, legacyPassword, recoveryKeyUri, work) {}
                 val databasePreview = File(work, "preview.sqlite")
-                val manifest = CompleteBackupArchive.inspect(prepared.archive, work.usableSpace - RESERVE, databasePreview)
-                if (databasePreview.exists()) prepareSnapshot(databasePreview).close()
+                val manifest = CompleteBackupArchive.inspect(prepared.archive, work.usableSpace - RESERVE, databasePreview) { path ->
+                    !isModelArchivePath(path) && !path.startsWith("internal/attachments/")
+                }
+                currentCoroutineContext().ensureActive()
+                if (databasePreview.exists()) prepareSnapshot(databasePreview, validateOnly = true).close()
                 BackupRestorePreview(
                     available = manifestSelection(manifest),
                     fileCount = manifest.files.size,
@@ -846,7 +868,9 @@ class CompleteBackupManager @Inject constructor(
         work: File,
         onProgress: (RestoreProgress) -> Unit
     ): PreparedRestoreArchive {
+        val operationContext = currentCoroutineContext()
         fun report(phase: RestorePhase, completedBytes: Long = 0L, totalBytes: Long = 0L) {
+            operationContext.ensureActive()
             onProgress(RestoreProgress(phase, completedBytes, totalBytes))
         }
         val archive = File(work, "archive.zip")
@@ -855,11 +879,10 @@ class CompleteBackupManager @Inject constructor(
         val sourceDigest = java.security.MessageDigest.getInstance("SHA-256")
         context.contentResolver.openInputStream(uri)?.let { java.security.DigestInputStream(it, sourceDigest).buffered() }?.use { input ->
             input.mark(64)
-            val header = ByteArray(9)
-            val headerBytes = input.read(header)
+            val header = readBackupHeader(input)
             input.reset()
 
-            if (headerBytes >= 9 && header.copyOfRange(0, 7).decodeToString() == "GPTBKUP") {
+            if (header.copyOfRange(0, 7).decodeToString() == "GPTBKUP") {
                 report(RestorePhase.CONVERTING)
                 val migratedFile = File(work, "legacy-current.sqlite")
                 database.withTransaction { CompleteBackupDatabase.snapshot(database.openHelper.writableDatabase, migratedFile) }
@@ -875,19 +898,16 @@ class CompleteBackupManager @Inject constructor(
                 return@use
             }
 
-            val isLegacyComplete = headerBytes >= 8 &&
-                header.copyOfRange(0, 8).decodeToString() == "GPTFULL1"
-            val isPasswordlessComplete = headerBytes >= 8 &&
-                header.copyOfRange(0, 8).decodeToString() == "GPTFULL2"
-            val isZip = headerBytes >= 4 &&
-                header[0] == 0x50.toByte() &&
+            val isLegacyComplete = header.copyOfRange(0, 8).decodeToString() == "GPTFULL1"
+            val isPasswordlessComplete = header.copyOfRange(0, 8).decodeToString() == "GPTFULL2"
+            val isZip = header[0] == 0x50.toByte() &&
                 header[1] == 0x4B.toByte() &&
                 header[2] == 0x03.toByte() &&
                 header[3] == 0x04.toByte()
 
-            encryptedArchive = isLegacyComplete || isPasswordlessComplete || (headerBytes >= 8 && header.copyOfRange(0, 8).decodeToString() == "GPTFULL3")
+            encryptedArchive = isLegacyComplete || isPasswordlessComplete || (header.copyOfRange(0, 8).decodeToString() == "GPTFULL3")
             when {
-                headerBytes >= 8 && header.copyOfRange(0, 8).decodeToString() == "GPTFULL3" -> {
+                header.copyOfRange(0, 8).decodeToString() == "GPTFULL3" -> {
                     input.mark(64)
                     val keyId = CompleteBackupCrypto.readPortableKeyId(input)
                     input.reset()
@@ -925,7 +945,7 @@ class CompleteBackupManager @Inject constructor(
                         report(RestorePhase.DECRYPTING, done, total)
                     }
                 }
-                isZip -> copyArchiveWithLimit(input, archive, work.usableSpace - RESERVE)
+                isZip -> runInterruptible { copyArchiveWithLimit(input, archive, work.usableSpace - RESERVE) }
                 else -> error("Select a Nexus AI backup file.")
             }
         } ?: error("Could not read the backup file.")
@@ -933,33 +953,39 @@ class CompleteBackupManager @Inject constructor(
         return PreparedRestoreArchive(archive, convertedLegacy, encryptedArchive, sourceDigest.digest().joinToString("") { "%02x".format(it) })
     }
 
-    suspend fun requiresPassword(uri: Uri): Boolean = withContext(Dispatchers.IO) {
-        context.contentResolver.openInputStream(uri)?.buffered()?.use { input ->
-            val header = ByteArray(9)
-            val count = input.read(header)
-            when {
-                count >= 8 && header.copyOfRange(0, 8).decodeToString() == "GPTFULL1" -> true
-                count >= 9 &&
-                    header.copyOfRange(0, 7).decodeToString() == "GPTBKUP" &&
-                    header[7].toInt() == 2 -> true
-                else -> false
-            }
-        } ?: false
+    // A document provider can return fewer bytes than requested even for a valid header.
+    private fun readBackupHeader(input: java.io.InputStream): ByteArray = try {
+        ByteArray(9).also { java.io.DataInputStream(input).readFully(it) }
+    } catch (_: java.io.EOFException) {
+        error("The backup is incomplete. Select another file.")
     }
 
-    suspend fun requiresRecoveryKey(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+    /** One provider open for the entire unlock decision, including recent backups. */
+    internal suspend fun restoreRequirement(uri: Uri): RestoreRequirement = withContext(Dispatchers.IO) {
         context.contentResolver.openInputStream(uri)?.buffered()?.use { input ->
             input.mark(64)
-            val magic = ByteArray(8)
-            val count = input.read(magic)
-            input.reset()
-            if (count != 8 || magic.decodeToString() != "GPTFULL3") return@use false
-            val key = secretVault.read(recoveryKeyReference(CompleteBackupCrypto.readPortableKeyId(input)))
-            val missing = key == null
-            key?.fill(0)
-            missing
+            val header = readBackupHeader(input)
+            val magic = header.copyOfRange(0, 8).decodeToString()
+            when {
+                magic == "GPTFULL1" || (magic.startsWith("GPTBKUP") && header[7].toInt() == 2) -> RestoreRequirement.PASSWORD
+                magic == "GPTFULL3" -> {
+                    input.reset()
+                    val key = secretVault.read(recoveryKeyReference(CompleteBackupCrypto.readPortableKeyId(input)))
+                    if (key == null) {
+                        RestoreRequirement.RECOVERY_KEY
+                    } else {
+                        key.fill(0)
+                        RestoreRequirement.NONE
+                    }
+                }
+                else -> RestoreRequirement.NONE
+            }
         } ?: error("Could not inspect the backup.")
     }
+
+    suspend fun requiresPassword(uri: Uri): Boolean = restoreRequirement(uri) == RestoreRequirement.PASSWORD
+
+    suspend fun requiresRecoveryKey(uri: Uri): Boolean = restoreRequirement(uri) == RestoreRequirement.RECOVERY_KEY
 
     private fun recoveryKeyReference(id: ByteArray): String = "backup-recovery-" + id.joinToString("") { "%02x".format(it) }
 
@@ -979,7 +1005,7 @@ class CompleteBackupManager @Inject constructor(
     }
 
     /** Rebuild in a fresh Room schema instead of trusting the exporting installation's schema identity. */
-    private fun prepareSnapshot(file: File): ChatDatabaseV2 {
+    private fun prepareSnapshot(file: File, validateOnly: Boolean = false): ChatDatabaseV2 {
         val prepared = openSnapshot(File(file.parentFile, "restore-prepared.sqlite"))
         try {
             val target = prepared.openHelper.writableDatabase
@@ -1014,16 +1040,20 @@ class CompleteBackupManager @Inject constructor(
                         source.version = migration.endVersion
                     }
                     dev.chungjungsoo.gptmobile.data.database.AgentToolBindingDatabase.enforceBuiltInUniqueness(source)
-                    CompleteBackupDatabase.validate(source, target)
-                    target.beginTransaction()
-                    try {
-                        CompleteBackupDatabase.restore(source, target)
-                        target.query("PRAGMA foreign_key_check").use { rows ->
-                            require(!rows.moveToFirst()) { "The backup contains incomplete relationships. Your current data is unchanged." }
+                    if (validateOnly) {
+                        CompleteBackupDatabase.validate(source, target)
+                    } else {
+                        // restore() validates the migrated source before copying into this fresh schema.
+                        target.beginTransaction()
+                        try {
+                            CompleteBackupDatabase.restore(source, target)
+                            target.query("PRAGMA foreign_key_check").use { rows ->
+                                require(!rows.moveToFirst()) { "The backup contains incomplete relationships. Your current data is unchanged." }
+                            }
+                            target.setTransactionSuccessful()
+                        } finally {
+                            target.endTransaction()
                         }
-                        target.setTransactionSuccessful()
-                    } finally {
-                        target.endTransaction()
                     }
                     source.setTransactionSuccessful()
                 } finally {
@@ -1043,6 +1073,19 @@ class CompleteBackupManager @Inject constructor(
         .addCallback(dev.chungjungsoo.gptmobile.data.database.AgentToolBindingDatabase.callback)
         .setJournalMode(androidx.room.RoomDatabase.JournalMode.TRUNCATE)
         .build()
+
+    private fun clearAttachments(db: SupportSQLiteDatabase) {
+        db.execSQL("UPDATE messages_v2 SET attachments = '[]' WHERE attachments != '[]'")
+        db.execSQL("UPDATE chats_v2 SET draft_attachments = '[]' WHERE draft_attachments != '[]'")
+        db.query("SELECT id, payload FROM pending_prompts").use { rows ->
+            while (rows.moveToNext()) {
+                val payload = json.decodeFromString<dev.chungjungsoo.gptmobile.data.queue.PendingPromptPayload>(rows.getString(1))
+                if (payload.attachments.isNotEmpty()) {
+                    db.execSQL("UPDATE pending_prompts SET payload = ? WHERE id = ?", arrayOf<Any>(json.encodeToString(payload.copy(attachments = emptyList())), rows.getString(0)))
+                }
+            }
+        }
+    }
 
     private fun rewriteAttachments(db: SupportSQLiteDatabase, transform: (String) -> String) {
         db.query("SELECT chat_id, draft_attachments FROM chats_v2").use { rows ->

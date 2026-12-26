@@ -26,7 +26,7 @@ class ConversationSearchDatabaseTest {
             SupportSQLiteOpenHelper.Configuration.builder(RuntimeEnvironment.getApplication()).name(null).callback(object : SupportSQLiteOpenHelper.Callback(1) {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     db.execSQL("CREATE TABLE chats_v2(chat_id INTEGER PRIMARY KEY,title TEXT NOT NULL,updated_at INTEGER NOT NULL,is_temporary INTEGER NOT NULL DEFAULT 0,is_archived INTEGER NOT NULL DEFAULT 0)")
-                    db.execSQL("CREATE TABLE messages_v2(message_id INTEGER PRIMARY KEY,chat_id INTEGER NOT NULL,content TEXT NOT NULL,revisions TEXT NOT NULL DEFAULT '[]',combined_manifest TEXT,combined_sources TEXT NOT NULL DEFAULT '[]',attachments TEXT NOT NULL DEFAULT '[]',current_run_id TEXT,ownership_fence INTEGER NOT NULL DEFAULT 0,platform_type TEXT,is_favorite INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL DEFAULT 0,FOREIGN KEY(chat_id) REFERENCES chats_v2(chat_id) ON DELETE CASCADE)")
+                    db.execSQL("CREATE TABLE messages_v2(message_id INTEGER PRIMARY KEY,chat_id INTEGER NOT NULL,content TEXT NOT NULL,revisions TEXT NOT NULL DEFAULT '[]',combined_manifest TEXT,combined_sources TEXT NOT NULL DEFAULT '[]',attachments TEXT NOT NULL DEFAULT '[]',current_run_id TEXT,active_revision_index INTEGER NOT NULL DEFAULT -1,ownership_fence INTEGER NOT NULL DEFAULT 0,platform_type TEXT,is_favorite INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL DEFAULT 0,FOREIGN KEY(chat_id) REFERENCES chats_v2(chat_id) ON DELETE CASCADE)")
                 }
                 override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
             }).build()
@@ -56,6 +56,25 @@ class ConversationSearchDatabaseTest {
     private fun count(table: String) = db.query("SELECT COUNT(*) FROM $table").use {
         it.moveToFirst()
         it.getInt(0)
+    }
+
+    @Test fun favoritesPreviewUsesTheSelectedRevisionAndNeverAnAttachmentOrContribution() {
+        chat(1)
+        message(1, favorite = true)
+        index(1, "Private attachment", "attachment")
+        index(1, "Current answer")
+        index(1, "Older answer", "revision")
+        db.execSQL("UPDATE conversation_search_chunks SET revision_index=0 WHERE kind='revision'")
+        fun preview(): Pair<String, Int> {
+            val page = favoritePageStatement("", null, null)
+            return db.query(page.sql, page.arguments).use {
+                assertTrue(it.moveToFirst())
+                it.getString(4).orEmpty() to it.getInt(5)
+            }
+        }
+        assertEquals("Current answer" to -1, preview())
+        db.execSQL("UPDATE messages_v2 SET active_revision_index=0 WHERE message_id=1")
+        assertEquals("Older answer" to 0, preview())
     }
 
     @Test fun installingOnExistingHistoryBackfillsOnlySavedOwnersAndIsIdempotent() {

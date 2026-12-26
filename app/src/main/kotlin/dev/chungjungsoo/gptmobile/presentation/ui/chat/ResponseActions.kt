@@ -1,6 +1,5 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,9 +11,12 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
@@ -38,9 +40,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
@@ -50,6 +52,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore
@@ -90,23 +93,22 @@ internal fun ResponseActionHost(
     startHighlight: Boolean = false,
     pinnedTools: (@Composable () -> Unit)? = null,
     timestamp: String = "",
-    showHeader: Boolean = false,
-    header: (@Composable () -> Unit)? = null,
+    elapsed: String = "",
+    toolbarIdentity: Any = identity,
+    reserveToolbar: Boolean = false,
+    pinRevisions: Boolean = false,
+    revision: (@Composable () -> Unit)? = null,
     sources: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val reading = LocalReadingComfort.current
     val motion = if (LocalReadingMotionEnabled.current) reading.motion.toolbarMillis else 0
-    val palette = MaterialTheme.colorScheme
-    val actionTint = remember(palette) {
-        val surface = palette.surface
-        val tint = palette.primary.copy(alpha = 0.5f).compositeOver(surface)
-        composerContrast(tint, surface, 4.5f)
-    }
-    val enabled = actions.any { it.enabled } || sources != null || header != null
+    val actionTint = MaterialTheme.colorScheme.primary
+    val highlightAction = allowHighlight && !readOnlyHighlights
+    val enabled = actions.any { it.enabled } || sources != null || revision != null || highlightAction || timestamp.isNotBlank() || elapsed.isNotBlank()
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    var revealed by remember(identity, enabled, persistentChatId, allowHighlight) { mutableStateOf(false) }
+    var revealed by remember(toolbarIdentity, enabled, reserveToolbar) { mutableStateOf(false) }
     val highlights = remember(identity, persistentChatId, allowHighlight) { ResponseHighlights() }
     LaunchedEffect(highlights) {
         if (!allowHighlight) return@LaunchedEffect
@@ -165,10 +167,9 @@ internal fun ResponseActionHost(
             }
         }
     }
-    val visible = revealed || reading.alwaysShowActions || pinnedTools != null
+    val visible = revealed || pinRevisions || reading.alwaysShowActions || pinnedTools != null
     val label = stringResource(if (visible) R.string.response_hide_actions else R.string.message_actions)
-    val highlightAction = allowHighlight && !readOnlyHighlights
-    val tap = if (pinnedTools != null || reading.alwaysShowActions || !enabled || highlights.editing) {
+    val tap = if (pinnedTools != null || pinRevisions || reading.alwaysShowActions || !enabled || highlights.editing) {
         Modifier
     } else {
         Modifier
@@ -178,7 +179,7 @@ internal fun ResponseActionHost(
                     true
                 }
             }
-            .pointerInput(highlights) {
+            .pointerInput(highlights, toolbarIdentity, reserveToolbar) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() }
@@ -190,68 +191,42 @@ internal fun ResponseActionHost(
     }
 
     Column {
-        if (header != null) {
-            AnimatedVisibility(
-                visible = visible || showHeader,
-                enter = fadeIn(tween(motion)),
-                exit = fadeOut(tween(motion))
-            ) {
-                Box(Modifier.padding(start = 16.dp, top = 8.dp)) { header() }
-            }
-        }
         Box(if (pinnedTools != null) Modifier.weight(1f) else tap) {
             CompositionLocalProvider(LocalResponseHighlights provides highlights) {
                 content()
             }
         }
-        androidx.compose.animation.AnimatedVisibility(
-            visible = visible && (timestamp.isNotBlank() || enabled || highlightAction || pinnedTools != null),
-            enter = fadeIn(tween(motion)) + slideInVertically(tween(motion)) { -it / 4 },
-            exit = fadeOut(tween(motion)) + slideOutVertically(tween(motion)) { -it / 4 }
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (timestamp.isNotBlank()) {
-                    Text(
-                        timestamp,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(end = 8.dp)
-                    )
-                }
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Row(
-                            Modifier.weight(1f, fill = false).testTag("response_actions").horizontalScroll(rememberScrollState(), reverseScrolling = true),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (highlights.editing) {
-                                TextButton(onClick = { highlights.editing = false }) { Text(stringResource(R.string.done)) }
-                                if (highlights.marks.isNotEmpty()) {
-                                    TextButton(enabled = !highlights.saving, onClick = { highlights.save(emptyList()) }) {
-                                        Text(stringResource(R.string.response_clear_highlights))
-                                    }
+        if (enabled || pinnedTools != null) {
+            ResponseToolbar(visible, reserveToolbar, motion, timestamp, elapsed, revision.takeUnless { highlights.editing }) {
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.weight(1f, fill = false).testTag("response_actions").horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (highlights.editing) {
+                            TextButton(onClick = { highlights.editing = false }) { Text(stringResource(R.string.done)) }
+                            if (highlights.marks.isNotEmpty()) {
+                                TextButton(enabled = !highlights.saving, onClick = { highlights.save(emptyList()) }) {
+                                    Text(stringResource(R.string.response_clear_highlights))
                                 }
-                            } else {
-                                pinnedTools?.invoke()
-                                actions.filter { it.enabled }.forEach { action ->
-                                    IconButton(enabled = visible, onClick = {
-                                        revealed = false
-                                        action.invoke()
-                                    }) { Icon(action.icon, action.label, tint = actionTint) }
-                                }
-                                if (highlightAction) {
-                                    IconButton(onClick = { highlights.editing = true }, enabled = visible && (persistentChatId == null || highlights.store != null)) {
-                                        Icon(Icons.Rounded.Highlight, stringResource(R.string.response_highlight), tint = actionTint)
-                                    }
+                            }
+                        } else {
+                            pinnedTools?.invoke()
+                            actions.filter { it.enabled }.forEach { action ->
+                                IconButton(enabled = visible, onClick = {
+                                    revealed = false
+                                    action.invoke()
+                                }) { Icon(action.icon, action.label, tint = actionTint) }
+                            }
+                            if (highlightAction) {
+                                IconButton(onClick = { highlights.editing = true }, enabled = visible && (persistentChatId == null || highlights.store != null)) {
+                                    Icon(Icons.Rounded.Highlight, stringResource(R.string.response_highlight), tint = actionTint)
                                 }
                             }
                         }
-                        if (!highlights.editing) sources?.invoke()
                     }
+                    if (!highlights.editing) sources?.invoke()
                 }
             }
         }
@@ -263,6 +238,52 @@ internal fun ResponseActionHost(
             )
         }
         highlights.error?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+/** Only the controls animate. The message and the bottom scroll anchor keep the same bounds. */
+@Composable
+private fun ResponseToolbar(
+    visible: Boolean,
+    reserveSpace: Boolean,
+    duration: Int,
+    timestamp: String,
+    elapsed: String,
+    revision: (@Composable () -> Unit)?,
+    actions: @Composable RowScope.() -> Unit
+) {
+    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val hasTime = timestamp.isNotBlank() || elapsed.isNotBlank()
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+        val stacked = reserveSpace && (hasTime || revision != null) && maxWidth < 344.dp * scale
+        val line = maxOf(48.dp, 38.dp * scale)
+        val bounds = if (reserveSpace) Modifier.height(if (stacked) line + 48.dp else line) else Modifier
+        Box(bounds, contentAlignment = Alignment.CenterStart) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = visible,
+                enter = fadeIn(tween(duration)) + slideInVertically(tween(duration)) { it / 10 },
+                exit = fadeOut(tween(duration)) + slideOutVertically(tween(duration)) { it / 10 }
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.fillMaxWidth().then(if (stacked) Modifier.height(line).horizontalScroll(rememberScrollState()) else Modifier),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = if (stacked) Arrangement.SpaceBetween else Arrangement.Start
+                    ) {
+                        if (hasTime) {
+                            Column(Modifier.padding(start = 4.dp).testTag("response_time")) {
+                                listOf(timestamp, elapsed).filter { it.isNotBlank() }.forEach { text ->
+                                    Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                        revision?.invoke()
+                        if (!stacked) actions()
+                    }
+                    if (stacked) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, content = actions)
+                }
+            }
+        }
     }
 }
 

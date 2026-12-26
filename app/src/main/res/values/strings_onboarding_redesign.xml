@@ -7,7 +7,7 @@
     <string name="onboarding_backup_restore">Backup / Restore</string>
     <string name="onboarding_restore_description">Bring your chats and settings to this phone.</string>
     <string name="onboarding_advanced">Choose another provider</string>
-    <string name="onboarding_get_started">Start introduction</string>
+    <string name="onboarding_get_started">Next</string>
     <string name="onboarding_connection_title">Connect your AI</string>
     <string name="onboarding_connection_description">Choose now, or continue and connect later.</string>
     <string name="onboarding_cloud_title">AI profiles</string>
@@ -40,7 +40,7 @@
     <string name="onboarding_work_title">GitHub and Research</string>
     <string name="onboarding_work_description">Work with a repository or investigate a topic with sources.</string>
     <string name="onboarding_privacy_title">You choose what connects</string>
-    <string name="onboarding_privacy_description">Connect the services you need, when you need them.</string>
+    <string name="onboarding_privacy_description">Privacy Mode starts off. Turn it on above Send in a new Single, Multi or Combined chat.</string>
     <string name="onboarding_routing_title">Know where your messages go</string>
     <string name="onboarding_routing_description">Your selected profile uses your phone, your Gateway or its online provider. Connected tools may contact their services.</string>
     <string name="onboarding_permission_title">Permissions when needed</string>

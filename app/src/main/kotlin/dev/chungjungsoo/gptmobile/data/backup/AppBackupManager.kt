@@ -129,8 +129,7 @@ class AppBackupManager @Inject constructor(
             var count = 0
             payload.favoriteIds.forEach { id ->
                 if (id > 0) {
-                    messageV2Dao.updateFavorite(id, true)
-                    count++
+                    count += messageV2Dao.updateFavoriteIfPresent(id, true)
                 }
             }
 

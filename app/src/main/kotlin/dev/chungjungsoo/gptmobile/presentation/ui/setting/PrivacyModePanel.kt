@@ -82,7 +82,7 @@ class PrivacyModeViewModel @Inject constructor(
     fun setCategory(category: PrivacyCategory, enabled: Boolean) = store.requestCategory(category, enabled)
 }
 
-/** Default for fresh drafts. The saved lock on an existing chat is independent. */
+/** Background privacy is independent of the switch and lock in each chat. */
 @Composable
 internal fun PrivacyModePanel(viewModel: PrivacyModeViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -98,8 +98,8 @@ internal fun PrivacyModePanel(viewModel: PrivacyModeViewModel = hiltViewModel())
             color = if (state.enabled) colors.primaryContainer else colors.surfaceContainerHigh
         ) {
             PrivacySwitch(
-                title = "Use Privacy Mode by default",
-                detail = "Applies to new text chats. You can change it before you save.",
+                title = "Background privacy",
+                detail = "Pause Virtual Assist and background updates. New chats start with Privacy Mode off. Turn it on above Send.",
                 tag = "settings_privacy_mode",
                 checked = state.enabled,
                 onChange = viewModel::setEnabled
@@ -169,7 +169,7 @@ internal fun PrivacyModePanel(viewModel: PrivacyModeViewModel = hiltViewModel())
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
                 PrivacyDisclosure("How it works", "Saved chats, temporary chats and tools", "privacy_details") {
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("A saved private chat stays locked. Changing the default won’t unlock it. Turn on Temporary Chat separately to remove a chat when you close it.", style = MaterialTheme.typography.bodySmall)
+                        Text("A saved private chat stays locked. Other chats keep their own privacy choices. Turn on Temporary Chat separately to remove a chat when you close it.", style = MaterialTheme.typography.bodySmall)
                         Text("Yellow highlights show details replaced or restored on this device. To keep messages on your device, choose an on-device model.", style = MaterialTheme.typography.bodySmall)
                         Text("Privacy Mode is available in Single, Multi and Combined chats. Passwords and other details are hidden from the AI only there. Local tools such as the calculator can run; connected tools stay off.", style = MaterialTheme.typography.bodySmall)
                         Text("Routine diagnostics leave out private text. A full forensic export can include the original messages. Review it before sharing.", style = MaterialTheme.typography.bodySmall)

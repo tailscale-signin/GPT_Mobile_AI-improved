@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -23,10 +25,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.R
-import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
+import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSection
 
 /** Shared picker and restore workflow for Settings and the first-run tour. */
 @Composable
@@ -45,25 +48,10 @@ fun BackupRestoreHost(settingViewModel: SettingViewModelV2, onRestored: () -> Un
         onResult = settingViewModel::restoreSourceSelected
     )
 
-    val recoveryKeyBackupLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/octet-stream"),
-        settingViewModel::backupRecoveryKeySelected
-    )
     val recoveryKeyRestoreLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
         settingViewModel::restoreRecoveryKeySelected
     )
-    LaunchedEffect(backupUi.backupUri) {
-        if (backupUi.backupUri != null) {
-            try {
-                recoveryKeyBackupLauncher.launch("nexus_ai_${System.currentTimeMillis()}.gptkey")
-            } catch (_: android.content.ActivityNotFoundException) {
-                settingViewModel.cancelBackupPicker()
-                Toast.makeText(context, R.string.backup_picker_unavailable, Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
     LaunchedEffect(settingViewModel) {
         settingViewModel.uiEvent.collect { event ->
             when (event) {
@@ -80,17 +68,19 @@ fun BackupRestoreHost(settingViewModel: SettingViewModelV2, onRestored: () -> Un
             restoredCallback()
         }
     }
-    if (dialogState.isBackupRestoreDialogOpen) {
+    // Only one modal owns the window and dim layer at a time.
+    if (dialogState.isBackupRestoreDialogOpen && backupUi.restoreUri == null) {
         CompleteBackupDialog(
             state = backupUi,
             restoreOnly = restoreOnly,
             backupStatus = backupStatus,
             onDismiss = settingViewModel::closeBackupRestoreDialog,
+            onCancelPreparation = settingViewModel::cancelRestorePreparation,
             onBackup = {
                 if (settingViewModel.prepareBackupPicker(restoring = false)) {
                     try {
                         backupLauncher.launch("nexus_ai_${System.currentTimeMillis()}.gptbackup")
-                    } catch (_: android.content.ActivityNotFoundException) {
+                    } catch (_: RuntimeException) {
                         settingViewModel.cancelBackupPicker()
                         Toast.makeText(context, R.string.backup_picker_unavailable, Toast.LENGTH_LONG).show()
                     }
@@ -100,7 +90,7 @@ fun BackupRestoreHost(settingViewModel: SettingViewModelV2, onRestored: () -> Un
                 if (settingViewModel.prepareBackupPicker(restoring = true)) {
                     try {
                         restoreLauncher.launch(arrayOf("*/*"))
-                    } catch (_: android.content.ActivityNotFoundException) {
+                    } catch (_: RuntimeException) {
                         settingViewModel.cancelBackupPicker()
                         Toast.makeText(context, R.string.backup_picker_unavailable, Toast.LENGTH_LONG).show()
                     }
@@ -114,24 +104,24 @@ fun BackupRestoreHost(settingViewModel: SettingViewModelV2, onRestored: () -> Un
         )
     }
 
-    if (backupUi.restoreUri != null && !backupUi.isWorking) {
+    if (dialogState.isBackupRestoreDialogOpen && backupUi.restoreUri != null && !backupUi.isWorking) {
         AlertDialog(
             title = { Text(stringResource(R.string.complete_restore_title)) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (backupUi.requiresRecoveryKey) {
-                        Text("Select the separate recovery key saved with this backup. No password is required.")
+                        Text("This older backup uses a separate recovery key. Choose the .gptkey file saved with it.")
                         Button(enabled = !backupUi.isBusy, onClick = {
                             try {
                                 recoveryKeyRestoreLauncher.launch(arrayOf("*/*"))
-                            } catch (_: android.content.ActivityNotFoundException) {
+                            } catch (_: RuntimeException) {
                                 Toast.makeText(context, R.string.backup_picker_unavailable, Toast.LENGTH_LONG).show()
                             }
                         }) {
                             Text(if (backupUi.recoveryKeyUri == null) "Choose recovery key" else "Recovery key selected")
                         }
                     }
-                    if (backupUi.requiresLegacyPassword) {
+                    if (backupUi.requiresLegacyPassword && backupUi.restorePreview == null) {
                         Text(
                             text = stringResource(R.string.complete_backup_legacy_password_required),
                             style = MaterialTheme.typography.bodySmall,
@@ -142,9 +132,10 @@ fun BackupRestoreHost(settingViewModel: SettingViewModelV2, onRestored: () -> Un
                             onValueChange = settingViewModel::updateLegacyBackupPassword,
                             label = { Text(stringResource(R.string.complete_backup_legacy_password)) },
                             visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                             singleLine = true,
                             enabled = !backupUi.isBusy,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().testTag("restore_password")
                         )
                     }
                     if (backupUi.isInspectingRestore) {
@@ -162,6 +153,14 @@ fun BackupRestoreHost(settingViewModel: SettingViewModelV2, onRestored: () -> Un
                         if (preview.available.sections.isEmpty()) {
                             Text(stringResource(R.string.backup_preview_empty))
                         } else {
+                            val selected = preview.selectedSections(backupUi.selection)
+                            if (CompleteBackupSection.CONVERSATIONS in selected && CompleteBackupSection.ATTACHMENTS !in selected) {
+                                Text(
+                                    stringResource(R.string.backup_preview_without_attachments),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                             BackupSelectionContent(
                                 backupUi,
                                 onSectionChange = settingViewModel::updateBackupSection,
@@ -183,7 +182,15 @@ fun BackupRestoreHost(settingViewModel: SettingViewModelV2, onRestored: () -> Un
                         (!backupUi.requiresRecoveryKey || backupUi.recoveryKeyUri != null),
                     onClick = { if (backupUi.restorePreview == null) settingViewModel.inspectRestore() else settingViewModel.confirmRestore() }
                 ) {
-                    Text(stringResource(if (backupUi.restorePreview == null) R.string.backup_preview_action else R.string.backup_preview_restore))
+                    Text(
+                        stringResource(
+                            when {
+                                backupUi.restorePreview != null -> R.string.backup_preview_restore
+                                backupUi.requiresLegacyPassword -> R.string.backup_unlock
+                                else -> R.string.backup_preview_action
+                            }
+                        )
+                    )
                 }
             },
             dismissButton = {

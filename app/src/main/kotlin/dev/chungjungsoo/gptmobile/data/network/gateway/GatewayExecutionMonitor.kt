@@ -30,7 +30,8 @@ internal class GatewayExecutionMonitor private constructor(
     private val dispatch: RequestDispatchContext?,
     private val http: HttpClient,
     private val pairedRequests: GatewayPairedRequestSource?,
-    private val strict: Boolean
+    private val strict: Boolean,
+    logicalAttempt: String
 ) {
     private val id = UUID.randomUUID().toString()
 
@@ -41,6 +42,11 @@ internal class GatewayExecutionMonitor private constructor(
 
     @Volatile private var acknowledged = false
     val headers = buildMap {
+        // Identical prompts on different turns must not hit a previous generation's replay cache.
+        // Existing delegated attempts keep their original identity across transport reconnects.
+        if (config.extraHeaders.keys.none { it.equals("X-Gateway-Attempt-ID", true) }) {
+            put("X-Gateway-Attempt-ID", logicalAttempt)
+        }
         put("X-Nexus-Execution-ID", id)
         put("X-Nexus-Observation-Key", observationKey)
         if (strict) put("X-Nexus-Local-Only", "1")
@@ -116,8 +122,9 @@ internal class GatewayExecutionMonitor private constructor(
         suspend fun prepare(
             config: ProviderRequestConfig,
             requested: String,
-            http: HttpClient,
-            pairedRequests: GatewayPairedRequestSource?
+            http: () -> HttpClient,
+            pairedRequests: GatewayPairedRequestSource?,
+            logicalAttempt: String
         ): GatewayExecutionMonitor? {
             val context = currentCoroutineContext()
             val lock = context[LocalGatewayTurn]
@@ -126,7 +133,7 @@ internal class GatewayExecutionMonitor private constructor(
             dispatch?.gatewayReceiptExpected = config.gatewayExecutionTelemetry
             lock?.requireRoute(config, requested)
             if (!config.gatewayExecutionTelemetry || (dispatch == null && lock == null)) return null
-            val monitor = GatewayExecutionMonitor(config, requested, dispatch, http, pairedRequests, lock != null)
+            val monitor = GatewayExecutionMonitor(config, requested, dispatch, http(), pairedRequests, lock != null, logicalAttempt)
             if (lock != null) {
                 val idle = monitor.sample()
                 check(idle?.localBackend == true && idle.state == "IDLE") {

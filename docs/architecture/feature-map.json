@@ -400,7 +400,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelRequestPreparation.kt":"2ee1e76d5bf9f840267abc9bf60a6fa36f1d5af2",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkClient.kt":"b008494702ea42f1e4b18fefeeee42644e3e097c",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkExchangeDiagnostics.kt":"fec861873aa47ae41a18716df7fadfe3b2a48369",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIAPIImpl.kt":"f53c21daeb8e9dbabc72eee9df39e935a92fd771",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIAPIImpl.kt":"dcff099f27746ef449125db5ac891a6d3287378d",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderCooldown.kt":"0872c0d8828cbb19110a844b2f468f46709fda1d",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderErrorDiagnostics.kt":"e20456dfa1dbeb8b05e911b3e93e89aa6ca426cc",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderExceptionDetails.kt":"58a5d3fd5456481a2f37c4e9d298e6fd9f2b991e",

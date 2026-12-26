@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "d499e22444445ccd8a5e12dbef7bccefbe4dc90136fdc2cf65cc459d2744f2f8",
+  "source_digest": "794a51918828bf61e3fb55521b81c8337967f751c5fe0a6673e640ad367979ec",
   "file_count": 4357,
-  "indexed_line_count": 760836,
+  "indexed_line_count": 760845,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -115,13 +115,13 @@
       "id": "gateway_client",
       "label": "Android gateway client",
       "file_count": 57,
-      "indexed_line_count": 10022
+      "indexed_line_count": 10029
     },
     {
       "id": "network",
       "label": "Networking and readiness",
       "file_count": 133,
-      "indexed_line_count": 14558
+      "indexed_line_count": 14560
     },
     {
       "id": "github",
@@ -14353,8 +14353,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIAPIImpl.kt",
       "area_id": "network",
       "kind": "source",
-      "sha256": "513d42567b4345b3059dc7e158ba4dc1c13e2c6644cdf4bdbd56cb9ccd0ee8fd",
-      "indexed_lines": 1691
+      "sha256": "6d34787f02103f6613fa626798d256f8219715ad3ea4b5a46a398c069e61dd7c",
+      "indexed_lines": 1693
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAICompletionDecoder.kt",
@@ -15004,8 +15004,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayExecutionMonitor.kt",
       "area_id": "gateway_client",
       "kind": "source",
-      "sha256": "c43d5b12d1101875db5804a32816f24d2fdd0ba27773f8fbdc31b6993604ca16",
-      "indexed_lines": 140
+      "sha256": "07286ffcf2c960dd6927ca7139986afadb1c3d742c2dd4f2e9bb83d7eebfb70a",
+      "indexed_lines": 147
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayFrameDiagnostic.kt",

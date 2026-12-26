@@ -56,6 +56,36 @@ class GatewayExecutionMonitorTest {
         assertTrue(runCatching { lock.requireRoute(config, "different") }.isFailure)
     }
 
+    @Test fun ordinaryCloudRequestsNeverAcquireTheGatewayTransport() = runBlocking {
+        val dispatch = RequestDispatchContext(emptySet(), "cloud", "invocation")
+        val direct = config.copy(apiUrl = "https://example.org/v1", providerType = "OPENROUTER", gatewayExecutionTelemetry = false)
+        withContext(dispatch) {
+            val monitor = GatewayExecutionMonitor.prepare(direct, "qwen", { error("Gateway client requested") }, null, "")
+            assertNull(monitor)
+            assertFalse(dispatch.gatewayReceiptExpected)
+            assertNull(dispatch.gatewayExecution)
+        }
+    }
+
+    @Test fun identicalNewTurnsHaveDistinctAttemptsWhileReconnectsKeepTheOriginalAttempt() = runBlocking {
+        val dispatch = RequestDispatchContext(emptySet(), "run", "invocation")
+        HttpClient(MockEngine { error("Monitoring should not send a chat request") }).use { client ->
+            withContext(dispatch) {
+                suspend fun headers(attempt: String, selected: ProviderRequestConfig = config) = requireNotNull(GatewayExecutionMonitor.prepare(selected, "qwen", { client }, null, attempt)).headers
+                val first = headers("first")
+                val retry = headers("first")
+                val next = headers("next")
+                assertEquals("first", first["X-Gateway-Attempt-ID"])
+                assertEquals("first", retry["X-Gateway-Attempt-ID"])
+                assertEquals("next", next["X-Gateway-Attempt-ID"])
+                assertFalse(first["X-Nexus-Execution-ID"] == retry["X-Nexus-Execution-ID"])
+                assertFalse(first["X-Nexus-Observation-Key"] == retry["X-Nexus-Observation-Key"])
+                val delegated = config.copy(extraHeaders = mapOf("x-gateway-attempt-id" to "already-bound"))
+                assertNull(headers("next", delegated)["X-Gateway-Attempt-ID"])
+            }
+        }
+    }
+
     @Test fun authenticatedAttemptUsesOneUniqueIdFromPreflightThroughReceipt() = runBlocking {
         val dispatch = RequestDispatchContext(emptySet(), "run", "invocation")
         val ids = mutableListOf<String>()
@@ -72,7 +102,7 @@ class GatewayExecutionMonitorTest {
             }
         ) { install(HttpTimeout) }.use { client ->
             withContext(dispatch + lock) {
-                val monitor = requireNotNull(GatewayExecutionMonitor.prepare(config, "qwen", client, null))
+                val monitor = requireNotNull(GatewayExecutionMonitor.prepare(config, "qwen", { client }, null, "logical-attempt"))
                 assertEquals("1", monitor.headers["X-Nexus-Local-Only"])
                 assertEquals(ids.single(), monitor.headers["X-Nexus-Execution-ID"])
                 monitor.observe { monitor.acknowledge(host) }
@@ -96,7 +126,7 @@ class GatewayExecutionMonitorTest {
             }
         ) { install(HttpTimeout) }.use { client ->
             withContext(dispatch) {
-                val monitor = requireNotNull(GatewayExecutionMonitor.prepare(config, "qwen", client, null))
+                val monitor = requireNotNull(GatewayExecutionMonitor.prepare(config, "qwen", { client }, null, "logical-attempt"))
                 val trace = requireNotNull(monitor.headers["X-Nexus-Execution-ID"])
                 val failure = runCatching {
                     monitor.observe {
@@ -124,14 +154,14 @@ class GatewayExecutionMonitorTest {
         ) { install(HttpTimeout) }.use { client ->
             val dispatch = RequestDispatchContext(emptySet(), "run", "invocation")
             withContext(dispatch + lock) {
-                assertTrue(runCatching { GatewayExecutionMonitor.prepare(config.copy(gatewayExecutionTelemetry = false), "qwen", client, null) }.isFailure)
+                assertTrue(runCatching { GatewayExecutionMonitor.prepare(config.copy(gatewayExecutionTelemetry = false), "qwen", { client }, null, "logical-attempt") }.isFailure)
                 assertEquals(0, reads)
-                assertTrue(runCatching { GatewayExecutionMonitor.prepare(config, "qwen", client, null) }.isFailure)
+                assertTrue(runCatching { GatewayExecutionMonitor.prepare(config, "qwen", { client }, null, "logical-attempt") }.isFailure)
                 assertEquals(1, reads)
             }
             withContext(dispatch) {
-                assertNull(GatewayExecutionMonitor.prepare(config.copy(gatewayExecutionTelemetry = false), "qwen", client, null))
-                val monitor = requireNotNull(GatewayExecutionMonitor.prepare(config, "qwen", client, null))
+                assertNull(GatewayExecutionMonitor.prepare(config.copy(gatewayExecutionTelemetry = false), "qwen", { client }, null, "logical-attempt"))
+                val monitor = requireNotNull(GatewayExecutionMonitor.prepare(config, "qwen", { client }, null, "logical-attempt"))
                 var sent = 0
                 val error = runCatching {
                     monitor.observe {

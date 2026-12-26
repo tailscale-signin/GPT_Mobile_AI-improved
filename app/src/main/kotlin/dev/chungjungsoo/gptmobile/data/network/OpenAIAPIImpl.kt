@@ -151,6 +151,7 @@ class OpenAIAPIImpl internal constructor(
         private var anyRequestDispatched = false
         private var llamaActivity: AutoCloseable? = null
         private var receivedGatewayToolActivity = false
+        private val gatewayLogicalAttempt by lazy { java.util.UUID.randomUUID().toString() }
         private val dispatchRetryGuard = ProviderDispatchRetryGuard(config)
         private var receivedTerminal = false
         private var resolvedFreeModel: String? = null
@@ -444,8 +445,9 @@ class OpenAIAPIImpl internal constructor(
                 val monitor = dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExecutionMonitor.prepare(
                     config,
                     preparedRequest.model,
-                    networkClient.gatewayReadClient(),
-                    pairedRequests
+                    networkClient::gatewayReadClient,
+                    pairedRequests,
+                    if (config.gatewayExecutionTelemetry) gatewayLogicalAttempt else ""
                 )
                 gatewayRequest.beforeDispatch(config)
                 currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityResumeContext]?.beforeDispatch(config)

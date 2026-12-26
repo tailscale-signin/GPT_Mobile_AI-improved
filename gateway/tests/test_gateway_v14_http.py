@@ -40,7 +40,8 @@ class Backend(BaseHTTPRequestHandler):
         if path == '/v1/models':
             return self.respond({'object': 'list', 'data': [{'id': 'fixture', 'meta': {'n_ctx_train': 1048576}}]})
         if path == '/props':
-            return self.respond({'model_alias': 'fixture', 'model_path': 'fixture.gguf', 'max_output_tokens': 1024,
+            props = {'model_path': 'fixture.gguf'} if getattr(self.server, 'report_timings', False) else {}
+            return self.respond({'model_alias': 'fixture', **props, 'max_output_tokens': 1024,
                                  'default_generation_settings': {'n_ctx': 32768}, 'total_slots': 1})
         self.respond({'status': 'ok'})
 
@@ -53,6 +54,9 @@ class Backend(BaseHTTPRequestHandler):
             type(self).last_payload = body
             metadata = dict(model='fixture', timings={'prompt_n': 2, 'prompt_ms': 10,
                                                        'predicted_n': 3, 'predicted_ms': 60})
+            if not getattr(self.server, 'report_timings', False):
+                # The shared exclusive-mode fixture deliberately omits streamed model identity.
+                metadata = {} if body.get('stream') else {'model': 'fixture'}
             if body.get('stream'):
                 chunks = [
                     {**metadata, 'choices': [{'index': 0, 'delta': {'role': 'assistant', 'content': 'Live HTTP reply'}, 'finish_reason': 'stop'}]},
@@ -96,6 +100,21 @@ class LiveHTTPTests(unittest.TestCase):
         other = requests.get(endpoint, headers=monitor, timeout=4).json()
         self.assertEqual('IDLE', other['state'])
         self.assertNotIn('model', other)
+        # A new turn can repeat the exact prompt. Its observation must belong to fresh
+        # inference, while reconnecting that attempt must still coalesce.
+        attempt = str(uuid.uuid4())
+        for attempt_number in range(2):
+            headers = {'X-Nexus-Execution-ID': str(uuid.uuid4()), 'X-Nexus-Observation-Key': uuid.uuid4().hex,
+                       'X-Gateway-Attempt-ID': attempt, 'X-Nexus-Local-Only': '1'}
+            repeat = requests.post(base + '/v1/chat/completions', json=dict(body, stream=True),
+                                   headers=headers, timeout=(3, 30))
+            self.assertEqual(200, repeat.status_code, repeat.text)
+            self.assertIn('Live HTTP reply', repeat.text)
+            self.assertEqual(2, Backend.model_requests)
+            read = {k: v for k, v in headers.items() if k in ('X-Nexus-Execution-ID', 'X-Nexus-Observation-Key')}
+            observed = requests.get(endpoint, headers=read, timeout=4)
+            self.assertEqual(200, observed.status_code, observed.text)
+            self.assertEqual('VERIFIED' if attempt_number == 0 else 'IDLE', observed.json()['state'])
         for file in temp.iterdir():
             if file.is_file():
                 self.assertNotIn(key.encode(), file.read_bytes(), file.name)
@@ -109,6 +128,7 @@ class LiveHTTPTests(unittest.TestCase):
             config = temp / 'mcp.json'
             config.write_text('{"mcpServers":{}}')
             backend = ThreadingHTTPServer(('127.0.0.1', 0), Backend)
+            backend.report_timings = True
             backend_thread = threading.Thread(target=backend.serve_forever, daemon=True)
             backend_thread.start()
             with socket.socket() as reservation:

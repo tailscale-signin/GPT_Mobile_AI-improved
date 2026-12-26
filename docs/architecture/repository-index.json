@@ -1253,6 +1253,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SharedToolCallBroker.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SharedToolRetention.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SharedTurnReads.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SharedTurnSearch.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SnippetFingerprint.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/StructuredPageText.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/TemporaryGitHubTool.kt",

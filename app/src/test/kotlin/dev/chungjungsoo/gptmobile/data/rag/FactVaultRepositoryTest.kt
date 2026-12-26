@@ -11,6 +11,26 @@ import org.junit.Test
 
 class FactVaultRepositoryTest {
     @Test
+    fun deletedSourceCannotReinforceOtherVoiceTopicsAfterRestart() = runBlocking {
+        val storage = MemoryVault()
+        val repository = FactVaultRepository(storage, KnowledgeGraphEngine())
+        repository.setEnabled(true)
+        repository.updateSettings(FactVaultSettings(topicRepetitions = 3))
+        val query = "I prefer Kotlin. What is new in machine learning?"
+        repository.prepareTurn(query, 7, 1, isLocal = true)
+        assertTrue(repository.state.value.topics.any { it.label == "machine learning" })
+        repository.deleteFact(repository.state.value.facts.first { it.fact.target.name.contains("Kotlin") }.id)
+        val restored = FactVaultRepository(storage, KnowledgeGraphEngine())
+        restored.prepareTurn("What is new in A.I.?", 7, 1, isLocal = true)
+        restored.prepareTurn("Explain machine learning", 7, 2, isLocal = true)
+        restored.prepareTurn("More machine learning tips", 7, 3, isLocal = true)
+        val snapshot = restored.state.value
+        assertTrue(snapshot.topics.none { it.label == "artificial intelligence" })
+        assertEquals(setOf("7:2", "7:3"), snapshot.topics.single { it.label == "machine learning" }.messageKeys)
+        assertTrue(snapshot.facts.none { it.source == "recurring_topic" })
+    }
+
+    @Test
     fun `read only warmup and draft recall create no writes or captures`() = runBlocking {
         val storage = MemoryVault()
         val fresh = FactVaultRepository(storage, KnowledgeGraphEngine())

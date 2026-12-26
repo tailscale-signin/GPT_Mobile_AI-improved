@@ -141,6 +141,10 @@ internal fun AssistHighlights(state: AssistHomeState, compact: Boolean, open: (I
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var showAll by rememberSaveable { mutableStateOf(false) }
     val selected = state.cards.firstOrNull { it.item.id == selectedId }
+    fun details(id: String) {
+        selectedId = id
+        state.cards.firstOrNull { it.item.id == id && it.follow != null }?.let { state.vm.visit(it.item) }
+    }
     val close = {
         selectedId = null
         showAll = false
@@ -152,7 +156,7 @@ internal fun AssistHighlights(state: AssistHomeState, compact: Boolean, open: (I
     if (stacked) {
         Column(Modifier.fillMaxWidth().testTag("assist_home_highlights"), horizontalAlignment = Alignment.CenterHorizontally) {
             if (!compact || state.bubble != null) {
-                AssistWelcomeStack(assistStackCards(state, open) { selectedId = it })
+                AssistWelcomeStack(assistStackCards(state, open, ::details))
             }
             if (state.vm.error.isNotBlank()) {
                 Text(state.vm.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -160,7 +164,7 @@ internal fun AssistHighlights(state: AssistHomeState, compact: Boolean, open: (I
             TextButton(onClick = { showAll = true }) { Text(if (compact) "See all highlights" else "See all") }
         }
     } else {
-        ClassicHighlights(state, compact, open, settings, { showAll = true }) { selectedId = it }
+        ClassicHighlights(state, compact, open, settings, { showAll = true }, ::details)
     }
 
     if (showAll || selected != null) {
@@ -180,7 +184,7 @@ internal fun AssistHighlights(state: AssistHomeState, compact: Boolean, open: (I
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     items(state.cards, key = { it.key }) { card ->
-                        HighlightCard(card, state, Modifier.fillMaxWidth()) { selectedId = card.item.id }
+                        HighlightCard(card, state, Modifier.fillMaxWidth()) { details(card.item.id) }
                     }
                 }
             } else {

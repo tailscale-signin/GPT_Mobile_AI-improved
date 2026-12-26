@@ -82,7 +82,7 @@ class LocalSemanticMemory @Inject constructor(@ApplicationContext private val co
             val firstInput = embedder == null
             val engine = embedder ?: createEmbedder().also { embedder = it }
             if (firstInput) AppLogRecorder.checkpoint("Memory", "EMBEDDING_FIRST_INPUT_STARTED")
-            val result = engine.embed(text.take(MemoryProtocol.MAX_CHARS)).embeddingResult().embeddings().first().floatEmbedding()
+            val result = engine.embed(MemoryProtocol.boundedInput(text)).embeddingResult().embeddings().first().floatEmbedding()
             require(result.size == MemoryProtocol.DIMENSIONS && result.all(Float::isFinite)) { "Embedding model dimensions changed." }
             if (firstInput) AppLogRecorder.checkpoint("Memory", "EMBEDDING_FIRST_INPUT_COMPLETED · dimensions=${result.size}")
             result
@@ -154,12 +154,17 @@ class LocalSemanticMemory @Inject constructor(@ApplicationContext private val co
                 if (query.isBlank()) return@withLock emptyMap()
                 if (!scope.startsWith("document:")) {
                     val eligible = eligibleFacts?.associate { it.id to fingerprint(it) }
-                    val vector = queryVectors[query] ?: embed(query).also {
-                        queryVectors[query] = it
+                    val allowed = inheritedScopes + scope + if (includePersonal) setOf("personal") else emptySet()
+                    fun eligibleRecord(id: String, record: FactVector) =
+                        record.scope in allowed && (eligible == null || eligible[id] == record.fingerprint)
+                    // Don't start a companion or encode a spoken draft when it cannot match anything.
+                    if (factVectors.none { (id, record) -> eligibleRecord(id, record) }) return@withLock emptyMap()
+                    val key = dev.chungjungsoo.gptmobile.data.research.researchHash(MemoryProtocol.boundedInput(query))
+                    val vector = queryVectors[key] ?: embed(query).also {
+                        queryVectors[key] = it
                         while (queryVectors.size > 16) queryVectors.remove(queryVectors.keys.first())
                     }
-                    val allowed = inheritedScopes + scope + if (includePersonal) setOf("personal") else emptySet()
-                    return@withLock factVectors.entries.filter { it.value.scope in allowed && (eligible == null || eligible[it.key] == it.value.fingerprint) }.map { (id, record) ->
+                    return@withLock factVectors.entries.filter { (id, record) -> eligibleRecord(id, record) }.map { (id, record) ->
                         val dot = vector.indices.sumOf { vector[it].toDouble() * record.vector[it] }
                         val norm = kotlin.math.sqrt(vector.sumOf { it.toDouble() * it } * record.vector.sumOf { it.toDouble() * it })
                         id to if (norm > 0) (dot / norm).coerceIn(-1.0, 1.0) else 0.0

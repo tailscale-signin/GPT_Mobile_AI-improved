@@ -259,7 +259,11 @@ class FactVaultRepository @Inject constructor(
             val cutoff = if (settings.retentionDays > 0) now - settings.retentionDays * 86_400_000L else 0L
             var current = original.copy(facts = original.facts.filter { it.source == "manual" || it.pinned || it.savedAtMillis == 0L || maxOf(it.savedAtMillis, it.lastSeenMillis) >= cutoff })
             val acceptedKey = sourceKey(chatId, messageId)?.let { "$it:${dev.chungjungsoo.gptmobile.data.research.researchHash(query)}" }
-            val captureThisTurn = capture && (acceptedKey == null || acceptedKey !in capturedAcceptedMessages) && settings.learningEnabled && chatId !in current.suppressedChats
+            val captureThisTurn = capture &&
+                settings.learningEnabled &&
+                chatId !in current.suppressedChats &&
+                "$scope:$chatId:$messageId" !in current.suppressedMessages &&
+                (acceptedKey == null || acceptedKey !in capturedAcceptedMessages)
             if (captureThisTurn) {
                 val automatic = MemoryLearning.extract(query.take(MAX_QUERY_CHARS), settings.captureSensitivity, settings.meaningAwareMemory)
                 if (settings.learnRecurringTopics) {
@@ -268,7 +272,14 @@ class FactVaultRepository @Inject constructor(
                     val topicInput = automatic.fold(query.take(MAX_QUERY_CHARS)) { text, fact ->
                         fact.relation.context.takeIf { it.isNotBlank() }?.let { text.replace(it, "", ignoreCase = true) } ?: text
                     }
-                    val evidence = RecurringTopicLearning.observe(current.topics, topicInput, chatId, messageId, scope, now)
+                    // Drop stale or forgotten evidence before testing the repetition threshold.
+                    val retained = current.topics.mapNotNull { topic ->
+                        if (topic.lastSeenMillis < cutoff) return@mapNotNull null
+                        if (current.suppressedMessages.isEmpty()) return@mapNotNull topic
+                        val keys = topic.messageKeys.filterNotTo(mutableSetOf()) { "${topic.scope}:$it" in current.suppressedMessages }
+                        if (keys.isEmpty()) null else topic.copy(messageKeys = keys)
+                    }
+                    val evidence = RecurringTopicLearning.observe(retained, topicInput, chatId, messageId, scope, now)
                         .filterNot { scopedFactId(topicFact(it.label), it.scope) in current.suppressedIds }
                     current = current.copy(topics = evidence)
                     val topics = evidence.filter { it.scope == scope && it.messageKeys.size >= settings.topicRepetitions }

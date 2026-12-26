@@ -97,7 +97,7 @@ internal class VoiceRuntimeViewModel @Inject constructor(
             val room = model.chatRoom.value
             // A visible runtime may be allocated before Room finishes loading. No
             // online audio is admitted until its saved conversation is known.
-            ConversationPrivacyContext(room.id.takeIf { it > 0 }, room.id <= 0 || room.privacyModeLocked)
+            ConversationPrivacyContext(room.id.takeIf { it > 0 }, room.id <= 0 || room.privacyModeLocked || room.privacyModeEnabled)
         }
         system.bindConversationPrivacy(privacy)
         val recognition = StreamingVoiceRecognizer(context, stores.recognition, ownsCommunicationRoute = system::ownsCommunicationRoute)

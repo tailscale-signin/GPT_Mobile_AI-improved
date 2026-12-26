@@ -80,6 +80,9 @@ internal fun AssistGreetingSettings(vm: VirtualAssistViewModel, p: AssistPrefere
         AssistToggle("New Chat welcome", "Show the greeting and editable suggestions in regular chats", p.newChatWelcome, p.greeting) { on ->
             vm.preferences { it.copy(newChatWelcome = on) }
         }
+        AssistToggle("Voice chat greeting", "Say hello once when you open voice chat", p.voiceGreeting, p.greeting) { on ->
+            vm.preferences { it.copy(voiceGreeting = on) }
+        }
         AssistToggle("Holiday greetings", "Christmas and New Year", p.holidays) { on -> vm.preferences { it.copy(holidays = on) } }
         AssistToggle("Important local dates", "Use a regional calendar without GPS", p.regional) { on -> vm.preferences { it.copy(regional = on) } }
     }

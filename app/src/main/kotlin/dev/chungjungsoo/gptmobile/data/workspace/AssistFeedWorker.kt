@@ -63,7 +63,7 @@ class AssistFeedWorker @AssistedInject constructor(
         val start = saved.withoutForgottenSources(memory.state.value)
         val p = start.preferences
         if (!start.hasWork(now)) {
-            if (start !== saved) feed.publish(token, policy.revision, start)
+            if (start !== saved) feed.publish(token, policy.revision, start, memory.state)
             feed.stopWhenIdle()
             return Result.success()
         }
@@ -76,7 +76,7 @@ class AssistFeedWorker @AssistedInject constructor(
             !config.backgroundGeneration ||
             !config.isToolPluginEnabledForProfile(profile.uid, ToolPluginId.WEB_SEARCH)
         ) {
-            feed.publish(token, policy.revision, start.copy(status = "Check your reply profile, Web Search and background permissions"))
+            feed.publish(token, policy.revision, start.copy(status = "Check your reply profile, Web Search and background permissions"), memory.state)
             return Result.success()
         }
         suspend fun allowed(): Boolean {
@@ -181,9 +181,9 @@ class AssistFeedWorker @AssistedInject constructor(
             lastLocal = local,
             status = if (unavailable) "Some sources are unavailable. Check again later." else "Checked for updates"
         )
-        if (!feed.publish(token, policy.revision, next)) return Result.success()
+        if (!feed.publish(token, policy.revision, next, memory.state)) return Result.success()
         val quiet = options.quiet && LocalTime.now().hour !in 8..21
-        // Only alert for the newest saved change. A replay, a dismissed card or a
+        // Alert for the highest ranked new change. A replay, a dismissed card or a
         // vault size eviction must never generate a deep link to a missing update.
         val changed = feed.state.value.visible(now, memory.state.value).highlights.firstOrNull { card ->
             card.deliveryId.isNotBlank() && start.highlights.none { it.id == card.id }

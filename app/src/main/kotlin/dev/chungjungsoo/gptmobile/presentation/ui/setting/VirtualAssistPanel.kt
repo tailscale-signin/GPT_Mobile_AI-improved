@@ -72,6 +72,7 @@ import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedState
 import dev.chungjungsoo.gptmobile.data.workspace.AssistOptions
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
 import dev.chungjungsoo.gptmobile.data.workspace.eligible
+import dev.chungjungsoo.gptmobile.data.workspace.recentQuestion
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.ui.home.AssistCalendar
 
@@ -100,6 +101,10 @@ internal fun VirtualAssistPanel(onBack: () -> Unit, vm: VirtualAssistViewModel =
     var page by rememberSaveable(options.enabled, privateMode) { mutableStateOf(AssistPage.MAIN) }
     val accessible = options.enabled && !privateMode && ready
     val active = if (accessible) page else AssistPage.MAIN
+    val memoryReady by vm.memoryReady.collectAsStateWithLifecycle()
+    LaunchedEffect(vm, accessible, memoryReady) {
+        if (accessible && memoryReady) vm.visit()
+    }
     val setup = ready && !options.enabled && !feed.configured && !privateMode
     fun back() {
         if (active == AssistPage.MAIN) onBack() else page = AssistPage.MAIN
@@ -159,14 +164,15 @@ internal fun VirtualAssistPanel(onBack: () -> Unit, vm: VirtualAssistViewModel =
 @Composable
 private fun AssistSetup(vm: VirtualAssistViewModel, cancel: () -> Unit) {
     val memoryReady by vm.memoryReady.collectAsStateWithLifecycle()
-    var draft by remember { mutableStateOf(AssistPreferences()) }
-    AssistBanner("Make Home yours", "Start with a greeting. Add just the updates you want.")
+    var draft by remember { mutableStateOf(AssistPreferences(holidays = true)) }
+    AssistBanner("Personalize Virtual Assist", "In voice chat, try “Remind me in 30 minutes to turn off the oven” or “What am I following?”")
     AssistGroup("On your device") {
         AssistToggle("Time of day", "Follow the device clock", draft.greeting) { draft = draft.copy(greeting = it) }
         AssistToggle("Holiday greetings", "Christmas and New Year", draft.holidays) { draft = draft.copy(holidays = it) }
-        AssistToggle("Learn from chats", "Only eligible questions and searches", draft.learning) { draft = draft.withLearning(it) }
+        AssistToggle("Learn from chats", "Rank interests from voice and text questions, searches and updates you open", draft.learning) { draft = draft.withLearning(it) }
     }
     AssistGroup("Optional public updates") {
+        RecurringInterestSwitch(draft, memoryReady) { draft = draft.copy(autoTopics = it, expandedTopics = it) }
         AssistToggle(
             "Follow teams automatically",
             if (!draft.learning) {
@@ -202,7 +208,13 @@ private fun AssistOverview(vm: VirtualAssistViewModel, options: AssistOptions, f
     }
     AssistBanner("Assist is on", if (p.showHighlights) "Highlights on Home" else "Highlights hidden", true) { vm.configure(options.copy(enabled = it)) }
     AssistGroup("Personalisation") {
-        AssistLink(Icons.Rounded.AutoAwesome, AssistPage.TOPICS.title, if (activeCount == 0) "Choose interests and teams" else "$activeCount active") { navigate(AssistPage.TOPICS) }
+        val recent = feed.recentQuestion(System.currentTimeMillis())?.first
+        val interests = when {
+            recent != null -> "Recently discussed · ${recent.name}"
+            activeCount > 0 -> "$activeCount active"
+            else -> "Choose interests and teams"
+        }
+        AssistLink(Icons.Rounded.AutoAwesome, AssistPage.TOPICS.title, interests) { navigate(AssistPage.TOPICS) }
         AssistLink(
             Icons.Rounded.WbSunny,
             AssistPage.DATES.title,

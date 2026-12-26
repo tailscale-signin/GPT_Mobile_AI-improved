@@ -11,6 +11,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechEngine
+import dev.chungjungsoo.gptmobile.data.voice.VoiceAdmissionStage
 import dev.chungjungsoo.gptmobile.data.voice.VoiceLanguageOutput
 import dev.chungjungsoo.gptmobile.data.voice.VoiceMessageIdentity
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
@@ -113,6 +114,7 @@ internal fun VoiceChatReplyPlaybackEffect(
         state.speaker &&
         !manualMessage &&
         !room.privacyModeLocked &&
+        !room.privacyModeEnabled &&
         approvals.isEmpty() &&
         inputs.isEmpty() &&
         consent == null &&
@@ -179,6 +181,16 @@ internal fun VoiceChatReplyPlaybackEffect(
             manualMessage = false
         }
         val currentSession = session.states.value
+        // A delayed provider row cannot claim the draft while its destination is being decided,
+        // or replace speech owned by Virtual Assist. Keep queued rows for the next idle phase.
+        val pendingRequest = model.voiceAdmission.value
+        if (session.playingAssistant ||
+            pendingRequest != null &&
+            currentSession.submittedDraftRequestId == pendingRequest.requestId &&
+            (pendingRequest.stage == VoiceAdmissionStage.CHECKING || pendingRequest.isLocalAssistantAnswer)
+        ) {
+            return@LaunchedEffect
+        }
         if (manualMessage) {
             if (currentSession.awaitingReply || currentSession.phase in setOf(VoicePhase.PREPARING, VoicePhase.SPEAKING)) return@LaunchedEffect
             manualMessage = false

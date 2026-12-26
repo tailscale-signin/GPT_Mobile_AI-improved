@@ -176,7 +176,8 @@ class ChatViewModel @Inject constructor(
     private val designDraftStore: dev.chungjungsoo.gptmobile.data.github.GitHubWorkspaceDraftStore? = null,
     private val gatewayModelLifecycle: dev.chungjungsoo.gptmobile.data.context.GatewayModelLifecycle? = null,
     private val privacyMode: dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore? = null,
-    private val automaticGatewayApi: dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAPI? = null
+    private val automaticGatewayApi: dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAPI? = null,
+    private val voiceAssistant: VoiceAssistant? = null
 ) : ViewModel() {
     private val diagnosticPrivacyOwner = java.util.UUID.randomUUID().toString()
     private var startupGatewaySelection: dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection? = null
@@ -748,6 +749,46 @@ class ChatViewModel @Inject constructor(
     )
     val voiceAdmission = _voiceAdmission.asStateFlow()
 
+    private var assistantJob: kotlinx.coroutines.Job? = null
+    private val _voiceAssistantReply = MutableStateFlow<VoiceAssistantReply?>(null)
+    internal val voiceAssistantReply = _voiceAssistantReply.asStateFlow()
+    internal val voiceAssistantEnabled: StateFlow<Boolean> by lazy {
+        val assistant = voiceAssistant ?: return@lazy MutableStateFlow(false)
+        combine(assistant.options, assistant.protection) { options, privacy ->
+            options.enabled && !privacy.enabled
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, assistant.options.value.enabled && !assistant.protection.value.enabled)
+    }
+
+    internal fun assistantAllowed(roomId: Int, uid: String): Boolean {
+        val assistant = voiceAssistant ?: return false
+        val room = _chatRoom.value
+        return assistant.options.value.enabled &&
+            !assistant.protection.value.enabled &&
+            !voiceReplyPolicy.translationOnly &&
+            roomId > 0 &&
+            roomId == room.id &&
+            !room.isTemporary &&
+            !room.privacyModeEnabled &&
+            !room.privacyModeLocked &&
+            _isLoaded.value &&
+            _voiceRoomReady.value &&
+            _activePlatformUids.value.singleOrNull() == uid &&
+            _platformsInApp.value.any { it.uid == uid && it.enabled } &&
+            featureSettings.value.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.VOICE_CHAT) &&
+            featureSettings.value.profileBehavior[uid]?.toolPluginStates?.get(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.VOICE_CHAT) != false
+    }
+
+    internal suspend fun voiceAssistantGreeting(): String? {
+        val chatId = _chatRoom.value.id
+        val uid = _activePlatformUids.value.singleOrNull() ?: return null
+        if (!assistantAllowed(chatId, uid)) return null
+        return voiceAssistant?.greeting()?.takeIf { assistantAllowed(chatId, uid) }
+    }
+
+    internal fun consumeVoiceAssistantReply(requestId: String) {
+        _voiceAssistantReply.update { it?.takeUnless { reply -> reply.requestId == requestId } }
+    }
+
     private fun updateVoiceAdmission(value: VoiceTurnAdmission) {
         _voiceAdmission.value = value
         savedStateHandle["voiceAdmission"] = kotlinx.serialization.json.Json.encodeToString(VoiceTurnAdmission.serializer(), value)
@@ -795,6 +836,12 @@ class ChatViewModel @Inject constructor(
         }
         if (request == null || request.stage == VoiceAdmissionStage.FAILED) return
         updateVoiceAdmission(request.copy(stage = VoiceAdmissionStage.FAILED, reason = "VOICE_TURN_STOPPED"))
+        if (assistantJob != null) {
+            assistantJob?.cancel()
+            assistantJob = null
+            consumeVoiceAssistantReply(request.requestId)
+            return
+        }
         voiceAttempt?.takeIf { it.requestId == request.requestId }?.let {
             it.stop()
             voicePreflightJob?.cancel()
@@ -2924,8 +2971,11 @@ class ChatViewModel @Inject constructor(
         remoteAllowed: Boolean
     ) {
         val room = _chatRoom.value
-        if (room.id <= 0 || room.isTemporary || room.privacyModeLocked || !profile.enabled || config.voiceResponsePolicy?.translationOnly == true) return
-        val memory = memoryPreview?.takeUnless { profile.excludesMemory() }
+        if (room.id <= 0 || room.isTemporary || room.privacyModeEnabled || room.privacyModeLocked || !profile.enabled || config.voiceResponsePolicy?.translationOnly == true) return
+        fun mayPreviewMemory() = !profile.excludesMemory() &&
+            !room.privacyModeEnabled &&
+            featureSettings.value.isToolPluginEnabledForProfile(profile.uid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.LOCAL_MEMORY)
+        val memory = memoryPreview?.takeIf { mayPreviewMemory() }
         val owner = memory?.openVoice(room.id, profile.uid)
         try {
             dev.chungjungsoo.gptmobile.data.readiness.prepareWhileListening(
@@ -2935,9 +2985,9 @@ class ChatViewModel @Inject constructor(
                         chatRepository.warmVoiceCatalogues(room.id, profile.uid, config, remoteAllowed, _groupedMessages.value.assistantMessages)
                     }
                 },
-                warmMemory = { memory?.warmMetadata() },
+                warmMemory = { if (mayPreviewMemory()) memory?.warmMetadata() },
                 searchMemory = { text ->
-                    if (owner != null) {
+                    if (owner != null && mayPreviewMemory() && VoiceAssistantCommand.detect(text) == null) {
                         withContext(Dispatchers.Default) {
                             memory.previewVoice(owner, text, profile.isPrivateDestination(), profile.compatibleType == ClientType.LITERT_LM, _groupedMessages.value.userMessages.takeLast(2).joinToString("\n") { it.content.takeLast(1000) })
                         }
@@ -2953,7 +3003,7 @@ class ChatViewModel @Inject constructor(
     suspend fun preflightVoiceProfile(profile: PlatformV2) {
         val room = _chatRoom.value
         check(_voiceRoomReady.value)
-        withContext(dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext(room.id.takeIf { it > 0 }, room.id <= 0 || room.privacyModeLocked)) {
+        withContext(dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext(room.id.takeIf { it > 0 }, room.id <= 0 || room.privacyModeEnabled || room.privacyModeLocked)) {
             chatRepository.preflightAnswerPrivacy(profile)
         }
     }
@@ -2961,6 +3011,8 @@ class ChatViewModel @Inject constructor(
     /** Preserve an unsent recognized draft through the existing durable conversation draft path. */
     fun checkpointVoiceDraft(text: String) {
         if (!_isLoaded.value) return
+        // The recognizer emits a review draft before submission. Keep local commands out of the composer.
+        if (localVoiceCommand(text) != null) return
         question.edit { replace(0, length, text.take(8000)) }
         checkpointComposer()
     }
@@ -3001,6 +3053,9 @@ class ChatViewModel @Inject constructor(
     var voiceSubmissionRejection: String? = null
         private set
 
+    private fun localVoiceCommand(text: String): VoiceAssistantCommand? =
+        if (voiceAssistant?.options?.value?.enabled == true && !voiceReplyPolicy.translationOnly) VoiceAssistantCommand.detect(text) else null
+
     fun submitVoiceTranscript(text: String): Boolean {
         val profileUid = _activePlatformUids.value.singleOrNull()?.takeIf { uid -> _platformsInApp.value.any { it.uid == uid && it.enabled } }
         voiceSubmissionRejection = when {
@@ -3012,13 +3067,49 @@ class ChatViewModel @Inject constructor(
             else -> null
         }
         if (voiceSubmissionRejection != null || profileUid == null) return false
-        checkpointVoiceDraft(text.trim())
         val request = VoiceTurnAdmission(UUID.randomUUID().toString(), _chatRoom.value.id, profileUid)
+        val assistant = voiceAssistant
+        val command = localVoiceCommand(text)
+        if (assistant != null && command != null && !assistantAllowed(request.chatId, profileUid)) {
+            voiceSubmissionRejection = "VOICE_ASSISTANT_UNAVAILABLE"
+            return false
+        }
+        _voiceAssistantReply.value = null
+        assistantJob = null
         updateVoiceAdmission(request)
+        if (assistant != null && command != null) {
+            submitAssistantCommand(assistant, request, command, text.trim())
+            return true
+        }
+        checkpointVoiceDraft(text.trim())
         val attempt = voiceTrace(request, text.trim())
         voiceAttempt = attempt
         submitOrQueueQuestion(text.trim(), emptyList(), attempt)
         return true
+    }
+
+    private fun submitAssistantCommand(assistant: VoiceAssistant, request: VoiceTurnAdmission, command: VoiceAssistantCommand, text: String) {
+        val uid = request.profileUid
+        fun ownsRequest() = _voiceAdmission.value == request && assistantAllowed(request.chatId, uid)
+        fun mayRecall() = featureSettings.value.isToolPluginEnabledForProfile(uid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.LOCAL_MEMORY) &&
+            _platformsInApp.value.any { it.uid == uid && it.enabled && !it.excludesMemory() }
+        assistantJob = viewModelScope.launch {
+            val response = try {
+                assistant.respond(command, text, uid, request.chatId, ::mayRecall, ::ownsRequest)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                "I couldn't confirm that. Check Virtual Assist before trying again."
+            }
+            if (_voiceAdmission.value != request) return@launch
+            if (!ownsRequest()) {
+                updateVoiceAdmission(request.copy(stage = VoiceAdmissionStage.FAILED, reason = "VOICE_ASSISTANT_UNAVAILABLE"))
+                return@launch
+            }
+            // No user-message ID, provider, persisted transcript or synthetic model run.
+            updateVoiceAdmission(request.copy(stage = VoiceAdmissionStage.ACCEPTED))
+            _voiceAssistantReply.value = VoiceAssistantReply(request.requestId, response)
+        }
     }
 
     fun cancelActiveRuns() {

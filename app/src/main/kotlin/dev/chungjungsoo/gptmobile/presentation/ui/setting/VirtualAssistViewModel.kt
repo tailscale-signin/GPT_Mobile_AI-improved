@@ -22,6 +22,7 @@ import dev.chungjungsoo.gptmobile.data.workspace.AssistStore
 import dev.chungjungsoo.gptmobile.data.workspace.AssistTask
 import dev.chungjungsoo.gptmobile.data.workspace.addTeam
 import dev.chungjungsoo.gptmobile.data.workspace.permitsAssist
+import dev.chungjungsoo.gptmobile.data.workspace.suggestedTopics
 import dev.chungjungsoo.gptmobile.data.workspace.visible
 import dev.chungjungsoo.gptmobile.data.workspace.withPreferences
 import dev.chungjungsoo.gptmobile.data.workspace.withoutForgottenSources
@@ -64,13 +65,7 @@ class VirtualAssistViewModel @Inject constructor(
         if (!current.preferences.learning || !snapshot.permitsAssist() || policy.enabled) {
             emptyList()
         } else {
-            snapshot.topics.asSequence().filter {
-                it.scope == "personal" &&
-                    it.messageKeys.size >= snapshot.settings.topicRepetitions &&
-                    it.lastSeenMillis > current.clearedAt &&
-                    it.label !in current.muted &&
-                    current.follows.none { follow -> follow.name.equals(it.label, true) }
-            }.sortedByDescending { it.lastSeenMillis }.map { it.label }.distinct().take(4).toList()
+            current.suggestedTopics(snapshot, System.currentTimeMillis())
         }
     }
     var adding by mutableStateOf(false)
@@ -102,6 +97,10 @@ class VirtualAssistViewModel @Inject constructor(
         }
     }
 
+    fun visit(item: AssistHighlight? = null) = perform {
+        if (options.value.enabled && !privacy.snapshot().enabled) updates.visit(memory.state, item)
+    }
+
     fun prepareSetup() = perform {
         if (!options.value.enabled && !privacy.snapshot().enabled) {
             updates.restore()
@@ -131,7 +130,8 @@ class VirtualAssistViewModel @Inject constructor(
             previous.stores != current.stores ||
             previous.profile != current.profile ||
             previous.autoTeams != current.autoTeams ||
-            previous.autoTopics != current.autoTopics
+            previous.autoTopics != current.autoTopics ||
+            previous.expandedTopics != current.expandedTopics
         ) {
             updates.edit(refresh = true) { it }
         }
@@ -196,7 +196,7 @@ class VirtualAssistViewModel @Inject constructor(
         updates.edit { state ->
             val remove = state.follows.filter { it.learned }.map { it.id }.toSet()
             state.copy(
-                follows = state.follows.filterNot { it.learned },
+                follows = state.follows.filterNot { it.learned }.map { it.copy(interest = emptyList()) },
                 highlights = state.highlights.filterNot { it.followId in remove },
                 clearedAt = System.currentTimeMillis()
             )

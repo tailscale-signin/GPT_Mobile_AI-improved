@@ -77,7 +77,7 @@ internal class MemoryCompanion(private val context: Context) : AutoCloseable {
             )
             service.send(
                 Message.obtain(null, PluginProtocol.RUN, ticket, PluginProtocol.VERSION).apply {
-                    data = Bundle().apply { putString("text", text.take(MemoryProtocol.MAX_CHARS)) }
+                    data = Bundle().apply { putString("text", MemoryProtocol.boundedInput(text)) }
                     replyTo = callback
                 }
             )

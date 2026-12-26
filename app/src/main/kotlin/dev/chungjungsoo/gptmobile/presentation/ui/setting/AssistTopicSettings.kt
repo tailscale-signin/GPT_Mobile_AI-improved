@@ -37,11 +37,17 @@ import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
 
 internal const val ASSIST_MEMORY_HINT = "In Memory, enable learning and recurring topics, then allow suggestions across chats."
 
-internal fun AssistPreferences.withLearning(value: Boolean) = copy(learning = value, autoTeams = value && autoTeams, autoTopics = value && autoTopics)
+internal fun AssistPreferences.withLearning(value: Boolean) = copy(
+    learning = value,
+    autoTeams = value && autoTeams,
+    autoTopics = value && autoTopics,
+    expandedTopics = value && autoTopics && expandedTopics
+)
 
 internal fun AssistPreferences.forSetup(memoryReady: Boolean) = copy(
     autoTeams = learning && autoTeams && memoryReady,
     autoTopics = learning && autoTopics && memoryReady,
+    expandedTopics = learning && autoTopics && expandedTopics && memoryReady,
     nearby = nearby && validAssistArea(area),
     area = if (nearby && validAssistArea(area)) area.trim() else "",
     deals = false
@@ -72,8 +78,44 @@ internal fun AssistMemoryLink() {
 @Composable
 private fun LearningSwitch(vm: VirtualAssistViewModel, p: AssistPreferences) {
     val ready by vm.memoryReady.collectAsStateWithLifecycle()
-    AssistToggle("Learn from chats", if (ready) "Use eligible searches and conversations" else ASSIST_MEMORY_HINT, p.learning) { checked ->
+    AssistToggle("Learn from chats", if (ready) "Rank topics from voice and text chats, searches and updates you open" else ASSIST_MEMORY_HINT, p.learning) { checked ->
         vm.preferences { it.withLearning(checked) }
+    }
+}
+
+@Composable
+internal fun RecurringInterestSwitch(p: AssistPreferences, memoryReady: Boolean, change: (Boolean) -> Unit) {
+    var askTopics by rememberSaveable { mutableStateOf(false) }
+    AssistToggle(
+        "Follow recurring interests",
+        "Check approved public topics weekly after repeated voice or text questions",
+        p.autoTopics && p.learning && memoryReady,
+        enabled = p.learning && memoryReady
+    ) { enabled ->
+        if (enabled) askTopics = true else change(false)
+    }
+    if (p.autoTopics && !p.expandedTopics && p.learning && memoryReady) {
+        TextButton(onClick = { askTopics = true }) { Text("Review five additional topics") }
+    }
+    if (askTopics && p.learning && memoryReady) {
+        AlertDialog(
+            onDismissRequest = { askTopics = false },
+            title = { Text("Allow weekly public checks?") },
+            text = {
+                Text(
+                    "When Memory confirms a recurring interest, check up to three topics for 30 days. " +
+                        "Web Search receives only a matching label and the words “latest news”. These checks never include your transcript.\n\n" +
+                        AssistFeedRules.publicTopics.joinToString(" · ")
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    change(true)
+                    askTopics = false
+                }) { Text("Allow weekly checks") }
+            },
+            dismissButton = { TextButton(onClick = { askTopics = false }) { Text("Cancel") } }
+        )
     }
 }
 
@@ -83,17 +125,11 @@ internal fun AssistTopics(vm: VirtualAssistViewModel, feed: AssistFeedState) {
     val memoryReady by vm.memoryReady.collectAsStateWithLifecycle()
     val p = feed.preferences
     val suggestions by vm.topics.collectAsStateWithLifecycle(emptyList())
-    var askTopics by rememberSaveable { mutableStateOf(false) }
     var askTeams by rememberSaveable { mutableStateOf(false) }
     AssistGroup("Interest settings") {
         LearningSwitch(vm, p)
-        AssistToggle(
-            "Follow recurring interests",
-            "Weekly updates for public topics you ask about often",
-            p.autoTopics && p.learning && memoryReady,
-            enabled = p.learning && memoryReady
-        ) { enabled ->
-            if (enabled) askTopics = true else vm.preferences { it.copy(autoTopics = false) }
+        RecurringInterestSwitch(p, memoryReady) { enabled ->
+            vm.preferences { it.copy(autoTopics = enabled && it.learning, expandedTopics = enabled && it.learning) }
         }
         AssistToggle(
             "Auto-follow teams",
@@ -111,25 +147,8 @@ internal fun AssistTopics(vm: VirtualAssistViewModel, feed: AssistFeedState) {
         }
     }
     if (p.learning && !memoryReady) AssistMemoryLink()
-    if (askTopics && p.learning && memoryReady) {
-        AlertDialog(
-            onDismissRequest = { askTopics = false },
-            title = { Text("Allow weekly public checks?") },
-            text = {
-                Text(
-                    "When Memory confirms a recurring interest, check up to three topics for 30 days. " +
-                        "Web Search receives only a matching label and the words “latest news”. Your messages stay on this phone.\n\n" +
-                        AssistFeedRules.publicTopics.joinToString(" · ")
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.preferences { it.copy(autoTopics = it.learning) }
-                    askTopics = false
-                }) { Text("Allow weekly checks") }
-            },
-            dismissButton = { TextButton(onClick = { askTopics = false }) { Text("Cancel") } }
-        )
+    if (p.learning && memoryReady) {
+        AssistNote("Repeated questions and opening a highlight move that topic up. Opening Virtual Assist within an hour also boosts the last topic you asked about. These signals fade over 30 days.")
     }
     if (askTeams && p.learning && memoryReady) {
         AlertDialog(
@@ -177,7 +196,7 @@ internal fun AssistTopics(vm: VirtualAssistViewModel, feed: AssistFeedState) {
         }
     }
     if (p.learning && memoryReady && suggestions.isNotEmpty()) {
-        AssistGroup("Suggested from chats") {
+        AssistGroup("From voice and text chats") {
             suggestions.forEach { name ->
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Text(name, style = MaterialTheme.typography.titleMedium)
@@ -264,7 +283,7 @@ internal fun AssistMemory(vm: VirtualAssistViewModel, feed: AssistFeedState) {
         AlertDialog(
             onDismissRequest = { clear = false },
             title = { Text("Clear learned interests?") },
-            text = { Text("Remove automatic follows and their highlights. Existing conversations and saved Memory are unchanged.") },
+            text = { Text("Remove automatic follows, their highlights and recent ranking activity. Existing conversations and saved Memory are unchanged.") },
             confirmButton = {
                 TextButton(onClick = {
                     vm.clearLearned()

@@ -9,9 +9,11 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.Operation
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.await
 import androidx.work.workDataOf
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -37,12 +39,15 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonArray
@@ -130,6 +135,8 @@ internal object AssistBriefing {
     }
 }
 
+internal class AssistTaskLimitException : IllegalArgumentException("Remove an older reminder or topic first.")
+
 /** Schedule IDs alone enter WorkManager. Keep topics out of job inputs, logs and lock-screen previews. */
 @Singleton
 class AssistStore @Inject constructor(
@@ -177,23 +184,37 @@ class AssistStore @Inject constructor(
         workspace.dao.list(KIND).forEach { row -> decode(row)?.let { schedule(row.id, it) } }
     }
 
-    suspend fun add(text: String, task: AssistTask) = mutex.withLock {
+    suspend fun add(text: String, task: AssistTask) = addIfAllowed(text, task) { true }
+
+    internal suspend fun addIfAllowed(text: String, task: AssistTask, allowed: () -> Boolean) = mutex.withLock {
         require(text.isNotBlank() && text.length <= 240 && task.profile.isNotBlank() && state.value.enabled)
-        require(workspace.dao.list(KIND).size < 40) { "Remove an older reminder or topic first." }
+        if (workspace.dao.list(KIND).size >= 40) throw AssistTaskLimitException()
+        check(allowed())
         val id = "assist_" + UUID.randomUUID()
         val bytes = text.trim().encodeToByteArray()
         try {
-            secrets.put(id, bytes)
-        } finally {
-            bytes.fill(0)
-        }
-        try {
+            try {
+                secrets.put(id, bytes)
+            } finally {
+                bytes.fill(0)
+            }
+            check(allowed())
             workspace.dao.save(WorkspaceRecord(id, KIND, "Virtual Assist", workspace.json.encodeToString(task)))
+            // Await the durable enqueue before telling the user their reminder was set.
+            check(allowed())
+            checkNotNull(withTimeoutOrNull(10_000L) { schedule(id, task).await() })
+            check(allowed())
         } catch (failure: Exception) {
-            secrets.delete(id)
+            // A late worker can only read an opaque ID. With no backing record it cannot deliver.
+            withContext(NonCancellable) {
+                try {
+                    workspace.dao.delete(id)
+                } finally {
+                    secrets.delete(id)
+                }
+            }
             throw failure
         }
-        schedule(id, task)
     }
 
     suspend fun change(id: String, update: (AssistTask) -> AssistTask?) = mutex.withLock {
@@ -241,15 +262,14 @@ class AssistStore @Inject constructor(
         if (state.value.enabled) workspace.dao.list(KIND).forEach { row -> decode(row)?.let { schedule(row.id, it, keep = true) } }
     }
 
-    private fun schedule(id: String, task: AssistTask, keep: Boolean = false) {
+    private fun schedule(id: String, task: AssistTask, keep: Boolean = false): Operation {
         if (task.paused || task.completed || !state.value.enabled) {
-            manager.cancelAllWorkByTag(id)
-            return
+            return manager.cancelAllWorkByTag(id)
         }
         val delay = (task.due - System.currentTimeMillis()).coerceAtLeast(0)
         val data = workDataOf("id" to id)
         val constraints = constraints(task.search)
-        if (task.hours in 1..168) {
+        return if (task.hours in 1..168) {
             manager.enqueueUniquePeriodicWork(
                 id,
                 if (keep) ExistingPeriodicWorkPolicy.KEEP else ExistingPeriodicWorkPolicy.UPDATE,
@@ -332,8 +352,8 @@ class AssistWorker @AssistedInject constructor(
                 null
             } ?: return deferred("Recreate this task on this device")
             val profile = settings.fetchPlatformV2s().firstOrNull { it.uid == task.profile && it.enabled } ?: return deferred("Profile unavailable")
-            val features = settings.getFeatureSettings()
             val sources = if (task.search) {
+                val features = settings.getFeatureSettings()
                 if (profile.disableAllTools ||
                     profile.disableRemoteTools ||
                     !features.backgroundGeneration ||
@@ -373,7 +393,7 @@ class AssistWorker @AssistedInject constructor(
                 status = if (deliver) "Delivered" else "No new results"
             )
             val chat = store.publish(entry, next, subject, if (deliver) AssistBriefing.compose(subject, sources) else null, profile.model, options)
-            val quiet = options.quiet && java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) !in 8..21
+            val quiet = options.quietAt(System.currentTimeMillis())
             if (chat != null && !quiet && options.notifications && store.options.value == options && !privacy.snapshot().enabled) {
                 try {
                     notifications.showAIResponseNotification(chat.toString(), title = "Virtual Assist", content = if (task.search) "Your update is ready." else "You have a reminder.")

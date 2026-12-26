@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.home
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedState
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFollow
 import dev.chungjungsoo.gptmobile.data.workspace.AssistHighlight
+import dev.chungjungsoo.gptmobile.data.workspace.AssistInterest
 import dev.chungjungsoo.gptmobile.data.workspace.AssistItem
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
 import dev.chungjungsoo.gptmobile.data.workspace.AssistTask
@@ -130,5 +131,25 @@ class AssistHomeTest {
         assertNull(assistBubble(listOf(card), prefs.copy(showHighlights = false), emptyList()))
         assertNull(assistBubble(listOf(AssistHomeCard(result)), prefs, emptyList()))
         assertTrue(card.display(prefs.hideScores).briefing.isEmpty())
+    }
+
+    @Test fun repeatedVoiceTopicsRiseAboveNewerStoriesButNeverAboveReminders() {
+        val followed = team.copy(started = epoch - 5000, interest = listOf(AssistInterest(epoch - 2000, 8, 3), AssistInterest(epoch - 1000, 8, 4)))
+        val other = team.copy(id = "other", started = epoch - 5000, interest = listOf(AssistInterest(epoch - 500, 9, 1)))
+        val recent = result.copy(kind = "news", id = "new", followId = other.id, at = epoch - 400, deliveryId = "new")
+        val priority = result.copy(kind = "news", id = "earlier", at = epoch - 500, deliveryId = "earlier")
+        val state = AssistFeedState(
+            preferences = AssistPreferences(learning = true),
+            follows = listOf(other, followed),
+            highlights = listOf(recent, priority)
+        )
+        val cards = assistHomeCards(state, emptyList(), now)
+        assertEquals(priority, cards.first().item)
+        assertEquals(priority, assistBubble(cards, state.preferences, emptyList(), epoch)?.item)
+        assertEquals(recent, assistBubble(cards, state.preferences, listOf(priority.deliveryKey), epoch)?.item)
+        val reminder = AssistItem("task", AssistTask("profile", epoch - 3000, chat = 42, unread = true), "Check the oven")
+        val combined = assistHomeCards(state, listOf(reminder), now)
+        assertEquals(reminder, combined.first().reminder)
+        assertEquals(reminder, assistBubble(combined, state.preferences, emptyList(), epoch)?.reminder)
     }
 }

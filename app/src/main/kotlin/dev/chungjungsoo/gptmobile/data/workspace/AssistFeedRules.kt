@@ -1,7 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.workspace
 
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot
-import dev.chungjungsoo.gptmobile.data.rag.MemoryEligibility
 import dev.chungjungsoo.gptmobile.data.rag.MemoryLearning
 import dev.chungjungsoo.gptmobile.data.rag.RecurringTopicLearning
 import dev.chungjungsoo.gptmobile.data.research.researchHash
@@ -21,7 +20,12 @@ internal fun FactVaultSnapshot.permitsAssist() =
 
 internal fun AssistFollow.expired(now: Long) = !pinned && now - maxOf(lastGame, started) >= 30 * ASSIST_DAY
 
-internal fun AssistFollow.learningAllowed(p: AssistPreferences) = p.learning && if (team) p.autoTeams else p.autoTopics
+internal fun AssistFollow.learningAllowed(p: AssistPreferences) = p.learning &&
+    if (team) {
+        p.autoTeams
+    } else {
+        p.autoTopics && name in AssistFeedRules.allowedTopics(p.expandedTopics)
+    }
 
 internal fun AssistFollow.eligible(p: AssistPreferences, now: Long): Boolean =
     !paused &&
@@ -37,6 +41,7 @@ internal fun AssistFeedState.withPreferences(value: AssistPreferences): AssistFe
         area = if (value.nearby) value.area.take(100) else "",
         autoTeams = value.autoTeams && value.learning,
         autoTopics = value.autoTopics && value.learning,
+        expandedTopics = value.expandedTopics && value.autoTopics && value.learning,
         mutedDates = value.mutedDates.distinct().take(64)
     )
     val changeArea = preferences.area.trim() != p.area.trim()
@@ -44,6 +49,7 @@ internal fun AssistFeedState.withPreferences(value: AssistPreferences): AssistFe
     return copy(
         configured = true,
         preferences = p,
+        follows = if (p.learning) follows else follows.map { it.copy(interest = emptyList()) },
         lastLocal = if (resetLocal) 0 else lastLocal,
         highlights = highlights.filter {
             when (it.kind) {
@@ -62,22 +68,34 @@ internal fun AssistFollow.suppressedBy(memory: FactVaultSnapshot): Boolean =
 /** Include paused and finished automatic follows. They may never be due for another refresh. */
 internal fun AssistFeedState.withoutForgottenSources(memory: FactVaultSnapshot): AssistFeedState {
     val forgotten = follows.filter { it.suppressedBy(memory) }.map { it.id }.toSet()
-    if (forgotten.isEmpty()) return this
+    val retained = follows.filterNot { it.id in forgotten }.map { it.withoutForgottenInterest(memory) }
+    if (retained == follows) return this
     return copy(
-        follows = follows.filterNot { it.id in forgotten },
+        follows = retained,
         highlights = highlights.filterNot { it.followId in forgotten }
     )
 }
 
 internal fun AssistFeedState.visible(now: Long, memory: FactVaultSnapshot): AssistFeedState {
     val current = withoutForgottenSources(memory)
+    val learning = preferences.learning && memory.permitsAssist()
+    val topics = if (learning && preferences.autoTopics && current.follows.any { it.learned && !it.team }) {
+        memory.personalInterests(now).map { it.label }.toSet()
+    } else {
+        emptySet()
+    }
     val permitted = current.follows.filter { f ->
-        !f.paused && (!f.learned || (memory.permitsAssist() && f.learningAllowed(preferences)))
+        !f.paused && (!f.learned || (learning && f.learningAllowed(preferences) && (f.team || f.name in topics)))
     }.map { it.id }.toSet()
+    val ranked = current.follows.map {
+        if (learning && it.id in permitted) it else it.copy(interest = emptyList())
+    }.sortedByDescending { it.priority(now) }
+    val scores = ranked.associate { it.id to it.priority(now) }
     return current.copy(
+        follows = ranked,
         highlights = current.highlights.filter {
             it.expires > now && it.id !in dismissed && (it.followId.isEmpty() || it.followId in permitted)
-        }.sortedWith(compareBy<AssistHighlight> { it.kind == "deal" }.thenByDescending { it.at })
+        }.sortedWith(compareBy<AssistHighlight> { it.kind == "deal" }.thenByDescending { scores[it.followId] ?: 0 }.thenByDescending { it.at })
     )
 }
 
@@ -123,34 +141,32 @@ internal fun AssistHighlight.chatBriefing(): String = buildString {
 internal object AssistFeedRules {
     // Only these public labels, shown at opt-in, may become automatic web queries.
     // Personal names, raw prompts and inferred free-form topics are never dispatched.
-    val publicTopics = listOf(
+    private val originalTopics = listOf(
         "large language models", "on-device inference", "machine learning", "vector databases",
         "software architecture", "astrophotography", "unreal engine", "blender", "artificial intelligence"
     )
 
-    fun recurringInterest(text: String, chat: Int, message: Int, snapshot: FactVaultSnapshot, now: Long): String? {
+    val publicTopics = originalTopics + listOf(
+        "game development",
+        "3d modelling",
+        "android development",
+        "space exploration",
+        "electric vehicles"
+    )
+
+    // Previous opt-ins were for a named list. Additional queries require the updated disclosure.
+    fun allowedTopics(expanded: Boolean) = if (expanded) publicTopics else originalTopics
+
+    fun recurringInterest(text: String, chat: Int, message: Int, snapshot: FactVaultSnapshot, now: Long, expanded: Boolean = true): String? {
         if (!snapshot.permitsAssist() || chat <= 0 || message <= 0 || text.length !in 3..300 || "://" in text) return null
-        val statement = MemoryLearning.statements(text.replace('?', '.')).singleOrNull() ?: return null
-        if (Regex("""(?i)\b(?:never|not|avoid|private|stop|mute|forget|don't|don’t|ignore|unfollow)\b""").containsMatchIn(statement)) return null
+        if (chat in snapshot.suppressedChats || "personal:$chat:$message" in snapshot.suppressedMessages) return null
+        val statement = MemoryLearning.statements(RecurringTopicLearning.normalizeAcronyms(text).replace('?', '.')).singleOrNull() ?: return null
+        if (Regex("""(?i)\b(?:never|not|avoid|private|stop|mute|forget|don't|don’t|ignore|unfollow|remind me)\b""").containsMatchIn(statement)) return null
         val terms = RecurringTopicLearning.topics(statement)
-        return publicTopics.firstOrNull { label ->
-            label in terms &&
-                snapshot.topics.any { topic ->
-                    topic.label == label &&
-                        topic.scope == "personal" &&
-                        "$chat:$message" in topic.messageKeys &&
-                        topic.messageKeys.count { key ->
-                            key.substringBefore(':').toIntOrNull() !in snapshot.suppressedChats && "personal:$key" !in snapshot.suppressedMessages
-                        } >= snapshot.settings.topicRepetitions
-                } &&
-                snapshot.facts.any { fact ->
-                    fact.scope == "personal" &&
-                        fact.source == "recurring_topic" &&
-                        fact.fact.relation.relationType == "DISCUSSES" &&
-                        fact.fact.target.name == "Recurring conversation topic: $label" &&
-                        MemoryEligibility.accepts(fact, snapshot.settings, chat, 0, isLocal = true, includeLocalOnly = false, now = now)
-                }
-        }
+        val candidates = allowedTopics(expanded).filter { it in terms }
+        if (candidates.isEmpty()) return null
+        val eligible = snapshot.personalInterests(now, source = "$chat:$message")
+        return candidates.firstOrNull { label -> eligible.any { it.label == label } }
     }
 
     fun candidate(query: String): AssistTeam? {

@@ -272,34 +272,78 @@ class SettingViewModelV2 @Inject constructor(
     private val _pendingProviderActivation = MutableStateFlow<PlatformV2?>(null)
     val pendingProviderActivation = _pendingProviderActivation.asStateFlow()
 
+    private val _providerSaving = MutableStateFlow(false)
+    val providerSaving = _providerSaving.asStateFlow()
+    private val _starterError = MutableStateFlow<String?>(null)
+    val starterError = _starterError.asStateFlow()
+    private var draftStarterUid: String? = null
+
     fun dismissProviderActivation() {
+        if (_providerSaving.value) return
         _pendingProviderActivation.value = null
+        draftStarterUid = null
+    }
+
+    private fun saveProvider(action: suspend () -> Unit) {
+        if (!_providerSaving.compareAndSet(false, true)) return
+        _starterError.value = null
+        viewModelScope.launch {
+            try {
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                val message = "Couldn’t save the model. Please try again."
+                _starterError.value = message
+                _uiEvent.emit(UiEvent.ShowToast(message))
+            } finally {
+                _providerSaving.value = false
+            }
+        }
     }
 
     fun confirmProviderActivation() {
         val profile = _pendingProviderActivation.value ?: return
-        viewModelScope.launch {
-            settingRepository.acceptProviderActivation(profile)
-            settingRepository.updatePlatformV2(profile)
+        saveProvider {
+            // First-use consent happens before creating anything. Cancel leaves a fresh install clean.
+            if (draftStarterUid == profile.uid) {
+                val existing = freeStarter(settingRepository.fetchPlatformV2s())
+                if (existing == null) {
+                    settingRepository.acceptProviderActivation(profile)
+                    settingRepository.addPlatformV2(profile)
+                } else if (!existing.enabled) {
+                    // A restore or another screen created a profile while approval was open.
+                    // Its own model and consent scope must be shown to the user.
+                    draftStarterUid = null
+                    _pendingProviderActivation.value = existing.copy(enabled = true)
+                    return@saveProvider
+                }
+            } else {
+                settingRepository.acceptProviderActivation(profile)
+                settingRepository.updatePlatformV2(profile)
+            }
+            draftStarterUid = null
             _pendingProviderActivation.value = null
         }
     }
 
-    private val starterLock = Mutex()
-    fun createFreeStarter() {
-        viewModelScope.launch {
-            starterLock.withLock {
-                val provider = dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.default
-                if (!provider.isAvailable) return@withLock
-                // A second tap or an early tap while Room loads must reuse the saved profile.
-                val existing = freeStarter(settingRepository.fetchPlatformV2s())
-                if (existing != null) {
-                    if (!existing.enabled) updatePlatform(existing.copy(enabled = true))
-                    return@withLock
-                }
-                val profile = provider.applyTo(PlatformV2(name = provider.displayName, enabled = false, timeout = 300, providerConnectionUid = dev.chungjungsoo.gptmobile.data.free.FreeModelCatalog.CONNECTION_UID))
+    fun setFreeStarterEnabled(enabled: Boolean) {
+        if (_pendingProviderActivation.value != null) return
+        saveProvider {
+            val provider = dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.default
+            if (enabled && !provider.isAvailable) return@saveProvider
+            val existing = freeStarter(settingRepository.fetchPlatformV2s())
+            if ((existing?.enabled == true) == enabled) return@saveProvider
+            val profile = existing?.copy(enabled = enabled) ?: provider.applyTo(
+                PlatformV2(name = provider.displayName, timeout = 300, providerConnectionUid = dev.chungjungsoo.gptmobile.data.free.FreeModelCatalog.CONNECTION_UID)
+            ).copy(enabled = true)
+            if (enabled && settingRepository.providerActivationRequired(profile)) {
+                draftStarterUid = profile.uid.takeIf { existing == null }
+                _pendingProviderActivation.value = profile
+            } else if (existing == null) {
                 settingRepository.addPlatformV2(profile)
-                settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profile.uid }?.let { updatePlatform(it.copy(enabled = true)) }
+            } else {
+                settingRepository.updatePlatformV2(profile)
             }
         }
     }

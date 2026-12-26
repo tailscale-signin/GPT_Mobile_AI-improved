@@ -1,6 +1,11 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.home
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -56,9 +61,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,7 +107,13 @@ internal fun AssistHighlights(state: AssistHomeState, compact: Boolean, open: (I
             TextButton(onClick = { showAll = true }) { Text("See all", maxLines = 1) }
             IconButton(onClick = settings) { Icon(Icons.Rounded.Tune, "Virtual Assist settings") }
         }
-        if (!compact) {
+        val latest = state.bubble
+        if (latest != null) {
+            AssistUpdateBubble(latest, state, open) { selectedId = latest.item.id }
+            if (state.vm.error.isNotBlank()) {
+                Text(state.vm.error, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+        } else if (!compact) {
             LazyRow(
                 state = list,
                 modifier = Modifier.fillMaxWidth(),
@@ -150,6 +164,59 @@ internal fun AssistHighlights(state: AssistHomeState, compact: Boolean, open: (I
                         open(id)
                     }
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AssistUpdateBubble(card: AssistHomeCard, state: AssistHomeState, open: (Int) -> Unit, reveal: () -> Unit) {
+    val item = card.display(state.preferences.hideScores)
+    val reminder = card.reminder
+    val shift = with(LocalDensity.current) { 10.dp.roundToPx() }
+    val enter = remember(item.deliveryKey, reminder?.task?.chat) { MutableTransitionState(false).apply { targetState = true } }
+    val colors = MaterialTheme.colorScheme
+    AnimatedVisibility(
+        visibleState = enter,
+        enter = fadeIn(tween(280)) + slideInVertically(tween(280)) { shift }
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("assist_update_bubble"),
+            shape = RoundedCornerShape(24.dp),
+            color = colors.tertiaryContainer,
+            contentColor = colors.onTertiaryContainer,
+            onClick = {
+                when {
+                    item !== card.item -> reveal()
+                    reminder == null -> state.vm.ask(card.item, open)
+                    else -> reminder.task.chat?.let { id ->
+                        state.vm.dismiss(reminder)
+                        open(id)
+                    }
+                }
+            }
+        ) {
+            Row(
+                Modifier.fillMaxWidth()
+                    .background(Brush.horizontalGradient(listOf(colors.tertiary.copy(alpha = .09f), Color.Transparent)))
+                    .padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(style(card).icon, null, Modifier.size(22.dp))
+                Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
+                    Text("Virtual Assist · " + style(card).caption, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (reminder == null) item.title else item.detail,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = {
+                    if (reminder == null) state.vm.dismissHighlight(card.item.id) else state.vm.dismiss(reminder)
+                }) { Icon(Icons.Rounded.Close, "Dismiss update") }
             }
         }
     }
@@ -269,7 +336,7 @@ private fun HighlightDetails(
                 Text(if (managing) "Hide controls" else "Manage follow")
             }
             if (managing) {
-                if (follow.team && !follow.pinned) {
+                if (!follow.pinned) {
                     TextButton(onClick = {
                         vm.keepFollowing(follow.id)
                         managing = false

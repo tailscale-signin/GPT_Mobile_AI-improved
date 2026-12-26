@@ -35,6 +35,9 @@ internal fun overlayMaterialTokens(base: Color, foreground: Color, outline: Colo
             )
         }
     }
+    // Extremely transparent custom surfaces cannot guarantee contrast against a
+    // changing backdrop. Fall back to an opaque plate with the chosen foreground.
+    if (worst(text, plate) < 4.5f) plate = plate.copy(alpha = 1f)
     return OverlayMaterialTokens(plate, text, outline.copy(alpha = 0.35f))
 }
 

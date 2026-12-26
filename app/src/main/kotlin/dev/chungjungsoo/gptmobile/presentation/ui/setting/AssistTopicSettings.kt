@@ -26,19 +26,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedRules
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedState
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFollow
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
 import dev.chungjungsoo.gptmobile.data.workspace.expired
+import dev.chungjungsoo.gptmobile.data.workspace.learningAllowed
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
 
 internal const val ASSIST_MEMORY_HINT = "In Memory, enable learning and recurring topics, then allow suggestions across chats."
 
-internal fun AssistPreferences.withLearning(value: Boolean) = copy(learning = value, autoTeams = value && autoTeams)
+internal fun AssistPreferences.withLearning(value: Boolean) = copy(learning = value, autoTeams = value && autoTeams, autoTopics = value && autoTopics)
 
 internal fun AssistPreferences.forSetup(memoryReady: Boolean) = copy(
     autoTeams = learning && autoTeams && memoryReady,
+    autoTopics = learning && autoTopics && memoryReady,
     nearby = nearby && validAssistArea(area),
     area = if (nearby && validAssistArea(area)) area.trim() else "",
     deals = false
@@ -48,7 +51,8 @@ internal fun AssistFollow.statusLabel(settings: AssistPreferences, memoryReady: 
     finished -> "Finished · ${finals.size} of $limit results"
     expired(now) -> "Ended after 30 days without a result"
     paused -> "Paused"
-    learned && (!settings.learning || !settings.autoTeams || !memoryReady) -> "Automatic updates paused"
+    learned && (!learningAllowed(settings) || !memoryReady) -> "Automatic updates paused"
+    learned && !team -> "Weekly · Followed from Memory for 30 days"
     !team -> "Weekly public updates"
     pinned -> "Following until you stop"
     else -> "${finals.size} of $limit results · ${limit - finals.size} left"
@@ -79,9 +83,18 @@ internal fun AssistTopics(vm: VirtualAssistViewModel, feed: AssistFeedState) {
     val memoryReady by vm.memoryReady.collectAsStateWithLifecycle()
     val p = feed.preferences
     val suggestions by vm.topics.collectAsStateWithLifecycle(emptyList())
+    var askTopics by rememberSaveable { mutableStateOf(false) }
     var askTeams by rememberSaveable { mutableStateOf(false) }
     AssistGroup("Interest settings") {
         LearningSwitch(vm, p)
+        AssistToggle(
+            "Follow recurring interests",
+            "Weekly updates for public topics you ask about often",
+            p.autoTopics && p.learning && memoryReady,
+            enabled = p.learning && memoryReady
+        ) { enabled ->
+            if (enabled) askTopics = true else vm.preferences { it.copy(autoTopics = false) }
+        }
         AssistToggle(
             "Auto-follow teams",
             if (!p.learning) {
@@ -98,6 +111,26 @@ internal fun AssistTopics(vm: VirtualAssistViewModel, feed: AssistFeedState) {
         }
     }
     if (p.learning && !memoryReady) AssistMemoryLink()
+    if (askTopics && p.learning && memoryReady) {
+        AlertDialog(
+            onDismissRequest = { askTopics = false },
+            title = { Text("Allow weekly public checks?") },
+            text = {
+                Text(
+                    "When Memory confirms a recurring interest, check up to three topics for 30 days. " +
+                        "Web Search receives only a matching label and the words “latest news”. Your messages stay on this phone.\n\n" +
+                        AssistFeedRules.publicTopics.joinToString(" · ")
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.preferences { it.copy(autoTopics = it.learning) }
+                    askTopics = false
+                }) { Text("Allow weekly checks") }
+            },
+            dismissButton = { TextButton(onClick = { askTopics = false }) { Text("Cancel") } }
+        )
+    }
     if (askTeams && p.learning && memoryReady) {
         AlertDialog(
             onDismissRequest = { askTeams = false },
@@ -168,7 +201,7 @@ internal fun AssistTopics(vm: VirtualAssistViewModel, feed: AssistFeedState) {
                             if (!follow.finished && !follow.expired(System.currentTimeMillis())) {
                                 TextButton(onClick = { vm.pauseFollow(follow.id) }) { Text(if (follow.paused) "Resume" else "Pause") }
                             }
-                            if (follow.team && !follow.pinned) TextButton(onClick = { vm.keepFollowing(follow.id) }) { Text("Keep following") }
+                            if (!follow.pinned) TextButton(onClick = { vm.keepFollowing(follow.id) }) { Text("Keep following") }
                             TextButton(onClick = { vm.removeFollow(follow.id) }) { Text("Remove") }
                             TextButton(onClick = { vm.muteFollow(follow.id) }) { Text("Not interested") }
                         }
@@ -189,6 +222,7 @@ internal fun AssistHomeOptions(vm: VirtualAssistViewModel, feed: AssistFeedState
     val p = feed.preferences
     AssistGroup("On Home") {
         AssistToggle("Show highlights", "Below the chat list", p.showHighlights) { value -> vm.preferences { it.copy(showHighlights = value) } }
+        AssistToggle("Update bubble", "Tap a new briefing to continue in chat", p.showBubbles, p.showHighlights) { value -> vm.preferences { it.copy(showBubbles = value) } }
         AssistToggle("Compact view", "Show one row with See all", p.compact, p.showHighlights) { value -> vm.preferences { it.copy(compact = value) } }
         AssistToggle("Hide scores", "Reveal each result with a tap", p.hideScores) { value -> vm.preferences { it.copy(hideScores = value) } }
         AssistToggle("Include team news", "Show updates between games", p.news) { value -> vm.preferences { it.copy(news = value) } }
@@ -212,7 +246,7 @@ internal fun AssistMemory(vm: VirtualAssistViewModel, feed: AssistFeedState) {
         LearningSwitch(vm, feed.preferences)
         AssistPrivacyControl()
     }
-    AssistNote("Private and temporary chats are excluded. Disabling learning also stops automatic team updates.")
+    AssistNote("Private and temporary chats are excluded. Disabling learning also stops automatic team and interest updates.")
     AssistMemoryLink()
     if (feed.muted.isNotEmpty()) {
         AssistGroup("Muted topics") {

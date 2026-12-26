@@ -96,6 +96,20 @@ data class FactVaultSnapshot(
     val settings: FactVaultSettings = FactVaultSettings()
 )
 
+/** Recording a topic mention does not alter recall. Every authorization or fact change still invalidates it. */
+internal fun FactVaultSnapshot.sameRecallInputs(other: FactVaultSnapshot): Boolean =
+    this === other ||
+        (
+            enabled == other.enabled &&
+                settings == other.settings &&
+                facts == other.facts &&
+                suppressedIds == other.suppressedIds &&
+                suppressedEvidence == other.suppressedEvidence &&
+                suppressedMessages == other.suppressedMessages &&
+                suppressedChats == other.suppressedChats &&
+                version == other.version
+            )
+
 data class FactRecall(val facts: List<VaultFact> = emptyList(), val includesHistory: Boolean = false) {
     val references: List<RecalledFactRef>
         get() = facts.map { RecalledFactRef(it.id, if (it.fact.entity.id == "user" && it.fact.relation.relationType == "PREFERS") "User preference" else "Saved fact", it.revision, it.localOnly) }

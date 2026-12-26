@@ -1,6 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.workspace
 
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot
+import dev.chungjungsoo.gptmobile.data.rag.MemoryLearning
+import dev.chungjungsoo.gptmobile.data.rag.MemoryTopicEvidence
+import dev.chungjungsoo.gptmobile.data.rag.VaultFact
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.serialization.encodeToString
@@ -126,5 +129,41 @@ class AssistFeedRulesTest {
         assertNull(opening("Our Leslieville bakery is open on Sundays."))
         assertNull(opening("Our Leslieville opening on 2026-12-06 is postponed."))
         assertNull(opening("Our Toronto bakery opens on 2026-12-06."))
+    }
+
+    @Test fun deliveryIsRevisedWithoutRepeatedLinesAndKeepsItsIdentityThroughRestart() {
+        val detail = "Raptors news Practice resumes this Friday. Practice resumes this Friday. More details…"
+        val article = AssistSource("Raptors news", "https://www.nba.com/team", detail)
+        val item = requireNotNull(AssistFeedRules.story(follow, listOf(article), now)).prepareForDelivery("studio")
+        assertTrue(item.deliveryId.isNotBlank())
+        assertEquals("studio", item.replyProfile)
+        assertEquals(1, Regex("Practice resumes").findAll(item.chatBriefing()).count())
+        assertTrue(item.chatBriefing().contains(article.url))
+        val restored = Json.decodeFromString<AssistHighlight>(Json.encodeToString(item))
+        assertEquals(item, restored.prepareForDelivery("other"))
+        assertEquals(item.deliveryId, restored.deliveryKey)
+    }
+
+    @Test fun genericFollowsRequireAConfirmedPublicLabelAndSeparateOptIn() {
+        val observation = MemoryLearning.observation("Recurring conversation topic: blender")
+        val fact = VaultFact("accepted", observation.copy(relation = observation.relation.copy(relationType = "DISCUSSES")), source = "recurring_topic")
+        val evidence = MemoryTopicEvidence("blender", "personal", setOf("1:1", "2:2", "3:3"), now)
+        val saved = FactVaultSnapshot(enabled = true, facts = listOf(fact), topics = listOf(evidence))
+        fun topic(question: String = "What changed in Blender?", memory: FactVaultSnapshot = saved) =
+            AssistFeedRules.recurringInterest(question, 3, 3, memory, now)
+        assertEquals("blender", topic("What changed in Blender for my studio?"))
+        assertNull(topic("Do not follow Blender updates"))
+        assertNull(topic("My private Blender project"))
+        assertNull(topic("What changed in another application?"))
+        assertNull(topic(memory = saved.copy(facts = listOf(fact.copy(localOnly = true)))))
+        assertNull(topic(memory = saved.copy(facts = listOf(fact.copy(awaitingReview = true)))))
+        assertNull(topic(memory = saved.copy(suppressedChats = setOf(1))))
+        assertNull(topic(memory = saved.copy(topics = listOf(evidence.copy(scope = "project:restricted")))))
+        val learned = AssistFollow("item", "blender", now, 3, 3, team = false)
+        assertFalse(learned.eligible(auto, now))
+        val enabled = auto.copy(autoTeams = false, autoTopics = true)
+        assertTrue(learned.eligible(enabled, now))
+        assertFalse(learned.eligible(enabled, now + 30 * ASSIST_DAY))
+        assertFalse(follow.eligible(enabled, now))
     }
 }

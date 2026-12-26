@@ -34,7 +34,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 internal val LocalGlassBackdrop = compositionLocalOf<HazeState?> { null }
-private val LocalInlineGlassBackdrop = compositionLocalOf<HazeState?> { null }
+internal val LocalInlineGlassBackdrop = compositionLocalOf<HazeState?> { null }
 internal val LocalGlassBackdropActive = compositionLocalOf { false }
 
 // Captures and consumers share the real runtime policy, including forced chat glass.
@@ -55,9 +55,12 @@ fun GlassBackdropHost(content: @Composable () -> Unit) {
     val reduceEffects by LocalFrameEffectsGuard.current.reduced.collectAsState()
     val active = backdropAvailable(lifecycle.isAtLeast(Lifecycle.State.STARTED), underPressure, reduceEffects)
     val state = rememberHazeState()
+    // Inline effects only see sibling sources. The window layer contains those effects
+    // and must never be fed back into them when a second dialog opens.
+    val inline = rememberHazeState()
     val windowConsumers = remember(state) { mutableIntStateOf(0) }
     val popupSequence = remember(state) { java.util.concurrent.atomic.AtomicInteger() }
-    CompositionLocalProvider(LocalGlassBackdrop provides state, LocalGlassBackdropActive provides active, LocalGlassPopupSequence provides popupSequence, LocalGlassWindowConsumers provides windowConsumers) {
+    CompositionLocalProvider(LocalGlassBackdrop provides state, LocalInlineGlassBackdrop provides inline, LocalGlassBackdropActive provides active, LocalGlassPopupSequence provides popupSequence, LocalGlassWindowConsumers provides windowConsumers) {
         // Capture the window only while an effect actually samples it. Inline chat
         // controls use their own source and must not retain a second full-screen layer.
         Box(Modifier.fillMaxSize().then(if (active && windowConsumers.intValue > 0) Modifier.hazeSource(state) else Modifier)) { content() }
@@ -76,7 +79,7 @@ internal fun GlassBackdropBox(modifier: Modifier = Modifier, blurEnabled: Boolea
 /** A sibling source for same-window controls, below the enclosing navigation source. */
 @Composable
 fun Modifier.glassBackdropSource(): Modifier {
-    val state = LocalInlineGlassBackdrop.current ?: LocalGlassBackdrop.current
+    val state = LocalInlineGlassBackdrop.current
     return if (state != null && LocalGlassBackdropActive.current) hazeSource(state, zIndex = -1f) else this
 }
 
@@ -91,7 +94,7 @@ internal fun hasGlassBackdrop(force: Boolean = false): Boolean =
 @OptIn(dev.chrisbanes.haze.ExperimentalHazeApi::class)
 @Composable
 internal fun Modifier.glassBackdrop(shape: Shape, opacity: Float = GLASS_OPACITY, captureAsPopup: Boolean = false, blurRadius: androidx.compose.ui.unit.Dp = GLASS_BLUR_RADIUS, force: Boolean = false, containerColor: androidx.compose.ui.graphics.Color? = null): Modifier {
-    val state = (if (captureAsPopup) LocalGlassBackdrop.current else LocalInlineGlassBackdrop.current ?: LocalGlassBackdrop.current) ?: return this
+    val state = (if (captureAsPopup) LocalGlassBackdrop.current else LocalInlineGlassBackdrop.current) ?: return this
     // Allocate while visible, even with blur Off, so toggling does not reorder
     // already-open parent and child windows. A source excludes itself and newer windows.
     val sequence = LocalGlassPopupSequence.current
@@ -108,7 +111,7 @@ internal fun Modifier.glassBackdrop(shape: Shape, opacity: Float = GLASS_OPACITY
             if (samplesWindow) windowConsumers?.let { it.intValue-- }
         }
     }
-    val tint = (containerColor ?: appOverlayTokens(opacity).background).copy(alpha = opacity.coerceIn(0f, 1f))
+    val tint = containerColor?.copy(alpha = opacity.coerceIn(0f, 1f)) ?: appOverlayTokens(opacity).background
     val source = if (captureAsPopup) hazeSource(state, zIndex = popupZ) else this
     return source.clip(shape).hazeEffect(
         state = state,
@@ -119,8 +122,16 @@ internal fun Modifier.glassBackdrop(shape: Shape, opacity: Float = GLASS_OPACITY
             noiseFactor = 0.035f,
             fallbackTint = HazeTint(tint.copy(alpha = 1f))
         )
-    ) { if (captureAsPopup) canDrawArea = { area -> area.zIndex < popupZ } }
+    ) {
+        // Popup windows have independent frame clocks and can move with the keyboard.
+        // Re-evaluate on their pre-draw so they never sample stale coordinates.
+        forceInvalidateOnPreDraw = captureAsPopup
+        canDrawArea = { area -> samplesBehind(captureAsPopup, popupZ, area.zIndex) }
+    }
 }
+
+internal fun samplesBehind(popup: Boolean, order: Float, sourceOrder: Float): Boolean =
+    if (popup) sourceOrder >= 0f && sourceOrder < order else sourceOrder < 0f
 
 /** A patterned sibling source makes the preview demonstrate actual backdrop blur. */
 @Composable
@@ -132,9 +143,9 @@ fun GlassMaterialPreview() {
     val reduceEffects by LocalFrameEffectsGuard.current.reduced.collectAsState()
     val active = backdropAvailable(lifecycle.isAtLeast(Lifecycle.State.STARTED), underPressure, reduceEffects)
     val colors = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.secondary)
-    CompositionLocalProvider(LocalGlassBackdrop provides state, LocalGlassBackdropActive provides active, LocalGlassWindowConsumers provides null) {
+    CompositionLocalProvider(LocalGlassBackdrop provides state, LocalInlineGlassBackdrop provides state, LocalGlassBackdropActive provides active, LocalOverlayWindow provides false, LocalGlassWindowConsumers provides null) {
         Box(Modifier.fillMaxWidth().height(112.dp)) {
-            androidx.compose.foundation.Canvas(Modifier.matchParentSize().then(if (active) Modifier.hazeSource(state) else Modifier)) {
+            androidx.compose.foundation.Canvas(Modifier.matchParentSize().then(if (active) Modifier.hazeSource(state, zIndex = -1f) else Modifier)) {
                 colors.forEachIndexed { index, color ->
                     drawCircle(color, radius = size.height * 0.6f, center = androidx.compose.ui.geometry.Offset(size.width * (index + 0.5f) / 3, size.height * 0.5f))
                 }

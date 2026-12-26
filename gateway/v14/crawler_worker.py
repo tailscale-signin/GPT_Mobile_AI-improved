@@ -180,17 +180,25 @@ def _verify(profile, image):
     return ok
 
 
+def test_selected(profile, root=None):
+    """Check only the selected, immutable image. A check never starts a build."""
+    if profile not in PROFILES:
+        return _report('unknown', 'unsupported_profile')
+    image = _selection(_directory(root), profile)
+    if not image:
+        return _report(profile, 'not_prepared')
+    return _report(profile, 'ready' if _verify(profile, image) else 'unavailable', image)
+
+
 def probe(root=None):
     """Explicit desktop diagnostic for each installed image, including offline rendering."""
     for profile in PROFILES:
-        image = _selection(_directory(root), profile)
-        if image:
-            _verify(profile, image)
+        test_selected(profile, root)
     return readiness(root)
 
 
-def prepare(*, confirmed=False, profile='core', root=None):
-    """Only a local operator may build. Activate a candidate only after real fixture checks."""
+def prepare(*, confirmed=False, profile='core', root=None, before_activate=None, on_testing=None):
+    """Activate only after fixture checks and a fresh permission check for phone installs."""
     if profile not in PROFILES:
         return _report('unknown', 'unsupported_profile')
     if confirmed is not True:
@@ -217,8 +225,12 @@ def prepare(*, confirmed=False, profile='core', root=None):
             if built.returncode or not iid.exists() or iid.stat().st_size > 128:
                 return _report(profile, 'build_failed')
             image = iid.read_text(encoding='ascii').strip()
+            if on_testing is not None:
+                on_testing()
             if not IMAGE.fullmatch(image) or not _verify(profile, image):
                 return _report(profile, 'verification_failed')
+            if before_activate is not None:
+                before_activate()
             _save(_directory(root), profile, image)
             return _report(profile, 'ready', image)
     except (OSError, ValueError, subprocess.SubprocessError):

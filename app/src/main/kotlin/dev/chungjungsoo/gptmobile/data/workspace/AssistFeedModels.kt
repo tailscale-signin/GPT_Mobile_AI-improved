@@ -21,7 +21,9 @@ data class AssistPreferences(
     val area: String = "",
     val stores: Boolean = true,
     val deals: Boolean = false,
-    val profile: String = ""
+    val profile: String = "",
+    val showBubbles: Boolean = true,
+    val autoTopics: Boolean = false
 )
 
 @Serializable
@@ -57,8 +59,13 @@ data class AssistHighlight(
     val why: String,
     val followId: String = "",
     val news: String = "",
-    val newsUrl: String = ""
-)
+    val newsUrl: String = "",
+    val deliveryId: String = "",
+    val briefing: String = "",
+    val replyProfile: String = ""
+) {
+    val deliveryKey: String get() = deliveryId.ifBlank { id }
+}
 
 @Serializable
 data class AssistFeedState(
@@ -70,5 +77,6 @@ data class AssistFeedState(
     val dismissed: List<String> = emptyList(),
     val status: String = "",
     val lastLocal: Long = 0L,
-    val clearedAt: Long = 0L
+    val clearedAt: Long = 0L,
+    val opened: List<String> = emptyList()
 )

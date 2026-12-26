@@ -227,6 +227,7 @@ fun SettingScreen(
                                         when (entry.destination) {
                                             SettingsSearchDestination.BACKUP -> settingViewModel.openBackupRestoreDialog()
                                             SettingsSearchDestination.DELEGATION -> showUltra = true
+                                            SettingsSearchDestination.GATEWAY -> showGateway = true
                                             else -> onSearchDestination(entry.destination.name, entry.focus)
                                         }
                                     }
@@ -290,7 +291,7 @@ fun SettingScreen(
     if (showReading) ReadingComfortDialog(featureSettings.readingComfort, settingViewModel::updateReadingComfort) { showReading = false }
 
     if (showUltra) {
-        UltraIntelligenceDialog(featureSettings.ultraIntelligenceEnabled, settingViewModel::setUltraIntelligenceEnabled, { showUltra = false }) {
+        UltraIntelligenceDialog(featureSettings, settingViewModel::setUltraIntelligenceEnabled, { showUltra = false }) {
             showUltra = false
             showDelegation = true
         }

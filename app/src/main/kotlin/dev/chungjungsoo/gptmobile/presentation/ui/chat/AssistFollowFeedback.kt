@@ -39,9 +39,15 @@ internal fun rememberChatSnackbarHost(room: ChatRoomV2): SnackbarHostState {
     val follow = notice.followIn(feed)?.takeIf { !privateMode && memoryReady }
     LaunchedEffect(notice, follow?.id) {
         if (follow != null && notice.fresh()) {
-            val games = if (follow.limit == 1) "game" else "${follow.limit} games"
+            val duration = if (!follow.team) {
+                "weekly for 30 days"
+            } else if (follow.limit == 1) {
+                "for the next game"
+            } else {
+                "for the next ${follow.limit} games"
+            }
             val action = host.showSnackbar(
-                "Virtual Assist is following ${follow.name} for the next $games.",
+                "Virtual Assist is following ${follow.name} $duration.",
                 actionLabel = "Undo",
                 withDismissAction = true,
                 duration = SnackbarDuration.Long

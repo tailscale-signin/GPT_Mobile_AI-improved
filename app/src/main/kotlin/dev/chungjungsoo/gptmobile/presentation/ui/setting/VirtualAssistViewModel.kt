@@ -130,7 +130,8 @@ class VirtualAssistViewModel @Inject constructor(
             previous.deals != current.deals ||
             previous.stores != current.stores ||
             previous.profile != current.profile ||
-            previous.autoTeams != current.autoTeams
+            previous.autoTeams != current.autoTeams ||
+            previous.autoTopics != current.autoTopics
         ) {
             updates.edit(refresh = true) { it }
         }
@@ -206,17 +207,46 @@ class VirtualAssistViewModel @Inject constructor(
     fun restoreHighlights() = perform { updates.edit { it.copy(dismissed = emptyList()) } }
     fun refreshFeed() = perform { updates.edit(refresh = true) { it.copy(status = "Waiting for an allowed network") } }
 
+    /** Use only an opaque delivery ID from the intent. A dismissed, expired or
+     * revoked highlight cannot authorize a chat, even after a process restart. */
+    suspend fun openNotification(delivery: String): Int? {
+        if (!options.value.enabled || !options.value.notifications || privacy.snapshot().enabled) return null
+        return try {
+            val state = updates.read().second
+            val item = state.highlights.singleOrNull { it.deliveryId.isNotBlank() && it.deliveryId == delivery } ?: return null
+            resolve(item)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun resolve(item: AssistHighlight): Int? {
+        val policy = privacy.snapshot()
+        if (policy.enabled || !options.value.enabled) return null
+        val state = updates.read().second
+        val follow = state.follows.singleOrNull { it.id == item.followId }
+        if (follow?.learned == true) {
+            memory.load()
+            if (!updates.validSource(follow, memory)) return null
+        }
+        val uid = item.replyProfile.ifBlank { state.preferences.profile }
+        val profile = settings.fetchPlatformV2s().firstOrNull { it.enabled && (uid.isBlank() || uid == it.uid) } ?: return null
+        if (policy != privacy.snapshot()) return null
+        return updates.ask(item, profile, memory.state)
+    }
+
     fun ask(item: AssistHighlight, open: (Int) -> Unit) {
         if (opening) return
         opening = true
         perform {
             try {
-                val uid = feed.value.preferences.profile
-                val profile = settings.fetchPlatformV2s().firstOrNull { it.enabled && (uid.isBlank() || uid == it.uid) }
-                if (profile == null) {
-                    error = "Choose an enabled reply profile in Virtual Assist."
+                val chat = resolve(item)
+                if (chat == null) {
+                    error = "Check the original reply profile and update permissions in Virtual Assist."
                 } else {
-                    open(updates.ask(item, profile, memory.state))
+                    open(chat)
                 }
             } finally {
                 opening = false

@@ -9,24 +9,18 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /** Small declarative subsets only. Never load scripts, HTML, callbacks or external data. */
 internal object VisualFenceAdapter {
-    private val edge = Regex("""([\w-]+)(?:\[([^\[\]<>]{1,80})])?\s*-->\s*([\w-]+)(?:\[([^\[\]<>]{1,80})])?""")
-    private val header = Regex("""(?:graph|flowchart)\s+(?:TD|TB|LR|RL|BT)""")
-    private fun diagram(raw: String): AnswerDataset? {
-        val lines = raw.trim().lines().map { it.trim().removeSuffix(";") }.filter(String::isNotEmpty)
-        if (lines.size !in 2..33 || !header.matches(lines.first())) return null
-        val names = mutableMapOf<String, String>()
-        val links = lines.drop(1).map {
-            val match = edge.matchEntire(it) ?: return null
-            val (from, a, to, b) = match.destructured
-            for ((key, name) in listOf(from to a, to to b)) {
-                if (name.isNotBlank()) {
-                    if (names[key]?.let { old -> old != name } == true) return null
-                    names[key] = name
-                }
-            }
-            listOf(from, to)
-        }
-        return AnswerDataset(1, "diagram", "Flow", listOf("From", "To"), links.map { pair -> pair.map { names[it] ?: it } })
+    private val chartType = Regex(""""type"\s*:\s*"(?:line|bar|pie|doughnut|grouped-bar|timeline|diagram)"""")
+    private val schema = Regex(""""version"\s*:\s*[12]\b""")
+    private val columns = Regex(""""columns"\s*:\s*\[""")
+    private val series = Regex(""""datasets"\s*:\s*\[""")
+
+    fun looksVisual(payload: String): Boolean {
+        val start = payload.take(768).trimStart()
+        if (!start.startsWith("{")) return false
+        return chartType.containsMatchIn(start) ||
+            series.containsMatchIn(start) ||
+            schema.containsMatchIn(start) &&
+            columns.containsMatchIn(start)
     }
 
     fun standalone(payload: String): AnswerDataset? =
@@ -34,8 +28,14 @@ internal object VisualFenceAdapter {
 
     fun parse(language: String?, payload: String): AnswerDataset? {
         if (payload.length !in 2..32768) return null
-        if (language == "mermaid") return diagram(payload)?.validated()
-        if (payload.trimStart().firstOrNull() != '{' || !AnswerDataset.boundedNesting(payload)) return null
+        if (payload.trimStart().firstOrNull() != '{') {
+            return if (language.isNullOrBlank() || language.equals("mermaid", true) || AnswerDataset.isVisualFence(language)) {
+                DeclarativeDiagram.read(payload)?.validated()
+            } else {
+                null
+            }
+        }
+        if (!AnswerDataset.boundedNesting(payload)) return null
         AnswerDataset.parse(payload)?.let { return it }
         val root = try {
             Json.parseToJsonElement(payload) as? JsonObject
@@ -65,16 +65,25 @@ internal object VisualFenceAdapter {
             )
             return AnswerDataset.parse(JsonObject(root + ("rows" to fixed)).toString())
         }
-        if (root.keys.any { it !in setOf("type", "data", "title", "options") }) return null
+        // Providers also emit compact {type, labels, values} or {type, labels, datasets}.
+        val compact = "labels" in root
+        val allowed = if (compact) setOf("type", "title", "labels", "values", "data", "datasets", "label") else setOf("type", "data", "title", "options")
+        if (root.keys.any { it !in allowed }) return null
+        if (compact && listOf("data", "values", "datasets").count { it in root } != 1) return null
         val type = when ((root["type"] as? JsonPrimitive)?.content) {
             "bar" -> "grouped-bar"
             "line" -> "line"
             "doughnut", "pie" -> "distribution"
             else -> return null
         }
-        val values = root["data"] as? JsonObject ?: return null
+        val values = if (compact) root else root["data"] as? JsonObject ?: return null
         val categories = values["labels"] as? JsonArray ?: return null
-        val series = values["datasets"] as? JsonArray ?: return null
+        val series = if (compact && "datasets" !in values) {
+            val data = (values["values"] ?: values["data"]) as? JsonArray ?: return null
+            JsonArray(listOf(JsonObject(mapOf("data" to data, "label" to (values["label"] ?: JsonPrimitive("Value"))))))
+        } else {
+            values["datasets"] as? JsonArray ?: return null
+        }
         if (series.size !in 1..7 || categories.size !in 1..64 || type == "distribution" && series.size != 1) return null
         val columns = mutableListOf("Category")
         val data = series.mapIndexed { index, item ->
@@ -90,7 +99,10 @@ internal object VisualFenceAdapter {
                 if (cell == JsonNull) "" else cell.content.also { if (AnswerDataset.number(it) == null) return null }
             }
         }
-        val title = (root["title"] as? JsonPrimitive)?.content ?: columns.drop(1).joinToString(" · ")
+        val options = root["options"] as? JsonObject
+        val plugins = options?.get("plugins") as? JsonObject
+        val heading = (plugins?.get("title") ?: options?.get("title")) as? JsonObject
+        val title = (root["title"] as? JsonPrimitive)?.content ?: (heading?.get("text") as? JsonPrimitive)?.content ?: columns.drop(1).joinToString(" · ")
         return AnswerDataset(if (type == "distribution") 1 else 2, type, title, columns, rows).validated()
     }
 

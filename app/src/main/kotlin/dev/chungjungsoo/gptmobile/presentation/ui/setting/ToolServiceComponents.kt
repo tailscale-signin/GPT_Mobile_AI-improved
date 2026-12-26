@@ -124,23 +124,9 @@ internal enum class PluginPage(val title: String) {
 
 /** Navigation only. Group membership never grants a provider or a tool. */
 internal fun ToolServiceItem.pluginPage(): PluginPage {
-    if (id in setOf(ToolPluginId.AMAZON_SEARCH, ToolPluginId.AMAZON_FREE) || connections.any { it.type == ToolConnectionType.AMAZON_SERPAPI || it.alias == "jannafta_amazon" }) return PluginPage.AMAZON
-    if (id in setOf(ToolPluginId.WEB_SEARCH, ToolPluginId.READ_URL, ToolPluginId.CRAWLERS, ToolPluginId.DEEP_RESEARCH, ToolPluginId.NEWS, ToolPluginId.AIRBNB, ToolPluginId.GOOGLE_PLACES)) return PluginPage.SEARCH
-    val presets = packages.map { it.preset } + connections.mapNotNull {
-        it.marketplaceProviderId?.let(dev.chungjungsoo.gptmobile.data.catalog.McpPresetCatalog::findById)
-            ?: dev.chungjungsoo.gptmobile.data.catalog.McpPresetCatalog.findByAlias(it.alias)
-    }
-    return if (connections.any { it.isWebSearch || it.alias.startsWith("crawler") } ||
-        presets.any { preset ->
-            preset.category in setOf(dev.chungjungsoo.gptmobile.data.catalog.McpCategory.SEARCH, dev.chungjungsoo.gptmobile.data.catalog.McpCategory.BROWSER) ||
-                preset.webSearchToolNames.isNotEmpty() ||
-                preset.toolCapabilities.any { name -> listOf("crawl", "search", "scrape", "read_url").any { name.contains(it, true) } }
-        }
-    ) {
-        PluginPage.SEARCH
-    } else {
-        PluginPage.ALL
-    }
+    if (ToolServiceCatalog.isAmazonSource(id) || connections.any { it.type == ToolConnectionType.AMAZON_SERPAPI }) return PluginPage.AMAZON
+    if (ToolServiceCatalog.isWebSource(id) || connections.any(ToolServiceCatalog::isWebConnection) || packages.any { ToolServiceCatalog.isSearchPreset(it.preset) }) return PluginPage.SEARCH
+    return PluginPage.ALL
 }
 
 @Composable
@@ -178,8 +164,16 @@ internal fun sortedToolServices(
 ): List<ToolServiceItem> {
     val words = query.trim()
     val matching = services.filter { service ->
+        val synonyms = when (service.id) {
+            ToolPluginId.WEB_SEARCH -> "Web Search"
+            ToolPluginId.CRAWLERS -> "Web Intelligence Crawl sites"
+            ToolPluginId.READ_URL -> "Web Pages Read pages"
+            ToolPluginId.AMAZON_FREE -> "Amazon Research Free"
+            ToolPluginId.AMAZON_SEARCH -> "Amazon Search"
+            else -> ""
+        }
         (filter == ToolkitFilter.ALL || (filter == ToolkitFilter.ENABLED && enabled(service)) || (filter == ToolkitFilter.PLUGINS && service.hasPlugin) || (filter == ToolkitFilter.MCP && service.hasMcp)) &&
-            (words.isEmpty() || (listOf(service.definition.displayName, service.definition.description) + service.connections.map { "${it.name} ${it.alias}" } + service.packages.flatMap { it.preset.toolCapabilities }).any { it.contains(words, true) })
+            (words.isEmpty() || (listOf(service.definition.displayName, service.definition.description, synonyms) + service.connections.map { "${it.name} ${it.alias}" } + service.packages.flatMap { it.preset.toolCapabilities }).any { it.contains(words, true) })
     }
     val names = compareBy<ToolServiceItem> { it.definition.displayName.lowercase(Locale.ROOT) }.thenBy { it.id }
     return when (sort) {
@@ -212,7 +206,7 @@ internal fun ToolkitControls(
         )
         if (showFilters) {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(ToolkitFilter.ALL, ToolkitFilter.ENABLED).forEach { option ->
+                ToolkitFilter.entries.forEach { option ->
                     FilterChip(selected = option == filter, onClick = { onFilterChange(option) }, label = { Text(option.label) })
                 }
             }
@@ -275,6 +269,7 @@ internal fun ToolServiceCard(
     status: String,
     required: List<String> = emptyList(),
     toggleEnabled: Boolean = true,
+    showToggle: Boolean = true,
     content: @Composable () -> Unit
 ) {
     var expanded by rememberSaveable(service.id) { mutableStateOf(false) }
@@ -285,24 +280,27 @@ internal fun ToolServiceCard(
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ToolServiceIcon(service.definition)
-                Column(Modifier.weight(1f).clickable { expanded = !expanded }, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                ToolServiceIcon(service.definition, Modifier.clickable { expanded = !expanded })
+                Column(Modifier.weight(1f).clickable { expanded = !expanded }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(service.definition.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(status, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(status, style = MaterialTheme.typography.labelMedium, color = if (checked && toggleEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = toggleEnabled, modifier = Modifier.semantics { contentDescription = service.definition.displayName })
-            }
-            if (required.isNotEmpty()) {
-                Text(required.joinToString("\n"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                if (showToggle) {
+                    Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = toggleEnabled, modifier = Modifier.semantics { contentDescription = service.definition.displayName })
+                }
             }
             Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    androidx.compose.ui.res.stringResource(if (expanded) dev.chungjungsoo.gptmobile.R.string.audit_close else dev.chungjungsoo.gptmobile.R.string.audit_settings),
+                    when {
+                        expanded -> androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.audit_close)
+                        required.isNotEmpty() -> required.first()
+                        else -> service.definition.description
+                    },
                     Modifier.weight(1f),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (!expanded && required.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 IconButton(onClick = { expanded = !expanded }, modifier = Modifier.size(48.dp)) {
                     Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (expanded) "Collapse ${service.definition.displayName}" else "Expand ${service.definition.displayName}")
@@ -311,6 +309,7 @@ internal fun ToolServiceCard(
             AnimatedVisibility(expanded) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(service.definition.description, style = MaterialTheme.typography.bodyMedium)
+                    if (required.isNotEmpty()) Text(required.joinToString("\n"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     content()
                 }
             }

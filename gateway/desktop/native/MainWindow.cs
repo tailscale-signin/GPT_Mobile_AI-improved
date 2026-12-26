@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     private readonly WrapPanel sections = new();
     private static readonly Dictionary<string, string[]> Sections = new()
     {
+        ["Marketplace"] = ["Plugins", "Starter packs", "Installed", "Web & PDF"],
         ["Jobs"] = ["Tasks", "Schedules", "Approvals"],
         ["Diagnostics"] = ["Overview", "Performance", "Failures", "Events", "Benchmarks", "Reports"],
         ["Tools"] = ["Capabilities", "GitHub", "Coding agents", "Repositories", "Tests and release checks", "Environments", "Add-ons / MCP", "Analysis"],
@@ -43,11 +44,11 @@ public partial class MainWindow : Window
     private bool compactNavigation;
     private static string PageTitle(string name) => name switch
     {
-        "Overview" => "Home", "Jobs" => "Activity", "AI center" => "AI", _ => name
+        "Overview" => "Home", "Jobs" => "Activity", "AI center" => "Models", _ => name
     };
     private static string NavigationPage(string name) => name switch
     {
-        "Chat" or "Saved" => "AI center", "Setup" => "Overview", "Connect phone" or "Android controls" => "Devices",
+        "Saved" => "Chat", "Setup" => "Overview", "Connect phone" or "Android controls" => "Devices",
         "Diagnostics" or "Benchmarks" => "Jobs", "Tools" => "Settings", _ => name
     };
     private void UpdateNavigationVisibility() { }
@@ -80,7 +81,8 @@ public partial class MainWindow : Window
         string runtime = System.IO.Path.GetFullPath(Arg(args, "--runtime") ?? System.IO.Path.Combine(AppContext.BaseDirectory, "..", "Gateway.exe"));
         if (!File.Exists(System.IO.Path.Combine(root, "current.json"))) throw new ArgumentException("This Gateway is not configured. Run Setup first.");
         bridge = new BridgeClient(root, runtime);
-        Title = "GPT Mobile · Gateway";
+        captureMode = args.Contains("--smoke-ui");
+        Title = "Nexus AI · Gateway";
         var workArea = SystemParameters.WorkArea;
         MinWidth = Math.Min(740, workArea.Width); MinHeight = Math.Min(480, workArea.Height);
         Width = Math.Min(1220, workArea.Width); Height = Math.Min(820, workArea.Height);
@@ -102,8 +104,8 @@ public partial class MainWindow : Window
         var rail = Ui.Column(brand);
         var glyphs = new Dictionary<string, string>
         {
-            ["Overview"] = "\uE80F", ["Devices"] = "\uE8CC", ["AI center"] = "\uE945",
-            ["Marketplace"] = "\uE719", ["Jobs"] = "\uE9F9", ["Settings"] = "\uE713"
+            ["Overview"] = "\uE80F", ["Chat"] = "\uE8BD", ["Marketplace"] = "\uE719",
+            ["Jobs"] = "\uE9F9", ["Devices"] = "\uE8CC", ["AI center"] = "\uE945", ["Settings"] = "\uE713"
         };
         bool compact = Width < 1000;
         var collapse = new Button();
@@ -223,6 +225,11 @@ public partial class MainWindow : Window
         if (route != next && route.Length > 0 && CacheRoute(route))
             views[route] = (page, pageScroll.Content, pageScroll.VerticalOffset);
         bool repeat = next == route;
+        nearbyPanel = null;
+        approvalVisibility = null;
+        trustedDevicesChanged = null;
+        pendingTrust = null;
+        phoneStatus = null;
         route = next; epoch++; selectedPage = destination;
         UpdateNavigationVisibility();
         heading.Text = PageTitle(destination);
@@ -294,7 +301,7 @@ public partial class MainWindow : Window
             catch { snapshot["fresh"] = false; snapshot["managerFresh"] = false; }
             RefreshUpdateCard();
             if (selectedPage == "AI center") RefreshAiCenter();
-            if (nearbyPanel is { IsLoaded: true } panel && DateTime.UtcNow >= nextNearbyCheck &&
+            if (!captureMode && nearbyPanel is { IsLoaded: true } panel && DateTime.UtcNow >= nextNearbyCheck &&
                 !nearbyBusy && Mouse.LeftButton != MouseButtonState.Pressed)
                 Run(() => RefreshNearbyRequests(panel));
             bool activeWork = snapshot.Object("service").Number("activeWorkers") > 0 || jobs.Any(job => job.State is "running" or "queued");
@@ -323,7 +330,8 @@ public partial class MainWindow : Window
         data["fresh"]?.DeepClone(), data["managerFresh"]?.DeepClone(), data.Object("manager")["recoveryCause"]?.DeepClone(),
         data.Object("manager")["recoveryAttempt"]?.DeepClone(), data.Object("manager")["recoveryRetryAt"]?.DeepClone(),
         data["openJobs"]?.DeepClone(), data["usage"]?.DeepClone(), data["measurements"]?.DeepClone(), data["devices"]?.DeepClone(),
-        data.Object("service")["activeWorkers"]?.DeepClone(), data.Object("service")["maxWorkers"]?.DeepClone(), data.Object("service")["preparingModels"]?.DeepClone(),
+        data.Object("service")["activeWorkers"]?.DeepClone(), data.Object("service")["maxWorkers"]?.DeepClone(),
+        data.Object("service")["preparingModels"]?.DeepClone(), data.Object("service")["queuedWorkers"]?.DeepClone(),
         data["activities"]?.DeepClone(), data.Object("manager")["version"]?.DeepClone());
 
     private void RefreshOverview()
@@ -474,6 +482,22 @@ public partial class MainWindow : Window
                 await Task.Delay(250); UpdateLayout();
                 if (pageScroll.ActualWidth < 300 || pageScroll.ActualHeight < 200) throw new InvalidOperationException("Native page is not usable at minimum size: " + name);
                 Ui.Capture(this, System.IO.Path.Combine(root, "native-" + name.ToLowerInvariant().Replace(' ', '-') + ".png"));
+                if (name == "Marketplace")
+                {
+                    // Read the shipped catalog and exercise actual filtering without installing anything.
+                    var plugins = Ui.Descendants<ListBox>(pageScroll).Single(list =>
+                        System.Windows.Automation.AutomationProperties.GetName(list) == "Gateway plugins");
+                    var search = Ui.Descendants<TextBox>(pageScroll).Single(box =>
+                        System.Windows.Automation.AutomationProperties.GetName(box) == "Search plugins");
+                    if (plugins.Items.Count < 2) throw new InvalidOperationException("The packaged plugin catalog did not load.");
+                    search.Text = "word-count";
+                    UpdateLayout();
+                    if ((plugins.SelectedItem as ListBoxItem)?.Tag is not JsonObject entry || entry.Text("id") != "word-count")
+                        throw new InvalidOperationException("Marketplace search did not select the requested plugin.");
+                }
+                if (name == "Devices" && !Ui.Descendants<Button>(page).Any(button =>
+                        System.Windows.Automation.AutomationProperties.GetName(button) == "Show pairing code"))
+                    throw new InvalidOperationException("Pairing is missing from Devices.");
             }
             // Exercise the actual native-product navigation at minimum size.
             // Only local history reads run; execution controls are inspected, not invoked.

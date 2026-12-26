@@ -556,13 +556,32 @@ class GatewayEngineeringClient internal constructor(
             ?: error("The gateway returned an invalid repository operation status.")
     }
 
-    internal data class ConnectionIdentity(val gatewayId: String, val principal: String, val phoneConnection: String?, val networkSettings: JsonObject?, val accountConnection: String? = null, val approveConnection: String? = null)
+    internal data class ConnectionIdentity(
+        val gatewayId: String,
+        val principal: String,
+        val phoneConnection: String?,
+        val networkSettings: JsonObject?,
+        val accountConnection: String? = null,
+        val approveConnection: String? = null,
+        val requiresPairingCode: Boolean = false
+    )
 
     internal suspend fun connectionIdentity(config: ProviderRequestConfig): ConnectionIdentity {
         val identity = json.parseToJsonElement(request(config, "identity?connect=1", root = "gateway")).jsonObject
         val gateway = requireNotNull(identity["gateway_id"]?.jsonPrimitive?.contentOrNull).also { require(it.isNotBlank()) }
         val principal = requireNotNull(identity["principal_id"]?.jsonPrimitive?.contentOrNull)
-        return ConnectionIdentity(gateway, principal, identity["phone_connection"]?.jsonPrimitive?.contentOrNull, identity["network_settings"] as? JsonObject, identity["account_connection"]?.jsonPrimitive?.contentOrNull, identity["approve_connection"]?.jsonPrimitive?.contentOrNull)
+        val length = identity["pairing_code_length"]
+        // Unknown formats must not silently fall through to legacy enrollment.
+        require(length == null || length == JsonPrimitive(4) && principal == "network:shared")
+        return ConnectionIdentity(
+            gateway,
+            principal,
+            identity["phone_connection"]?.jsonPrimitive?.contentOrNull,
+            identity["network_settings"] as? JsonObject,
+            identity["account_connection"]?.jsonPrimitive?.contentOrNull,
+            identity["approve_connection"]?.jsonPrimitive?.contentOrNull,
+            requiresPairingCode = length != null
+        )
     }
 
     internal suspend fun admissionSetting(config: ProviderRequestConfig, previous: GatewayAdmissionSetting?): GatewayAdmissionSetting {

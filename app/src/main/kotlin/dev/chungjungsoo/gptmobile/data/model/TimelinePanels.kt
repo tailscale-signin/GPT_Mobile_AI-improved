@@ -35,7 +35,7 @@ internal object TimelinePanels {
             result.append(before)
             through = end
             val raw = if (last - first in 2..32768) text.substring(first, last).trim() else ""
-            if (AnswerDataset.parse(raw) != null) {
+            if (VisualFenceAdapter.parse(null, raw) != null) {
                 result.append(text, start, end)
             } else {
                 if (changes.size >= 8) return null

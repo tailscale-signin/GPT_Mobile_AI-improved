@@ -131,7 +131,7 @@ def check_installed_launch(root, runtime, wait_state, *, stop_runtime):
     user.FindWindowW.restype = wintypes.HWND
     user.IsWindowVisible.argtypes = (wintypes.HWND,)
     def dashboard():
-        handle = user.FindWindowW(None, 'GPT Mobile · Gateway')
+        handle = user.FindWindowW(None, 'Nexus AI · Gateway')
         return handle if handle and user.IsWindowVisible(handle) else None
 
     def await_window(condition, description):

@@ -34,17 +34,17 @@ class NotificationManager @Inject constructor(
     }
 
     /** No topic, score, location or synthetic conversation ID is exposed on the lock screen. */
-    fun showAssistHighlights() {
+    fun showAssistHighlights(deliveryId: String? = null) {
         val intent = Intent(context, MainActivity::class.java).apply {
             action = ACTION_ASSIST_HIGHLIGHTS
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra(MainActivity.EXTRA_NOTIFICATION_EVENT_ID, java.util.UUID.randomUUID().toString())
+            putExtra(MainActivity.EXTRA_NOTIFICATION_EVENT_ID, deliveryId ?: java.util.UUID.randomUUID().toString())
         }
         val target = PendingIntent.getActivity(context, 881042, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_ai_notification)
             .setContentTitle("Virtual Assist")
-            .setContentText("New highlights are available on Home.")
+            .setContentText(if (deliveryId == null) "New highlights are available on Home." else "Your update is ready. Tap to open the chat.")
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentIntent(target)
             .setAutoCancel(true)

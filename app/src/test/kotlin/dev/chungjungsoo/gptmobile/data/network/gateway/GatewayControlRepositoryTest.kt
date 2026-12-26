@@ -112,6 +112,49 @@ class GatewayControlRepositoryTest {
         assertEquals(listOf("""POST{"profile":"core","confirmed":true}""", "GET"), calls)
     }
 
+    @Test fun marketplaceTestChecksCapabilityAndBindsToTheVisiblePc() = runTest {
+        val controls = repository()
+        val snapshot = controlSnapshot(principal, 1).copy(writableFields = listOf("update_mode"), capabilities = JsonObject(mapOf("marketplace.v1" to JsonPrimitive(true))))
+        seed(initial.copy(snapshot = snapshot))
+        assertTrue(runCatching { controls.marketplace(profile, "core", snapshot, testOnly = true) }.isFailure)
+        val upgraded = snapshot.copy(capabilities = JsonObject(snapshot.capabilities + ("marketplace.verify.v1" to JsonPrimitive(true))))
+        seed(initial.copy(snapshot = upgraded))
+        assertTrue(runCatching { controls.marketplace(profile, "core", upgraded.copy(installationId = "other")) }.isFailure)
+        assertTrue(runCatching { controls.marketplace(profile, "core", upgraded.copy(principalId = "other")) }.isFailure)
+        coVerify(exactly = 0) { transport.exchange(any(), any(), any(), any(), any(), any(), any(), any()) }
+        coEvery { transport.exchange(any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers {
+            assertEquals("POST", arg<String>(5))
+            assertEquals("""{"profile":"core","confirmed":true,"action":"test"}""", arg<String>(7))
+            GatewayControlResponse(200, """{"version":1,"busy":true,"packages":{"core":"testing"}}""")
+        }
+        assertEquals(JsonPrimitive(true), controls.marketplace(profile, "core", upgraded, testOnly = true)["busy"])
+    }
+
+    @Test fun pluginsRequireMatchingOwnerAndRouteAndNeverReplayMutations() = runTest {
+        val controls = repository()
+        val owner = controlSnapshot(principal, 1).copy(
+            writableFields = listOf("update_mode"),
+            capabilities = JsonObject(mapOf("marketplace.plugins.v1" to JsonPrimitive(true)))
+        )
+        val run = GatewayPluginRequest("run", "word-count", "Hello")
+        seed()
+        assertTrue(runCatching { controls.plugins(profile, owner, run) }.isFailure)
+        seed(initial.copy(snapshot = owner))
+        for (other in listOf(owner.copy(role = "viewer"), owner.copy(writableFields = emptyList()), owner.copy(principalId = "paired:other"), owner.copy(installationId = "other"))) {
+            assertTrue(runCatching { controls.plugins(profile, other, run) }.isFailure)
+        }
+        assertTrue(runCatching { controls.plugins(profile.copy(apiUrl = "http://192.168.1.10:8090/v1"), owner, run) }.isFailure)
+        coVerify(exactly = 0) { transport.exchange(any(), any(), any(), any(), any(), any(), any(), any()) }
+        coEvery { transport.exchange(initial.endpoint, initial.fingerprint, "pc", initial.token, initial.keyAlias, "POST", PLUGIN_PATH, run.encode()) } returns
+            GatewayControlResponse(200, """{"version":1,"id":"word-count","output":"Words 1"}""")
+        assertEquals("Words 1", (controls.plugins(profile, owner, run) as GatewayPluginOutput).output)
+        val remove = GatewayPluginRequest("remove", "word-count")
+        coEvery { transport.exchange(any(), any(), any(), any(), any(), "POST", PLUGIN_PATH, remove.encode()) } throws IOException("lost")
+        assertTrue(runCatching { controls.plugins(profile, owner, remove) }.isFailure)
+        coVerify(exactly = 1) { transport.exchange(any(), any(), any(), any(), any(), "POST", PLUGIN_PATH, remove.encode()) }
+        assertNull(saved().pending)
+    }
+
     @Test fun installRequiresTheVersionShownByThePairedPc() = runTest {
         seed()
         val snapshot = controlSnapshot(principal, 1).copy(writableFields = listOf("update_mode"), updates = GatewayUpdateStatus("18.0.0", "available", "18.0.2"))
@@ -300,6 +343,93 @@ class GatewayControlRepositoryTest {
         assertTrue(saved().engineeringBindingConfirmed)
         repository().refresh(profile)
         assertEquals(listOf("/gateway/pairing/claim", "/gateway/pairing/finish", "/gateway/settings", "/gateway/settings"), calls)
+    }
+
+    private fun codeOffer(expires: Long) = GatewayPairingLink(
+        initial.endpoint,
+        initial.installationId,
+        initial.fingerprint,
+        "ask_${expires}_${"a".repeat(24)}_${"b".repeat(64)}",
+        expires,
+        8090
+    )
+
+    @Test fun shortCodeOnlyAccompaniesFirstClaimAndWaitingForWindowsResumesWithoutReplayingIt() = runTest {
+        val expires = System.currentTimeMillis() / 1000 + 120
+        val offer = codeOffer(expires)
+        val paths = mutableListOf<String>()
+        var approved = false
+        coEvery { keys.publicKey(any()) } returns "phone-public-key"
+        coEvery { transport.exchange(any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers {
+            assertEquals(offer.endpoint, arg<String>(0))
+            assertEquals(offer.fingerprint, arg<String>(1))
+            assertEquals(offer.installationId, arg<String>(2))
+            val path = arg<String>(6)
+            val body = arg<String>(7)
+            paths += path
+            if (path != "/gateway/pairing/claim") assertFalse(body.contains("Z5G8"))
+            when (path) {
+                "/gateway/pairing/claim" -> {
+                    assertEquals(offer.code, arg<String>(3))
+                    assertEquals(JsonPrimitive("Z5G8"), json.decodeFromString<JsonObject>(body)["pairing_code"])
+                    GatewayControlResponse(200, """{"pairing_id":"ask_request","state":"awaiting_confirmation","expires_at":$expires.0}""")
+                }
+                "/gateway/pairing/finish" -> {
+                    assertEquals(offer.code, arg<String>(3))
+                    if (approved) {
+                        GatewayControlResponse(200, """{"endpoint":"${initial.endpoint}","installation_id":"pc","principal_id":"$principal","device_id":"${initial.deviceId}","role":"owner","token":"token","fingerprint":"${initial.fingerprint}","gateway_port":8090,"engineering_connection":true}""")
+                    } else {
+                        GatewayControlResponse(202, "{}")
+                    }
+                }
+                "/gateway/settings" -> {
+                    assertEquals("token", arg<String>(3))
+                    GatewayControlResponse(200, json.encodeToString(controlSnapshot(principal, 2)))
+                }
+                else -> error("Unexpected request")
+            }
+        }
+        val controls = repository()
+        controls.pairWithCode(profile, offer, "z5g8")
+        val state = requireNotNull(controls.states.value[profile.uid])
+        assertFalse(state.writable)
+        assertEquals(gatewayApprovalText("pc", offer.fingerprint, offer.code, "phone-public-key"), state.deviceFingerprint)
+        assertTrue(vault.references().all { !requireNotNull(vault.read(it)).decodeToString().contains("Z5G8", ignoreCase = true) })
+        val restarted = repository()
+        assertNull(restarted.refreshExistingOwner(profile))
+        restarted.refresh(profile)
+        assertEquals(GatewayControlPhase.PAIRING, restarted.states.value[profile.uid]?.phase)
+        approved = true
+        restarted.refresh(profile)
+        assertTrue(saved().engineeringBindingConfirmed)
+        assertTrue(repository().refreshExistingOwner(profile)?.writable == true)
+        assertEquals(listOf("/gateway/pairing/claim", "/gateway/pairing/finish", "/gateway/pairing/finish", "/gateway/settings", "/gateway/settings"), paths)
+    }
+
+    @Test fun rejectedCodesAreNotStoredOrReplayedAndCannotReplaceAnotherBinding() = runTest {
+        val offer = codeOffer(System.currentTimeMillis() / 1000 + 120)
+        val controls = repository()
+        assertTrue(runCatching { controls.pairWithCode(profile, offer.copy(gatewayPort = 8123), "Z5G8") }.isFailure)
+        assertTrue(runCatching { controls.pairWithCode(profile, offer.copy(expiresAt = 0), "Z5G8") }.isFailure)
+        assertTrue(runCatching { controls.pairWithCode(profile, offer, "Z5") }.isFailure)
+        coEvery { keys.publicKey(any()) } returns "phone-public-key"
+        for ((status, code, reason) in listOf(
+            Triple(401, "pairing_code_invalid", GatewayPairingCodeRejected.Reason.INVALID),
+            Triple(429, "pairing_code_locked", GatewayPairingCodeRejected.Reason.LOCKED),
+            Triple(401, "access_revoked", GatewayPairingCodeRejected.Reason.REVOKED)
+        )) {
+            coEvery { transport.exchange(any(), any(), any(), any(), any(), any(), any(), any()) } returns
+                GatewayControlResponse(status, """{"error":{"code":"$code"}}""")
+            val failure = runCatching { controls.pairWithCode(profile, offer, "Z5G8") }.exceptionOrNull()
+            assertEquals(reason, (failure as? GatewayPairingCodeRejected)?.reason)
+            controls.refresh(profile)
+            assertTrue(vault.references().isEmpty())
+        }
+        seed()
+        assertTrue(runCatching { controls.pairWithCode(profile, offer, "Z5G8") }.isFailure)
+        seed(initial.copy(revoked = true, token = ""))
+        assertTrue(runCatching { controls.pairWithCode(profile, offer.copy(fingerprint = "b".repeat(64)), "Z5G8") }.isFailure)
+        coVerify(exactly = 3) { transport.exchange(any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test fun signedOwnerPairingBindsOnlyTheReportedInferenceAddress() = runTest {

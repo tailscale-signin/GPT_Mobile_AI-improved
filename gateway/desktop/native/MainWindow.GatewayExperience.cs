@@ -14,19 +14,20 @@ public partial class MainWindow
 
     private void BuildDevicesCenter()
     {
-        page.Children.Add(Ui.Card(Ui.Column(Ui.Text("Connect your phone", 24, bold: true),
-            Ui.Text("On the same private Wi-Fi, open Nexus AI and select this PC. Trusted phones reconnect automatically.", 15, "MutedBrush"),
-            Ui.Actions(Ui.Button("Connection options", () => Navigate("Connect phone"), true),
-                Ui.Button("Setup guide", () => { setupStep = 0; Navigate("Setup"); }))), true));
         AddNearbyRequests(page);
+        page.Children.Add(Ui.Actions(Ui.Button("QR code and connection options", () => Navigate("Connect phone")),
+            Ui.Button("Setup guide", () => { setupStep = 0; Navigate("Setup"); })));
         var devices = Ui.Column(Ui.Text("Trusted devices", 21, bold: true));
         var list = new StackPanel();
         devices.Children.Add(list);
         async Task LoadDevices()
         {
             var result = await Call("control-devices");
+            RenderDevices(result.Array("items").OfType<JsonObject>().Where(d => !d.Flag("revoked")).ToArray());
+        }
+        void RenderDevices(JsonObject[] rows)
+        {
             list.Children.Clear();
-            var rows = result.Array("items").OfType<JsonObject>().Where(d => !d.Flag("revoked")).ToArray();
             if (rows.Length == 0) list.Children.Add(Ui.Text("No trusted devices yet.", 15, "MutedBrush"));
             foreach (var device in rows)
             {
@@ -41,6 +42,7 @@ public partial class MainWindow
                 list.Children.Add(Ui.Card(row));
             }
         }
+        trustedDevicesChanged = RenderDevices;
         devices.Children.Add(Ui.Button("Refresh devices", () => Run(LoadDevices)));
         devices.Children.Add(Ui.Button("Device permissions and approvals", () => Navigate("Settings/Devices")));
         page.Children.Add(Ui.Card(devices));
@@ -157,15 +159,15 @@ public partial class MainWindow
         {
             body.Children.Add(Ui.Text("Connect your phone", 26, bold: true));
             body.Children.Add(Ui.Text("Step 2 of 3", 15, "PrimaryBrush"));
-            body.Children.Add(Ui.Text("Open Nexus AI on the same private Wi-Fi. Choose this PC and tap Connect. Approved phones reconnect on their own.", 15, "MutedBrush"));
-            AddNearbyRequests(body);
+            body.Children.Add(Ui.Text("Use the same private Wi-Fi. Once approved, your phone reconnects automatically.", 15, "MutedBrush"));
+            AddNearbyRequests(body, reveal: true);
             body.Children.Add(Ui.Actions(Ui.Button("Other connection options", () => Navigate("Connect phone")),
                 Ui.Button("I’ve connected my phone", () => { setupStep = 2; Navigate("Setup"); })));
         }
         else
         {
             body.Children.Add(Ui.Text("Connection guide complete", 26, bold: true));
-            body.Children.Add(Ui.Text("Open Home to check the connection. You can add web tools any time in Marketplace.", 15, "MutedBrush"));
+            body.Children.Add(Ui.Text("Open Home to check the connection or choose a starter pack in Marketplace.", 15, "MutedBrush"));
             body.Children.Add(Ui.Text("Step 3 of 3 · Start using Gateway from your phone.", 15, "MutedBrush"));
             body.Children.Add(Ui.Button("Finish setup", () =>
             {

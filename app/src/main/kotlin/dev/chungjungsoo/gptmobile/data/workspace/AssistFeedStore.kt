@@ -15,6 +15,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
+import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import java.util.concurrent.TimeUnit
@@ -72,6 +73,7 @@ class AssistFeedStore @Inject constructor(
         val now = System.currentTimeMillis()
         var snapshot = next.copy(
             dismissed = next.dismissed.distinct().takeLast(80),
+            opened = next.opened.distinct().takeLast(48),
             highlights = next.highlights.filter { it.expires > now }.distinctBy { it.id }.sortedByDescending { it.at }.take(24)
         )
         if (data.value == snapshot) return
@@ -139,29 +141,55 @@ class AssistFeedStore @Inject constructor(
         }
     }
 
-    internal suspend fun originalTeam(chat: Int, message: Int): AssistTeam? {
+    private suspend fun originalQuestion(chat: Int, message: Int): String? {
         val room = workspace.database.chatRoomDao().getChatRoomsByIds(listOf(chat)).singleOrNull() ?: return null
         if (room.privacyModeEnabled || room.privacyModeLocked || room.isTemporary) return null
         val original = workspace.database.messageDao().message(message) ?: return null
         if (original.chatId != chat || original.platformType != null) return null
-        return AssistFeedRules.candidate(original.content)
+        return original.content
+    }
+
+    internal suspend fun validSource(f: AssistFollow, memory: FactVaultRepository): Boolean {
+        if (!f.learned) return true
+        val snapshot = memory.state.value
+        if (!snapshot.permitsAssist() || f.suppressedBy(snapshot)) return false
+        val scope = memory.scopeForChat(f.sourceChat)
+        if (scope.key != "personal" || scope.isTemporary || scope.privacyLocked || f.sourceChat in scope.privateChatIds) return false
+        if (!originalMatches(f, snapshot)) return false
+        val latest = memory.state.value
+        return latest.permitsAssist() && !f.suppressedBy(latest) && (latest === snapshot || originalMatches(f, latest))
+    }
+
+    private suspend fun originalMatches(f: AssistFollow, snapshot: FactVaultSnapshot): Boolean {
+        val question = originalQuestion(f.sourceChat, f.sourceMessage) ?: return false
+        if (f.team) return AssistFeedRules.candidate(question)?.id == f.id
+        return AssistFeedRules.recurringInterest(question, f.sourceChat, f.sourceMessage, snapshot, System.currentTimeMillis()) == f.name
     }
 
     /** Called only from accepted, personal user-message capture. Never dispatch a prompt to a model. */
-    internal suspend fun learn(query: String, chat: Int, message: Int, accepted: Long) {
+    internal suspend fun learn(query: String, chat: Int, message: Int, accepted: Long, memory: FactVaultSnapshot? = null) {
         if (!tasks.options.value.enabled || privacy.snapshot().enabled || PrivacyModeStore.active()) return
         try {
             val policy = privacy.snapshot().revision
             val (token, snapshot) = read()
             val p = snapshot.preferences
-            if (!p.learning || !p.autoTeams) return
-            val team = AssistFeedRules.candidate(query) ?: return
-            if (originalTeam(chat, message) != team) return
+            if (!p.learning || !p.autoTeams && !p.autoTopics || accepted <= snapshot.clearedAt) return
+            val team = if (p.autoTeams) AssistFeedRules.candidate(query) else null
+            val topic = if (team == null && p.autoTopics && memory != null) AssistFeedRules.recurringInterest(query, chat, message, memory, accepted) else null
+            if (team == null && topic == null || originalQuestion(chat, message) != query) return
             mutex.withLock {
                 if (!valid(token, policy)) return@withLock
                 val current = data.value
                 if (current.follows.size >= 20) return@withLock
-                val next = current.addTeam(team, accepted, chat, message)
+                val next = if (team != null) {
+                    current.addTeam(team, accepted, chat, message)
+                } else {
+                    val name = requireNotNull(topic)
+                    if (name in current.muted || current.follows.any { it.name.equals(name, true) }) return@withLock
+                    if (current.follows.count { it.learned && !it.team && !it.expired(accepted) } >= 3) return@withLock
+                    val follow = AssistFollow(java.util.UUID.randomUUID().toString(), name, accepted, chat, message, team = false)
+                    current.copy(follows = current.follows + follow)
+                }
                 if (next != current) {
                     saveLocked(next)
                     AssistFollowNotice.added(next.follows.last())
@@ -214,31 +242,44 @@ class AssistFeedStore @Inject constructor(
         } else {
             require(item in data.value.visible(now, memory.value).highlights)
             val follow = data.value.follows.firstOrNull { it.id == item.followId && it.learned }
-            if (follow != null) require(originalTeam(follow.sourceChat, follow.sourceMessage)?.id == follow.id)
+            if (follow != null) require(originalMatches(follow, memory.value))
         }
         val db = workspace.database
-        db.withTransaction {
-            val room = ChatRoomV2(title = item.title.take(75), enabledPlatform = listOf(profile.uid))
+        val policy = privacy.snapshot()
+        require(!policy.enabled && (item.replyProfile.isBlank() || item.replyProfile == profile.uid))
+        // The receipt is committed with both messages. It contains no topic or search
+        // text, is removed with its chat and survives a crash before the feed is marked read.
+        val receipt = "assist-chat:" + dev.chungjungsoo.gptmobile.data.research.researchHash(item.deliveryKey)
+        fun ensureCurrent() {
+            check(privacy.snapshot() == policy)
+            // A source may be forgotten while Room is waiting for its transaction.
+            if (item.kind != "calendar") check(item in data.value.visible(System.currentTimeMillis(), memory.value).highlights)
+        }
+        val opened = db.withTransaction {
+            workspace.dao.get(receipt)?.takeIf { it.kind == "assist_chat" }?.chatId?.let { existing ->
+                val previous = db.chatRoomDao().getChatRoomsByIds(listOf(existing)).singleOrNull()
+                if (previous != null) {
+                    require(!previous.isTemporary && !previous.privacyModeEnabled && !previous.privacyModeLocked)
+                    ensureCurrent()
+                    return@withTransaction existing
+                }
+            }
+            val hideScore = data.value.preferences.hideScores && item.kind in setOf("score", "news")
+            val title = if (hideScore) "Virtual Assist · Team update" else AssistBriefing.plain(item.title).take(75)
+            val room = ChatRoomV2(title = title, enabledPlatform = listOf(profile.uid))
             val chat = db.chatRoomDao().addChatRoom(room).toInt()
             db.chatPlatformModelDao().upsertChatPlatformModel(ChatPlatformModelV2(chat, profile.uid, profile.model))
             val messages = db.messageDao()
             messages.addMessages(MessageV2(chatId = chat, content = "Open this Virtual Assist highlight", platformType = null))
             val parent = messages.rawLoadMessages(chat).single().id
-            val body = buildString {
-                appendLine("**Virtual Assist · Public update**")
-                appendLine()
-                appendLine("> " + AssistBriefing.plain(item.title))
-                appendLine("> " + AssistBriefing.plain(item.detail))
-                if (item.url.isNotBlank()) appendLine("[${AssistBriefing.plain(item.source)}](${item.url})")
-                if (item.news.isNotBlank()) appendLine("> " + AssistBriefing.plain(item.news))
-                if (item.newsUrl.isNotBlank()) appendLine("[Team news](${item.newsUrl})")
-            }
-            messages.addMessages(MessageV2(chatId = chat, content = body, platformType = profile.uid, linkedMessageId = parent))
-            check(!privacy.snapshot().enabled)
-            // A source may be forgotten while Room is waiting for its transaction.
-            if (item.kind != "calendar") check(item in data.value.visible(System.currentTimeMillis(), memory.value).highlights)
+            messages.addMessages(MessageV2(chatId = chat, content = item.chatBriefing(), platformType = profile.uid, linkedMessageId = parent))
+            workspace.dao.save(WorkspaceRecord(receipt, "assist_chat", "Virtual Assist", "{}", chatId = chat))
+            ensureCurrent()
             chat
         }
+        if (item.deliveryKey !in data.value.opened) saveLocked(data.value.copy(opened = data.value.opened + item.deliveryKey))
+        ensureCurrent()
+        opened
     }
 
     internal companion object {

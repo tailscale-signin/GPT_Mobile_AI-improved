@@ -240,7 +240,7 @@ class FactVaultRepository @Inject constructor(
         }
         val selected = MemoryRecallPolicy.select(query, candidates, settings, previousContext, now, semanticScores)
         // Policy/fact mutation while ranking makes the entire preview ineligible.
-        return if (_state.value == snapshot) FactRecall(selected, includesHistory = history) else FactRecall()
+        return if (_state.value.sameRecallInputs(snapshot)) FactRecall(selected, includesHistory = history) else FactRecall()
     }
 
     suspend fun prepareTurn(query: String, chatId: Int, messageId: Int, isLocal: Boolean = false, capture: Boolean = true, scope: String? = null, previousContext: String = "", includeLocalOnly: Boolean = false, recall: Boolean = true): FactRecall = withContext(Dispatchers.Default) {
@@ -292,7 +292,7 @@ class FactVaultRepository @Inject constructor(
                     chatId !in boundary.privateChatIds &&
                     !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()
                 ) {
-                    assistant.get().learn(query, chatId, messageId, now)
+                    assistant.get().learn(query, chatId, messageId, now, current)
                 }
                 capturedAcceptedMessages.add(acceptedKey)
                 while (capturedAcceptedMessages.size > 2048) capturedAcceptedMessages.remove(capturedAcceptedMessages.first())

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -171,30 +172,48 @@ fun FactVaultScreen(viewModel: FactVaultViewModel, onBack: () -> Unit, onOpenCon
         }) { padding ->
             LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                    Card(
+                        shape = RoundedCornerShape(26.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                    ) {
                         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(if (vault.enabled) "Memory is on" else "Memory is off", style = MaterialTheme.typography.titleMedium)
-                                    SettingsHelpIcon("Private saved facts, recurring topics, semantic recall, and indexed documents are managed here.")
+                                Column(Modifier.weight(1f)) {
+                                    Text(if (vault.enabled) "Memory is on" else "Memory is off", style = MaterialTheme.typography.titleLarge)
+                                    Text(
+                                        when {
+                                            !vault.enabled -> "Resume when you’re ready. Saved details stay on this device."
+                                            !settings.recallEnabled -> "Recall is paused"
+                                            settings.sameChatOnly -> "Each chat uses its own memories"
+                                            else -> "Relevant details carry over to eligible chats"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
                                 }
                                 Switch(vault.enabled, viewModel::setEnabled, enabled = !busy, modifier = Modifier.semantics { contentDescription = "Enable Local Memory" })
                             }
-                            if (vault.enabled) {
-                                Text(
-                                    when {
-                                        !settings.recallEnabled -> "Recall is paused"
-                                        settings.sameChatOnly -> "Recall stays in the original chat"
-                                        else -> "Across conversations · Includes short questions"
-                                    },
-                                    style = MaterialTheme.typography.titleLarge
-                                )
-                                VaultToggle("Recall across conversations", settings.recallEnabled && !settings.sameChatOnly, !busy, "Respects temporary chats, project boundaries and private memories.") {
-                                    viewModel.updateSettings(settings.copy(recallEnabled = settings.recallEnabled || it, sameChatOnly = !it))
-                                }
-                            }
-                            Text(if (settings.allowCloudRecall) "Remote sharing allowed for eligible memories" else "Remote sharing is off", style = MaterialTheme.typography.bodyMedium)
                             Text("${vault.facts.count { it.enabled && !it.awaitingReview && it.supersededBy == null }} saved · ${vault.facts.count { it.awaitingReview || it.pendingReplacements.isNotEmpty() }} to review · ${documents.size} sources", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+                if (vault.enabled && tab == "Memories") {
+                    item {
+                        SettingsPanel("Where to use Memory") {
+                            VaultToggle("Recall across conversations", settings.recallEnabled && !settings.sameChatOnly, !busy, "Temporary chats are excluded. Project and private boundaries still apply.") {
+                                viewModel.updateSettings(settings.copy(recallEnabled = settings.recallEnabled || it, sameChatOnly = !it))
+                            }
+                            VaultToggle("Share with cloud profiles", settings.allowCloudRecall, !busy && settings.recallEnabled, "Only relevant details reach allowed profiles. Local-only memories never leave the phone.") {
+                                viewModel.updateSettings(settings.copy(allowCloudRecall = it))
+                            }
+                            Text(
+                                when {
+                                    !settings.recallEnabled -> "Turn on recall in Settings to use saved details."
+                                    !settings.allowCloudRecall -> "Cloud sharing is off. Recall is available on your phone and private network."
+                                    else -> "Cloud sharing is on. Free models and excluded profiles cannot use saved details."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }

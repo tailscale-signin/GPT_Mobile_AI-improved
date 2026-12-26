@@ -283,12 +283,12 @@ fun ThemeSettingsScreen(onDismiss: () -> Unit, asDialog: Boolean = true, initial
                                                     FilterChip(selected = draft.overlayMaterial == value, onClick = { editor.edit { it.copy(overlayMaterial = value) } }, label = { Text(value.replaceFirstChar { it.uppercase() }) })
                                                 }
                                             }
-                                            Text("Glass uses an 70% opaque theme background. Text and icons stay sharp.", style = MaterialTheme.typography.bodySmall)
+                                            Text("Glass lets the screen behind a popup show through a tinted surface.", style = MaterialTheme.typography.bodySmall)
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text("Background blur", Modifier.weight(1f))
                                                 Switch(checked = draft.overlayBlur == "auto", onCheckedChange = { enabled -> editor.edit { it.copy(overlayBlur = if (enabled) "auto" else "off") } })
                                             }
-                                            Text("Strong 40 dp background blur. Turning this off keeps the theme tint; text and icons remain sharp.", style = MaterialTheme.typography.bodySmall)
+                                            Text("Blur softens the background behind menus and dialogs. Turn it off to keep just the tint.", style = MaterialTheme.typography.bodySmall)
                                             androidx.compose.runtime.CompositionLocalProvider(dev.chungjungsoo.gptmobile.presentation.common.LocalOverlayMaterial provides draft.overlayMaterial, dev.chungjungsoo.gptmobile.presentation.common.LocalOverlayBlur provides draft.overlayBlur) {
                                                 dev.chungjungsoo.gptmobile.presentation.common.GlassMaterialPreview()
                                             }

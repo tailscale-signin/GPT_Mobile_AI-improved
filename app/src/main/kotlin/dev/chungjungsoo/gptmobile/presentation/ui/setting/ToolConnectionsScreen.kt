@@ -110,7 +110,10 @@ fun ToolConnectionsScreen(
     viewModel: ToolConnectionsViewModel = hiltViewModel(),
     onLaunchOAuth: (String) -> Unit = {},
     onMarketplaceClick: () -> Unit = {},
+    onWebCatalogClick: () -> Unit = onMarketplaceClick,
     onOpenGitHubConversation: (Int) -> Unit = {},
+    openPlugin: String = "",
+    onPluginOpened: () -> Unit = {},
     onAddConnectionClick: () -> Unit,
     onEditConnectionClick: (String) -> Unit,
     onNavigationClick: () -> Unit
@@ -119,7 +122,7 @@ fun ToolConnectionsScreen(
     var search by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val memory: FactVaultViewModel = hiltViewModel()
     val vault by memory.vault.collectAsStateWithLifecycle()
-    var memorySettingsOpen by remember { mutableStateOf(false) }
+    var memorySettingsOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     if (memorySettingsOpen) {
         dev.chungjungsoo.gptmobile.presentation.common.FadingDialog(onDismissRequest = { memorySettingsOpen = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
             FactVaultScreen(memory, onBack = { memorySettingsOpen = false })
@@ -156,7 +159,6 @@ fun ToolConnectionsScreen(
             }
         )
     }
-    var delegationSettingsOpen by remember { mutableStateOf(false) }
     var pairingLink by remember { mutableStateOf<String?>(null) }
     val pairingContext = LocalContext.current
     pairingLink?.let { entered ->
@@ -265,19 +267,61 @@ fun ToolConnectionsScreen(
         }
     }
 
-    val services = toolServiceItems(uiState.connections, installations)
+    val services = remember(uiState.connections, installations) { toolServiceItems(uiState.connections, installations) }
+    val assist: VirtualAssistViewModel = hiltViewModel()
+    val assistOptions by assist.options.collectAsStateWithLifecycle()
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(PluginPage.ALL) }
+    var webSection by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(WebSection.OVERVIEW) }
+    var amazonFromSources by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var addAmazonKey by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     fun navigate(target: PluginPage) {
+        if (target == PluginPage.SEARCH && page != PluginPage.AMAZON) {
+            webSection = when {
+                search.isBlank() -> WebSection.OVERVIEW
+                search.contains("crawl", true) || search.contains("intelligence", true) -> WebSection.CRAWLING
+                search.contains("web", true) || search.contains("page", true) -> WebSection.OVERVIEW
+                else -> WebSection.SOURCES
+            }
+        }
+        amazonFromSources = page == PluginPage.SEARCH && target == PluginPage.AMAZON
         page = target
         search = ""
         toolkitFilter = ToolkitFilter.ALL
     }
-    LaunchedEffect(page) { scrollState.scrollTo(0) }
+    fun goBack() {
+        when {
+            page == PluginPage.ALL -> onNavigationClick()
+            amazonFromSources -> navigate(PluginPage.SEARCH)
+            else -> navigate(PluginPage.ALL)
+        }
+    }
+    LaunchedEffect(openPlugin) {
+        when (openPlugin) {
+            "amazon" -> navigate(PluginPage.AMAZON)
+            "web-search", "web-crawling" -> {
+                navigate(PluginPage.SEARCH)
+                webSection = if (openPlugin == "web-crawling") WebSection.CRAWLING else WebSection.OVERVIEW
+            }
+        }
+        if (openPlugin.isNotBlank()) onPluginOpened()
+    }
+    LaunchedEffect(page, webSection) { scrollState.scrollTo(0) }
+    if (addAmazonKey) {
+        BackHandler { addAmazonKey = false }
+        ToolConnectionEditorScreen(
+            viewModel = viewModel,
+            onNavigationClick = { addAmazonKey = false },
+            onSaveComplete = { addAmazonKey = false },
+            probeAfterSave = false,
+            startWithAmazon = true
+        )
+        return
+    }
     if (page == PluginPage.ASSIST) {
         VirtualAssistPanel(onBack = { navigate(PluginPage.ALL) })
         return
     }
-    androidx.activity.compose.BackHandler(enabled = page != PluginPage.ALL) { navigate(PluginPage.ALL) }
+    BackHandler(enabled = page != PluginPage.ALL) { goBack() }
     fun serviceEnabled(service: ToolServiceItem): Boolean = (service.id != ToolPluginId.LOCAL_MEMORY || vault.enabled) &&
         features.isToolPluginEnabled(service.id) &&
         (service.integrated || service.packages.any { installations[it.id]?.enabled == true } || service.connections.any { features.isToolPluginEnabled(ToolPluginId.connection(it.connectionUid)) })
@@ -352,7 +396,7 @@ fun ToolConnectionsScreen(
                 onAddClick = onAddConnectionClick,
                 onMarketplaceClick = onMarketplaceClick,
                 pageTitle = page.title,
-                onNavigationClick = { if (page == PluginPage.ALL) onNavigationClick() else navigate(PluginPage.ALL) }
+                onNavigationClick = ::goBack
             )
         }
     ) { innerPadding ->
@@ -361,54 +405,33 @@ fun ToolConnectionsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (page == PluginPage.SEARCH) {
-                Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Search, read and research", style = MaterialTheme.typography.titleLarge)
-                        Text("Choose how Nexus finds evidence. Each source keeps its own permissions and profile access.", style = MaterialTheme.typography.bodyMedium)
-                        listOf(ToolPluginId.WEB_SEARCH to "Search engines", ToolPluginId.READ_URL to "Read a page", ToolPluginId.CRAWLERS to "Crawl multiple pages").forEach { (id, title) ->
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = { pluginSettings = id }, modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp))
-                                    Text(title, Modifier.padding(start = 8.dp))
-                                }
-                                Switch(features.isToolPluginEnabled(id), { viewModel.setPluginEnabled(id, it) })
-                            }
-                        }
-                        TextButton(onClick = onMarketplaceClick) { Text("Browse more sources") }
-                    }
+                WebSearchPage(
+                    features = features,
+                    viewModel = viewModel,
+                    test = uiState.connectionHealth[ToolPluginId.WEB_SEARCH],
+                    section = webSection,
+                    onSection = { webSection = it },
+                    onConfigure = { pluginSettings = it },
+                    onAmazon = { navigate(PluginPage.AMAZON) },
+                    onCatalog = onWebCatalogClick
+                )
+                if (webSection != WebSection.SOURCES) {
+                    Spacer(Modifier.height(24.dp))
+                    return@Column
                 }
-                Text("Sources and connections", style = MaterialTheme.typography.titleMedium)
             }
             if (page == PluginPage.AMAZON) {
-                val key = uiState.connections.any { it.type == ToolConnectionType.AMAZON_SERPAPI && it.secretRef != null && features.isToolPluginEnabled(ToolPluginId.connection(it.connectionUid)) }
-                val paid = features.isToolPluginEnabled(ToolPluginId.AMAZON_SEARCH)
-                val free = features.isToolPluginEnabled(ToolPluginId.AMAZON_FREE)
-                Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Amazon", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                            Switch(free || paid, { enabled ->
-                                if (enabled) {
-                                    viewModel.setPluginEnabled(ToolPluginId.AMAZON_FREE, true)
-                                } else {
-                                    viewModel.setPluginsEnabled(setOf(ToolPluginId.AMAZON_FREE, ToolPluginId.AMAZON_SEARCH), false)
-                                }
-                            })
-                        }
-                        Text(
-                            when {
-                                key && paid -> "SerpApi enabled · Uses your search allowance"
-                                free -> "Free public search · No key required"
-                                else -> "Turn on free search to get started."
-                            }
-                        )
-                        Text("Choose Amazon in each AI profile. Free search is used when no permitted key is available. Keep free search enabled for fallback.", style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = { pluginSettings = ToolPluginId.AMAZON_FREE }) { Text("Marketplace and price history") }
-                    }
-                }
-                Text("Access options", style = MaterialTheme.typography.titleMedium)
+                AmazonPluginPage(
+                    features = features,
+                    state = uiState,
+                    viewModel = viewModel,
+                    onConfigure = { pluginSettings = it },
+                    onAddKey = { addAmazonKey = true },
+                    onAddMcp = { amazonMcpSetup = true }
+                )
+            } else {
+                ToolkitControls(search, { search = it }, toolkitFilter, { toolkitFilter = it }, toolkitSort, { toolkitSort = it })
             }
-            ToolkitControls(search, { search = it }, toolkitFilter, { toolkitFilter = it }, toolkitSort, { toolkitSort = it })
             dev.chungjungsoo.gptmobile.presentation.common.DetailsSection(stringResource(R.string.audit_connections_permissions)) {
                 TextButton(onClick = { showAccessAudit = true }) { Text(stringResource(R.string.permission_audit_title)) }
                 TextButton(onClick = onAddConnectionClick) { Text(stringResource(R.string.audit_add_connection)) }
@@ -428,19 +451,32 @@ fun ToolConnectionsScreen(
             val matched = sortedToolServices(services, search, toolkitFilter, toolkitSort, ::serviceEnabled) { it.requiredFields(installations).isNotEmpty() }
             if (page == PluginPage.ALL) {
                 val searchItems = matched.filter { it.pluginPage() == PluginPage.SEARCH }
-                if (searchItems.isNotEmpty() || "web search".contains(search, true)) {
-                    PluginPageEntry(PluginPage.SEARCH, "${searchItems.count(::serviceEnabled)} active · Engines, pages, crawlers and specialist sources") { navigate(PluginPage.SEARCH) }
+                if (searchItems.isNotEmpty()) {
+                    val detail = if (features.isToolPluginEnabled(ToolPluginId.WEB_ACCESS)) "${searchItems.count(::serviceEnabled)} enabled · Engines, pages and crawlers" else "Paused · Manage sources"
+                    PluginPageEntry(PluginPage.SEARCH, detail) { navigate(PluginPage.SEARCH) }
                 }
-                if (matched.any { it.pluginPage() == PluginPage.AMAZON } || "amazon".contains(search, true)) {
-                    PluginPageEntry(PluginPage.AMAZON, "Shopping, price history and optional SerpApi") { navigate(PluginPage.AMAZON) }
+                if (matched.any { it.pluginPage() == PluginPage.AMAZON }) {
+                    val method = when {
+                        features.isToolPluginEnabled(ToolPluginId.AMAZON_SEARCH) -> "Connected providers"
+                        features.isToolPluginEnabled(ToolPluginId.AMAZON_FREE) -> "Free public search"
+                        else -> "Off"
+                    }
+                    PluginPageEntry(PluginPage.AMAZON, "$method · Products and price history") { navigate(PluginPage.AMAZON) }
                 }
-                if (matchesAssistSearch(search)) {
-                    PluginPageEntry(PluginPage.ASSIST, "Home highlights, local updates and reminders") { navigate(PluginPage.ASSIST) }
+                if (matchesAssistSearch(search) && toolkitFilter != ToolkitFilter.MCP && (toolkitFilter != ToolkitFilter.ENABLED || assistOptions.enabled)) {
+                    val status = if (assistOptions.enabled) "On" else "Off"
+                    PluginPageEntry(PluginPage.ASSIST, "$status · Home highlights, updates and reminders") { navigate(PluginPage.ASSIST) }
                 }
             }
             val visible = matched.filter { it.pluginPage() == page }
                 .filterNot { page == PluginPage.SEARCH && it.id in setOf(ToolPluginId.WEB_SEARCH, ToolPluginId.READ_URL, ToolPluginId.CRAWLERS) && it.connections.isEmpty() && it.packages.isEmpty() }
-            if (matched.isEmpty() && search.isNotBlank() && !matchesAssistSearch(search)) Text("No services match your selection.", style = MaterialTheme.typography.bodyMedium)
+                .filterNot { page == PluginPage.AMAZON && it.integrated && it.connections.isEmpty() && it.packages.isEmpty() }
+            if (page != PluginPage.AMAZON &&
+                search.isNotBlank() &&
+                (if (page == PluginPage.ALL) matched.isEmpty() && !matchesAssistSearch(search) else visible.isEmpty())
+            ) {
+                Text("No services match your selection.", style = MaterialTheme.typography.bodyMedium)
+            }
             visible.forEach { service ->
                 key(service.id) {
                     val required = service.requiredFields(installations)
@@ -454,7 +490,8 @@ fun ToolConnectionsScreen(
                             if (service.id == ToolPluginId.LOCAL_MEMORY) {
                                 memory.setEnabled(enabled)
                             } else {
-                                viewModel.setPluginsEnabled(setOf(service.id) + service.connections.map { ToolPluginId.connection(it.connectionUid) }, enabled)
+                                // A service switch must not re-enable previously blocked connections.
+                                viewModel.setPluginEnabled(service.id, enabled)
                             }
                             service.packages.forEach { entry ->
                                 if (!enabled || installations[entry.id]?.ready(entry) == true) marketplaceViewModel.setEnabled(entry, enabled)
@@ -469,7 +506,10 @@ fun ToolConnectionsScreen(
                             }
                         ),
                         required = required,
-                        toggleEnabled = ready || serviceEnabled(service)
+                        showToggle = service.id != ToolPluginId.AMAZON_SEARCH,
+                        toggleEnabled = (ready || serviceEnabled(service)) &&
+                            (page != PluginPage.SEARCH || features.isToolPluginEnabled(ToolPluginId.WEB_ACCESS)) &&
+                            (page != PluginPage.AMAZON || features.isToolPluginEnabled(ToolPluginId.AMAZON_SEARCH))
                     ) {
                         if (service.integrated) {
                             val destination = pluginSettingsDestination(service.definition)
@@ -477,30 +517,12 @@ fun ToolConnectionsScreen(
                                 dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("PluginSettings", "route · plugin=${service.id} · destination=$destination")
                                 when (destination) {
                                     PluginSettingsDestination.HEALTH -> context.startActivity(Intent(context, dev.chungjungsoo.gptmobile.presentation.ui.health.HealthConnectActivity::class.java))
-                                    PluginSettingsDestination.DELEGATION -> delegationSettingsOpen = true
                                     PluginSettingsDestination.MEMORY -> memorySettingsOpen = true
                                     else -> pluginSettings = service.id
                                 }
                             }) {
                                 Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp))
                                 Text("Configure", Modifier.padding(start = 8.dp))
-                            }
-                            if (service.id == ToolPluginId.AMAZON_SEARCH && service.connections.isEmpty()) {
-                                TextButton(onClick = onAddConnectionClick) { Text("Connect Amazon Search · SerpApi") }
-                            }
-                            if (service.id == ToolPluginId.AMAZON_SEARCH) {
-                                OutlinedButton(onClick = { amazonMcpSetup = true }) {
-                                    Icon(Icons.Rounded.Hub, null, Modifier.size(18.dp))
-                                    Text("Connect Jan Nafta MCP", Modifier.padding(start = 8.dp))
-                                }
-                            }
-                            if (service.id == ToolPluginId.AMAZON_FREE) {
-                                Text("No API key required · Canada, US, UK and France. Tap a product for details and automatically loaded price history. Amazon may block public pages.", style = MaterialTheme.typography.bodySmall)
-                                OutlinedButton(
-                                    onClick = viewModel::testAmazonFreeSearch,
-                                    enabled = features.isToolPluginEnabled(ToolPluginId.AMAZON_FREE) && uiState.connectionHealth[ToolPluginId.AMAZON_FREE]?.status != ToolConnectionHealthStatus.CHECKING
-                                ) { Text("Test search · 1 request") }
-                                uiState.connectionHealth[ToolPluginId.AMAZON_FREE]?.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                             }
                         }
                         service.packages.forEach { entry ->
@@ -541,13 +563,6 @@ fun ToolConnectionsScreen(
         }
     }
     dev.chungjungsoo.gptmobile.presentation.ui.mcp.NativePluginUninstallDialog(marketplaceViewModel)
-
-    if (delegationSettingsOpen) {
-        LocalToolConfigurationDialog(
-            section = "delegation",
-            onDismiss = { delegationSettingsOpen = false }
-        )
-    }
 
     pluginSettings?.let { pluginId ->
         val plugin = services.firstOrNull { it.id == pluginId }?.definition
@@ -880,7 +895,8 @@ fun ToolConnectionEditorScreen(
     viewModel: ToolConnectionsViewModel = hiltViewModel(),
     onNavigationClick: () -> Unit,
     onSaveComplete: () -> Unit,
-    probeAfterSave: Boolean = true
+    probeAfterSave: Boolean = true,
+    startWithAmazon: Boolean = false
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val connection = connectionUid?.let { uid -> uiState.connections.firstOrNull { it.connectionUid == uid } }
@@ -916,8 +932,13 @@ fun ToolConnectionEditorScreen(
         return
     }
 
+    val amazonProvider = if (startWithAmazon && !isEditing) ToolConnectionsViewModel.providers.single { it.type == ToolConnectionType.AMAZON_SERPAPI } else null
     var setupFlow by remember(connection?.connectionUid) {
-        mutableStateOf(editingFlow ?: ToolConnectionSetupFlow())
+        mutableStateOf(
+            editingFlow ?: amazonProvider?.let {
+                ToolConnectionSetupFlow(ToolConnectionSetupStep.DETAILS, ToolConnectionSetupPath.WEB_SEARCH, it)
+            } ?: ToolConnectionSetupFlow()
+        )
     }
     val title = stringResource(
         when {
@@ -928,10 +949,10 @@ fun ToolConnectionEditorScreen(
             else -> R.string.connection_details
         }
     )
-    var name by remember(connection?.connectionUid) { mutableStateOf(connection?.name.orEmpty()) }
-    var alias by remember(connection?.connectionUid) { mutableStateOf(connection?.alias.orEmpty()) }
+    var name by remember(connection?.connectionUid) { mutableStateOf(connection?.name ?: amazonProvider?.label.orEmpty()) }
+    var alias by remember(connection?.connectionUid) { mutableStateOf(connection?.alias ?: if (amazonProvider != null) "amazon_serpapi" else "") }
     var endpoint by remember(connection?.connectionUid) { mutableStateOf(connection?.endpointUrl.orEmpty()) }
-    var authType by remember(connection?.connectionUid) { mutableStateOf(connection?.authType ?: ToolConnectionAuthType.NONE) }
+    var authType by remember(connection?.connectionUid) { mutableStateOf(connection?.authType ?: amazonProvider?.authType ?: ToolConnectionAuthType.NONE) }
     var credential by remember(connection?.connectionUid) { mutableStateOf("") }
     var oauthClientId by remember(connection?.connectionUid) { mutableStateOf(connection?.oauthClientId ?: dev.chungjungsoo.gptmobile.BuildConfig.GITHUB_OAUTH_CLIENT_ID) }
     var allowCleartext by remember(connection?.connectionUid) { mutableStateOf(connection?.allowCleartext == true) }
@@ -977,7 +998,7 @@ fun ToolConnectionEditorScreen(
         else -> stringResource(R.string.next)
     }
     val hasPreviousStep = setupFlow.step == ToolConnectionSetupStep.AUTHENTICATION ||
-        (!isEditing && setupFlow.step != ToolConnectionSetupStep.CONNECTION_TYPE)
+        (!isEditing && amazonProvider == null && setupFlow.step != ToolConnectionSetupStep.CONNECTION_TYPE)
     val backFade = dev.chungjungsoo.gptmobile.presentation.common.rememberBackFade()
     val navigateBack: () -> Unit = {
         if (hasPreviousStep) {

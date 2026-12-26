@@ -27,6 +27,30 @@ import org.robolectric.annotation.Config
 class WelcomeIntroductionContentTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun starterAndProfileSetupAreReversibleBeforeTheFirstStep() {
+        var enabled by androidx.compose.runtime.mutableStateOf(false)
+        var profiles = 0
+        var navigation = 0
+        compose.setContent {
+            MaterialTheme {
+                WelcomeIntroductionContent(
+                    0, false, false, null, false, { navigation++ }, { navigation++ }, {},
+                    openProfiles = { profiles++ },
+                    freeModels = { dev.chungjungsoo.gptmobile.presentation.ui.setting.FreeStarterSwitch(enabled, true, { enabled = it }) }
+                )
+            }
+        }
+        compose.onNodeWithTag("free_starter").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(true, enabled) }
+        compose.onNodeWithTag("free_starter").performScrollTo().performClick()
+        compose.onNodeWithTag("introduction_advanced").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(false, enabled)
+            assertEquals(1, profiles)
+            assertEquals(0, navigation)
+        }
+    }
+
     @Test fun firstLandingOffersRestoreBeforeStartingOrCompletingTheIntroduction() {
         var page by mutableIntStateOf(0)
         var restores = 0

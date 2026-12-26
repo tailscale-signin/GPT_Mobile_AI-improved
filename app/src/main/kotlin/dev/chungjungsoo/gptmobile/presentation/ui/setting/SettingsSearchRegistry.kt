@@ -12,6 +12,7 @@ internal enum class SettingsSearchDestination {
     LOCAL_MODELS,
     PROFILES,
     TOOLS,
+    GATEWAY,
     DELEGATION,
     DEBUG,
     STATISTICS,
@@ -58,6 +59,9 @@ internal object SettingsSearchRegistry {
         SettingsSearchEntry("debug.${it.name}", it.title, "Debug › Display", SettingsSearchDestination.DEBUG, it.name, it.description)
     } + listOf(
         virtualAssistEntry,
+        SettingsSearchEntry("web-search", "Web Search", "Plugins & Tools › Web Search", SettingsSearchDestination.TOOLS, "web-search", "Web Intelligence Web Pages page reading engines SafeSearch"),
+        SettingsSearchEntry("web-crawling", "Crawling", "Plugins & Tools › Web Search › Crawling", SettingsSearchDestination.TOOLS, "web-crawling", "crawlers scrape pages readers depth jobs"),
+        SettingsSearchEntry("amazon", "Amazon", "Plugins & Tools › Web Search › Amazon", SettingsSearchDestination.TOOLS, "amazon", "Amazon Research Free Amazon Search shopping deals prices history products SerpApi"),
         SettingsSearchEntry("research", "Research", "Plugins & Tools › Research", SettingsSearchDestination.TOOLS, "research", "archive article examine evidence appraisal papers study statistics"),
         SettingsSearchEntry("appearance.reading", "Reading Comfort", "Appearance › Reading Comfort", SettingsSearchDestination.APPEARANCE, keywords = "font size spacing reader contrast animations"),
         SettingsSearchEntry("appearance.presets", "Theme Styles", "Appearance › Style", SettingsSearchDestination.APPEARANCE, "0", "theme colours colors graphite cyan midnight"),
@@ -70,6 +74,7 @@ internal object SettingsSearchRegistry {
         SettingsSearchEntry("local.library", "Local Models", "AI › Local Models › Library", SettingsSearchDestination.LOCAL_MODELS, "library", "downloaded on device models litert qnn genie"),
         SettingsSearchEntry("local.runtime", "Runtime Settings", "AI › Local Models › Settings", SettingsSearchDestination.LOCAL_MODELS, "runtime", "threads cache cpu gpu npu fallback speculative idle"),
         SettingsSearchEntry("profiles", "AI Profile Settings", "AI › Profiles", SettingsSearchDestination.PROFILES, keywords = "AI Profiles ULTRA agents platform providers connections remote free models labels"),
+        SettingsSearchEntry("gateway", "Gateway", "Connection & workspace › Gateway", SettingsSearchDestination.GATEWAY, keywords = "Nexus AI Windows PC connect phone nearby pairing code private Wi-Fi local network plugins marketplace starter packs installed tools Docker"),
         SettingsSearchEntry("tools", "Plugins & Tools", "Plugins & Tools", SettingsSearchDestination.TOOLS, keywords = "tool connections marketplace mcp endpoint permissions revoke data access"),
         SettingsSearchEntry("delegation", "Ultra mode", "Connection & workspace › Ultra mode", SettingsSearchDestination.DELEGATION, keywords = "delegation agents profile team planner critic analyst reviewer local assist worker budget research cloud recall"),
         SettingsSearchEntry("privacy", "Privacy & Storage", "Advanced Settings › Privacy & Storage", SettingsSearchDestination.ADVANCED, "privacy", "biometric device unlock screenshots cleanup storage"),

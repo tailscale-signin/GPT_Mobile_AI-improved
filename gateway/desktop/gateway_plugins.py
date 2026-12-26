@@ -1,0 +1,131 @@
+"""Installation ledger and dispatch for the bundled, data-only Gateway plugins.
+
+Only stable IDs and enabled flags are written. There are no dynamic imports,
+URLs, interpreters, model calls or executable paths in the installation format.
+Desktop processes and both phone transports share the same transaction lock.
+"""
+from pathlib import Path
+import json
+import re
+
+from desktop.configuration import atomic_json
+from desktop.control_store import ControlError
+from desktop.plugin_catalog import CATALOG, PACKS
+from v14.state_lock import StateDirectoryAlreadyOwned, StateDirectoryLock
+
+MAX_INPUT = 16_384
+MAX_OUTPUT = 65_536
+
+
+def _read(path):
+    if path.is_symlink() or path.exists() and not path.is_file():
+        raise ValueError
+    try:
+        with path.open('rb') as stream:
+            raw = stream.read(65537)
+    except FileNotFoundError:
+        return {}
+    if len(raw) > 65536:
+        raise ValueError
+    def unique(pairs):
+        if len(dict(pairs)) != len(pairs):
+            raise ValueError
+        return dict(pairs)
+
+    data = json.loads(raw, object_pairs_hook=unique)
+    if (not isinstance(data, dict) or set(data) != {'version', 'installed'}
+            or type(data['version']) is not int or data['version'] != 1
+            or not isinstance(data['installed'], dict)
+            or len(data['installed']) > 512
+            or any(not re.fullmatch('[a-z0-9][a-z0-9_.-]{0,79}', key) or type(flag) is not bool
+                   for key, flag in data['installed'].items())):
+        raise ValueError
+    # Keep IDs unknown to this release on disk when rolling back. Only
+    # the current in-package catalogue can grant executable operations.
+    return data['installed']
+
+
+def _listing(installed):
+    return {
+        'version': 1,
+        'plugins': [
+            dict(id=key, title=tool.title, description=tool.description,
+                 category=tool.category, example=tool.example,
+                 state='available' if key not in installed else 'enabled' if installed[key] else 'disabled')
+            for key, tool in CATALOG.items()
+        ],
+        'packs': list(PACKS.values())
+    }
+
+
+def _run(key, text):
+    if not isinstance(text, str):
+        raise ControlError('invalid_plugin_input', 400, 'Enter text to run this plugin.')
+    try:
+        if len(text.encode('utf-8')) > MAX_INPUT:
+            raise ControlError('plugin_input_too_large', 413, 'Shorten the input to 16 KiB or less.')
+        if not text.strip() or '\0' in text:
+            raise ValueError
+        output = CATALOG[key].run(text)
+        if len(output.encode('utf-8')) > MAX_OUTPUT:
+            raise ControlError('plugin_output_too_large', 413, 'The result exceeds 64 KiB. Try a smaller input.')
+        if '\0' in output:
+            raise ValueError
+    except (ValueError, ArithmeticError, LookupError, RecursionError, TypeError, OSError):
+        # Parser messages can echo the caller's input, including secrets.
+        raise ControlError('invalid_plugin_input', 422, 'Check the input format. Use the example as a guide.') from None
+    return {'version': 1, 'id': key, 'output': output}
+
+
+def plugins(root, command):
+    """The desktop calls with {} to browse. Remote calls require an owner grant."""
+    if not isinstance(command, dict):
+        raise ControlError('invalid_plugin_command')
+    action, key = command.get('action'), command.get('id')
+    if command and (
+            action not in ('install_pack', 'install', 'remove', 'enable', 'disable', 'run')
+            or not isinstance(key, str) or key not in (PACKS if action == 'install_pack' else CATALOG)
+            or set(command) != ({'action', 'id', 'input'} if action == 'run' else {'action', 'id'})):
+        raise ControlError('invalid_plugin_command', 400, 'Select a plugin or pack from this Gateway.')
+
+    folder = Path(root) / 'data' / 'plugins'
+    path = folder / 'installed.json'
+    lock = None
+    try:
+        # The lock resolves its target before opening its sibling lock file.
+        # Reject redirected state before even creating that lock.
+        if any(entry.is_symlink() for entry in (folder.parent, folder, path, folder / '.gateway-v14.lock')):
+            raise ValueError
+        lock = StateDirectoryLock(path)
+        lock.acquire()
+        installed = _read(path)
+        if not command:
+            return _listing(installed)
+        original = installed.copy()
+        if action in ('install', 'install_pack'):
+            # Installing a collection never overrides a manual disable.
+            for item in PACKS[key]['plugins'] if action == 'install_pack' else (key,):
+                installed.setdefault(item, True)
+        elif action == 'remove':
+            installed.pop(key, None)
+        elif key not in installed:
+            raise ControlError('plugin_not_installed', 409, 'Install this plugin before using it.')
+        elif action == 'run':
+            if not installed[key]:
+                raise ControlError('plugin_disabled', 409, 'Enable this plugin before using it.')
+            return _run(key, command['input'])
+        else:
+            installed[key] = action == 'enable'
+        if len(installed) > 512:
+            raise ValueError
+        if original != installed:
+            atomic_json(path, {'version': 1, 'installed': installed}, retry_windows_sharing=True)
+        return _listing(installed)
+    except StateDirectoryAlreadyOwned:
+        raise ControlError('plugins_busy', 409, 'Another plugin action is running. Refresh in a moment.') from None
+    except (OSError, ValueError, RecursionError):
+        raise ControlError('plugin_storage_unavailable', 503,
+                           'Check Gateway storage and refresh the installed list before retrying.') from None
+    finally:
+        if lock is not None:
+            lock.release()

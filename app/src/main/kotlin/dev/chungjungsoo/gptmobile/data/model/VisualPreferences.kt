@@ -38,6 +38,9 @@ internal object VisualPreferences {
         )
     }
 
+    private val explanatory = Regex("""(?i)\b(?:explain|compare|versus|vs|how (?:does|do|can|did|is|are|would|will)|what happens|why (?:is|are|do|does)|walk me through|step.by.step|process|architecture|relationship|changes?|breakdown|timeline|stages?|workflow|differences?|trade.offs?|pros and cons|phases?|cycle|history of|evolution|dependencies|pathway|sequence|structure of)\b""")
+    private val sourceRequest = Regex("""(?i)\b(?:(?:write|provide|show|generate|give|return|debug|fix|explain|review|implement)\b.{0,70}\b(?:script|source code|code|function|component|renderer|json schema)|(?:chart|graph|plot|mermaid|diagram) (?:syntax|code|library|implementation))\b""")
+
     internal fun instruction(
         request: String,
         capacity: Int,
@@ -48,21 +51,30 @@ internal object VisualPreferences {
         verification: Boolean,
         high: Boolean = pro
     ): String {
+        if (sourceRequest.containsMatchIn(request.take(4096))) return ""
         val explicit = AnswerDataset.requiresGraph(request)
         if (!explicit && (!automatic || frequency == "Minimal" || !AnswerDataset.allowsAutomaticVisuals(request))) return ""
         val base = AnswerDataset.instruction(request, capacity)
         val layout = if (!explicit && capacity >= 2048) AdaptiveAnswerLayout.instruction(request) else ""
         val illustrate = high &&
             !explicit &&
-            capacity >= 4096 &&
+            capacity >= 2048 &&
             preferGraphs &&
-            (AnswerDataset.hasDataCue(request) || Regex("""(?i)\b(?:explain|compare|versus|vs|how does|process|architecture|relationship|changes?|breakdown|timeline|stages?|workflow)\b""").containsMatchIn(request.take(4096)))
+            (AnswerDataset.hasDataCue(request) || explanatory.containsMatchIn(request.take(4096)))
+        if (illustrate && capacity < 4096) {
+            val example = if (AnswerDataset.hasDataCue(request)) {
+                """{"version":2,"type":"grouped-bar","title":"Comparison","columns":["Item","Value"],"rows":[["A","1"],["B","2"]]}"""
+            } else {
+                """{"version":1,"type":"diagram","title":"Flow","columns":["From","To"],"rows":[["A","B"],["B","C"]]}"""
+            }
+            return "\nInclude a compact native visual when supported by the answer. Use a gptmobile-visual JSON fence. Replace example labels and values with facts. Never invent data. $example"
+        }
         if (base.isBlank() && !illustrate) return layout
         return buildString {
             append(layout)
             append(base)
             if (illustrate) {
-                append("\nInclude a native visual next to the explanation whenever there are comparable values, ordered events or connected steps. Use gptmobile-visual fenced JSON, never chart source code. Prefer a grouped-bar for same-unit amounts or a line for trends. For a process use ")
+                append("\nInclude a native visual beside the key finding for comparable values, dated events, connected steps or cause and effect. Use a gptmobile-visual JSON fence. Prefer grouped-bar for matching units, line for trends, timeline for events or a diagram for processes. Example ")
                 append("""{"version":1,"type":"diagram","title":"Flow","columns":["From","To"],"rows":[["Step A","Step B"],["Step B","Step C"]]}""")
                 append(". Replace the example with supported facts. Skip the visual if unsupported. Follow explicit format and code requests.")
             }

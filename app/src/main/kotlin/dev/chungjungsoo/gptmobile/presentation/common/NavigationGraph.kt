@@ -653,6 +653,9 @@ fun NavGraphBuilder.settingNavigation(
                         else -> Route.ABOUT_PAGE
                     }
                     navController.navigate(target)
+                    if (target == Route.TOOL_CONNECTIONS && focus.isNotBlank()) {
+                        navController.currentBackStackEntry?.savedStateHandle?.set("openPlugin", focus)
+                    }
                 }
             )
         }
@@ -908,13 +911,20 @@ fun NavGraphBuilder.settingNavigation(
         composable(Route.VIRTUAL_ASSIST) {
             VirtualAssistPanel(onBack = { navController.navigateUp() })
         }
-        composable(Route.TOOL_CONNECTIONS) {
+        composable(Route.TOOL_CONNECTIONS) { entry ->
+            val openPlugin by entry.savedStateHandle.getStateFlow("openPlugin", "").collectAsStateWithLifecycle()
             ToolConnectionsScreen(
                 viewModel = toolConnectionsViewModel,
+                openPlugin = openPlugin,
+                onPluginOpened = { entry.savedStateHandle["openPlugin"] = "" },
                 onLaunchOAuth = onLaunchOAuth,
                 onOpenGitHubConversation = { id -> navController.navigate("chat_room/$id") },
                 onNavigationClick = { navController.navigateUp() },
                 onMarketplaceClick = { navController.navigate(Route.MCP_MARKETPLACE) },
+                onWebCatalogClick = {
+                    navController.navigate(Route.MCP_MARKETPLACE)
+                    navController.currentBackStackEntry?.savedStateHandle?.set("webCatalog", true)
+                },
                 onAddConnectionClick = { navController.navigate(Route.ADD_TOOL_CONNECTION) },
                 onEditConnectionClick = { connectionUid ->
                     navController.navigate(Route.EDIT_TOOL_CONNECTION.replace("{connectionUid}", connectionUid))
@@ -930,7 +940,13 @@ fun NavGraphBuilder.settingNavigation(
                 ToolConnectionsViewModel.providers.first { it.type == ToolConnectionType.MCP }
             }
             McpMarketplaceScreen(
-                onOpenDelegation = null,
+                startWithWebSources = entry.savedStateHandle.get<Boolean>("webCatalog") == true,
+                onOpenWebSearch = {
+                    if (!navController.popBackStack(Route.TOOL_CONNECTIONS, inclusive = false)) {
+                        navController.navigate(Route.TOOL_CONNECTIONS)
+                    }
+                    navController.currentBackStackEntry?.savedStateHandle?.set("openPlugin", "web-search")
+                },
                 onNavigationClick = { navController.navigateUp() },
                 onInstallPresetWithConfig = { preset, name, alias, endpoint, authType, credential, allowCleartext ->
                     toolConnectionsViewModel.saveConnection(

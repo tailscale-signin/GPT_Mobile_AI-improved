@@ -14,7 +14,10 @@ internal static class ConversationVisual
         var body = Ui.Column(Ui.Text(data.Title, 18, bold: true));
         if (data.Note.Length > 0) body.Children.Add(Ui.Text(data.Note, 13, "MutedBrush"));
         bool chart = data.Kind is "bars" or "grouped-bar" or "line" or "distribution" or "area";
-        if (chart)
+        if (!SystemParameters.HighContrast && data.Kind == "distribution" && data.Columns.Length == 2 && data.Rows.Length <= 12 &&
+            data.Rows.All(r => AnswerVisual.Number(r[1]) is >= 0) && data.Rows.Any(r => AnswerVisual.Number(r[1]) is > 0))
+            body.Children.Add(Shares(data));
+        else if (chart)
         {
             var numbers = data.Rows.SelectMany(row => row.Skip(1)).Select(AnswerVisual.Number)
                 .Where(value => value.HasValue).Select(value => value!.Value).Append(0).ToArray();
@@ -50,6 +53,52 @@ internal static class ConversationVisual
         AutomationProperties.SetName(original, "Original visual data");
         body.Children.Add(new Expander { Header = "Show source", Content = original });
         return Ui.Card(body);
+    }
+
+    private static FrameworkElement Shares(AnswerVisual data)
+    {
+        var canvas = new Canvas { Width = 180, Height = 180 };
+        var legend = new StackPanel { Margin = new Thickness(12, 4, 0, 0), MaxWidth = 260 };
+        double total = data.Rows.Sum(row => AnswerVisual.Number(row[1])!.Value);
+        double angle = -Math.PI / 2;
+        Point At(double radians) => new(90 + 68 * Math.Cos(radians), 90 + 68 * Math.Sin(radians));
+        for (int i = 0; i < data.Rows.Length; i++)
+        {
+            var row = data.Rows[i];
+            double fraction = AnswerVisual.Number(row[1])!.Value / total;
+            string label = $"{row[0]} · {row[1]} ({fraction:P1})";
+            double hue = 2.4 * i;
+            byte Channel(double phase) => (byte)(148 + 88 * Math.Cos(hue + phase));
+            Brush ink = new SolidColorBrush(Color.FromRgb(Channel(0), Channel(2.1), Channel(4.2)));
+            if (fraction > 0)
+            {
+                double next = angle + fraction * 2 * Math.PI;
+                Geometry geometry;
+                if (fraction >= 1) geometry = new EllipseGeometry(new Point(90, 90), 68, 68);
+                else
+                {
+                    var figure = new PathFigure { StartPoint = At(angle), IsClosed = false, IsFilled = false };
+                    figure.Segments.Add(new ArcSegment(At(next), new Size(68, 68), 0, fraction > .5,
+                        SweepDirection.Clockwise, true));
+                    geometry = new PathGeometry(new[] { figure });
+                }
+                var slice = new System.Windows.Shapes.Path { Data = geometry, Stroke = ink, StrokeThickness = 28, ToolTip = label };
+                AutomationProperties.SetName(slice, label);
+                canvas.Children.Add(slice);
+                angle = next;
+            }
+            var marker = new Ellipse { Width = 10, Height = 10, Fill = ink, Margin = new Thickness(0, 3, 8, 0),
+                VerticalAlignment = VerticalAlignment.Top };
+            var entry = new DockPanel();
+            DockPanel.SetDock(marker, Dock.Left);
+            entry.Children.Add(marker);
+            entry.Children.Add(Ui.Text(label, 14));
+            legend.Children.Add(entry);
+        }
+        var section = new WrapPanel();
+        section.Children.Add(canvas);
+        section.Children.Add(legend);
+        return section;
     }
 
     private static Viewbox Plot(AnswerVisual data, int series, double low, double high)

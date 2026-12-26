@@ -177,10 +177,39 @@ data class AppFeatureSettings(
         AppFeature.QNN_AUTO_FALLBACK -> copy(qnnAutomaticFallback = enabled)
     }
 
-    fun isToolPluginEnabled(pluginId: String): Boolean = toolPluginStates[pluginId] ?: (pluginId !in ToolPluginId.optInServices)
+    /** Group switches only restrict access. Resuming a group cannot grant an individual provider. */
+    fun isToolPluginEnabled(pluginId: String): Boolean {
+        if (toolPluginStates[ToolPluginId.WEB_ACCESS] == false && ToolServiceCatalog.isWebSource(pluginId)) return false
+        if (ToolServiceCatalog.isAmazonSource(pluginId)) {
+            if (toolPluginStates[ToolPluginId.AMAZON_ACCESS] == false) return false
+            if (pluginId != ToolPluginId.AMAZON_FREE && !savedToolPluginState(ToolPluginId.AMAZON_SEARCH)) return false
+        }
+        return savedToolPluginState(pluginId)
+    }
 
-    fun isToolPluginSelected(profileUid: String, pluginId: String): Boolean =
-        profileBehavior[profileUid]?.toolPluginStates?.get(pluginId) ?: (pluginId !in ToolPluginId.optInServices)
+    fun savedToolPluginState(pluginId: String): Boolean = toolPluginStates[pluginId] ?: (pluginId !in ToolPluginId.optInServices)
+
+    /** Explicit first activation selects free reads. A pause preserves any existing provider choices. */
+    fun withAmazonEnabled(enabled: Boolean): AppFeatureSettings {
+        val active = withToolPluginEnabled(ToolPluginId.AMAZON_ACCESS, enabled)
+        return if (enabled && !savedToolPluginState(ToolPluginId.AMAZON_SEARCH) && !savedToolPluginState(ToolPluginId.AMAZON_FREE)) {
+            active.withToolPluginEnabled(ToolPluginId.AMAZON_FREE, true)
+        } else {
+            active
+        }
+    }
+
+    fun withAmazonMethod(automatic: Boolean): AppFeatureSettings =
+        withToolPluginEnabled(ToolPluginId.AMAZON_FREE, true).withToolPluginEnabled(ToolPluginId.AMAZON_SEARCH, automatic)
+
+    fun isToolPluginSelected(profileUid: String, pluginId: String): Boolean {
+        val choices = profileBehavior[profileUid]?.toolPluginStates
+        if (ToolServiceCatalog.isAmazonSource(pluginId)) {
+            if (choices?.get(ToolPluginId.AMAZON_ACCESS) == false) return false
+            if (pluginId != ToolPluginId.AMAZON_FREE && choices?.get(ToolPluginId.AMAZON_SEARCH) != true) return false
+        }
+        return choices?.get(pluginId) ?: (pluginId !in ToolPluginId.optInServices)
+    }
 
     /** A profile can restrict an active service, but cannot bypass a global disable. */
     fun isToolPluginEnabledForProfile(profileUid: String, pluginId: String): Boolean =
@@ -188,6 +217,18 @@ data class AppFeatureSettings(
 
     fun withProfileToolPluginEnabled(profileUid: String, pluginId: String, enabled: Boolean): AppFeatureSettings {
         val previous = profileBehavior[profileUid] ?: ProfileBehaviorSettings()
+        if (pluginId == ToolPluginId.AMAZON_ACCESS && enabled) {
+            // Resume saved grants. A connected-only legacy setup uses the separately labelled
+            // SerpApi opt-in. Fresh profiles with public access never opt in to paid requests here.
+            val resumed = previous.toolPluginStates + (ToolPluginId.AMAZON_ACCESS to true)
+            val choices = when {
+                resumed[ToolPluginId.AMAZON_SEARCH] == true -> resumed
+                isToolPluginEnabled(ToolPluginId.AMAZON_FREE) -> resumed + (ToolPluginId.AMAZON_FREE to true)
+                isToolPluginEnabled(ToolPluginId.AMAZON_SEARCH) -> resumed + (ToolPluginId.AMAZON_SEARCH to true)
+                else -> resumed
+            }
+            return copy(profileBehavior = profileBehavior + (profileUid to previous.copy(toolPluginStates = choices)))
+        }
         val behavior = if (pluginId == ToolPluginId.CRAWLERS) {
             previous.withCrawlersEnabled(enabled, (pluginExecution[ToolPluginId.CRAWLERS]?.crawlerNative != false) && isToolPluginEnabled(ToolPluginId.CRAWLERS) && isToolPluginEnabledForProfile(profileUid, ToolPluginId.READ_URL))
         } else {
@@ -328,6 +369,8 @@ object ToolPluginId {
     const val AIRBNB = "airbnb"
     const val GOOGLE_PLACES = "service:google"
     const val DEEP_RESEARCH = "deep_research"
+    const val WEB_ACCESS = "web_sources"
+    const val AMAZON_ACCESS = "amazon_access"
     const val WEB_SEARCH = "web_search"
     const val DEVICE_LOCATION = "device_location"
     const val VOICE_CHAT = "voice_chat"

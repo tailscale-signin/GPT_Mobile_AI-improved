@@ -46,6 +46,7 @@ import kotlinx.coroutines.launch
 class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedActivity() {
 
     private val mainViewModel: MainViewModel by viewModels()
+    private val assistViewModel: dev.chungjungsoo.gptmobile.presentation.ui.setting.VirtualAssistViewModel by viewModels()
     private val toolConnectionsViewModel: ToolConnectionsViewModel by viewModels()
     private val issueReportViewModel: IssueReportViewModel by viewModels()
     private lateinit var authTabLauncher: ActivityResultLauncher<Intent>
@@ -175,7 +176,10 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
                         val target = event.substringAfter('|')
                         // Resolve the alert after startup. Setup and migration have no Home entry.
                         val route = if (target == ACTION_ASSIST_HIGHLIGHTS) {
-                            assistHighlightDestination(target, runCatching { getBackStackEntry(Route.CHAT_LIST) }.isSuccess)
+                            val home = assistHighlightDestination(target, runCatching { getBackStackEntry(Route.CHAT_LIST) }.isSuccess)
+                            // The opaque ID resolves only against a current, permitted delivery.
+                            // A legacy or expired alert still opens Home, never a fabricated chat.
+                            if (home == null) null else assistViewModel.openNotification(event.substringBefore('|'))?.let { "chat_room/$it" } ?: home
                         } else {
                             target
                         }

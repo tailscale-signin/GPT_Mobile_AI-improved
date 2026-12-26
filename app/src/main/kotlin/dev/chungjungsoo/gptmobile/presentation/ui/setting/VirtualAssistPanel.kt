@@ -71,6 +71,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedState
 import dev.chungjungsoo.gptmobile.data.workspace.AssistOptions
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
+import dev.chungjungsoo.gptmobile.data.workspace.eligible
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.ui.home.AssistCalendar
 
@@ -195,7 +196,10 @@ private fun AssistSetup(vm: VirtualAssistViewModel, cancel: () -> Unit) {
 private fun AssistOverview(vm: VirtualAssistViewModel, options: AssistOptions, feed: AssistFeedState, navigate: (AssistPage) -> Unit) {
     val items by vm.items.collectAsStateWithLifecycle()
     val p = feed.preferences
-    val activeCount = feed.follows.count { !it.paused && !it.finished }
+    val memoryReady by vm.memoryReady.collectAsStateWithLifecycle()
+    val activeCount = feed.follows.count {
+        it.eligible(p, System.currentTimeMillis()) && (!it.learned || memoryReady)
+    }
     AssistBanner("Assist is on", if (p.showHighlights) "Highlights on Home" else "Highlights hidden", true) { vm.configure(options.copy(enabled = it)) }
     AssistGroup("Personalisation") {
         AssistLink(Icons.Rounded.AutoAwesome, AssistPage.TOPICS.title, if (activeCount == 0) "Choose interests and teams" else "$activeCount active") { navigate(AssistPage.TOPICS) }

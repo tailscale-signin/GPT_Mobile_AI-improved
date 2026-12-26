@@ -1,6 +1,6 @@
 <resources>
     <string name="ultra_tab">ULTRA</string>
-    <string name="ultra_profile_title">ULTRA 1.0</string>
+    <string name="ultra_profile_title">Ultra mode</string>
     <string name="ultra_profile_summary">Choose specialist models and set execution limits</string>
     <string name="ultra_team_summary">Review the team, permissions and limits</string>
     <string name="ultra_description">%1$s writes the final answer. In ordinary chat, a team can analyze the request and challenge the draft before the answer is written.</string>
@@ -32,7 +32,7 @@
     <string name="ultra_limits">Execution limits</string>
     <string name="ultra_tokens">Output tokens per generation</string>
     <string name="ultra_duration">Team deadline in seconds</string>
-    <string name="ultra_tools">Enable the profile and allow ULTRA in Tools.</string>
+    <string name="ultra_tools">Enable the profile and allow specialist requests in Ultra mode.</string>
     <string name="ultra_master_off">Enable ULTRA in global settings to use this team.</string>
     <string name="ultra_profile_off">Turn on ULTRA for this profile to use the team.</string>
     <string name="ultra_preview">Full team limit of %1$d model calls including tool follow-ups and any review, %2$d tokens per generation and %3$d seconds total. Model limits may reduce these amounts.</string>

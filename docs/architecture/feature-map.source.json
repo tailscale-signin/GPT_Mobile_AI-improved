@@ -2758,6 +2758,7 @@
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SourceDiagnosticsRegressionTest.kt#successfulProbesDoNotCertifyExhaustiveOrIndependentVerification",
         "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidenceAdmissionRegressionTest.kt#successfulDownloadsNeedPositiveStructuredBodyProofForFullText",
         "plugins": [
+          "web_sources",
           "web_search",
           "deep_research",
           "read_url",
@@ -2840,6 +2841,7 @@
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AmazonNativeToolTest.kt#ukAndFranceConfigurationSelectTheCorrectProviderMarket",
         "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AmazonNativeToolTest.kt#invalidInputsAndDisabledProfileNeverContactProvider",
         "plugins": [
+          "amazon_access",
           "amazon_free",
           "amazon_search"
         ],

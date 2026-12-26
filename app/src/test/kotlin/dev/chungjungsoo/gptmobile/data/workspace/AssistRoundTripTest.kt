@@ -54,8 +54,8 @@ class AssistRoundTripTest {
         shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         val manager = NotificationManager(app)
         val system = requireNotNull(app.getSystemService(android.app.NotificationManager::class.java))
-        fun post(): UUID {
-            manager.showAssistHighlights()
+        fun post(delivery: String? = null): UUID {
+            manager.showAssistHighlights(delivery)
             val alert = system.activeNotifications.single { it.tag == "virtual-assist" }.notification
             val intent = shadowOf(requireNotNull(alert.contentIntent)).savedIntent
             assertEquals(MainActivity::class.java.name, intent.component?.className)
@@ -64,6 +64,8 @@ class AssistRoundTripTest {
             return UUID.fromString(requireNotNull(intent.getStringExtra(MainActivity.EXTRA_NOTIFICATION_EVENT_ID)))
         }
         assertTrue(post() != post())
+        val current = UUID.randomUUID()
+        assertEquals(current, post(current.toString()))
     }
 
     @Test fun reminder() = runScenario(false)

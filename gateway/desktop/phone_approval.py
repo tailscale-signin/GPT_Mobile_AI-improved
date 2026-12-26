@@ -67,3 +67,54 @@ def verify(controller, peer, installation, ticket):
     if not hmac.compare_digest(parts[3], expected):
         raise ControlError('approval_unverified', 403)
     return int(parts[1])
+
+
+class PairingCode:
+    """One pending local challenge. The signed ticket and owner approval remain mandatory."""
+
+    ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+    ATTEMPTS = 5
+
+    def __init__(self, clock=time.monotonic):
+        import threading
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._value = ''
+        self._deadline = 0
+        self._remaining = 0
+
+    def show(self, rotate=False):
+        import math
+        with self._lock:
+            now = self._clock()
+            if rotate or not self._remaining or now >= self._deadline:
+                value = ''.join(secrets.choice(self.ALPHABET) for _ in range(4))
+                if value == self._value:
+                    value = value[:3] + secrets.choice(self.ALPHABET.replace(value[-1], ''))
+                self._value = value
+                self._deadline = now + LIFETIME
+                self._remaining = self.ATTEMPTS
+            seconds = math.ceil(self._deadline - now)
+            return dict(code=self._value, expires_at=int(time.time()) + seconds, seconds_left=seconds)
+
+    def clear(self):
+        with self._lock:
+            self._deadline = 0
+            self._value = ''
+
+    def consume(self, supplied):
+        # Count across all LAN peers and all discovery tickets, after checking
+        # device signatures. Discovery alone cannot open or reset this window.
+        with self._lock:
+            if supplied is None:
+                raise ControlError('pairing_code_required', 401)
+            if self._clock() >= self._deadline:
+                raise ControlError('pairing_code_invalid', 401)
+            if self._remaining and isinstance(supplied, str) and len(supplied) == 4 and supplied.isascii():
+                if hmac.compare_digest(self._value, supplied.upper()):
+                    self._deadline = 0
+                    return
+            self._remaining = max(0, self._remaining - 1)
+            if not self._remaining:
+                raise ControlError('pairing_code_locked', 429)
+            raise ControlError('pairing_code_invalid', 401)

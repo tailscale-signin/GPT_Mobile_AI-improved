@@ -36,8 +36,10 @@ internal object AnswerVisualCompletion {
                     if (marker.length >= 3) {
                         fence = marker
                         val language = line.drop(marker.length).trim().lowercase()
-                        visual = AnswerDataset.isVisualFence(language)
-                        candidate = (required || timeline) && language in setOf("json", "")
+                        // Mermaid includes valid code (such as sequence diagrams) outside our native subset.
+                        // An unsupported example must not start a repair loop or rewrite the source.
+                        visual = language != "mermaid" && AnswerDataset.isVisualFence(language)
+                        candidate = (required || timeline) && language in setOf("json", "", "mermaid")
                         payload.clear()
                         continue
                     }

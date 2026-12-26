@@ -75,19 +75,19 @@ internal fun SettingsGlassBackdropHost(settings: Boolean, content: @Composable (
     CompositionLocalProvider(LocalHomeGlassLayer provides layer.takeIf { captureEnabled }, LocalAppBaseBackground provides base) {
         Box(Modifier.fillMaxSize().background(base)) {
             val snapshot = homeSnapshot
-            if (settings && captureEnabled && snapshot != null) {
-                Image(
-                    bitmap = snapshot,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().clearAndSetSemantics { }.glassBackdropSource()
-                )
-            }
             if (settings) {
-                // Before capture (or for a direct settings deep link), show the tinted
-                // material rather than asking Haze to sample a missing home source.
-                val blurAvailable = captureEnabled && LocalGlassBackdropActive.current && snapshot != null
-                CompositionLocalProvider(LocalGlassBackdropActive provides blurAvailable) {
+                // Only the rasterized copy belongs to this scene. An outgoing Home
+                // and the popup root are separate sources, even during a transition.
+                val available = captureEnabled && snapshot != null
+                GlassBackdropBox(Modifier.fillMaxSize(), blurEnabled = available) {
+                    if (available && snapshot != null) {
+                        Image(
+                            bitmap = snapshot,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().clearAndSetSemantics { }.glassBackdropSource()
+                        )
+                    }
                     AppGlassSurface(Modifier.fillMaxSize(), shape = androidx.compose.ui.graphics.RectangleShape) { }
                 }
             }

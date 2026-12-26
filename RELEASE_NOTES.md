@@ -1,5 +1,18 @@
 # Nexus AI for Android 0.9.66.20 (154) and Windows Gateway 18.1.7
 
+## First launch, plugins and chat
+
+- Restore a backup before the introduction, or choose Free models and review where prompts go. Cancelling first-use consent leaves a fresh install unchanged.
+- Use Web Search to manage engines, page reading and crawling. Pausing the group keeps individual choices. Amazon can use public pages without a SerpApi key. Connected searches still need permission.
+- Turn on Memory for eligible conversations. Virtual Assist can prepare reminders and follow public topics with separate permission. Open the Home bubble or notification to continue in a saved chat.
+- Search Advanced for individual controls, including blur and charts. Find Ultra mode in Settings. Transparent dialogs and inline elements now sample separate backgrounds.
+- High through Ultra prefer diagrams and charts for explanations when the available facts support them. Chat also reads compact chart data and supported Mermaid flows, pie charts and single-series plots.
+
+## Windows Gateway and Android controls
+
+- Approve a new phone with a short pairing code. Browse 101 bundled utilities in 14 packs. The Web and PDF tools can install on a paired PC with Docker. Both clients show the same installation state.
+- Windows installation, live Docker downloads, hardware blur and phone notification delivery still need device qualification.
+
 ## Gateway inference and GitHub checks
 
 - New integration checks default to AI assistance when the selected profile is a recognized Gateway. GitHub API checks still run in the app. The selected model analyzes the available results, and missed checks stay visible. Existing tasks retain their accepted mode.

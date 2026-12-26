@@ -51,16 +51,7 @@ class AssistFeedWorker @AssistedInject constructor(
 
     private fun retryLater() = if (runAttemptCount < 2) Result.retry() else Result.failure()
 
-    private suspend fun validSource(f: AssistFollow): Boolean {
-        if (!f.learned) return true
-        val snapshot = memory.state.value
-        if (!snapshot.permitsAssist() || f.suppressedBy(snapshot)) return false
-        val scope = memory.scopeForChat(f.sourceChat)
-        if (scope.key != "personal" || scope.isTemporary || scope.privacyLocked || f.sourceChat in scope.privateChatIds) return false
-        if (feed.originalTeam(f.sourceChat, f.sourceMessage)?.id != f.id) return false
-        val latest = memory.state.value
-        return latest.permitsAssist() && !f.suppressedBy(latest)
-    }
+    private suspend fun validSource(f: AssistFollow): Boolean = feed.validSource(f, memory)
 
     private suspend fun refresh(): Result {
         val now = System.currentTimeMillis()
@@ -186,22 +177,26 @@ class AssistFeedWorker @AssistedInject constructor(
         for (f in due) if (f.id in follows && !validSource(f)) return Result.success()
         val next = start.copy(
             follows = follows.values.toList(),
-            highlights = cards,
+            highlights = cards.map { it.prepareForDelivery(profile.uid) },
             lastLocal = local,
             status = if (unavailable) "Some sources are unavailable. Check again later." else "Checked for updates"
         )
         if (!feed.publish(token, policy.revision, next)) return Result.success()
         val quiet = options.quiet && LocalTime.now().hour !in 8..21
-        val changed = next.visible(now, memory.state.value).highlights.filter { card -> start.highlights.none { it.id == card.id } }
-        if (changed.isNotEmpty() &&
+        // Only alert for the newest saved change. A replay, a dismissed card or a
+        // vault size eviction must never generate a deep link to a missing update.
+        val changed = feed.state.value.visible(now, memory.state.value).highlights.firstOrNull { card ->
+            card.deliveryId.isNotBlank() && start.highlights.none { it.id == card.id }
+        }
+        if (changed != null &&
             options.notifications &&
             !quiet &&
             tasks.options.value == options &&
             privacy.snapshot() == policy &&
-            feed.state.value.visible(System.currentTimeMillis(), memory.state.value).highlights.any { it in changed }
+            changed in feed.state.value.visible(System.currentTimeMillis(), memory.state.value).highlights
         ) {
             try {
-                notifications.showAssistHighlights()
+                notifications.showAssistHighlights(changed.deliveryId)
             } catch (_: SecurityException) {
                 // Home stays available when Android has denied notification permission.
             }

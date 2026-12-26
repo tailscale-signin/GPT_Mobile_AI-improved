@@ -118,4 +118,17 @@ class AssistHomeTest {
         val optedOut = state.copy(preferences = state.preferences.copy(nearby = false))
         assertEquals(listOf(result), assistHomeCards(optedOut, emptyList(), now).map { it.item })
     }
+
+    @Test fun bubbleUsesLatestUnreadDeliveryAndNeverExposesSpoilers() {
+        val update = result.copy(deliveryId = "delivery", briefing = "Toronto wins")
+        val card = AssistHomeCard(update, team)
+        val prefs = AssistPreferences(hideScores = true)
+        val older = AssistHomeCard(result.copy(deliveryId = "prior", at = update.at - 1), team)
+        assertEquals(card, assistBubble(listOf(older, card), prefs, emptyList()))
+        assertEquals(older, assistBubble(listOf(older, card), prefs, listOf("delivery")))
+        assertNull(assistBubble(listOf(card), prefs.copy(showBubbles = false), emptyList()))
+        assertNull(assistBubble(listOf(card), prefs.copy(showHighlights = false), emptyList()))
+        assertNull(assistBubble(listOf(AssistHomeCard(result)), prefs, emptyList()))
+        assertTrue(card.display(prefs.hideScores).briefing.isEmpty())
+    }
 }

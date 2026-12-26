@@ -41,6 +41,7 @@ internal data class AssistHomeCard(val item: AssistHighlight, val follow: Assist
             detail = "Open to reveal this update.",
             source = "Spoilers hidden",
             url = "",
+            briefing = "",
             news = "",
             newsUrl = "",
             why = "You follow this team and have chosen to hide scores."
@@ -63,7 +64,7 @@ internal fun assistHomeCards(state: AssistFeedState, tasks: List<AssistItem>, no
                 detail = item.text,
                 source = "Virtual Assist",
                 url = "",
-                at = 0L,
+                at = item.task.deliveredAt,
                 expires = Long.MAX_VALUE,
                 why = if (briefing) "You scheduled this follow-up." else "You set this reminder."
             ),
@@ -92,11 +93,22 @@ internal fun assistShelfCards(cards: List<AssistHomeCard>): List<AssistHomeCard>
     return cards.filter { it.item.kind != "deal" || it == firstDeal }.take(4)
 }
 
+internal fun assistBubble(cards: List<AssistHomeCard>, preferences: AssistPreferences, opened: List<String>): AssistHomeCard? {
+    if (!preferences.showHighlights || !preferences.showBubbles) return null
+    return cards.asSequence()
+        .filter { card ->
+            card.reminder?.task?.unread == true ||
+                (card.item.deliveryId.isNotBlank() && card.item.deliveryKey !in opened)
+        }
+        .maxByOrNull { it.item.at }
+}
+
 internal class AssistHomeState(
     val vm: VirtualAssistViewModel,
     val preferences: AssistPreferences,
     val now: ZonedDateTime,
     val cards: List<AssistHomeCard>,
+    val bubble: AssistHomeCard?,
     val settings: () -> Unit
 )
 
@@ -151,5 +163,5 @@ internal fun rememberAssistHome(): AssistHomeState? {
             VirtualAssistPanel(onBack = { settings = false }, vm = vm)
         }
     }
-    return AssistHomeState(vm, feed.preferences, now, cards) { settings = true }
+    return AssistHomeState(vm, feed.preferences, now, cards, assistBubble(cards, feed.preferences, feed.opened)) { settings = true }
 }

@@ -9,12 +9,12 @@ internal object AssistFollowNotice {
         fun fresh(now: Long = System.nanoTime()) = now - created in 0L..12_000_000_000L
 
         fun followIn(feed: AssistFeedState): AssistFollow? {
-            if (!feed.preferences.learning || !feed.preferences.autoTeams) return null
+            if (!feed.preferences.learning) return null
             return feed.follows.singleOrNull {
                 it.sourceChat == chat &&
                     it.sourceMessage == message &&
                     it.started == started &&
-                    it.team &&
+                    it.learningAllowed(feed.preferences) &&
                     it.learned &&
                     !it.paused &&
                     !it.finished
@@ -25,7 +25,7 @@ internal object AssistFollowNotice {
     private val pending = MutableStateFlow<Event?>(null)
 
     fun added(follow: AssistFollow) {
-        if (!follow.learned || !follow.team || follow.sourceMessage <= 0) return
+        if (!follow.learned || follow.sourceMessage <= 0) return
         pending.value = Event(follow.sourceChat, follow.sourceMessage, follow.started, System.nanoTime())
     }
 

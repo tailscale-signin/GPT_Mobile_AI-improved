@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="onboarding_brand" translatable="false">@string/app_name</string>
-    <string name="onboarding_welcome_title">Your AI. Your way.</string>
+    <string name="onboarding_welcome_title">Make Nexus yours</string>
     <string name="onboarding_welcome_description">Bring your setup with you, or make a fresh start.</string>
     <string name="onboarding_restore">Restore a backup</string>
     <string name="onboarding_backup_restore">Backup / Restore</string>
-    <string name="onboarding_restore_description">Returning? Restore before setting anything up.</string>
-    <string name="onboarding_advanced">Advanced setup</string>
-    <string name="onboarding_get_started">Get started</string>
+    <string name="onboarding_restore_description">Bring your chats and settings to this phone.</string>
+    <string name="onboarding_advanced">Choose another provider</string>
+    <string name="onboarding_get_started">Start introduction</string>
     <string name="onboarding_connection_title">Connect your AI</string>
     <string name="onboarding_connection_description">Choose now, or continue and connect later.</string>
     <string name="onboarding_cloud_title">AI profiles</string>

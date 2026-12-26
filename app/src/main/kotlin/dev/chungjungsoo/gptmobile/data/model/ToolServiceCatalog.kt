@@ -1,6 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.model
 
+import dev.chungjungsoo.gptmobile.data.catalog.GitHubMarketplaceCatalog
 import dev.chungjungsoo.gptmobile.data.catalog.GitHubMarketplacePackage
+import dev.chungjungsoo.gptmobile.data.catalog.McpCategory
+import dev.chungjungsoo.gptmobile.data.catalog.McpPreset
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionType
 import java.net.URI
@@ -21,6 +24,51 @@ data class ToolServiceDefinition(
 
 /** Shared identities for the service list, profile controls and runtime tool filtering. */
 object ToolServiceCatalog {
+    private val amazonSources = setOf(
+        ToolPluginId.AMAZON_FREE,
+        ToolPluginId.AMAZON_SEARCH,
+        "service:jannafta-amazon",
+        "service:serpapi-amazon",
+        "service:bright-data-amazon"
+    )
+
+    fun isAmazonSource(id: String) = id in amazonSources
+
+    // A provider can search its own database without being a web engine. Use its declared
+    // category and tools instead of matching human-readable capability descriptions.
+    fun isSearchPreset(preset: McpPreset): Boolean =
+        preset.category == McpCategory.SEARCH || preset.category == McpCategory.BROWSER || preset.webSearchToolNames.isNotEmpty()
+
+    // Share the same classification between catalog navigation and runtime admission.
+    private val webSources by lazy {
+        buildSet {
+            addAll(listOf(ToolPluginId.WEB_SEARCH, ToolPluginId.READ_URL, ToolPluginId.CRAWLERS, ToolPluginId.DEEP_RESEARCH, ToolPluginId.NEWS, ToolPluginId.AIRBNB, ToolPluginId.GOOGLE_PLACES))
+            addAll(listOf("brave", "exa", "firecrawl", "perplexity", "searxng", "tavily", "jina", "free_search").map { "service:$it" })
+            GitHubMarketplaceCatalog.packages.filter { isSearchPreset(it.preset) }.forEach { add(forPackage(it).id) }
+            GitHubMarketplaceCatalog.allPresets.filter(::isSearchPreset).forEach { add("service:${it.id}") }
+            removeAll(amazonSources)
+            remove(ToolPluginId.GITHUB)
+        }
+    }
+
+    fun isWebSource(id: String): Boolean = id in webSources
+
+    fun isWebConnection(connection: ToolConnection): Boolean {
+        val id = forConnection(connection).id
+        if (id == ToolPluginId.GITHUB || isAmazonSource(id)) return false
+        if (connection.isWebSearch || connection.alias.startsWith("crawler") || isWebSource(id)) return true
+        val preset = connection.marketplaceProviderId?.let(dev.chungjungsoo.gptmobile.data.catalog.McpPresetCatalog::findById)
+            ?: dev.chungjungsoo.gptmobile.data.catalog.McpPresetCatalog.findByAlias(connection.alias)
+        if (preset != null && isSearchPreset(preset)) return true
+        return connection.approvedReadTools.lineSequence().any { tool ->
+            when (tool.trim().lowercase(Locale.ROOT)) {
+                "web_search", "crawl", "scrape", "read_url", "search_web" -> true
+                "search" -> preset == null && id.startsWith("connection:")
+                else -> false
+            }
+        }
+    }
+
     /** A connection-specific action stays exact; service actions include every matching provider. */
     fun connectionsForPlugin(pluginId: String, connections: List<ToolConnection>): List<ToolConnection> =
         connections.filter { connection ->
@@ -51,7 +99,7 @@ object ToolServiceCatalog {
         ToolServiceDefinition(ToolPluginId.READ_URL, "Page reader", "Read web pages using the app's built-in plugin.", "web", true, supportsGenericSettings = true),
         ToolServiceDefinition(ToolPluginId.GITHUB, "GitHub", "Repository tools and workspace access in one service.", "github", true, supportsGenericSettings = true, maturity = NewChatType.GITHUB.maturity),
         ToolServiceDefinition(ToolPluginId.AMAZON_SEARCH, "SerpApi and MCP", "Product search, deals and price tracking. Connect a search key or an Amazon MCP server.", "amazon", true, supportsGenericSettings = true),
-        ToolServiceDefinition(ToolPluginId.AMAZON_FREE, "Free public search", "Preview: Amazon Canada/US search and details, local history and manual targets. No API key; public-page availability varies.", "shopping", true, supportsLocalTools = true, supportsGenericSettings = true),
+        ToolServiceDefinition(ToolPluginId.AMAZON_FREE, "Public pages", "Free Amazon product search, details, local history and manual targets. Public pages can be unavailable.", "shopping", true, supportsLocalTools = true, supportsGenericSettings = true),
         ToolServiceDefinition(ToolPluginId.NEWS, "News", "Google News, Google Trends and Hacker News, with optional unified MCP providers.", "news", true, supportsGenericSettings = true),
         ToolServiceDefinition(ToolPluginId.AIRBNB, "Airbnb", "Public listing search and details directly in the app without sign-up. Optional OpenBnB connections remain available.", "airbnb", true, supportsGenericSettings = true),
         ToolServiceDefinition(ToolPluginId.GOOGLE_PLACES, "Google Places", "Text and nearby place search, place details, and Google Maps Grounding MCP. A Google API key is required.", "google", true, supportsGenericSettings = true),

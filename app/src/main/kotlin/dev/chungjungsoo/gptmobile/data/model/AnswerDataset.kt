@@ -224,7 +224,7 @@ internal data class AnswerDataset(
             return "\nFor PRO research, place each gptmobile-visual beside its finding. Include verified source URLs, dates and scope when available. Label projections and uncertainty. Never chart speculation."
         }
 
-        fun isVisualFence(language: String?): Boolean = language?.trim()?.lowercase(java.util.Locale.ROOT) in setOf("gpt-ui", "gptmobile-visual", "gpt-visual", "chart", "chartjs", "chart.js", "graph", "visual", "nexus-visual", "diagram")
+        fun isVisualFence(language: String?): Boolean = language?.trim()?.lowercase(java.util.Locale.ROOT) in setOf("gpt-ui", "gptmobile-visual", "gpt-visual", "chart", "chartjs", "chart.js", "graph", "visual", "nexus-visual", "diagram", "mermaid", "chart-json", "graph-json", "gptmobile-chart")
 
         fun number(text: String): BigDecimal? = text.takeIf(numericLiteral::matches)?.toBigDecimalOrNull()
 

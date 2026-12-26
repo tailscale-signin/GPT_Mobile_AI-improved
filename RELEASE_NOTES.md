@@ -1,5 +1,11 @@
 # Nexus AI for Android 0.9.66.20 (154) and Windows Gateway 18.1.7
 
+## Virtual Assist highlights
+
+Choose team scores, topic news and neighbourhood updates in Virtual Assist. Open a highlight to start a chat, or dismiss it from Home. Automatic team follows and local searches require separate opt-ins.
+
+Sports and local highlights depend on public sources and can be delayed or incomplete. Team detection covers supported teams only. Live accuracy, background timing and notification delivery still need verification on a physical phone.
+
 ## December 25 · Welcome, plugins and Gateway Marketplace
 
 - Restore a backup or turn on a free starter model from Welcome. Browse Advanced by category and adjust Ultra mode from Settings.

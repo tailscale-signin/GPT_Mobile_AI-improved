@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Choose team scores, topic news and neighbourhood updates in Virtual Assist. Open a highlight to start a chat, or dismiss it from Home. Automatic team follows and local searches require separate opt-ins.",
     "Explain missing checks and changes to tool access in GitHub chat. An unknown review decision can trigger one live refresh for the same pull request and revisions.",
     "Keep GitHub review reads tied to the selected revision. Recover verified findings if an answer reaches its length limit and show what remains to be checked.",
     "Keep the glass tint when blur is off and use a solid surface when effects are suspended. Separate benchmark failure handling to keep the Android method within the DEX size limit.",
@@ -813,7 +814,8 @@
     "The December 14 chat and recovery changes have scoped host coverage. Android assembly, device interaction, live provider behavior and end-to-end recovery remain unverified for this patch.",
     "Private Gateway chat requires matching Android and Gateway builds. Live provider settings, physical Android behavior and Windows inference still need hands-on verification. Previously shared diagnostic archives cannot be recalled.",
     "Modular Lite Android integration, physical inference, migration, performance targets and signed publication remain unverified. Image Studio and Document Studio have independent companion packages; other plugins require matching-version splits.",
-    "Virtual Assist uses Android background scheduling, so delivery times can vary. Search briefings summarize public results and can miss updates. Gateway add-ons need Docker Desktop. Windows installation, physical phone pairing, notifications and live blur performance still need device qualification."
+    "Virtual Assist uses Android background scheduling, so delivery times can vary. Search briefings summarize public results and can miss updates. Gateway add-ons need Docker Desktop. Windows installation, physical phone pairing, notifications and live blur performance still need device qualification.",
+    "Sports and local highlights depend on public sources and can be delayed or incomplete. Team detection covers supported teams only. Live accuracy, background timing and notification delivery still need verification on a physical phone."
   ],
   "requiredWorkflows": [
     "Build Android APK",
@@ -10058,7 +10060,31 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTruncatedReviewTest.kt",
     "docs/repairs/evidence/github-continuation-2026-12-25/public-diagnosis.json",
     "docs/repairs/github-continuation-2026-12-25.md",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolFailureMetadataTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolFailureMetadataTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistFeedModels.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistFeedRules.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistFeedStore.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistFeedWorker.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistFollowNotice.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistSports.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistFollowFeedback.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/AssistArtwork.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/AssistCalendar.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/AssistGreeting.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/AssistHighlights.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/AssistHomeState.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/AssistDeliverySettings.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/AssistPlaceSettings.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/AssistTopicSettings.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/SettingsHomeViewModel.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/VirtualAssistViewModel.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/NotificationManager.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistFeedIntegrationTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistFeedRulesTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistSportsTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistFollowFeedbackTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/AssistHomeTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/AssistSettingsTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.20",

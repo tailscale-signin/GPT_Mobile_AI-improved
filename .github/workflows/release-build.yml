@@ -42,6 +42,7 @@ jobs:
     outputs:
       publish: ${{ steps.intent.outputs.publish }}
       publish_gateway: ${{ steps.intent.outputs.publish_gateway }}
+      publish_companions: ${{ steps.companions.outputs.publish }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,6 +54,12 @@ jobs:
         env:
           PUSH_BEFORE_SHA: ${{ github.event.before }}
         run: python3 scripts/check_release_trigger.py
+      - name: Check the six Marketplace versions before a coordinated release
+        id: companions
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.intent.outputs.publish_gateway == 'true'
+        env:
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: python3 scripts/modular/publish_companions.py intent
 
   profiles:
     needs: release_intent
@@ -355,6 +362,7 @@ jobs:
     name: Build, verify and publish
     outputs:
       windows_run: ${{ steps.main_checks.outputs.windows_run }}
+      signing_certificate: ${{ steps.certificate.outputs.sha256 }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
@@ -589,3 +597,19 @@ jobs:
         env:
           GATEWAY_WINDOWS_SIGNER_SHA256: ${{ vars.GATEWAY_WINDOWS_SIGNER_SHA256 }}
         run: bash scripts/publish_gateway_windows.sh
+
+
+  publish_companions:
+    needs: [release_intent, build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release_intent.outputs.publish_companions == 'true'
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/publish-companions.yml
+    with:
+      signing_certificate: ${{ needs.build.outputs.signing_certificate }}
+    secrets:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}

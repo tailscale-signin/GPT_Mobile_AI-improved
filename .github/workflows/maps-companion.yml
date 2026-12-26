@@ -2,11 +2,6 @@ name: Maps companion qualification
 on:
   push:
     branches: [main, feature/windows-native-benchmark-kit]
-    paths:
-      - 'maps-plugin/**'
-      - 'plugin-api/**'
-      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/MapsCompanion.kt'
-      - '.github/workflows/maps-companion.yml'
   pull_request:
     paths:
       - 'maps-plugin/**'

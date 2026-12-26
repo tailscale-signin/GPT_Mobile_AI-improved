@@ -935,6 +935,7 @@ class ChatViewModel @Inject constructor(
         val attachments: List<ChatAttachmentDraft>,
         val profileUid: String? = null,
         val tools: ChatMcpToolConfig,
+        val githubModel: String?,
         val attempt: dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace
     )
     private val queuedPrompts = ArrayDeque<QueuedPrompt>()
@@ -2507,6 +2508,7 @@ class ChatViewModel @Inject constructor(
             return
         }
         attempt.stage(SendAttemptTrace.Stage.READY_TO_SUBMIT)
+        val githubModel = githubUid?.takeIf { acceptedTools.combined == null }?.let(acceptedModels::getValue)
         if (gatewayQueued || pendingGatewayHandoff != null || isGenerationBusy() || !hasUnpausedProfile() || _pendingPrompts.value.isNotEmpty()) {
             if (privateChat) {
                 _attachmentNotice.value = "Private messages cannot be queued. Your draft is kept until the chat is ready."
@@ -2572,7 +2574,7 @@ class ChatViewModel @Inject constructor(
                 }
                 return
             }
-            queuedPrompts.addLast(QueuedPrompt(questionText, attachments.toList(), oneMessageUid, acceptedTools, attempt))
+            queuedPrompts.addLast(QueuedPrompt(questionText, attachments.toList(), oneMessageUid, acceptedTools, githubModel, attempt))
             savedStateHandle["nextMessageProfileUid"] = null
             _queuedPromptCount.value = queuedPrompts.size
             question.clearText()
@@ -2583,7 +2585,7 @@ class ChatViewModel @Inject constructor(
             return
         }
         savedStateHandle["nextMessageProfileUid"] = null
-        sendQuestion(questionText, attachments, profileUid = oneMessageUid, acceptedTools = acceptedTools, attempt = attempt, combinedPrior = combinedPrior)
+        sendQuestion(questionText, attachments, profileUid = oneMessageUid, acceptedTools = acceptedTools, githubModel = githubModel, attempt = attempt, combinedPrior = combinedPrior)
     }
 
     /** Read-only configuration preview; it neither reserves work nor dispatches a provider request. */
@@ -2679,14 +2681,26 @@ class ChatViewModel @Inject constructor(
             _loadingStates.value.any { it != LoadingState.Idle } ||
             agentRunCoordinator.activeRuns.value.any { (runId, run) -> run.chatId == _chatRoom.value.id && _agentRunsById.value[runId]?.status != AgentRunStatus.WAITING_REMOTE_JOB }
 
+    private fun githubModelCurrent(tools: ChatMcpToolConfig, model: String?): Boolean {
+        val uid = tools.github?.mainProfileUid?.takeIf { tools.combined == null } ?: return true
+        val profile = _platformsInApp.value.singleOrNull { it.uid == uid && it.enabled } ?: return false
+        if (uid !in _activePlatformUids.value || uid in _disabledPlatformUids.value) return false
+        return profile.model == model && resolvePlatformModel(profile).model == model
+    }
+
     private fun drainPromptQueueIfIdle() {
         if (durablePromptQueue != null) return
         if (isGenerationBusy() || queuedPrompts.isEmpty() || !hasUnpausedProfile()) return
-        val selected = queuedPrompts.first().profileUid
+        val next = queuedPrompts.first()
+        val selected = next.profileUid
         if (selected != null && (selected !in _activePlatformUids.value || selected in _disabledPlatformUids.value)) return
-        val next = queuedPrompts.removeFirst()
+        if (!githubModelCurrent(next.tools, next.githubModel)) {
+            _attachmentNotice.value = "Restore the original GitHub profile and model to continue this queue."
+            return
+        }
+        queuedPrompts.removeFirst()
         _queuedPromptCount.value = queuedPrompts.size
-        sendQuestion(next.text, next.attachments, clearComposer = false, profileUid = next.profileUid, acceptedTools = next.tools, attempt = next.attempt.queuedContinuation())
+        sendQuestion(next.text, next.attachments, queued = next, profileUid = next.profileUid, acceptedTools = next.tools, githubModel = next.githubModel, attempt = next.attempt.queuedContinuation())
     }
 
     fun removeQueuedPrompt(id: String) {
@@ -4141,6 +4155,7 @@ class ChatViewModel @Inject constructor(
             .mapValues { (_, model) -> model.trim() }
 
         _chatPlatformModels.update { it + sanitizedModels }
+        if (queuedPrompts.firstOrNull()?.githubModel != null) drainPromptQueueIfIdle()
 
         if (_chatRoom.value.id > 0) {
             viewModelScope.launch {
@@ -5810,6 +5825,8 @@ class ChatViewModel @Inject constructor(
 
     private fun completeChat(
         onSaved: () -> Unit,
+        queued: QueuedPrompt?,
+        githubModel: String?,
         oneMessageUid: String? = null,
         acceptedTools: ChatMcpToolConfig = _chatToolConfig.value,
         combinedPrior: GroupedMessages? = null,
@@ -5835,6 +5852,17 @@ class ChatViewModel @Inject constructor(
             }
             try {
                 refreshGatewayWriteBlocker(_chatRoom.value.id)?.let { error(it) }
+                // The model dialog may have changed during either suspended write check.
+                fun verifyGitHubModel() {
+                    if (githubModelCurrent(acceptedTools, githubModel)) return
+                    if (queued != null && !attempt.stopped) {
+                        // Keep the original attachments, request ID and order without replacing a newer draft.
+                        queuedPrompts.addFirst(queued)
+                        _queuedPromptCount.value = queuedPrompts.size
+                    }
+                    error("The GitHub profile or model changed. Review the selection before sending again.")
+                }
+                verifyGitHubModel()
                 val disabled = _disabledPlatformUids.value
                 val activeUids = acceptedTools.combined?.requested?.participantUids?.toSet()
                     ?: _activePlatformUids.value.filterNot { it in disabled }.toSet()
@@ -5915,6 +5943,7 @@ class ChatViewModel @Inject constructor(
                 persistBeforeProvider(
                     persist = {
                         refreshGatewayWriteBlocker(chatRoom.id)?.let { error(it) }
+                        verifyGitHubModel()
                         chatRepository.persistAgentTurn(
                             PersistAgentTurnRequest(
                                 chatRoom = chatRoom,
@@ -6103,7 +6132,8 @@ class ChatViewModel @Inject constructor(
                 attempt.finish("PREPARATION_FAILED")
                 failUndispatched(dev.chungjungsoo.gptmobile.data.agent.QueuedRunFailure.retained(error))
                 val user = _groupedMessages.value.userMessages.getOrNull(turnIndex)
-                if (user != null && user.id <= 0 && question.text.isEmpty()) question.edit { append(user.content) }
+                val retainedInQueue = queued != null && queuedPrompts.firstOrNull() === queued
+                if (!retainedInQueue && user != null && user.id <= 0 && question.text.isEmpty()) question.edit { append(user.content) }
                 _attachmentNotice.value = error.message ?: "The accepted request could not start. Your question is kept."
                 showPersistenceFailure(turnIndex, enabledPlatformsInChat.indices.toList(), error)
             } finally {
@@ -6284,9 +6314,10 @@ class ChatViewModel @Inject constructor(
     private fun sendQuestion(
         questionText: String,
         attachments: List<ChatAttachmentDraft>,
-        clearComposer: Boolean = true,
+        queued: QueuedPrompt? = null,
         profileUid: String? = null,
         acceptedTools: ChatMcpToolConfig,
+        githubModel: String?,
         combinedPrior: GroupedMessages? = null,
         attempt: dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace = dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace()
     ) {
@@ -6303,15 +6334,17 @@ class ChatViewModel @Inject constructor(
         }
         updateSendPreparation(SendPreparation.TURN_SAVE, true)
         completeChat(
+            queued = queued,
             onSaved = {
-                if (clearComposer) pendingResearchContinuation = null
-                if (clearComposer && _voiceAdmission.value?.requestId != attempt.requestId) {
+                if (queued == null) pendingResearchContinuation = null
+                if (queued == null && _voiceAdmission.value?.requestId != attempt.requestId) {
                     if (question.text.toString() == questionText) question.clearText()
                     attachments.forEach { it.preparedFilePath?.let(AttachmentPayloadCache::remove) }
                     _selectedAttachments.update { current -> current.filterNot { it in attachments } }
                 }
             },
             oneMessageUid = profileUid,
+            githubModel = githubModel,
             combinedPrior = combinedPrior,
             acceptedTools = acceptedTools,
             attempt = attempt

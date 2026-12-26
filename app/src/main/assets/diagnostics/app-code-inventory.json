@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "e9543020757bafecdf657fdba4ceac5f58b85a54f9ed7232b71ce02a907b90ac",
+  "source_digest": "a5f843f740afc892c1aca1a7e62b6817f3579001ad5bc3a82f5eb8864dfcb027",
   "file_count": 4409,
-  "indexed_line_count": 773429,
+  "indexed_line_count": 773462,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 824,
-      "indexed_line_count": 148693
+      "indexed_line_count": 148726
     },
     {
       "id": "accessibility_and_localization",
@@ -20884,8 +20884,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "ae7f9c12be08901f97992bae348408e0478956d7d7ef65ac890f2eb8eb5190c6",
-      "indexed_lines": 7668
+      "sha256": "bb0f6bedb13a12a302985abbb932b5a73c9d29ab627a5ed844a797501cdb0ffb",
+      "indexed_lines": 7701
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CloudModelPickerDialog.kt",
@@ -28598,7 +28598,7 @@
       "path": "gateway/v14/__init__.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "012694f73888f4787d4e337f0f612893abad2c9c96fa6d438287b79667f49c4c",
+      "sha256": "cb91aa09c982089ab3f7d1f25e714c8f3330075d1e3d1cced2befac4b0e45b0c",
       "indexed_lines": 2
     },
     {

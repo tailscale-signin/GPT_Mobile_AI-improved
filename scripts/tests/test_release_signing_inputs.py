@@ -54,7 +54,12 @@ class SigningTransferTests(unittest.TestCase):
 
     def test_signing_runner_is_separate_from_compilation_and_secrets_are_step_local(self):
         workflow = (ROOT / '.github/workflows/release-build.yml').read_text()
-        unsigned, signer = workflow.split('\n  unsigned_candidate:\n')[1].split('\n  build:\n')
+        android, companions = workflow.split('\n  publish_companions:\n')
+        self.assertIn('uses: ./.github/workflows/publish-companions.yml', companions)
+        self.assertNotIn('inherit', companions)
+        self.assertNotIn('run:', companions)
+        self.assertEqual(4, companions.count('secrets.'))
+        unsigned, signer = android.split('\n  unsigned_candidate:\n')[1].split('\n  build:\n')
         self.assertIn('contents: read', unsigned)
         self.assertNotIn('secrets.', unsigned)
         self.assertIn('needs: [release_intent, validate, unsigned_candidate]', signer)
@@ -68,7 +73,8 @@ class SigningTransferTests(unittest.TestCase):
         self.assertIn('scripts/verify_release_identity.py', rest)
         for name in ('KEYSTORE_BASE64', 'KEYSTORE_PASSWORD', 'KEY_PASSWORD', 'KEY_ALIAS'):
             self.assertIn('secrets.' + name, signing)
-            self.assertEqual(1, workflow.count('secrets.' + name))
+            self.assertEqual(1, android.count('secrets.' + name))
+            self.assertIn(name + ': ${{ secrets.' + name + ' }}', companions)
         self.assertNotIn('GH_TOKEN', signing)
         self.assertNotIn('GITHUB_ENV', (ROOT / 'scripts/setup_release_keystore.sh').read_text())
 

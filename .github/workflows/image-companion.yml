@@ -2,12 +2,6 @@ name: Image companion qualification
 on:
   push:
     branches: [main, feature/windows-native-benchmark-kit]
-    paths:
-      - 'image-plugin/**'
-      - 'plugin-api/**'
-      - 'app/src/modular/cpp/**'
-      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/**'
-      - '.github/workflows/image-companion.yml'
   pull_request:
     paths:
       - 'image-plugin/**'

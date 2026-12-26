@@ -876,6 +876,76 @@ class ChatViewModelStartupTest {
         verify(exactly = 0) { coordinator.start(any()) }
     }
 
+    @Test fun githubModelEditDuringTurnPreparationKeepsTheDraft() = runTest(dispatcher) {
+        verifyGitHubModelEditDuringWriteCheck(backgroundScope, 1)
+    }
+
+    @Test fun githubModelEditImmediatelyBeforePersistenceKeepsTheDraft() = runTest(dispatcher) {
+        verifyGitHubModelEditDuringWriteCheck(backgroundScope, 2)
+    }
+
+    @Test fun githubModelEditDuringQueuePreparationPreservesTheQueuedMessage() = runTest(dispatcher) {
+        verifyGitHubModelEditDuringWriteCheck(backgroundScope, 1, queued = true)
+    }
+
+    @Test fun githubModelEditDuringQueuePersistencePreservesTheQueuedMessage() = runTest(dispatcher) {
+        verifyGitHubModelEditDuringWriteCheck(backgroundScope, 2, queued = true)
+    }
+
+    private suspend fun verifyGitHubModelEditDuringWriteCheck(scope: CoroutineScope, pauseAt: Int, queued: Boolean = false) {
+        StartupRecoveryGate.start(scope) {}
+        profiles = profiles.take(1)
+        val profile = profiles.single()
+        val workspace = GitHubConversationContext("github", "owner", "repository", "main", "a".repeat(40), profile.uid)
+        val model = createViewModel(combined = false, testFeatures = features.copy(conversationGitHub = mapOf(7 to workspace)))
+        withTimeout(5_000) { model.isLoaded.first { it } }
+        val checking = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var checks = 0
+        coEvery { coordinator.gatewayConversationWriteBlocker(7) } coAnswers {
+            if (ChatViewModel.SendPreparation.TURN_SAVE in model.sendPreparation.value && ++checks == pauseAt) {
+                checking.complete(Unit)
+                release.await()
+            }
+            null
+        }
+        if (queued) activeRuns.value = mapOf("busy" to ActiveAgentRun("busy", 7, profile.uid, 19))
+        model.question.edit { replace(0, length, "Inspect the pull request") }
+        model.askQuestion()
+        if (queued) {
+            withTimeout(5_000) { model.queuedPromptCount.first { it == 1 } }
+            model.question.edit { replace(0, length, "A newer draft") }
+            activeRuns.value = emptyMap()
+        }
+        withTimeout(5_000) { checking.await() }
+        model.updateChatPlatformModels(mapOf(profile.uid to "another-model"))
+        release.complete(Unit)
+        withTimeout(5_000) { model.sendPreparation.first { it.isEmpty() } }
+        assertEquals(if (queued) "A newer draft" else "Inspect the pull request", model.question.text.toString())
+        assertEquals(if (queued) 1 else 0, model.queuedPromptCount.value)
+        coVerify(exactly = 0) { repository.persistAgentTurn(any()) }
+        verify(exactly = 0) { coordinator.start(any()) }
+        if (queued) {
+            val saved = CompletableDeferred<PersistAgentTurnRequest>()
+            coEvery { repository.persistAgentTurn(any()) } answers {
+                val request = firstArg<PersistAgentTurnRequest>()
+                saved.complete(request)
+                val draft = request.runs.single()
+                val user = request.userMessage.copy(id = 71)
+                val answer = MessageV2(id = 72, chatId = 7, content = "", platformType = profile.uid, linkedMessageId = 71, currentRunId = draft.runId)
+                val run = AgentRun(draft.runId, 7, 71, 72, profile.uid, profile.compatibleType.name, profile.model)
+                PersistAgentTurnResult(request.chatRoom, user, listOf(answer), listOf(run))
+            }
+            model.updateChatPlatformModels(mapOf(profile.uid to profile.model))
+            val request = withTimeout(5_000) { saved.await() }
+            assertEquals("Inspect the pull request", request.userMessage.content)
+            assertEquals(profile.model, request.runs.single().modelSnapshot)
+            assertEquals("A newer draft", model.question.text.toString())
+            assertEquals(0, model.queuedPromptCount.value)
+            coVerify(exactly = 1) { repository.persistAgentTurn(any()) }
+        }
+    }
+
     @Test fun pinnedGatewayChatCannotSubmitAnOrdinaryTurnAfterRestoringItsTranscript() = runTest(dispatcher) {
         StartupRecoveryGate.start(backgroundScope) {}
         val model = createViewModel(combined = false, testFeatures = features.copy(gatewayExclusiveChats = mapOf(7 to "pinned")))
@@ -1705,8 +1775,10 @@ class ChatViewModelStartupTest {
         for (conversation in listOf(false, true)) {
             val preparation = mockk<dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository>()
             val requested = mutableListOf<dev.chungjungsoo.gptmobile.data.context.ReasoningMode>()
+            val prepared = CompletableDeferred<Unit>()
             coEvery { preparation.prepareSelected(any(), any(), any(), any()) } coAnswers {
                 requested += secondArg<dev.chungjungsoo.gptmobile.data.context.ReasoningMode>()
+                prepared.complete(Unit)
                 null
             }
             val settings = features.copy(
@@ -1714,6 +1786,7 @@ class ChatViewModelStartupTest {
                 conversationReasoning = mapOf(7 to conversation)
             )
             createViewModel(combined = false, modelPreparation = preparation, testFeatures = settings)
+            withTimeout(5_000) { prepared.await() }
             assertEquals(listOf(if (conversation) dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON else dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF), requested)
             clearViewModels()
         }

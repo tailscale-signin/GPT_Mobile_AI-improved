@@ -1,11 +1,13 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import android.app.Application
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import dev.chungjungsoo.gptmobile.data.agent.CombinedDocumentBlock
+import dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchTarget
 import dev.chungjungsoo.gptmobile.data.database.entity.CombinedManifestReference
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import kotlinx.coroutines.CompletableDeferred
@@ -83,6 +86,35 @@ class BoundedAssistantDocumentTransitionTest {
         compose.onNodeWithText("Before answer").performScrollTo()
         awaitPage("First page mounted")
         compose.onNodeWithText("Last page mounted").assertDoesNotExist()
+    }
+
+    @Test fun archivedSearchWaitsForPlacementBeforeRevealingTheRequestedPage() {
+        val scroll = ScrollState(0)
+        val body = "An archived paragraph. ".repeat(40)
+        val reference = CombinedManifestReference("document", "run", "revision", 11040, 12, researchHash(body.repeat(12)))
+        val target = ConversationSearchTarget(messageId = 1, documentId = reference.id, block = 9)
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalConversationSearchTarget provides target) {
+                    Column(Modifier.verticalScroll(scroll)) {
+                        BoundedAssistantDocument(
+                            identity = "archive",
+                            reference = reference,
+                            loadBlocks = { _, first, count ->
+                                (first until minOf(first + count, reference.blockCount)).map { index ->
+                                    CombinedDocumentBlock(index, body.length * index, body, researchHash(body), emptyList())
+                                }
+                            },
+                            wording = null,
+                            proseColor = null
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitUntil(10_000) {
+            compose.onNodeWithTag("combined_document").isDisplayed() && scroll.value > 0
+        }
     }
 
     @Test fun changedRevisionHidesTheOldPageUntilTheNewBoundedReadCompletes() {

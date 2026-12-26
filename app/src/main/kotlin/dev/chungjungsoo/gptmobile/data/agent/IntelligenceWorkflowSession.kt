@@ -524,7 +524,7 @@ internal class IntelligenceWorkflowSession(
                     stopReason = "CORRECTION_UNAVAILABLE"
                     break
                 }
-                val correctedText = if (targeted) {
+                val proposedText = if (targeted) {
                     ResearchAnswerPatch.apply(candidate, candidateDigest, correction.text)
                 } else if (rewrite) {
                     // One miscopied address must not discard a complete rewrite.
@@ -532,23 +532,31 @@ internal class IntelligenceWorkflowSession(
                 } else {
                     correction.text
                 }
-                if (correctedText == null) {
+                if (proposedText == null) {
                     reasons += "CORRECTION_PATCH_INVALID"
                     stopReason = "CORRECTION_PATCH_INVALID"
                     break
+                }
+                val newLinks = IntelligenceResearchPacket.destinations(proposedText) - IntelligenceResearchPacket.destinations(candidate)
+                if (newLinks.isNotEmpty() && !destinations.containsAll(newLinks - IntelligenceResearchPacket.destinations(task.take(12_000)))) {
+                    reasons += "CORRECTION_UNOBSERVED_SOURCE"
+                    reviewStatus = "CORRECTION_REJECTED"
+                    stopReason = "CORRECTION_UNOBSERVED_SOURCE"
+                    break
+                }
+                // Corrections skip the streaming renderer. Check their destinations above
+                // before applying the same compact citation policy as the primary answer.
+                val correctedText = if (statusPolicy != null) {
+                    val links = CitationLinks(CitationLinks.observedIn(proposedText), compact = true)
+                    links.accept(proposedText) + links.finish()
+                } else {
+                    proposedText
                 }
                 // A no-op correction does not resolve a defect or supply new evidence.
                 // Do not count it as applied or re-use the same candidate review as a fresh check.
                 if (correctedText == candidate) {
                     reasons += "CORRECTION_NO_CHANGE"
                     stopReason = "CORRECTION_NO_CHANGE"
-                    break
-                }
-                val newLinks = IntelligenceResearchPacket.destinations(correctedText) - IntelligenceResearchPacket.destinations(candidate)
-                if (newLinks.isNotEmpty() && !destinations.containsAll(newLinks - IntelligenceResearchPacket.destinations(task.take(12_000)))) {
-                    reasons += "CORRECTION_UNOBSERVED_SOURCE"
-                    reviewStatus = "CORRECTION_REJECTED"
-                    stopReason = "CORRECTION_UNOBSERVED_SOURCE"
                     break
                 }
                 val statusConflict = statusPolicy?.correctionConflict(candidate, correctedText, evidenceText)

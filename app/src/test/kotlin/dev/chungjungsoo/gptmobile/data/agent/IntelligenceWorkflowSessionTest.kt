@@ -322,6 +322,25 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun anAcceptedStatusCorrectionKeepsOneLinkPerDestination() = runBlocking {
+        val fixture = Fixture(IntelligenceEffort.BALANCED, "Is Orion Example dead?", acceptedAt = java.time.Instant.parse("2026-12-26T13:00:00Z").toEpochMilli())
+        val url = "https://example.org/report"
+        val date = "Orion Example died on July 24, 2025."
+        fixture.context = "[S1] $date [News]($url)"
+        fixture.primary = { answer("$date [News]($url)", "primary-call") }
+        fixture.response = { role, instruction ->
+            if (role == IntelligenceWorkflowSession.REVIEW_ROLE) {
+                answer(verdict(instruction, "REVISE"))
+            } else {
+                answer("Yes. $date [News]($url) cites [the report]($url).", "repair-call")
+            }
+        }
+        val events = fixture.session().streamRound(emptyList(), emptyList()).toList()
+        val delivered = events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text }
+        assertEquals("Yes. $date [News]($url) cites the report.", delivered)
+    }
+
+    @Test
     fun aHighCheckThatRanOutOfOutputGetsOneShorterAttempt() = runBlocking {
         val fixture = Fixture(effort = IntelligenceEffort.BALANCED, task = "Is Orion Example dead?")
         var checks = 0

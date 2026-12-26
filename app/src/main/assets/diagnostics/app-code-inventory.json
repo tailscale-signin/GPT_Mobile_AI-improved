@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "d6e32b1acda0931f43db8efbda2fd9823f21d69c58039f2e1e4b13dc9be5f3ef",
+  "source_digest": "1d5d9863a8b4e56baaf91992718eb84fdd2cb1838cb7f1210ce3d6b9a8734acd",
   "file_count": 4417,
-  "indexed_line_count": 776225,
+  "indexed_line_count": 776238,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 824,
-      "indexed_line_count": 148900
+      "indexed_line_count": 148905
     },
     {
       "id": "accessibility_and_localization",
@@ -73,7 +73,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 390,
-      "indexed_line_count": 77334
+      "indexed_line_count": 77342
     },
     {
       "id": "agent_tools",
@@ -2166,8 +2166,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceWorkflowSession.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "65271bba267cad2893161b0b6fbcdfd6d7c88529059c233ad6cc97eeb897fae7",
-      "indexed_lines": 1232
+      "sha256": "222347c0a2dd09d33a32754065ca14fa54627c2191147292d8714b69bcea67d1",
+      "indexed_lines": 1240
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligentToolBatch.kt",
@@ -20611,8 +20611,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/BoundedAssistantDocument.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "41dc0a5b64a24facf194d30c5727bf639d25356da5e6d61e29e61456c535ec5a",
-      "indexed_lines": 303
+      "sha256": "e17a3cf890a9e3f054b98842ecd6fbf9e4bfa687dba3a1c463c60503f7b57461",
+      "indexed_lines": 308
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/BubbleActionMenu.kt",

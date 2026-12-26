@@ -279,23 +279,28 @@ private fun VisibleDocumentPage(
     var visible by remember { mutableStateOf(false) }
     var measuredHeight by remember { mutableStateOf<androidx.compose.ui.unit.Dp?>(null) }
     val requester = remember { BringIntoViewRequester() }
-    LaunchedEffect(reveal) {
-        if (reveal) requester.bringIntoView()
+    var placed by remember { mutableStateOf(false) }
+    if (reveal && placed) {
+        LaunchedEffect(requester) { requester.bringIntoView() }
     }
     Box(
         Modifier.fillMaxWidth()
             .bringIntoViewRequester(requester)
             .onGloballyPositioned { coordinates ->
+                placed = true
                 val bounds = coordinates.boundsInWindow()
                 visible = bounds.width > 0f && bounds.height > 0f
             }
     ) {
         if (visible || reveal) {
+            // Freeze the placeholder for this visit. Markdown padding must not feed the
+            // latest measured height back into the next frame while parsing is pending.
+            val pendingHeight = remember(estimatedHeight) { measuredHeight ?: estimatedHeight }
             Column(
                 Modifier.fillMaxWidth().onSizeChanged { size ->
                     measuredHeight = with(density) { size.height.toDp() }
                 }
-            ) { content(measuredHeight ?: estimatedHeight) }
+            ) { content(pendingHeight) }
         } else {
             Box(Modifier.fillMaxWidth().height(measuredHeight ?: estimatedHeight))
         }

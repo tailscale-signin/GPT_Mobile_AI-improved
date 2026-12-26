@@ -60,7 +60,7 @@ class VoiceSettingsPreviewTest {
         capture("settings-dark-languages-large-text")
     }
 
-    @Test fun welcomeRendersReadableTextInBothThemes() {
+    @Test fun languageChooserRendersReadableTextInBothThemes() {
         var dark by mutableStateOf(false)
         compose.setContent {
             MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
@@ -71,11 +71,11 @@ class VoiceSettingsPreviewTest {
                 }
             }
         }
-        compose.onNodeWithText("Meet Voice").assertIsDisplayed()
-        capture("welcome-light")
+        compose.onNodeWithText("Choose language support").assertIsDisplayed()
+        capture("language-light")
         compose.runOnIdle { dark = true }
-        compose.onNodeWithText("Meet Voice").assertIsDisplayed()
-        capture("welcome-dark")
+        compose.onNodeWithText("Choose language support").assertIsDisplayed()
+        capture("language-dark")
     }
 
     private fun capture(name: String) {

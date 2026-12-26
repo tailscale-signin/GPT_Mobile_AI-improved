@@ -40,14 +40,17 @@ class McpInteractions @Inject constructor() {
             }
         }
     }
-    fun respond(id: String, values: JsonObject?) {
-        val entry = pending.value.firstOrNull { it.id == id } ?: return
+    fun respond(id: String, values: JsonObject?): Boolean {
+        val entry = pending.value.firstOrNull { it.id == id } ?: return false
         if (System.nanoTime() >= entry.deadlineNanos) {
             entry.response.complete(ElicitResult(ElicitResult.Action.Cancel))
-        } else if (values == null) {
-            entry.response.complete(ElicitResult(ElicitResult.Action.Decline))
-        } else if (values.toString().length <= 8000 && schemaError(entry.schema, values) == null) {
-            entry.response.complete(ElicitResult(ElicitResult.Action.Accept, content = values))
+            return false
+        }
+        return when {
+            values == null -> entry.response.complete(ElicitResult(ElicitResult.Action.Decline))
+            values.toString().length <= 8000 && schemaError(entry.schema, values) == null ->
+                entry.response.complete(ElicitResult(ElicitResult.Action.Accept, content = values))
+            else -> false
         }
     }
 }

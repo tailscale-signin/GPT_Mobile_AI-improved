@@ -68,6 +68,7 @@ fun FreeModelsSettingsScreen(viewModel: SettingViewModelV2, onBack: () -> Unit, 
         })
     }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            item { FreeQuickStart(viewModel) }
             items(FreeAiProvider.active, key = { it.name }) { provider ->
                 // Read catalog state to recompose model options after a refresh.
                 val models = remember(provider, catalog) { FreeCatalogState.models(provider) }
@@ -223,6 +224,40 @@ private fun LocalFreeServerCard(name: String, port: Int, viewModel: SettingViewM
                     }
                 }) { Text(if (checking) "Checking server…" else "Test & add local profile") }
             }
+        }
+    }
+}
+
+/** One reversible switch for the starter route. Never change an unrelated user profile. */
+internal fun freeStarter(profiles: List<PlatformV2>): PlatformV2? {
+    val provider = FreeAiProvider.default
+    val matching = profiles.filter { it.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.FREE && FreeAiProvider.fromApiUrl(it.apiUrl) == provider }
+    return matching.firstOrNull { it.uid == "builtin-free-${provider.name.lowercase()}" } ?: matching.firstOrNull()
+}
+
+@Composable
+internal fun FreeQuickStart(viewModel: SettingViewModelV2, enabled: Boolean = true) {
+    val profiles by viewModel.platformState.collectAsStateWithLifecycle()
+    val provider = FreeAiProvider.default
+    val candidate = freeStarter(profiles)
+    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+        Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Free models", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Start with ${provider.displayName} · No API key needed", style = MaterialTheme.typography.bodyMedium)
+            }
+            Switch(
+                checked = candidate?.enabled == true,
+                enabled = enabled && provider.isAvailable,
+                onCheckedChange = { value ->
+                    if (candidate == null) {
+                        viewModel.createFreeStarter()
+                    } else {
+                        viewModel.updatePlatform(candidate.copy(enabled = value))
+                    }
+                },
+                modifier = Modifier.semantics { contentDescription = "Free models with ${provider.displayName}" }
+            )
         }
     }
 }

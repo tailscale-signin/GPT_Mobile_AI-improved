@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -20,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.github.GitHubFixtureTestMode
 import dev.chungjungsoo.gptmobile.data.github.GitHubQuickWorkflow
@@ -107,7 +109,7 @@ internal fun GitHubWorkflowButton(workflows: List<GitHubQuickWorkflow>, enabled:
         )
     }
     Box {
-        FilledIconButton(onClick = { expanded = true }, modifier = Modifier.testTag("github_workflows")) {
+        FilledIconButton(onClick = { expanded = true }, modifier = Modifier.size(48.dp).testTag("github_workflows")) {
             ThemeIcon(Icons.Rounded.AccountTree, "Workflows")
         }
         FadingDropdownMenu(expanded, onDismissRequest = { expanded = false }) {

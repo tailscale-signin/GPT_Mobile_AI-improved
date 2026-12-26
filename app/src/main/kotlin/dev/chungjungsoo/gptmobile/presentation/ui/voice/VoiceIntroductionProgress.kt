@@ -9,7 +9,7 @@ internal enum class VoiceIntroductionPage {
 
 /** Tutorial progress does not grant model readiness, microphone access or a new AI profile. */
 internal data class VoiceIntroductionProgress(
-    val page: VoiceIntroductionPage = VoiceIntroductionPage.WELCOME,
+    val page: VoiceIntroductionPage = VoiceIntroductionPage.SETUP,
     val completed: Boolean = false
 ) {
     fun show(next: VoiceIntroductionPage): VoiceIntroductionProgress = copy(page = next)
@@ -28,7 +28,7 @@ internal data class VoiceIntroductionProgress(
             val recorded = "voice_intro_page" in saved || "voice_intro_completed" in saved
             val completed = saved["voice_intro_completed"] as? Boolean ?: (!recorded && hasExistingSetup)
             val page = VoiceIntroductionPage.entries.firstOrNull { it.name == saved["voice_intro_page"] }
-                ?: if (completed) VoiceIntroductionPage.READY else VoiceIntroductionPage.WELCOME
+                ?: if (completed) VoiceIntroductionPage.READY else VoiceIntroductionPage.SETUP
             return VoiceIntroductionProgress(
                 if (completed && page == VoiceIntroductionPage.WELCOME) VoiceIntroductionPage.READY else page,
                 completed

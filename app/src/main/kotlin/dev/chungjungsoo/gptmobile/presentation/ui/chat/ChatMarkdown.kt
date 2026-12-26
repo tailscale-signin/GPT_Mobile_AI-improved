@@ -168,15 +168,11 @@ private fun contentDrawCallback(
     owner: dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner?,
     contentDigest: String?,
     onContentDrawn: (() -> Unit)?
-): () -> Unit {
-    val firstDrawn = remember(owner?.runId, owner?.fence, owner?.origin, owner?.invocationId) { java.util.concurrent.atomic.AtomicBoolean() }
+): AnswerDrawCallback {
     val researchDrawObserver = LocalResearchReportDrawObserver.current
-    return {
+    return rememberAnswerDrawCallback(owner) {
         onContentDrawn?.invoke()
         if (owner != null && contentDigest != null) researchDrawObserver?.invoke(ResearchReportDrawObservation(owner, contentDigest))
-        if (owner != null && firstDrawn.compareAndSet(false, true)) {
-            dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.firstVisibleDraw(owner)
-        }
     }
 }
 
@@ -282,10 +278,21 @@ private fun ChatMarkdownContent(
                 withContext(Dispatchers.Default) {
                     CombinedOperationTrace.measure("markdown_prepare", CombinedOperationOwner(runId = request.outputTrace?.runId, blockId = request.outputTrace?.partId, messageId = request.outputTrace?.messageId, profileUid = request.outputTrace?.profileUid)) {
                         val sourceWithoutMetadata = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(request.content)
-                        val visibleSource = request.githubReferences
-                            ?.takeIf { request.provenance == null && request.wording == null }
-                            ?.let { linkifyGitHubAssistantReferences(sourceWithoutMetadata, it) }
-                            ?: sourceWithoutMetadata
+                        val nativePayload = sourceWithoutMetadata.trim()
+                        val standalone = !request.streaming &&
+                            request.wording == null &&
+                            request.provenance == null &&
+                            nativePayload.length in 2..32768 &&
+                            nativePayload.startsWith("{") &&
+                            dev.chungjungsoo.gptmobile.data.model.VisualFenceAdapter.parse("json", nativePayload) != null
+                        val visibleSource = if (standalone) {
+                            "```json\n$nativePayload\n```"
+                        } else {
+                            request.githubReferences
+                                ?.takeIf { request.provenance == null && request.wording == null }
+                                ?.let { linkifyGitHubAssistantReferences(sourceWithoutMetadata, it) }
+                                ?: sourceWithoutMetadata
+                        }
                         val renderContext = currentCoroutineContext()
                         val parsed = parseChatMarkdown(visibleSource, cacheResult = !request.streaming && request.sharedCacheAllowed, checkActive = { renderContext.ensureActive() })
                         // Rendering is sampled above; completed passage mappings can colour live output.
@@ -657,18 +664,30 @@ private fun ChatMarkdownContent(
                         val cleanLang = language?.trim()?.lowercase()
                         val isHtmlOrSvg = cleanLang == "html" || cleanLang == "htm" || cleanLang == "svg"
                         val visualFence = dev.chungjungsoo.gptmobile.data.model.AnswerDataset.isVisualFence(cleanLang)
-                        val unfinished = visualFence && it.node.children.none { child -> child.type == MarkdownTokenTypes.CODE_FENCE_END && child.endOffset > child.startOffset }
+                        val candidate = visualFence || cleanLang.isNullOrEmpty() || cleanLang in setOf("json", "mermaid")
+                        val unfinished = candidate && it.node.children.none { child -> child.type == MarkdownTokenTypes.CODE_FENCE_END && child.endOffset > child.startOffset }
                         val dataset = remember(cleanLang, code, unfinished) {
-                            if (visualFence && !unfinished) {
-                                dev.chungjungsoo.gptmobile.data.model.AnswerDocumentV2.visual(cleanLang, code, code)?.dataset
+                            if (candidate && !unfinished) {
+                                dev.chungjungsoo.gptmobile.data.model.VisualFenceAdapter.parse(cleanLang, code)
                             } else {
                                 null
                             }
                         }
-                        if (unfinished && streaming) {
+                        if (visualFence && unfinished && streaming) {
                             Text(VISUAL_PENDING, style = MaterialTheme.typography.bodySmall)
                         } else if (dataset != null) {
-                            AnswerDatasetCard(dataset)
+                            Column {
+                                AnswerDatasetCard(dataset)
+                                if (!visualFence) {
+                                    var showSource by remember(code) { mutableStateOf(false) }
+                                    TextButton(onClick = { showSource = !showSource }) { Text(if (showSource) "Hide source" else "Show source") }
+                                    if (showSource) {
+                                        CodeBlockWithCopy(code, language, copyCodeToClipboard) {
+                                            HighlightedCodeContent(code, language, style, isDarkTheme, it.node.startOffset)
+                                        }
+                                    }
+                                }
+                            }
                         } else if (visualFence) {
                             var showOriginal by remember(code) { mutableStateOf(false) }
                             Column {
@@ -838,7 +857,7 @@ private fun ChatMarkdownContent(
                                     onTextLayout = rememberGitHubTextLayout("fallback:$index", range.first, firstAppearanceAddsLines = index == 0),
                                     style = answerBodyStyle(),
                                     color = normalTextColor,
-                                    modifier = Modifier.drawWithContent {
+                                    modifier = fallbackContentDrawn.bounds.drawWithContent {
                                         drawContent()
                                         if (size.width > 0 && size.height > 0 && page.isNotBlank()) fallbackContentDrawn()
                                     }
@@ -873,7 +892,7 @@ private fun ChatMarkdownContent(
                                 plain,
                                 style = answerBodyStyle(),
                                 color = normalTextColor,
-                                modifier = modifier.drawWithContent {
+                                modifier = modifier.then(drawn.bounds).drawWithContent {
                                     drawContent()
                                     if (size.width > 0 && size.height > 0 && visible.isNotBlank()) drawn()
                                 }
@@ -893,7 +912,7 @@ private fun ChatMarkdownContent(
                                 components = components,
                                 typography = markdownTextStyle,
                                 animations = animations,
-                                modifier = modifier.then(measurementModifier).drawWithContent {
+                                modifier = modifier.then(measurementModifier).then(contentDrawn.bounds).drawWithContent {
                                     drawContent()
                                     if (size.width > 0 && size.height > 0 && interactionOwner.accepts(renderedDigest) && !awaitingContent && parserState is MarkdownParseState.Success && combinedMarkdown.isNotBlank()) {
                                         contentDrawn()

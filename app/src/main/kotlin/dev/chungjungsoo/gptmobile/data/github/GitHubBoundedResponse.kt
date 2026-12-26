@@ -13,7 +13,26 @@ import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.yield
 
 /** [status] is present only when GitHub answered and this client declined to read the oversized body. */
-internal class GitHubResponseTooLarge(val status: HttpStatusCode? = null, val headers: Headers = Headers.Empty) : IllegalStateException("GITHUB_RESPONSE_TOO_LARGE: response exceeds the 4 MiB inspection limit. Request a smaller page, a file range, or a non-recursive tree. A write response requires reconciliation before retry.")
+internal class GitHubResponseTooLarge(val status: HttpStatusCode? = null, val headers: Headers = Headers.Empty, val inspectedBytes: Int? = null) : IllegalStateException("GITHUB_RESPONSE_TOO_LARGE: response exceeds the 4 MiB inspection limit. Request a smaller page, a file range, or a non-recursive tree. A write response requires reconciliation before retry.") {
+    /** No URL, body, credential or arbitrary header values enter diagnostics. */
+    fun metadata(observationId: String?, mutation: Boolean): Map<String, Any?> = buildMap {
+        put("physicalAttemptId", observationId)
+        put("errorCode", "GITHUB_RESPONSE_TOO_LARGE")
+        put("httpStatus", status?.value)
+        put("inspectionLimitBytes", GITHUB_INSPECTION_BYTES)
+        put("declaredBytes", headers["Content-Length"]?.toLongOrNull()?.takeIf { it >= 0 })
+        put("inspectedBytes", inspectedBytes)
+        put(
+            "failedStage",
+            when (inspectedBytes) {
+                null -> "UNKNOWN"
+                0 -> "RESPONSE_HEADERS"
+                else -> "RESPONSE_STREAM"
+            }
+        )
+        put("recovery", if (mutation) "RECONCILE_OUTCOME" else "BOUNDED_READ_REQUIRED")
+    }
+}
 
 internal data class GitHubBoundedResponse(val status: HttpStatusCode, val headers: Headers, private val text: String) {
     // Only the factory sets this on its new instance. Generated copies deliberately lose it.
@@ -39,7 +58,7 @@ internal suspend fun HttpClient.githubRequest(url: String, onStatus: (suspend (H
     prepareRequest(url, block).execute { response ->
         onStatus?.invoke(response.status)
         val limit = GITHUB_INSPECTION_BYTES
-        if ((response.headers["Content-Length"]?.toLongOrNull() ?: 0) > limit) throw GitHubResponseTooLarge(response.status, response.headers)
+        if ((response.headers["Content-Length"]?.toLongOrNull() ?: 0) > limit) throw GitHubResponseTooLarge(response.status, response.headers, inspectedBytes = 0)
         val output = ByteArrayOutputStream()
         val channel = response.bodyAsChannel()
         try {
@@ -49,7 +68,7 @@ internal suspend fun HttpClient.githubRequest(url: String, onStatus: (suspend (H
                 if (count < 0) break
                 if (count == 0) yield() else output.write(buffer, 0, count)
             }
-            if (output.size() > limit) throw GitHubResponseTooLarge(response.status, response.headers)
+            if (output.size() > limit) throw GitHubResponseTooLarge(response.status, response.headers, inspectedBytes = output.size())
             GitHubBoundedResponse.observed(url, response, output.toByteArray().decodeToString())
         } finally {
             channel.cancel(null)

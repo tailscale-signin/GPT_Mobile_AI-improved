@@ -240,6 +240,23 @@ internal class GatewayControlRepository @Inject constructor(
         json.decodeFromString<JsonObject>(response.body)
     }
 
+    suspend fun marketplace(profile: PlatformV2, packageId: String? = null): JsonObject = mutex(profile.uid).withLock {
+        require(packageId == null || packageId in setOf("core", "browser", "documents"))
+        val binding = requireNotNull(load(profile.uid))
+        check(binding.originalEndpoint == original(profile) && !binding.revoked && !binding.revocationPending && binding.pending == null)
+        val state = requireNotNull(binding.snapshot)
+        check(state.role == "owner" && "update_mode" in state.writableFields && state.capabilities["marketplace.v1"] == JsonPrimitive(true))
+        val payload = packageId?.let {
+            buildJsonObject {
+                put("profile", JsonPrimitive(it))
+                put("confirmed", JsonPrimitive(true))
+            }
+        }
+        val result = exchange(binding, if (payload == null) "GET" else "POST", "/gateway/marketplace", payload?.toString().orEmpty())
+        check(result.status == 200)
+        json.decodeFromString<JsonObject>(result.body).also { check(it["version"] == JsonPrimitive(1) && it["packages"] is JsonObject) }
+    }
+
     suspend fun updateGateway(profile: PlatformV2, target: String?) = mutex(profile.uid).withLock {
         val binding = requireNotNull(load(profile.uid))
         check(binding.originalEndpoint == original(profile) && !binding.revoked && !binding.revocationPending && binding.pending == null)

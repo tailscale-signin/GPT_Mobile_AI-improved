@@ -14,7 +14,7 @@ internal fun responseContinuationInstruction(trigger: ContinuationTrigger, draft
     trigger == ContinuationTrigger.REPETITIVE_OUTPUT -> "\n\nThe previous stream was stopped because it repeated the same prose without progress. Continue after the saved useful text with the next unfinished topic. Do not repeat the last list, names, phrase or earlier sections; do not restart the answer. This is the one permitted repair attempt. "
     trigger == ContinuationTrigger.NO_PROGRESS -> "\n\nThe prior continuation added no new answer. Regenerate only new continuation after the exact saved tail; never restart or duplicate earlier sections. "
     draft.isBlank() -> "\n\nThe previous packet contained no visible answer. Write the first substantive section now with minimal reasoning. "
-    else -> "\n\nContinue the same answer at its stopping point. "
+    else -> "\n\nContinue the same answer. Preserve spacing. "
 }
 
 /**
@@ -44,11 +44,12 @@ internal fun planResponseContinuation(
     retainedTaskContext: String = "",
     protocolExchanges: List<AgentToolExchange> = emptyList(),
     adaptToolSchemas: Boolean = false,
-    minimumOutputTokens: Int = 512
+    minimumOutputTokens: Int = 512,
+    maxReplayTokens: Int = 4096
 ): ContextPlan {
     fun attempt(candidate: TokenBudgetSettings) = planResponseContinuationAttempt(
         turns, system, candidate, draft, instruction, exchanges, preserveFullInput, advertisedTools,
-        fitProviderBudget, retainedTaskContext, protocolExchanges, adaptToolSchemas
+        fitProviderBudget, retainedTaskContext, protocolExchanges, adaptToolSchemas, maxReplayTokens
     )
     return try {
         attempt(settings)
@@ -75,7 +76,8 @@ private fun planResponseContinuationAttempt(
     fitProviderBudget: Boolean,
     retainedTaskContext: String,
     protocolExchanges: List<AgentToolExchange>,
-    adaptToolSchemas: Boolean
+    adaptToolSchemas: Boolean,
+    maxReplayTokens: Int
 ): ContextPlan {
     val limits = settings.normalized().let {
         it.copy(outputTokens = responseOutputAllowance(it, it.outputTokens.takeIf { output -> output > 0 } ?: 4096))
@@ -160,7 +162,7 @@ private fun planResponseContinuationAttempt(
         historyExchanges
     }
     val base = appendResponseContinuationContext(turns, instruction, "", replayExchanges, brief, mandatoryReading)
-    val tailBudget = (promptCeiling - cost(required(base)) - 40).coerceIn(0, 4096).toInt()
+    val tailBudget = (promptCeiling - cost(required(base)) - 40).coerceIn(0, maxReplayTokens.coerceIn(48, 4096).toLong()).toInt()
     require(draft.isBlank() || tailBudget >= 48) {
         "CONTINUATION_CONTEXT_CAPACITY: The original request, completed evidence, selected tool schemas and output allowance leave no room for a saved answer tail. The full partial answer is retained."
     }

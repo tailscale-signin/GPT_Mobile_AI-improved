@@ -355,6 +355,10 @@ internal class GatewayControlViewModel @Inject constructor(private val settings:
         confirmed(repository.connectionSettings(it, command))
     }
 
+    fun marketplace(profile: PlatformV2, packageId: String?, confirmed: (JsonObject) -> Unit) = run(profile) {
+        confirmed(repository.marketplace(it, packageId))
+    }
+
     fun updateGateway(profile: PlatformV2, target: String? = null) = run(profile) { repository.updateGateway(it, target) }
     fun qualifyReadRoute(profile: PlatformV2, address: String) = run(profile) { repository.qualifyReadRoute(it, address) }
     fun removeReadRoute(profile: PlatformV2, routeId: String) = run(profile) { repository.removeReadRoute(it, routeId) }

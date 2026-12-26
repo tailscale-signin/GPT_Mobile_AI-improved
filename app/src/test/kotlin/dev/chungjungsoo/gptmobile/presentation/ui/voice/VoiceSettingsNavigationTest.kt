@@ -53,12 +53,25 @@ import org.robolectric.annotation.Config
 class VoiceSettingsNavigationTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun resettingAnExplicitRateRestoresTheNormalPlaybackValue() {
+        val rate = mutableStateOf(1.2f)
+        compose.setContent {
+            MaterialTheme {
+                androidx.compose.foundation.layout.Column { VoiceSpeechRateSetting(rate.value) { rate.value = it } }
+            }
+        }
+        compose.onNodeWithText("Speech rate · 1.20×").assertExists()
+        compose.onNodeWithText("Reset").performClick()
+        compose.onNodeWithText("Speech rate · 1.0×").assertExists()
+        compose.runOnIdle { assertEquals(1.0f, rate.value, 0f) }
+    }
+
     @Test fun tabsKeepChangesAndHideAdvancedControlsUntilRequested() {
         var changes = 0
         var volume = 1f
         compose.setContent { MaterialTheme { VoiceSettingsTestContent(changed = { changes++ }, volumeChanged = { volume = it }) } }
         compose.onNodeWithTag("voice_settings_tab_voice").assertIsSelected()
-        compose.onNodeWithText("Speech rate · 1.00×").assertIsDisplayed()
+        compose.onNodeWithText("Speech rate · 1.0×").assertIsDisplayed()
         compose.onNodeWithText("Recognition CPU threads").assertDoesNotExist()
         compose.onNodeWithContentDescription("Speech volume").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(1.5f) }
         compose.onNodeWithTag("voice_settings_tab_languages").performClick().assertIsSelected()
@@ -122,7 +135,7 @@ class VoiceSettingsNavigationTest {
             }
         }
         compose.onNodeWithText("Stop benchmark").assertIsDisplayed().performClick()
-        compose.onNodeWithText("Speech rate · 1.00×").assertDoesNotExist()
+        compose.onNodeWithText("Speech rate · 1.0×").assertDoesNotExist()
         compose.runOnIdle { assertEquals(1, stopped) }
     }
 }

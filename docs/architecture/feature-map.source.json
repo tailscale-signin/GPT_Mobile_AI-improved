@@ -536,7 +536,7 @@
         "Spoken lookup updates need same-run active search; first-answer timing uses actual answer playback.",
         "First run installs one verified recognition pack, selected Pocket output and accepted alignment. Display/journal identical NPU-or-CPU plan/bytes; retain legacy choices, pending-save recovery, cancel/resume and job ownership.",
         "Voice/Languages/Setup keep tab/scroll state, explicit surface content colours and inline language controls; advanced tuning stays optional.",
-        "Persist/replay voice introduction; candidate audition saves no backend and downloads nothing. Cancel previews on exit/background."
+        "Open language setup first at 1.0×. Keep choices and replay. Preview changes no backend or files and stops on exit/background."
       ],
       "routing": {
         "role": "user_control",
@@ -1097,7 +1097,7 @@
         "Transcript windows overlap bidirectionally and retain at most 120 turns; reject stale navigation. Live slots bind message/chat/run/fence; token updates never regroup history.",
         "Bounded validated visuals grant no factual/completion authority; unknown values stay unknown and signed charts share zero.",
         "Complete visual blocks retain copy/export/speech; invalid/incomplete blocks retain original code fallback.",
-        "Focus expands the composer. Collapse takes 1000 ms; retain draft/cursor and move Plus/Send/Stop together. The exact-bounds slider stages changes; outside confirmation consumes the tap."
+        "Focus expands, collapse takes 1000 ms. Keep the draft and cursor. Stage slider changes until consumed outside tap. Drag the composer for queued prompts. GitHub swaps Workflows for Send. Review answers without replay."
       ],
       "routing": {
         "role": "presentation",

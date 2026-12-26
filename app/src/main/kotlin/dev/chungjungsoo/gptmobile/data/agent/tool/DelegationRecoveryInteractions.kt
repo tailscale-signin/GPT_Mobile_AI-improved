@@ -101,14 +101,14 @@ class DelegationRecoveryInteractions @Inject constructor(
         }
     }
 
-    fun respond(requestId: String, profileUid: String?) {
-        val request = _pending.value.firstOrNull { it.id == requestId } ?: return
-        val response = responses[requestId] ?: return
+    fun respond(requestId: String, profileUid: String?): Boolean {
+        val request = _pending.value.firstOrNull { it.id == requestId } ?: return false
+        val response = responses[requestId] ?: return false
         val decision = profileUid
             ?.takeIf { uid -> request.options.any { it.profileUid == uid } }
             ?.let(DelegationRecoveryDecision::SwitchProfile)
             ?: DelegationRecoveryDecision.PrimaryOnly
-        response.complete(decision)
+        return response.complete(decision)
     }
 
     private fun delegationScoresByWorker(

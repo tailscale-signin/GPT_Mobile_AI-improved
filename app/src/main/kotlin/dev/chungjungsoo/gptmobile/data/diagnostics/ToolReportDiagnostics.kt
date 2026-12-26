@@ -242,6 +242,13 @@ internal object ToolReportDiagnostics {
                 }
             }
         }
+        if (result.errorCode == "GITHUB_RESPONSE_TOO_LARGE" &&
+            result.dispatched &&
+            result.isError &&
+            dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(event.modelToolName) != null
+        ) {
+            put("tool_reason_code", "GITHUB_RESPONSE_TOO_LARGE")
+        }
         result.errorCode?.takeIf { it in errors }?.let { put("tool_error_code", it) }
         if (event.modelToolName == "read_url" &&
             result.errorCode in setOf("DNS_FAILED", "DNS_RECOVERY") &&

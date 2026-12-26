@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.context.RequestCapacityException
+import dev.chungjungsoo.gptmobile.data.model.TimelinePanels
 import dev.chungjungsoo.gptmobile.data.network.NetworkFailureKind
 import dev.chungjungsoo.gptmobile.data.network.networkFailureKind
 import dev.chungjungsoo.gptmobile.data.network.providerExceptionDetails
@@ -25,6 +26,7 @@ internal class AnswerValidationSession(
     private val replaceDraft: (suspend (String, String) -> Boolean)? = null,
     private val finalOutputContract: RequestedFinalOutput = RequestedFinalOutput.fromRequest(request),
     private val bufferInitialDraft: Boolean = false,
+    private val instantBudget: InstantAnswerBudget? = null,
     private val activeControlOwner: Boolean = true,
     private val validationPrefix: String = "",
     private val observeStructured: suspend (JsonObject) -> Unit = {},
@@ -95,6 +97,7 @@ internal class AnswerValidationSession(
         var retained = ""
         var retainedDefects = emptyList<String>()
         var retainedLineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage()
+        var blockRepair: AnswerBlockRepair? = null
         for (attempt in 0..1) {
             val text = StringBuilder()
             var completed = false
@@ -191,6 +194,14 @@ internal class AnswerValidationSession(
                 return@flow
             }
             var candidate = text.toString()
+            blockRepair?.let { repair ->
+                val replacement = repair.apply(candidate)
+                if (replacement == null || replacement.length > (maximumCharacters.takeIf { it > 0 } ?: 1_048_576)) {
+                    failure = failure ?: validationFailure("VISUAL_REPAIR_REJECTED", "The replacement visual was not valid. The original draft is retained.", partial = true, invocationId = candidateLineage?.invocationId)
+                } else {
+                    candidate = replacement
+                }
+            }
             var lineage = candidateLineage?.takeUnless { mixedLineage } ?: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage()
             val reviewed = if (attempt == 0 && failure == null && completed) reviewedRevision?.take() else null
             if (reviewed != null) {
@@ -243,6 +254,32 @@ internal class AnswerValidationSession(
             } else if (failure == null && structured?.mappingStatus == StructuredTaskVerification.MappingStatus.ACCEPTED && !structured.allFieldsChecked) {
                 emit(ProviderEvent.Notice("Local verification checked ${structured.checkedFields} of ${structured.fields.size} answer fields; the remaining fields are unverified.", true))
             }
+            val panels = if (attempt == 0 &&
+                nativeCorrection == null &&
+                failure == null &&
+                completed &&
+                control == null &&
+                validationPrefix.isEmpty() &&
+                !structuredMapping &&
+                !internalStructuredToolRound &&
+                !AnswerCompletionChecks.truncated(finish) &&
+                finish?.lowercase() !in setOf("content_filter", "refusal", "safety", "blocked") &&
+                candidate.contains("gpt", true) &&
+                unrestrictedIntelligenceProse(request, finalOutputContract)
+            ) {
+                TimelinePanels.repair(request, candidate)?.takeIf {
+                    (!it.omitted || streamInitialDraft && publishedDraft == candidate) &&
+                        it.text.length <= (maximumCharacters.takeIf { limit -> limit > 0 } ?: 1_048_576) &&
+                        AnswerCompletionChecks.failures(request, it.text, finish, finalOutputContract).isEmpty()
+                }
+            } else {
+                null
+            }
+            if (panels != null) {
+                candidate = panels.text
+                lineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(origin = dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)
+                correctionNotice = ProviderEvent.Notice("Adjusted presentation locally. ${panels.detail}.", panels.omitted)
+            }
             val structuredFailures = if (nativeCorrection == null) structured?.failures.orEmpty() else StructuredTaskVerification.assess(request, candidate, finalOutputContract.schema).failures
             val defects = (AnswerCompletionChecks.failures(request, validationPrefix + candidate, finish, finalOutputContract) + structuredFailures).distinct()
             // A replacement remains private until both its terminal receipt and
@@ -254,7 +291,7 @@ internal class AnswerValidationSession(
             }
             if (failure == null && completed && defects.isEmpty()) {
                 try {
-                    if (attempt > 0 || !streamInitialDraft || nativeCorrection != null) publish(candidate, lineage)
+                    if (attempt > 0 || !streamInitialDraft || nativeCorrection != null || panels != null) publish(candidate, lineage)
                 } catch (cancelled: CancellationException) {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { save(publishedDraft.ifBlank { retained }, false) }
                     throw cancelled
@@ -272,7 +309,7 @@ internal class AnswerValidationSession(
             // Provider/access/queue failures are not writing defects and must not enqueue a replacement.
             // A native tool round may validate its final answer, but does not
             // acquire a replacement writer or turn malformed JSON into public text.
-            if (attempt == 1 || failure != null || !completed || candidate.isBlank() || control != null || internalStructuredToolRound) {
+            if (attempt == 1 || failure != null || !completed || candidate.isBlank() || control != null || internalStructuredToolRound || instantBudget?.acquire() == false) {
                 if ((attempt > 0 || !streamInitialDraft) && (!internalStructuredToolRound || finalOutputContract.failure(retained) == null) && !publishOrReport(retained, retainedLineage)) return@flow
                 save(retained, false)
                 // A rejected private rewrite can have entirely different defects. Attribute
@@ -298,7 +335,8 @@ internal class AnswerValidationSession(
             save(candidate, false)
             emit(ProviderEvent.Notice("Checking the draft against your request. Preparing one correction.", false))
             active = try {
-                rewrite(candidate, defects, exchanges)
+                blockRepair = AnswerBlockRepair.plan(candidate, defects)
+                rewrite(blockRepair?.block ?: candidate, defects, exchanges)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

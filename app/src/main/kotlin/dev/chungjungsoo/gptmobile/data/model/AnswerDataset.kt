@@ -224,7 +224,7 @@ internal data class AnswerDataset(
             return "\nFor PRO research, place each gptmobile-visual beside its finding. Include verified source URLs, dates and scope when available. Label projections and uncertainty. Never chart speculation."
         }
 
-        fun isVisualFence(language: String?): Boolean = language?.trim()?.lowercase(java.util.Locale.ROOT) in setOf("gpt-ui", "gptmobile-visual")
+        fun isVisualFence(language: String?): Boolean = language?.trim()?.lowercase(java.util.Locale.ROOT) in setOf("gpt-ui", "gptmobile-visual", "gpt-visual", "chart", "chartjs", "chart.js", "graph", "visual", "nexus-visual", "diagram")
 
         fun number(text: String): BigDecimal? = text.takeIf(numericLiteral::matches)?.toBigDecimalOrNull()
 
@@ -331,7 +331,7 @@ internal data class AnswerDataset(
                 return null
             }
             if (data.type == "overview" && (data.columns.size != 2 || data.rows.size > 12 || data.rows.any { !label(it[0], 80) })) return null
-            if (data.type == "timeline" && (data.columns.size != 2 || data.rows.size !in 2..12 || data.rows.any { !label(it[0], 80) || !label(it[1], 200) })) return null
+            if (data.type == "timeline" && (data.columns.size != TimelinePanels.COLUMNS || data.rows.size !in TimelinePanels.MIN..TimelinePanels.MAX || data.rows.any { !label(it[0], TimelinePanels.DATE) || !label(it[1], TimelinePanels.EVENT) })) return null
             if (data.type == "distribution" &&
                 (data.columns.size != 2 || data.rows.size > 12 || data.units.distinct().size > 1 || data.rows.any { !label(it[0], 80) || (number(it[1])?.signum() ?: -1) < 0 })
             ) {
@@ -410,7 +410,7 @@ internal data class AnswerDataset(
             }
         }
 
-        private fun boundedNesting(raw: String): Boolean {
+        internal fun boundedNesting(raw: String): Boolean {
             var depth = 0
             var quoted = false
             var escaped = false

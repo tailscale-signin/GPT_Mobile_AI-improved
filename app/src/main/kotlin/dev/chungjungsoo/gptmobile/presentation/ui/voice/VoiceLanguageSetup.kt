@@ -23,6 +23,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,8 +45,11 @@ import dev.chungjungsoo.gptmobile.data.voice.VoiceInstallState
 import dev.chungjungsoo.gptmobile.presentation.common.DetailsSection
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** Browsing and selecting a card is local UI state; only Continue accepts an exact install plan. */
+/** One card tap accepts only the displayed install identity. The existing journal owns restarts. */
 @Composable
 internal fun VoiceLanguageSetup(
     selected: VoiceSetupPlan?,
@@ -68,32 +73,58 @@ internal fun VoiceLanguageSetup(
     preview: (() -> Unit)? = null,
     previewState: VoiceSetupPreviewState = VoiceSetupPreviewState(),
     stopPreview: () -> Unit = {},
-    recommended: VoiceSetupPreset? = null
+    recommended: VoiceSetupPreset? = null,
+    remainingBytes: Map<VoiceSetupPreset, Long> = emptyMap(),
+    availableBytes: (suspend () -> Long)? = null
 ) {
     var changeSelection by rememberSaveable(selected?.install?.identity) { mutableStateOf(false) }
-    var choicePreset by rememberSaveable { mutableStateOf<String?>(null) }
-    var choiceIdentity by rememberSaveable { mutableStateOf<String?>(null) }
-    var confirmedIdentity by rememberSaveable(error) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
-    val choice = VoiceSetupPreset.entries.firstOrNull { it.name == choicePreset }?.let { preset -> choiceIdentity?.let { VoiceSetupChoice(preset, it) } }
-    val previewPlan = choice?.resolve(plans)
+    val scope = rememberCoroutineScope()
+    var pending by remember(plans, error, selected, changeSelection) { mutableStateOf<String?>(null) }
+    var storageError by remember(plans, selected) { mutableStateOf<String?>(null) }
+    val currentPlans by androidx.compose.runtime.rememberUpdatedState(plans)
+    val currentApplying by androidx.compose.runtime.rememberUpdatedState(applying)
     Surface(color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface) {
         Column(Modifier.fillMaxWidth().testTag("voice_language_setup"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (selected == null || changeSelection) {
-                Text("Choose your voice languages", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Spoken replies, on your phone.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Choose language support", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("Tap a pack to download it. Installed files are reused.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 VoiceSetupPreset.entries.forEach { preset ->
                     val plan = plans?.get(preset)
-                    val checked = previewPlan?.preset == preset
+                    val checked = pending != null && pending == plan?.install?.identity
+                    val bytes = remainingBytes[preset] ?: plan?.downloadBytes ?: 0L
                     OutlinedCard(
                         onClick = {
-                            if (plan != null && !applying) {
-                                choicePreset = preset.name
-                                choiceIdentity = plan.install.identity
-                                confirmedIdentity = null
+                            if (plan != null && pending == null && !applying) {
+                                val choice = VoiceSetupChoice(preset, plan.install.identity)
+                                pending = choice.planIdentity
+                                storageError = null
+                                scope.launch {
+                                    val space = try {
+                                        availableBytes?.let { withContext(Dispatchers.IO) { it() } }
+                                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        storageError = "Could not check available storage. Tap the pack to retry."
+                                        pending = null
+                                        return@launch
+                                    }
+                                    val exact = choice.resolve(currentPlans)
+                                    when {
+                                        exact == null || currentApplying -> pending = null
+                                        space != null && space < bytes -> {
+                                            storageError = "Free up ${Formatter.formatShortFileSize(context, bytes - space)} and tap the pack again."
+                                            pending = null
+                                        }
+                                        else -> {
+                                            changeSelection = false
+                                            select(exact)
+                                        }
+                                    }
+                                }
                             }
                         },
-                        enabled = !applying && plan != null,
+                        enabled = !applying && pending == null && plan != null,
                         modifier = Modifier.fillMaxWidth().testTag("voice_setup_${preset.name.lowercase()}").semantics { this.selected = checked },
                         shape = RoundedCornerShape(22.dp),
                         border = BorderStroke(1.dp, if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
@@ -109,6 +140,11 @@ internal fun VoiceLanguageSetup(
                                 if (checked) Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
                             }
                             if (plan != null) {
+                                Text(
+                                    if (bytes == 0L) "Use installed pack" else "Download · ${Formatter.formatShortFileSize(context, bytes)}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
                                 VoiceSetupLanguages(plan)
                             } else {
                                 Text("Checking available packs…", style = MaterialTheme.typography.bodySmall)
@@ -116,28 +152,8 @@ internal fun VoiceLanguageSetup(
                         }
                     }
                 }
-                previewPlan?.let { plan ->
-                    Text("${plan.install.packs.size} packs · ${Formatter.formatShortFileSize(context, plan.downloadBytes)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    Text("Installed packs are reused. Microphone access is requested when you start voice chat.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    DetailsSection("Download details") {
-                        Text("Recognition: ${plan.recognition.model.supportedLanguages.size} languages", style = MaterialTheme.typography.labelLarge)
-                        Text(plan.recognition.model.supportedLanguages.joinToString { Locale.forLanguageTag(it).displayLanguage }, style = MaterialTheme.typography.bodySmall)
-                        plan.progress(null, null, null, null).packs.forEach { Text(it.title, style = MaterialTheme.typography.bodySmall) }
-                        Text("Only the selected processor pack is downloaded.", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-                if (choice != null && previewPlan == null) Text("Available packs changed. Select a language option again to review its download.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button(
-                    onClick = {
-                        previewPlan?.takeIf { !applying && confirmedIdentity != it.install.identity }?.let {
-                            confirmedIdentity = it.install.identity
-                            changeSelection = false
-                            select(it)
-                        }
-                    },
-                    enabled = !applying && previewPlan != null && confirmedIdentity != previewPlan.install.identity,
-                    modifier = Modifier.fillMaxWidth().testTag("voice_setup_continue")
-                ) { Text("Continue") }
+                storageError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                Text("Microphone access is requested when you start voice chat.", style = MaterialTheme.typography.bodySmall)
                 if (selected != null) TextButton(onClick = { changeSelection = false }) { Text("Back to current download") }
             } else {
                 val progress = selected.progress(recognition, speech, forcedAlignmentModel, portugalModel)
@@ -172,12 +188,12 @@ internal fun VoiceLanguageSetup(
                     active != null -> {
                         VoiceTransferProgress(active.state?.transferStage, progress.receivedBytes, progress.totalBytes)
                         Text("${Formatter.formatShortFileSize(context, progress.receivedBytes)} of ${Formatter.formatShortFileSize(context, progress.totalBytes)}")
-                        TextButton(onClick = cancel, modifier = Modifier.testTag("voice_setup_cancel")) { Text("Cancel download") }
+                        TextButton(onClick = cancel, modifier = Modifier.testTag("voice_setup_cancel")) { Text("Pause download") }
                     }
                     installation.pending -> {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                         Text(installation.waitingMessage())
-                        TextButton(onClick = cancel, modifier = Modifier.testTag("voice_setup_cancel")) { Text("Cancel download") }
+                        TextButton(onClick = cancel, modifier = Modifier.testTag("voice_setup_cancel")) { Text("Pause download") }
                     }
                     progress.checking && message == null -> {
                         LinearProgressIndicator(Modifier.fillMaxWidth())

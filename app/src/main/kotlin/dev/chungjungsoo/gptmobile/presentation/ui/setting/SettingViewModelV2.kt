@@ -141,6 +141,10 @@ class SettingViewModelV2 @Inject constructor(
         }
     }
 
+    fun updateQuestionFrequency(value: dev.chungjungsoo.gptmobile.data.model.QuestionFrequency) {
+        viewModelScope.launch { settingRepository.mutateFeatureSettings { it.copy(questionFrequency = value) } }
+    }
+
     fun updateReadiness(transform: (dev.chungjungsoo.gptmobile.data.readiness.ReadinessSettings) -> dev.chungjungsoo.gptmobile.data.readiness.ReadinessSettings) {
         viewModelScope.launch { settingRepository.mutateFeatureSettings { it.copy(readiness = transform(it.readiness)) } }
     }
@@ -274,6 +278,25 @@ class SettingViewModelV2 @Inject constructor(
             settingRepository.acceptProviderActivation(profile)
             settingRepository.updatePlatformV2(profile)
             _pendingProviderActivation.value = null
+        }
+    }
+
+    private val starterLock = Mutex()
+    fun createFreeStarter() {
+        viewModelScope.launch {
+            starterLock.withLock {
+                val provider = dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.default
+                if (!provider.isAvailable) return@withLock
+                // A second tap or an early tap while Room loads must reuse the saved profile.
+                val existing = freeStarter(settingRepository.fetchPlatformV2s())
+                if (existing != null) {
+                    if (!existing.enabled) updatePlatform(existing.copy(enabled = true))
+                    return@withLock
+                }
+                val profile = provider.applyTo(PlatformV2(name = provider.displayName, enabled = false, timeout = 300, providerConnectionUid = dev.chungjungsoo.gptmobile.data.free.FreeModelCatalog.CONNECTION_UID))
+                settingRepository.addPlatformV2(profile)
+                settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profile.uid }?.let { updatePlatform(it.copy(enabled = true)) }
+            }
         }
     }
 

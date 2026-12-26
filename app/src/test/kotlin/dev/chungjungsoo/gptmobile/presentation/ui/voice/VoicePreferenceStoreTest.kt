@@ -14,6 +14,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.google.common.util.concurrent.ListenableFuture
 import dev.chungjungsoo.gptmobile.data.voice.KokoroModelVariant
+import dev.chungjungsoo.gptmobile.data.voice.KokoroOutput
 import dev.chungjungsoo.gptmobile.data.voice.KokoroVoice
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStore
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeKokoroBucket
@@ -26,6 +27,7 @@ import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionBackend
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechBackend
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSynthesisPreferences
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPair
+import dev.chungjungsoo.gptmobile.data.voice.createKokoroVoiceOutput
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -60,7 +62,7 @@ class VoicePreferenceStoreTest {
         val store = VoicePreferenceStore({ saved }, backgroundScope)
         runCurrent()
         val first = requireNotNull(store.preferences.value)
-        assertEquals(VoiceIntroductionPage.WELCOME, first.introduction.page)
+        assertEquals(VoiceIntroductionPage.SETUP, first.introduction.page)
         val personalized = first.copy(
             introduction = first.introduction.show(VoiceIntroductionPage.PERSONALIZE),
             language = "fr-CA",
@@ -479,6 +481,32 @@ class VoicePreferenceStoreTest {
         val legacy = readVoicePreferences(mapOf("kokoro_voice" to "ADAM"))
         assertEquals(KokoroVoice.ADAM, legacy.kokoroVoice)
         assertEquals("am_adam", legacy.synthesis.voiceId)
+    }
+
+    @Test fun previewEngineReadsNormalSpeedAndKeepsAnExplicitRateWhenSwitchingPacks() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val models = mockk<LocalVoiceModelStore>(relaxed = true)
+        val output = mockk<KokoroOutput>(relaxed = true)
+        val supplied = io.mockk.slot<() -> Float>()
+        val preview = VoiceSetupPreviewViewModel(context)
+        val backend = VoiceBackendSettings(loaded = true)
+        io.mockk.mockkStatic("dev.chungjungsoo.gptmobile.data.voice.KokoroVoiceOutputKt")
+        try {
+            every { createKokoroVoiceOutput(any(), any(), any(), capture(supplied), any()) } returns output
+            val fresh = readVoicePreferences(emptyMap<String, Any>())
+            preview.play(models, backend, fresh)
+            assertEquals(1f, supplied.captured())
+            preview.stop()
+            val changed = VoiceSetupPreset.MULTILINGUAL.preferences(fresh.copy(rate = 1.2f), "switch")
+            preview.play(models, backend, changed)
+            assertEquals(1.2f, supplied.captured())
+            preview.stop()
+            preview.play(models, backend, changed.copy(rate = STANDARD_SPEECH_RATE))
+            assertEquals(1f, supplied.captured())
+        } finally {
+            preview.stop()
+            io.mockk.unmockkStatic("dev.chungjungsoo.gptmobile.data.voice.KokoroVoiceOutputKt")
+        }
     }
 
     @Test fun speechRateStartsAtNormalSpeedAndKeepsExplicitChoicesAcrossUpgrades() {

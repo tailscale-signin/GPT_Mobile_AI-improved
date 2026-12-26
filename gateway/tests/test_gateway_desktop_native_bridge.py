@@ -30,6 +30,15 @@ class NativeBridgeTest(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_packaged_launcher_routes_marketplace_to_the_native_window(self):
+        from desktop import entry
+        from desktop.native_launch import NATIVE_VIEWS
+        self.assertEqual(NATIVE_VIEWS.count("Marketplace"), 1)
+        argv = ["Gateway.exe", "dashboard", "--root", str(self.root), "--view", "Marketplace"]
+        with patch.object(sys, "argv", argv), patch("desktop.native_launch.show", return_value=0) as show:
+            self.assertEqual(entry.main(), 0)
+        show.assert_called_once_with(self.root.resolve(), view="Marketplace", smoke=False)
+
     def test_failed_native_smoke_retains_evidence_before_install_cleanup_and_still_fails(self):
         from desktop import smoke_windows
         output = self.root / 'retained-native-evidence'

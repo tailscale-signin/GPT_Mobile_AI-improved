@@ -107,7 +107,16 @@ internal object GitHubSelfTestReads {
                     ?: root.takeIf { it["published"] == JsonPrimitive(true) && it["tag_name"] is JsonPrimitive }
             }
         val tag = records("github_release", "tags", "items", "tags").firstNotNullOfOrNull { it.selector("name") }
-        val path = GitHubInventoryObservation.searchPath(observations)
+        val path = GitHubInventoryObservation.searchPath(observations) ?: roots("github_context", "index").firstNotNullOfOrNull { index ->
+            val sample = index["sample_source"] as? JsonObject
+            (sample?.get("path") as? JsonPrimitive)?.takeIf {
+                sha != null &&
+                    index["commit_sha"] == sha &&
+                    it.isString &&
+                    it.content.isWorkspacePath() &&
+                    GitHubInventoryQuery.commitSha(sample["sha"]) != null
+            }
+        }
         if (path == null) legacySearchSource(tools, observations)?.let { ready += it }
         val recipes = buildList<Pair<String, JsonObject>> {
             fun recipe(tool: String, action: String, vararg fields: Pair<String, JsonElement?>) {

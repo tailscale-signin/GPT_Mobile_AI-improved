@@ -26,6 +26,8 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionAuthType
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionType
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ClientType
+import dev.chungjungsoo.gptmobile.data.queue.DurablePromptQueue
+import dev.chungjungsoo.gptmobile.data.queue.PendingPromptPayload
 import dev.chungjungsoo.gptmobile.data.repository.ChatRepository
 import dev.chungjungsoo.gptmobile.data.repository.LocalModelRepository
 import dev.chungjungsoo.gptmobile.data.repository.ModelCatalogRepository
@@ -109,6 +111,33 @@ class ChatPromptQueueTest {
         activeRuns.value = emptyMap()
         runCurrent()
         assertEquals(listOf("Save for later"), submissions.map { it.userMessage.content })
+    }
+
+    @Test fun oneFollowUpTargetsOnlyTheLiveRunAndAStaleChoiceLeavesTheDraftIntact() = runTest(dispatcher) {
+        val queue = mockk<DurablePromptQueue>(relaxed = true)
+        val accepted = mutableListOf<PendingPromptPayload>()
+        every { queue.observe(7) } returns flowOf(emptyList())
+        every { queue.gatewayStates } returns MutableStateFlow(emptyMap())
+        every { queue.pausedProfiles(7) } returns emptySet()
+        coEvery { queue.enqueue(7, any(), capture(accepted), any()) } returns Unit
+        val model = createViewModel(queue = queue)
+        runCurrent()
+        model.question.setTextAndPlaceCursorAtEnd("Include a test for the second case")
+        model.requestComposerSend(false)
+        val offer = requireNotNull(model.promptDelivery.value)
+        assertTrue(offer.canFollowUp)
+        model.choosePromptDelivery(offer, true)
+        model.choosePromptDelivery(offer, false)
+        runCurrent()
+        assertEquals(activeRuns.value.keys.single(), accepted.single().followUpRunId)
+        model.question.setTextAndPlaceCursorAtEnd("Update the validation rules too")
+        model.requestComposerSend(false)
+        val stale = requireNotNull(model.promptDelivery.value)
+        activeRuns.value = emptyMap()
+        model.choosePromptDelivery(stale, true)
+        runCurrent()
+        assertEquals(1, accepted.size)
+        assertEquals("Update the validation rules too", model.question.text.toString())
     }
 
     @Test fun changingOrDismissingTheChoiceKeepsTheLatestDraft() = runTest(dispatcher) {
@@ -459,7 +488,7 @@ class ChatPromptQueueTest {
         }
     }
 
-    private fun createViewModel(combined: Boolean = false, availableProfileCount: Int = if (combined) 2 else 1, groupingDispatcher: CoroutineDispatcher = dispatcher, paletteGate: CompletableDeferred<Unit>? = null, freeProvider: dev.chungjungsoo.gptmobile.data.model.FreeAiProvider? = null): ChatViewModel {
+    private fun createViewModel(queue: DurablePromptQueue? = null, combined: Boolean = false, availableProfileCount: Int = if (combined) 2 else 1, groupingDispatcher: CoroutineDispatcher = dispatcher, paletteGate: CompletableDeferred<Unit>? = null, freeProvider: dev.chungjungsoo.gptmobile.data.model.FreeAiProvider? = null): ChatViewModel {
         val profiles = (1..availableProfileCount).map { index ->
             PlatformV2(
                 uid = "profile-$index",
@@ -609,6 +638,7 @@ class ChatPromptQueueTest {
             conversationReadStateStore = dev.chungjungsoo.gptmobile.data.chat.ConversationReadStateStore(completions),
             generationCompletionStore = completions,
             conversationExitWork = mockk(relaxed = true),
+            durablePromptQueue = queue,
             messageGroupingDispatcher = groupingDispatcher
         ).also { store.put("chat", it) }
     }

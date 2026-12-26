@@ -122,10 +122,10 @@ internal class DiagnosticEventEnvelope private constructor(
         private val header = Regex("^(\\S{1,40}) ([VDIWEF])/([A-Za-z][A-Za-z0-9_.-]{0,63}): ")
         private val identifier = Regex("[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
         private val eventName = Regex("[A-Za-z][A-Za-z0-9_.:-]{0,127}")
-        private val BOOLEAN_FIELDS = setOf("error", "dispatched", "waitingForChoice", "truncatedAtSource", "http_request_body_completed", "http_response_headers_observed", "http_connection_reused")
+        private val BOOLEAN_FIELDS = setOf("providerTransportComplete", "transportConflict", "error", "dispatched", "waitingForChoice", "truncatedAtSource", "http_request_body_completed", "http_response_headers_observed", "http_connection_reused")
         private val IDENTIFIER_FIELDS = setOf("eventId", "runId", "run_id", "invocationId", "invocation_id", "callId", "toolCallId", "processSessionId", "connection", "tool", "physicalAttemptId")
-        private val TOKEN_FIELDS = setOf("stage", "failedStage", "errorCode", "executionState", "dispatchState", "status", "discoveryState", "transport_outcome", "inference_success", "http_last_observed_phase")
-        private val NUMBER_FIELDS = setOf("http_request_body_bytes", "elapsedMs")
+        private val TOKEN_FIELDS = setOf("completionDisposition", "recovery", "stage", "failedStage", "errorCode", "executionState", "dispatchState", "status", "discoveryState", "transport_outcome", "inference_success", "http_last_observed_phase")
+        private val NUMBER_FIELDS = setOf("http_request_body_bytes", "elapsedMs", "durationMs", "outputCap", "visibleBytes", "reasoningBytes", "reportedReasoningTokens", "usefulBytes", "seamOffset", "addedCharacters", "httpStatus", "inspectionLimitBytes", "declaredBytes", "inspectedBytes")
         private val PROTOCOL_FIELDS = setOf("http_protocol", "http_tls_version")
         private val typedHeader = Regex("^\\{\\s*\"schema\"\\s*:\\s*\"gptmobile\\.diagnostic-event\\.v1\"\\s*,\\s*\"event\"\\s*:\\s*\"([A-Za-z][A-Za-z0-9_.:-]{0,127})\"\\s*,\\s*\"fields\"\\s*:\\s*\\{")
         private val tags = setOf("Agent", "Model", "Tool", "ToolCatalog", "GitHub", "GitHubToolTrace", "GitHubAcceptance", "GitHubEvidencePhase", "ProtectedCheckpointPhase", "Gateway", "Network", "Provider", "LocalConnection", "LocalRuntimeIncident", "VoiceEngine", "AppCrash", "ProcessExit", "Export", "AndroidBuild", "DiagnosticLogCapture", "Lifecycle", "Application", "Android", "Database", "DiagnosticPhase")
@@ -261,7 +261,7 @@ internal class DiagnosticEventEnvelope private constructor(
                     key in BOOLEAN_FIELDS && value is Boolean -> value.toString()
                     key in NUMBER_FIELDS && value is Number && value.toLong() >= 0 -> value.toLong().toString()
                     key in PROTOCOL_FIELDS && value is String && value in diagnosticTransportProtocolLabels -> value
-                    key !in BOOLEAN_FIELDS && value is String && identifier.matches(value) && safeDiagnosticMetadataLabel(value) -> value
+                    key in IDENTIFIER_FIELDS + TOKEN_FIELDS && value is String && identifier.matches(value) && safeDiagnosticMetadataLabel(value) -> value
                     else -> null
                 }
                 if (safe != null && length + key.length + safe.length + 4 <= COMPACT_CHARACTERS) append(" · $key=$safe")

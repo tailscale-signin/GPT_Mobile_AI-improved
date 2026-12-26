@@ -55,6 +55,23 @@ class ReplyPublicationAndFolderTest {
         assertTrue(db.replyPublicationDao().observeUnread().first().isEmpty())
     }
 
+    @Test fun anEmptyLoadCannotClearEitherThreadAndShowingOneReplyOnlyClearsItsOwnThread() = runBlocking {
+        val a = turn().assistantMessages.single()
+        val b = turn().assistantMessages.single()
+        assertTrue(finish(a, "First thread"))
+        assertTrue(finish(b, "Second thread"))
+        val publications = db.replyPublicationDao()
+        val saved = publications.observeUnread().first()
+        assertEquals(2, saved.size)
+        val row = saved.single { it.chatId == a.chatId }
+        val reply = CompletedGeneration(row.logicalReplyKey, row.chatId, row.messageId, row.publishedAt, row.committedRevision, contentDigest = row.contentDigest)
+        val store = GenerationCompletionStore(db)
+        store.acknowledge(reply, "")
+        assertEquals(2, publications.observeUnread().first().size)
+        store.acknowledge(reply, "First thread")
+        assertEquals(b.chatId, publications.observeUnread().first().single().chatId)
+    }
+
     @Test fun partialRetryUsesOneLogicalReplyAndStaleAcknowledgementCannotClearRevision() = runBlocking {
         val turn = turn()
         val first = turn.assistantMessages.single()

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,6 +32,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -38,6 +40,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ResponseDetail
 import org.junit.Assert.assertEquals
@@ -82,6 +86,74 @@ class ComposerEffortControlsTest {
         val stopBounds = compose.onNodeWithTag("chat_stop").fetchSemanticsNode().boundsInRoot
         assertEquals(idleBounds.right, executingBounds.right, 1f)
         assertTrue(stopBounds.right <= executingBounds.left)
+    }
+
+    @Test fun realTextFieldPullRevealsTheQueueWithoutDispatchingOrLosingTheDraft() {
+        val open = mutableStateOf(false)
+        val draft = TextFieldState("Draft")
+        compose.setContent {
+            MaterialTheme {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                    MessageQueueDrawer(
+                        7, 1, open.value, true, 240.dp, true, draft, { open.value = it },
+                        composer = {
+                            ChatInputBox(inputState = draft, showWorkflow = true, onSendButtonClick = { error("Unexpected submit") })
+                        }
+                    ) { Text("Queued later") }
+                }
+            }
+        }
+        compose.onNodeWithText("Queued later").assertDoesNotExist()
+        compose.onNodeWithTag("chat_message_input").performTouchInput {
+            swipe(center, center.copy(y = center.y - 160.dp.toPx()), 350)
+        }
+        compose.onNodeWithText("Queued later").assertIsDisplayed()
+        compose.runOnIdle { assertEquals("Draft", draft.text.toString()) }
+    }
+
+    @Test fun githubUsesOneRightHandSlotAcrossDraftUpdatesRestorationAndGeneration() {
+        val state = StateRestorationTester(compose)
+        val running = mutableStateOf(false)
+        val draft = TextFieldState()
+        var sends = 0
+        var stops = 0
+        state.setContent {
+            MaterialTheme {
+                ChatInputBox(
+                    inputState = draft,
+                    attachmentsEnabled = false,
+                    showWorkflow = true,
+                    isRunning = running.value,
+                    onCancelButtonClick = { stops++ },
+                    onSendButtonClick = { sends++ }
+                )
+            }
+        }
+        val workflow = compose.onNodeWithTag("github_workflows")
+        val send = compose.onNodeWithTag("chat_send")
+        val right = workflow.fetchSemanticsNode().boundsInRoot.right
+        send.assertDoesNotExist()
+        listOf("a", "pasted text", "speech transcript").forEach { text ->
+            compose.runOnIdle { draft.setTextAndPlaceCursorAtEnd(text) }
+            workflow.assertDoesNotExist()
+            assertEquals(right, send.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.right, 1f)
+        }
+        state.emulateSavedInstanceStateRestore()
+        workflow.assertDoesNotExist()
+        compose.runOnIdle { running.value = true }
+        send.performClick()
+        compose.onNodeWithTag("chat_stop").performClick()
+        compose.runOnIdle {
+            assertEquals(1, sends)
+            assertEquals(1, stops)
+            draft.setTextAndPlaceCursorAtEnd("   ")
+        }
+        send.assertDoesNotExist()
+        assertEquals(right, workflow.fetchSemanticsNode().boundsInRoot.right, 1f)
+        compose.runOnIdle { draft.setTextAndPlaceCursorAtEnd("") }
+        state.emulateSavedInstanceStateRestore()
+        workflow.assertIsDisplayed()
+        send.assertDoesNotExist()
     }
 
     private class Fixture(text: String) {

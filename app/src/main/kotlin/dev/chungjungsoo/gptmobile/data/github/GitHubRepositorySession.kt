@@ -136,7 +136,7 @@ internal class GitHubRepositorySession(
         val treeSha = if (metadataOnly) {
             comparisonHeadTree(owner, repo, bound.commitSha)
         } else {
-            val response = request("${root(owner, repo)}/commits/${GitHubWorkspaceClient.segment(bound.commitSha)}").jsonObject
+            val response = commitMetadata(root(owner, repo), bound.commitSha)
             val tree = response["commit"]?.jsonObject?.get("tree")?.jsonObject?.s("sha").orEmpty()
             require(response.s("sha").equals(bound.commitSha, true) && tree.sha()) { "GitHub did not supply the bound immutable commit and tree." }
             tree
@@ -146,6 +146,20 @@ internal class GitHubRepositorySession(
             existing?.takeIf { decodeSnapshot(it) != null } ?: (codec.encodeToJsonElement(GitHubTaskSnapshot.serializer(), pinned) as JsonObject)
         }
         return decodeSnapshot(selected)
+    }
+
+    /** The single-commit response can carry megabytes of patches. The list response omits them. */
+    private suspend fun commitMetadata(repository: String, ref: String): JsonObject {
+        val encoded = GitHubWorkspaceClient.segment(ref)
+        val result = try {
+            request("$repository/commits/$encoded").jsonObject
+        } catch (failure: GitHubResponseTooLarge) {
+            if (failure.status != null && failure.status.value != 200) throw failure
+            val entries = request("$repository/commits?sha=$encoded&per_page=1") as? JsonArray
+            entries?.singleOrNull() as? JsonObject ?: throw failure
+        }
+        require(!ref.sha() || ref.equals(result.s("sha"), true)) { "Commit metadata did not match the pinned revision." }
+        return result
     }
 
     suspend fun resolve(owner: String, repo: String, args: JsonObject, selectContext: Boolean = false): GitHubTaskSnapshot {
@@ -158,7 +172,7 @@ internal class GitHubRepositorySession(
             if (forceLiveReads()) {
                 // Re-observe the accepted immutable revision; live verification does not
                 // grant permission to move a task to a newer mutable branch head.
-                val observed = request("${root(owner, repo)}/commits/${GitHubWorkspaceClient.segment(retained.commitSha)}").jsonObject
+                val observed = commitMetadata(root(owner, repo), retained.commitSha)
                 require(observed.s("sha") == retained.commitSha && observed["commit"]?.jsonObject?.get("tree")?.jsonObject?.s("sha") == retained.treeSha) {
                     "Live commit observation differs from the task's pinned revision."
                 }
@@ -168,7 +182,7 @@ internal class GitHubRepositorySession(
         val repository = root(owner, repo)
         val previous = context()?.takeIf { it.owner.equals(owner, true) && it.repo.equals(repo, true) }
         val ref = explicit.ifBlank { args.s("ref").ifBlank { args.s("branch").ifBlank { previous?.ref.orEmpty().ifBlank { request(repository).jsonObject.s("default_branch").ifBlank { "HEAD" } } } } }
-        val response = request("$repository/commits/${GitHubWorkspaceClient.segment(ref)}").jsonObject
+        val response = commitMetadata(repository, ref)
         val sha = response.s("sha")
         val tree = response["commit"]?.jsonObject?.get("tree")?.jsonObject?.s("sha").orEmpty()
         require(sha.sha() && tree.sha() && (explicit.isBlank() || explicit.equals(sha, true))) { "GitHub did not supply the requested immutable commit and tree." }
@@ -183,7 +197,7 @@ internal class GitHubRepositorySession(
         return cachedSource(sourceScope, treeKey)?.takeIf { it.s("tree_sha") == context.treeSha }
     }
 
-    private suspend fun tree(context: GitHubTaskSnapshot, continueDiscovery: Boolean = false, retryDiscovery: Boolean = false, pinnedPathRead: Boolean = false): JsonObject {
+    private suspend fun tree(context: GitHubTaskSnapshot, continueDiscovery: Boolean = false, retryDiscovery: Boolean = false, pinnedPathRead: Boolean = false, boundedRead: Boolean = false): JsonObject {
         val scope = blobScope(context)
         val key = "phone-graph:tree-v$GITHUB_TREE_CACHE_VERSION:${context.treeSha}"
         val bounded = retainedTree(context) ?: run {
@@ -193,7 +207,7 @@ internal class GitHubRepositorySession(
                 // The transport cap also applies to HTTP 200. Start discovery
                 // at the same immutable root. No bytes from the oversized
                 // response are retained or used as an empty tree observation.
-                if (!continueDiscovery && !pinnedPathRead) throw tooLarge
+                if (!continueDiscovery && !pinnedPathRead && !boundedRead || tooLarge.status != null && tooLarge.status.value != 200) throw tooLarge
                 return@run PhoneRepositoryTreeDiscovery.initial(
                     buildJsonObject {
                         put("tree", JsonArray(emptyList()))
@@ -204,7 +218,8 @@ internal class GitHubRepositorySession(
             }
             PhoneRepositoryTreeDiscovery.initial(response, context.treeSha).also { store.write(scope, key, it) }
         }
-        if (!continueDiscovery) return bounded
+        val needsRoot = boundedRead && bounded["truncated"] == JsonPrimitive(true) && bounded["tree"] == JsonArray(emptyList())
+        if (!continueDiscovery && !needsRoot) return bounded
         return PhoneRepositoryTreeDiscovery.advance(
             bounded,
             fetch = { sha ->
@@ -215,6 +230,7 @@ internal class GitHubRepositorySession(
                 ).also { if (it["truncated"] == JsonPrimitive(false)) store.write(scope, directoryKey, it) }
             },
             retryFailed = retryDiscovery,
+            directoryLimit = if (continueDiscovery) 4 else 1,
             checkpoint = { store.write(scope, key, it) }
         )
     }
@@ -588,7 +604,7 @@ internal class GitHubRepositorySession(
     }
 
     private suspend fun indexStatus(context: GitHubTaskSnapshot): JsonObject {
-        val tree = tree(context)
+        val tree = tree(context, boundedRead = true)
         val candidates = tree["tree"]!!.jsonArray.map { it.jsonObject }.filter { it.s("type") == "blob" }
         val eligible = indexableSourceEntries(candidates)
         val sourceScope = blobScope(context)
@@ -601,6 +617,10 @@ internal class GitHubRepositorySession(
             put("commit_sha", context.commitSha)
             put("tree_sha", context.treeSha)
             put("total_paths", candidates.size)
+            eligible.firstOrNull { it.s("path").isWorkspacePath() && it.s("sha").sha() }?.let { sample ->
+                put("sample_source", JsonObject(sample.filterKeys { it == "path" || it == "sha" }))
+            }
+            tree["pending_directories"]?.let { put("pending_directories", it) }
             put("indexed_blobs", cachedAll)
             put("eligible_paths", eligible.size)
             put("indexed_eligible_blobs", cachedEligible)
@@ -1290,7 +1310,7 @@ internal class GitHubRepositorySession(
         val warmup = kotlinx.coroutines.currentCoroutineContext()[PhoneRepositoryWarmupBudget]
         warmup?.check()
         val pinnedTree = budget.run {
-            if (warmup?.cachedOnly == true) retainedTree(context) ?: throw PhoneRepositoryCachedSourceUnavailable() else tree(context)
+            if (warmup?.cachedOnly == true) retainedTree(context) ?: throw PhoneRepositoryCachedSourceUnavailable() else tree(context, boundedRead = true)
         } ?: throw readBudgetExpired(context, "index_tree")
         val entries = pinnedTree["tree"]!!.jsonArray.map { it.jsonObject }.filter { it.s("type") == "blob" }.sortedBy { it.s("path") }
         // The public lexical operation retains its existing numeric cursor order.
@@ -1498,8 +1518,47 @@ internal class GitHubRepositorySession(
         }
     )
 
+    /** Prove just the workflow directory on a partial repository map. Never mark the global index complete. */
+    private suspend fun workflowTree(context: GitHubTaskSnapshot): JsonObject {
+        val inventory = tree(context, boundedRead = true)
+        if (inventory["truncated"] != JsonPrimitive(true)) return inventory
+        var sha = context.treeSha
+        val path = listOf(".github", "workflows")
+        for (part in path + "") {
+            val key = "phone-graph:directory-v$GITHUB_TREE_CACHE_VERSION:$sha"
+            val directory = cachedSource(blobScope(context), key) ?: requireNotNull(directoryTree(context, sha, false)).also {
+                if (it["truncated"] == JsonPrimitive(false)) store.write(blobScope(context), key, it)
+            }
+            val entries = GitHubRepositoryIndex.checkedPinnedTree(directory, sha).getValue("tree").jsonArray.map { it.jsonObject }
+            if (directory["truncated"] != JsonPrimitive(false) ||
+                entries.any { !it.s("path").isWorkspacePath() || '/' in it.s("path") || !it.s("sha").sha() } ||
+                entries.distinctBy { it.s("path") }.size != entries.size
+            ) {
+                return inventory
+            }
+            val child = entries.singleOrNull { it.s("path") == part }
+            if (part.isEmpty() || child == null) {
+                val files = if (part.isEmpty()) {
+                    entries.map { row ->
+                        JsonObject(row + ("path" to JsonPrimitive(".github/workflows/" + row.s("path"))))
+                    }
+                } else {
+                    emptyList()
+                }
+                return buildJsonObject {
+                    put("tree", JsonArray(files))
+                    put("truncated", false)
+                    put("directory_only", true)
+                }
+            }
+            if (child.s("type") != "tree" || child.s("mode") != "040000") return inventory
+            sha = child.s("sha")
+        }
+        return inventory
+    }
+
     private suspend fun workflowCatalog(context: GitHubTaskSnapshot, args: JsonObject): JsonObject {
-        val tree = tree(context)
+        val tree = workflowTree(context)
         val requestedWorkflow = args.s("workflow_id").takeIf { it.isNotBlank() }?.let(::normalizeGitHubWorkflowSelector).orEmpty()
         val selectedPath = if (requestedWorkflow.toLongOrNull() != null) {
             request("${root(context.owner, context.repo)}/actions/workflows/${GitHubWorkspaceClient.segment(requestedWorkflow)}").jsonObject.s("path")
@@ -1550,6 +1609,7 @@ internal class GitHubRepositorySession(
             put("page_complete", rows.all { it["definition"]?.jsonObject?.get("metadata_available") != JsonPrimitive(false) })
             put("assembled_at_ms", System.currentTimeMillis())
             put("inventory_scope", "workflow_files_at_commit")
+            if (tree["directory_only"] == JsonPrimitive(true)) put("coverage_basis", "PINNED_WORKFLOW_DIRECTORY")
             put("tree_complete", tree["truncated"]?.jsonPrimitive?.booleanOrNull != true)
             put("has_more", next < workflows.size)
             if (next < workflows.size) {
@@ -1610,7 +1670,7 @@ internal class GitHubRepositorySession(
     }
 
     private suspend fun search(context: GitHubTaskSnapshot, args: JsonObject, budget: GitHubReadWorkBudget = GitHubReadWorkBudget(readOperationTimeoutMs)): JsonObject {
-        val request = budget.run { prepareSearch(context, args, tree(context)) } ?: throw readBudgetExpired(context, "search_prepare")
+        val request = budget.run { prepareSearch(context, args, tree(context, boundedRead = true)) } ?: throw readBudgetExpired(context, "search_prepare")
         cachedSource(scope, request.cacheKey)?.let { cached ->
             return withSearchRecovery(withSearchScopeHints(JsonObject(cached + mapOf("cache_hit" to JsonPrimitive(true), "new_blobs" to JsonPrimitive(0))), request), request.recovery)
         }
@@ -2242,7 +2302,7 @@ internal class GitHubRepositorySession(
         require(ranges.size in 1..8) { "Read between one and eight ranges." }
         // An oversized recursive tree can still yield exact source ranges.
         // Resolve only the requested paths using the existing bounded descent.
-        val inventory = tree(context, pinnedPathRead = adaptiveReview && args.s("commit_sha").equals(context.commitSha, true))
+        val inventory = tree(context, pinnedPathRead = adaptiveReview && args.s("commit_sha").equals(context.commitSha, true), boundedRead = !adaptiveReview)
         val pinnedTree = withRequestedPaths(context, inventory, ranges.mapNotNull { (it as? JsonObject)?.s("path") })
         val entries = pinnedTree["tree"]!!.jsonArray.map { it.jsonObject }.associateBy { it.s("path") }
         val treeComplete = pinnedTree["truncated"]?.jsonPrimitive?.booleanOrNull != true

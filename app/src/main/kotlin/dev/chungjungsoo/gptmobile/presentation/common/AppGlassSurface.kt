@@ -40,7 +40,9 @@ internal fun overlayMaterialTokens(base: Color, foreground: Color, outline: Colo
 
 @Composable
 fun appOverlayTokens(opacity: Float = GLASS_OPACITY): OverlayMaterialTokens = with(MaterialTheme.colorScheme) {
-    overlayMaterialTokens(surfaceContainerHigh, onSurface, outlineVariant, LocalOverlayMaterial.current != "solid", opacity)
+    // Turning off the blur filter keeps the glass tint. An inactive window or pressure guard still needs an opaque surface.
+    val translucent = LocalOverlayMaterial.current == "glass" && hasGlassBackdrop(force = true)
+    overlayMaterialTokens(surfaceContainerHigh, onSurface, outlineVariant, translucent, opacity)
 }
 
 @Composable

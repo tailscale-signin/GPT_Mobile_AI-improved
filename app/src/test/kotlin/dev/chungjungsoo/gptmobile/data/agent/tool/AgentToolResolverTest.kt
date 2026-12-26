@@ -713,27 +713,50 @@ class AgentToolResolverTest {
     @Test
     fun `Amazon tools are available without bindings and respect plugin and chat switches`() = runBlocking {
         val dao = ResolverFakeToolConnectionDao()
-        dao.upsertConnection(connection("shopping", ToolConnectionType.AMAZON_SERPAPI))
-        val tools = resolver(dao = dao, settings = ResolverFakeSettingRepository(features = amazonEnabled())).resolve("profile").filter { it.connectionUid == "shopping" }
+        val vault = ResolverFakeSecretVault(mapOf("serp" to "fixture".encodeToByteArray()))
+        dao.upsertConnection(connection("shopping", ToolConnectionType.AMAZON_SERPAPI, secretRef = "serp"))
+        val tools = resolver(dao = dao, vault = vault, settings = ResolverFakeSettingRepository(features = amazonEnabled())).resolve("profile").filter { it.connectionUid == "shopping" }
         assertEquals(setOf("amazon_search__shopping", "amazon_get_products__shopping"), tools.map { it.modelToolName }.toSet())
         assertTrue(tools.all { it.shareableReadOnly && !it.isWebSearchEngine() })
-        assertFalse(resolver(dao = dao, settings = ResolverFakeSettingRepository(features = amazonEnabled())).resolve("profile", ChatMcpToolConfig(allowAllByDefault = true).withToolDisabled("shopping")).any { it.connectionUid == "shopping" })
+        assertFalse(resolver(dao = dao, vault = vault, settings = ResolverFakeSettingRepository(features = amazonEnabled())).resolve("profile", ChatMcpToolConfig(allowAllByDefault = true).withToolDisabled("shopping")).any { it.connectionUid == "shopping" })
         val disabled = dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(toolPluginStates = mapOf(ToolPluginId.AMAZON_SEARCH to false))
-        assertFalse(resolver(dao = dao, settings = ResolverFakeSettingRepository(features = disabled)).resolve("profile").any { it.connectionUid == "shopping" })
+        assertFalse(resolver(dao = dao, vault = vault, settings = ResolverFakeSettingRepository(features = disabled)).resolve("profile").any { it.connectionUid == "shopping" })
         val disabledConnection = amazonEnabled().withToolPluginEnabled(ToolPluginId.connection("shopping"), false)
-        assertFalse(resolver(dao = dao, settings = ResolverFakeSettingRepository(features = disabledConnection)).resolve("profile").any { it.connectionUid == "shopping" })
+        assertFalse(resolver(dao = dao, vault = vault, settings = ResolverFakeSettingRepository(features = disabledConnection)).resolve("profile").any { it.connectionUid == "shopping" })
     }
 
     @Test
-    fun `Amazon tools obey remote tool disable and report missing credentials without network access`() = runBlocking {
+    fun `Amazon respects remote disable and reports a missing key without dispatching a paid request`() = runBlocking {
         val dao = ResolverFakeToolConnectionDao()
-        dao.upsertConnection(connection("shopping", ToolConnectionType.AMAZON_SERPAPI))
+        val connection = connection("shopping", ToolConnectionType.AMAZON_SERPAPI, secretRef = "serp")
+        dao.upsertConnection(connection)
         val profile = PlatformV2(uid = "profile", name = "Local only", disableRemoteTools = true)
-        assertFalse(resolver(dao = dao, settings = ResolverFakeSettingRepository(listOf(profile), amazonEnabled())).resolve(profile.uid).any { it.connectionUid == "shopping" })
-        val tool = resolver(dao = dao, settings = ResolverFakeSettingRepository(features = amazonEnabled())).resolve("profile").single { it.realToolName == AmazonSearchTool.SEARCH }
-        val result = tool.tool.execute("missing-key", buildJsonObject { put("query", "headphones") })
+        val vault = ResolverFakeSecretVault(mapOf("serp" to "fixture".encodeToByteArray()))
+        assertFalse(resolver(dao = dao, vault = vault, settings = ResolverFakeSettingRepository(listOf(profile), amazonEnabled())).resolve(profile.uid).any { it.connectionUid == "shopping" })
+        val missing = resolver(dao = dao, settings = ResolverFakeSettingRepository(features = amazonEnabled()))
+        assertFalse(missing.resolve("profile").any { it.realToolName == AmazonSearchTool.SEARCH })
+        val result = missing.testAmazonConnection(connection)
         assertTrue(result.isError)
-        assertTrue(result.content.toString().contains("SerpApi API key"))
+        assertTrue(result.content.toString().contains("SerpApi"))
+        assertTrue(result.content.toString().contains("free Amazon search"))
+    }
+
+    @Test
+    fun amazonUsesOnlyOneAuthorizedRouteAndFallsBackWhenTheKeyDisappears() = runBlocking {
+        val dao = ResolverFakeToolConnectionDao()
+        val profile = PlatformV2(uid = "profile", name = "Shop")
+        val settings = ResolverFakeSettingRepository(listOf(profile), amazonEnabled().withToolPluginEnabled(ToolPluginId.AMAZON_FREE, true))
+        val vault = ResolverFakeSecretVault()
+        val discovery = resolver(dao = dao, settings = settings, vault = vault, amazonFree = mockk<AmazonHtmlProvider>())
+        dao.upsertConnection(connection("shopping", ToolConnectionType.AMAZON_SERPAPI, secretRef = "serp"))
+        suspend fun search() = discovery.resolve(profile.uid).filter { it.realToolName == AmazonSearchTool.SEARCH }
+        assertTrue(search().isEmpty())
+        settings.features = settings.features.withProfileToolPluginEnabled(profile.uid, ToolPluginId.AMAZON_FREE, true)
+        assertEquals(AmazonNativeTool.SEARCH, search().single().modelToolName)
+        vault.put("serp", "fixture".encodeToByteArray())
+        assertEquals("shopping", search().single().connectionUid)
+        vault.delete("serp")
+        assertEquals(AmazonNativeTool.SEARCH, search().single().modelToolName)
     }
 
     @Test
@@ -1539,9 +1562,10 @@ class AgentToolResolverTest {
     @Test
     fun `Amazon remains absent until this profile explicitly opts in`() = runBlocking {
         val dao = ResolverFakeToolConnectionDao()
-        dao.upsertConnection(connection("shopping", ToolConnectionType.AMAZON_SERPAPI))
+        val vault = ResolverFakeSecretVault(mapOf("serp" to "fixture".encodeToByteArray()))
+        dao.upsertConnection(connection("shopping", ToolConnectionType.AMAZON_SERPAPI, secretRef = "serp"))
         val settings = ResolverFakeSettingRepository()
-        val resolver = resolver(dao = dao, settings = settings)
+        val resolver = resolver(dao = dao, vault = vault, settings = settings)
         assertFalse(resolver.resolve("profile").any { it.connectionUid == "shopping" })
         settings.features = settings.features.withToolPluginEnabled(ToolPluginId.AMAZON_SEARCH, true)
         assertFalse(resolver.resolve("profile").any { it.connectionUid == "shopping" })

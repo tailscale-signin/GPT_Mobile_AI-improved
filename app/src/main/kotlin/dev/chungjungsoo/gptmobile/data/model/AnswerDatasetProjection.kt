@@ -15,7 +15,7 @@ internal object AnswerDatasetProjection {
     }
 
     private fun dataset(text: String, start: Int, end: Int): AnswerDataset? =
-        if (end - start in 2..32768) AnswerDataset.parse(text.substring(start, end)) else null
+        if (end - start in 2..32768) VisualFenceAdapter.parse(null, text.substring(start, end)) else null
 
     private fun project(text: String, pendingLabel: String?): String {
         var copiedThrough = 0
@@ -36,8 +36,8 @@ internal object AnswerDatasetProjection {
     }
 
     /** Track ordinary outer code fences, too. A negative payload end means the fence is still open. */
-    private inline fun scan(text: String, visit: (Int, Int, Int, Int) -> Unit) {
-        if (!text.contains("gpt-ui", ignoreCase = true) && !text.contains("gptmobile-visual", ignoreCase = true)) return
+    internal inline fun scan(text: String, visit: (Int, Int, Int, Int) -> Unit) {
+        if ("```" !in text && "~~~" !in text) return
         var offset = 0
         var openingStart = 0
         var payloadStart = 0

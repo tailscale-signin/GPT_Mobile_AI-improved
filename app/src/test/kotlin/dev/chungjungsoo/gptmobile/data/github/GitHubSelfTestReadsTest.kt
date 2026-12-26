@@ -9,6 +9,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubSelfTestReadsTest {
+    @Test fun sameRevisionIndexCanUnblockRangesAndSearchAliasesWithoutAReadme() {
+        val head = "a".repeat(40)
+        val tools = listOf("github_read", "github_search").map { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition(it) }
+        val status = json("""{"trusted":true,"success":true,"tool":"github_context","arguments":{"action":"status"},"result":{"commit_sha":"$head"}}""")
+        fun index(sha: String) = json("""{"trusted":true,"success":true,"tool":"github_context","arguments":{"action":"index"},"result":{"commit_sha":"$sha","sample_source":{"path":"build.gradle.kts","sha":"${"b".repeat(40)}"}}}""")
+        val expected = listOf("ranges", "search_repository", "search_code").map(::JsonPrimitive).toSet()
+        fun dependent(row: JsonObject) = GitHubSelfTestReads.available(tools, listOf(status, row)).filter { it.arguments["action"] in expected }
+        assertEquals(expected, dependent(index(head)).map { it.arguments["action"] }.toSet())
+        assertTrue(dependent(index("d".repeat(40))).isEmpty())
+        assertTrue(dependent(JsonObject(index(head) + ("repository_role" to JsonPrimitive("READ_SOURCE")))).isEmpty())
+    }
+
     @Test fun incompleteInventoryRowsCannotHideAnObservedIssueOrReleasePrerequisite() {
         val tools = listOf("github_issue", "github_release").map { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition(it) }
         val issues = json("""{"trusted":true,"success":true,"tool":"github_issue","arguments":{"action":"list"},"result":{"items":[{"number":0},{"number":8,"pull_request":{}},{"number":27}]}}""")

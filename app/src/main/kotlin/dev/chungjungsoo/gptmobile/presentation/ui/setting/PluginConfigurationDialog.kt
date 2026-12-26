@@ -170,7 +170,7 @@ internal fun PluginConfigurationDialog(
                     key(id, resetGeneration) {
                         RetrievalIntelligenceSettingsPanel(
                             title = when (id) {
-                                ToolPluginId.WEB_SEARCH -> "WebSearch Intelligence"
+                                ToolPluginId.WEB_SEARCH -> "Search preferences"
                                 ToolPluginId.CRAWLERS -> "Retrieval Intelligence"
                                 else -> "Document Intelligence"
                             },

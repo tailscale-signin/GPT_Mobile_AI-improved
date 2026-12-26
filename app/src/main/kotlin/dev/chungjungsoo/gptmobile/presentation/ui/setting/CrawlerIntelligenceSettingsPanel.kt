@@ -91,7 +91,7 @@ internal fun CrawlerIntelligenceSettingsPanel(
         ) {
             Icon(Icons.Rounded.TravelExplore, null, tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f)) {
-                Text("Web Intelligence", style = MaterialTheme.typography.titleMedium)
+                Text("Crawl settings", style = MaterialTheme.typography.titleMedium)
                 Text("Dedicated research processing", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(current.enabled, { onChange(draft.copy(enabled = it)) }, enabled = editable && limits?.enabled != false, modifier = Modifier.testTag("crawler_intelligence_enabled"))

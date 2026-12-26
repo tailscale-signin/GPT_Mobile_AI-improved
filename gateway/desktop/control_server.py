@@ -217,6 +217,14 @@ def create_app(controller):
         command = await request.json() if request.method == 'PATCH' else None
         return await execute(request, lambda: phone_connection_settings(store, principal(request), command))
 
+    @app.api_route('/gateway/marketplace', methods=['GET', 'POST'])
+    async def marketplace(request: Request):
+        from desktop.marketplace import marketplace as handle
+        command = await request.json() if request.method == 'POST' else None
+        if request.method == 'POST' and command is None:
+            raise ControlError('invalid_marketplace_package')
+        return await execute(request, lambda: handle(store, principal(request), command))
+
     @app.post('/gateway/updates')
     async def update(request: Request):
         payload = await request.json()

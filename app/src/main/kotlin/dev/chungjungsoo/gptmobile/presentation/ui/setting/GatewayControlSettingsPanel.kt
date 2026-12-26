@@ -374,6 +374,55 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
     }
     if (snapshot != null && state.phase !in setOf(GatewayControlPhase.UNPAIRED, GatewayControlPhase.PAIRING)) {
         Text("${if (snapshot.role == "owner") "Connected owner" else "Viewer"} · Revision ${snapshot.revision} · ${snapshot.installationId.takeLast(12)}", style = MaterialTheme.typography.bodySmall)
+        if (snapshot.role == "owner" && snapshot.capabilities["marketplace.v1"] == JsonPrimitive(true) && "update_mode" in snapshot.writableFields) {
+            var catalog by remember(target, profile.apiUrl) { mutableStateOf<JsonObject?>(null) }
+            var expanded by remember(target) { mutableStateOf(false) }
+            val installing = catalog?.get("busy") == JsonPrimitive(true)
+            LaunchedEffect(target, expanded, installing, live) {
+                if (expanded && live && installing) {
+                    if (installing) delay(4000L)
+                    model.marketplace(profile, null) { catalog = it }
+                }
+            }
+            OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Gateway Marketplace", style = MaterialTheme.typography.titleLarge)
+                    Text("Install Web Search tools on this PC. Docker downloads and tests each selection.", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = {
+                        expanded = !expanded
+                        if (expanded && live) model.marketplace(profile, null) { catalog = it }
+                    }, enabled = live || expanded) { Text(if (expanded) "Close marketplace" else "Browse add-ons") }
+                    if (expanded) {
+                        val states = catalog?.get("packages") as? JsonObject
+                        listOf("core" to "Web pages · 400 MB", "browser" to "Offline browser · 600 MB", "documents" to "PDF and OCR · 250 MB").forEach { (id, title) ->
+                            val status = (states?.get(id) as? JsonPrimitive)?.content
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(title, style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        when (status) {
+                                            "ready" -> "Ready"
+                                            "installed" -> "Installed · Check on PC"
+                                            "installing" -> "Downloading and testing…"
+                                            "not_prepared" -> "Available"
+                                            null -> "Waiting for PC"
+                                            else -> "Check Docker and retry"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                if (status !in listOf("ready", "installed")) {
+                                    OutlinedButton(onClick = { model.marketplace(profile, id) { catalog = it } }, enabled = live && status != null && !installing) {
+                                        Text(if (status == "not_prepared") "Install" else "Retry")
+                                    }
+                                }
+                            }
+                        }
+                        TextButton(onClick = { model.marketplace(profile, null) { catalog = it } }, enabled = live) { Text("Refresh status") }
+                    }
+                }
+            }
+        }
         if (state.readRouteRegistrationAllowed) {
             var readAddress by remember(profile.uid) { mutableStateOf("") }
             OutlinedCard(Modifier.fillMaxWidth()) {

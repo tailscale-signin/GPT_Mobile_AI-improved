@@ -100,7 +100,7 @@ public partial class MainWindow
             var original = info.Object("settings");
             message.Text = "Find this PC on a private network and use its available features in supported chats. A new phone still needs approval.";
             var automatic = Ui.Toggle(panel, "Automatic", original.Flag("automatic"));
-            var web = Ui.Toggle(panel, "Use Web Intelligence for relevant requests", original.Flag("web_intelligence"));
+            var web = Ui.Toggle(panel, "Use Web Search for relevant requests", original.Flag("web_intelligence"));
             void UpdateEnabled() => web.IsEnabled = automatic.IsChecked == true;
             automatic.Checked += (_, _) => UpdateEnabled();
             automatic.Unchecked += (_, _) => UpdateEnabled();
@@ -135,73 +135,99 @@ public partial class MainWindow
                 finally { panel.IsEnabled = true; }
             }), true));
             panel.Children.Add(saved);
-            AddCrawlerWorkers(panel, info.Object("workers"));
+            panel.Children.Add(Ui.Button("Browse Marketplace", () => Navigate("Marketplace")));
         });
     }
 
-    private void AddCrawlerWorkers(StackPanel panel, JsonObject workers)
+    private bool marketplaceBusy;
+
+    private void BuildMarketplace()
     {
-        var details = Ui.Text("", 14, "MutedBrush");
-        var progress = Ui.Text("", 14, "MutedBrush");
-        var actions = new WrapPanel();
-        var profiles = new[] { ("core", "HTML", "400 MB"), ("browser", "Offline browser", "600 MB"),
-                               ("documents", "PDF and OCR", "250 MB") };
+        var panel = new StackPanel();
+        var hint = Ui.Text("Reading the tools on this computer…", 15, "MutedBrush");
+        var progress = new ProgressBar { Height = 5, IsIndeterminate = true };
+        System.Windows.Automation.AutomationProperties.SetName(progress, "Installing and verifying Gateway tools");
+        page.Children.Add(Ui.Card(Ui.Column(Ui.Text("Web Search tools", 24, bold: true),
+            Ui.Text("Install on this PC with Docker Desktop. Each package is tested before activation. Download sizes are approximate.", 15, "MutedBrush"),
+            hint, progress), true));
+        page.Children.Add(panel);
+        var catalog = new[] {
+            ("core", "Page reader", "Extract readable text from web pages.", "400 MB"),
+            ("browser", "Offline browser", "Render complex pages in an isolated browser.", "600 MB"),
+            ("documents", "PDF and OCR", "Read documents and scanned text.", "250 MB")
+        };
+        var rows = new Dictionary<string, (TextBlock State, Button Install)>();
         void Show(JsonObject report)
         {
-            string Describe(string profile)
+            foreach (var (id, row) in rows)
             {
-                var row = report.Object("profiles").Object(profile);
-                if (row.Flag("ok")) return "ready";
-                return row.Text("state", "") switch
+                var item = report.Object("profiles").Object(id);
+                row.State.Text = item.Flag("ok") ? "Ready" : item.Text("state", "") switch
                 {
-                    "installed" => "installed, check to verify",
-                    "unavailable" => "unavailable",
-                    "not_prepared" or "" => "not installed",
-                    _ => "check needed"
+                    "installed" => "Installed · Check to verify",
+                    "unavailable" => "Unavailable · Check Docker",
+                    "not_prepared" => "Available",
+                    _ => "Check needed"
                 };
+                row.Install.IsEnabled = !item.Flag("ok") && item.Text("state", "") != "installed";
             }
-            details.Text = string.Join("  ·  ", profiles.Select(item => item.Item2 + " " + Describe(item.Item1)));
         }
         async Task Check(string? profile = null)
         {
-            actions.IsEnabled = false;
+            if (marketplaceBusy) { hint.Text = "Setup is running. Check again after it finishes."; return; }
+            marketplaceBusy = true;
+            panel.IsEnabled = false;
+            progress.Visibility = System.Windows.Visibility.Visible;
             try
             {
                 if (profile != null)
                 {
-                    progress.Text = "Downloading and testing in Docker. This can take several minutes.";
+                    hint.Text = "Downloading and testing on this PC. This may take several minutes.";
                     var result = await Call("gateway-crawler-prepare", new JsonObject { ["confirmed"] = true, ["profile"] = profile });
                     if (!result.Flag("ok"))
                     {
-                        progress.Text = result.Text("state") == "busy" ? "Setup is already running."
-                            : "Setup did not finish. Check Docker, available storage and internet access, then try again.";
+                        hint.Text = result.Text("state") == "busy" ? "An install is already in progress."
+                            : "Install failed. Check Docker Desktop, storage and internet access, then retry.";
                         return;
                     }
                 }
-                progress.Text = "Verifying installed workers. This may take a few minutes.";
+                hint.Text = "Checking installed tools…";
                 var report = await Call("gateway-crawler-probe");
                 Show(report);
-                progress.Text = "Check complete. Ready workers can be used automatically.";
+                hint.Text = profile != null && !report.Object("profiles").Object(profile).Flag("ok")
+                    ? "Verification failed. Check Docker and try again."
+                    : "Check complete. Ready tools are available to Web Search.";
             }
             catch (Exception)
             {
-                progress.Text = "Could not verify workers. Start Docker Desktop and try again.";
-                throw;
+                hint.Text = "Could not verify the tools. Start Docker Desktop, then check again.";
             }
-            finally { actions.IsEnabled = true; }
-        }
-        foreach (var (profile, title, size) in profiles)
-            actions.Children.Add(Ui.Button("Set up " + title, () =>
+            finally
             {
-                if (Confirm("Set up " + title + " on this PC? Docker will download about " + size +
-                    " of components and run a local test. Actual size may vary.")) Run(() => Check(profile));
-            }));
-        actions.Children.Add(Ui.Button("Check workers", () => Run(() => Check())));
-        Show(workers);
-        panel.Children.Add(Ui.Text("Optional Docker web tools", 19, bold: true));
-        panel.Children.Add(Ui.Text("Choose the extra tools you need. Setup downloads each worker once and checks that it runs.", 14, "MutedBrush"));
-        panel.Children.Add(details);
-        panel.Children.Add(actions);
-        panel.Children.Add(progress);
+                marketplaceBusy = false;
+                progress.Visibility = System.Windows.Visibility.Collapsed;
+                panel.IsEnabled = true;
+            }
+        }
+        foreach (var (id, title, description, size) in catalog)
+        {
+            var state = Ui.Text("Checking…", 14, "PrimaryBrush", true);
+            var install = Ui.Button("Install · " + size, () => Run(() => Check(id)), true);
+            System.Windows.Automation.AutomationProperties.SetName(install, "Install " + title + " on this PC, about " + size);
+            var body = Ui.Column(Ui.Text(title, 20, bold: true), Ui.Text(description, 15, "MutedBrush"), state);
+            panel.Children.Add(Ui.Card(Ui.Column(body, Ui.Actions(install))));
+            rows[id] = (state, install);
+        }
+        panel.Children.Add(Ui.Actions(Ui.Button("Check installed tools", () => Run(() => Check())),
+            Ui.Button("Web Search preferences", () => Navigate("AI center"))));
+        progress.Visibility = System.Windows.Visibility.Collapsed;
+        if (marketplaceBusy) hint.Text = "An install is in progress. Check installed tools when it finishes.";
+        else Run(async () =>
+        {
+            var original = await Call("gateway-automation-read");
+            if (marketplaceBusy) return;
+            Show(original.Object("workers"));
+            hint.Text = "Choose Install to download and activate a tool.";
+        });
     }
 }

@@ -83,8 +83,19 @@ internal fun ProfileToolsPanel(
         Text("Choose services for ${platform.name}", style = MaterialTheme.typography.titleMedium)
         Text("Enable a service in Plugins & Tools first, then choose what this AI profile can use. Your choices are saved independently for each profile.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ToolkitControls(search, { search = it }, filter, { filter = it }, sort, { sort = it })
-        val visible = sortedToolServices(services, search, filter, sort, ::selected) { it.requiredFields(installations).isNotEmpty() }
-        if (visible.isEmpty()) Text("No matching services.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        var page by rememberSaveable { mutableStateOf(PluginPage.ALL) }
+        val matched = sortedToolServices(services, search, filter, sort, ::selected) { it.requiredFields(installations).isNotEmpty() }
+        if (page == PluginPage.ALL) {
+            listOf(PluginPage.SEARCH, PluginPage.AMAZON).forEach { group ->
+                val children = matched.filter { it.pluginPage() == group }
+                if (children.isNotEmpty()) PluginPageEntry(group, "${children.count(::selected)} selected · Manage profile access") { page = group }
+            }
+        } else {
+            OutlinedButton(onClick = { page = PluginPage.ALL }) { Text("‹  All services") }
+            Text(page.title, style = MaterialTheme.typography.titleLarge)
+        }
+        val visible = matched.filter { it.pluginPage() == page }
+        if (matched.isEmpty()) Text("No matching services.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         visible.forEach { service ->
             key(service.id) {
                 val active = available(service)

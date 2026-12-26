@@ -57,7 +57,7 @@ class HomeToolStatusRepository @Inject constructor(
                     }
                 )
             }
-            val integrated = ToolServiceCatalog.integrated.map { plugin ->
+            val integrated = ToolServiceCatalog.integrated.filterNot { it.id == ToolPluginId.MODEL_DELEGATION }.map { plugin ->
                 withOutcomes(
                     plugin.id,
                     nowSeconds,

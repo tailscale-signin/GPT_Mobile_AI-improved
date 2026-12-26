@@ -13,6 +13,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReadinessHttpTraceTest {
+    @Test fun cancellationIsDistinctFromAFailedNetworkAndLateCallbacksCannotOverwriteIt() {
+        val cancelled = HttpAttemptTrace { _, _ -> }
+        assertNull(cancelled.outcome)
+        cancelled.cancelled()
+        cancelled.failed(java.io.IOException("closed"))
+        cancelled.completed(true)
+        assertEquals("CANCELLED", cancelled.outcome)
+        val failed = HttpAttemptTrace { _, _ -> }
+        failed.failed(java.io.IOException("socket"))
+        assertEquals("FAILED", failed.outcome)
+        val completed = HttpAttemptTrace { _, _ -> }
+        completed.completed(true)
+        assertEquals("COMPLETED", completed.outcome)
+    }
+
     @Test fun listenerPreservesProtocolFailureAfterBodyAsObservedTransportWithoutRemoteAcceptance() {
         val trace = HttpAttemptTrace { _, _ -> }
         val ticket = ReadinessHttpTrace.register(trace)

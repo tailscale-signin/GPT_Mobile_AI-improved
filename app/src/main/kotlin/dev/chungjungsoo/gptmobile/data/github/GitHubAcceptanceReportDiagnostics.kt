@@ -45,6 +45,9 @@ internal object GitHubAcceptanceReportDiagnostics {
         val checklist = verdict["test_checklist"] as? JsonObject
         val capabilities = diagnosticCapabilities(ledger, checklist)
         if (ledger["capabilities"] is JsonArray) {
+            val observed = (ledger["capabilities"] as JsonArray).filterIsInstance<JsonObject>().filter { it["required"] == JsonPrimitive(true) }
+            put("observed_capability_pass_count", observed.count { it.text("state") == "PASS" })
+            put("qualification_downgrade_count", capabilities.count { "qualification_gap" in it })
             put("required_capability_count", capabilities.size)
             put("verified_capability_count", capabilities.count { it["state"] == JsonPrimitive("PASS") })
             put("blocked_capability_count", capabilities.count { it["state"] == JsonPrimitive("BLOCKED") })
@@ -177,7 +180,17 @@ internal object GitHubAcceptanceReportDiagnostics {
      * Do not promote a response observation when the same checkpoint cannot qualify it.
      * Older non-conformance ledgers keep their recorded meaning and are never rewritten.
      */
-    private fun diagnosticCapabilities(ledger: JsonObject, checklist: JsonObject?): List<JsonObject> {
+    fun qualificationNote(checkpoint: JsonObject): String {
+        val ledger = checkpoint["acceptance_ledger"] as? JsonObject ?: return ""
+        val rows = diagnosticCapabilities(ledger, checkpoint)
+        val gaps = rows.filter { it["qualification_gap"] != null }
+        if (gaps.isEmpty()) return ""
+        val accepted = rows.count { it.text("state") == "PASS" }
+        val reasons = gaps.groupingBy { it.text("qualification_gap").lowercase().replace('_', ' ') }.eachCount()
+        return "The operation ledger recorded ${accepted + gaps.size} passes. ${gaps.size} lacked qualifying evidence (${reasons.entries.joinToString { "${it.key} ${it.value}" }}).\n\n"
+    }
+
+    internal fun diagnosticCapabilities(ledger: JsonObject, checklist: JsonObject?): List<JsonObject> {
         val rows = (ledger["capabilities"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it["required"] == JsonPrimitive(true) }
         if (checklist == null || !checklist.containsKey("conformance_report")) return rows
         val report = checklist["conformance_report"] as? JsonObject
@@ -225,7 +238,21 @@ internal object GitHubAcceptanceReportDiagnostics {
                     (row - "reason" - "blocker_code") + buildJsonObject {
                         put("state", state)
                         put("blocker_code", blocker.name)
-                        proof?.text("prerequisite")?.takeIf(String::isNotBlank)?.let { put("reason", it) }
+                        if (row.text("state") == "PASS") {
+                            val gap = when {
+                                revision?.get("state") == JsonPrimitive("INVALIDATED") -> "REVISION_INVALIDATED"
+                                proof == null -> "MISSING_OR_AMBIGUOUS_OPERATION"
+                                proof.text("status") != "PASSED" -> "OPERATION_NOT_PASSED"
+                                revision?.get("qualification_eligible") != JsonPrimitive(true) -> "REVISION_UNQUALIFIED"
+                                !observed -> "EXECUTION_UNOBSERVED"
+                                qualifying.isEmpty() -> "MISSING_RECEIPTS"
+                                else -> "UNLINKED_RECEIPTS"
+                            }
+                            put("qualification_gap", gap)
+                            put("reason", gap)
+                        } else {
+                            proof?.text("prerequisite")?.takeIf(String::isNotBlank)?.let { put("reason", it) }
+                        }
                     }
                 )
             }

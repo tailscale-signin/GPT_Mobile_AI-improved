@@ -18,6 +18,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
@@ -195,6 +196,21 @@ class GitHubRepositoryApprovalTest {
             assertEquals(1, fixture.executions)
             assertEquals("COMPLETED", fixture.state().value?.state)
         }
+    }
+
+    @Test fun onlyTheWinningPermissionChoiceProducesAReviewWithoutArguments() = runTest {
+        val fixture = Fixture()
+        val reviews = mutableListOf<ToolApprovalManager.Answer>()
+        backgroundScope.launch { fixture.manager.answers.collect { reviews.add(it) } }
+        val waiting = async { runCatching { fixture.dispatch(arguments("import")) } }
+        runCurrent()
+        fixture.manager.decide("run:call", false)
+        fixture.manager.decide("run:call", true)
+        runCurrent()
+        assertTrue(waiting.await().isFailure)
+        assertEquals("Denied", reviews.single().choice)
+        assertEquals("", reviews.single().approval.argumentPreview)
+        assertEquals(0, fixture.executions)
     }
 
     @Test fun decliningExactRepositoryApprovalNeverReleasesTheExecutor() = runTest {
@@ -554,8 +570,10 @@ class GitHubRepositoryApprovalTest {
                 }?.state
             }
             coEvery { dao.decide(any(), any()) } coAnswers {
-                state(firstArg()).value?.takeIf { it.state == "PENDING" }?.let { save(it.copy(state = secondArg())) }
-                Unit
+                state(firstArg()).value?.takeIf { it.state == "PENDING" }?.let {
+                    save(it.copy(state = secondArg()))
+                    1
+                } ?: 0
             }
             coEvery { dao.denyUndispatched(any()) } coAnswers {
                 state(firstArg()).value?.takeIf { it.state in setOf("PENDING", "APPROVED") }?.let { save(it.copy(state = "DENIED")) }

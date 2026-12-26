@@ -77,7 +77,7 @@ def install_connected_settings(app, root, config):
             raise ControlError('connected_account_required', 403)
         return principal
 
-    async def dispatch(request, command=None, updates=False, connection=False):
+    async def dispatch(request, command=None, updates=False, connection=False, marketplace=False):
         try:
             raw = await request.body()
             if len(raw) > 32768:
@@ -91,6 +91,12 @@ def install_connected_settings(app, root, config):
                 with store.tx() as db:
                     if request.headers.get('x-gateway-installation-id') != store.installation(db):
                         raise ControlError('installation_changed', 409)
+                if marketplace:
+                    from desktop.marketplace import marketplace as handle_marketplace
+                    body = json.loads(raw) if request.method == 'POST' else None
+                    if request.method == 'POST' and body is None:
+                        raise ControlError('invalid_marketplace_package')
+                    return handle_marketplace(store, principal, body)
                 if connection:
                     from desktop.workspace_actions import phone_connection_settings
                     return phone_connection_settings(store, principal, json.loads(raw) if request.method == 'PATCH' else None)
@@ -134,6 +140,9 @@ def install_connected_settings(app, root, config):
     async def connection(request: Request):
         return await dispatch(request, connection=True)
 
+    async def marketplace(request: Request):
+        return await dispatch(request, marketplace=True)
+
     async def update(request: Request):
         return await dispatch(request, updates=True)
 
@@ -141,6 +150,7 @@ def install_connected_settings(app, root, config):
         app.add_api_route(prefix + '/settings', settings, methods=['GET', 'PATCH'])
         app.add_api_route(prefix + '/settings/connection', connection, methods=['GET', 'PATCH'])
         app.add_api_route(prefix + '/settings/commands/{command}', receipt, methods=['GET'])
+        app.add_api_route(prefix + '/marketplace', marketplace, methods=['GET', 'POST'])
         app.add_api_route(prefix + '/updates', update, methods=['POST'])
 
 

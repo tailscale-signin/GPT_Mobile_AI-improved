@@ -6,9 +6,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceIntroductionProgressTest {
-    @Test fun firstUseStartsWithTheWelcomeAndNoCompletion() {
+    @Test fun firstUseStartsAtLanguageSetupWithoutCompletion() {
         val progress = VoiceIntroductionProgress.restore(emptyMap<String, Any>(), hasExistingSetup = false)
-        assertEquals(VoiceIntroductionPage.WELCOME, progress.page)
+        assertEquals(VoiceIntroductionPage.SETUP, progress.page)
         assertFalse(progress.completed)
     }
 
@@ -42,7 +42,7 @@ class VoiceIntroductionProgressTest {
 
     @Test fun malformedProgressDoesNotInferCompletionFromConfiguredModels() {
         val progress = VoiceIntroductionProgress.restore(mapOf("voice_intro_page" to 42, "voice_intro_completed" to "true"), hasExistingSetup = true)
-        assertEquals(VoiceIntroductionPage.WELCOME, progress.page)
+        assertEquals(VoiceIntroductionPage.SETUP, progress.page)
         assertFalse(progress.completed)
     }
 

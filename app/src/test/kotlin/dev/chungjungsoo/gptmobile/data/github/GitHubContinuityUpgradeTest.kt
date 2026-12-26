@@ -262,11 +262,33 @@ class GitHubContinuityUpgradeTest {
         assertEquals(JsonPrimitive(false), GitHubRequestCompletion.evaluate("Where is authentication implemented?", listOf(buildJsonObject { put("status", "STALE") }), answer, emptyMap())["completion_verified"])
     }
 
+    @Test fun declaredOversizeDoesNotImplyAnyBytesWereInspected() = runTest {
+        val declared = GITHUB_INSPECTION_BYTES + 42L
+        val http = HttpClient(MockEngine { respond("", headers = headersOf("Content-Length", declared.toString())) })
+        try {
+            val failure = runCatching { http.githubRequest("https://api.github.com/private") {} }.exceptionOrNull()
+            val fields = (failure as GitHubResponseTooLarge).metadata("attempt2", mutation = true)
+            assertEquals("RESPONSE_HEADERS", fields["failedStage"])
+            assertEquals(0, fields["inspectedBytes"])
+            assertEquals(declared, fields["declaredBytes"])
+            assertEquals(200, fields["httpStatus"])
+            assertEquals("RECONCILE_OUTCOME", fields["recovery"])
+            assertFalse(fields.toString().contains("private"))
+        } finally {
+            http.close()
+        }
+    }
+
     @Test fun byteLimitAppliesBeforeParsingAndRejectsChunkedOversize() = runTest {
         val http = HttpClient(MockEngine { respond("x".repeat(4 * 1024 * 1024 + 1), headers = headersOf("Content-Type", "application/json")) })
         try {
             val failure = runCatching { http.githubRequest("https://api.github.com/test") {} }.exceptionOrNull()
             assertTrue(failure is GitHubResponseTooLarge)
+            val fields = (failure as GitHubResponseTooLarge).metadata("attempt1", mutation = false)
+            assertEquals("RESPONSE_STREAM", fields["failedStage"])
+            assertEquals(GITHUB_INSPECTION_BYTES + 1, fields["inspectedBytes"])
+            assertEquals(GITHUB_INSPECTION_BYTES, fields["inspectionLimitBytes"])
+            assertEquals("BOUNDED_READ_REQUIRED", fields["recovery"])
         } finally {
             http.close()
         }

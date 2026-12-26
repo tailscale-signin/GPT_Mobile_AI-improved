@@ -19,6 +19,9 @@ object FeatureSettingsJson {
         val root = json.parseToJsonElement(LocalAssistSettingsMigration.normalize(raw)) as? JsonObject
             ?: error("Feature settings must be a JSON object")
         val normalized = root.toMutableMap()
+        if (QuestionFrequency.entries.none { it.name == (root["questionFrequency"] as? JsonPrimitive)?.content }) {
+            normalized.remove("questionFrequency")
+        }
         // An existing record has unknown routing provenance. New installations use the
         // constructor defaults; opening an old record must not silently select Gateway.
         val research = root["researchFeature"] as? JsonObject

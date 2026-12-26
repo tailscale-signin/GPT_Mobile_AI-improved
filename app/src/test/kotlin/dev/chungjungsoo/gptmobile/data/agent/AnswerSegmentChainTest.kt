@@ -9,6 +9,21 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class AnswerSegmentChainTest {
+    @Test fun resumedSeamsKeepIdenticalDurableDisplayAndCopyBytes() {
+        val previous = "A completed paragraph.\n\n- **19th century:**"
+        val tail = "- **19th century:** The new government formed. 🙂"
+        val prefix = AnswerSegmentChain.append(emptyList(), "run", 7, previous, documentAware = true, final = false)
+        for (index in 0..tail.length) {
+            val stream = ContinuationTextProgress(previous)
+            val accepted = previous + stream.append(tail.take(index)) + stream.append(tail.drop(index)) + stream.finish()
+            val stored = prefix + AnswerSegmentChain.append(prefix, "run", 7, accepted, documentAware = true)
+            val restored = AnswerSegmentChain.text(stored, "run", 7)
+            assertEquals("$previous The new government formed. 🙂", restored)
+            assertEquals(accepted, dev.chungjungsoo.gptmobile.data.model.AnswerDatasetProjection.markdown(restored))
+            assertEquals(emptyList<Any>(), AnswerSegmentChain.append(stored, "run", 7, accepted))
+        }
+    }
+
     @Test
     fun mixedSourcesRemainAttachedToTheirCommittedCharactersAfterContinuation() {
         val gateway = ResponseSource(ResponseTransport.GATEWAY, profileUid = "one")

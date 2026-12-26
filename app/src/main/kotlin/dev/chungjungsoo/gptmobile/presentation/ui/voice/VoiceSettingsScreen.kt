@@ -299,7 +299,7 @@ private fun VoiceAdvancedPlaybackSettings(state: VoiceSettingsUiState, actions: 
 internal fun VoiceSpeechRateSetting(value: Float, change: (Float) -> Unit) {
     var rate by remember(value) { mutableFloatStateOf(value) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("Speech rate · ${String.format(LocalLocale.current.platformLocale, "%.2f", rate)}×", Modifier.weight(1f))
+        Text("Speech rate · ${String.format(LocalLocale.current.platformLocale, if (rate == STANDARD_SPEECH_RATE) "%.1f" else "%.2f", rate)}×", Modifier.weight(1f))
         if (value != STANDARD_SPEECH_RATE) TextButton(onClick = { change(STANDARD_SPEECH_RATE) }) { Text("Reset") }
     }
     Slider(

@@ -1,5 +1,27 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 25 · Welcome, plugins and Gateway Marketplace
+
+- Restore a backup or turn on a free starter model from Welcome. Browse Advanced by category and adjust Ultra mode from Settings.
+- Manage search engines, readers, crawlers and specialist sources under Web Search. Amazon offers public search without an API key and can use an authorized SerpApi connection.
+- Enable Memory to recall relevant details across eligible conversations. Virtual Assist can schedule reminders and public follow-up searches, with a briefing in a regular chat.
+- Install and verify Gateway web tools from the Windows Marketplace or an authorized Android owner connection. Home separates everyday actions from hardware details.
+- Show supported chart data and simple flow diagrams in chat. High through Ultra prefer visual explanations when the evidence supports them. Popups switch to an opaque background when blur is unavailable.
+
+Virtual Assist uses Android background scheduling, so delivery times can vary. Search briefings summarize public results and can miss updates. Gateway add-ons need Docker Desktop. Windows installation, physical phone pairing, notifications and live blur performance still need device qualification.
+
+## December 25 · Chat controls and voice setup
+
+- Pull up the message field to see queued prompts. In GitHub chat, typing replaces Workflows with Send in the same spot.
+- Reopen pending questions from the preview and review saved choices. Adjust how often Nexus asks in Advanced → Questions. The default is More.
+- Choose language support on first use and tap a pack to download it. Speech defaults to 1.0× and keeps your chosen speed. Unread replies have a bright dot after the conversation title until the reply appears on screen.
+- Host tests covered the twelve chat interaction scenarios. Physical keyboard and touch behaviour, live voice downloads, microphone input, audio playback and device performance still need on-device verification.
+
+## December 25 · Answer delivery and GitHub recovery
+
+- Recover long timeline panels locally, bound short Instant follow-ups, preserve continuation boundaries and distinguish visible draws, provider outcomes and GitHub qualification. Fall back to pinned metadata and workflow directory reads when GitHub responses exceed the inspection limit.
+- Live provider latency, device frame presentation, process restart and repository-wide GitHub conformance still require qualification on the selected build.
+
 ## December 24 · Safer Gateway tools and repaired app parts
 
 - **Changed behavior:** a phone that reaches the Gateway over the network without a key can no longer merge, write or delete. It keeps the reviewed read tools and web search. To allow more, pair the phone, or list the exact tools in `data/tool-access.json`.

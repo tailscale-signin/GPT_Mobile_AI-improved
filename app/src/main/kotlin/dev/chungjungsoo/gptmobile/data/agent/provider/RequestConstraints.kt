@@ -138,7 +138,8 @@ data class RequestConstraints(
             maximizeReasoning ||
             gitHubEffort != null ||
             reasoningModeOverride == dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF ||
-            requestRole !in setOf(null, "primary", "synthesis", "benchmark", "benchmark-readiness", "intelligence-plan", "intelligence-review", "intelligence-repair") &&
+            requestRole !in setOf(null, "primary", "synthesis", "benchmark", "benchmark-readiness", "intelligence-plan", "intelligence-review", "intelligence-repair", "answer_contract_rewrite") &&
+            dev.chungjungsoo.gptmobile.data.agent.ContinuationTrigger.entries.none { requestRole == it.name.lowercase() + "_continuation" } &&
             !ultraHelper
         ) {
             return null

@@ -154,7 +154,7 @@ public partial class MainWindow
         foreach(var m in transcript.OfType<JsonObject>()){
             bool user=m.Text("role")=="user";string turn=m.Text("turn_id",m.Text("command_id",""));
             if(!user)Slot(turn);
-            string content=m.Text("content","");var block=Ui.Column(Ui.Text(user?"You":"Assistant",12,user?"MutedBrush":"PrimaryBrush",true),ConversationReading.Message(content,OpenWeb));
+            string content=m.Text("content","");var block=Ui.Column(Ui.Text(user?"You":"Assistant",12,user?"MutedBrush":"PrimaryBrush",true),ConversationReading.Message(content,OpenWeb, !user));
             var actions=new WrapPanel();actions.Children.Add(Ui.Button("Copy",()=>Clipboard.SetText(content)));
             actions.Children.Add(Ui.Button("Save message",()=>Run(async()=>{await Call("bookmark",WithIdentity(new JsonObject{["conversation_id"]=cid,["message_id"]=m.Text("message_id"),["saved"]=true}));status.Text="Message bookmarked.";})));
             if(!user)actions.Children.Add(Ui.Button("Use in Analysis",()=>{selectedAssistant=content;Navigate("Tools/Analysis");}));block.Children.Add(actions);
@@ -169,12 +169,14 @@ public partial class MainWindow
         TextBox? stream=null;string shownTurn="";int lastLines=0;
         void Live(){
             if(liveTurn.Length==0 || liveConversation!=cid || epoch!=viewEpoch)return;
-            if(shownTurn!=liveTurn){shownTurn=liveTurn;messages.Children.Add(Ui.Text("You",12,"MutedBrush",true));messages.Children.Add(ConversationReading.Message(livePrompt,OpenWeb));Slot(liveTurn);
+            if(shownTurn!=liveTurn){shownTurn=liveTurn;messages.Children.Add(Ui.Text("You",12,"MutedBrush",true));messages.Children.Add(ConversationReading.Message(livePrompt,OpenWeb, false));Slot(liveTurn);
                 messages.Children.Add(Ui.Text("Assistant",12,"PrimaryBrush",true));
                 stream=new TextBox{IsReadOnly=true,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,BorderThickness=new Thickness(0),Background=Ui.Brush("CanvasBrush"),MinHeight=26};
                 AutomationProperties.SetName(stream,"Assistant response");messages.Children.Add(stream);}
-            if(stream!=null&&stream.Text.Length<liveText.Length){
-                stream.AppendText(liveText[stream.Text.Length..]);
+            if(stream!=null){
+                string display = AnswerVisual.Preview(liveText);
+                if (display.StartsWith(stream.Text, StringComparison.Ordinal)) stream.AppendText(display[stream.Text.Length..]);
+                else stream.Text = display;
                 stream.Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{int n=Math.Max(1,stream.LineCount);if(n>lastLines){follow.Added(n-lastLines);lastLines=n;}}));}
             Redraw();
         }

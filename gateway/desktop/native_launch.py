@@ -9,7 +9,7 @@ from desktop.configuration import atomic_json
 from v14.state_lock import StateDirectoryLock, StateDirectoryAlreadyOwned
 
 
-NATIVE_VIEWS = ("Overview", "Devices", "AI center", "Setup", "Chat", "Saved", "Jobs", "Tools", "Benchmarks",
+NATIVE_VIEWS = ("Overview", "Devices", "AI center", "Marketplace", "Setup", "Chat", "Saved", "Jobs", "Tools", "Benchmarks",
                 "Android controls", "Diagnostics", "Settings", "Connect phone", "Advanced settings")
 
 

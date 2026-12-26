@@ -19,6 +19,76 @@ class AnswerValidationSessionTest {
         override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(*events)
     }
 
+    @Test fun localTimelineRepairIsDurableAndSkipsTheWriter() = runBlocking {
+        val rows = (1..38).joinToString(",") { """["$it","Milestone $it"]""" }
+        val draft = """An introduction to the mission and its history.
+```gptmobile-visual
+{"version":1,"type":"timeline","title":"Milestones","columns":["Date","Event"],"rows":[$rows]}
+```
+A conclusion."""
+        var saved = ""
+        var visible = draft
+        val validator = AnswerValidationSession(
+            session(ProviderEvent.TextDelta(draft), ProviderEvent.Completed),
+            "History of the mission",
+            save = { text, satisfied -> if (satisfied) saved = text },
+            replaceDraft = { digest, text ->
+                assertEquals(dev.chungjungsoo.gptmobile.data.research.researchHash(visible), digest)
+                visible = text
+                true
+            }
+        ) { _, _, _ -> error("unexpected paid rewrite") }
+        assertEquals(ProviderEvent.Completed, validator.streamRound(emptyList(), emptyList()).toList().last())
+        assertEquals(saved, visible)
+        assertEquals(4, dev.chungjungsoo.gptmobile.data.model.AnswerDatasetProjection.visualRanges(visible).size)
+        val copied = dev.chungjungsoo.gptmobile.data.model.AnswerDatasetProjection.markdown(saved)
+        assertTrue(copied.contains("Milestone 38") && copied.contains("A conclusion."))
+    }
+
+    @Test fun locallyRepairableVisualDoesNotOverrideAnUnrelatedAnswer() = runBlocking {
+        val rows = (1..38).joinToString(",") { """["$it","Milestone $it"]""" }
+        val draft = """An introduction.
+```gptmobile-visual
+{"version":1,"type":"timeline","title":"Milestones","columns":["Date","Event"],"rows":[$rows]}
+```
+A conclusion."""
+        val request = "History of the mission"
+        val fixed = requireNotNull(dev.chungjungsoo.gptmobile.data.model.TimelinePanels.repair(request, draft))
+        assertTrue("TASK_SUBJECT_MISMATCH" in AnswerCompletionChecks.failures(request, fixed.text))
+        var satisfied = false
+        var calls = 0
+        val validator = AnswerValidationSession(
+            session(ProviderEvent.TextDelta(draft), ProviderEvent.Completed),
+            request,
+            save = { _, passed -> satisfied = satisfied || passed }
+        ) { candidate, failures, _ ->
+            calls++
+            assertEquals(draft, candidate)
+            assertTrue("TASK_SUBJECT_MISMATCH" in failures)
+            session(ProviderEvent.Failed("Writer unavailable"))
+        }
+        val events = validator.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(1, calls)
+        assertFalse(satisfied)
+        assertTrue(events.last() is ProviderEvent.Failed)
+        assertEquals(draft, events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
+    }
+
+    @Test fun explicitVisualCorrectionOnlyAcceptsOneCompleteBlock() = runBlocking {
+        val invalid = "```gptmobile-visual\n{}\n```"
+        val valid = "```gptmobile-visual\n" + """{"version":1,"type":"timeline","title":"Dates","columns":["Date","Event"],"rows":[["1","Start"],["2","Finish"]]}""" + "\n```"
+        val draft = "Original introduction.\n$invalid\nPreserved conclusion."
+        for (replacement in listOf(valid, "Other content.\n$valid", invalid)) {
+            val validator = AnswerValidationSession(session(ProviderEvent.TextDelta(draft), ProviderEvent.Completed), "Give a timeline") { candidate, _, _ ->
+                assertEquals(invalid, candidate.trim())
+                session(ProviderEvent.TextDelta(replacement), ProviderEvent.Completed)
+            }
+            val events = validator.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(if (replacement == valid) draft.replace(invalid, valid) else draft, events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
+            assertEquals(replacement == valid, events.last() == ProviderEvent.Completed)
+        }
+    }
+
     @Test fun bufferedToolRoundsDoNotReplaceAPrivateDraftFromAnEarlierRound() = runBlocking {
         var round = 0
         val provider = object : AgentProviderSession {

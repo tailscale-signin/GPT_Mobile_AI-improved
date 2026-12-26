@@ -119,7 +119,7 @@ class ReadUrlTool(
                             put("type", "integer")
                             put("minimum", 0)
                             put("maximum", 80000)
-                            put("description", "Continue a truncated text excerpt within the same PDF page range; copy nextReadArguments unchanged.")
+                            put("description", "Omit for web pages and initial document reads. Positive offsets require expectedDocumentSha256. Copy the complete nextReadArguments from the previous excerpt unchanged.")
                         }
                     )
                     put(
@@ -127,7 +127,7 @@ class ReadUrlTool(
                         buildJsonObject {
                             put("type", "string")
                             put("pattern", "^[a-f0-9]{64}$")
-                            put("description", "Pin continuation to the document bytes from the previous result.")
+                            put("description", "Required for a positive documentTextOffset. Use the document identity supplied in nextReadArguments.")
                         }
                     )
                     put(
@@ -145,7 +145,9 @@ class ReadUrlTool(
     )
 
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
-        val url = parseUrl(arguments)?.toASCIIString() ?: return error(callId, "Read URL failed: url must be a valid HTTP(S) URL without userinfo or fragment.")
+        documentContinuationError(arguments)?.let { return error(callId, "Read URL failed: $it", code = "INVALID_ARGUMENTS") }
+        val start = parseUrl(arguments) ?: return error(callId, "Read URL failed: url must be a valid HTTP(S) URL without userinfo or fragment.")
+        val url = start.toASCIIString()
         val metadata = kotlinx.coroutines.currentCoroutineContext()[CrawlerRobotsRequest] != null
         suspend fun cached(): AgentToolResult {
             val missing = missingUntil[url]
@@ -159,7 +161,7 @@ class ReadUrlTool(
                 return sourceUnavailable(callId, "This exact source recently refused or failed access. Choose another source or retry after the cooldown.", "NEGATIVE_CACHE", missing.status)
             }
             if (missing != null) missingUntil.remove(url, missing)
-            if (metadata) return executeOnce(callId, arguments)
+            if (metadata) return executeOnce(callId, arguments, start)
             // Coalesce a burst of retries for the same slow page, including those
             // already waiting on the striped lock. Other URLs remain eligible.
             val until = timedOutUntil[url]
@@ -167,7 +169,7 @@ class ReadUrlTool(
                 return sourceUnavailable(callId, "This page just timed out. Choose another source or retry after the cooldown.", "TIMEOUT_COOLDOWN")
             }
             if (until != null) timedOutUntil.remove(url, until)
-            val result = executeOnce(callId, arguments)
+            val result = executeOnce(callId, arguments, start)
             if (result.errorCode == "TIMEOUT") {
                 val now = System.nanoTime()
                 if (timedOutUntil.size >= 256) timedOutUntil.entries.removeAll { it.value <= now }
@@ -180,8 +182,7 @@ class ReadUrlTool(
         return if (metadata) cached() else requestLocks[(url.hashCode() and Int.MAX_VALUE) % requestLocks.size].withLock { cached() }
     }
 
-    private suspend fun executeOnce(callId: String, arguments: JsonObject): AgentToolResult {
-        val start = parseUrl(arguments) ?: return error(callId, "Read URL failed: url must be a valid HTTP(S) URL without userinfo or fragment.")
+    private suspend fun executeOnce(callId: String, arguments: JsonObject, start: URI): AgentToolResult {
         if (start.toASCIIString() in unavailableUrls) return sourceUnavailable(callId, "This source was already unavailable in this turn. Choose another source.", "TURN_SUPPRESSION", unavailableStatuses[start.toASCIIString()])
         if (!dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared.available(start.host)) return error(callId, "DNS_RECOVERY: waiting for network recovery after DNS failures on multiple services.")
         val policy = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
@@ -312,6 +313,18 @@ class ReadUrlTool(
             error(callId, "Read URL failed: the website timed out. Try another source.", true, requestSent = null)
         } catch (exception: Exception) {
             val failure = SearchTransportFailure.from(exception)
+            // The shared search classifier uses UNAVAILABLE for unrecognized exceptions.
+            // A local conversion fault after a response is not evidence of a network outage.
+            if (failure.code == "UNAVAILABLE" && generateSequence<Throwable>(exception) { it.cause }.take(8).none { it is java.io.IOException }) {
+                recordFailure(start, "reader", exception.javaClass.simpleName, "READER_FAILED")
+                return error(
+                    callId,
+                    "The page reader could not process this source. Keep the preview and choose a different source.",
+                    dispatched = true,
+                    requestSent = if (responseReceived) true else null,
+                    code = "READER_FAILED"
+                )
+            }
             // Ktor may wrap socket and request timeouts in a transport exception.
             // Feed those observations into the same host circuit as direct timeouts.
             if (failure.code == "TIMEOUT") healthLease?.let(health::timeout)
@@ -674,16 +687,26 @@ class ReadUrlTool(
         return BoundedBody(output.toByteArray(), truncated, consumed, contentLength)
     }
 
+    private fun documentContinuationError(arguments: JsonObject): String? {
+        if ("documentTextOffset" in arguments) {
+            val offset = (arguments["documentTextOffset"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+            if (offset == null || offset !in 0..80000) {
+                return "documentTextOffset must be an integer from 0 to 80000. Use the previous nextReadArguments unchanged."
+            }
+            if (offset > 0 && "expectedDocumentSha256" !in arguments) {
+                return "A positive documentTextOffset requires expectedDocumentSha256. Copy the previous nextReadArguments unchanged. If unavailable, omit the offset and start a fresh read under the same domain limits."
+            }
+        }
+        if ("expectedDocumentSha256" in arguments && (arguments["expectedDocumentSha256"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.matches(Regex("[a-f0-9]{64}")) != true) {
+            return "expectedDocumentSha256 must be the exact document identity from the previous nextReadArguments."
+        }
+        return null
+    }
+
     private fun parseUrl(arguments: JsonObject): URI? {
         if (arguments.keys.any { it !in setOf("url", "includeLinks", "includeDomains", "excludeDomains", "extractDocument", "documentPageStart", "documentPageLimit", "documentTextOffset", "expectedDocumentSha256") }) return null
         if ("extractDocument" in arguments && (arguments["extractDocument"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == null) return null
         if ("includeLinks" in arguments && (arguments["includeLinks"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == null) return null
-        if ("expectedDocumentSha256" in arguments && (arguments["expectedDocumentSha256"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.matches(Regex("[a-f0-9]{64}")) != true) return null
-        if ("documentTextOffset" in arguments) {
-            val offset = (arguments["documentTextOffset"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return null
-            if (offset !in 0..80000) return null
-            if (offset > 0 && "expectedDocumentSha256" !in arguments) return null
-        }
         for (name in listOf("documentPageStart", "documentPageLimit")) {
             if (name !in arguments) continue
             val number = (arguments[name] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return null

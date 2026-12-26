@@ -1,0 +1,206 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.studio
+
+import dev.chungjungsoo.gptmobile.studio.StudioImage
+import dev.chungjungsoo.gptmobile.studio.StudioModel
+import dev.chungjungsoo.gptmobile.studio.StudioOperation
+import dev.chungjungsoo.gptmobile.studio.StudioPolicy
+import dev.chungjungsoo.gptmobile.studio.StudioQuality
+import dev.chungjungsoo.gptmobile.studio.StudioRequest
+import dev.chungjungsoo.gptmobile.studio.StudioRoute
+import kotlinx.serialization.Serializable
+
+internal val StudioRoute.title: String
+    get() = when (this) {
+        StudioRoute.DEVICE -> "Device"
+        StudioRoute.GATEWAY -> "Gateway"
+        StudioRoute.OPENROUTER -> "OpenRouter"
+        StudioRoute.GEMINI -> "Gemini"
+        StudioRoute.HORDE -> "AI Horde"
+    }
+
+internal val StudioOperation.title: String
+    get() = when (this) {
+        StudioOperation.CREATE -> "Create"
+        StudioOperation.EDIT -> "Edit"
+        StudioOperation.ENHANCE -> "Enhance"
+        StudioOperation.UPSCALE -> "Upscale"
+        StudioOperation.STYLE -> "Change style"
+        StudioOperation.INPAINT -> "Edit area"
+        StudioOperation.EXPAND -> "Expand"
+        StudioOperation.REMOVE_BACKGROUND -> "Remove background"
+        StudioOperation.RESTORE -> "Restore"
+        StudioOperation.COLORIZE -> "Colourize"
+        StudioOperation.VARIATION -> "Variation"
+    }
+
+internal val StudioOperation.hint: String
+    get() = when (this) {
+        StudioOperation.CREATE -> "Describe your image, lighting and composition."
+        StudioOperation.EDIT -> "Describe the changes. Add more photos to combine them."
+        StudioOperation.ENHANCE -> "Bring out light, colour and texture."
+        StudioOperation.UPSCALE -> "Increase the image resolution."
+        StudioOperation.STYLE -> "Choose a style or describe the new look."
+        StudioOperation.INPAINT -> "Paint the area to replace or remove and describe the change."
+        StudioOperation.EXPAND -> "Extend the scene beyond its edges."
+        StudioOperation.REMOVE_BACKGROUND -> "Isolate the subject from the background."
+        StudioOperation.RESTORE -> "Repair damage in an old photograph."
+        StudioOperation.COLORIZE -> "Add natural colour to a black and white photo."
+        StudioOperation.VARIATION -> "Explore another interpretation of the same subject."
+    }
+
+internal val studioStyles = listOf("Photorealistic", "Cinematic", "Illustration", "Anime", "3D render", "Seamless game texture", "Environment concept art")
+
+/** Automatic only considers local destinations. An explicit model stays pinned, including after refresh. */
+@Serializable
+internal data class StudioForm(
+    val route: StudioRoute? = null,
+    val key: String? = null,
+    val operation: StudioOperation = StudioOperation.CREATE,
+    val prompt: String = "",
+    val quality: StudioQuality = StudioQuality.BALANCED,
+    val references: List<String> = emptyList(),
+    val parent: String? = null,
+    val mask: String? = null,
+    val style: String = "",
+    val ratio: String = "",
+    val resolution: String = "",
+    val count: Int = 1,
+    val custom: Boolean = false,
+    val width: String = "",
+    val height: String = "",
+    val negative: String = "",
+    val seed: String = "",
+    val steps: String = "",
+    val guidance: String = ""
+) {
+    fun changeModel(destination: StudioRoute?, id: String? = null) = copy(
+        route = destination, key = id, ratio = "", resolution = "", count = 1, custom = false,
+        negative = "", seed = "", steps = "", guidance = ""
+    )
+
+    fun removeReference(index: Int) = copy(
+        references = references.filterIndexed { i, _ -> i != index },
+        mask = mask.takeUnless { index == 0 },
+        parent = parent.takeUnless { index == 0 }
+    )
+
+    fun available(models: List<StudioModel>, privateMode: Boolean): List<StudioModel> =
+        models.filter { model ->
+            (!privateMode || model.route == StudioRoute.DEVICE) &&
+                (if (route == null) !model.cloud else model.route == route)
+        }.distinctBy { it.key }.sortedBy { it.route != StudioRoute.GATEWAY }
+
+    fun select(candidates: List<StudioModel>): StudioModel? {
+        if (key != null) return candidates.firstOrNull { it.key == key }
+        return candidates.firstOrNull {
+            operation in it.operations && references.size in it.minReferences..it.maxReferences
+        } ?: candidates.firstOrNull { operation in it.operations }
+    }
+
+    fun problem(model: StudioModel?): String? {
+        if (model == null) return if (key != null) "The selected model is unavailable. Choose another model." else "Choose a model for ${operation.title.lowercase()}."
+        if (operation !in model.operations) return "Choose a model with support for ${operation.title.lowercase()}."
+        val minimum = maxOf(model.minReferences, if (operation == StudioOperation.CREATE) 0 else 1)
+        if (references.size < minimum) return if (minimum == 1) "Add a reference photo." else "Add at least $minimum photos."
+        if (references.size > minOf(model.maxReferences, 8)) return if (model.maxReferences == 0) "Remove photos or choose a model with image input." else "Use up to ${minOf(model.maxReferences, 8)} reference photos."
+        if (operation == StudioOperation.INPAINT && mask == null) return "Paint an area on the first photo."
+        val needsPrompt = operation in setOf(StudioOperation.CREATE, StudioOperation.EDIT, StudioOperation.INPAINT) || operation == StudioOperation.STYLE && style.isBlank()
+        if (needsPrompt && prompt.isBlank()) return "Enter a description."
+        if (prompt.length > 4000) return "Shorten the description to 4,000 characters."
+        val maxPrompt = when (model.route) {
+            StudioRoute.HORDE -> 1000
+            StudioRoute.GATEWAY -> 4000
+            StudioRoute.DEVICE -> if (model.id == "device-tools") 8000 else 2000
+            else -> 8000
+        }
+        if (prompt.length + style.length + 150 > maxPrompt) {
+            val prepared = StudioPolicy.prepare(StudioRequest(model, prompt, operation, style = style))
+            if (prepared.prompt.length > maxPrompt) return "Shorten the description by ${prepared.prompt.length - maxPrompt} characters to fit this model."
+        }
+        if (custom && model.supportsSize) {
+            val limit = if (model.route == StudioRoute.GATEWAY) 1536 else 4096
+            val step = if (model.family == "flux2" || model.route == StudioRoute.OPENROUTER) 16 else 8
+            if (listOf(width, height).any { (it.toIntOrNull() ?: 0) !in 256..limit || it.toInt() % step != 0 }) return "Use multiples of $step from 256 to $limit pixels."
+            if (model.route == StudioRoute.OPENROUTER && maxOf(width.toInt(), height.toInt()) > 3 * minOf(width.toInt(), height.toInt())) {
+                return "The longest side must be at most three times the shortest side."
+            }
+        }
+        if (model.supportsSeed && seed.isNotEmpty() && (seed.toIntOrNull() ?: -1) < 0) return "Seed must be between 0 and 2147483647."
+        if (model.supportsSteps && steps.isNotEmpty() && (steps.toIntOrNull() ?: 0) !in 1..50) return "Choose 1–50 steps."
+        if (model.supportsGuidance && guidance.isNotEmpty() && (guidance.toFloatOrNull() ?: 0f) !in 1f..15f) return "Guidance must be between 1 and 15."
+        return null
+    }
+
+    fun request(model: StudioModel): StudioRequest {
+        require(problem(model) == null)
+        val sized = custom && model.supportsSize
+        return StudioRequest(
+            model = model,
+            prompt = prompt.trim().ifBlank { if (operation == StudioOperation.STYLE) "Apply the selected style." else operation.hint },
+            operation = operation,
+            references = references,
+            parentId = parent,
+            mask = mask.takeIf { operation == StudioOperation.INPAINT },
+            quality = quality,
+            style = style,
+            ratio = ratio.takeIf { !sized && it in model.ratios }.orEmpty(),
+            resolution = if (sized) "${width}x$height" else resolution.takeIf { it in model.resolutions }.orEmpty(),
+            count = count.coerceIn(1, model.maxCount.coerceIn(1, 4)),
+            negative = negative.takeIf { model.supportsNegative }.orEmpty(),
+            seed = seed.toLongOrNull().takeIf { model.supportsSeed },
+            steps = steps.toIntOrNull().takeIf { model.supportsSteps },
+            guidance = guidance.toFloatOrNull().takeIf { model.supportsGuidance }
+        )
+    }
+}
+
+internal fun StudioImage.draft(action: StudioOperation?): StudioForm {
+    val previous = request
+    val repeat = action == null
+    val custom = previous.model.supportsSize && previous.resolution.matches(Regex("[0-9]+x[0-9]+"))
+    val compatible = action == null || action in previous.model.operations && previous.model.maxReferences > 0
+    return StudioForm(
+        route = previous.model.route,
+        key = previous.model.key.takeIf { compatible },
+        operation = action ?: previous.operation,
+        prompt = if (repeat) previous.prompt else "",
+        quality = previous.quality,
+        references = if (repeat) previous.references else listOf(path),
+        parent = id,
+        mask = previous.mask.takeIf { repeat },
+        style = if (repeat) previous.style else "",
+        ratio = if (repeat) previous.ratio else "",
+        resolution = if (repeat) previous.resolution else "",
+        count = if (repeat) previous.count else 1,
+        custom = repeat && custom,
+        width = previous.resolution.substringBefore("x").takeIf { custom }.orEmpty(),
+        height = previous.resolution.substringAfter("x").takeIf { custom }.orEmpty(),
+        negative = if (repeat) previous.negative else "",
+        steps = previous.steps?.toString().takeIf { repeat }.orEmpty(),
+        guidance = previous.guidance?.toString().takeIf { repeat }.orEmpty()
+    )
+}
+
+internal fun List<StudioImage>.versionsOf(image: StudioImage): List<StudioImage> {
+    val byId = associateBy { it.id }
+    val progress = ArrayDeque<String>()
+    val links = groupBy { it.request.parentId }
+    val visited = hashSetOf<String>()
+    progress.add(image.id)
+    while (progress.isNotEmpty()) {
+        val id = progress.removeFirst()
+        if (!visited.add(id)) continue
+        byId[id]?.request?.parentId?.let { progress.add(it) }
+        links[id]?.forEach { progress.add(it.id) }
+    }
+    return filter { it.id in visited }.sortedBy { it.createdAt }
+}
+
+internal fun List<StudioImage>.filteredImages(query: String, stars: Boolean, folder: String?): List<StudioImage> {
+    val search = query.trim()
+    return filter {
+        (!stars || it.favourite) &&
+            (folder == null || folder == it.collection) &&
+            (search.isEmpty() || it.request.prompt.contains(search, true) || it.receipt.model.contains(search, true) || it.collection.contains(search, true))
+    }.sortedByDescending { it.createdAt }
+}

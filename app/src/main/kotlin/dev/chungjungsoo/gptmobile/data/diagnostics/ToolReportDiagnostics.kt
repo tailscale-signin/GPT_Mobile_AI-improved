@@ -117,6 +117,28 @@ internal object ToolReportDiagnostics {
         ) {
             return "TOOL_UNAVAILABLE"
         }
+        // A lost read response is a transport failure, even when its transmission is
+        // uncertain. Keep unrelated exceptions and unbound tool payloads unclassified.
+        if (event?.modelToolName == "read_url" &&
+            event.callId == result.callId &&
+            result.isError &&
+            result.dispatched &&
+            receipt?.get("schema") == JsonPrimitive("gptmobile.search-operation.v1") &&
+            receipt["provider"] == JsonPrimitive("read_url") &&
+            receipt["callId"] == JsonPrimitive(result.callId) &&
+            receipt["errorCode"] == JsonPrimitive(result.errorCode) &&
+            receipt["phase"] == JsonPrimitive("RETRIEVAL") &&
+            receipt["state"] == JsonPrimitive("FAILED") &&
+            receipt["transport_state"] == JsonPrimitive("UNKNOWN_OUTCOME") &&
+            receipt["mutation_state"] == JsonPrimitive("NOT_APPLICABLE_READ_ONLY") &&
+            receipt["requestSent"] == JsonNull &&
+            receipt["bodyReceived"] == JsonPrimitive(false)
+        ) {
+            when (result.errorCode) {
+                "STREAM_INTERRUPTED" -> return "CONNECTION_ABORTED"
+                "UNAVAILABLE" -> return "SERVICE_UNAVAILABLE"
+            }
+        }
         val savedIndexPrecheck = event != null &&
             event.callId == result.callId &&
             event.modelToolName.substringBefore("__") == "repository_graph" &&

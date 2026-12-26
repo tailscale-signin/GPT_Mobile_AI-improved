@@ -62,6 +62,25 @@ class ToolReportIncidentProjectionTest {
         assertNull(ToolReportDiagnostics.fields(call, failure.copy(dispatched = false))["tool_reason_code"])
     }
 
+    @Test fun unreadableNativeTransportKeepsItsFailureCategoryOnlyWithMatchingReadReceipt() {
+        val call = event("""{"url":"https://private.example/article"}""").copy(modelToolName = "read_url")
+        for ((code, category) in listOf("STREAM_INTERRUPTED" to "CONNECTION_ABORTED", "UNAVAILABLE" to "SERVICE_UNAVAILABLE")) {
+            val result = AgentToolResult(
+                call.callId,
+                ToolResultContent.Text("private"),
+                true,
+                errorCode = code,
+                dispatched = true,
+                executionReceipt = dev.chungjungsoo.gptmobile.data.agent.tool.readUrlFailureReceipt(call.callId, true, null, code)
+            )
+            assertEquals(category, ToolReportDiagnostics.reportCode(call, result))
+            assertNull(ToolReportDiagnostics.reportCode(call.copy(callId = "other"), result))
+            assertNull(ToolReportDiagnostics.reportCode(call.copy(modelToolName = "mcp__other__read_url"), result))
+            assertNull(ToolReportDiagnostics.reportCode(call, result.copy(dispatched = false)))
+            assertEquals(code, result.errorCode)
+        }
+    }
+
     @Test fun unsupportedMcpSchemaKeepsAvailabilityFailureAndDoesNotInferARequest() {
         val call = event("""{"query":"private query"}""").copy(modelToolName = "mcp__selected_search")
         val result = AgentToolResult(call.callId, ToolResultContent.Text("private schema details"), true, errorCode = "UNSUPPORTED_TOOL_SCHEMA", dispatched = false)

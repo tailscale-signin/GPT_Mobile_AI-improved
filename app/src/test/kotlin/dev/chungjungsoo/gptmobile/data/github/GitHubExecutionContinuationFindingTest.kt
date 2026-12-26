@@ -12,6 +12,46 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubExecutionContinuationFindingTest {
+    @Test fun missingReadOnlyProofTargetsAnUnfinishedCriterionInsteadOfAnEmptyRefreshList() {
+        val task = "Explain the parser and verify its source."
+        val report = Json.parseToJsonElement(
+            """{"acceptance_ledger":{"requirements":[
+                {"id":"done","state":"PASS","criterion":"Explain the parser"},
+                {"id":"missing","state":"BLOCKED","criterion":"verify its source","acceptance_mismatch":"UNSUPPORTED_CLAIMS","criterion_contract":{"evidence_producer":"SOURCE_OBSERVATION"}}
+            ]}}"""
+        ) as JsonObject
+        val records = (1..57).associate { "ev_$it" to buildJsonObject { put("tool", "github_read") } }
+        val budget = GitHubContinuationBudget(5632, 1024, "s".repeat(1500), emptyList(), 2500)
+        val full = GitHubExecutionContinuation.prompt(task, task, records, report, readOnlyRefresh = true)
+        val compact = GitHubExecutionContinuation.prompt(task, task, records, report, readOnlyRefresh = true, budget = budget)
+        assertFalse(budget.fitsWithPlannedReplay(full))
+        assertTrue(budget.fits(compact))
+        for (prompt in listOf(full, compact)) {
+            assertTrue(prompt.contains("verify its source"))
+            assertTrue(prompt.contains("github_search"))
+            assertTrue(prompt.contains("Do not mutate"))
+            assertFalse(prompt.contains("listed stale"))
+            assertFalse(prompt.contains("\"id\":\"done\""))
+        }
+        val stale = JsonObject(report + ("unresolved_claims" to Json.parseToJsonElement("""[{"status":"STALE","receipt_id":"ev_9"}]""")))
+        val targeted = GitHubExecutionContinuation.prompt(task, task, records, stale, readOnlyRefresh = true)
+        assertTrue(targeted.contains("listed stale PR/CI observation"))
+        assertTrue(targeted.contains("\"targeted_refresh_only\":true"))
+        assertFalse(targeted.contains("github_search"))
+        val message = GitHubExecutionContinuation.incompleteMessage(report, records)
+        assertTrue(message.contains("verify its source"))
+        assertTrue(message.contains("source range"))
+        val waiting = JsonObject(report + ("next_action_decision" to Json.parseToJsonElement("""{"schema":"github.next-action.v1","mode":"ACTIVE","action":"WAIT"}""")))
+        val gated = Json.parseToJsonElement(report.toString().replace("UNSUPPORTED_CLAIMS", "UNRESOLVED_USER_DECISION")) as JsonObject
+        val write = Json.parseToJsonElement(report.toString().replace("SOURCE_OBSERVATION", "REVISION_AND_TESTS")) as JsonObject
+        for (blocked in listOf(waiting, gated, write)) {
+            val prompt = GitHubExecutionContinuation.prompt(task, task, records, blocked, readOnlyRefresh = true)
+            assertFalse(prompt.contains("acceptance_work"))
+            assertFalse(prompt.contains("authorized edit"))
+            assertTrue(prompt.contains("Do not mutate or start new work"))
+        }
+    }
+
     @Test fun incompleteResultNamesTheUnverifiedRequirementEvenAfterARealRead() {
         val report = Json.parseToJsonElement("""{"execution_ledger":{"verified_criteria":0,"required_criteria":1},"requirements":[{"criterion":"A verified claim","state":"PASS"},{"criterion":"Confirm the selected revision","state":"NOT_TESTED","blocker_code":"MATCHING_EVIDENCE_MISSING"}]}""") as JsonObject
         val read = buildJsonObject { put("success", true) }

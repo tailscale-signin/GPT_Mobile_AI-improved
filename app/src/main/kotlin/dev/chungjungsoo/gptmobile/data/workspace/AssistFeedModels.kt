@@ -25,7 +25,9 @@ data class AssistPreferences(
     val showBubbles: Boolean = true,
     val autoTopics: Boolean = false,
     val stackedHome: Boolean = true,
-    val newChatWelcome: Boolean = true
+    val newChatWelcome: Boolean = true,
+    val expandedTopics: Boolean = false,
+    val voiceGreeting: Boolean = true
 )
 
 @Serializable
@@ -42,7 +44,8 @@ data class AssistFollow(
     val team: Boolean = true,
     val lastCheck: Long = 0L,
     val lastGame: Long = 0L,
-    val lastNews: String = ""
+    val lastNews: String = "",
+    val interest: List<AssistInterest> = emptyList()
 ) {
     val learned: Boolean get() = sourceChat > 0 && !pinned
     val finished: Boolean get() = !pinned && finals.size >= limit

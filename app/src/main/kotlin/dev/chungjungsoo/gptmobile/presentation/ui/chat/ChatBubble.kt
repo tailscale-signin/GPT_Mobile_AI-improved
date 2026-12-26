@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -205,7 +206,7 @@ fun UserChatBubble(
                         text = formattedTime,
                         modifier = Modifier.padding(end = 8.dp),
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Light),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
@@ -274,11 +275,11 @@ fun OpponentChatBubble(
     isUserTyping: Boolean = false,
     isLastMessage: Boolean = false,
     onCopyClick: () -> Unit = {},
-    onReaderClick: (() -> Unit)? = null,
+    toolbarIdentity: Any = contentIdentity,
     onRetryClick: () -> Unit = {},
     onInspectContext: (() -> Unit)? = null,
     onEditClick: () -> Unit = {},
-    onFavoriteClick: () -> Unit = {},
+    onFavoriteClick: (() -> Unit)? = null,
     onFavoriteLongPress: () -> Unit = {},
     onShowPreviousRevision: () -> Unit = {},
     onShowNextRevision: () -> Unit = {},
@@ -449,31 +450,43 @@ fun OpponentChatBubble(
             terminalFallback != null ||
             standaloneOutcome
 
+    var receiptOpen by remember(contentIdentity) { mutableStateOf(false) }
+    val receiptRun = agentRun?.takeIf { !isLoading && privacyProtectedValues.isEmpty() }
+    if (receiptOpen && receiptRun != null) {
+        ExecutionReceiptDialog(receiptRun, timeline, invocations) { receiptOpen = false }
+    }
     val actions = buildList {
         if (!isError && !holdGitHubAnswer && !statusOnly && !noAnswer) {
             add(BubbleAction(stringResource(R.string.copy_text), ImageVector.vectorResource(R.drawable.ic_copy), !isLoading, onCopyClick))
-            add(BubbleAction(stringResource(if (isFavorite) R.string.unfavorite else R.string.favorite), if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, !isLoading, onFavoriteClick))
-            onReaderClick?.let { add(BubbleAction("Open reader", Icons.Rounded.Description, !isLoading, it)) }
+            onFavoriteClick?.let { favorite ->
+                add(BubbleAction(stringResource(if (isFavorite) R.string.unfavorite else R.string.favorite), if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, !isLoading, favorite))
+            }
+        }
+        if (receiptRun != null && !statusOnly) {
+            add(BubbleAction("Execution details", Icons.Rounded.Info) { receiptOpen = true })
         }
         onInspectContext?.takeIf { debugMode }?.let { add(BubbleAction(stringResource(R.string.bubble_context), Icons.Rounded.Description, !isLoading, it)) }
         add(BubbleAction(retryLabel ?: stringResource(R.string.retry), Icons.Rounded.Refresh, canRetry && !isLoading && !holdGitHubAnswer, onRetryClick))
     }
     val senderLabel = stringResource(R.string.assistant_message)
+    val showAnswerTools = !isLoading && !statusOnly && !holdGitHubAnswer && !noAnswer
+    // An empty retry has no answer to tap. Keep the way back to the previous answer visible.
+    val recoverRevision = !isLoading && (noAnswer || statusOnly || isError) && (canShowPreviousRevision || canShowNextRevision)
     ResponseActionHost(
         identity = contentIdentity,
         actions = actions,
         persistentChatId = conversationId?.takeIf { it > 0 && persistResponseHighlights && privacyProtectedValues.isEmpty() && chatRenderCacheRetentionAllowed() },
         allowHighlight = !isLoading && !isError && !statusOnly && !holdGitHubAnswer && hasVisibleText,
-        timestamp = formattedTime.takeUnless { isLoading || statusOnly }.orEmpty(),
-        showHeader = effectiveExecutionTrace && activityExpanded,
-        header = generationTiming?.takeUnless { statusOnly }?.let { timing ->
+        toolbarIdentity = toolbarIdentity,
+        reserveToolbar = showAnswerTools || recoverRevision,
+        pinRevisions = recoverRevision,
+        timestamp = formattedTime.takeIf { showAnswerTools }.orEmpty(),
+        elapsed = generationTiming?.takeIf { showAnswerTools }?.let { timing ->
+            timing.completedAt?.let { workedTimeText(it - timing.startedAt) }
+        }.orEmpty(),
+        revision = revisionIndexLabel?.takeIf { showAnswerTools || recoverRevision }?.let { label ->
             @Composable {
-                val now = dev.chungjungsoo.gptmobile.presentation.ui.setting.rememberLiveClock(timing.completedAt == null)
-                Text(
-                    workedTimeText((timing.completedAt ?: now / 1000) - timing.startedAt),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelMedium
-                )
+                RevisionNavigation(label, canShowPreviousRevision, canShowNextRevision, onShowPreviousRevision, onShowNextRevision)
             }
         },
         sources = if (!isLoading && showSourceBar && !statusOnly) {
@@ -497,7 +510,7 @@ fun OpponentChatBubble(
                         }
                     )
                 ) {
-                    if (agentRun != null && revisionIndexLabel == null && privacyProtectedValues.isEmpty()) {
+                    if (agentRun != null && privacyProtectedValues.isEmpty() && isLoading) {
                         InferenceOrigin(agentRun, timeline, invocations, isLoading)
                     }
                     val hasUnavailableOrder = remember(contentTimeline, text, visibleThoughts, processToolEvents) {
@@ -758,7 +771,7 @@ fun OpponentChatBubble(
                         }
                     }
 
-                    // Minimal transparent continuation chip & bottom-right aligned timestamp
+                    // Continuation stays independent of the response toolbar.
                     val isContinueVisible = !statusOnly && isLastMessage && showContinueAction && onContinueClick != null && !continueDismissed && !isUserTyping && !isLoading
                     Row(
                         modifier = Modifier
@@ -824,36 +837,32 @@ fun OpponentChatBubble(
                             )
                         }
                     }
-
-                    if (!isLoading) {
-                        revisionIndexLabel?.let { label ->
-                            Row(
-                                modifier = Modifier.padding(start = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                IconButton(enabled = canShowPreviousRevision, onClick = onShowPreviousRevision) {
-                                    Icon(
-                                        Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                                        stringResource(R.string.previous_revision),
-                                        tint = MaterialTheme.colorScheme.primary.copy(alpha = if (canShowPreviousRevision) 1f else 0.38f)
-                                    )
-                                }
-                                Text(
-                                    label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                IconButton(enabled = canShowNextRevision, onClick = onShowNextRevision) {
-                                    Icon(
-                                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                        stringResource(R.string.next_revision),
-                                        tint = MaterialTheme.colorScheme.primary.copy(alpha = if (canShowNextRevision) 1f else 0.38f)
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun RevisionNavigation(
+    label: String,
+    previous: Boolean,
+    next: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val multiple = previous || next
+    Row(Modifier.testTag("response_revisions"), verticalAlignment = Alignment.CenterVertically) {
+        if (multiple) {
+            IconButton(enabled = previous, onClick = onPrevious) {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(R.string.previous_revision), tint = accent.copy(alpha = if (previous) 1f else 0.38f))
+            }
+        }
+        Text(label, maxLines = 1, color = accent, style = MaterialTheme.typography.labelMedium)
+        if (multiple) {
+            IconButton(enabled = next, onClick = onNext) {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.next_revision), tint = accent.copy(alpha = if (next) 1f else 0.38f))
             }
         }
     }

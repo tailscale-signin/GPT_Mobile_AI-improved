@@ -18,9 +18,9 @@ internal data class OnboardingProgress(
         if (restorePending && committedIdentity != null && committedIdentity != restoreBaseline) complete() else this
 
     /** Only installations that predate this journal can inherit completed onboarding. */
-    fun initializeForStartup(hasProfiles: Boolean, hasLegacyProfiles: Boolean, existingInstallation: Boolean = false): OnboardingProgress = when {
+    fun initializeForStartup(existingInstallation: Boolean): OnboardingProgress = when {
         initialized -> this
-        hasProfiles || hasLegacyProfiles || existingInstallation -> complete()
+        existingInstallation -> complete()
         else -> copy(initialized = true)
     }
 
@@ -38,6 +38,9 @@ internal data class OnboardingProgress(
         )
     }
 }
+
+internal fun hadSettingsBeforeUpdate(installed: Long, updated: Long, settingsWritten: Long): Boolean =
+    installed > 0L && updated > installed && settingsWritten in installed until updated
 
 enum class WelcomeDestination { INTRODUCTION, SETUP, MIGRATION, HOME }
 

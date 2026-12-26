@@ -179,6 +179,14 @@ import dev.chungjungsoo.gptmobile.presentation.common.GatewayQueueUi
 import dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropBox
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.common.diagnosticFrameTiming
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioCard
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioHost
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioLaunch
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioSession
+import dev.chungjungsoo.gptmobile.studio.StudioOperation
+import dev.chungjungsoo.gptmobile.studio.StudioPolicy
+import dev.chungjungsoo.gptmobile.studio.StudioQuality
+import dev.chungjungsoo.gptmobile.studio.privateStudio
 import dev.chungjungsoo.gptmobile.util.isAssistantErrorMessage
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -783,6 +791,48 @@ private fun ChatScreenContent(
     }
 
     val latestTurnItem = lastMessageIndex - firstVisibleTurn + historyHeaderCount
+    val studio = hiltViewModel<StudioSession>(key = "studio-chat-" + System.identityHashCode(chatViewModel))
+    val privateImages = chatRoom.privateStudio || (startup.visible && startup.selection.privacySelected)
+    LaunchedEffect(studio, privateImages, isLoaded) {
+        if (isLoaded) studio.bind(privateImages)
+    }
+    val studioJobs by studio.jobs.collectAsStateWithLifecycle()
+    val chatImages = remember(studioJobs, chatRoom.id, chatRoom.createdAt, privateImages) {
+        studioJobs.filter { it.roomId == chatRoom.id && it.roomId > 0 && it.roomCreated == chatRoom.createdAt }
+    }
+    val imageTurn = groupedMessages.userMessages.lastOrNull()?.id ?: 0
+    val imageAllowed = isLoaded &&
+        !hasNewerHistory &&
+        !githubPromptMode &&
+        !showResearchPanels &&
+        voiceControls == null &&
+        gatewayWriteBlocker == null &&
+        (!startup.visible || startup.canSubmit)
+    fun openImages(explicit: Boolean): Boolean {
+        if (!imageAllowed) return false
+        val text = chatViewModel.question.text.toString()
+        val refs = selectedAttachments.filter { it.status == ChatAttachmentDraft.Status.Ready && (it.attachment?.mimeType ?: it.mimeType).startsWith("image/") }
+        if (!explicit && (refs.size != selectedAttachments.size || refs.size > 8)) return false
+        val latest = StudioPolicy.lastImage(chatImages, imageTurn)
+        val detected = StudioPolicy.intent(text, refs.isNotEmpty())
+            ?: if (latest != null) StudioPolicy.intent(text, true) else null
+        if (!explicit && detected == null) return false
+        val operation = detected ?: if (refs.isEmpty()) StudioOperation.CREATE else StudioOperation.EDIT
+        val parent = latest?.id?.takeIf { refs.isEmpty() && operation != StudioOperation.CREATE }
+        studio.show(
+            StudioLaunch(
+                prompt = text.removePrefix("/image").trim().take(4000),
+                references = refs.take(8).map { it.sourceFilePath },
+                imageId = parent,
+                operation = operation,
+                quality = StudioQuality.entries[(chatToolConfig.intelligenceEffort?.ordinal ?: StudioQuality.BALANCED.ordinal).coerceAtMost(4)],
+                composer = true,
+                draft = text,
+                originalFiles = refs.take(8).map { it.sourceFilePath }
+            )
+        )
+        return true
+    }
 
     fun followChatBottom() {
         inspectingQueue = false
@@ -792,6 +842,32 @@ private fun ChatScreenContent(
         promptAnchor.followBottom()
         githubScrollMode = promptAnchor.mode
         promptAnchorRevision++
+    }
+    StudioHost(
+        session = studio,
+        jobs = if (privateImages) chatImages else studioJobs,
+        privateMode = privateImages,
+        afterTurn = imageTurn,
+        owner = chatViewModel::prepareStudioRoom,
+        onAttach = chatViewModel::addSelectedFile,
+        onText = { text ->
+            chatViewModel.question.edit { replace(0, length, text) }
+            submitWithPermissions()
+        }
+    ) { launch, job ->
+        chatViewModel.studioAccepted(job.roomId, job.request.prompt)
+        if (launch.composer && chatViewModel.question.text.toString() == launch.draft) {
+            chatViewModel.question.edit { replace(0, length, "") }
+            launch.originalFiles.forEach(chatViewModel::removeSelectedFile)
+        }
+        followChatBottom()
+    }
+    LaunchedEffect(studio.selectedJob, chatImages.firstOrNull()?.stage) {
+        if (studio.selectedJob != null && chatImages.firstOrNull()?.id == studio.selectedJob && !hasNewerHistory) {
+            androidx.compose.runtime.withFrameNanos { }
+            val index = listState.layoutInfo.totalItemsCount - 1
+            if (index >= 0) listState.scrollToItem(index)
+        }
     }
     var historyAnchor by remember(chatRoom.id) { mutableStateOf<Triple<String, Int, List<Int>>?>(null) }
     LaunchedEffect(groupedMessages.userMessages, historyAnchor) {
@@ -1144,6 +1220,11 @@ private fun ChatScreenContent(
                         )
                     }
                 }
+                if (visibleUserMessages.isEmpty() && !hasOlderHistory) {
+                    chatImages.asReversed().forEach { job ->
+                        item(key = "image-" + job.id) { StudioCard(job, studio) }
+                    }
+                }
                 itemsIndexed(
                     items = visibleUserMessages,
                     key = { visibleIndex, message ->
@@ -1152,6 +1233,11 @@ private fun ChatScreenContent(
                     contentType = { _, _ -> "chat_turn" }
                 ) { visibleIndex, message ->
                     val index = firstVisibleTurn + visibleIndex
+                    if (index == 0 && !hasOlderHistory) {
+                        chatImages.asReversed().filter { it.afterTurn == 0 }.forEach { job ->
+                            key(job.id) { StudioCard(job, studio) }
+                        }
+                    }
                     val pairKey = chatMessagePairKey(message, index)
                     // Read acknowledgment needs visibility transitions, not each
                     // measured position of every item during smooth scrolling.
@@ -1294,7 +1380,7 @@ private fun ChatScreenContent(
                                     onInspectContext = onInspectContext?.let { inspect ->
                                         { run -> inspect(chatRoom.id, run) }
                                     },
-                                    onFavoriteClick = chatViewModel::toggleMessageFavorite,
+                                    onFavoriteClick = if (chatRoom.isTemporary) null else chatViewModel::toggleMessageFavorite,
                                     onFavoriteLongPress = {
                                         Toast.makeText(context, R.string.favorite, Toast.LENGTH_SHORT).show()
                                     },
@@ -1400,6 +1486,9 @@ private fun ChatScreenContent(
                             deliveryComplete = combinedComplete,
                             debugMode = debugMode
                         )
+                    }
+                    chatImages.asReversed().filter { it.afterTurn == message.id }.forEach { job ->
+                        key(job.id) { StudioCard(job, studio) }
                     }
                 }
                 if (hasNewerHistory) {
@@ -1517,6 +1606,11 @@ private fun ChatScreenContent(
                         listState = listState,
                         following = followingAnswer,
                         generating = entryPositioned &&
+                            latestAnswerGenerating(
+                                groupedMessages.assistantMessages.getOrNull(lastMessageIndex).orEmpty(),
+                                activeAgentRuns.keys,
+                                agentRunsById
+                            ) &&
                             if (githubPromptMode && chatRoom.conversationMode != ConversationMode.COMBINED) {
                                 awaitingGitHubTurn && !pendingGitHubInput && (activeGitHubResponse || githubResponseStarting)
                             } else {
@@ -1708,7 +1802,31 @@ private fun ChatScreenContent(
                         onOpen = { inspectingQueue = true },
                         onClose = { inspectingQueue = false }
                     ) {
+                        val emptyDraft = !startup.destination &&
+                            isLoaded &&
+                            chatRoom.id >= 0 &&
+                            groupedMessages.userMessages.isEmpty() &&
+                            !hasOlderHistory &&
+                            !hasNewerHistory &&
+                            chatRoom.conversationMode in setOf(ConversationMode.STANDARD, ConversationMode.COMBINED) &&
+                            dev.chungjungsoo.gptmobile.data.privacy.PrivateWorkflowPolicy.supports(chatToolConfig)
                         ChatInputBox(
+                            privacyAction = if (startup.visible && startup.selection.ready || emptyDraft) {
+                                {
+                                    ComposerPrivacyControl(
+                                        selected = if (startup.visible) startup.selection.privacySelected else chatRoom.privacyModeLocked || chatRoom.privacyModeEnabled,
+                                        enabled = if (startup.visible) {
+                                            startup.interactive && StartupChatSelectionPolicy.canTogglePrivacy(startup.selection)
+                                        } else {
+                                            isIdle && sendPreparation.isEmpty() && pendingPrompts.isEmpty()
+                                        },
+                                        locked = startup.privacyLocked,
+                                        onChanged = chatViewModel::setComposerPrivacy
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                             outsideAction = if (combinedChat) {
                                 {
                                     SourceStructureButton(structureEnabled) { next ->
@@ -1734,6 +1852,12 @@ private fun ChatScreenContent(
                             integrationProfileType = integrationProfile?.compatibleType,
                             integrationAiDefault = dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationExecutionMode.forNewWorkflow(integrationProfile, featureSettings) == dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationExecutionMode.AI_ASSISTED,
                             onPickScanPage = pickScanPage,
+                            onImages = if (imageAllowed) {
+                                { openImages(true) }
+                            } else {
+                                null
+                            },
+                            onLibrary = { studio.show(StudioLaunch(library = true)) },
                             modifier = Modifier.fillMaxWidth(),
                             inputState = chatViewModel.question,
                             diagnostics = composerDiagnostics,
@@ -1774,7 +1898,7 @@ private fun ChatScreenContent(
                                 }
                             }
                         ) {
-                            submitWithPermissions()
+                            if (!openImages(false)) submitWithPermissions()
                         }
                     }
                     if (chatViewModel.enabledPlatformsInChat.size > 1 || chatRoom.conversationMode == ConversationMode.COMBINED) {
@@ -2660,7 +2784,7 @@ internal fun ChatMessagePair(
     onReviewWorkflow: ((dev.chungjungsoo.gptmobile.data.database.entity.AgentRun) -> Unit)? = null,
     onUseCombinedReply: (Int, String) -> Unit = { _, _ -> },
     onInspectContext: ((String) -> Unit)? = null,
-    onFavoriteClick: (Int, Int) -> Unit,
+    onFavoriteClick: ((chatId: Int, messageId: Int) -> Unit)?,
     onFavoriteLongPress: () -> Unit,
     onShowPreviousRevision: (Int, Int) -> Unit,
     onShowNextRevision: (Int, Int) -> Unit,
@@ -2811,11 +2935,6 @@ internal fun ChatMessagePair(
     val nativeDecisions = LocalGitHubNativeDecisions.current
     val approvalCardOrReceipt = LocalGitHubTurnApproval.current?.appliesTo(message) == true || nativeDecisions.any { it.chatId == message.chatId && it.sourceMessageId == message.id }
     val awaitingGitHubDelivery = awaitingGitHubTurn || githubTask != null && gitHubApprovalRetryBlock(savedFailure, approvalCardOrReceipt) != null
-    val readerAllowed = selectedAssistantMessage?.effectivePrivacyProtectedValues().orEmpty().isEmpty() &&
-        message.effectivePrivacyProtectedValues().isEmpty()
-    var readerText by remember(selectedAssistantMessage?.id, selectedRunId, readerAllowed) { mutableStateOf<String?>(null) }
-    var readerPage by rememberSaveable(selectedAssistantMessage?.id) { mutableIntStateOf(0) }
-    readerText?.let { ResponseReader(it, readerPage, { readerPage = it }) { readerText = null } }
     val readAssistantActionText: suspend () -> String = {
         val original = when {
             selectedSourceReader != null -> selectedSourceReader.readAll()
@@ -3200,7 +3319,9 @@ internal fun ChatMessagePair(
                         combinedManifest = selectedAssistantMessage?.effectiveCombinedManifest(),
                         originalSource = selectedSourceReader,
                         loadCombinedBlocks = loadCombinedBlocks,
-                        timestamp = selectedAssistantMessage?.let { it.createdAt * 1000L }?.takeIf { debugSettings.messageTimestamps },
+                        timestamp = selectedAssistantMessage?.let {
+                            (agentRun?.createdAt ?: it.revisions.getOrNull(it.activeRevisionIndex)?.createdAt ?: it.createdAt) * 1000L
+                        }?.takeIf { debugSettings.messageTimestamps },
                         thoughts = assistantThoughts,
                         timeline = assistantTimeline,
                         attachments = selectedAssistantMessage?.attachments.orEmpty().map { it.filePathForDisplay },
@@ -3245,31 +3366,16 @@ internal fun ChatMessagePair(
                         sourceToolEvents = provenanceToolEvents,
                         sourceProfilesByRun = remember(agentRunsById) { agentRunsById.mapValues { it.value.profileUid } },
                         contentIdentity = "${selectedAssistantMessage?.id ?: "turn:$messageIndex"}:$selectedPlatformUid:${selectedRunId.orEmpty()}:${selectedAssistantMessage?.activeRevisionIndex}:${selectedSource?.originalDocument?.digest.orEmpty()}",
-                        revisionIndexLabel = selectedAssistantMessage?.takeIf { !isSourceResponse && it.revisions.isNotEmpty() }?.let { assistantMessage ->
-                            val totalRevisions = assistantMessage.revisions.size + 1
-                            if (assistantMessage.activeRevisionIndex == ACTIVE_REVISION_LATEST) {
-                                stringResource(
-                                    R.string.revision_counter,
-                                    totalRevisions,
-                                    totalRevisions
-                                )
-                            } else {
-                                stringResource(
-                                    R.string.revision_counter,
-                                    assistantMessage.revisions.size - assistantMessage.activeRevisionIndex,
-                                    totalRevisions
-                                )
-                            }
+                        toolbarIdentity = "${message.chatId}:${selectedAssistantMessage?.id ?: message.id}:$selectedPlatformUid",
+                        revisionIndexLabel = selectedAssistantMessage?.takeUnless { isSourceResponse }?.let { reply ->
+                            val count = reply.revisions.size + 1
+                            val current = if (reply.hasHistoricalRevisionSelected()) count - 1 - reply.activeRevisionIndex else count
+                            stringResource(R.string.revision_counter, current, count)
                         },
                         canShowPreviousRevision = canShowPreviousRevision,
                         canShowNextRevision = canShowNextRevision,
                         onCopyClick = {
                             documentScope.launch { onCopyResponse(readAssistantActionText(), selectedAssistantMessage) }
-                        },
-                        onReaderClick = if (isResponseLoading) {
-                            null
-                        } else {
-                            { documentScope.launch { readerText = readAssistantActionText().takeIf(String::isNotBlank) } }
                         },
                         onRetryClick = {
                             if (needsAnswerCorrection) revisionTarget?.let { onReviseCombinedAnswer(messageIndex, it) } else onRetry(messageIndex, displayPlatformIndex)
@@ -3278,7 +3384,18 @@ internal fun ChatMessagePair(
                             onInspectContext?.let { inspect -> { inspect(id) } }
                         },
                         onEditClick = { onEditAssistant(messageIndex, displayPlatformIndex) },
-                        onFavoriteClick = { onFavoriteClick(messageIndex, displayPlatformIndex) },
+                        onFavoriteClick = onFavoriteClick?.let { save ->
+                            // A Combined source can be a projection of a different, stored synthesis.
+                            // Only offer a star when it will save the displayed reply.
+                            val stored = assistantMessages.getOrNull(displayPlatformIndex)
+                            selectedAssistantMessage?.takeIf {
+                                it.id > 0 &&
+                                    it.chatId == message.chatId &&
+                                    stored != null &&
+                                    stored.id == it.id &&
+                                    (!isSourceResponse || !stored.isCombinedSynthesis() && stored.effectiveRunId() == it.effectiveRunId())
+                            }?.let { reply -> { save(reply.chatId, reply.id) } }
+                        },
                         onFavoriteLongPress = onFavoriteLongPress,
                         onShowPreviousRevision = { onShowPreviousRevision(messageIndex, displayPlatformIndex) },
                         onShowNextRevision = { onShowNextRevision(messageIndex, displayPlatformIndex) },
@@ -3926,6 +4043,8 @@ fun ChatInputBox(
     stopInProgress: Boolean = false,
     diagnostics: ComposerInputDiagnostics? = null,
     onPickScanPage: (() -> Unit)? = null,
+    onImages: (() -> Unit)? = null,
+    onLibrary: (() -> Unit)? = null,
     composerActions: (@Composable (leadingActions: @Composable () -> Unit, trailingActions: @Composable () -> Unit) -> Unit)? = null,
     outsideAction: (@Composable () -> Unit)? = null,
     privacyAction: (@Composable () -> Unit)? = null,
@@ -4108,7 +4227,8 @@ fun ChatInputBox(
                 val besideStop = !showWorkflow && isRunning && composerSelected && expansion >= 0.99f && hasDraft
                 val trailingSlots = listOf(outsideAction != null, besideStop).count { it }
                 Row(
-                    Modifier.fillMaxWidth().padding(end = 48.dp * trailingSlots, bottom = 4.dp).testTag("chat_privacy_above_send"),
+                    // Centre the 52 dp switch on the 48 dp Send target, which has an 8 dp inset.
+                    Modifier.fillMaxWidth().padding(end = 6.dp + 48.dp * trailingSlots, bottom = 4.dp).testTag("chat_privacy_above_send"),
                     horizontalArrangement = Arrangement.End
                 ) { privacyAction() }
             }
@@ -4140,6 +4260,18 @@ fun ChatInputBox(
                                     Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.attach_file))
                                 }
                                 androidx.compose.material3.DropdownMenu(expanded = attachmentMenu, onDismissRequest = { attachmentMenu = false }, containerColor = composerColors.surface, tonalElevation = 0.dp, shadowElevation = 0.dp) {
+                                    if (onImages != null) {
+                                        DropdownMenuItem(colors = attachmentItemColors, text = { Text("Create or edit image") }, onClick = {
+                                            attachmentMenu = false
+                                            onImages()
+                                        })
+                                        if (onLibrary != null) {
+                                            DropdownMenuItem(colors = attachmentItemColors, text = { Text("Image library") }, onClick = {
+                                                attachmentMenu = false
+                                                onLibrary()
+                                            })
+                                        }
+                                    }
                                     listOf(R.string.attach_images to "image/*", R.string.attach_audio to "audio/*", R.string.attach_documents to "application/pdf", R.string.attach_any_file to "*/*").forEach { (label, mime) ->
                                         DropdownMenuItem(colors = attachmentItemColors, text = { Text(stringResource(label)) }, onClick = {
                                             attachmentMenu = false

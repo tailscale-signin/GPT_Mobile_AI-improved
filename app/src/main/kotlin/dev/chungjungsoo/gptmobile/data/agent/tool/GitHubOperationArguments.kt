@@ -55,19 +55,24 @@ internal object GitHubOperationArguments {
 
     val readRangeFields = setOf("path", "start_line", "end_line", "max_lines", "start_offset")
 
+    val contextActions = listOf("resolve", "status", "index", "changes", "efficiency", "capabilities", "branches", "branch", "branch_dependencies", "commits", "commit", "commit_search", "checks", "repository", "repositories", "organization_repositories", "recovery")
+    val contextPrerequisites = mapOf("changes" to "base_sha", "repositories" to "query", "commit_search" to "query", "organization_repositories" to "organization")
+
     /** Advertise the same conditional prerequisites enforced before dispatch. */
     fun schemaAlternatives(operation: String, allowedActions: List<String>? = null): JsonArray? {
         if (operation == "github_context") {
-            // Retain the default resolve and cursor-only contracts. An explicit
-            // comparison always needs a base, even on the compact read facade.
-            val ordinary = buildJsonObject {
-                put("properties", buildJsonObject { put("action", buildJsonObject { put("not", buildJsonObject { put("const", "changes") }) }) })
-            }
-            val comparison = buildJsonObject {
-                put("properties", buildJsonObject { put("action", buildJsonObject { put("enum", JsonArray(listOf(JsonPrimitive("changes")))) }) })
-                put("required", JsonArray(listOf("action", "base_sha").map(::JsonPrimitive)))
-            }
-            return JsonArray(listOf(ordinary, comparison))
+            // Positive enums survive portable schema projection. A negative
+            // selector can disappear on the wire, admitting a missing query or base.
+            val groups = (allowedActions ?: contextActions).groupBy { contextPrerequisites[it] }
+            return JsonArray(
+                groups.map { (field, actions) ->
+                    buildJsonObject {
+                        put("properties", buildJsonObject { put("action", buildJsonObject { put("enum", JsonArray(actions.map(::JsonPrimitive))) }) })
+                        // The ordinary branch also covers default resolve and cursor-only reads.
+                        if (field != null) put("required", JsonArray(listOf("action", field).map(::JsonPrimitive)))
+                    }
+                }
+            )
         }
         val selectors = when (operation) {
             "github_watch_checks" -> watchSelectors
@@ -250,10 +255,8 @@ internal object GitHubOperationArguments {
                 }
             }
             "github_context" -> {
-                if (text("action") == "changes") required("base_sha")
-                if (text("action") == "repositories") required("query")
+                contextPrerequisites[text("action")]?.let { required(it) }
                 if (text("action") == "organization_repositories") {
-                    required("organization")
                     if (!text("organization").matches(Regex("[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?"))) errors += "organization must be the exact selected organization login"
                     if ((text("page").toIntOrNull() ?: 1) > 1) required("expected_account_id", "expected_organization_id", "expected_account_binding")
                     positive("expected_account_id")

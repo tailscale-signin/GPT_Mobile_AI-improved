@@ -67,6 +67,29 @@ class AgentToolResolverTest {
         assertFalse(connection("selected", ToolConnectionType.GITHUB).requiresGitHubRepositoryPreflight("selected"))
     }
 
+    @Test fun unsupportedMcpDeclarationsStayInstalledButOnlyUsableSiblingsReachTheModel() = runBlocking {
+        val response = """
+            {"tools":[
+                {"name":"search_items","inputSchema":{"type":"object","properties":{"query":{"type":"string"},"limit":{"type":"integer"}},"unevaluatedProperties":false}},
+                {"name":"list_items","inputSchema":{"type":"object"},"outputSchema":{"type":"object","unevaluatedProperties":false}},
+                {"name":"echo","inputSchema":{"type":"object","properties":{"text":{"type":"string"}}}}
+            ]}
+        """.trimIndent()
+        McpClientManagerTest.McpFixtureServer(toolsResponse = response).use { server ->
+            val dao = ResolverFakeToolConnectionDao()
+            val remote = connection("fixture", ToolConnectionType.MCP, endpointUrl = server.url, authType = ToolConnectionAuthType.NONE, allowCleartext = true)
+            val names = setOf("search_items", "list_items", "echo")
+            names.forEach { dao.bind(remote, binding("profile", "fixture", it)) }
+            val resolver = resolver(dao = dao)
+            val installed = resolver.discoverMcpTools(remote, awaitCompletion = true)
+            assertEquals(names, installed.map { it.name }.toSet())
+            repeat(2) {
+                val selected = resolver.resolve("profile").filter { it.connectionUid == "fixture" }
+                assertEquals(listOf("echo"), selected.map { it.realToolName })
+            }
+        }
+    }
+
     @Test fun explicitlyRequestedSourceAwaitsFreshCatalogAndKeepsOtherConnectionsLazy() = runBlocking {
         val profile = PlatformV2(uid = "source-profile", name = "Sources", enabled = true)
         val requested = connection("requested", ToolConnectionType.MCP, authType = ToolConnectionAuthType.NONE)
@@ -690,8 +713,9 @@ class AgentToolResolverTest {
         val features = dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings().withToolPluginEnabled(ToolPluginId.GOOGLE_PLACES, true).withProfileToolPluginEnabled("profile", ToolPluginId.GOOGLE_PLACES, true)
         val resolver = resolver(settings = ResolverFakeSettingRepository(features = features), nativeRegistry = registry, nativeClient = client)
         val tools = resolver.resolve("profile").filter { it.connectionUid in records.keys }
-        assertEquals(15, tools.size)
-        assertEquals(15, tools.map { it.modelToolName }.toSet().size)
+        assertEquals(25, tools.size)
+        assertEquals(25, tools.map { it.modelToolName }.toSet().size)
+        assertTrue(tools.any { it.connectionUid == "optional-polyhaven" && it.modelToolName == "polyhaven__assets" })
         assertEquals(3, tools.count { it.connectionUid == "optional-google-places" })
         assertFalse(resolver(nativeRegistry = registry, nativeClient = client).resolve("profile").any { it.connectionUid == "optional-google-places" })
         assertTrue(tools.all { it.shareableReadOnly })
@@ -700,6 +724,10 @@ class AgentToolResolverTest {
         assertFalse(resolver.resolve("profile").any { it.connectionUid in records.keys })
         coEvery { registry.load() } throws java.io.IOException("corrupt optional registry")
         assertTrue(resolver.resolve("profile").any { it.realToolName == "current_date" })
+        val active = ResolverFakeSettingRepository(listOf(PlatformV2(uid = "profile", name = "Active")))
+        val degraded = resolver(settings = active, nativeRegistry = registry, nativeClient = client).resolve("profile")
+        assertFalse(degraded.any { it.connectionUid in records.keys })
+        assertTrue(degraded.any { it.realToolName == "current_date" })
         coEvery { registry.load() } returns records
         val local = PlatformV2(uid = "local", name = "Local", disableRemoteTools = true)
         val localTools = resolver(settings = ResolverFakeSettingRepository(listOf(local)), nativeRegistry = registry, nativeClient = client).resolve(local.uid)

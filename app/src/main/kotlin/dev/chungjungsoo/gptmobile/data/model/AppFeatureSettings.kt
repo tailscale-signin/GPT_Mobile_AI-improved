@@ -83,7 +83,7 @@ data class AppFeatureSettings(
     val localExecutionPolicyVersion: Int = 1,
     val localMemoryReserveMb: Int = 768,
     val localContextPreferences: Map<String, dev.chungjungsoo.gptmobile.data.localruntime.LocalContextPreference> = emptyMap(),
-    /** Global service state. Amazon is opt-in; other built-in services preserve their defaults. */
+    /** Plugin configuration and grants are separate. Saving settings never enables an optional plugin. */
     val pluginExecution: Map<String, PluginExecutionSettings> = emptyMap(),
     val toolPluginStates: Map<String, Boolean> = emptyMap(),
     val researchFeature: dev.chungjungsoo.gptmobile.data.research.feature.ResearchFeatureSettings = dev.chungjungsoo.gptmobile.data.research.feature.ResearchFeatureSettings(),
@@ -179,6 +179,11 @@ data class AppFeatureSettings(
 
     /** Group switches only restrict access. Resuming a group cannot grant an individual provider. */
     fun isToolPluginEnabled(pluginId: String): Boolean {
+        // Older installations can have explicit provider choices without a group flag.
+        // An absent or stale group flag alone must never make Amazon appear enabled.
+        if (pluginId == ToolPluginId.AMAZON_ACCESS) {
+            return isToolPluginEnabled(ToolPluginId.AMAZON_FREE) || isToolPluginEnabled(ToolPluginId.AMAZON_SEARCH)
+        }
         if (toolPluginStates[ToolPluginId.WEB_ACCESS] == false && ToolServiceCatalog.isWebSource(pluginId)) return false
         if (ToolServiceCatalog.isAmazonSource(pluginId)) {
             if (toolPluginStates[ToolPluginId.AMAZON_ACCESS] == false) return false
@@ -187,7 +192,10 @@ data class AppFeatureSettings(
         return savedToolPluginState(pluginId)
     }
 
-    fun savedToolPluginState(pluginId: String): Boolean = toolPluginStates[pluginId] ?: (pluginId !in ToolPluginId.optInServices)
+    fun savedToolPluginState(pluginId: String): Boolean = toolPluginStates[pluginId] ?: when (pluginId) {
+        ToolPluginId.AMAZON_ACCESS -> isToolPluginEnabled(pluginId)
+        else -> pluginId !in ToolPluginId.optInServices
+    }
 
     /** Explicit first activation selects free reads. A pause preserves any existing provider choices. */
     fun withAmazonEnabled(enabled: Boolean): AppFeatureSettings {
@@ -203,6 +211,9 @@ data class AppFeatureSettings(
         withToolPluginEnabled(ToolPluginId.AMAZON_FREE, true).withToolPluginEnabled(ToolPluginId.AMAZON_SEARCH, automatic)
 
     fun isToolPluginSelected(profileUid: String, pluginId: String): Boolean {
+        if (pluginId == ToolPluginId.AMAZON_ACCESS) {
+            return isToolPluginSelected(profileUid, ToolPluginId.AMAZON_FREE) || isToolPluginSelected(profileUid, ToolPluginId.AMAZON_SEARCH)
+        }
         val choices = profileBehavior[profileUid]?.toolPluginStates
         if (ToolServiceCatalog.isAmazonSource(pluginId)) {
             if (choices?.get(ToolPluginId.AMAZON_ACCESS) == false) return false
@@ -213,7 +224,12 @@ data class AppFeatureSettings(
 
     /** A profile can restrict an active service, but cannot bypass a global disable. */
     fun isToolPluginEnabledForProfile(profileUid: String, pluginId: String): Boolean =
-        isToolPluginEnabled(pluginId) && isToolPluginSelected(profileUid, pluginId)
+        if (pluginId == ToolPluginId.AMAZON_ACCESS) {
+            // A public-only profile cannot use a connected-only service, or vice versa.
+            isToolPluginEnabledForProfile(profileUid, ToolPluginId.AMAZON_FREE) || isToolPluginEnabledForProfile(profileUid, ToolPluginId.AMAZON_SEARCH)
+        } else {
+            isToolPluginEnabled(pluginId) && isToolPluginSelected(profileUid, pluginId)
+        }
 
     fun withProfileToolPluginEnabled(profileUid: String, pluginId: String, enabled: Boolean): AppFeatureSettings {
         val previous = profileBehavior[profileUid] ?: ProfileBehaviorSettings()

@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -55,6 +56,11 @@ fun McpToolsSelectionScreen(
     var search by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf(ToolkitSort.NAME) }
     LaunchedEffect(platformUid) { viewModel.openMcpToolsDialog() }
+    fun closeSelection() {
+        viewModel.closeMcpToolsDialog()
+        onNavigationClick()
+    }
+    BackHandler { closeSelection() }
     val services = bindings.mcpConnections.groupBy { ToolServiceCatalog.forConnection(it).id }.values.map { connections ->
         ToolServiceItem(ToolServiceCatalog.forConnection(connections.first()), false, emptyList(), connections)
     }
@@ -73,12 +79,9 @@ fun McpToolsSelectionScreen(
             LargeTopAppBar(
                 title = { Text("MCP Tools", maxLines = 1) },
                 navigationIcon = {
-                    IconButton(onClick = {
-                        viewModel.closeMcpToolsDialog()
-                        onNavigationClick()
-                    }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                    IconButton(onClick = ::closeSelection) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
                 },
-                actions = { TextButton(enabled = !bindings.isMcpToolsLoading, onClick = { viewModel.saveMcpTools(onSaved = onNavigationClick) }) { Text("Save", fontWeight = FontWeight.SemiBold) } },
+                actions = { TextButton(enabled = bindings.isMcpToolsDialogOpen && !bindings.isMcpToolsLoading, onClick = { viewModel.saveMcpTools(onSaved = onNavigationClick) }) { Text("Save", fontWeight = FontWeight.SemiBold) } },
                 colors = TopAppBarDefaults.largeTopAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
         }
@@ -122,7 +125,14 @@ fun McpToolsSelectionScreen(
                             service.connections.forEach { connection ->
                                 val connectionTools = tools.filter { it.connectionUid == connection.connectionUid }
                                 Text(connection.name, style = MaterialTheme.typography.titleSmall)
-                                if (connectionTools.isEmpty()) Text("No tools discovered. Check the connection's setup.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                if (connectionTools.isEmpty()) {
+                                    val paused = !serviceEnabled || !features.isToolPluginEnabled(ToolPluginId.connection(connection.connectionUid))
+                                    Text(
+                                        if (paused) "Access is off. Review profile and plugin settings." else "No tools discovered. Check the connection's setup.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (paused) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                                    )
+                                }
                                 connectionTools.filter { search.isBlank() || service.definition.displayName.contains(search, true) || "${it.toolName} ${it.description.orEmpty()}".contains(search, true) }.forEach { option ->
                                     McpSelectionRow(
                                         option,

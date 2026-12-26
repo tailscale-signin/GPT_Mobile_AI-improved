@@ -1,0 +1,320 @@
+package dev.chungjungsoo.gptmobile.studio
+
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.model.ClientType
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterProviderRouting
+import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import java.io.IOException
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StudioProvidersTest {
+    private val model = StudioModel(StudioRoute.OPENROUTER, "vendor/image", "Example", "abc")
+    private val openRouter = PlatformV2(
+        uid = "abc",
+        name = "Cloud",
+        apiUrl = "https://openrouter.ai/api/v1",
+        compatibleType = ClientType.OPENROUTER,
+        token = "example-credential"
+    )
+    private val gateway = PlatformV2(
+        uid = "pc",
+        name = "Local",
+        apiUrl = "http://192.168.1.8:8090/v1",
+        compatibleType = ClientType.LLAMA,
+        token = "pc-token"
+    )
+    private val checkpoint = gatewayImageModels(
+        studioDocument(
+            """{"schemaVersion":1,"models":[{"id":"checkpoint/p.safetensors","family":"checkpoint","maxReferences":1,"maxCount":4,"maxSize":1536,"mask":true,"negative":true}]}"""
+        ),
+        "pc"
+    ).single()
+    private val policy = StudioRouterPolicy(OpenRouterProviderRouting(), null)
+
+    @Test fun routesRejectCrossProviderCredentials() {
+        assertTrue(studioProfileMatches(openRouter, StudioRoute.OPENROUTER))
+        assertFalse(studioProfileMatches(openRouter.copy(enabled = false), StudioRoute.OPENROUTER))
+        assertFalse(studioProfileMatches(openRouter.copy(apiUrl = "https://openrouter.ai.example.org/api/v1"), StudioRoute.OPENROUTER))
+        assertFalse(studioProfileMatches(openRouter, StudioRoute.GEMINI))
+        assertFalse(studioProfileMatches(openRouter, StudioRoute.HORDE))
+        assertTrue(studioProfileMatches(gateway, StudioRoute.GATEWAY))
+        assertFalse(studioProfileMatches(gateway.copy(apiUrl = "https://example.org/v1"), StudioRoute.GATEWAY))
+        assertFalse(studioProfileMatches(gateway.copy(apiUrl = "http://pc@192.168.1.8/v1"), StudioRoute.GATEWAY))
+    }
+
+    @Test fun signedMediaIsNeverAnApiEndpoint() {
+        assertTrue(StudioDownloads.allowed("https://storage.googleapis.com/photos/test.png?signature=example"))
+        listOf("http://example.com/x", "https://admin@example.org/image", "https://127.0.0.1/image", "https://[::1]/image", "https://pc.local/image", "file:///photo.png").forEach {
+            assertFalse(it, StudioDownloads.allowed(it))
+        }
+        assertFalse(studioJobId.matches("../jobs/12345678"))
+        assertFalse(routerModelId.matches("../images"))
+    }
+
+    @Test fun controlsAndTermsComeFromExactEndpoint() {
+        val summary = studioDocument("""{"id":"a/photo","name":"Photo","supported_parameters":{"n":{"max":3}}}""")
+        val data = studioDocument(
+            """{"provider_slug":"host","provider_tag":"host/public","pricing":[{"billable":"output_image","unit":"image","cost_usd":0.046}],"supported_parameters":{"input_references":{"min":1,"max":2},"resolution":{"values":["1K","2K","16K"]},"quality":{"values":["low","medium","high"]},"aspect_ratio":{"values":["4:3","16:9"]},"seed":{"type":"boolean"}}}"""
+        )
+        val actual = checkNotNull(routerImageModel(summary, "abc", data))
+        assertFalse(StudioOperation.CREATE in actual.operations)
+        assertTrue(StudioOperation.INPAINT in actual.operations)
+        assertFalse(StudioOperation.UPSCALE in actual.operations)
+        assertEquals(1, actual.minReferences)
+        assertEquals(2, actual.maxReferences)
+        assertEquals(1, actual.maxCount)
+        assertEquals(listOf("1K", "2K"), actual.resolutions)
+        assertEquals("From US$0.046/image", actual.price)
+        val automatic = checkNotNull(routerImageModel(summary, "abc", studioDocument("""{"provider_slug":"a","provider_tag":null}""")))
+        assertEquals("", automatic.provider)
+        assertEquals("latency", policy.parameters(automatic, StudioQuality.INSTANT, null).textAt("sort"))
+        val request = StudioRequest(
+            actual,
+            "Night",
+            StudioOperation.EDIT,
+            references = listOf("input"),
+            seed = 8L,
+            quality = StudioQuality.PRO,
+            ratio = "16:9",
+            resolution = "2K"
+        )
+        request.validateStudioOptions()
+        val body = routerPayload(request, policy, StudioInputs(listOf("aGVsbG8=")))
+        assertEquals("high", body.textAt("quality"))
+        assertEquals("data:image/png;base64,aGVsbG8=", body.listAt("input_references").single().objectAt("image_url").textAt("url"))
+        assertEquals(listOf("host/public"), body.objectAt("provider").stringsAt("only"))
+        assertFalse(body.objectAt("provider").flagAt("allow_fallbacks"))
+        assertEquals("8", body.textAt("seed"))
+        assertTrue(runCatching { request.copy(references = emptyList()).validateStudioOptions() }.isFailure)
+        assertTrue(runCatching { request.copy(count = 2).validateStudioOptions() }.isFailure)
+        assertTrue(runCatching { request.copy(ratio = "3:4").validateStudioOptions() }.isFailure)
+    }
+
+    @Test fun providerPrivacyAndExclusionsSurviveTheImageRequest() {
+        val restricted = StudioRouterPolicy(
+            OpenRouterProviderRouting(only = listOf("a"), ignore = listOf("a/test")),
+            OpenRouterSettings(apiKey = "", noRemoteResponseStorage = true)
+        )
+        assertTrue(restricted.noStorage)
+        assertTrue(restricted.eligible(studioDocument("""{"provider_slug":"a","provider_tag":"a/normal"}""")))
+        assertFalse(restricted.eligible(studioDocument("""{"provider_slug":"a","provider_tag":"a/test"}""")))
+        assertFalse(restricted.eligible(studioDocument("""{"provider_slug":"b"}""")))
+        val provider = restricted.parameters(model, StudioQuality.INSTANT, null)
+        assertTrue(provider.flagAt("zdr"))
+        assertEquals("latency", provider.textAt("sort"))
+        assertEquals("price", policy.parameters(model, StudioQuality.PRO, null).textAt("sort"))
+        assertNull(routerImageModel(studioDocument("""{"id":"../../job"}"""), "x"))
+    }
+
+    @Test fun gatewayHonoursNativeMaskAndSeed() {
+        val request = StudioRequest(
+            checkpoint, "Add a tree", StudioOperation.INPAINT, listOf("source"), "selection",
+            ratio = "16:9", resolution = "1K", count = 2, steps = 23, guidance = 7f, seed = 7L, negative = "fog"
+        )
+        val payload = gatewayImagePayload(request, "orig-1234", StudioInputs(listOf("first"), "second"))
+        assertEquals(1024, payload.intAt("width"))
+        assertEquals(576, payload.intAt("height"))
+        assertEquals("second", payload.textAt("mask"))
+        assertEquals(7L, payload.longAt("seed"))
+        assertEquals(listOf("first"), payload.stringsAt("references"))
+        assertTrue(runCatching { request.copy(model = checkpoint.copy(family = "flux2"), resolution = "520x520").dimensions() }.isFailure)
+        assertTrue(runCatching { request.copy(resolution = "2048x256").dimensions() }.isFailure)
+    }
+
+    @Test fun geminiConvertsOnlyCompletedVisibleImages() {
+        val current = checkNotNull(geminiImageModel("models/gemini-nano-banana-3", "key"))
+        assertNull(geminiImageModel("gemini-flash-latest", "key"))
+        val payload = geminiImagePayload(StudioRequest(current, "Edit", ratio = "4:3", resolution = "2K"), StudioInputs(listOf("pixels")))
+        assertFalse(payload.flagAt("store"))
+        assertEquals("2K", payload.objectAt("response_format").textAt("image_size"))
+        assertEquals("pixels", payload.listAt("input").first().textAt("data"))
+        val response = studioDocument(
+            """{"status":"completed","error":null,"steps":[{"type":"thought","content":[{"type":"image","mime_type":"image/png","data":"c2VjcmV0"}]},{"type":"model_output","content":[{"type":"image","mime_type":"image/png","data":"b2s="}]}]}"""
+        )
+        assertEquals("ok", geminiImageOutput(response, current.id).bytes.decodeToString())
+        assertTrue(runCatching { geminiImageOutput(JsonObject(response - "status"), current.id) }.isFailure)
+        assertTrue(runCatching { geminiImageOutput(studioDocument("""{"status":"completed","steps":[]}"""), current.id) }.isFailure)
+    }
+
+    @Test fun hordeNeverSendsAttachmentsOrAnAccountKey() {
+        val request = StudioRequest(StudioModel(StudioRoute.HORDE, "horde-image", "Free"), "Beach")
+        val payload = hordeImagePayload(request)
+        assertTrue(payload.flagAt("censor_nsfw"))
+        assertFalse(payload.flagAt("nsfw"))
+        assertFalse("apikey" in payload)
+        assertTrue(runCatching { hordeImagePayload(request.copy(references = listOf("photo"))) }.isFailure)
+    }
+
+    @Test fun gatewayRestoresJobAndDownloadsOnlyItsOwnResult() = runTest {
+        var calls = 0
+        val engine = MockEngine { request ->
+            calls++
+            assertEquals(HttpMethod.Get, request.method)
+            assertEquals("Bearer pc-token", request.headers[HttpHeaders.Authorization])
+            when (request.url.encodedPath) {
+                "/v1/gateway/images/jobs/12345678" -> respond(
+                    """{"id":"12345678","status":"completed","model":"checkpoint/p.safetensors","count":1,"device":"CUDA","vramUsedMiB":5336,"durationMs":5200}"""
+                )
+                "/v1/gateway/images/jobs/12345678/results/0" -> respond("pixels")
+                else -> error("Unexpected image request")
+            }
+        }
+        HttpClient(engine) { install(HttpTimeout) }.use { http ->
+            val client = StudioTransport(http, null, gateway, StudioRoute.GATEWAY)
+            val output = client.renderGateway(StudioRequest(checkpoint, "Test"), "12345678", "12345678", StudioInputs()) {}.single()
+            assertEquals("pixels", output.bytes.decodeToString())
+            assertEquals(5336L, output.receipt.memoryMiB)
+            assertEquals("CUDA", output.receipt.hardware)
+        }
+        assertEquals(2, calls)
+    }
+
+    @Test fun wrongGatewayModelCannotFinishAJob() = runTest {
+        val engine = MockEngine {
+            respond("""{"id":"12345678","status":"completed","model":"unselected","count":1}""")
+        }
+        HttpClient(engine) { install(HttpTimeout) }.use { http ->
+            val client = StudioTransport(http, null, gateway, StudioRoute.GATEWAY)
+            val result = runCatching { client.renderGateway(StudioRequest(checkpoint, "Test"), "12345678", "12345678", StudioInputs()) {} }
+            assertTrue(result.isFailure)
+        }
+        assertEquals(1, engine.requestHistory.size)
+    }
+
+    @Test fun openRouterStreamsPreviewsButStoresOnlyTheFinalImage() = runTest {
+        val engine = MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/api/v1/images/models/vendor/image/endpoints" -> respond("""{"endpoints":[{"provider_slug":"vendor","supports_streaming":true}]}""")
+                "/api/v1/images" -> respond(
+                    """data: {"type":"image_generation.partial_image","b64_json":"ZGF0YQ=="}
+
+data: {"type":"image_generation.completed","b64_json":"ZG9uZQ==","usage":{"cost":0.12}}
+
+""",
+                    HttpStatusCode.OK,
+                    headersOf(HttpHeaders.ContentType, "text/event-stream")
+                )
+                else -> error("Unexpected route")
+            }
+        }
+        HttpClient(engine) { install(HttpTimeout) }.use { http ->
+            val client = StudioTransport(http, null, openRouter, StudioRoute.OPENROUTER)
+            val events = mutableListOf<StudioProgress>()
+            val output = client.renderRouter(StudioRequest(model, "Film set"), policy, null, StudioInputs()) { events += it }.single()
+            assertEquals("data", events.last().preview!!.decodeToString())
+            assertEquals("done", output.bytes.decodeToString())
+            assertEquals(0.12, output.receipt.costUsd)
+        }
+        assertEquals(2, engine.requestHistory.size)
+    }
+
+    @Test fun asyncSubmissionIsNeverRetriedAfterUncertainDelivery() = runTest {
+        var submitted = 0
+        val engine = MockEngine { request ->
+            if (request.url.encodedPath.endsWith("/endpoints")) {
+                respond("""{"endpoints":[{"provider_slug":"vendor"}]}""")
+            } else {
+                submitted++
+                throw IOException("uncertain")
+            }
+        }
+        HttpClient(engine) { install(HttpTimeout) }.use { http ->
+            val result = runCatching {
+                StudioTransport(http, null, openRouter, StudioRoute.OPENROUTER).renderRouter(
+                    StudioRequest(model, "image"),
+                    policy,
+                    null,
+                    StudioInputs()
+                ) {}
+            }
+            assertTrue(result.isFailure)
+        }
+        assertEquals(1, submitted)
+    }
+
+    @Test fun changedPrivacyStopsPollingAndDownloadBeforeNetwork() = runTest {
+        val engine = MockEngine { error("No network call should be allowed") }
+        HttpClient(engine) { install(HttpTimeout) }.use { http ->
+            val client = StudioTransport(http, null, gateway, StudioRoute.GATEWAY, authorize = { throw SecurityException("revoked") })
+            assertTrue(runCatching { client.json("/gateway/images/models") }.exceptionOrNull() is SecurityException)
+            assertTrue(runCatching { client.download("https://example.org/output.png") }.exceptionOrNull() is SecurityException)
+            assertTrue(engine.requestHistory.isEmpty())
+        }
+    }
+
+    @Test fun restoredRouterJobDoesNotResubmitAndNeverFollowsReturnedPollingUrl() = runTest {
+        val engine = MockEngine { request ->
+            assertEquals(HttpMethod.Get, request.method)
+            assertEquals("openrouter.ai", request.url.host)
+            assertEquals("/api/v1/images/jobs/gen-img-abc", request.url.encodedPath)
+            respond("""{"id":"gen-img-abc","status":"failed","polling_url":"https://unrelated.test"}""")
+        }
+        HttpClient(engine) { install(HttpTimeout) }.use { http ->
+            val client = StudioTransport(http, null, openRouter, StudioRoute.OPENROUTER)
+            val events = mutableListOf<StudioProgress>()
+            val attempt = runCatching {
+                client.renderRouter(StudioRequest(model, "Film set"), policy, "gen-img-abc", StudioInputs()) { events += it }
+            }
+            assertTrue(attempt.isFailure)
+            assertEquals("gen-img-abc", events.first().remoteId)
+        }
+        assertEquals(1, engine.requestHistory.size)
+    }
+
+    @Test fun zeroRetentionAvoidsRemoteJobsAndDoesNotInventProviderOrSeed() = runTest {
+        val engine = MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/api/v1/images/models/vendor/image/endpoints" -> respond("""{"endpoints":[{"provider_slug":"vendor","supported_parameters":{"seed":{"type":"boolean"}}}]}""")
+                "/api/v1/images" -> respond("""{"data":[{"b64_json":"b2s="}]}""")
+                else -> error("Disallowed route")
+            }
+        }
+        HttpClient(engine) { install(HttpTimeout) }.use { http ->
+            val client = StudioTransport(http, null, openRouter, StudioRoute.OPENROUTER)
+            val noStorage = StudioRouterPolicy(OpenRouterProviderRouting(zdr = true), null)
+            val output = client.renderRouter(StudioRequest(model, "Film set", seed = 42L), noStorage, null, StudioInputs()) {}.single()
+            assertEquals("ok", output.bytes.decodeToString())
+            assertNull(output.receipt.seed)
+            assertNull(output.receipt.costUsd)
+            assertEquals("OpenRouter", output.receipt.provider)
+            assertEquals("vendor/image (requested)", output.receipt.model)
+            assertEquals("", output.receipt.hardware)
+        }
+    }
+
+    @Test fun hordeCancelledOrCensoredResultCannotBecomeAnImage() = runTest {
+        val engine = MockEngine { request ->
+            assertEquals("aihorde.net", request.url.host)
+            assertNull(request.headers[HttpHeaders.Authorization])
+            when (request.url.encodedPath) {
+                "/api/v2/generate/async" -> {
+                    assertEquals("0000000000", request.headers["apikey"])
+                    respond("""{"id":"job-1234"}""")
+                }
+                "/api/v2/generate/check/job-1234" -> respond("""{"done":true}""")
+                "/api/v2/generate/status/job-1234" -> respond("""{"generations":[{"censored":true,"img":"https://example.org/censored.png"}]}""")
+                else -> error("Unexpected route")
+            }
+        }
+        HttpClient(engine) { install(HttpTimeout) }.use { http ->
+            val client = StudioTransport(http, null, null, StudioRoute.HORDE)
+            val request = StudioRequest(StudioModel(StudioRoute.HORDE, "horde-image", "Free"), "Snow")
+            assertTrue(runCatching { client.renderHorde(request, null) {} }.exceptionOrNull() is IllegalStateException)
+        }
+        assertEquals(3, engine.requestHistory.size)
+    }
+}

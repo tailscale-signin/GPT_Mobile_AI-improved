@@ -189,6 +189,16 @@ class GatewayQueueStoreTest {
         }
     }
 
+    @Test fun restartBlocksAChangedExclusiveRouteUntilTheOriginalBindingIsRestored() = runBlocking {
+        val (_, lease) = claim()
+        val key = dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(profile.uid, profile.apiUrl)
+        features = features.copy(gatewayExclusiveChats = mapOf(lease.chatId to "different"))
+        assertTrue(requireNotNull(newStore().problem(lease)).contains("original Gateway"))
+        features = features.copy(gatewayExclusiveChats = mapOf(lease.chatId to key))
+        assertEquals(null, newStore().problem(lease))
+        assertEquals(lease, database.gatewayJobDao().queuedDispatches().single())
+    }
+
     @Test fun restartBeforeAnyRemoteCommandResumesTheSameRunAndAcceptedHistory() = runBlocking {
         val prepared = prepare()
         val earlier = MessageV2(id = 1000, chatId = prepared.prompt.chatId, content = "Frozen prior evidence", platformType = null)

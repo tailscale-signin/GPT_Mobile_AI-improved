@@ -1351,7 +1351,13 @@ class AgentToolResolver @Inject constructor(
                     !current.disableLocalTools &&
                     listOf(entry.id, service, operation).all { live.isToolPluginEnabledForProfile(profileUid, it) } &&
                     chatToolConfig?.isToolEnabled(ids) != false &&
-                    nativeMarketplaceRegistry.load()[entry.id]?.enabled == true
+                    try {
+                        nativeMarketplaceRegistry.load()[entry.id]?.enabled == true
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        false
+                    }
             }
             if (allowed()) {
                 val tool = UniversalMarketplaceTool({ nativeMarketplaceRegistry.configuration(entry).installation.universalMarketplace }, allowed)
@@ -2738,10 +2744,19 @@ class AgentToolResolver @Inject constructor(
         // Bind reusable evidence independently of optional inventory discovery. The vault revision
         // changes when encrypted credentials are replaced without changing the connection row.
         val reuseRevision = mcpConfigurationRevision(connection, secretVault)
+        val declarations = if (census == null) mcpClientManager.declarations(connection.connectionUid, reuseRevision) else emptyMap()
         val janNafta = AmazonJanNaftaTool.recognizes(connection, remoteTools.map { it.name }.toSet())
         return remoteTools
             .filter { it.name in selectedNames }
-            .map { remoteTool ->
+            .mapNotNull { remoteTool ->
+                // The SDK can omit constraints from the wire declaration. Keep incompatible
+                // tools in the installed inventory, out of both direct and aggregate searches.
+                val record = records[remoteTool.name]?.compileAdmission()
+                if (record?.unavailableReason != null) return@mapNotNull null
+                val declaration = record?.declaration ?: declarations[remoteTool.name]
+                val input = record?.input ?: declaration?.get("inputSchema") as? JsonObject
+                val output = record?.output ?: declaration?.get("outputSchema")?.takeUnless { it == kotlinx.serialization.json.JsonNull }
+                    ?: remoteTool.outputSchema?.let { kotlinx.serialization.json.Json.encodeToJsonElement(io.modelcontextprotocol.kotlin.sdk.types.ToolSchema.serializer(), it) }
                 val officialGitHub = GitHubProviderPolicy.isOfficialGitHub(connection)
                 val approvedReadOnly = if (officialGitHub) {
                     dev.chungjungsoo.gptmobile.data.github.GitHubMcpRepositoryTool.isReadOnlyOperation(remoteTool.name, remoteTool.name in connection.approvedReadTools.lines().map(String::trim))
@@ -2749,7 +2764,7 @@ class AgentToolResolver @Inject constructor(
                     remoteTool.name in connection.approvedReadTools.lines().map(String::trim)
                 }
                 val mapped = mcpToolDefinition(connection.alias, remoteTool)
-                val input = records[remoteTool.name]?.input
+                if (!mcpContractSupported(input ?: mapped.inputSchema, output)) return@mapNotNull null
                 val sourceDefinition = mapped.copy(inputSchema = remoteSearchSchema(JsonObject(input.orEmpty() + mapped.inputSchema)))
                 val searchSafety = (features.pluginExecution[ToolPluginId.WEB_SEARCH] ?: PluginExecutionSettings()).searchSafeSearch
                 val searchAdapter = WebSearchEngineAdapter.forFilterPolicy(remoteTool.name, sourceDefinition)
@@ -2762,8 +2777,8 @@ class AgentToolResolver @Inject constructor(
                     authType = connection.authType,
                     connectionUid = connection.connectionUid,
                     expectedTool = remoteTool,
-                    expectedDeclaration = records[remoteTool.name]?.declaration,
-                    catalogUnavailableReason = records[remoteTool.name]?.unavailableReason,
+                    expectedDeclaration = declaration,
+                    catalogUnavailableReason = record?.unavailableReason,
                     selectedContract = records[remoteTool.name]?.let { entry ->
                         buildJsonObject {
                             put("schema", "gptmobile.selected-tool-contract.v1")

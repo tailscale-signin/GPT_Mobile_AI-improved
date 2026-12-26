@@ -31,7 +31,14 @@ class NexusColorSchemeTest {
 
     @Test
     fun implicitAndExplicitDefaultsMatchForBothSystemModes() {
-        assertEquals("nexus:orbit", ThemePresets.defaultProfile.id)
+        assertEquals("nexus:tide", ThemePresets.defaultProfile.id)
+        val defaultScheme = resolveThemeColorScheme(DynamicTheme.OFF, true, null, null)
+        assertEquals(Color(0xFF040A0E), defaultScheme.background)
+        assertEquals(defaultScheme.background, defaultScheme.surface)
+        assertEquals(defaultScheme.background, defaultScheme.surfaceContainerHighest)
+        assertEquals(Color(0xFF8EE8DD), defaultScheme.primary)
+        assertEquals(defaultScheme.primary, defaultScheme.secondary)
+        assertEquals(0xFF9DBEFFL, NexusPalettes.dark.single { it.id == "nexus:orbit" }.palette.primary)
         for (dark in listOf(false, true)) {
             val preset = NexusPalettes.defaultFor(dark)
             val scheme = resolveThemeColorScheme(DynamicTheme.OFF, dark, null, null)
@@ -75,7 +82,7 @@ class NexusColorSchemeTest {
         val wallpaper = darkColorScheme(primary = Color(0xFFC9D2FF))
         assertEquals(wallpaper.primary, resolveThemeColorScheme(DynamicTheme.ON, true, null, custom, wallpaper).primary)
         assertEquals(Color.White, resolveThemeColorScheme(DynamicTheme.OFF, true, null, custom, wallpaper).background)
-        assertEquals(Color.Black, resolveThemeColorScheme(DynamicTheme.OFF, true, null, NexusPalettes.dark[1].palette).background)
+        assertEquals(Color.Black, resolveThemeColorScheme(DynamicTheme.OFF, true, null, NexusPalettes.dark.single { it.id == "nexus:eclipse" }.palette).background)
         assertEquals(Color(0xFFAABBCC), resolveThemeColorScheme(DynamicTheme.OFF, true, 0xFFAABBCC, null).primary)
     }
 }

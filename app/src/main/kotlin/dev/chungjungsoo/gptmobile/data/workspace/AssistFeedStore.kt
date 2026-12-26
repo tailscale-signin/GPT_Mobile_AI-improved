@@ -68,7 +68,7 @@ class AssistFeedStore @Inject constructor(
         }
     }
 
-    private suspend fun saveLocked(next: AssistFeedState) {
+    private suspend fun saveLocked(next: AssistFeedState, activityOnly: Boolean = false) {
         require(next.follows.size <= 20 && next.muted.size <= 100)
         val now = System.currentTimeMillis()
         var snapshot = next.copy(
@@ -91,7 +91,8 @@ class AssistFeedStore @Inject constructor(
                 bytes.fill(0)
             }
         }
-        revision++
+        // Ranking and read receipts do not revoke a search already in flight. A removed source still does.
+        if (!activityOnly || snapshot.follows.map { it.id } != data.value.follows.map { it.id }) revision++
         data.value = snapshot
     }
 
@@ -129,9 +130,20 @@ class AssistFeedStore @Inject constructor(
         return token == revision && tasks.options.value.enabled && !protection.enabled && protection.revision == policy
     }
 
-    internal suspend fun publish(token: Long, policy: Long, next: AssistFeedState): Boolean = mutex.withLock {
+    internal suspend fun publish(token: Long, policy: Long, next: AssistFeedState, memory: StateFlow<FactVaultSnapshot>? = null): Boolean = mutex.withLock {
         if (!valid(token, policy)) return@withLock false
-        saveLocked(next)
+        if (memory == null) {
+            saveLocked(next)
+        } else {
+            // Keep the user's latest interactions even when a slow worker started before the tap.
+            val live = data.value
+            val interest = live.follows.associate { it.id to it.interest }
+            val merged = next.copy(
+                follows = next.follows.map { it.copy(interest = interest[it.id].orEmpty()) },
+                opened = live.opened
+            )
+            saveLocked(merged.withoutForgottenSources(memory.value))
+        }
         true
     }
 
@@ -173,26 +185,39 @@ class AssistFeedStore @Inject constructor(
             val policy = privacy.snapshot().revision
             val (token, snapshot) = read()
             val p = snapshot.preferences
-            if (!p.learning || !p.autoTeams && !p.autoTopics || accepted <= snapshot.clearedAt) return
+            if (!p.learning || !p.autoTeams && !p.autoTopics || accepted <= snapshot.clearedAt || chat <= 0 || message <= 0) return
+            if (memory != null && (!memory.permitsAssist() || chat in memory.suppressedChats || "personal:$chat:$message" in memory.suppressedMessages)) return
             val team = if (p.autoTeams) AssistFeedRules.candidate(query) else null
-            val topic = if (team == null && p.autoTopics && memory != null) AssistFeedRules.recurringInterest(query, chat, message, memory, accepted) else null
+            val topic = if (team == null && p.autoTopics && memory != null) AssistFeedRules.recurringInterest(query, chat, message, memory, accepted, p.expandedTopics) else null
             if (team == null && topic == null || originalQuestion(chat, message) != query) return
             mutex.withLock {
                 if (!valid(token, policy)) return@withLock
-                val current = data.value
+                val current = memory?.let { data.value.withoutForgottenSources(it) } ?: data.value
+                val name = team?.name ?: requireNotNull(topic)
+                if (current.muted.any { it.equals(name, true) }) return@withLock
+                val existing = current.follows.firstOrNull { if (team != null) it.id == team.id else it.name.equals(name, true) }
+                val event = AssistInterest(accepted, chat, message)
+                if (existing != null) {
+                    val updated = existing.recordInterest(event, p)
+                    if (updated != existing) {
+                        val changed = current.copy(follows = current.follows.map { if (it.id == existing.id) updated else it })
+                        saveLocked(changed, activityOnly = true)
+                    }
+                    // Additional questions change ranking only. Never restart a follow or issue another search.
+                    return@withLock
+                }
                 if (current.follows.size >= 20) return@withLock
                 val next = if (team != null) {
                     current.addTeam(team, accepted, chat, message)
                 } else {
-                    val name = requireNotNull(topic)
-                    if (name in current.muted || current.follows.any { it.name.equals(name, true) }) return@withLock
                     if (current.follows.count { it.learned && !it.team && !it.expired(accepted) } >= 3) return@withLock
                     val follow = AssistFollow(java.util.UUID.randomUUID().toString(), name, accepted, chat, message, team = false)
                     current.copy(follows = current.follows + follow)
                 }
                 if (next != current) {
-                    saveLocked(next)
-                    AssistFollowNotice.added(next.follows.last())
+                    val added = next.follows.last().recordInterest(event, p)
+                    saveLocked(next.copy(follows = next.follows.dropLast(1) + added))
+                    AssistFollowNotice.added(added)
                     scheduleLocked(true)
                 }
             }
@@ -229,6 +254,25 @@ class AssistFeedStore @Inject constructor(
                 ExistingWorkPolicy.REPLACE,
                 OneTimeWorkRequestBuilder<AssistFeedWorker>().setConstraints(constraints).build()
             )
+        }
+    }
+
+    /** Explicit panel and detail taps only. Ranking changes never enqueue a network request. */
+    internal suspend fun visit(memory: StateFlow<FactVaultSnapshot>, item: AssistHighlight? = null) = withContext(Dispatchers.IO) {
+        val policy = privacy.snapshot()
+        if (policy.enabled || !tasks.options.value.enabled) return@withContext
+        mutex.withLock {
+            loadLocked()
+            if (privacy.snapshot() != policy || !tasks.options.value.enabled) return@withLock
+            val now = System.currentTimeMillis()
+            val facts = memory.value
+            val current = data.value.withoutForgottenSources(facts)
+            val next = when {
+                item == null -> current.visit(now, facts)
+                item.followId.isNotBlank() && item in current.visible(now, facts).highlights -> current.openHighlight(item, now, facts)
+                else -> return@withLock
+            }
+            if (next != data.value) saveLocked(next, activityOnly = true)
         }
     }
 
@@ -277,7 +321,8 @@ class AssistFeedStore @Inject constructor(
             ensureCurrent()
             chat
         }
-        if (item.deliveryKey !in data.value.opened) saveLocked(data.value.copy(opened = data.value.opened + item.deliveryKey))
+        ensureCurrent()
+        if (item.deliveryKey !in data.value.opened) saveLocked(data.value.openHighlight(item, now, memory.value), activityOnly = true)
         ensureCurrent()
         opened
     }

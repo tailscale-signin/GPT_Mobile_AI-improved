@@ -1,0 +1,120 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.studio
+
+import dev.chungjungsoo.gptmobile.studio.StudioImage
+import dev.chungjungsoo.gptmobile.studio.StudioModel
+import dev.chungjungsoo.gptmobile.studio.StudioOperation
+import dev.chungjungsoo.gptmobile.studio.StudioReceipt
+import dev.chungjungsoo.gptmobile.studio.StudioRequest
+import dev.chungjungsoo.gptmobile.studio.StudioRoute
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StudioFormTest {
+    private val device = StudioModel(StudioRoute.DEVICE, "sd", "Stable Diffusion")
+    private val gateway = device.copy(
+        route = StudioRoute.GATEWAY, id = "flux", label = "FLUX", family = "flux2",
+        operations = StudioOperation.entries.toList(), maxReferences = 2,
+        ratios = listOf("1:1", "2:3"), resolutions = listOf("512", "1K"), supportsSize = true, supportsSeed = true
+    )
+    private val cloud = gateway.copy(route = StudioRoute.OPENROUTER, profileUid = "test")
+    private val options = listOf(cloud, device, gateway)
+
+    @Test
+    fun automaticNeverFallsBackToCloudAndRespectsAPin() {
+        val automatic = StudioForm(prompt = "Lamp on a desk")
+        assertEquals(gateway, automatic.select(automatic.available(options, false)))
+        assertEquals(device, automatic.select(automatic.available(options, true)))
+        assertNull(automatic.select(automatic.available(listOf(cloud), false)))
+        val selected = automatic.changeModel(StudioRoute.GATEWAY, gateway.key)
+        assertNull(selected.select(selected.available(listOf(cloud, gateway.copy(profileUid = "changed")), false)))
+        val online = automatic.changeModel(StudioRoute.OPENROUTER)
+        assertTrue(online.available(options, true).isEmpty())
+        assertEquals(cloud, online.select(online.available(options, false)))
+    }
+
+    @Test
+    fun optionsDoNotLeakAcrossModelsOrIntoUnsupportedRequests() {
+        val form = StudioForm(
+            prompt = "Sky",
+            ratio = "2:3",
+            resolution = "1K",
+            count = 3,
+            negative = "clouds",
+            seed = "3",
+            steps = "20",
+            guidance = "3"
+        )
+        assertEquals(StudioRequest(device, "Sky"), form.request(device))
+        assertEquals(StudioRequest(device, "Sky"), form.changeModel(StudioRoute.DEVICE).request(device))
+        assertEquals(3L, form.request(gateway).seed)
+        assertNotNull(form.copy(seed = "2147483648").problem(gateway))
+    }
+
+    @Test
+    fun validateCustomSizeAndReferenceLimits() {
+        val form = StudioForm(prompt = "Sky", custom = true, width = "768", height = "1024", ratio = "2:3")
+        assertEquals("", form.request(gateway).ratio)
+        assertEquals("768x1024", form.request(gateway).resolution)
+        assertNotNull(form.copy(width = "776").problem(gateway))
+        assertNotNull(form.copy(height = "1540").problem(gateway))
+        assertNotNull(form.copy(references = listOf("a", "b", "c")).problem(gateway))
+        assertNotNull(form.problem(gateway.copy(minReferences = 1)))
+    }
+
+    @Test
+    fun rejectUnsupportedCloudDimensionsAndOverlengthFinalPrompts() {
+        val form = StudioForm(prompt = "Lamp", custom = true, width = "776", height = "768")
+        val router = cloud.copy(family = "openai")
+        assertNotNull(form.problem(router))
+        assertNotNull(form.copy(width = "4096").problem(router))
+        assertNull(form.copy(width = "2048").problem(router))
+        assertNotNull(StudioForm(prompt = "A".repeat(998), style = "Cinematic").problem(device.copy(route = StudioRoute.HORDE)))
+        assertNull(StudioForm(prompt = "A".repeat(2000)).problem(device))
+        assertNotNull(StudioForm(prompt = "A".repeat(2001)).problem(device))
+    }
+
+    @Test
+    fun inpaintRequiresActiveBrushAndChangingFirstReferenceDropsIt() {
+        val draft = StudioForm(operation = StudioOperation.INPAINT, prompt = "replace mug", parent = "image", references = listOf("ref", "other"))
+        assertNotNull(draft.problem(gateway))
+        val brushed = draft.copy(mask = "mask.png")
+        assertEquals("mask.png", brushed.removeReference(1).request(gateway).mask)
+        assertNull(brushed.removeReference(0).mask)
+        assertNull(brushed.removeReference(0).parent)
+        assertNull(brushed.copy(operation = StudioOperation.EDIT).request(gateway).mask)
+    }
+
+    private fun version(id: String, parent: String? = null) = StudioImage(
+        id, 7, "$id.png",
+        StudioRequest(gateway, "Light in winter", StudioOperation.EDIT, listOf("ref"), parentId = parent),
+        StudioReceipt("flux", "ComfyUI"), 1024, 704, 300000, id.length.toLong()
+    )
+
+    @Test
+    fun regenerateAndVariationUseDifferentSources() {
+        val source = version("one")
+        val redo = source.draft(null).request(gateway)
+        assertEquals("Light in winter", redo.prompt)
+        assertEquals(listOf("ref"), redo.references)
+        assertEquals("one", redo.parentId)
+        val variation = source.draft(StudioOperation.VARIATION).request(gateway)
+        assertEquals(listOf("one.png"), variation.references)
+        assertEquals(StudioOperation.VARIATION, variation.operation)
+    }
+
+    @Test
+    fun libraryHandlesBranchesDeletedParentsAndCycles() {
+        val root = version("a")
+        val b = version("bb", root.id).copy(favourite = true, collection = "places")
+        val c = version("ccc", root.id)
+        val list = listOf(b, c, version("alt"))
+        assertEquals(listOf(b, c), list.versionsOf(c))
+        assertEquals(listOf(b), list.filteredImages("WINTER", true, "places"))
+        assertEquals(emptyList<StudioImage>(), list.filteredImages("summer", false, null))
+        val loop = root.copy(request = root.request.copy(parentId = b.id))
+        assertEquals(listOf(loop, b, c), (list + loop).versionsOf(b))
+    }
+}

@@ -104,8 +104,7 @@ fun SettingScreen(
     val assistOptions by homeViewModel.assistOptions.collectAsStateWithLifecycle()
     var showResearch by rememberSaveable { mutableStateOf(false) }
     var showReading by rememberSaveable { mutableStateOf(false) }
-    var showUltra by rememberSaveable { mutableStateOf(false) }
-    var showDelegation by rememberSaveable { mutableStateOf(false) }
+    val openUltra = { onSearchDestination(SettingsSearchDestination.ADVANCED.name, "ultra") }
     var showGateway by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var searchVisible by rememberSaveable { mutableStateOf(false) }
@@ -226,7 +225,7 @@ fun SettingScreen(
                                     } else {
                                         when (entry.destination) {
                                             SettingsSearchDestination.BACKUP -> settingViewModel.openBackupRestoreDialog()
-                                            SettingsSearchDestination.DELEGATION -> showUltra = true
+                                            SettingsSearchDestination.DELEGATION -> openUltra()
                                             SettingsSearchDestination.GATEWAY -> showGateway = true
                                             else -> onSearchDestination(entry.destination.name, entry.focus)
                                         }
@@ -240,7 +239,7 @@ fun SettingScreen(
                         item {
                             SettingsCategory("Connection & workspace", "AI profiles, models and connected work", initiallyExpanded = true) {
                                 SettingsDestination(Icons.Rounded.SmartToy, "AI Profile Settings", onNavigateToAiPlatforms)
-                                SettingsDestination(Icons.Rounded.AutoAwesome, stringResource(R.string.ultra_slider_title), { showUltra = true })
+                                SettingsDestination(Icons.Rounded.AutoAwesome, stringResource(R.string.ultra_slider_title), openUltra)
                                 if (localAvailable) SettingsDestination(Icons.Rounded.Storage, "Local Models", onNavigateToLocalModels)
                                 SettingsDestination(Icons.Rounded.Storage, "Gateway", { showGateway = true })
                                 if (githubWorkspaceEnabled) SettingsDestination(Icons.Rounded.Build, "GitHub workspace", onNavigateToWorkspaces)
@@ -289,17 +288,6 @@ fun SettingScreen(
     if (showGateway) GatewayWelcome(onDismiss = { showGateway = false })
 
     if (showReading) ReadingComfortDialog(featureSettings.readingComfort, settingViewModel::updateReadingComfort) { showReading = false }
-
-    if (showUltra) {
-        UltraIntelligenceDialog(featureSettings, settingViewModel::setUltraIntelligenceEnabled, { showUltra = false }) {
-            showUltra = false
-            showDelegation = true
-        }
-    }
-
-    if (showDelegation) {
-        LocalToolConfigurationDialog(section = "delegation", onDismiss = { showDelegation = false })
-    }
 
     if (dialogState.isThemeDialogOpen) {
         ThemeSettingDialog(settingViewModel)

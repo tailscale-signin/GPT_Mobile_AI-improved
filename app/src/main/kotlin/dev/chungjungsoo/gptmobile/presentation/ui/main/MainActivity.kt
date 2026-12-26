@@ -40,6 +40,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.setting.IssueReportHost
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.IssueReportViewModel
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.ToolConnectionsViewModel
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.shouldCompleteIssueReportSetup
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
@@ -106,11 +107,15 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
                                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { androidx.compose.material3.CircularProgressIndicator() }
                             }
                         } else {
+                            // The initial destination is published before isReady. Starting there
+                            // avoids rendering Home first or replaying the tour over a restored stack.
+                            val startup = mainViewModel.event.replayCache.last()
                             AppPresentationSettings(mainViewModel) {
                                 FeaturePreparationHost {
                                     dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropHost {
                                         SetupNavGraph(
                                             navController = navController,
+                                            startDestination = startup.startDestination,
                                             toolConnectionsViewModel = toolConnectionsViewModel,
                                             onLaunchOAuth = ::launchOAuth,
                                             onReportIssue = openReport,
@@ -120,11 +125,18 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
                                 }
                             }
                             LaunchedEffect(navController) {
-                                navController.checkForExistingSettings()
+                                val openStartup = startup == MainViewModel.SplashEvent.OpenHome &&
+                                    shouldOpenStartupChat(
+                                        startupLauncherEntryPending,
+                                        navController.currentDestination?.route,
+                                        mainViewModel.pendingNavigation.value.isNotEmpty()
+                                    )
+                                startupLauncherEntryPending = false
+                                if (openStartup) navController.navigate(Route.STARTUP_CHAT) { launchSingleTop = true }
                                 navController.observeNotificationDeepLinks()
                                 keepSplashOnScreen = false
                                 androidx.compose.runtime.withFrameNanos { }
-                                if (mainViewModel.event.replayCache.lastOrNull() == MainViewModel.SplashEvent.OpenHome) dev.chungjungsoo.gptmobile.data.readiness.ReadinessHints.usableUi()
+                                if (startup == MainViewModel.SplashEvent.OpenHome) dev.chungjungsoo.gptmobile.data.readiness.ReadinessHints.usableUi()
                             }
                         }
                     }
@@ -171,6 +183,8 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
     private fun NavHostController.observeNotificationDeepLinks() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                // Queue notifications until introduction, setup and migration have reached Home.
+                currentBackStackEntryFlow.first { runCatching { getBackStackEntry(Route.CHAT_LIST) }.isSuccess }
                 mainViewModel.pendingNavigation.collect { events ->
                     events.firstOrNull()?.let { event ->
                         val target = event.substringAfter('|')
@@ -226,47 +240,6 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
     private fun dispatchOAuthIntent(intent: Intent?) = intent?.data?.toString()
         ?.takeIf { isMcpOAuthCallbackUri(it) || dev.chungjungsoo.gptmobile.data.github.GitHubPublicAuthConfiguration.project().acceptsCallback(it) }
         ?.let(::dispatchOAuthCallback)
-
-    private fun NavHostController.checkForExistingSettings() {
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.CREATED) {
-                mainViewModel.event.collect { event ->
-                    when (event) {
-                        MainViewModel.SplashEvent.OpenIntro -> {
-                            navigate(Route.GET_STARTED) {
-                                popUpTo(Route.CHAT_LIST) { inclusive = true }
-                                launchSingleTop = true
-                            }
-                        }
-
-                        MainViewModel.SplashEvent.OpenMigrate -> {
-                            navigate(Route.MIGRATE_V2) {
-                                popUpTo(Route.CHAT_LIST) { inclusive = true }
-                                launchSingleTop = true
-                            }
-                        }
-
-                        MainViewModel.SplashEvent.OpenSetup -> {
-                            navigate(Route.SETUP_ROUTE) {
-                                popUpTo(Route.CHAT_LIST) { inclusive = true }
-                                launchSingleTop = true
-                            }
-                        }
-
-                        MainViewModel.SplashEvent.OpenHome -> {
-                            val openStartup = shouldOpenStartupChat(
-                                startupLauncherEntryPending,
-                                currentDestination?.route,
-                                mainViewModel.pendingNavigation.value.isNotEmpty()
-                            )
-                            startupLauncherEntryPending = false
-                            if (openStartup) navigate(Route.STARTUP_CHAT) { launchSingleTop = true }
-                        }
-                    }
-                }
-            }
-        }
-    }
 
     companion object {
         const val EXTRA_NOTIFICATION_EVENT_ID = "notificationEventId"

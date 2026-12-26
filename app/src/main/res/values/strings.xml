@@ -670,9 +670,9 @@
     <string name="complete_backup_passwordless_description">Backups stay encrypted automatically with this installation’s secure key. No password is required.</string>
     <string name="complete_backup_show_contents">Backup contents</string>
     <string name="complete_backup_hide_contents">Hide backup contents</string>
-    <string name="complete_backup_legacy_password_note">Older encrypted backups are still supported. A password is requested only when one of those files is selected.</string>
-    <string name="complete_backup_legacy_password_required">This is an older encrypted backup. Enter its original password to restore it.</string>
-    <string name="complete_backup_legacy_password">Older backup password</string>
+    <string name="complete_backup_legacy_password_note">Enter the original password when restoring a password-protected backup.</string>
+    <string name="complete_backup_legacy_password_required">Enter the original password to unlock this backup. A saved export password cannot unlock it automatically.</string>
+    <string name="complete_backup_legacy_password">Backup password</string>
     <string name="complete_backup_item_configuration">Configuration and preferences</string>
     <string name="complete_backup_item_conversations">Conversations and message history</string>
     <string name="complete_backup_item_favorites">Favourites and favourite groups</string>
@@ -842,7 +842,7 @@
     <string name="chat_profile_remove">Remove from chat</string>
     <string name="chat_last_profile_required">At least one AI profile must remain participating.</string>
     <string name="send_follow_up">Send follow-up</string>
-    <string name="backup_password_recovery_notice">To restore after reinstalling or on another device, keep the password you entered or the separate recovery-key file. Your locally saved backup password is not exported inside the backup.</string>
+    <string name="backup_password_recovery_notice">Keep your password safe. You must enter it every time you restore this backup.</string>
     <string name="backup_unencrypted_notice">This backup is not encrypted. Anyone who obtains the file may be able to read the included app data. Turn on encryption to protect private information.</string>
     <string name="settings_search_all">Search All Settings</string>
     <string name="settings_search_empty">No matching settings. Try a setting name or an older label.</string>

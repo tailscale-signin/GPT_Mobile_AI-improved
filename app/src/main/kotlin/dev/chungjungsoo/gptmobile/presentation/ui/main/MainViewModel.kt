@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate
+import dev.chungjungsoo.gptmobile.presentation.common.Route
 import dev.chungjungsoo.gptmobile.presentation.ui.startscreen.OnboardingStore
 import dev.chungjungsoo.gptmobile.presentation.ui.startscreen.WelcomeDestination
 import dev.chungjungsoo.gptmobile.presentation.ui.startscreen.welcomeDestination
@@ -26,11 +27,11 @@ class MainViewModel @Inject constructor(
     private val backups: javax.inject.Provider<dev.chungjungsoo.gptmobile.data.backup.CompleteBackupManager>
 ) : ViewModel() {
 
-    sealed class SplashEvent {
-        data object OpenIntro : SplashEvent()
-        data object OpenSetup : SplashEvent()
-        data object OpenHome : SplashEvent()
-        data object OpenMigrate : SplashEvent()
+    sealed class SplashEvent(val startDestination: String) {
+        data object OpenIntro : SplashEvent(Route.GET_STARTED)
+        data object OpenSetup : SplashEvent(Route.SETUP_ROUTE)
+        data object OpenHome : SplashEvent(Route.CHAT_LIST)
+        data object OpenMigrate : SplashEvent(Route.MIGRATE_V2)
     }
 
     private val _isReady: MutableStateFlow<Boolean> = MutableStateFlow(false)
@@ -59,20 +60,25 @@ class MainViewModel @Inject constructor(
             try {
                 StartupRecoveryGate.retry()
                 StartupRecoveryGate.await()
-                val settingRepository = settingRepositoryProvider.get()
-                val platforms = settingRepository.fetchPlatforms()
-                val platformV2s = settingRepository.fetchPlatformV2s()
-                val hasLegacyProfiles = platforms.any { it.enabled || it.token != null }
                 var progress = onboarding.read()
                 if (!progress.initialized) {
                     val existingInstallation = onboarding.isExistingInstallation()
-                    progress = onboarding.update { it.initializeForStartup(platformV2s.isNotEmpty(), hasLegacyProfiles, existingInstallation) }
+                    progress = onboarding.update { it.initializeForStartup(existingInstallation) }
                 }
                 if (progress.restorePending) {
                     val committed = backups.get().lastCommittedRestoreIdentity()
                     progress = onboarding.update { it.reconcileRestore(committed) }
                 }
-                when (welcomeDestination(progress, platformV2s.any { it.enabled }, hasLegacyProfiles)) {
+                // A starter profile is not proof the user has seen the introduction. Let
+                // the tour load its own optional actions without making splash wait on providers.
+                val destination = if (!progress.completed) {
+                    WelcomeDestination.INTRODUCTION
+                } else {
+                    val settings = settingRepositoryProvider.get()
+                    val hasLegacyProfiles = settings.fetchPlatforms().any { it.enabled || it.token != null }
+                    welcomeDestination(progress, settings.fetchPlatformV2s().any { it.enabled }, hasLegacyProfiles)
+                }
+                when (destination) {
                     WelcomeDestination.INTRODUCTION -> sendSplashEvent(SplashEvent.OpenIntro)
                     WelcomeDestination.SETUP -> sendSplashEvent(SplashEvent.OpenSetup)
                     WelcomeDestination.MIGRATION -> sendSplashEvent(SplashEvent.OpenMigrate)

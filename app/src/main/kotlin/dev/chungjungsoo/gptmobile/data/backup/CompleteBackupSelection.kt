@@ -26,12 +26,12 @@ enum class CompleteBackupSection {
 enum class CompleteBackupGroup(val title: String, val description: String, val sections: Set<CompleteBackupSection>) {
     AI_PLATFORMS(
         "AI platforms",
-        "Profiles, credentials, APIs and local models.",
+        "Profiles, credentials and provider settings.",
         setOf(CompleteBackupSection.PLATFORMS, CompleteBackupSection.CREDENTIALS, CompleteBackupSection.LOCAL_MODELS)
     ),
     CONVERSATIONS(
         "Conversations",
-        "Chats, favorites, attachments, run history, statistics and shopping data.",
+        "Chats, favourites, run history, statistics and shopping data.",
         setOf(CompleteBackupSection.CONVERSATIONS, CompleteBackupSection.ATTACHMENTS, CompleteBackupSection.AGENT_HISTORY, CompleteBackupSection.STATISTICS, CompleteBackupSection.AMAZON_DATA)
     ),
     SETTINGS_AND_TOOLS(
@@ -97,7 +97,11 @@ data class CompleteBackupSelection(
         group.sections.fold(this) { selection, section -> selection.toggled(section, false) }
     }
 
+    /** The Android exporter keeps local file payloads on this device, even for an older saved “all” selection. */
+    fun forExport(): CompleteBackupSelection = copy(sections = sections.intersect(EXPORT_SECTIONS)).normalized()
+
     companion object {
+        val EXPORT_SECTIONS = CompleteBackupSection.entries.toSet() - setOf(CompleteBackupSection.LOCAL_MODELS, CompleteBackupSection.ATTACHMENTS)
         val DEFAULT_SECTIONS = CompleteBackupSection.entries.toSet() - setOf(
             CompleteBackupSection.CREDENTIALS,
             CompleteBackupSection.GITHUB_WORKSPACE,
@@ -105,6 +109,8 @@ data class CompleteBackupSelection(
             CompleteBackupSection.LOCAL_MODELS,
             CompleteBackupSection.ATTACHMENTS,
             CompleteBackupSection.AGENT_HISTORY,
+            // Statistics depend on the entire run history. Keep both opt-in.
+            CompleteBackupSection.STATISTICS,
             CompleteBackupSection.AMAZON_DATA,
             CompleteBackupSection.HEALTH_DATA,
             CompleteBackupSection.RESEARCH_ARCHIVE,

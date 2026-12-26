@@ -166,4 +166,97 @@ class AssistFeedRulesTest {
         assertFalse(learned.eligible(enabled, now + 30 * ASSIST_DAY))
         assertFalse(follow.eligible(enabled, now))
     }
+
+    @Test fun rankingCreditsDistinctQuestionsOneVisitAndOneOpenWithoutExtendingTheFollow() {
+        val facts = FactVaultSnapshot(enabled = true)
+        val first = follow.recordInterest(AssistInterest(now, 23, 12), auto)
+        val repeated = first.recordInterest(AssistInterest(now + 1, 23, 13), auto)
+        assertEquals(repeated, repeated.recordInterest(AssistInterest(now + 2, 23, 13), auto))
+        assertTrue(repeated.priority(now + 2) > first.priority(now + 2))
+        val feed = state.copy(follows = listOf(repeated))
+        val visited = feed.visit(now + 3, facts)
+        assertTrue(visited.follows.single().priority(now + 3) > repeated.priority(now + 3))
+        assertEquals(visited, visited.visit(now + 4, facts))
+        assertEquals(feed, feed.visit(now + 4_000_000L, facts))
+        assertEquals(feed, feed.visit(now + 4, facts.copy(enabled = false)))
+        val item = requireNotNull(AssistFeedRules.games(follow, listOf(event(1)), null, now).second).prepareForDelivery("profile")
+        val opened = visited.copy(highlights = listOf(item)).openHighlight(item, now + 5, facts)
+        val restored = Json.decodeFromString<AssistFeedState>(Json.encodeToString(opened))
+        assertEquals(opened, restored.openHighlight(item, now + 6, facts))
+        val ranked = restored.follows.single()
+        assertTrue(ranked.priority(now + 6) > visited.follows.single().priority(now + 6))
+        assertTrue(ranked.priority(now + 15 * ASSIST_DAY) < ranked.priority(now + 6))
+        assertEquals(0, ranked.priority(now + 30 * ASSIST_DAY))
+        assertEquals(follow, ranked.copy(interest = emptyList()))
+        assertTrue(restored.withPreferences(auto.copy(learning = false)).follows.single().interest.isEmpty())
+        val forgotten = facts.copy(suppressedMessages = setOf("personal:23:13"))
+        assertEquals(first, visited.visible(now + 6, forgotten).follows.single())
+        assertTrue(visited.visible(now + 6, facts.copy(enabled = false)).follows.single().interest.isEmpty())
+    }
+
+    @Test fun visitsOnlyCountForTheMostRecentlyDiscussedActiveFollow() {
+        val first = follow.recordInterest(AssistInterest(now - 10, 23, 12), auto)
+        val other = follow.copy(id = "other", sourceChat = 44).recordInterest(AssistInterest(now - 5, 44, 12), auto)
+        val many = (1..40).fold(first) { updated, i -> updated.recordInterest(AssistInterest(now + i, 25, i), auto) }
+        assertEquals(8, many.interest.size)
+        val both = state.copy(follows = listOf(first, other))
+        val facts = FactVaultSnapshot(enabled = true)
+        val ranked = both.visit(now, facts).visible(now, facts).follows
+        assertEquals("other", ranked.first().id)
+        assertEquals(first, ranked.last())
+        val paused = first.copy(paused = true)
+        assertEquals(paused, paused.recordInterest(AssistInterest(now, 55, 1), auto))
+        val done = first.copy(limit = 1, finals = listOf("final"))
+        assertEquals(done, done.recordInterest(AssistInterest(now, 55, 1), auto))
+    }
+
+    @Test fun approvedVoiceTopicsPreserveFrequencyReviewEligibilityAndSourceRevocation() {
+        fun evidence(label: String, count: Int, last: Long) =
+            MemoryTopicEvidence(label, "personal", (1..count).map { "$it:$it" }.toSet(), last)
+        val topics = listOf(evidence("blender", 3, now), evidence("large language models", 6, now - 5))
+        val facts = topics.map { interest ->
+            val observation = MemoryLearning.observation("Recurring conversation topic: ${interest.label}")
+            VaultFact(interest.label, observation.copy(relation = observation.relation.copy(relationType = "DISCUSSES")), source = "recurring_topic")
+        }
+        val memory = FactVaultSnapshot(enabled = true, facts = facts, topics = topics)
+        val label = "large language models"
+        val question = "How do L. L. M.s work?"
+        assertEquals(label, AssistFeedRules.recurringInterest(question, 6, 6, memory, now))
+        assertNull(AssistFeedRules.recurringInterest("Remind me to check LLMs", 6, 6, memory, now))
+        assertNull(AssistFeedRules.recurringInterest(question, 6, 6, memory.copy(suppressedMessages = setOf("personal:6:6")), now))
+        assertEquals(listOf(label, "blender"), state.suggestedTopics(memory, now))
+        assertEquals(listOf("blender"), state.copy(muted = listOf(label.uppercase())).suggestedTopics(memory, now))
+        assertEquals(listOf("blender"), state.suggestedTopics(memory.copy(facts = listOf(facts.first(), facts.last().copy(awaitingReview = true))), now))
+        assertEquals(listOf("blender", label), state.suggestedTopics(memory.copy(settings = memory.settings.copy(rankByFrequency = false)), now))
+        assertTrue(state.copy(clearedAt = now).suggestedTopics(memory, now).isEmpty())
+        val rotated = memory.copy(facts = listOf(facts.last().copy(sourceChatId = 71, sourceMessageId = 42)))
+        assertEquals(label, AssistFeedRules.recurringInterest(question, 71, 42, rotated, now))
+        assertNull(AssistFeedRules.recurringInterest(question, 71, 42, rotated.copy(suppressedChats = setOf(71)), now))
+    }
+
+    @Test fun extendedLabelsAreRecognizedOnlyAfterUpdatedApproval() {
+        val legacy = Json.decodeFromString<AssistPreferences>("""{"learning":true,"autoTopics":true}""")
+        assertTrue(legacy.voiceGreeting)
+        assertFalse(legacy.expandedTopics)
+        val updated = legacy.copy(expandedTopics = true)
+        val examples = mapOf(
+            "game development" to "What is new in game dev?",
+            "3d modelling" to "Tell me about three D modeling?",
+            "android development" to "How do I learn Android app development?",
+            "space exploration" to "Tell me the latest space exploration news",
+            "electric vehicles" to "Which electric vehicle has the best range?"
+        )
+        assertEquals(examples.keys, (AssistFeedRules.publicTopics - AssistFeedRules.allowedTopics(false).toSet()).toSet())
+        for ((label, spoken) in examples) {
+            val observation = MemoryLearning.observation("Recurring conversation topic: $label")
+            val fact = VaultFact(label, observation.copy(relation = observation.relation.copy(relationType = "DISCUSSES")), source = "recurring_topic")
+            val evidence = MemoryTopicEvidence(label, "personal", setOf("1:1", "2:2", "3:3"), now)
+            val facts = FactVaultSnapshot(enabled = true, facts = listOf(fact), topics = listOf(evidence))
+            val automatic = AssistFollow(label, label, now, 3, 3, team = false)
+            assertFalse(automatic.eligible(legacy, now))
+            assertTrue(automatic.eligible(updated, now))
+            assertNull(AssistFeedRules.recurringInterest(spoken, 3, 3, facts, now, legacy.expandedTopics))
+            assertEquals(label, AssistFeedRules.recurringInterest(spoken, 3, 3, facts, now, updated.expandedTopics))
+        }
+    }
 }

@@ -13,10 +13,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
+import dev.chungjungsoo.gptmobile.data.voice.VoiceAdmissionStage
 import dev.chungjungsoo.gptmobile.data.voice.VoiceMicrophoneAction
 import dev.chungjungsoo.gptmobile.data.voice.microphoneAction
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+
+/** Recheck the live destination after any suspension or delayed UI event. */
+internal fun ChatViewModel.allowsVoiceAssistant(roomId: Int): Boolean =
+    activePlatformUids.value.singleOrNull()?.let { assistantAllowed(roomId, it) } == true
 
 /** Navigation and permission effects retain their original keys and shared session ownership. */
 @Composable
@@ -106,16 +116,93 @@ internal fun VoiceChatForegroundEffects(
             if (!settingsOpen && !routeOpen && recognitionReady && session.state.microphoneAction == VoiceMicrophoneAction.LISTEN) listen()
         }
     }
-    LaunchedEffect(session, room.id, loaded, roomReady, initialChatView, automaticListeningReady, chatView, messages, state.phase, speakingNotification?.token) {
-        if (!loaded || !roomReady || room.id <= 0) return@LaunchedEffect
+    val assistantEnabled by model.voiceAssistantEnabled.collectAsStateWithLifecycle()
+    val assistantReply by model.voiceAssistantReply.collectAsStateWithLifecycle()
+    val translationMode by transientState.translationMode
+    val spokenReplies by savedState.spokenReplies
+    val assistantAllowed = assistantEnabled && !translationMode && !room.isTemporary && !room.privacyModeEnabled && !room.privacyModeLocked
+    val activeProfiles by observations.activeProfiles
+    val assistantOutputReady = spokenReplies && observations.backend.value.speechModelReady(runtimeObservations.kokoroModel.value)
+    fun anotherTurnOwnsAudio() = runtime.manualMessage.value ||
+        runtime.playback.active != null ||
+        runtime.playback.hasPending ||
+        model.voiceAdmission.value?.stage in setOf(VoiceAdmissionStage.CHECKING, VoiceAdmissionStage.QUEUED) ||
+        model.agentRunsById.value.values.any { it.chatId == room.id && it.status !in AgentRunStatus.terminal }
+
+    fun markLocalReply() {
+        // Never reuse a previous model turn's playback receipt, language metadata or run controls.
+        savedState.retainedMessageId.intValue = 0
+        savedState.retainedRunId.value = ASSISTANT_SPEECH_PREFIX
+        savedState.retainedRevision.intValue = -1
+    }
+    LaunchedEffect(session, room.id, loaded, roomReady, initialChatView, automaticListeningReady, chatView, messages, state.phase, state.followUpsReady, speakingNotification?.token, assistantAllowed) {
+        if (!assistantAllowed && session.playingAssistant) {
+            listeningEntry.cancel()
+            session.stopTurn()
+        }
+        if (!loaded || !roomReady || room.id <= 0 || initialChatView || chatView || !automaticListeningReady || runtimeOwner.background.playingElsewhere(runtime)) return@LaunchedEffect
         // Read the loaded room's live history, not a possibly older Compose collector snapshot.
         val currentMessages = model.groupedMessages.value
-        val newConversation = !initialChatView && currentMessages.userMessages.isEmpty() && currentMessages.assistantMessages.all { it.isEmpty() }
-        if (listeningEntry.take(automaticListeningReady && !chatView && !runtimeOwner.background.playingElsewhere(runtime), newConversation, session.states.value)) listen()
+        val newConversation = currentMessages.userMessages.isEmpty() && currentMessages.assistantMessages.all { it.isEmpty() }
+        if (listeningEntry.consumed) {
+            if (listeningEntry.takeAfterGreeting(session) && assistantAllowed && model.allowsVoiceAssistant(room.id) && newConversation && !anotherTurnOwnsAudio()) listen()
+            return@LaunchedEffect
+        }
+        val owner = session.automaticPlaybackPreparationOwner() ?: return@LaunchedEffect
+        val greeting = if (assistantAllowed && !anotherTurnOwnsAudio()) {
+            try {
+                model.voiceAssistantGreeting()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+        } else {
+            null
+        }
+        currentCoroutineContext().ensureActive()
+        if (!session.ownsAutomaticPlaybackPreparation(owner) ||
+            lifecycle.currentState != Lifecycle.State.RESUMED ||
+            model.chatRoom.value.id != room.id ||
+            model.groupedMessages.value != currentMessages ||
+            listeningEntry.consumed ||
+            settingsOpen ||
+            routeOpen ||
+            chatView ||
+            benchmarkOwnership.value != null ||
+            !session.automaticListeningAvailable()
+        ) {
+            return@LaunchedEffect
+        }
+        val text = greeting?.takeIf { model.allowsVoiceAssistant(room.id) && !translationMode && !anotherTurnOwnsAudio() }
+        val start = listeningEntry.open(session, newConversation, text, assistantOutputReady)
+        if (session.activeSpeechKey?.startsWith(ASSISTANT_SPEECH_PREFIX) == true) markLocalReply()
+        if (start) listen()
     }
-    LaunchedEffect(admission) {
+    LaunchedEffect(admission, assistantReply, assistantAllowed, activeProfiles, room.id, currentEnabled, preferencesApplied, lifecycleState, settingsOpen, routeOpen, benchmarkRunning) {
         val accepted = admission ?: return@LaunchedEffect
-        session.admission(accepted.stage, accepted.reason, accepted.requestId)
+        if (!accepted.isLocalAssistantAnswer) {
+            session.admission(accepted.stage, accepted.reason, accepted.requestId)
+            return@LaunchedEffect
+        }
+        // The two flows can reach Compose in either order. Do not release the draft before its answer arrives.
+        val local = assistantReply?.takeIf { it.requestId == accepted.requestId }
+        if (local == null) {
+            // Process death can restore the accepted request ID without an in-memory answer.
+            // Release only that draft. Never resubmit the command to find out what happened.
+            if (!session.state.awaitingReply && model.voiceAdmission.value == accepted) {
+                session.admission(accepted.stage, accepted.reason, accepted.requestId)
+            }
+            return@LaunchedEffect
+        }
+        if (model.voiceAdmission.value != accepted || model.voiceAssistantReply.value != local) return@LaunchedEffect
+        if (!currentEnabled || !preferencesApplied || lifecycleState != Lifecycle.State.RESUMED || settingsOpen || routeOpen || benchmarkRunning) return@LaunchedEffect
+        val allowed = assistantAllowed &&
+            model.assistantAllowed(accepted.chatId, accepted.profileUid) &&
+            accepted.chatId == room.id &&
+            !runtime.manualMessage.value
+        if (session.deliverAssistantAnswer(accepted, local.requestId, local.text, allowed, assistantOutputReady && !chatView)) markLocalReply()
+        model.consumeVoiceAssistantReply(local.requestId)
     }
 }
 

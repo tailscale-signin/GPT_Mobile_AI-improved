@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery
 import dev.chungjungsoo.gptmobile.data.github.GitHubPullFileInventory
 import dev.chungjungsoo.gptmobile.data.github.GitHubSemanticSummary
@@ -131,6 +132,8 @@ internal object GitHubRemotePageRecovery {
         val family = call.name.githubOperationFamily()
         val action = arguments.text("action") ?: if (family == "github_pr" && "action" !in arguments && arguments.number("pull_number")?.let { it > 0 } == true) "context" else null
         val expected = when (family to action) {
+            "github_ci" to "workflows", "github_ci" to "runs",
+            "github_ci" to "jobs", "github_ci" to "artifacts" -> ciGap(call, receipt, resource, data, gap)
             "github_pr" to "context" -> GitHubPullFileInventory.recoveryArguments(call.arguments, data, JsonPrimitive(gap))
             "github_pr" to "list" -> JsonObject(call.arguments + ("page" to JsonPrimitive(gap)))
             "github_pr" to "comments", "github_pr" to "reviews",
@@ -162,7 +165,11 @@ internal object GitHubRemotePageRecovery {
         } ?: return null
         val correction = data["correction_call"] as? JsonObject ?: return null
         if (correction["tool"] != JsonPrimitive(call.name) || correction["arguments"] != expected) return null
-        val pageSize = expected.number("per_page") ?: if (family == "github_pr" && action == "list") 20 else 30
+        val pageSize = expected.number("per_page") ?: when (family to action) {
+            "github_pr" to "list" -> 20
+            "github_ci" to "runs" -> 100
+            else -> 30
+        }
         if (pageSize !in 1..100 || "per_page" in resource && resource.number("per_page") != pageSize) return null
         val query = if (family == "github_pr" && action == "context") {
             val coverage = data["changed_file_coverage"] as? JsonObject ?: return null
@@ -202,6 +209,37 @@ internal object GitHubRemotePageRecovery {
             put("query", query)
         }
         return Observation(key, numbers, records, correction, page)
+    }
+
+    /** Reconstruct only the missing numbered page of the same native CI inventory. */
+    private fun ciGap(call: ProviderEvent.ToolCall, receipt: JsonObject, resource: JsonObject, data: JsonObject, gap: Int): JsonObject? {
+        if (receipt["mutation_requests"] != JsonPrimitive(0) || receipt["requires_reconciliation"] == JsonPrimitive(true)) return null
+        val resolved = receipt["resolved_arguments"] as? JsonObject ?: return null
+        val source = call.arguments
+        if ("job_id" in source || "index_cursor" in source || ("owner" in source) != ("repo" in source)) return null
+        // Native normalization binds an omitted repository to the authorized selection.
+        // Reconstruct it from the receipt, never from the correction supplied in the body.
+        val repository = resolved.filterKeys { it in setOf("owner", "repo") }
+        if (repository.size != 2 || repository.keys.any { resolved.text(it)?.equals(resource.text(it), ignoreCase = true) != true }) return null
+        val bound = if ("owner" in source) source else JsonObject(source + repository)
+        val native = GitHubOperationTool.nativeArguments(call.name, JsonObject(bound - "response_detail")) ?: return null
+        if (native != resolved || data["page"] != native["page"] || data["pagination_inconsistent"] == JsonPrimitive(true)) return null
+        val selectors = listOf("branch", "ref", "commit_sha", "head_sha", "expected_head_sha", "workflow_id", "run_id", "run_attempt", "job_id")
+        if (selectors.any { resource[it] != native[it] }) return null
+        if ("commit_sha" in native && "head_sha" in native && native["commit_sha"] != native["head_sha"]) return null
+        val collection = when (native.text("action")) {
+            "list_workflow_runs" -> "workflow_runs"
+            "list_workflows" -> "workflows"
+            "list_workflow_jobs" -> "jobs"
+            "list_workflow_artifacts" -> "artifacts"
+            else -> return null
+        }
+        val size = native.number("per_page") ?: if (collection == "workflow_runs") 100 else 30
+        if (data.number("per_page") != size || data[collection] !is JsonArray) return null
+        if (collection == "jobs" || collection == "artifacts") {
+            if ("run_id" !in native || "run_attempt" !in native || "expected_head_sha" !in native) return null
+        }
+        return JsonObject(bound + ("page" to JsonPrimitive(gap)))
     }
 
     private fun JsonObject.number(key: String): Int? = (get(key) as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull

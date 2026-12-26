@@ -104,7 +104,6 @@ internal fun ChatStartupContent(
     profileModifier: Modifier = Modifier,
     savingSelection: Boolean = false,
     onRemoveUnavailable: (() -> Unit)? = null,
-    privacyContent: (@Composable () -> Unit)? = null,
     welcome: AssistChatWelcome? = null
 ) {
     val motionEnabled = startupMotionEnabled(animate)
@@ -234,7 +233,6 @@ internal fun ChatStartupContent(
                 }
             }
             configurationContent?.invoke()
-            privacyContent?.invoke()
         }
     }
 }

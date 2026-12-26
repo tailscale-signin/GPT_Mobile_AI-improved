@@ -457,9 +457,9 @@ fun ToolConnectionsScreen(
                 }
                 if (matched.any { it.pluginPage() == PluginPage.AMAZON }) {
                     val method = when {
+                        !features.isToolPluginEnabled(ToolPluginId.AMAZON_ACCESS) -> "Off"
                         features.isToolPluginEnabled(ToolPluginId.AMAZON_SEARCH) -> "Connected providers"
-                        features.isToolPluginEnabled(ToolPluginId.AMAZON_FREE) -> "Free public search"
-                        else -> "Off"
+                        else -> "Free public search"
                     }
                     PluginPageEntry(PluginPage.AMAZON, "$method · Products and price history") { navigate(PluginPage.AMAZON) }
                 }
@@ -532,6 +532,7 @@ fun ToolConnectionsScreen(
                             }
                         }
                         service.connections.forEach { connection ->
+                            val amazonPaused = page == PluginPage.AMAZON && !features.isToolPluginEnabled(service.id)
                             CollapsibleToolConnectionCard(
                                 connection = connection,
                                 onEditClick = { onEditConnectionClick(connection.connectionUid) },
@@ -550,8 +551,8 @@ fun ToolConnectionsScreen(
                                         viewModel.probeConnections(listOf(connection), force = true)
                                     }
                                 },
-                                globallyPaused = connection.type == ToolConnectionType.MCP && !features.remoteMcpConnections,
-                                enabled = features.isToolPluginEnabled(ToolPluginId.connection(connection.connectionUid)),
+                                globallyPaused = amazonPaused || (connection.type == ToolConnectionType.MCP && !features.remoteMcpConnections),
+                                enabled = if (amazonPaused) null else features.isToolPluginEnabled(ToolPluginId.connection(connection.connectionUid)),
                                 onEnabledChange = { viewModel.setPluginEnabled(ToolPluginId.connection(connection.connectionUid), it) }
                             )
                         }
@@ -805,7 +806,7 @@ private fun CollapsibleToolConnectionCard(
             }
             AnimatedVisibility(expanded) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    dev.chungjungsoo.gptmobile.presentation.ui.setting.toolstatistics.ToolStatisticsPanel(ToolPluginId.connection(connection.connectionUid), connection.name, enabled ?: true)
+                    dev.chungjungsoo.gptmobile.presentation.ui.setting.toolstatistics.ToolStatisticsPanel(ToolPluginId.connection(connection.connectionUid), connection.name, !globallyPaused && enabled != false)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = onEditClick) {
                             Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp))
@@ -835,7 +836,7 @@ private fun CollapsibleToolConnectionCard(
                     }
                     connection.endpointUrl?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     if (connection.type in setOf(ToolConnectionType.MCP, ToolConnectionType.AMAZON_SERPAPI, ToolConnectionType.BRAVE, ToolConnectionType.EXA, ToolConnectionType.FIRECRAWL, ToolConnectionType.PERPLEXITY)) {
-                        TextButton(onClick = onRefreshHealth, enabled = health?.status != ToolConnectionHealthStatus.CHECKING && !missingCredential && !missingEndpoint) {
+                        TextButton(onClick = onRefreshHealth, enabled = !globallyPaused && enabled != false && health?.status != ToolConnectionHealthStatus.CHECKING && !missingCredential && !missingEndpoint) {
                             Text(
                                 if (connection.type == ToolConnectionType.AMAZON_SERPAPI) {
                                     "Test Amazon Search · 1 request"

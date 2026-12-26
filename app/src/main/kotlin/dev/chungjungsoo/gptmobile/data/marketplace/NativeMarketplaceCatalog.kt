@@ -27,7 +27,9 @@ object NativeMarketplaceCatalog {
         "openrouteservice" to mapOf("walking_route" to listOf("latitude", "longitude", "end_latitude", "end_longitude")),
         "google-places" to mapOf("places" to listOf("query"), "nearby" to listOf("latitude", "longitude"), "details" to listOf("place_id")),
         "foursquare" to mapOf("places" to listOf("query", "location"))
-    )
+    ).apply {
+        PublicCatalogAdapter.entries.forEach { put(it.provider, mapOf(it.operation to it.fields)) }
+    }
     val keyedProviders = setOf("ticketmaster", "tomtom", "yelp", "eventbrite", "arcgis", "openrouteservice", "google-places", "foursquare")
     val customEndpointProviders = setOf("nominatim", "overpass")
     fun requiresKey(entry: GitHubMarketplacePackage) = entry.provider in keyedProviders
@@ -60,12 +62,16 @@ object NativeMarketplaceCatalog {
             AgentToolDefinition(
                 name = "${entry.preset.alias}__$operation",
                 discoveryPresetId = entry.id,
-                description = "${entry.preset.name}: read ${operation.replace('_', ' ')}. " +
-                    "One bounded provider request. Use supplied coordinates or location; do not guess the user's location. " +
-                    "Missing accessibility, fee and opening information is unknown. ${entry.serviceNotice}",
+                description = if (PublicCatalogAdapter.find(entry.provider) != null) {
+                    "${entry.preset.name}. ${entry.preset.description} ${entry.serviceNotice}"
+                } else {
+                    "${entry.preset.name}: read ${operation.replace('_', ' ')}. " +
+                        "One bounded provider request. Use supplied coordinates or location; do not guess the user's location. " +
+                        "Missing accessibility, fee and opening information is unknown. ${entry.serviceNotice}"
+                },
                 inputSchema = buildJsonObject {
                     put("type", "object")
-                    put("properties", JsonObject(fields.associateWith(::fieldSchema)))
+                    put("properties", JsonObject(fields.associateWith { fieldSchema(entry.provider, it) }))
                     put("required", JsonArray(fields.map(::JsonPrimitive)))
                     put("additionalProperties", false)
                 }
@@ -89,13 +95,16 @@ object NativeMarketplaceCatalog {
                 require(number != null && number.isFinite() && number in -bound..bound) { "Coordinates must be finite and in range." }
             } else {
                 require(value.isString && value.content.isNotBlank() && value.content.length <= 250 && value.content.none { it.code < 32 }) { "Invalid text argument." }
+                if (provider == PublicCatalogAdapter.POLY_HAVEN.provider) {
+                    require(value.content.length <= 100 && value.content.trim().lowercase().length <= 100) { "Poly Haven queries must be 100 characters or fewer." }
+                }
                 if (name == "organization_id") require(value.content.matches(Regex("[0-9]{1,30}"))) { "Organization ID must be numeric." }
                 if (name == "resource_id") require(value.content.matches(Regex("[A-Za-z0-9_-]{1,80}"))) { "Invalid resource ID." }
             }
         }
     }
 
-    private fun fieldSchema(name: String) = buildJsonObject {
+    private fun fieldSchema(provider: String, name: String) = buildJsonObject {
         if (name.endsWith("latitude") || name.endsWith("longitude")) {
             val bound = if (name.endsWith("latitude")) 90 else 180
             put("type", "number")
@@ -106,7 +115,9 @@ object NativeMarketplaceCatalog {
             put("minLength", 1)
             put(
                 "maxLength",
-                if (name == "organization_id") {
+                if (provider == PublicCatalogAdapter.POLY_HAVEN.provider) {
+                    100
+                } else if (name == "organization_id") {
                     30
                 } else if (name == "resource_id") {
                     80

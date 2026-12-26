@@ -26,6 +26,19 @@ class GitHubSelectedProfileIdentityTest {
         }
     }
 
+    @Test fun newMessageFreezesInheritedModelButNeverSilentlyChangesAnExplicitChoice() {
+        val profile = selected.copy(model = "saved")
+        val other = mapOf("other" to "keep")
+        for (model in listOf(null, "", "  ", " saved ", "saved")) {
+            val input = if (model == null) other else other + (profile.uid to model)
+            val frozen = GitHubSelectedProfileIdentity.newMessageModels(profile, input)
+            assertEquals(other + (profile.uid to "saved"), frozen)
+            assertEquals(model, input[profile.uid])
+        }
+        assertNull(GitHubSelectedProfileIdentity.newMessageModels(profile, mapOf(profile.uid to "old")))
+        assertNull(GitHubSelectedProfileIdentity.newMessageModels(profile.copy(enabled = false), other))
+    }
+
     @Test fun everyPreparedIdentityChangeFailsClosedBeforeAnyFactory() {
         for (changed in listOf(
             selected.copy(uid = "other"),

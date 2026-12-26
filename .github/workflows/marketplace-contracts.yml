@@ -18,6 +18,10 @@ on:
       - 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/academic/**'
       - 'app/src/test/resources/academic/**'
       - 'scripts/tests/test_marketplace_companion.py'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/catalog/FreeMcpPresets.kt'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/catalog/MarketplaceBrowse.kt'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mcp/MarketplaceBrowser.kt'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/universalmarketplace/RuntimeMarketplace.kt'
       - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/catalog/GitHubMarketplaceCatalog.kt'
       - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/catalog/McpPresetCatalog.kt'
       - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ToolServiceCatalog.kt'
@@ -29,6 +33,19 @@ on:
       - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ToolConnectionsViewModel.kt'
       - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/marketplace/**'
       - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpClientManager.kt'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CompiledToolContract.kt'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModernMcpTransport.kt'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolInventory.kt'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolApprovalManager.kt'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PlatformSettingViewModel.kt'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/McpToolsSelectionScreen.kt'
+      - 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CompiledToolContractTest.kt'
+      - 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModernMcpTransportTest.kt'
+      - 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpMarketplacePresetTest.kt'
+      - 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpAgentToolAvailabilityTest.kt'
+      - 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PlatformSettingViewModelTest.kt'
+      - 'gateway/contracts/tool-schema-v1.json'
+      - 'gateway/v14/contracts.py'
       - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mcp/McpMarketplaceDialog.kt'
       - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mcp/MarketplaceViewModel.kt'
       - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mcp/NativePluginSettings.kt'
@@ -38,6 +55,10 @@ on:
       - 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/ToolServicePolicyTest.kt'
       - 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/**'
       - 'app/schemas/dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2/**'
+      - 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/catalog/FreeMcpPresetsTest.kt'
+      - 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/catalog/MarketplaceBrowseTest.kt'
+      - 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/catalog/McpPresetCatalogTest.kt'
+      - 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mcp/MarketplaceBrowserTest.kt'
       - 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/catalog/GitHubMarketplaceCatalogTest.kt'
       - 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mcp/MarketplaceViewModelTest.kt'
 
@@ -139,6 +160,18 @@ jobs:
           --tests 'dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2MigrationsTest'
           --tests 'dev.chungjungsoo.gptmobile.data.model.ToolServicePolicyTest'
           --tests 'dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceAvailabilityTest'
+          --tests 'dev.chungjungsoo.gptmobile.data.catalog.FreeMcpPresetsTest'
+          --tests 'dev.chungjungsoo.gptmobile.data.agent.CompiledToolContractTest'
+          --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.ModernMcpTransportTest'
+          --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.McpMarketplacePresetTest'
+          --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.McpAgentToolAvailabilityTest'
+          --tests 'dev.chungjungsoo.gptmobile.presentation.ui.setting.PlatformSettingViewModelTest'
+          --tests 'dev.chungjungsoo.gptmobile.data.catalog.GitHubMarketplaceCatalogTest'
+          --tests 'dev.chungjungsoo.gptmobile.data.catalog.MarketplaceBrowseTest'
+          --tests 'dev.chungjungsoo.gptmobile.data.catalog.McpPresetCatalogTest'
+          --tests 'dev.chungjungsoo.gptmobile.data.marketplace.PublicCatalogAdapterTest'
+          --tests 'dev.chungjungsoo.gptmobile.presentation.ui.mcp.MarketplaceBrowserTest'
+          --tests 'dev.chungjungsoo.gptmobile.presentation.ui.setting.ToolConnectionsViewModelTest'
           --tests 'dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceTest'
           --tests 'dev.chungjungsoo.gptmobile.data.agent.ResearchBudgetTest'
           --tests 'dev.chungjungsoo.gptmobile.data.agent.ResearchReaderHealthTest'
@@ -166,6 +199,9 @@ jobs:
           npm run prepare-upstreams
           npm run test:upstreams
 
+      - name: Check provider schemas against the Gateway
+        run: python3 -m unittest gateway.tests.test_gateway_v14_contracts
+
       - name: Test bounded academic router and source lock
         run: |
           python3 -m unittest discover -s gateway/tests -p test_academic.py
@@ -185,6 +221,10 @@ jobs:
             https://github.com/ktlint/ktlint/releases/download/1.3.1/ktlint \
             -o "$RUNNER_TEMP/ktlint"
           files=(
+            app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/catalog/FreeMcpPresets.kt
+            app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/catalog/MarketplaceBrowse.kt
+            app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mcp/MarketplaceBrowser.kt
+            app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/universalmarketplace/RuntimeMarketplace.kt
             app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/catalog/GitHubMarketplaceCatalog.kt
             app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/catalog/McpPresetCatalog.kt
             app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ToolServiceCatalog.kt
@@ -202,6 +242,10 @@ jobs:
             app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/*.kt
             app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mcp/McpMarketplaceDialog.kt
             app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mcp/MarketplaceViewModel.kt
+            app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/catalog/FreeMcpPresetsTest.kt
+            app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/catalog/MarketplaceBrowseTest.kt
+            app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/catalog/McpPresetCatalogTest.kt
+            app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mcp/MarketplaceBrowserTest.kt
             app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/catalog/GitHubMarketplaceCatalogTest.kt
             app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mcp/MarketplaceViewModelTest.kt
           )

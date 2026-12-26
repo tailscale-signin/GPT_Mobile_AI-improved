@@ -27,16 +27,24 @@ class PreviewTaskMotionTest {
         assertTrue(PREVIEW_SHEET_EXPANDED in 0.85f..0.90f)
     }
 
-    @Test fun theGradientEasesForthAndBackWithoutAJump() {
+    @Test fun oneContinuousSweepWrapsOutsideTheIconAndDots() {
         assertEquals(0f, previewGradientPhase(0), 0f)
         assertEquals(0.5f, previewGradientPhase(PREVIEW_GRADIENT_MILLIS / 2), 0.01f)
-        assertEquals(1f, previewGradientPhase(PREVIEW_GRADIENT_MILLIS), 0f)
-        assertEquals(0f, previewGradientPhase(2 * PREVIEW_GRADIENT_MILLIS), 0f)
-        for (millis in 0L..12_000L step 16L) {
-            assertTrue("A 16 ms frame moved too far at $millis", abs(previewGradientPhase(millis + 16) - previewGradientPhase(millis)) < 0.02f)
+        assertEquals(0f, previewGradientPhase(PREVIEW_GRADIENT_MILLIS), 0f)
+        val width = PREVIEW_GRADIENT_WIDTH
+        for (rtl in listOf(false, true)) {
+            val start = previewGradientOffset(0f, rtl)
+            val end = previewGradientOffset(1f, rtl)
+            // At wrap the leading/trailing edge of the highlight is outside the row.
+            assertEquals(0f, minOf(start, end) + width - 1f, 0.0001f)
+            assertEquals(1f, maxOf(start, end) + 1f, 0.0001f)
+            for (millis in 0L until PREVIEW_GRADIENT_MILLIS - 16 step 16L) {
+                val offset = previewGradientOffset(previewGradientPhase(millis), rtl)
+                val next = previewGradientOffset(previewGradientPhase(millis + 16), rtl)
+                assertTrue(if (rtl) next < offset else next > offset)
+                assertTrue(abs(next - offset) < 0.02f)
+            }
         }
-        // Slow at the ends, faster in the middle.
-        assertTrue(previewGradientPhase(100) < previewGradientPhase(1066) - previewGradientPhase(966))
     }
 
     @Test fun squaresTurnTogetherButPulseOneAfterAnother() {

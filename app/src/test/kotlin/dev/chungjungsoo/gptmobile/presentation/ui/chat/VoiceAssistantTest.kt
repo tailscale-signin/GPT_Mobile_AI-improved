@@ -1,0 +1,101 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.chat
+
+import dev.chungjungsoo.gptmobile.data.knowledge.MemoryScope
+import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeState
+import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
+import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
+import dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot
+import dev.chungjungsoo.gptmobile.data.rag.RecurringTopicLearning
+import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedState
+import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedStore
+import dev.chungjungsoo.gptmobile.data.workspace.AssistFollow
+import dev.chungjungsoo.gptmobile.data.workspace.AssistInterest
+import dev.chungjungsoo.gptmobile.data.workspace.AssistOptions
+import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
+import dev.chungjungsoo.gptmobile.data.workspace.AssistStore
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import java.time.LocalDateTime
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class VoiceAssistantTest {
+    @Test fun localTimeHolidaysAndPersonalizationRespectVoiceAndCalendarSwitches() {
+        val p = AssistPreferences(name = "Melo", holidays = true)
+        val now = LocalDateTime.of(2027, 1, 1, 10, 15)
+        assertEquals("Happy New Year, Melo", voiceGreeting(p, now))
+        assertEquals("Good morning, Melo", voiceGreeting(p.copy(mutedDates = listOf("01-01")), now))
+        assertEquals("Good evening, Melo", voiceGreeting(p.copy(holidays = false), now.withHour(21)))
+        assertEquals("Good afternoon", voiceGreeting(AssistPreferences(), now.withHour(15)))
+        assertEquals("Merry Christmas, Melo", voiceGreeting(p, now.minusDays(7)))
+        assertNull(voiceGreeting(p.copy(voiceGreeting = false), now))
+        assertNull(voiceGreeting(p.copy(greeting = false), now))
+    }
+
+    @Test fun directCommandsAreNotGeneralMemoryRequests() {
+        assertEquals(VoiceAssistantCommand.REMINDER, VoiceAssistantCommand.detect("Remind me in 30 mins to turn off the oven."))
+        assertEquals(VoiceAssistantCommand.FOLLOWING, VoiceAssistantCommand.detect("What am I following?"))
+        assertNull(VoiceAssistantCommand.detect("Remind me what I said about the oven"))
+        assertNull(VoiceAssistantCommand.detect("Translate ‘remind me in 30 minutes to turn off the oven’"))
+        assertNull(VoiceAssistantCommand.detect("What am I following up on tomorrow?"))
+    }
+
+    @Test fun dictatedAndTypedSearchesCountUniqueAcceptedSources() {
+        val samples = listOf("How are L.L.M.s trained?", "Latest news on L L M", "What are large language models?")
+        var topics = samples.foldIndexed(emptyList<dev.chungjungsoo.gptmobile.data.rag.MemoryTopicEvidence>()) { index, prior, query ->
+            RecurringTopicLearning.observe(prior, query, 1, index + 1, "personal", 100L + index)
+        }
+        topics = RecurringTopicLearning.observe(topics, samples.last(), 1, 3, "personal", 103L)
+        assertEquals(setOf("1:1", "1:2", "1:3"), topics.single { it.label == "large language models" }.messageKeys)
+        assertTrue("artificial intelligence" in RecurringTopicLearning.topics("A.I. news"))
+        assertTrue("artificial intelligence" in RecurringTopicLearning.topics("What's new with A I?"))
+        assertFalse("artificial intelligence" in RecurringTopicLearning.topics("a nice day in Canada"))
+        assertTrue("3d modelling" in RecurringTopicLearning.topics("How do I start three D modeling?"))
+        assertTrue("unreal engine" in RecurringTopicLearning.topics("How do I install UE5?"))
+    }
+
+    @Test fun spokenFollowsUseOnlyCurrentApprovedPublicLabelsAndRecheckPrivacy() = runBlocking {
+        val tasks = mockk<AssistStore>()
+        val feed = mockk<AssistFeedStore>()
+        val privacy = mockk<PrivacyModeStore>()
+        val memory = mockk<FactVaultRepository>()
+        val options = MutableStateFlow(AssistOptions(enabled = true))
+        val protection = MutableStateFlow(PrivacyModeState())
+        every { tasks.options } returns options
+        every { privacy.state } returns protection
+        every { privacy.snapshot() } answers { protection.value }
+        val facts = MutableStateFlow(FactVaultSnapshot(enabled = true))
+        every { memory.state } returns facts
+        coEvery { memory.ensureLoadedReadOnly() } returns Unit
+        coEvery { memory.scopeForChat(4) } returns MemoryScope()
+        val now = System.currentTimeMillis()
+        val p = AssistPreferences(learning = true, autoTopics = true)
+        val topic = AssistFollow("one", "blender", now, team = false, pinned = true)
+        val subscribed = listOf(
+            topic,
+            topic.copy(id = "two", name = "private note"),
+            topic.copy(id = "three", name = "machine learning", interest = listOf(AssistInterest(now))),
+            topic.copy(id = "four", name = "astrophotography", paused = true)
+        )
+        coEvery { feed.read() } returns (7L to AssistFeedState(preferences = p, follows = subscribed))
+        coEvery { feed.validSource(any(), memory) } returns true
+        coEvery { feed.current(7L, 0L) } returns true
+        val assistant = VoiceAssistant(tasks, feed, privacy, memory, mockk())
+        suspend fun ask(canRecall: Boolean = true) = assistant.respond(VoiceAssistantCommand.FOLLOWING, "What am I following?", "voice", 4, { canRecall }, { true })
+        assertEquals("Your top public follows include machine learning, blender.", ask())
+        assertFalse(ask(false).contains("blender"))
+        coEvery { feed.current(7L, 0L) } returns false
+        assertFalse(ask().contains("blender"))
+        protection.value = PrivacyModeState(enabled = true)
+        assertNull(assistant.greeting())
+        assertFalse(ask().contains("blender"))
+        coVerify(exactly = 2) { feed.read() }
+    }
+}

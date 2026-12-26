@@ -215,6 +215,18 @@ internal object GitHubEffectiveRecovery {
                 Decision(Kind.INSPECT_FAILURE, "INSPECT_EXECUTION_FAILURE", "Restore GitHub connectivity and review saved work")
             anyFalse("resume_allowed") || anyFalse("retryable_without_new_input") || anyFalse("logical_continuation_allowed") ->
                 inspection(action, code)
+            action == "RESUME_UNVERIFIED_REQUIREMENTS" &&
+                stop != null &&
+                GitHubIntegrationReport.resumableReads(stop) &&
+                original == null &&
+                "verification_failure" !in report &&
+                code in setOf("", "GITHUB_TASK_INCOMPLETE") &&
+                report["task_outcome"] == JsonPrimitive("PARTIAL") &&
+                report["completion_verified"] == JsonPrimitive(false) &&
+                report["evidence_retention_complete"] == JsonPrimitive(true) &&
+                ledger?.get("recovery") == JsonPrimitive("RESUME_UNFINISHED_WORK") &&
+                ledger["unresolved_remote_outcomes"] == JsonPrimitive(0) ->
+                Decision(Kind.CONTINUE_WORK, "RESUME_UNFINISHED_WORK", "Recheck permissions and continue prepared reads")
             action == "RESUME_UNFINISHED_WORK" ->
                 Decision(Kind.CONTINUE_WORK, action, "Resume unfinished work")
             else -> inspection(action, code)
@@ -393,6 +405,7 @@ internal object GitHubEffectiveRecovery {
         },
         when (action) {
             "RESOLVE_CAPABILITY_PREREQUISITE" -> "Resolve missing execution capability"
+            "RESOLVE_AUTHORITATIVE_CONFORMANCE_GAPS" -> "Review missing operation proof at the saved revision"
             "RESTORE_REVIEW_COMPARISON_EVIDENCE" -> "Restore the revision-bound review comparison"
             "RETRY_AFTER_CONFIGURATION_CHANGE" -> "Review the required configuration"
             "CHANGE_CONTEXT_PLAN", "REPLAN_REQUEST_BUDGET" -> "Review the request context budget"

@@ -9,7 +9,10 @@ import java.io.File
 
 /** Copies logical rows under the caller's Room transaction, including data still in the WAL. */
 internal object CompleteBackupDatabase {
-    fun snapshot(source: SupportSQLiteDatabase, target: File) {
+    fun snapshot(source: SupportSQLiteDatabase, target: File, selection: CompleteBackupSelection? = null) {
+        // Retain the full schema but avoid copying heavy rows just to delete them in retainSections.
+        // Standalone snapshots and the legacy converter still receive the full database.
+        val selectedTables = selection?.let { tablesFor(it) + setOf("android_metadata", "room_master_table") }
         RunPolicySnapshotDatabase.validateReferences(source)
         dev.chungjungsoo.gptmobile.data.database.CombinedDocumentDatabase.validateReferences(source)
         SQLiteDatabase.openOrCreateDatabase(target, null).use { copy ->
@@ -22,7 +25,25 @@ internal object CompleteBackupDatabase {
                     while (cursor.moveToNext()) copy.execSQL(cursor.getString(0))
                 }
                 tables(source, includeMetadata = true).filterNot { it in AMAZON_OPERATIONAL }.forEach { table ->
-                    source.query("SELECT * FROM ${quote(table)}").use { rows -> copyRows(table, rows) { sql, values -> copy.execSQL(sql, values) } }
+                    if (selectedTables != null && table !in selectedTables) return@forEach
+                    // Never copy excluded local paths into pages of the portable SQLite file.
+                    val excluded = if (selection != null && !selection.includes(CompleteBackupSection.ATTACHMENTS)) {
+                        when (table) {
+                            "messages_v2" -> "attachments"
+                            "chats_v2" -> "draft_attachments"
+                            else -> null
+                        }
+                    } else {
+                        null
+                    }
+                    val projection = if (excluded == null) {
+                        "*"
+                    } else {
+                        columns(source, table).keys.joinToString { name ->
+                            if (name == excluded) "'[]' AS ${quote(name)}" else quote(name)
+                        }
+                    }
+                    source.query("SELECT $projection FROM ${quote(table)}").use { rows -> copyRows(table, rows) { sql, values -> copy.execSQL(sql, values) } }
                 }
                 source.query("SELECT sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL AND tbl_name NOT GLOB 'conversation_search_*'").use { cursor ->
                     while (cursor.moveToNext()) copy.execSQL(cursor.getString(0))
@@ -31,7 +52,6 @@ internal object CompleteBackupDatabase {
                 source.query("SELECT name, seq FROM sqlite_sequence WHERE name NOT GLOB 'conversation_search_*'").use { rows ->
                     copyRows("sqlite_sequence", rows) { sql, values -> copy.execSQL(sql, values) }
                 }
-                if (copy.rawQuery("SELECT name FROM sqlite_master WHERE name='messages_search'", null).use { it.moveToFirst() }) copy.execSQL("INSERT INTO messages_search(messages_search) VALUES('rebuild')")
                 copy.version = source.version
                 copy.setTransactionSuccessful()
             } finally {
@@ -53,7 +73,10 @@ internal object CompleteBackupDatabase {
                     }
                     copy.execSQL("DELETE FROM chats_v2 WHERE is_temporary = 1")
                     copy.execSQL("UPDATE chats_v2 SET last_share_token = NULL")
-                    if (copy.rawQuery("SELECT name FROM sqlite_master WHERE name='messages_search'", null).use { it.moveToFirst() }) copy.execSQL("INSERT INTO messages_search(messages_search) VALUES('rebuild')")
+                }
+                // Section exports rebuild once after pruning. Indexing temporary messages here is wasteful.
+                if (selection == null && copy.rawQuery("SELECT name FROM sqlite_master WHERE name='messages_search'", null).use { it.moveToFirst() }) {
+                    copy.execSQL("INSERT INTO messages_search(messages_search) VALUES('rebuild')")
                 }
                 copy.setTransactionSuccessful()
             } finally {
@@ -192,8 +215,10 @@ internal object CompleteBackupDatabase {
             destination.execSQL("DELETE FROM amazon_check_events")
             pauseRestoredAmazon(destination)
         }
-        quarantineRestoredGatewayQueue(destination)
-        rebuildSearch(destination)
+        if ("chats_v2" in selectedTables) {
+            quarantineRestoredGatewayQueue(destination)
+            rebuildSearch(destination)
+        }
     }
 
     private fun lockedConversationIds(database: SupportSQLiteDatabase): List<Long> {

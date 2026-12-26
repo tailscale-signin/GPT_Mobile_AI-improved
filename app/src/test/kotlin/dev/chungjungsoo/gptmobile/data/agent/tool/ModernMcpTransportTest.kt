@@ -490,6 +490,29 @@ class ModernMcpTransportTest {
         }
     }
 
+    @Test fun manualChecksAllowColdStartsWithoutExtendingAutomaticDiscovery() = runBlocking {
+        val observed = mutableListOf<Long?>()
+        val engine = MockEngine { request ->
+            observed += request.getCapabilityOrNull(io.ktor.client.plugins.HttpTimeoutCapability)?.requestTimeoutMillis
+            respond(rpcError(request, """{"code":-32601,"message":"Method not found"}"""), HttpStatusCode.OK)
+        }
+        HttpClient(engine) { install(io.ktor.client.plugins.HttpTimeout) }.use { client ->
+            val transport = ModernMcpTransport(client)
+            listOf(
+                McpDiscoveryTrigger.USER_RECONNECT,
+                McpDiscoveryTrigger.EXPLICIT_UNSPECIFIED,
+                McpDiscoveryTrigger.AUTOMATIC_RESOLUTION,
+                McpDiscoveryTrigger.AUTOMATIC_HEALTH,
+                McpDiscoveryTrigger.AUDIT_REFRESH
+            ).forEach { trigger ->
+                kotlinx.coroutines.withContext(McpDiscoveryContext(trigger)) {
+                    assertFalse(transport.supports(config, refresh = true))
+                }
+            }
+        }
+        assertEquals(listOf(15_000L, 15_000L, 5_000L, 5_000L, 5_000L), observed)
+    }
+
     @Test fun localDiscoveryTransportFailureNeverClaimsLegacySupport() = runBlocking {
         var requests = 0
         val localConfig = McpConnectionConfig("local-modern", "http://127.0.0.1:8101/mcp", true)

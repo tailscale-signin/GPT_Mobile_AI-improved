@@ -35,7 +35,7 @@ import dev.chungjungsoo.gptmobile.data.privacy.PrivacyCategory
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.PrivacyModeViewModel
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.PrivateTermsEditor
 
-/** One accessible switch for this draft. Settings change the default for future drafts. */
+/** One accessible switch for this draft. Privacy options control the details that get masked. */
 @Composable
 internal fun NewChatPrivacyControl(
     selected: Boolean,
@@ -65,14 +65,14 @@ internal fun NewChatPrivacyControl(
                 Text(
                     if (locked) "Privacy locked" else "Privacy Mode",
                     style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.testTag("${tag}_scope")
+                    modifier = Modifier.weight(1f, fill = false).testTag("${tag}_scope")
                 )
             }
             Switch(
                 checked = selected,
                 enabled = enabled && !locked,
                 onCheckedChange = null,
-                modifier = Modifier.graphicsLayer {
+                modifier = Modifier.testTag("${tag}_switch").graphicsLayer {
                     scaleX = 0.8f
                     scaleY = 0.8f
                 }

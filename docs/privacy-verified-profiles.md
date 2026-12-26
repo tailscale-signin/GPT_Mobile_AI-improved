@@ -1,13 +1,14 @@
 # Privacy Mode
 
-In a new Single, Multi or Combined chat, turn on **Privacy Mode** above Send. Open **Privacy options**
-to set the default for new chats, choose what to hide or add private words.
+New chats start with **Privacy Mode** off. Turn it on above Send in Single, Multi or Combined.
+The private chat shortcut turns it on for that draft. Open **Privacy options** to choose what
+to hide or add private words.
 A saved private chat stays locked. Starting a new private chat leaves earlier
 messages in the original conversation unchanged.
 
 ## What the switches do
 
-- **Use Privacy Mode by default** starts fresh text chats with masking on.
+- **Background privacy** pauses Virtual Assist independently of the switch in each chat.
 - **Names, contact details and addresses** can be switched separately. More
   categories include health, finances, private dates and credentials.
 - **My private words** lets you add phrases to match on this device.

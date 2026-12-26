@@ -52,6 +52,13 @@ internal object GitHubVerificationCheckpoint {
             null
         }
         val digest = accepted?.text("request_digest")?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
+        // The checklist includes saved integration defaults while the accepted contract
+        // retains the exact original bytes. Bind both only for this native projection.
+        val integrationRequest = accepted?.text("requested_actions")?.takeIf {
+            report["test_checklist"] is JsonObject && it.isNotBlank() && GitHubEvidenceBook.digest(it) == digest && GitHubTestChecklist.integration(it)
+        }?.let { task ->
+            GitHubRepresentativeScope.effectiveTask(GitHubIntegrationTestMode.effectiveTask(task, accepted), accepted)
+        }?.let(GitHubEvidenceBook::digest)
         val eligible = receipts.filterValues {
             it["trusted"] == JsonPrimitive(true) && it["success"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false)
         }
@@ -79,6 +86,7 @@ internal object GitHubVerificationCheckpoint {
                         put("schema", INPUT_SCHEMA)
                         put("binding", binding)
                         digest?.let { put("request_digest", it) }
+                        integrationRequest?.let { put("integration_request_sha256", it) }
                         put("accepted_criteria_count", criteria?.size ?: 0)
                         criteria?.let { put("accepted_criteria_sha256", GitHubEvidenceBook.digest(it.toString())) }
                         put("eligible_receipt_count", eligible.size)

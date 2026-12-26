@@ -13,6 +13,7 @@ import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSection
 import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSelection
 import dev.chungjungsoo.gptmobile.data.backup.RestorePhase
 import dev.chungjungsoo.gptmobile.data.backup.RestoreProgress
+import dev.chungjungsoo.gptmobile.data.backup.RestoreRequirement
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ProviderConnection
 import dev.chungjungsoo.gptmobile.data.model.AppFeature
@@ -25,6 +26,8 @@ import dev.chungjungsoo.gptmobile.data.model.parseProfileLabels
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -34,6 +37,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -67,9 +71,13 @@ class SettingViewModelV2 @Inject constructor(
     val backupStatus: StateFlow<BackupStatus> = _backupStatus.asStateFlow()
 
     private val backupProtectionMutex = Mutex()
+    private var backupOpenJob: Job? = null
     private val backupSelectionMutex = Mutex()
     private var restoreInspectionGeneration = 0L
-    private var restoreInspectionJob: kotlinx.coroutines.Job? = null
+    private var restoreInspectionJob: Job? = null
+    private var backupOperationJob: Job? = null
+
+    @Volatile private var backupOperationGeneration = 0L
     private val _backupUi = MutableStateFlow(BackupUiState(isBusy = true))
     val backupUi: StateFlow<BackupUiState> = _backupUi.asStateFlow()
 
@@ -84,7 +92,7 @@ class SettingViewModelV2 @Inject constructor(
         viewModelScope.launch {
             try {
                 _backupStatus.value = completeBackupManager.getBackupStatus()
-                val selection = completeBackupManager.savedSelection()
+                val selection = completeBackupManager.savedSelection().forExport()
                 val recent = completeBackupManager.recentBackups()
                 _backupUi.update { it.copy(selection = selection, recentBackups = recent) }
             } catch (error: CancellationException) {
@@ -101,6 +109,8 @@ class SettingViewModelV2 @Inject constructor(
         viewModelScope.launch {
             try {
                 _backupStatus.value = completeBackupManager.getBackupStatus()
+                val recent = completeBackupManager.recentBackups()
+                _backupUi.update { it.copy(recentBackups = recent) }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -409,28 +419,26 @@ class SettingViewModelV2 @Inject constructor(
     }
 
     fun openBackupRestoreDialog() {
+        if (_backupUi.value.isWorking) {
+            _dialogState.update { it.copy(isBackupRestoreDialogOpen = true) }
+            return
+        }
         if (_backupUi.value.isBusy) return
         refreshBackupStatus()
         _dialogState.update { it.copy(isBackupRestoreDialogOpen = true) }
-        _backupUi.update { it.copy(isBusy = true) }
-        viewModelScope.launch {
+        _backupUi.update { it.copy(isBusy = true, isLoadingProtection = true) }
+        backupOpenJob = viewModelScope.launch {
             try {
-                val recent = completeBackupManager.recentBackups()
-                _backupUi.update { it.copy(recentBackups = recent) }
-                backupProtectionMutex.withLock { loadBackupProtection() }
+                val protection = backupProtectionMutex.withLock { completeBackupManager.savedProtection() }
+                if (isActive) _backupUi.update { it.copy(passwordProtectionEnabled = protection.enabled, backupPassword = protection.password) }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                _backupUi.update { it.copy(message = "Could not load saved backup password. Enter it again.", isError = true) }
+                if (isActive) _backupUi.update { it.copy(backupPassword = "", message = "Could not load saved backup password. Enter it again.", isError = true) }
             } finally {
-                _backupUi.update { it.copy(isBusy = false) }
+                if (isActive) _backupUi.update { it.copy(isBusy = false, isLoadingProtection = false) }
             }
         }
-    }
-
-    private suspend fun loadBackupProtection() {
-        val protection = completeBackupManager.savedProtection()
-        _backupUi.update { it.copy(passwordProtectionEnabled = protection.enabled, backupPassword = protection.password) }
     }
 
     private suspend fun saveBackupProtection() {
@@ -451,10 +459,19 @@ class SettingViewModelV2 @Inject constructor(
     }
 
     fun closeBackupRestoreDialog() {
-        if (_backupUi.value.isBusy) return
+        if (_backupUi.value.isWorking && !_backupUi.value.isRestoring) {
+            _dialogState.update { it.copy(isBackupRestoreDialogOpen = false) }
+            return
+        }
+        if (_backupUi.value.isLoadingProtection) {
+            backupOpenJob?.cancel()
+            backupOpenJob = null
+        } else if (_backupUi.value.isBusy) {
+            return
+        }
         _backupUi.update {
             BackupUiState(
-                selection = it.selection,
+                selection = it.selection.forExport(),
                 passwordProtectionEnabled = it.passwordProtectionEnabled,
                 backupPassword = it.backupPassword,
                 recentBackups = it.recentBackups
@@ -491,9 +508,10 @@ class SettingViewModelV2 @Inject constructor(
     }
 
     private fun persistBackupSelection(selection: CompleteBackupSelection) {
+        val export = selection.forExport()
         viewModelScope.launch {
             try {
-                backupSelectionMutex.withLock { completeBackupManager.saveSelection(selection) }
+                backupSelectionMutex.withLock { completeBackupManager.saveSelection(export) }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -504,7 +522,8 @@ class SettingViewModelV2 @Inject constructor(
 
     fun updateBackupSection(section: CompleteBackupSection, enabled: Boolean) {
         if (!_backupUi.value.isBusy && !_backupUi.value.isWorking) {
-            val next = _backupUi.value.selection.toggled(section, enabled)
+            val selected = _backupUi.value.selection.toggled(section, enabled)
+            val next = if (_backupUi.value.restorePreview != null) selected else selected.forExport()
             persistBackupSelection(next)
             _backupUi.update {
                 it.copy(
@@ -519,18 +538,14 @@ class SettingViewModelV2 @Inject constructor(
 
     fun updateBackupGroup(group: dev.chungjungsoo.gptmobile.data.backup.CompleteBackupGroup?, enabled: Boolean) {
         if (_backupUi.value.isBusy || _backupUi.value.isWorking) return
-        val next = group?.let { _backupUi.value.selection.toggled(it, enabled) }
+        val selected = group?.let { _backupUi.value.selection.toggled(it, enabled) }
             ?: if (enabled) CompleteBackupSelection.ALL else CompleteBackupSelection(emptySet())
+        val next = if (_backupUi.value.restorePreview != null) selected else selected.forExport()
         persistBackupSelection(next)
         _backupUi.update { it.copy(selection = next, message = null, isError = false) }
     }
 
-    fun selectAllBackupSections() {
-        if (!_backupUi.value.isBusy && !_backupUi.value.isWorking) {
-            persistBackupSelection(CompleteBackupSelection.ALL)
-            _backupUi.update { it.copy(selection = CompleteBackupSelection.ALL, message = null, isError = false) }
-        }
-    }
+    fun selectAllBackupSections() = updateBackupGroup(null, true)
 
     fun clearBackupSections() {
         if (!_backupUi.value.isBusy && !_backupUi.value.isWorking) {
@@ -558,7 +573,8 @@ class SettingViewModelV2 @Inject constructor(
                 restorePreview = null,
                 isInspectingRestore = false,
                 restoreUri = null,
-                backupUri = null,
+                legacyPassword = "",
+                selection = it.selection.forExport(),
                 recoveryKeyUri = null,
                 requiresRecoveryKey = false,
                 requiresLegacyPassword = false
@@ -568,6 +584,11 @@ class SettingViewModelV2 @Inject constructor(
     }
 
     fun cancelBackupPicker() {
+        if (_backupUi.value.isWorking) return
+        resetBackupPicker()
+    }
+
+    private fun resetBackupPicker() {
         invalidateRestoreInspection()
         _backupUi.update {
             it.copy(
@@ -578,7 +599,8 @@ class SettingViewModelV2 @Inject constructor(
                 restorePreview = null,
                 isInspectingRestore = false,
                 restoreUri = null,
-                backupUri = null,
+                legacyPassword = "",
+                selection = it.selection.forExport(),
                 recoveryKeyUri = null,
                 requiresRecoveryKey = false,
                 requiresLegacyPassword = false
@@ -596,38 +618,19 @@ class SettingViewModelV2 @Inject constructor(
             _backupUi.update { it.copy(isBusy = false, message = "Select at least one backup section.", isError = true) }
             return
         }
-        if (state.passwordProtectionEnabled && state.backupPassword.length < 8) {
+        if (state.encryptBackup && (state.backupPassword.isBlank() || state.backupPassword.length < 8)) {
             _backupUi.update { it.copy(isBusy = false, message = "Use a backup password with at least 8 characters.", isError = true) }
             return
         }
-        if (state.selection.requiresEncryption && !state.passwordProtectionEnabled) {
-            _backupUi.update {
-                it.copy(isBusy = false, backupUri = uri, message = "Choose a separate recovery key file to encrypt this backup without a password.")
-            }
-            return
-        }
+        if (state.isWorking) return
         runBackupOperation {
             backupProtectionMutex.withLock { saveBackupProtection() }
             completeBackupManager.backup(
                 uri,
-                state.selection,
-                state.backupPassword.takeIf { state.passwordProtectionEnabled },
-                encrypt = state.passwordProtectionEnabled
+                state.selection.forExport(),
+                state.backupPassword.takeIf { state.encryptBackup },
+                encrypt = state.encryptBackup
             )
-        }
-    }
-
-    fun backupRecoveryKeySelected(uri: Uri?) {
-        val state = _backupUi.value
-        val destination = state.backupUri ?: return
-        if (uri == null) {
-            cancelBackupPicker()
-            _backupUi.update { it.copy(message = "Backup canceled: save a recovery key to use passwordless encryption.") }
-            return
-        }
-        _backupUi.update { it.copy(backupUri = null) }
-        runBackupOperation {
-            completeBackupManager.backup(destination, state.selection, recoveryKeyUri = uri)
         }
     }
 
@@ -651,35 +654,68 @@ class SettingViewModelV2 @Inject constructor(
             return
         }
         invalidateRestoreInspection()
-        val generation = restoreInspectionGeneration
         _backupUi.update {
-            it.copy(isBusy = true, restorePreview = null, restoreUri = null, isInspectingRestore = false, recoveryKeyUri = null, requiresRecoveryKey = false, requiresLegacyPassword = false)
+            it.copy(
+                isBusy = true,
+                restorePreview = null,
+                restoreUri = uri,
+                isInspectingRestore = true,
+                recoveryKeyUri = null,
+                requiresRecoveryKey = false,
+                requiresLegacyPassword = false,
+                legacyPassword = "",
+                message = null,
+                isError = false
+            )
+        }
+        inspectWithDeadline(30_000L, readingHeader = true) { generation ->
+            val requirement = completeBackupManager.restoreRequirement(uri)
+            if (generation != restoreInspectionGeneration) return@inspectWithDeadline
+            _backupUi.update {
+                it.copy(
+                    isBusy = false,
+                    isInspectingRestore = false,
+                    requiresLegacyPassword = requirement == RestoreRequirement.PASSWORD,
+                    requiresRecoveryKey = requirement == RestoreRequirement.RECOVERY_KEY
+                )
+            }
+            // Never auto-unlock a password archive using the saved export preference.
+            if (requirement == RestoreRequirement.NONE) inspectRestore()
+        }
+    }
+
+    /** Keep the timeout independent of providers that block even after a coroutine is cancelled. */
+    private fun inspectWithDeadline(timeoutMs: Long, readingHeader: Boolean, block: suspend (Long) -> Unit) {
+        val generation = ++restoreInspectionGeneration
+        val deadline = viewModelScope.launch {
+            delay(timeoutMs)
+            if (generation == restoreInspectionGeneration && _backupUi.value.isInspectingRestore) {
+                cancelBackupPicker()
+                _backupUi.update {
+                    it.copy(message = "Reading the backup took too long. Save a local copy and try again.", isError = true)
+                }
+            }
         }
         restoreInspectionJob = viewModelScope.launch {
             try {
-                val requiresPassword = completeBackupManager.requiresPassword(uri)
-                val requiresKey = completeBackupManager.requiresRecoveryKey(uri)
-                if (generation != restoreInspectionGeneration) return@launch
-                _backupUi.update {
-                    it.copy(
-                        isBusy = false,
-                        restoreUri = uri,
-                        requiresLegacyPassword = requiresPassword,
-                        legacyPassword = if (requiresPassword) it.backupPassword else "",
-                        requiresRecoveryKey = requiresKey,
-                        message = null,
-                        isError = false
-                    )
-                }
-                if (!requiresKey && (!requiresPassword || _backupUi.value.legacyPassword.isNotBlank())) inspectRestore()
+                block(generation)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 if (generation == restoreInspectionGeneration) {
                     _backupUi.update {
-                        it.copy(isBusy = false, restoreUri = null, message = error.localizedMessage ?: "Could not inspect the backup file.", isError = true)
+                        it.copy(
+                            isBusy = false,
+                            isInspectingRestore = false,
+                            restoreUri = if (readingHeader) null else it.restoreUri,
+                            legacyPassword = "",
+                            message = error.localizedMessage?.takeIf(String::isNotBlank) ?: "Could not preview this backup.",
+                            isError = true
+                        )
                     }
                 }
+            } finally {
+                deadline.cancel()
             }
         }
     }
@@ -695,21 +731,11 @@ class SettingViewModelV2 @Inject constructor(
         ) {
             return
         }
-        // Advance identity without cancelling the current picker callback that may invoke us.
-        val generation = ++restoreInspectionGeneration
         _backupUi.update { it.copy(isBusy = true, isInspectingRestore = true, restorePreview = null, message = null, isError = false) }
-        restoreInspectionJob = viewModelScope.launch {
-            try {
-                val preview = completeBackupManager.previewRestore(uri, state.legacyPassword.takeIf(String::isNotBlank), state.recoveryKeyUri)
-                if (generation == restoreInspectionGeneration) {
-                    _backupUi.update { it.copy(isBusy = false, isInspectingRestore = false, restorePreview = preview) }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                if (generation == restoreInspectionGeneration) {
-                    _backupUi.update { it.copy(isBusy = false, isInspectingRestore = false, message = error.localizedMessage ?: "Could not preview this backup.", isError = true) }
-                }
+        inspectWithDeadline(180_000L, readingHeader = false) { generation ->
+            val preview = completeBackupManager.previewRestore(uri, state.legacyPassword.takeIf(String::isNotBlank), state.recoveryKeyUri)
+            if (generation == restoreInspectionGeneration) {
+                _backupUi.update { it.copy(isBusy = false, isInspectingRestore = false, restorePreview = preview) }
             }
         }
     }
@@ -720,7 +746,7 @@ class SettingViewModelV2 @Inject constructor(
         if (state.isBusy || state.isWorking) return
         if (state.requiresLegacyPassword && state.legacyPassword.isBlank()) {
             _backupUi.update {
-                it.copy(message = "Enter the password used by this older encrypted backup.", isError = true)
+                it.copy(message = "Enter the password used to encrypt this backup.", isError = true)
             }
             return
         }
@@ -730,32 +756,55 @@ class SettingViewModelV2 @Inject constructor(
             _backupUi.update { it.copy(message = "Preview the backup and select available contents before restoring.", isError = true) }
             return
         }
-        _backupUi.update { it.copy(restoreUri = null, isBusy = true) }
-        runBackupOperation(restoring = true) {
+        _backupUi.update { it.copy(restoreUri = null, legacyPassword = "", isBusy = true) }
+        runBackupOperation(restoring = true) { generation ->
             val password = state.legacyPassword.takeIf(String::isNotBlank)
-            backupProtectionMutex.withLock {
-                val result = completeBackupManager.restoreReviewedWithProgress(
-                    uri,
-                    password,
-                    state.selection,
-                    state.recoveryKeyUri,
-                    preview
-                ) { progress ->
-                    _backupUi.update { ui ->
-                        if (ui.isWorking && ui.isRestoring) ui.copy(restoreProgress = progress) else ui
-                    }
+            // Drain earlier preference writes, but never hold the preference lock while a
+            // document provider may be blocked. The manager serializes the restore itself.
+            backupProtectionMutex.withLock { Unit }
+            val result = completeBackupManager.restoreReviewedWithProgress(
+                uri,
+                password,
+                state.selection,
+                state.recoveryKeyUri,
+                preview
+            ) { progress ->
+                _backupUi.update { ui ->
+                    if (!ui.isWorking || !ui.isRestoring || generation != backupOperationGeneration) throw CancellationException()
+                    ui.copy(restoreProgress = progress)
                 }
-                if (result.success) loadBackupProtection()
-                result
             }
+            if (result.success && generation == backupOperationGeneration) {
+                val protection = backupProtectionMutex.withLock { completeBackupManager.savedProtection() }
+                if (generation == backupOperationGeneration) {
+                    _backupUi.update { it.copy(passwordProtectionEnabled = protection.enabled, backupPassword = protection.password) }
+                }
+            }
+            result
         }
     }
 
     private val _restoreCompleted = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val restoreCompleted = _restoreCompleted.asSharedFlow()
 
-    private fun runBackupOperation(restoring: Boolean = false, operation: suspend () -> BackupRestoreResult) {
+    fun cancelRestorePreparation() {
+        // Compete atomically with the last progress update before the live transaction.
+        // Do not wait on a stalled provider to give the user's screen back.
+        while (true) {
+            val state = _backupUi.value
+            if (!state.canCancelRestore) return
+            if (_backupUi.compareAndSet(state, state.copy(isWorking = false, message = "Restore cancelled."))) {
+                backupOperationGeneration++
+                backupOperationJob?.cancel()
+                resetBackupPicker()
+                return
+            }
+        }
+    }
+
+    private fun runBackupOperation(restoring: Boolean = false, operation: suspend (Long) -> BackupRestoreResult) {
         if (_backupUi.value.isWorking) return
+        val generation = ++backupOperationGeneration
         _backupUi.update {
             it.copy(
                 isBusy = true,
@@ -767,33 +816,37 @@ class SettingViewModelV2 @Inject constructor(
                 workingMessage = if (restoring) "Opening backup…" else "Preparing your backup…"
             )
         }
-        viewModelScope.launch {
+        backupOperationJob = viewModelScope.launch {
             try {
-                val result = operation()
+                val result = operation(generation)
+                if (generation != backupOperationGeneration) return@launch
                 _backupUi.update {
                     it.copy(
                         message = result.message,
                         isError = !result.success,
-                        legacyPassword = if (result.success) "" else it.legacyPassword
+                        legacyPassword = ""
                     )
                 }
                 refreshBackupStatus()
-                val recent = completeBackupManager.recentBackups()
-                _backupUi.update { it.copy(recentBackups = recent) }
                 if (result.success) {
                     fetchPlatforms()
                     if (restoring) {
                         // Unlock the completed dialog before notifying the host to close it.
-                        cancelBackupPicker()
+                        resetBackupPicker()
                         _restoreCompleted.emit(Unit)
                     }
+                }
+                if (!restoring && !_dialogState.value.isBackupRestoreDialogOpen) {
+                    _uiEvent.emit(UiEvent.ShowToast(result.message))
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                _backupUi.update { it.copy(message = error.localizedMessage ?: "Backup or restore failed.", isError = true) }
+                if (generation == backupOperationGeneration) {
+                    _backupUi.update { it.copy(message = error.localizedMessage ?: "Backup or restore failed.", isError = true) }
+                }
             } finally {
-                cancelBackupPicker()
+                if (generation == backupOperationGeneration) resetBackupPicker()
             }
         }
     }
@@ -807,23 +860,36 @@ class SettingViewModelV2 @Inject constructor(
         val restorePreview: BackupRestorePreview? = null,
         val isInspectingRestore: Boolean = false,
         val isBusy: Boolean = false,
+        val isLoadingProtection: Boolean = false,
         val isWorking: Boolean = false,
         val isRestoring: Boolean = false,
         val restoreProgress: RestoreProgress? = null,
         val workingMessage: String = "Working…",
         val restoreUri: Uri? = null,
-        val backupUri: Uri? = null,
         val recoveryKeyUri: Uri? = null,
         val requiresRecoveryKey: Boolean = false,
         val recentBackups: List<dev.chungjungsoo.gptmobile.data.backup.RecentBackup> = emptyList(),
         val message: String? = null,
         val isError: Boolean = false
     ) {
+        val canCancelRestore: Boolean
+            get() = isWorking &&
+                isRestoring &&
+                restoreProgress?.phase in setOf(
+                    RestorePhase.READING,
+                    RestorePhase.CONVERTING,
+                    RestorePhase.DECRYPTING,
+                    RestorePhase.EXTRACTING,
+                    RestorePhase.VERIFYING,
+                    RestorePhase.PREPARING
+                )
+        val encryptBackup: Boolean
+            get() = passwordProtectionEnabled || selection.requiresEncryption
         val canBackup: Boolean
             get() = !isBusy &&
                 !isWorking &&
                 selection.sections.isNotEmpty() &&
-                (!passwordProtectionEnabled || backupPassword.length >= 8)
+                (!encryptBackup || (backupPassword.isNotBlank() && backupPassword.length >= 8))
     }
 
     sealed interface UiEvent {

@@ -77,7 +77,8 @@ internal class VoiceBackgroundPlayback @Inject constructor(
             }
             release(active)
         }
-        if (!playing || roomId <= 0 || key == null || !session.canStartPlaybackService) return
+        // Virtual Assist speaks only while its voice screen is in the foreground.
+        if (!playing || roomId <= 0 || key == null || key.startsWith(ASSISTANT_SPEECH_PREFIX) || !session.canStartPlaybackService) return
         stopCurrent()
         val message = runtime.activeMessage.value?.takeIf { it.key == key } ?: runtime.playback.active?.identity?.takeIf { it.key == key }
         val notice = VoicePlaybackNotice(UUID.randomUUID().toString(), roomId, message, state.phase)

@@ -19,6 +19,7 @@ import dev.chungjungsoo.gptmobile.data.model.ApiType
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.DynamicTheme
+import dev.chungjungsoo.gptmobile.data.model.FavoriteFolders
 import dev.chungjungsoo.gptmobile.data.model.FreeAiProvider
 import dev.chungjungsoo.gptmobile.data.model.LocalRuntimeBackend
 import dev.chungjungsoo.gptmobile.data.model.ThemeMode
@@ -263,6 +264,9 @@ class SettingRepositoryImpl @Inject constructor(
 
     override fun observeFeatureSettings(): Flow<AppFeatureSettings> =
         settingDataSource.observeFeatureSettings().map { migrateAssistPermissions(it) }
+
+    override suspend fun mutateFavoriteFolders(transform: (FavoriteFolders) -> FavoriteFolders) =
+        settingDataSource.mutateFavoriteFolders(transform)
 
     override suspend fun getFavoriteGroups(): List<String> = settingDataSource.getFavoriteGroups()
 

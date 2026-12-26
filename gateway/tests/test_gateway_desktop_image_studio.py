@@ -1,0 +1,331 @@
+"""Exercise actual admission, queue, encrypted store, workflow encoding and response decoding."""
+import base64
+from contextlib import contextmanager
+import hashlib
+import io
+import json
+from pathlib import Path
+import struct
+import sys
+import tempfile
+import threading
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+import zlib
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+import httpx
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from desktop.control_server import ControlError, proxy_permission
+from desktop.image_setup import ImageWorker, configure, usage, verified_download
+from desktop.native_bridge import dispatch
+from gateway_security import DeviceStore
+from v14.config import Config
+from v14.identity import Admission
+from v14.image_comfy import Comfy, ENCODER, FLUX, ImageError, MIB, PNG, VAE, frame_update, png_pixels
+from v14.image_jobs import ImageJobs, settings, sampler_eta
+from v14.image_routes import install_image_routes
+from v14.inference_scheduler import FairInferenceScheduler
+
+BASE = '/gateway/images'
+ID = '8fe31bd2-391a-4944-8875-023f051adc82'
+PATH = BASE + '/jobs/' + ID
+RAW = dict(id=ID, prompt='a test rendering of an arctic lighthouse', seed=15, width=256, height=256,
+           model='checkpoint/example.safetensors', count=1)
+OWNER = {'Tailscale-User-Login': 'owner@example.com'}
+
+
+def png(side=256, note=False):
+    def chunk(name, body):
+        return struct.pack('>I', len(body)) + name + body + struct.pack('>I', zlib.crc32(name + body))
+    return (PNG + chunk(b'IHDR', struct.pack('>IIBBBBB', side, side, 8, 2, 0, 0, 0)) +
+            (chunk(b'tEXt', b'prompt\0private') if note else b'') +
+            chunk(b'IDAT', zlib.compress((b'\0' + b'\xaa\x85\x04' * side) * side)) + chunk(b'IEND', b''))
+
+
+def preview(prompt):
+    metadata = json.dumps(dict(prompt_id=prompt, image_type='image/png')).encode()
+    return struct.pack('>II', 4, len(metadata)) + metadata + png()
+
+
+class Backend:
+    """Only replace the ComfyUI endpoint and CUDA observations."""
+    def __init__(self):
+        self.hold = self.disconnect = self.failed = False
+        self.posts, self.uploads, self.cancelled = [], [], []
+        self.entered = threading.Event()
+
+    def request(self, req):
+        path = req.url.path
+        if path == '/system_stats':
+            return httpx.Response(200, json=dict(system=dict(argv=['--offline', '--disable-metadata', str(Path('managed/input'))]),
+                devices=[dict(type='cuda', name='Fixture GPU', vram_free=9000 * MIB, vram_total=16000 * MIB)]))
+        if path.startswith('/models/'):
+            return httpx.Response(200, json={'checkpoints': ['example.safetensors', '../bad.safetensors', 'bad.pkl'],
+                'diffusion_models': [FLUX], 'text_encoders': [ENCODER], 'vae': [VAE]}[path.split('/')[-1]])
+        if path == '/upload/image':
+            data = req.read()
+            self.uploads.append(data)
+            name = data.split(b'filename="')[1].split(b'"')[0].decode()
+            return httpx.Response(200, json=dict(name=name, type='input', subfolder=''))
+        if path == '/prompt':
+            body = json.loads(req.read())
+            self.posts.append(body)
+            self.entered.set()
+            if self.disconnect:
+                raise httpx.ReadTimeout('lost receipt')
+            return httpx.Response(200, json=dict(prompt_id=body['prompt_id']))
+        if path.startswith('/api/jobs/'):
+            self.cancelled.append(path)
+            return httpx.Response(200, json={'cancelled': True})
+        if path.startswith('/history/'):
+            if self.hold:
+                return httpx.Response(200, json={})
+            uid = path.split('/')[-1]
+            graph = next(x['prompt'] for x in self.posts if x['prompt_id'] == uid)
+            output = next(key for key, node in graph.items() if node['class_type'] == 'PreviewImage')
+            entry = dict(type='temp', filename='ComfyUI_temp_sample_00001_.png', subfolder='')
+            return httpx.Response(200, json={uid: dict(status=dict(status_str='error' if self.failed else 'success'),
+                                                     outputs={output: dict(images=[entry])})})
+        if path == '/view':
+            return httpx.Response(200, content=png(note=True))
+        if path in ('/history', '/free'):
+            return httpx.Response(200, json={})
+        raise AssertionError(path)
+
+    def client(self, port, managed):
+        service = self
+
+        class FixtureComfy(Comfy):
+            @contextmanager
+            def observe(self, _):
+                frames = iter((1, 2))
+                def read(seconds):
+                    step = next(frames, None)
+                    if step is None:
+                        return None
+                    uid = service.posts[-1]['prompt_id']
+                    if step == 1:
+                        return json.dumps(dict(type='progress', data=dict(prompt_id=uid, value=1, max=4)))
+                    return preview(uid)
+                yield read
+        result = FixtureComfy(port, managed)
+        result.client.close()
+        result.client = httpx.Client(transport=httpx.MockTransport(self.request), base_url='http://127.0.0.1:8198')
+        return result
+
+
+class StudioTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.runtime = SimpleNamespace(GATEWAY_JOB_DB_PATH=self.root / 'data' / 'jobs.sqlite',
+            gateway_conversations=SimpleNamespace(gateway_id=lambda: 'gateway-1'),
+            selected_model_scheduler=FairInferenceScheduler())
+        self.host, self.allowed = Backend(), True
+        self.renderer = (8198, Path('managed'))
+
+    def client(self, shared=False):
+        app = FastAPI()
+        config = Config(mode='open_network') if shared else Config(mode='trusted_proxy', trusted_users={
+            'owner@example.com': dict(principalId='owner', scopes=['chat', 'tools']),
+            'second@example.com': dict(principalId='second', scopes=['chat', 'tools']),
+            'reader@example.com': dict(principalId='reader', scopes=['chat'])}).validate()
+        app.add_middleware(Admission, config=config, store=DeviceStore(self.root / 'auth.db'))
+
+        def factory(runtime, check):
+            return ImageJobs(runtime, check, configuration=lambda: self.renderer, adapter=self.host.client)
+        install_image_routes(app, self.runtime, lambda principal: self.allowed, factory)
+        return TestClient(app, base_url='http://127.0.0.1:8090', client=('127.0.0.1', 1234), headers=OWNER)
+
+    def wait(self, client, status='completed'):
+        for _ in range(150):
+            result = client.get(PATH).json()
+            if result.get('status') == status:
+                return result
+            time.sleep(.025)
+        self.fail(str(result))
+
+    def test_model_discovery_owner_and_immutable_receipt(self):
+        self.host.disconnect = True
+        with self.client() as c:
+            models = c.get('/v1' + BASE + '/models').json()
+            self.assertEqual([m['family'] for m in models['models']], ['flux2', 'checkpoint'])
+            self.assertEqual(models['freeVramMiB'], 9000)
+            self.assertNotIn('weights', models['models'][0])
+            self.assertEqual(c.post(BASE + '/jobs', json=RAW).status_code, 200)
+            state = self.wait(c)
+            self.assertEqual(state['progress'], 100)
+            self.assertEqual(state['vramUsedMiB'], 7000)
+            self.assertEqual(state['device'], 'Fixture GPU')
+            self.assertEqual(c.get(PATH + '/results/0').content, png())
+            self.assertEqual(c.get(PATH + '/results/1').status_code, 404)
+            self.assertEqual(c.post(PATH + '/cancel').json()['status'], 'completed')
+            self.assertEqual(c.post(BASE + '/jobs', json=dict(RAW, seed=3)).status_code, 409)
+            for suffix in ('', '/results/0', '/preview'):
+                self.assertEqual(c.get(PATH + suffix, headers={'Tailscale-User-Login': 'second@example.com'}).status_code, 404)
+        self.assertIn('1 recent images', usage(self.root))
+        self.assertNotIn(RAW['prompt'], usage(self.root))
+        stored = ImageJobs.path(self.runtime).read_bytes()
+        self.assertNotIn(RAW['prompt'].encode(), stored)
+        self.assertNotIn(PNG, stored)
+        with self.client() as c:
+            self.assertEqual(c.post(BASE + '/jobs', json=RAW).json()['status'], 'completed')
+            self.assertEqual(c.get(PATH + '/results/0').content, png())
+            self.assertEqual(c.post(PATH + '/forget').json(), {'forgotten': True})
+            self.assertEqual(c.get(PATH).status_code, 404)
+        self.assertEqual(len(self.host.posts), 1)
+
+    def test_mid_render_restart_only_observes_the_original_prompt(self):
+        self.host.hold = True
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=RAW)
+            self.assertTrue(self.host.entered.wait(2))
+        self.host.hold = False
+        with self.client() as c:
+            self.wait(c)
+        self.assertEqual(len(self.host.posts), 1)
+
+    def test_progress_preview_and_targeted_cancellation(self):
+        self.host.hold = True
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=RAW)
+            self.assertTrue(self.host.entered.wait(2))
+            for _ in range(80):
+                if c.get(PATH + '/preview').status_code == 200:
+                    break
+                time.sleep(.02)
+            self.assertEqual(c.get(PATH).json()['progress'], 25)
+            self.assertEqual(c.get(PATH + '/preview').content, png())
+            self.assertFalse(frame_update(preview('other'), 'original'))
+            self.assertEqual(c.post(PATH + '/forget').status_code, 409)
+            c.post(PATH + '/cancel')
+            self.wait(c, 'cancelled')
+            self.assertEqual(c.get(PATH + '/preview').status_code, 204)
+            self.assertEqual(c.get(PATH + '/results/0').status_code, 404)
+        self.assertEqual(self.host.cancelled, ['/api/jobs/' + self.host.posts[0]['prompt_id'] + '/cancel'])
+
+    def test_busy_llama_slot_and_grant_revocation(self):
+        scheduler = self.runtime.selected_model_scheduler
+        lease = scheduler.acquire('interactive')
+        with self.client() as c:
+            try:
+                self.assertEqual(c.post(BASE + '/jobs', json=RAW).json()['status'], 'queued')
+                self.assertFalse(self.host.entered.wait(.1))
+                self.allowed = False
+            finally:
+                scheduler.release(lease)
+            self.assertEqual(c.get(PATH).status_code, 403)
+            time.sleep(.15)
+            self.allowed = True
+            self.wait(c, 'failed')
+        self.assertFalse(self.host.posts)
+
+    def test_masked_checkpoint_and_private_cleanup(self):
+        data = base64.b64encode(png(note=True)).decode()
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=dict(RAW, private=True, references=[data], mask=data))
+            self.wait(c)
+            self.assertEqual(len(self.host.uploads), 2)
+            self.assertNotIn(b'prompt\x00private', self.host.uploads[0])
+            nodes = {x['class_type'] for x in self.host.posts[0]['prompt'].values()}
+            self.assertTrue({'ImageCompositeMasked', 'SetLatentNoiseMask', 'KSampler'} <= nodes)
+            self.assertEqual(c.get(PATH + '/results/0').content, png())
+        with self.client() as c:
+            self.assertEqual(c.get(PATH).status_code, 404)
+
+    def test_flux_reference_workflow_and_model_error(self):
+        self.host.failed = True
+        with self.client() as c:
+            refs = [base64.b64encode(png()).decode()] * 2
+            c.post(BASE + '/jobs', json=dict(RAW, references=refs, model='flux2/' + FLUX))
+            self.wait(c, 'failed')
+            nodes = [x['class_type'] for x in self.host.posts[0]['prompt'].values()]
+            self.assertEqual(nodes.count('ReferenceLatent'), 4)
+            self.assertIn('Flux2Scheduler', nodes)
+            self.assertNotIn('SaveImage', nodes)
+
+    def test_invalid_payloads_and_disabled_plugin(self):
+        with self.client() as c:
+            for bad in (dict(references=['https://invalid']), dict(width=255), dict(steps=True),
+                        dict(count=10), dict(workflow={}), dict(mask='no source'), dict(negative=0)):
+                self.assertEqual(c.post(BASE + '/jobs', json=dict(RAW, **bad)).status_code, 400, str(bad))
+            self.assertEqual(c.post(BASE + '/jobs', json=dict(RAW, model='../bad')).status_code, 409)
+            self.renderer = (8188, None)
+            self.assertEqual(c.post(BASE + '/jobs', json=dict(RAW, private=True)).status_code, 409)
+            self.renderer = None
+            self.assertEqual(c.get(BASE + '/models').status_code, 409)
+            self.assertEqual(c.post(BASE + '/jobs', json=RAW).status_code, 409)
+        self.assertFalse(self.host.posts)
+        with self.assertRaises(ImageError):
+            png_pixels(png()[:-1])
+
+    def test_no_shared_network_reader_or_cross_installation_mutations(self):
+        with self.client(shared=True) as c:
+            self.assertEqual(c.get(BASE + '/models').status_code, 403)
+        with self.client() as c:
+            self.assertEqual(c.get(BASE + '/models', headers={'Tailscale-User-Login': 'reader@example.com'}).status_code, 403)
+            self.assertEqual(c.post(BASE + '/jobs', json=RAW, headers={
+                'X-Gateway-Installation-ID': 'other', 'X-Gateway-Principal-ID': 'tailnet:owner'}).status_code, 409)
+        grant = {'role': 'owner', 'repositories': '[]'}
+        proxy_permission(PATH + '/results/0', 'GET', {}, grant)
+        proxy_permission(BASE + '/jobs', 'POST', RAW, grant)
+        with self.assertRaises(ControlError):
+            proxy_permission(PATH + '/preview', 'GET', {}, dict(grant, role='reader'))
+        with self.assertRaises(ControlError):
+            proxy_permission(BASE + '/setup', 'POST', {}, grant)
+
+    def test_eta_needs_distinct_observed_samples(self):
+        self.assertIsNone(sampler_eta(None, (0, 2)))
+        self.assertIsNone(sampler_eta((0, 2), (1, 2)))
+        self.assertIsNone(sampler_eta((0, 2), (0.01, 70)))
+        self.assertEqual(sampler_eta((3, 10), (5, 40)), 4)
+
+    def test_supervised_process_is_local_and_receives_no_gateway_tokens(self):
+        folder = self.root / 'image-studio'
+        (folder / 'ComfyUI_windows_portable' / 'ComfyUI').mkdir(parents=True)
+        (folder / 'ComfyUI_windows_portable' / 'ComfyUI' / 'main.py').touch()
+        supervisor = ImageWorker(self.root, None)
+        with (patch('desktop.image_setup.sys.platform', 'win32'),
+              patch('desktop.image_setup.subprocess.CREATE_NO_WINDOW', 0, create=True),
+              patch('desktop.image_setup.subprocess.Popen') as run,
+              patch('desktop.image_setup.socket.socket'), patch('desktop.image_setup.probe'),
+              patch.dict('os.environ', {'GATEWAY_MANAGEMENT_TOKEN': 'diagnostic-sentinel'})):
+            supervisor.update()
+            run.assert_not_called()
+            configure(self.root, dict(operation='managed', confirmed=True), print)
+            supervisor.update()
+            run.assert_called_once()
+            command = run.call_args.args[0]
+            self.assertEqual(command[command.index('--listen') + 1], '127.0.0.1')
+            self.assertIn('--disable-all-custom-nodes', command)
+            self.assertIn('--offline', command)
+            self.assertNotIn('GATEWAY_MANAGEMENT_TOKEN', run.call_args.kwargs['env'])
+            run.return_value.poll.return_value = None
+            supervisor.update()
+            run.assert_called_once()
+            configure(self.root, dict(operation='off', confirmed=True), print)
+            supervisor.update()
+            run.return_value.terminate.assert_called_once()
+
+    def test_setup_requires_local_confirmation_and_digest(self):
+        self.assertIsNone(settings(self.root))
+        self.assertEqual(dispatch(self.root, 'gateway-image-studio', dict(operation='status'), io.StringIO())['state'], 'off')
+        for invalid in (dict(operation='install'), dict(operation='external', confirmed=True, url='https://example.org')):
+            with self.assertRaises(ValueError):
+                configure(self.root, invalid, print)
+        with patch('desktop.image_setup.probe', return_value={}):
+            configure(self.root, dict(operation='external', confirmed=True), print)
+            self.assertEqual(settings(self.root), (8188, None))
+            configure(self.root, dict(operation='off', confirmed=True), print)
+        file = self.root / 'test.safetensors'
+        file.write_bytes(b'prior')
+        verified_download('https://unused', hashlib.sha256(b'prior').hexdigest(), file, print)
+        with self.assertRaises(ValueError):
+            verified_download('https://unused', '0' * 64, file, print)
+        self.assertEqual(file.read_bytes(), b'prior')

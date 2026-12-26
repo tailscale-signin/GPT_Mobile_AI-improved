@@ -25,6 +25,7 @@ import dev.chungjungsoo.gptmobile.data.workspace.AssistFollow
 import dev.chungjungsoo.gptmobile.data.workspace.AssistHighlight
 import dev.chungjungsoo.gptmobile.data.workspace.AssistItem
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
+import dev.chungjungsoo.gptmobile.data.workspace.priority
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.VirtualAssistPanel
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.VirtualAssistViewModel
@@ -73,7 +74,7 @@ internal fun assistHomeCards(state: AssistFeedState, tasks: List<AssistItem>, no
         )
     }
     val updates = state.highlights.filter { it.expires > epoch && it.id !in state.dismissed }
-        .sortedByDescending { it.at }
+        .sortedWith(compareByDescending<AssistHighlight> { follows[it.followId]?.priority(epoch) ?: 0 }.thenByDescending { it.at })
         .mapNotNull { item ->
             val follow = follows[item.followId]
             if (item.followId.isNotBlank() && (follow == null || follow.paused)) return@mapNotNull null
@@ -94,14 +95,18 @@ internal fun assistShelfCards(cards: List<AssistHomeCard>): List<AssistHomeCard>
     return cards.filter { it.item.kind != "deal" || it == firstDeal }.take(4)
 }
 
-internal fun assistBubble(cards: List<AssistHomeCard>, preferences: AssistPreferences, opened: List<String>): AssistHomeCard? {
+internal fun assistBubble(cards: List<AssistHomeCard>, preferences: AssistPreferences, opened: List<String>, now: Long = System.currentTimeMillis()): AssistHomeCard? {
     if (!preferences.showHighlights || !preferences.showBubbles) return null
     return cards.asSequence()
         .filter { card ->
             card.reminder?.task?.unread == true ||
                 (card.item.deliveryId.isNotBlank() && card.item.deliveryKey !in opened)
         }
-        .maxByOrNull { it.item.at }
+        .maxWithOrNull(
+            compareBy<AssistHomeCard> { it.reminder != null }
+                .thenBy { it.follow?.priority(now) ?: 0 }
+                .thenBy { it.item.at }
+        )
 }
 
 internal class AssistHomeState(
@@ -142,7 +147,7 @@ internal fun rememberAssistHome(): AssistHomeState? {
             VirtualAssistPanel(onBack = { settings = false }, vm = vm)
         }
     }
-    return AssistHomeState(vm, feed.preferences, now, cards, assistBubble(cards, feed.preferences, feed.opened)) { settings = true }
+    return AssistHomeState(vm, feed.preferences, now, cards, assistBubble(cards, feed.preferences, feed.opened, now.toInstant().toEpochMilli())) { settings = true }
 }
 
 @Composable

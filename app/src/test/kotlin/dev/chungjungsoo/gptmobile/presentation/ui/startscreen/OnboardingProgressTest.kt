@@ -27,25 +27,25 @@ class OnboardingProgressTest {
 
     @Test fun aSavedIncompleteJournalKeepsTheTourEvenWhenProfilesExist() {
         val saved = OnboardingProgress.restore(1, 2, 0)
-        assertEquals(saved, saved.initializeForStartup(true, true))
+        assertEquals(saved, saved.initializeForStartup(existingInstallation = true))
         assertEquals(2, saved.page)
         assertEquals(WelcomeDestination.INTRODUCTION, welcomeDestination(saved, true, false))
         assertEquals(WelcomeDestination.INTRODUCTION, welcomeDestination(saved, false, true))
     }
 
     @Test fun establishedInstallationsMigrateOnlyWhileTheJournalIsAbsent() {
-        val migrated = OnboardingProgress().initializeForStartup(false, true)
+        val migrated = OnboardingProgress().initializeForStartup(existingInstallation = true)
         assertTrue(migrated.initialized)
         assertTrue(migrated.completed)
         assertEquals(WelcomeDestination.MIGRATION, welcomeDestination(migrated, false, true))
-        assertEquals(migrated, migrated.initializeForStartup(false, false))
+        assertEquals(migrated, migrated.initializeForStartup(existingInstallation = false))
         assertEquals(WelcomeDestination.SETUP, welcomeDestination(migrated, false, false))
-        assertEquals(WelcomeDestination.HOME, welcomeDestination(OnboardingProgress().initializeForStartup(true, false), true, false))
+        assertEquals(WelcomeDestination.HOME, welcomeDestination(OnboardingProgress().initializeForStartup(existingInstallation = true), true, false))
 
-        val freshJournal = OnboardingProgress().initializeForStartup(false, false)
+        val freshJournal = OnboardingProgress().initializeForStartup(existingInstallation = false)
         assertTrue(freshJournal.initialized)
         assertFalse(freshJournal.completed)
-        assertEquals(freshJournal, freshJournal.initializeForStartup(true, true))
+        assertEquals(freshJournal, freshJournal.initializeForStartup(existingInstallation = true))
         assertEquals(WelcomeDestination.INTRODUCTION, welcomeDestination(freshJournal, true, true))
     }
 
@@ -79,12 +79,19 @@ class OnboardingProgressTest {
         assertEquals(5, OnboardingProgress.restore(5, 2, 5).complete().completedVersion)
     }
 
+    @Test fun updatingBeforeFirstLaunchOrClearingAppDataDoesNotSkipTheTour() {
+        assertFalse(hadSettingsBeforeUpdate(100L, 100L, 100L))
+        assertFalse(hadSettingsBeforeUpdate(100L, 200L, 0L))
+        assertFalse(hadSettingsBeforeUpdate(100L, 200L, 201L))
+        assertTrue(hadSettingsBeforeUpdate(100L, 200L, 150L))
+    }
+
     @Test fun anOrdinaryUpgradeDoesNotShowFirstRunForAnEstablishedEmptyInstallation() {
-        val upgraded = OnboardingProgress().initializeForStartup(false, false, existingInstallation = true)
+        val upgraded = OnboardingProgress().initializeForStartup(existingInstallation = true)
         assertTrue(upgraded.completed)
         assertEquals(WelcomeDestination.SETUP, welcomeDestination(upgraded, false, false))
         val incomplete = OnboardingProgress().atPage(4)
-        assertEquals(incomplete, incomplete.initializeForStartup(false, false, existingInstallation = true))
+        assertEquals(incomplete, incomplete.initializeForStartup(existingInstallation = true))
     }
 
     @Test fun extendingTheOptionalTourPreservesPriorCompletionAndResumesNewPages() {

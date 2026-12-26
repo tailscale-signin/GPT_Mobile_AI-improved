@@ -1,0 +1,333 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.studio
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
+import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
+import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.studio.StudioModel
+import dev.chungjungsoo.gptmobile.studio.StudioOperation
+import dev.chungjungsoo.gptmobile.studio.StudioRequest
+import dev.chungjungsoo.gptmobile.studio.StudioRoute
+
+@Composable
+internal fun StudioComposer(
+    form: StudioForm,
+    models: List<StudioModel>,
+    privateMode: Boolean,
+    loading: Boolean,
+    onChange: (StudioForm) -> Unit,
+    onRefresh: () -> Unit,
+    onSubmit: (StudioRequest) -> Unit,
+    onSendAsText: ((String) -> Unit)?
+) {
+    val options = remember(models, form.route, privateMode) { form.available(models, privateMode) }
+    val current = form.select(options)
+    val problem = form.problem(current)
+    var selectModel by rememberSaveable { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf<StudioRequest?>(null) }
+    val colours = MaterialTheme.colorScheme
+    val tools = current?.id == "device-tools" && current.route == StudioRoute.DEVICE && form.operation in current.operations
+    Column(Modifier.fillMaxWidth()) {
+        LazyColumn(
+            modifier = Modifier.weight(1f).testTag("studio.controls"),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                StudioChoices(StudioOperation.entries.map { it.title }, form.operation.title) { title ->
+                    val mode = StudioOperation.entries.first { it.title == title }
+                    onChange(form.copy(operation = mode))
+                }
+            }
+            if (!tools) {
+                item {
+                    OutlinedTextField(
+                        value = form.prompt,
+                        onValueChange = { onChange(form.copy(prompt = it.take(4000))) },
+                        modifier = Modifier.fillMaxWidth().testTag("studio.prompt"),
+                        shape = RoundedCornerShape(22.dp),
+                        label = { Text(if (form.operation == StudioOperation.CREATE) "Description" else "Instructions") },
+                        placeholder = { Text(form.operation.hint) },
+                        minLines = 3,
+                        maxLines = 6
+                    )
+                }
+            }
+            if (onSendAsText != null) {
+                item {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { onSendAsText(form.prompt) }, enabled = !loading && form.prompt.isNotBlank()) { Text("Send as text") }
+                    }
+                }
+            }
+            if (form.references.isNotEmpty() || form.operation != StudioOperation.CREATE || current != null && current.maxReferences > 0) {
+                item { StudioReferences(form, current, privateMode, onChange) }
+            }
+            item {
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = colours.primary.copy(alpha = 0.055f),
+                    border = BorderStroke(1.dp, colours.primary.copy(alpha = 0.16f))
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Render with", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                            IconButton(enabled = !loading, onClick = onRefresh) { Icon(Icons.Rounded.Refresh, "Refresh models") }
+                        }
+                        if (!privateMode) {
+                            StudioChoices(listOf("Auto") + StudioRoute.entries.map { it.title }, form.route?.title ?: "Auto", !loading) { title ->
+                                onChange(form.changeModel(StudioRoute.entries.find { it.title == title }))
+                            }
+                        }
+                        val enabled = options.isNotEmpty() && !loading
+                        Row(
+                            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(enabled = enabled) { selectModel = true }.padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(current?.label ?: "Choose a model", fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (current != null) Text(current.subtitle(), style = MaterialTheme.typography.bodySmall, color = colours.onSurfaceVariant)
+                            }
+                            if (enabled) Icon(Icons.Rounded.ExpandMore, "Choose model")
+                        }
+                        val explanation = when {
+                            tools -> "Automatic CPU tools support 2× resize with sharpening, light and colour correction, and flat-background cutout. Inputs are limited to 2,048 px on the longest side."
+                            current == null && !loading -> when (form.route) {
+                                StudioRoute.OPENROUTER, StudioRoute.GEMINI -> "Enable a profile with a compatible model, then refresh."
+                                StudioRoute.GATEWAY -> "Connect your Gateway and enable Image Rendering, then refresh."
+                                StudioRoute.HORDE -> "AI Horde needs a text prompt in Create mode."
+                                else -> "For generation, install Image Studio in Plugins and import a compatible Stable Diffusion model. Enhance, Upscale and Remove background also work with built-in photo tools."
+                            }
+                            privateMode -> "Private images stay in this session unless you save or share them."
+                            form.route == null -> "Auto uses only your connected Gateway and device."
+                            form.route == StudioRoute.HORDE -> "Public community workers receive this prompt. Never include sensitive information."
+                            current?.cloud == true -> "Prompts and selected photos are sent to ${current.route.title}."
+                            current?.route == StudioRoute.DEVICE -> "This model renders a 512 × 512 square and centre-crops photos."
+                            else -> null
+                        }
+                        if (explanation != null) Text(explanation, Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = colours.onSurfaceVariant)
+                    }
+                }
+            }
+            if (current != null && !tools && form.operation in current.operations) {
+                item {
+                    Text("Style", style = MaterialTheme.typography.titleSmall)
+                    StudioChoices(listOf("Original") + studioStyles, form.style.ifEmpty { "Original" }) { choice ->
+                        onChange(form.copy(style = choice.takeUnless { it == "Original" }.orEmpty()))
+                    }
+                }
+                item { StudioSettings(form, current, onChange) }
+            }
+        }
+        Surface(color = colours.surface, tonalElevation = 2.dp) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (!loading && problem != null) Text(problem, style = MaterialTheme.typography.bodySmall, color = colours.onSurfaceVariant)
+                Button(
+                    onClick = {
+                        if (current != null && problem == null && !loading) {
+                            val request = form.request(current)
+                            if (current.cloud) confirm = request else onSubmit(request)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("studio.submit"),
+                    enabled = !loading && problem == null
+                ) {
+                    Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp))
+                    Text(
+                        if (loading) "Working…" else listOfNotNull(form.operation.title, current?.route?.title).joinToString("  ·  "),
+                        Modifier.padding(start = 8.dp),
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+    }
+    if (selectModel) {
+        ModelPicker(options, current, form.operation, onDismiss = { selectModel = false }) { model ->
+            onChange(form.changeModel(model.route, model.key))
+            selectModel = false
+        }
+    }
+    confirm?.let { request ->
+        val route = request.model.route.title
+        FadingAlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text("Send to $route?") },
+            text = {
+                val content = if (request.references.isEmpty()) "your prompt" else "your prompt and the selected photos"
+                val charge = if (request.model.route == StudioRoute.HORDE) {
+                    "A volunteer worker will process it."
+                } else {
+                    "Your provider may charge for this request even if you stop watching. ${request.model.price}"
+                }
+                Text("$route will receive $content for ${request.model.label}. $charge")
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !loading && current == request.model && !privateMode,
+                    onClick = {
+                        confirm = null
+                        onSubmit(request)
+                    }
+                ) { Text("Send and render") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } }
+        )
+    }
+}
+
+private fun StudioModel.subtitle() = listOf(route.title, provider, price).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+
+@Composable
+private fun StudioReferences(form: StudioForm, model: StudioModel?, privateMode: Boolean, onChange: (StudioForm) -> Unit) {
+    var brush by rememberSaveable { mutableStateOf(false) }
+    var warning by remember { mutableStateOf<String?>(null) }
+    val max = minOf(8, model?.maxReferences ?: 8)
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { list ->
+        val uris = list.filter { it.scheme == "content" }.map { it.toString() }
+        val next = (form.references + uris).distinct()
+        warning = when {
+            list.size != uris.size -> "Choose photos from an Android document provider."
+            next.size > max -> "This model accepts up to $max photos. Remove photos or select fewer."
+            else -> null
+        }
+        if (warning == null && list.isNotEmpty()) onChange(form.copy(references = next))
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (form.references.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                itemsIndexed(form.references) { index, photo ->
+                    Box(Modifier.size(100.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                        StudioPreview(photo, "Reference ${index + 1}", Modifier.matchParentSize(), edge = 280, scale = ContentScale.Crop)
+                        IconButton(
+                            onClick = {
+                                onChange(form.removeReference(index))
+                                warning = null
+                            },
+                            modifier = Modifier.align(Alignment.TopEnd).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), CircleShape)
+                        ) { Icon(Icons.Rounded.Close, "Remove reference ${index + 1}") }
+                    }
+                }
+            }
+        }
+        if (form.references.size < max) {
+            OutlinedButton(onClick = { pick.launch(arrayOf("image/*")) }) {
+                Icon(Icons.Rounded.AddPhotoAlternate, null)
+                Text(if (form.references.isEmpty()) "Add photo" else "Add references", Modifier.padding(start = 8.dp))
+            }
+        }
+        if (warning != null) Text(warning.orEmpty(), color = MaterialTheme.colorScheme.error)
+        if (form.operation == StudioOperation.INPAINT && form.references.isNotEmpty()) {
+            OutlinedButton(onClick = { brush = true }) {
+                Icon(Icons.Rounded.Brush, null)
+                Text(if (form.mask == null) "Paint area" else "Repaint selection", Modifier.padding(start = 8.dp))
+            }
+            if (brush) {
+                StudioBrush(form.references.first(), privateMode, onClose = { brush = false }) {
+                    onChange(form.copy(mask = it))
+                    brush = false
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModelPicker(models: List<StudioModel>, active: StudioModel?, operation: StudioOperation, onDismiss: () -> Unit, onSelect: (StudioModel) -> Unit) {
+    var search by rememberSaveable { mutableStateOf("") }
+    val matches = remember(search, models) {
+        models.filter { it.label.contains(search.trim(), true) || it.id.contains(search.trim(), true) || it.provider.contains(search.trim(), true) }
+    }
+    FadingDialog(onDismissRequest = onDismiss) {
+        Surface(shape = MaterialTheme.shapes.extraLarge) {
+            Column(Modifier.imePadding().padding(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Image models", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Close model list") }
+                }
+                OutlinedTextField(
+                    search,
+                    { search = it.take(120) },
+                    singleLine = true,
+                    placeholder = { Text("Find a model or provider") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = CircleShape
+                )
+                LazyColumn(Modifier.weight(1f, fill = false)) {
+                    if (matches.isEmpty()) item { Text("No matching models", Modifier.padding(14.dp)) }
+                    items(matches, key = { it.key }) { model ->
+                        val supported = operation in model.operations
+                        val shade = if (active?.key == model.key) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surface
+                        Column(
+                            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(shade)
+                                .clickable(enabled = supported) { onSelect(model) }.padding(horizontal = 10.dp, vertical = 12.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(model.label, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                                if (active?.key == model.key) Icon(Icons.Rounded.Check, "Selected model")
+                            }
+                            val support = if (supported) "Up to ${minOf(model.maxReferences, 8)} references" else "Unavailable for ${operation.title}"
+                            Text("${model.subtitle()} · $support", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

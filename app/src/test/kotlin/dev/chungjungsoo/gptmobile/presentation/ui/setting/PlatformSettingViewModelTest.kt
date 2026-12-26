@@ -23,6 +23,7 @@ import dev.chungjungsoo.gptmobile.data.localruntime.LocalAccelerators
 import dev.chungjungsoo.gptmobile.data.localruntime.MAX_HIGH_RAM_CONTEXT_TOKENS
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.LocalRuntimeBackend
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.network.NetworkClient
 import dev.chungjungsoo.gptmobile.data.repository.FakeLocalModelRepository
 import dev.chungjungsoo.gptmobile.data.repository.LocalModelRepository
@@ -35,13 +36,18 @@ import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import io.ktor.client.engine.cio.CIO
 import io.mockk.mockk
+import io.modelcontextprotocol.kotlin.sdk.types.Tool
+import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -196,6 +202,82 @@ class PlatformSettingViewModelTest {
         io.mockk.coVerify(exactly = 1) { capabilities.check(profile, dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF, true) }
     }
 
+    @Test
+    fun `marketplace picker waits for saved bindings and uses the dispatch alias without resuming paused rows`() = runTest {
+        val weather = testConnection("weather", ToolConnectionType.MCP).copy(
+            name = "My weather",
+            alias = "meteostat",
+            authType = ToolConnectionAuthType.NONE,
+            marketplaceOrigin = "MARKETPLACE",
+            marketplaceProviderId = "meteostat",
+            endpointUrl = "https://api.meteostat.net/mcp"
+        )
+        val paused = testConnection("paused", ToolConnectionType.MCP)
+        val stored = FakeToolConnectionDao().apply {
+            upsertConnection(weather)
+            upsertConnection(paused)
+            bindings += testBinding("profile-1", "paused")
+        }
+        val release = CompletableDeferred<Unit>()
+        val dao = object : ToolConnectionDao by stored {
+            override suspend fun listConnections(): List<ToolConnection> {
+                release.await()
+                return stored.listConnections()
+            }
+        }
+        val pausedId = ToolPluginId.connection(paused.connectionUid)
+        val settings = FakeSettingRepository().apply {
+            features.value = features.value.withToolPluginEnabled(pausedId, false)
+                .withProfileToolPluginEnabled("profile-1", pausedId, false)
+        }
+        val resolver = mockk<AgentToolResolver>()
+        io.mockk.coEvery {
+            resolver.discoverMcpTools(weather, forceRefresh = true, awaitCompletion = true)
+        } returns listOf(Tool("climate_normals", description = "Weather", inputSchema = ToolSchema()))
+        val model = testViewModel(dao = dao, settings = settings, platformUid = "profile-1", resolver = resolver)
+        var saved = false
+        model.openMcpToolsDialog()
+        model.saveMcpTools { saved = true }
+        assertFalse(saved)
+        assertEquals("paused", stored.bindings.single().connectionUid)
+
+        release.complete(Unit)
+        runCurrent()
+        val state = model.toolBindingState.value
+        assertEquals("mcp__meteostat__climate_normals", state.mcpToolOptions.single().modelToolName)
+        assertEquals("paused", state.pendingMcpTools.single().connectionUid)
+        model.toggleMcpTool(weather.connectionUid, "climate_normals")
+        model.openMcpToolsDialog() // Re-entering after rotation keeps the unsaved choice.
+        model.saveMcpTools { saved = true }
+        runCurrent()
+
+        assertTrue(saved)
+        assertEquals(mapOf("weather" to "climate_normals", "paused" to "web_search"), stored.bindings.associate { it.connectionUid to it.toolName })
+        assertFalse(settings.features.value.isToolPluginSelected("profile-1", pausedId))
+        io.mockk.coVerify(exactly = 0) { resolver.discoverMcpTools(paused, any(), any(), any()) }
+    }
+
+    @Test
+    fun `failed profile load cannot overwrite saved MCP bindings`() = runTest {
+        val stored = FakeToolConnectionDao().apply {
+            upsertConnection(testConnection("previous", ToolConnectionType.MCP))
+            bindings += testBinding("profile-1", "previous")
+        }
+        val dao = object : ToolConnectionDao by stored {
+            override suspend fun listConnections(): List<ToolConnection> = error("Storage unavailable")
+        }
+        val model = testViewModel(dao = dao, platformUid = "profile-1")
+        model.openMcpToolsDialog()
+        runCurrent()
+        assertFalse(model.toolBindingState.value.isMcpToolsDialogOpen)
+        assertTrue(model.toolBindingState.value.errorMessage != null)
+        var saved = false
+        model.saveMcpTools { saved = true }
+        runCurrent()
+        assertFalse(saved)
+        assertEquals("previous", stored.bindings.single().connectionUid)
+    }
+
     private fun testViewModel(
         dao: ToolConnectionDao = FakeToolConnectionDao(),
         vault: SecretVault = FakeSecretVault(),
@@ -207,14 +289,15 @@ class PlatformSettingViewModelTest {
         openRouterCreditsRepository: OpenRouterCreditsRepository = OpenRouterCreditsRepository(),
         ollamaServerRepository: OllamaServerRepository = OllamaServerRepository(),
         platformUid: String = "local-1",
-        reasoningCapabilities: dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityRepository? = null
+        reasoningCapabilities: dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityRepository? = null,
+        resolver: AgentToolResolver? = null
     ): PlatformSettingViewModel {
         val networkClient = NetworkClient(CIO)
         val connectionRepository = ToolConnectionRepository(dao, vault)
         val oauthClient = McpOAuthClient(networkClient())
         val mcpManager = McpClientManager(networkClient())
         val oauthCoordinator = McpOAuthCoordinator(oauthClient, connectionRepository, vault, mcpManager)
-        val toolResolver = AgentToolResolver(
+        val toolResolver = resolver ?: AgentToolResolver(
             toolConnectionRepository = connectionRepository,
             settingRepository = settings,
             secretVault = vault,

@@ -208,6 +208,20 @@ class ChatViewModelStartupTest {
         verify(exactly = 0) { coordinator.start(any()) }
     }
 
+    @Test fun ordinaryStartupDoesNotInheritAnOldDevicePrivacyPreference() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val privacy = mockk<dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore>()
+        every { privacy.state } returns MutableStateFlow(dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeState(enabled = true))
+        val model = createViewModel(chatId = 0, startup = true, privacyMode = privacy)
+        withTimeout(5_000) { model.startupSelection.first { it.ready } }
+        assertFalse(model.startupSelection.value.privacySelected)
+        assertFalse(model.chatRoom.value.privacyModeLocked)
+        model.setComposerPrivacy(true)
+        assertTrue(model.startupSelection.value.privacySelected)
+        assertTrue(model.chatRoom.value.privacyModeLocked)
+        verify(exactly = 0) { privacy.requestEnabled(any()) }
+    }
+
     @Test fun privateShortcutStartsWithAFreshProtectedDraftWithoutChangingTheDefault() = runTest(dispatcher) {
         StartupRecoveryGate.start(backgroundScope) {}
         val state = SavedStateHandle(mapOf("chatRoomId" to 0, "startup" to true, "startupPrivate" to true, "enabledPlatforms" to ""))
@@ -368,6 +382,29 @@ class ChatViewModelStartupTest {
         assertFalse(model.startupFirstTurnAccepted.value)
         assertTrue(model.startupSelection.value.notice.orEmpty().contains("two"))
         coVerify(exactly = 0) { repository.persistAgentTurn(any()) }
+    }
+
+    @Test fun imageOnlyChatAcceptsOneRoomWithoutInvokingTheTextProvider() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val model = createViewModel(chatId = 0, startup = true)
+        withTimeout(5_000) {
+            model.isLoaded.first { it }
+            model.startupSelection.first { it.ready }
+        }
+        val profiles = model.activePlatformUids.value
+        val room = model.prepareStudioRoom()
+        assertTrue(room.id > 0)
+        assertEquals(room.id, model.prepareStudioRoom().id)
+        assertFalse(model.startupFirstTurnAccepted.value)
+        model.studioAccepted(room.id + 1, "Wrong conversation")
+        assertFalse(model.startupFirstTurnAccepted.value)
+        model.studioAccepted(room.id, "Image of a lighthouse")
+        assertTrue(model.startupFirstTurnAccepted.value)
+        assertEquals(profiles, model.activePlatformUids.value)
+        assertTrue(model.groupedMessages.value.userMessages.isEmpty())
+        coVerify(exactly = 1) { repository.configureEmptyChat(any(), any()) }
+        coVerify(exactly = 0) { repository.persistAgentTurn(any()) }
+        verify(exactly = 0) { coordinator.start(any()) }
     }
 
     @Test fun startupTypingCreatesADurableDraftWithoutAcceptingOrSendingATurn() = runTest(dispatcher) {
@@ -817,6 +854,38 @@ class ChatViewModelStartupTest {
         coVerify(exactly = 0) { repository.persistAgentRetry(any()) }
         verify(exactly = 0) { coordinator.start(any()) }
         assertTrue(model.attachmentNotice.value.orEmpty().contains("Use Jobs to confirm"))
+    }
+
+    @Test fun staleGitHubModelKeepsTheDraftForExplicitSelectionBeforeSending() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        profiles = profiles.take(1)
+        val profile = profiles.single()
+        val workspace = GitHubConversationContext("github", "owner", "repository", "main", "a".repeat(40), profile.uid)
+        val model = createViewModel(
+            combined = false,
+            testFeatures = features.copy(conversationGitHub = mapOf(7 to workspace))
+        ) {
+            coEvery { repository.fetchChatPlatformModels(7) } returns mapOf(profile.uid to "older-model")
+        }
+        withTimeout(5_000) { model.isLoaded.first { it } }
+        model.question.edit { replace(0, length, "Inspect the open issues") }
+        model.askQuestion()
+        withTimeout(5_000) { model.attachmentNotice.first { it.orEmpty().contains("GitHub profile and model") } }
+        assertEquals("Inspect the open issues", model.question.text.toString())
+        coVerify(exactly = 0) { repository.persistAgentTurn(any()) }
+        verify(exactly = 0) { coordinator.start(any()) }
+    }
+
+    @Test fun pinnedGatewayChatCannotSubmitAnOrdinaryTurnAfterRestoringItsTranscript() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val model = createViewModel(combined = false, testFeatures = features.copy(gatewayExclusiveChats = mapOf(7 to "pinned")))
+        withTimeout(5_000) { model.isLoaded.first { it } }
+        model.question.edit { replace(0, length, "Keep this draft") }
+        model.askQuestion()
+        withTimeout(5_000) { model.attachmentNotice.first { it.orEmpty().contains("original Gateway") } }
+        assertEquals("Keep this draft", model.question.text.toString())
+        coVerify(exactly = 0) { repository.persistAgentTurn(any()) }
+        verify(exactly = 0) { coordinator.start(any()) }
     }
 
     @Test fun aChangedGatewayBindingCannotFallBackToLocalSendAndKeepsTheDraft() = runTest(dispatcher) {
@@ -2252,6 +2321,57 @@ class ChatViewModelStartupTest {
         assertEquals("Keep my first message", model.question.text.toString())
     }
 
+    @Test fun spokenReminderUsesOneLocalAdmissionAndNeverDispatchesThePrompt() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        profiles = profiles.take(1)
+        val settings = mockk<SettingRepository>(relaxed = true)
+        val tasks = mockk<dev.chungjungsoo.gptmobile.data.workspace.AssistStore>()
+        val privacy = mockk<dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore>()
+        val protection = MutableStateFlow(dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeState())
+        every { privacy.state } returns protection
+        every { privacy.snapshot() } answers { protection.value }
+        every { tasks.options } returns MutableStateFlow(dev.chungjungsoo.gptmobile.data.workspace.AssistOptions(enabled = true))
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        coEvery { tasks.addIfAllowed("turn off the oven", any(), any()) } coAnswers {
+            entered.complete(Unit)
+            release.await()
+        }
+        val reminders = dev.chungjungsoo.gptmobile.data.workspace.VoiceReminders(ApplicationProvider.getApplicationContext(), tasks, settings, privacy)
+        val assistant = VoiceAssistant(tasks, mockk(), privacy, mockk(), reminders)
+        val model = createViewModel(
+            combined = false,
+            settings = settings,
+            voiceAssistant = assistant,
+            testFeatures = features.withToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.VOICE_CHAT, true)
+        )
+        val command = "Remind me in 30 mins to turn off the oven"
+        model.checkpointVoiceDraft(command)
+        assertEquals("Saved draft", model.question.text.toString())
+        assertTrue(model.submitVoiceTranscript(command))
+        model.checkpointVoiceDraft(command)
+        withContext(Dispatchers.IO) { withTimeout(5000) { entered.await() } }
+        assertFalse(model.submitVoiceTranscript(command))
+        assertNull(model.voiceAssistantReply.value)
+        release.complete(Unit)
+        val reply = withContext(Dispatchers.IO) { withTimeout(5000) { model.voiceAssistantReply.first { it != null } } }
+        val admission = requireNotNull(model.voiceAdmission.value)
+        assertEquals(admission.requestId, reply?.requestId)
+        assertTrue(requireNotNull(reply).text.contains("30 minutes"))
+        assertTrue(admission.runIds.isEmpty())
+        assertNull(admission.userMessageId)
+        assertEquals("Saved draft", model.question.text.toString())
+        model.consumeVoiceAssistantReply("wrong")
+        assertEquals(reply, model.voiceAssistantReply.value)
+        model.consumeVoiceAssistantReply(admission.requestId)
+        assertNull(model.voiceAssistantReply.value)
+        protection.value = protection.value.copy(enabled = true)
+        assertFalse(model.submitVoiceTranscript(command))
+        assertNull(model.voiceAssistantGreeting())
+        coVerify(exactly = 1) { tasks.addIfAllowed(any(), any(), any()) }
+        coVerify(exactly = 0) { repository.persistAgentTurn(any()) }
+    }
+
     @Test fun voiceCannotAdmitBeforeItsSelectedProfileLoads() = runTest(dispatcher) {
         StartupRecoveryGate.start(backgroundScope) {}
         val delayed = CompletableDeferred<List<PlatformV2>>()
@@ -2280,7 +2400,7 @@ class ChatViewModelStartupTest {
         activeRuns.value = runs.value.filter { it.status == AgentRunStatus.RUNNING }.associate { it.runId to ActiveAgentRun(it.runId, 7, it.profileUid, it.assistantMessageId) }
     }
 
-    private fun createViewModel(chatId: Int = 7, combined: Boolean = true, research: ResearchSessionStore? = null, combinedSettings: ConversationCombinedSettings? = null, toolConnections: ToolConnectionRepository = mockk(relaxed = true), testFeatures: AppFeatureSettings? = null, reasoningCapabilities: dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityRepository? = null, roomAvailable: Boolean = true, profileLoad: CompletableDeferred<List<PlatformV2>>? = null, modelPreparation: dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository? = null, settings: SettingRepository = mockk(relaxed = true), history: kotlinx.coroutines.flow.Flow<List<MessageV2>> = messages, windowed: Boolean = false, targetMessageId: Int = -1, searchRevision: String = "", startup: Boolean = false, restoredState: SavedStateHandle? = null, featureHistory: kotlinx.coroutines.flow.Flow<AppFeatureSettings>? = null, durableQueue: DurablePromptQueue? = null, knownGatewayProfiles: GatewayKnownProfileStore? = null, configureDependencies: () -> Unit = {}): ChatViewModel {
+    private fun createViewModel(chatId: Int = 7, combined: Boolean = true, research: ResearchSessionStore? = null, combinedSettings: ConversationCombinedSettings? = null, toolConnections: ToolConnectionRepository = mockk(relaxed = true), testFeatures: AppFeatureSettings? = null, reasoningCapabilities: dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityRepository? = null, roomAvailable: Boolean = true, profileLoad: CompletableDeferred<List<PlatformV2>>? = null, modelPreparation: dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository? = null, settings: SettingRepository = mockk(relaxed = true), history: kotlinx.coroutines.flow.Flow<List<MessageV2>> = messages, windowed: Boolean = false, targetMessageId: Int = -1, searchRevision: String = "", startup: Boolean = false, restoredState: SavedStateHandle? = null, featureHistory: kotlinx.coroutines.flow.Flow<AppFeatureSettings>? = null, durableQueue: DurablePromptQueue? = null, knownGatewayProfiles: GatewayKnownProfileStore? = null, privacyMode: dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore? = null, voiceAssistant: VoiceAssistant? = null, configureDependencies: () -> Unit = {}): ChatViewModel {
         val room = ChatRoomV2(id = chatId, title = "Saved chat", enabledPlatform = profiles.map { it.uid }, activePlatform = profiles.map { it.uid }, conversationMode = if (combined) ConversationMode.COMBINED else ConversationMode.STANDARD, draftText = "Saved draft")
         every { repository.observeMessageWindow(chatId, any()) } answers {
             val turns = secondArg<Int>()
@@ -2369,7 +2489,9 @@ class ChatViewModelStartupTest {
             reasoningCapabilities = reasoningCapabilities,
             modelPreparationRepository = modelPreparation,
             durablePromptQueue = durableQueue,
-            knownGatewayProfiles = knownGatewayProfiles
+            knownGatewayProfiles = knownGatewayProfiles,
+            privacyMode = privacyMode,
+            voiceAssistant = voiceAssistant
         ).also {
             viewModelJobs += requireNotNull(it.viewModelScope.coroutineContext[Job])
             store.put("chat", it)

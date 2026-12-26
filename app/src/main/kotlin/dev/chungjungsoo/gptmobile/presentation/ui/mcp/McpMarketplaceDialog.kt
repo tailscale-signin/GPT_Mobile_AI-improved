@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,8 +30,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
@@ -41,14 +43,19 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Forest
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Newspaper
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.ShoppingCart
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.TravelExplore
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -65,8 +72,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -83,11 +89,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -107,6 +114,10 @@ import dev.chungjungsoo.gptmobile.data.catalog.MarketplaceSort
 import dev.chungjungsoo.gptmobile.data.catalog.McpCategory
 import dev.chungjungsoo.gptmobile.data.catalog.McpPreset
 import dev.chungjungsoo.gptmobile.data.catalog.McpPricingType
+import dev.chungjungsoo.gptmobile.data.catalog.browseGroup
+import dev.chungjungsoo.gptmobile.data.catalog.builtInPluginId
+import dev.chungjungsoo.gptmobile.data.catalog.freeWithoutKey
+import dev.chungjungsoo.gptmobile.data.catalog.marketplaceGroups
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionAuthType
 import dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceCatalog
@@ -116,6 +127,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as Alert
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog as Dialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as DropdownMenu
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.FactVaultViewModel
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.ToolConnectionHealth
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.ToolConnectionHealthStatus
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.ToolConnectionsViewModel
@@ -144,6 +156,15 @@ fun getServiceBrand(iconName: String, category: McpCategory): ServiceBrand {
     if (drawable != null) return ServiceBrand(iconResId = drawable, brandColor = MaterialTheme.colorScheme.primary, containerColor = MaterialTheme.colorScheme.primaryContainer)
     val icon = when {
         iconName in setOf("location", "refuge", "toronto", "arcgis", "tomtom", "openrouteservice") -> Icons.Rounded.TravelExplore
+        iconName in setOf("ambientcg", "model", "polyhaven") -> Icons.Rounded.ViewInAr
+        iconName in setOf("art", "palette", "cleveland-art", "nasa-images") -> Icons.Rounded.Palette
+        iconName in setOf("book", "wikisource") -> Icons.Rounded.AutoStories
+        iconName in setOf("weather", "climate") -> Icons.Rounded.Cloud
+        iconName in setOf("canada-data", "ror") -> Icons.Rounded.AccountBalance
+        iconName in setOf("usgs", "gbif") -> Icons.Rounded.Forest
+        iconName == "schedule" -> Icons.Rounded.Schedule
+        iconName == "shopping" -> Icons.Rounded.ShoppingCart
+        iconName == "travel" -> Icons.Rounded.TravelExplore
         iconName == "folder" -> Icons.Rounded.Folder
         iconName == "news" -> Icons.Rounded.Newspaper
         iconName == "airbnb" -> Icons.Rounded.Home
@@ -173,9 +194,11 @@ fun McpMarketplaceScreen(
     ) -> Unit,
     modifier: Modifier = Modifier,
     onOpenWebSearch: () -> Unit,
+    onOpenAmazon: () -> Unit,
     startWithWebSources: Boolean = false,
     marketplaceViewModel: MarketplaceViewModel = hiltViewModel(),
-    connectionsViewModel: ToolConnectionsViewModel = hiltViewModel()
+    connectionsViewModel: ToolConnectionsViewModel = hiltViewModel(),
+    memory: FactVaultViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val packageState by marketplaceViewModel.uiState.collectAsStateWithLifecycle()
@@ -186,6 +209,8 @@ fun McpMarketplaceScreen(
     val scope = rememberCoroutineScope()
     var webOnly by rememberSaveable { mutableStateOf(startWithWebSources) }
     var section by rememberSaveable { mutableStateOf(if (startWithWebSources) MarketplaceSection.MCP else MarketplaceSection.PLUGINS) }
+    var engines by rememberSaveable { mutableStateOf(false) }
+    var freeOnly by rememberSaveable { mutableStateOf(false) }
     var statusFilter by rememberSaveable { mutableStateOf("All states") }
     var showFilters by rememberSaveable { mutableStateOf(false) }
     var sort by rememberSaveable { mutableStateOf(MarketplaceSort.RECOMMENDED) }
@@ -211,31 +236,46 @@ fun McpMarketplaceScreen(
     }
     val pluginScroll = rememberLazyListState()
     val mcpScroll = rememberLazyListState()
-    val memory = hiltViewModel<dev.chungjungsoo.gptmobile.presentation.ui.setting.FactVaultViewModel>()
+    val engineScroll = rememberScrollState()
     val memoryState by memory.vault.collectAsStateWithLifecycle()
     val presets = remember {
         GitHubMarketplaceCatalog.allPresets.filterNot { it.id in setOf("builtin-model-delegation", "builtin-crawlers") }.map {
             if (it.id == "builtin-web") it.copy(name = "Web Search", description = "Search engines, page reading and crawlers. Choose sources in Plugins → Web Search.") else it
         }
     }
-    fun added(preset: McpPreset) = preset.isPreinstalled ||
-        resolveMarketplaceConnections(preset, connectionsState.connections).isNotEmpty()
-    val addedIds = presets.filter(::added).map { it.id }.toSet() + downloaded + installations.keys
-    val filtered = remember(presets, section, webOnly, features, query, category, pricing, sort, addedIds, statusFilter, installations, packageState, connectionsState.connections) {
+    val connections = remember(presets, connectionsState.connections) {
+        presets.associate { it.id to resolveMarketplaceConnections(it, connectionsState.connections) }
+    }
+    val addedIds = remember(presets, connections, downloaded, installations) {
+        presets.filter { it.isPreinstalled || connections[it.id].orEmpty().isNotEmpty() }.map { it.id }.toSet() + downloaded + installations.keys
+    }
+    fun resetFilters() {
+        webOnly = false
+        category = null
+        pricing = null
+        freeOnly = false
+        statusFilter = "All states"
+        sort = MarketplaceSort.RECOMMENDED
+    }
+    val filtered = remember(presets, section, webOnly, freeOnly, features, query, category, pricing, sort, addedIds, statusFilter, installations, packageState, connections, connectionsState.connectionHealth) {
         MarketplacePresentation.filterAndSort(presets, section, query, category, pricing, sort, addedIds).filter { preset ->
             if (webOnly && !ToolServiceCatalog.isSearchPreset(preset)) return@filter false
+            if (freeOnly && !preset.freeWithoutKey) return@filter false
             val entry = GitHubMarketplaceCatalog.find(preset.id)
             when (statusFilter) {
                 "Installed" -> preset.id in addedIds
                 "Needs attention" ->
                     preset.id in packageState.errors ||
+                        connections[preset.id].orEmpty().any {
+                            packageState.connectionTests[it.connectionUid]?.connected == false ||
+                                connectionsState.connectionHealth[it.connectionUid]?.status in setOf(ToolConnectionHealthStatus.OFFLINE, ToolConnectionHealthStatus.LIMITED)
+                        } ||
                         packageState.operations[preset.id]?.phase == dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceOperationPhase.FAILED ||
                         (
                             entry != null &&
                                 NativeMarketplaceCatalog.supports(entry) &&
                                 dev.chungjungsoo.gptmobile.data.marketplace.resolveNativeMarketplaceAvailability(entry, installations[preset.id], features).code in setOf(
                                     dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceAvailabilityCode.NEEDS_SETUP,
-                                    dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceAvailabilityCode.DISABLED,
                                     dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceAvailabilityCode.PACKAGE_ACCESS_DISABLED,
                                     dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceAvailabilityCode.SERVICE_ACCESS_DISABLED,
                                     dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceAvailabilityCode.DAILY_LIMIT_REACHED
@@ -246,6 +286,7 @@ fun McpMarketplaceScreen(
             }
         }
     }
+    val groups = remember(filtered, sort) { marketplaceGroups(filtered, sort) }
     LaunchedEffect(downloaded, packageState.errors) {
         pendingHostedSetup?.let { id ->
             if (id in downloaded) {
@@ -261,7 +302,7 @@ fun McpMarketplaceScreen(
     }
     LaunchedEffect(Unit) {
         // Keep each tab's position, including restored state after rotation.
-        snapshotFlow { listOf(webOnly, query, category, pricing, sort, statusFilter) }.drop(1).collect {
+        snapshotFlow { listOf(webOnly, freeOnly, query, category, pricing, sort, statusFilter) }.drop(1).collect {
             pluginScroll.scrollToItem(0)
             mcpScroll.scrollToItem(0)
         }
@@ -289,7 +330,17 @@ fun McpMarketplaceScreen(
 
     if (showFilters) {
         androidx.compose.material3.ModalBottomSheet(onDismissRequest = { showFilters = false }) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Filter and sort", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                MarketplaceDropdown(sort.label, MarketplaceSort.entries, sort, { it.label }) { sort = it }
+                FilterChip(
+                    selected = freeOnly,
+                    onClick = {
+                        freeOnly = !freeOnly
+                        pricing = null
+                    },
+                    label = { Text("Free · no key") }
+                )
                 FilterChip(selected = webOnly, onClick = { webOnly = !webOnly }, label = { Text("Web sources only") })
                 MarketplaceDropdown(statusFilter, listOf("All states", "Installed", "Needs attention", "Downloading"), statusFilter, { it }) { statusFilter = it }
                 MarketplaceDropdown(
@@ -303,91 +354,57 @@ fun McpMarketplaceScreen(
                     listOf<McpPricingType?>(null) + McpPricingType.entries,
                     pricing,
                     { it?.let(::pricingLabel) ?: "All pricing" }
-                ) { pricing = it }
-                TextButton(onClick = {
-                    webOnly = false
-                    category = null
-                    pricing = null
-                    statusFilter = "All states"
-                }) { Text(stringResource(R.string.marketplace_reset)) }
-                Button(onClick = { showFilters = false }) { Text(stringResource(R.string.close)) }
+                ) {
+                    pricing = it
+                    freeOnly = false
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TextButton(onClick = ::resetFilters) { Text(stringResource(R.string.marketplace_reset)) }
+                    Button(onClick = { showFilters = false }) { Text("Show results (${filtered.size})") }
+                }
             }
         }
     }
 
     Scaffold(modifier = modifier.fillMaxSize(), topBar = {
-        TopAppBar(title = { Text(if (webOnly) "Web sources" else "Marketplace", fontWeight = FontWeight.Bold) }, navigationIcon = {
-            IconButton(onClick = onNavigationClick) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.go_back))
-            }
-        }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
+        TopAppBar(
+            title = { Text(if (webOnly && !engines) "Web sources" else "Marketplace", fontWeight = FontWeight.Bold) },
+            navigationIcon = {
+                IconButton(onClick = onNavigationClick) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.go_back)) }
+            },
+            actions = {
+                dev.chungjungsoo.gptmobile.presentation.common.SettingsHelpIcon(
+                    title = "Using plugins",
+                    description = "Plugins run in Nexus. MCP tools connect to external servers. Engines add optional components such as local AI and voice. Free tools can have usage limits. Check each provider and grant access only to the AI profiles you choose."
+                )
+            },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+        )
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(24.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.colorScheme.surfaceContainerLow)
-                        )
-                    ).padding(16.dp)
-            ) {
-                val activeScroll = if (section == MarketplaceSection.PLUGINS) pluginScroll else mcpScroll
-                if (activeScroll.firstVisibleItemIndex == 0 && activeScroll.firstVisibleItemScrollOffset < 48) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(Icons.Rounded.Extension, null, modifier = Modifier.size(30.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(if (webOnly) "Search, read and crawl" else "Find your next tool", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Text(
-                                "${installations.size} in-app integrations · ${connectionsState.connections.size} connections",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        dev.chungjungsoo.gptmobile.presentation.common.SettingsHelpIcon(
-                            title = "How marketplace tools work",
-                            description = "In-app adapters run in Android and use the internet for provider data. Hosted services run on the provider’s servers. Your-server tools need a separate running server. Installing an integration does not grant it access to every AI profile; review profile tool permissions separately."
-                        )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                }
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Search plugins, tools or capabilities") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                    trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, "Clear search") } }
-                )
+            MarketplaceTabs(section, engines) { tab ->
+                engines = tab == null
+                if (tab != null) section = tab
             }
-            TabRow(
-                selectedTabIndex = section.ordinal,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                    .clip(RoundedCornerShape(16.dp)),
-                containerColor = MaterialTheme.colorScheme.surfaceContainer
-            ) {
-                MarketplaceSection.entries.forEach { tab ->
-                    Tab(
-                        selected = section == tab,
-                        onClick = { section = tab },
-                        text = { Text(tab.label, fontWeight = FontWeight.SemiBold) },
-                        icon = { Icon(if (tab == MarketplaceSection.PLUGINS) Icons.Rounded.Extension else Icons.Rounded.Dns, null) }
-                    )
+            if (engines) {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(engineScroll).padding(16.dp)) {
+                    dev.chungjungsoo.gptmobile.presentation.ui.universalmarketplace.RuntimeMarketplace()
                 }
+                return@Column
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val count = listOf(webOnly, category != null, pricing != null, statusFilter != "All states").count { it }
-                OutlinedButton(onClick = { showFilters = true }) {
-                    Text(stringResource(if (count == 0) R.string.marketplace_filters else R.string.marketplace_filter_count, count))
-                }
-                MarketplaceDropdown("Sort: ${sort.label}", MarketplaceSort.entries.toList(), sort, { it.label }) { sort = it }
-            }
-            Text(
-                "${filtered.size} results",
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            MarketplaceSearch(
+                query = query,
+                onQuery = { query = it.take(160) },
+                free = freeOnly,
+                onFree = {
+                    freeOnly = !freeOnly
+                    pricing = null
+                },
+                installed = statusFilter == "Installed",
+                onInstalled = { statusFilter = if (statusFilter == "Installed") "All states" else "Installed" },
+                filters = listOf(webOnly, category != null, pricing != null, statusFilter !in setOf("All states", "Installed"), sort != MarketplaceSort.RECOMMENDED).count { it },
+                onFilters = { showFilters = true },
+                results = filtered.size
             )
             if (packageState.registryNeedsRepair) {
                 TextButton(onClick = marketplaceViewModel::repairRegistry, modifier = Modifier.padding(horizontal = 16.dp)) { Text("Repair plugin registry") }
@@ -402,7 +419,7 @@ fun McpMarketplaceScreen(
                 Modifier.weight(1f).fillMaxWidth(),
                 state = if (section == MarketplaceSection.PLUGINS) pluginScroll else mcpScroll,
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (filtered.isEmpty()) {
                     item {
@@ -410,119 +427,129 @@ fun McpMarketplaceScreen(
                             Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(Icons.Rounded.Search, null, modifier = Modifier.size(36.dp))
                                 Text("No matching ${if (section == MarketplaceSection.PLUGINS) "plugins" else "tools"}", style = MaterialTheme.typography.titleMedium)
+                                if (query.isNotBlank()) {
+                                    val alternative = if (section == MarketplaceSection.PLUGINS) MarketplaceSection.MCP else MarketplaceSection.PLUGINS
+                                    TextButton(onClick = { section = alternative }) { Text("Search ${alternative.label}") }
+                                }
                                 TextButton(onClick = {
-                                    webOnly = false
                                     query = ""
-                                    category = null
-                                    pricing = null
-                                    statusFilter = "All states"
+                                    resetFilters()
                                 }) { Text("Clear filters") }
                             }
                         }
                     }
                 }
-                items(filtered, key = { it.id }) { preset ->
-                    val entry = GitHubMarketplaceCatalog.find(preset.id)
-                    val native = entry?.let(NativeMarketplaceCatalog::supports) == true
-                    val installation = installations[preset.id]
-                    val itemVisible = (if (section == MarketplaceSection.PLUGINS) pluginScroll else mcpScroll).layoutInfo.visibleItemsInfo.any { it.key == preset.id }
-                    val now = rememberMarketplaceTime(installation?.nextRequestAt ?: 0L, itemVisible, installation?.takeIf { it.usageCount >= it.dailyLimit }?.usageDay)
-                    val providerConnections = resolveMarketplaceConnections(preset, connectionsState.connections)
-                    val connection = providerConnections.firstOrNull { it.connectionUid == selectedConnectionUids[preset.id] }
-                        ?: providerConnections.firstOrNull()
-                    val connectionHealth = connection?.let { connectionsState.connectionHealth[it.connectionUid] }
-                    val operation = packageState.operations[preset.id]
-                    val operationLabel = operation?.let {
-                        when (it.phase) {
-                            dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceOperationPhase.QUEUED -> "Queued"
-                            dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceOperationPhase.DOWNLOADING -> "Downloading"
-                            dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceOperationPhase.VERIFYING -> "Verifying package"
-                            dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceOperationPhase.INSTALLING -> "Installing"
-                            dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceOperationPhase.SAVING -> "Saving settings"
-                            dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceOperationPhase.REMOVING -> "Removing"
-                            dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceOperationPhase.REPAIRING -> "Repairing"
-                            dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceOperationPhase.FAILED -> "Failed"
+                groups.forEach { group ->
+                    group.title?.let { title ->
+                        item(key = "group-$title") { MarketplaceGroupHeading(title, group.items.size) }
+                    }
+                    items(group.items, key = { it.id }) { preset ->
+                        val entry = GitHubMarketplaceCatalog.find(preset.id)
+                        val native = entry?.let(NativeMarketplaceCatalog::supports) == true
+                        val installation = installations[preset.id]
+                        val itemVisible = (if (section == MarketplaceSection.PLUGINS) pluginScroll else mcpScroll).layoutInfo.visibleItemsInfo.any { it.key == preset.id }
+                        val now = rememberMarketplaceTime(installation?.nextRequestAt ?: 0L, itemVisible, installation?.takeIf { it.usageCount >= it.dailyLimit }?.usageDay)
+                        val providerConnections = connections[preset.id].orEmpty()
+                        val connection = providerConnections.firstOrNull { it.connectionUid == selectedConnectionUids[preset.id] }
+                            ?: providerConnections.firstOrNull()
+                        val connectionHealth = connection?.let { connectionsState.connectionHealth[it.connectionUid] }
+                        val operation = packageState.operations[preset.id]
+                        val operationLabel = operation?.let {
+                            when (it.phase) {
+                                dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceOperationPhase.QUEUED -> "Queued"
+                                dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceOperationPhase.DOWNLOADING -> "Downloading"
+                                dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceOperationPhase.VERIFYING -> "Verifying package"
+                                dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceOperationPhase.INSTALLING -> "Installing"
+                                dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceOperationPhase.SAVING -> "Saving settings"
+                                dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceOperationPhase.REMOVING -> "Removing"
+                                dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceOperationPhase.REPAIRING -> "Repairing"
+                                dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceOperationPhase.FAILED -> "Failed"
+                            }
                         }
-                    }
-                    val builtinId = when (preset.id) {
-                        "airbnb-native" -> ToolPluginId.AIRBNB
-                        "builtin-memory" -> ToolPluginId.LOCAL_MEMORY
-                        "builtin-web" -> ToolPluginId.WEB_ACCESS
-                        "builtin-health-connect" -> ToolPluginId.HEALTH_CONNECT
-                        "device-location" -> ToolPluginId.DEVICE_LOCATION
-                        else -> null
-                    }
-                    val enabled = if (builtinId == ToolPluginId.LOCAL_MEMORY) {
-                        memoryState.enabled && features.isToolPluginEnabled(builtinId)
-                    } else if (native) {
-                        installation?.enabled
-                    } else {
-                        (connection?.let { ToolPluginId.connection(it.connectionUid) } ?: builtinId)?.let { features.isToolPluginEnabled(it) }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MarketplacePackageCard(
-                            preset, added(preset), onAddClick = {
-                                when {
-                                    preset.integratedTool == "health_connect" -> context.startActivity(Intent(context, dev.chungjungsoo.gptmobile.presentation.ui.health.HealthConnectActivity::class.java))
-                                    preset.id == "builtin-web" -> onOpenWebSearch()
-                                    preset.documentationOnly -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(preset.websiteUrl))) }
-                                    connection != null -> editingConnection = connection
-                                    else -> configuring = preset
-                                }
-                            }, download = entry?.takeIf { it.runtime == MarketplaceRuntime.NATIVE },
-                            downloaded = native && installation != null,
-                            downloading = preset.id in packageState.downloadingIds, removing = preset.id in packageState.removingIds,
-                            changing = preset.id in packageState.changingIds,
-                            onTestConnection = connection?.takeIf { it.type == dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionType.MCP }
-                                ?.let { testedConnection -> { marketplaceViewModel.testConnection(testedConnection.connectionUid) } },
-                            testingConnection = connection?.connectionUid?.let { it in packageState.testingConnectionUids } == true,
-                            connectionTest = connection?.let { packageState.connectionTests[it.connectionUid] },
-                            connectionStatus = operationLabel ?: if (native && entry != null) dev.chungjungsoo.gptmobile.data.marketplace.nativeMarketplaceAvailability(entry, installation, features, now) else connectionHealth?.let(::marketplaceConnectionStatus),
-                            error = packageState.errors[preset.id], onDownload = { approving = entry }, onCancel = { marketplaceViewModel.cancelDownload(preset.id) },
-                            onExport = {
-                                exportId = preset.id
-                                exporter.launch("${preset.id}.zip")
-                            }, onRemove = { removing = entry },
-                            enabled = enabled, canEnable = !native || installation?.ready(requireNotNull(entry)) == true,
-                            onEnabledChange = { value ->
-                                if (native && entry != null) {
-                                    marketplaceViewModel.setEnabled(entry, value)
-                                } else {
-                                    (connection?.let { ToolPluginId.connection(it.connectionUid) } ?: builtinId)?.let { id ->
-                                        if (id == ToolPluginId.LOCAL_MEMORY) memory.setEnabled(value) else connectionsViewModel.setPluginsEnabled(setOf(id), value)
+                        val builtinId = preset.builtInPluginId
+                        val amazonPaused = ToolServiceCatalog.isAmazonSource("service:${preset.id}") &&
+                            !features.isToolPluginEnabled(ToolPluginId.AMAZON_SEARCH)
+                        val enabled = if (builtinId == ToolPluginId.LOCAL_MEMORY) {
+                            memoryState.enabled && features.isToolPluginEnabled(builtinId)
+                        } else if (amazonPaused) {
+                            null
+                        } else if (native) {
+                            installation?.enabled
+                        } else {
+                            (connection?.let { ToolPluginId.connection(it.connectionUid) } ?: builtinId)?.let { features.isToolPluginEnabled(it) }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MarketplacePackageCard(
+                                preset, preset.id in addedIds, onAddClick = {
+                                    when {
+                                        preset.integratedTool == "health_connect" -> context.startActivity(Intent(context, dev.chungjungsoo.gptmobile.presentation.ui.health.HealthConnectActivity::class.java))
+                                        preset.id == "builtin-web" -> onOpenWebSearch()
+                                        preset.id == "builtin-amazon" -> onOpenAmazon()
+                                        preset.documentationOnly -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(preset.websiteUrl))) }
+                                        connection != null -> editingConnection = connection
+                                        else -> configuring = preset
                                     }
-                                }
-                            },
-                            onRemoveConnection = connection?.let { { removingConnection = it } },
-                            nativeSettings = if (native && entry != null && installation != null) {
-                                { NativePluginSettings(entry, installation, marketplaceViewModel, preset.id in packageState.removingIds || preset.id in packageState.changingIds, showEnableSwitch = false) }
-                            } else {
-                                null
-                            },
-                            needsSetup = native && installation != null && !installation.ready(requireNotNull(entry))
-                        )
-                        if (providerConnections.size > 1 && connection != null) {
-                            var connectionsMenuExpanded by remember(preset.id) { mutableStateOf(false) }
-                            Box {
-                                OutlinedButton(onClick = { connectionsMenuExpanded = true }) {
-                                    Text("Connection: ${connection.name}")
-                                    Icon(Icons.Rounded.ExpandMore, null, modifier = Modifier.size(18.dp))
-                                }
-                                DropdownMenu(
-                                    expanded = connectionsMenuExpanded,
-                                    onDismissRequest = { connectionsMenuExpanded = false }
-                                ) {
-                                    providerConnections.forEach { instance ->
-                                        DropdownMenuItem(
-                                            text = { Text(instance.name) },
-                                            onClick = {
-                                                selectedConnectionUids = selectedConnectionUids + (preset.id to instance.connectionUid)
-                                                connectionsMenuExpanded = false
-                                            },
-                                            trailingIcon = {
-                                                if (instance.connectionUid == connection.connectionUid) Icon(Icons.Rounded.Check, "Selected")
+                                }, download = entry?.takeIf { it.runtime == MarketplaceRuntime.NATIVE },
+                                downloaded = native && installation != null,
+                                downloading = preset.id in packageState.downloadingIds, removing = preset.id in packageState.removingIds,
+                                changing = preset.id in packageState.changingIds,
+                                onOpenAmazon = if (amazonPaused) onOpenAmazon else null,
+                                amazonAutomatic = preset.id == "builtin-amazon" && features.savedToolPluginState(ToolPluginId.AMAZON_SEARCH),
+                                onTestConnection = connection?.takeIf { !amazonPaused && it.type == dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionType.MCP }
+                                    ?.let { testedConnection -> { marketplaceViewModel.testConnection(testedConnection.connectionUid) } },
+                                testingConnection = connection?.connectionUid?.let { it in packageState.testingConnectionUids } == true,
+                                connectionTest = connection?.let { packageState.connectionTests[it.connectionUid] },
+                                connectionStatus = operationLabel ?: if (native && entry != null) dev.chungjungsoo.gptmobile.data.marketplace.nativeMarketplaceAvailability(entry, installation, features, now) else connectionHealth?.let(::marketplaceConnectionStatus),
+                                error = packageState.errors[preset.id], onDownload = { approving = entry }, onCancel = { marketplaceViewModel.cancelDownload(preset.id) },
+                                onExport = {
+                                    exportId = preset.id
+                                    exporter.launch("${preset.id}.zip")
+                                }, onRemove = { removing = entry },
+                                enabled = enabled, canEnable = !native || installation?.ready(requireNotNull(entry)) == true,
+                                onEnabledChange = { value ->
+                                    if (native && entry != null) {
+                                        marketplaceViewModel.setEnabled(entry, value)
+                                    } else {
+                                        (connection?.let { ToolPluginId.connection(it.connectionUid) } ?: builtinId)?.let { id ->
+                                            when (id) {
+                                                ToolPluginId.LOCAL_MEMORY -> memory.setEnabled(value)
+                                                ToolPluginId.AMAZON_ACCESS -> connectionsViewModel.setAmazonEnabled(value)
+                                                else -> connectionsViewModel.setPluginEnabled(id, value)
                                             }
-                                        )
+                                        }
+                                    }
+                                },
+                                onRemoveConnection = connection?.let { { removingConnection = it } },
+                                nativeSettings = if (native && entry != null && installation != null) {
+                                    { NativePluginSettings(entry, installation, marketplaceViewModel, preset.id in packageState.removingIds || preset.id in packageState.changingIds, showEnableSwitch = false) }
+                                } else {
+                                    null
+                                },
+                                needsSetup = native && installation != null && !installation.ready(requireNotNull(entry))
+                            )
+                            if (providerConnections.size > 1 && connection != null) {
+                                var connectionsMenuExpanded by remember(preset.id) { mutableStateOf(false) }
+                                Box {
+                                    OutlinedButton(onClick = { connectionsMenuExpanded = true }) {
+                                        Text("Connection: ${connection.name}")
+                                        Icon(Icons.Rounded.ExpandMore, null, modifier = Modifier.size(18.dp))
+                                    }
+                                    DropdownMenu(
+                                        expanded = connectionsMenuExpanded,
+                                        onDismissRequest = { connectionsMenuExpanded = false }
+                                    ) {
+                                        providerConnections.forEach { instance ->
+                                            DropdownMenuItem(
+                                                text = { Text(instance.name) },
+                                                onClick = {
+                                                    selectedConnectionUids = selectedConnectionUids + (preset.id to instance.connectionUid)
+                                                    connectionsMenuExpanded = false
+                                                },
+                                                trailingIcon = {
+                                                    if (instance.connectionUid == connection.connectionUid) Icon(Icons.Rounded.Check, "Selected")
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -603,15 +630,16 @@ fun McpMarketplaceScreen(
     }
     configuring?.let { preset ->
         val native = preset.integratedTool
-        if (preset.id == "airbnb-native" || native == "crawlers") {
+        if (preset.id in setOf("airbnb-native", "device-location") || native == "crawlers") {
+            val pluginId = preset.builtInPluginId ?: ToolPluginId.CRAWLERS
             val retrievalProfiles = if (native == "crawlers") connectionsViewModel.retrievalProfiles.collectAsStateWithLifecycle().value else emptyList()
             dev.chungjungsoo.gptmobile.presentation.ui.setting.PluginConfigurationDialog(
-                id = if (native == "crawlers") ToolPluginId.CRAWLERS else ToolPluginId.AIRBNB,
+                id = pluginId,
                 name = preset.name,
                 features = features,
                 profiles = retrievalProfiles,
                 onFeature = connectionsViewModel::updateFeature,
-                onSave = { connectionsViewModel.configurePlugin(if (native == "crawlers") ToolPluginId.CRAWLERS else ToolPluginId.AIRBNB, it) },
+                onSave = { connectionsViewModel.configurePlugin(pluginId, it) },
                 onConnection = {
                     configuring = null
                     section = MarketplaceSection.MCP
@@ -756,6 +784,8 @@ private fun MarketplacePackageCard(
     canEnable: Boolean = true,
     onEnabledChange: (Boolean) -> Unit = {},
     onRemoveConnection: (() -> Unit)? = null,
+    onOpenAmazon: (() -> Unit)? = null,
+    amazonAutomatic: Boolean = false,
     onTestConnection: (() -> Unit)? = null,
     testingConnection: Boolean = false,
     connectionTest: MarketplaceConnectionTestResult? = null,
@@ -765,51 +795,58 @@ private fun MarketplacePackageCard(
 ) {
     val context = LocalContext.current
     var expanded by rememberSaveable(preset.id) { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val status = when {
+        onOpenAmazon != null -> "Automatic off"
+        preset.isPreinstalled -> if (enabled == true) "On" else "Off"
+        needsSetup -> "Needs setup"
+        isInstalled && !downloaded && enabled == false -> "Off"
+        connectionStatus != null && (downloaded || isInstalled || changing || downloading) -> connectionStatus
+        isInstalled -> "Saved"
+        else -> null
+    }
+    val access = when {
+        amazonAutomatic -> "Connected providers · charges may apply"
+        preset.id == "builtin-amazon" -> "Free public search"
+        preset.isPreinstalled -> "Built in"
+        preset.commandOrUrl.isBlank() || preset.id == "optional-openstreetmap" -> "Your server"
+        preset.freeWithoutKey -> "Free · no key"
+        preset.pricing == McpPricingType.FREE -> preset.browseGroup.title
+        else -> pricingLabel(preset.pricing)
+    }
     ElevatedCard(
         Modifier.fillMaxWidth().animateContentSize(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        shape = RoundedCornerShape(18.dp),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = colors.surfaceContainerLow)
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ServiceIcon(preset.iconName, preset.category)
                 Column(Modifier.weight(1f)) {
-                    Text(preset.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(preset.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        listOfNotNull(access, status).joinToString(" · "),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (enabled == true) colors.primary else colors.onSurfaceVariant
+                    )
                 }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                PricingBadge(preset.pricing)
-                MarketplaceBadge(
-                    download?.runtime?.label ?: if (preset.isPreinstalled) {
-                        "Included in app"
-                    } else if (preset.documentationOnly) {
-                        "Companion / guide"
-                    } else {
-                        if (preset.verifiedRemote) "Hosted service" else "Your server / MCP"
-                    }
-                )
-                if (downloaded || isInstalled) {
-                    MarketplaceBadge(
-                        connectionStatus ?: when {
-                            needsSetup -> "Setup required"
-                            downloaded && enabled == true -> "Enabled"
-                            downloaded -> "Installed"
-                            else -> "Connection saved"
-                        }
+                if (enabled != null && !needsSetup && (preset.isPreinstalled || downloaded)) {
+                    Switch(
+                        checked = enabled,
+                        onCheckedChange = onEnabledChange,
+                        enabled = !removing && !changing && (enabled || canEnable),
+                        modifier = Modifier.semantics { contentDescription = "Use ${preset.name}" }
                     )
                 }
             }
-            Text(preset.description, style = MaterialTheme.typography.bodyMedium, maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            if (expanded && onTestConnection != null) {
-                Text("Connection test performs MCP initialization and tool discovery only. It does not execute tools; provider access limits may apply.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (download != null) {
-                Text(
-                    if (NativeMarketplaceCatalog.requiresKey(download)) "Internet required · Provider API key" else "Internet required · No provider API key",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                preset.description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+                maxLines = if (expanded) Int.MAX_VALUE else 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
             if (downloading) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -827,42 +864,45 @@ private fun MarketplacePackageCard(
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 when {
-                    download != null && !downloaded -> Button(onClick = onDownload, enabled = !downloading, shape = RoundedCornerShape(12.dp)) {
+                    download != null && !downloaded && !downloading -> Button(onClick = onDownload, enabled = !removing && !changing) {
                         Icon(Icons.Rounded.Download, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (error == null) "Add integration" else "Retry setup")
+                        Text(if (error == null) "Add" else "Retry")
                     }
-                    download != null -> {
-                        if (download.runtime != MarketplaceRuntime.NATIVE && download.canConnect && !isInstalled) Button(onClick = onAddClick, enabled = !removing, shape = RoundedCornerShape(12.dp)) { Text("Set up connection") }
-                        if (download.runtime == MarketplaceRuntime.NATIVE && needsSetup) {
-                            Button(onClick = { expanded = true }, enabled = !removing) { Text("Set up integration") }
+                    download != null && needsSetup && !expanded -> Button(onClick = { expanded = true }, enabled = !removing) { Text("Set up") }
+                    preset.isPreinstalled -> TextButton(onClick = onAddClick) { Text("Settings") }
+                    download == null && !preset.documentationOnly -> {
+                        if (isInstalled) {
+                            TextButton(onClick = onAddClick) { Text("Manage") }
+                        } else {
+                            Button(onClick = onAddClick) { Text(if (preset.commandOrUrl.isBlank()) "Set up server" else "Connect") }
                         }
                     }
-                    preset.integratedTool != null || preset.isPreinstalled -> Button(onClick = onAddClick) { Text("Configure") }
-                    !preset.documentationOnly -> Button(onClick = onAddClick) {
-                        Text(
-                            if (isInstalled) {
-                                "Manage connection"
-                            } else if (preset.verifiedRemote) {
-                                "Connect service"
-                            } else {
-                                "Configure server"
-                            }
-                        )
-                    }
-                }
-                enabled?.takeIf { download?.runtime == MarketplaceRuntime.NATIVE && !needsSetup }?.let { value ->
-                    Button(onClick = { onEnabledChange(!value) }, enabled = !removing && !changing && (value || canEnable)) { Text(if (value) "Disable" else "Enable") }
                 }
                 TextButton(onClick = { expanded = !expanded }) {
                     Text(if (expanded) "Less" else "Details")
                     Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, modifier = Modifier.size(18.dp))
                 }
             }
-            if (nativeSettings != null && (needsSetup || expanded)) nativeSettings()
             if (expanded) {
                 HorizontalDivider()
-                enabled?.takeIf { download?.runtime != MarketplaceRuntime.NATIVE || needsSetup }?.let { value ->
+                Text(
+                    listOf(preset.category.displayName, preset.author).joinToString(" · "),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurfaceVariant
+                )
+                if (download != null || !preset.isPreinstalled) {
+                    Text(preset.browseGroup.title, style = MaterialTheme.typography.labelMedium, color = colors.primary)
+                }
+                if (onOpenAmazon != null) {
+                    Text("Connected Amazon tools need Automatic mode and separate profile access.", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = onOpenAmazon) { Text("Amazon settings") }
+                }
+                if (onTestConnection != null) {
+                    Text("Testing checks the connection and lists tools. Provider limits may apply.", style = MaterialTheme.typography.bodySmall)
+                }
+                nativeSettings?.invoke()
+                enabled?.takeIf { !preset.isPreinstalled && (download == null || needsSetup) }?.let { value ->
                     TextButton(onClick = { onEnabledChange(!value) }, enabled = !removing && !changing && (value || canEnable)) { Text(if (value) "Disable service access" else "Enable service access") }
                 }
                 if (download != null && downloaded) TextButton(onClick = onRemove, enabled = !removing) { Text(if (removing) "Uninstalling…" else "Uninstall") }
@@ -889,7 +929,7 @@ private fun MarketplacePackageCard(
                     }
                     if (download != null) OutlinedButton(onClick = onExport, enabled = downloaded && !removing) { Text("Export package") }
                 }
-                download?.let { Text(it.serviceNotice, style = MaterialTheme.typography.bodySmall) }
+                if (download != null && !preset.setupInstructions.contains(download.serviceNotice)) Text(download.serviceNotice, style = MaterialTheme.typography.bodySmall)
                 preset.toolCapabilities.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                 if (preset.setupInstructions.isNotBlank()) Text(preset.setupInstructions, style = MaterialTheme.typography.bodySmall)
             }

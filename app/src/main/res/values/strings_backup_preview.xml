@@ -8,4 +8,8 @@
     <string name="backup_preview_accounts">Some connections may need you to sign in again after restoring.</string>
     <string name="backup_preview_action">Preview backup</string>
     <string name="backup_preview_restore">Restore</string>
+    <string name="backup_compact_notice">New backups skip local images, chat attachments and downloaded models. The original files stay on this device.</string>
+    <string name="backup_password_required">Your selection includes sensitive data and requires a password.</string>
+    <string name="backup_unlock">Unlock</string>
+    <string name="backup_preview_without_attachments">Restoring chats replaces your current messages and drafts without their attachment links. Local files stay on this device.</string>
 </resources>

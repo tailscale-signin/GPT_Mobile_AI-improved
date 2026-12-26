@@ -310,7 +310,7 @@ class MarketplaceViewModelTest {
         )
         val resolver = mockk<AgentToolResolver>()
         coEvery { connections.getConnection("conn-1") } returns connection
-        coEvery { resolver.discoverMcpTools(connection, forceRefresh = true) } returns emptyList()
+        coEvery { resolver.discoverMcpTools(connection, forceRefresh = true, awaitCompletion = true) } returns emptyList()
         val model = MarketplaceViewModel(store, registry, connections, agentToolResolver = resolver, ioDispatcher = dispatcher)
         viewModels.put("marketplace", model)
 
@@ -322,7 +322,7 @@ class MarketplaceViewModelTest {
         assertEquals(0, result.toolCount)
         assertTrue(result.message.contains("No tool was executed"))
         assertTrue(model.uiState.value.testingConnectionUids.isEmpty())
-        coVerify(exactly = 1) { resolver.discoverMcpTools(connection, forceRefresh = true) }
+        coVerify(exactly = 1) { resolver.discoverMcpTools(connection, forceRefresh = true, awaitCompletion = true) }
     }
 
     @Test
@@ -339,7 +339,7 @@ class MarketplaceViewModelTest {
         )
         val resolver = mockk<AgentToolResolver>()
         coEvery { connections.getConnection("conn-1") } returns connection
-        coEvery { resolver.discoverMcpTools(connection, forceRefresh = true) } throws IOException("server echoed bearer-secret-123")
+        coEvery { resolver.discoverMcpTools(connection, forceRefresh = true, awaitCompletion = true) } throws IOException("server echoed bearer-secret-123")
         val model = MarketplaceViewModel(store, registry, connections, agentToolResolver = resolver, ioDispatcher = dispatcher)
         viewModels.put("marketplace", model)
 

@@ -1,0 +1,380 @@
+"""Shared inference scheduling, encrypted ordinary jobs and volatile private results."""
+import base64
+from contextlib import contextmanager, suppress
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import sqlite3
+import threading
+import time
+import uuid
+
+import httpx
+from v14.engineering_crypto import EngineeringCipher
+from v14.image_comfy import Comfy, ImageError, MIB, frame_update, parse_job, require, workflow
+from v14.inference_scheduler import install_scheduler
+from v14.state_lock import PhysicalStateCall
+
+TERMINAL = {'completed', 'cancelled', 'failed'}
+STOPPED = 'Image Studio is disabled. Open Marketplace → Image Studio on the PC.'
+UNAVAILABLE = 'Start ComfyUI on the PC and check Image Studio in Gateway Marketplace.'
+
+
+def settings(root):
+    if root:
+        path = Path(root) / 'data' / 'image-studio.json'
+        if path.is_file() and not path.is_symlink() and path.stat().st_size <= 512:
+            mode = json.loads(path.read_text(encoding='utf-8')).get('mode')
+            if mode == 'managed':
+                return 8198, Path(root) / 'image-studio' / 'scratch'
+            if mode == 'external':
+                return 8188, None
+    elif os.getenv('GATEWAY_IMAGE_STUDIO') == '1':
+        return 8188, None
+    return None
+
+
+def sampler_eta(first, current):
+    """Estimate sampling time after two distinct measurements, excluding model load time."""
+    if first is None or current[0] - first[0] < .25 or not first[1] < current[1] < 99:
+        return None
+    seconds = (current[0] - first[0]) * (100 - current[1]) / (current[1] - first[1])
+    return math.ceil(seconds) if seconds <= 1800 else None
+
+
+def fingerprint(raw):
+    return hashlib.sha256(json.dumps(raw, sort_keys=True, allow_nan=False, separators=(',', ':')).encode()).hexdigest()
+
+
+class ImageJobs:
+    """One worker per Gateway installation. No network calls while the journal lock is held."""
+    def __init__(self, runtime, authorized, *, configuration=None, adapter=Comfy):
+        self.authorized, self.adapter = authorized, adapter
+        self.configuration = configuration or (lambda: settings(os.getenv('GATEWAY_DESKTOP_ROOT')))
+        self.scheduler = install_scheduler(runtime)
+        self.state = getattr(runtime, 'gateway_service', None)
+        self.lock = threading.Condition(threading.RLock())
+        self.closing = False
+        self.preview, self.jobs = {}, {}
+        path = self.path(runtime)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(path, check_same_thread=False)
+        self.db.execute('PRAGMA secure_delete=ON')
+        self.db.execute('CREATE TABLE IF NOT EXISTS images (key TEXT PRIMARY KEY, state TEXT, request TEXT)')
+        self.db.execute('CREATE TABLE IF NOT EXISTS results (key TEXT, idx INTEGER, data TEXT, PRIMARY KEY(key, idx))')
+        self.db.execute('ATTACH DATABASE ":memory:" AS volatile')
+        self.db.execute('CREATE TABLE volatile.results (key TEXT, idx INTEGER, data BLOB, PRIMARY KEY(key, idx))')
+        self.cipher = EngineeringCipher.records(self.db, create=not self.db.execute('SELECT 1 FROM images LIMIT 1').fetchone())
+        for key, encrypted in self.db.execute('SELECT key,state FROM images'):
+            self.jobs[key] = json.loads(self.cipher.decrypt('image-state:' + key, encrypted))
+        physical = PhysicalStateCall(self.state, self._worker)
+        self.thread = threading.Thread(target=physical, name='gateway-image-studio', daemon=True)
+        try:
+            self.thread.start()
+        except Exception:
+            physical.abandon()
+            self.db.close()
+            raise
+
+    @staticmethod
+    def path(runtime):
+        return Path(runtime.GATEWAY_JOB_DB_PATH).with_name('gateway-images.sqlite')
+
+    @contextmanager
+    def renderer(self, expected=None):
+        config = self.configuration()
+        require(config, STOPPED, 409, 'IMAGE_PLUGIN_DISABLED')
+        require(expected is None or config[0] == expected, 'The renderer changed. Select the model again.', 409)
+        client = self.adapter(*config)
+        try:
+            yield client
+        finally:
+            client.close()
+
+    def models(self):
+        with self.renderer() as client:
+            return dict(schemaVersion=1, models=[{k: v for k, v in entry.items() if k not in {'weights', 'encoder'}}
+                                                 for entry in client.models()], **client.stats())
+
+    def stop(self):
+        with self.lock:
+            self.closing = True
+            self.lock.notify_all()
+        self.thread.join()
+        self.db.close()
+
+    def _save(self, job, request=None):
+        if job['private']:
+            return
+        key = job['key']
+        state = self.cipher.encrypt('image-state:' + key, json.dumps(job))
+        with self.db:
+            if request is not None:
+                payload = self.cipher.encrypt('image-request:' + key, json.dumps(request))
+                self.db.execute('INSERT INTO images VALUES(?,?,?)', (key, state, payload))
+            else:
+                self.db.execute('UPDATE images SET state=? WHERE key=?', (state, key))
+                if job['status'] in TERMINAL:
+                    self.db.execute('UPDATE images SET request=NULL WHERE key=?', (key,))
+
+    def _drop(self, key):
+        with self.db:
+            self.db.execute('DELETE FROM images WHERE key=?', (key,))
+            self.db.execute('DELETE FROM results WHERE key=?', (key,))
+            self.db.execute('DELETE FROM volatile.results WHERE key=?', (key,))
+        self.preview.pop(key, None)
+        self.jobs.pop(key, None)
+
+    def _purge(self):
+        for key, job in list(self.jobs.items()):
+            if job['status'] in TERMINAL and time.time() >= job['expires']:
+                self._drop(key)
+
+    @staticmethod
+    def _report(job):
+        return {name: job[name] for name in ('id', 'status', 'message', 'progress', 'count', 'model', 'width', 'height',
+                 'seed', 'device', 'durationMs', 'vramUsedMiB', 'expires', 'previewVersion', 'etaSeconds') if name in job}
+
+    def submit(self, owner, raw):
+        require(isinstance(raw, dict) and isinstance(raw.get('id'), str), 'Supply an image job ID.')
+        key, digest = fingerprint([owner, raw['id']]), fingerprint(raw)
+
+        def duplicate():
+            prior = self.jobs.get(key)
+            if prior:
+                require(prior['digest'] == digest, 'This ID belongs to a different image request.', 409, 'IMAGE_JOB_CONFLICT')
+                return self._report(prior)
+
+        with self.lock:
+            self._purge()
+            existing = duplicate()
+            if existing:
+                return existing
+        with self.renderer() as client:
+            model = next((x for x in client.models() if x['id'] == raw.get('model')), None)
+            request = parse_job(raw, model)
+            require(not request['private'] or client.managed_root, 'Private images require the managed renderer on this PC.', 409)
+            port = client.port
+        with self.lock:
+            existing = duplicate()
+            if existing:
+                return existing
+            active = [item for item in self.jobs.values() if item['status'] not in TERMINAL]
+            require(not self.closing and self.thread.is_alive() and self.authorized(owner), 'Check Gateway and reconnect.', 403)
+            require(len(active) < 8 and sum(item['owner'] == owner for item in active) < 4,
+                    'Rendering queue full. Wait for a render to finish.', 429, 'IMAGE_QUEUE_FULL')
+            require(len(self.jobs) < 256 and sum(item.get('bytes', 0) for item in self.jobs.values()) < 512 * MIB,
+                    'Clear older image results or wait for expiry.', 429, 'IMAGE_STORAGE_FULL')
+            job = {field: request[field] for field in ('id', 'count', 'model', 'width', 'height', 'seed', 'private')}
+            job.update(key=key, digest=digest, owner=owner, weights=model, port=port, created=time.time(),
+                       promptId=str(uuid.uuid4()), clientId=uuid.uuid4().hex, status='queued', progress=None,
+                       message='Waiting for a local rendering slot', cancelled=False)
+            if job['private']:
+                job['request'] = request
+            self._save(job, request)
+            self.jobs[key] = job
+            self.lock.notify_all()
+            return self._report(job)
+
+    def _get(self, owner, uid):
+        self._purge()
+        job = self.jobs.get(fingerprint([owner, uid]))
+        require(job and job['owner'] == owner, 'This image job is unavailable or expired.', 404, 'IMAGE_JOB_UNKNOWN')
+        return job
+
+    def read(self, owner, uid, command=None):
+        with self.lock:
+            job = self._get(owner, uid)
+            if command == 'forget':
+                require(job['status'] in TERMINAL, 'Cancel the image job before removing it.', 409)
+                self._drop(job['key'])
+                return {'forgotten': True}
+            if command == 'cancel' and job['status'] not in TERMINAL:
+                job.update(cancelled=True, message='Cancelling rendering')
+                if job['status'] == 'queued' and not job.get('leased'):
+                    self._finish(job, 'cancelled', 'Cancelled before dispatch')
+                else:
+                    self._save(job)
+            return self._report(job)
+
+    def data(self, owner, uid, index=None):
+        with self.lock:
+            job = self._get(owner, uid)
+            key = job['key']
+            if index is None:
+                return self.preview.get(key)
+            require(job['status'] == 'completed' and 0 <= index < job['count'], 'The requested result is unavailable.', 404)
+            table = 'volatile.results' if job['private'] else 'results'
+            row = self.db.execute(f'SELECT data FROM {table} WHERE key=? AND idx=?', (key, index)).fetchone()
+            require(row, 'The requested image expired.', 404)
+            return row[0] if job['private'] else base64.b64decode(self.cipher.decrypt(f'image:{key}:{index}', row[0]))
+
+    def _finish(self, job, status, message, results=()):
+        key = job['key']
+        with self.lock:
+            if job['cancelled']:
+                status, message, results = 'cancelled', 'Image generation cancelled', ()
+            if results:
+                with self.db:
+                    for idx, image in enumerate(results):
+                        if job['private']:
+                            self.db.execute('INSERT INTO volatile.results VALUES(?,?,?)', (key, idx, image))
+                        else:
+                            payload = self.cipher.encrypt(f'image:{key}:{idx}', base64.b64encode(image).decode('ascii'))
+                            self.db.execute('INSERT OR REPLACE INTO results VALUES(?,?,?)', (key, idx, payload))
+                job.update(progress=100, bytes=sum(map(len, results)))
+            job.update(status=status, message=message, expires=time.time() + (600 if job['private'] else 86400))
+            if 'started' in job:
+                job['durationMs'] = max(0, int((time.time() - job['started']) * 1000))
+            self.preview.pop(key, None)
+            job.pop('request', None)
+            job.pop('etaSeconds', None)
+            self._save(job)
+
+    def _worker(self):
+        while True:
+            with self.lock:
+                if self.closing:
+                    return
+                self._purge()
+                job = next((v for v in self.jobs.values() if v['status'] not in TERMINAL), None)
+                if job is None:
+                    self.lock.wait(30)
+                    continue
+                job['leased'] = True
+            try:
+                self._process(job)
+            except InterruptedError:
+                if self.closing and not job['private'] and not job['cancelled']:
+                    return  # Recover by exact prompt ID. Never resubmit an uncertain mutation.
+                self._finish(job, 'cancelled', 'Image generation cancelled')
+            except ImageError as error:
+                self._finish(job, 'failed', str(error))
+            except TimeoutError:
+                self._finish(job, 'failed', 'Local GPU busy. Wait for the active model to finish and try a new render.')
+            except httpx.HTTPError:
+                self._finish(job, 'failed', UNAVAILABLE)
+            except Exception:
+                self._finish(job, 'failed', 'Could not finish this render. Check ComfyUI, memory and the selected model on your PC.')
+
+    def _process(self, job):
+        key = job['key']
+
+        def cancelled():
+            return self.closing or job['cancelled']
+
+        def verify():
+            if cancelled():
+                raise InterruptedError()
+            require(self.authorized(job['owner']), 'This device no longer has permission to render.', 403)
+            config = self.configuration()
+            require(config and config[0] == job['port'], 'Rendering was disabled or changed on the PC.', 409)
+
+        verify()
+        require(time.time() - job['created'] < 1800, 'Image job expired. Start a new render.', 409)
+        with self.lock:
+            if job['private']:
+                request = job['request']
+            else:
+                row = self.db.execute('SELECT request FROM images WHERE key=?', (key,)).fetchone()
+                request = json.loads(self.cipher.decrypt('image-request:' + key, row[0]))
+        # An unqualified device reservation is exclusive under the shared scheduler's memory policy.
+        ticket = self.scheduler.acquire('background', timeout=300, cancelled=cancelled, validate=verify,
+                                        job_id=key, job_kind='image', byte_length=len(json.dumps(request)))
+        try:
+            with self.renderer(job['port']) as client:
+                self._render(job, request, client, verify)
+        finally:
+            self.scheduler.release(ticket)
+
+    def _render(self, job, request, client, verify):
+        uid = job['promptId']
+        sources = request['references'] + ([request['mask']] if 'mask' in request else [])
+        inputs = [f"nexus_{job['clientId']}_{i}.png" for i in range(len(sources))]
+        graph, output = workflow(job['weights'], request, inputs)
+        outputs = []
+        submitted = job['status'] == 'running'
+        completed = False
+        try:
+            with client.observe(job['clientId']) as read:
+                if not submitted:
+                    require(job['weights'] in client.models(), 'Model changed on the PC. Select the model again.', 409)
+                    self._stats(client, job)
+                    # Keep margin for the VAE and frame batch. ComfyUI handles model offload.
+                    working_mib = 512 + 256 * request['count'] * math.ceil(request['width'] * request['height'] / 1048576)
+                    require(job.get('freeVramMiB', working_mib) >= working_mib, 'GPU memory is low. Unload an idle model before rendering.', 409)
+                    for data, name in zip(sources, inputs):
+                        verify()
+                        client.upload(data, name)
+                    verify()
+                    with self.lock:
+                        job.update(status='running', started=time.time(), message='Rendering on this PC')
+                        self._save(job)
+                    submitted = True
+                    try:
+                        receipt = client.call('/prompt', json={'prompt': graph, 'client_id': job['clientId'], 'prompt_id': uid})
+                        require(receipt.get('prompt_id') == uid, 'Use ComfyUI with client-assigned prompt IDs.', 409)
+                    except httpx.HTTPError:
+                        pass  # Lost acknowledgement. Read by prompt ID only.
+                first_progress = None
+                next_sample, last_contact = 0, time.monotonic()
+                while time.time() - job['created'] < 1800:
+                    verify()
+                    try:
+                        history = client.call('/history/' + uid).get(uid)
+                        if history:
+                            require(history.get('status', {}).get('status_str') == 'success',
+                                    'ComfyUI could not render this image. Check its model, memory and workflow.', 502)
+                            entries = history.get('outputs', {}).get(output, {}).get('images', [])
+                            require(len(entries) == job['count'], 'ComfyUI returned an incomplete result.', 502)
+                            outputs = [item['filename'] for item in entries]
+                            result = [client.output(item) for item in entries]
+                            with suppress(httpx.HTTPError, ImageError):
+                                self._stats(client, job)
+                            verify()
+                            self._finish(job, 'completed', 'Rendered on this PC', result)
+                            completed = True
+                            return
+                        if time.monotonic() >= next_sample:
+                            self._stats(client, job)
+                            next_sample = time.monotonic() + 2
+                        last_contact = time.monotonic()
+                    except httpx.HTTPError:
+                        require(time.monotonic() - last_contact <= 60, 'Lost the renderer. Check ComfyUI before retrying.', 503)
+                    deadline = time.monotonic() + 0.8
+                    while time.monotonic() < deadline:
+                        frame = read(max(0, deadline - time.monotonic()))
+                        if frame is None:
+                            time.sleep(max(0, deadline - time.monotonic()))
+                            break
+                        with suppress(ValueError, TypeError, AttributeError, OverflowError):
+                            update = frame_update(frame, uid)
+                            with self.lock:
+                                if 'progress' in update:
+                                    sample = (time.monotonic(), update['progress'])
+                                    first_progress = first_progress or sample
+                                    update['etaSeconds'] = sampler_eta(first_progress, sample)
+                                if 'preview' in update:
+                                    self.preview[job['key']] = update.pop('preview')
+                                    job['previewVersion'] = job.get('previewVersion', 0) + 1
+                                job.update(update)
+                raise ImageError('Rendering timed out. Check the PC queue before retrying.', 504)
+        finally:
+            if not (self.closing and not job['private'] and submitted and not completed and not job['cancelled']):
+                if submitted and not completed:
+                    with suppress(Exception):
+                        client.call('/api/jobs/' + uid + '/cancel', json={})
+                with suppress(Exception):
+                    client.cleanup(uid, inputs, outputs)
+                if client.managed_root:
+                    with suppress(Exception):
+                        client.call('/free', json={'unload_models': True, 'free_memory': True})
+
+    def _stats(self, client, job):
+        stats = client.stats()
+        with self.lock:
+            if 'vramUsedMiB' in stats:
+                stats['vramUsedMiB'] = max(job.get('vramUsedMiB', 0), stats['vramUsedMiB'])
+            job.update(stats)

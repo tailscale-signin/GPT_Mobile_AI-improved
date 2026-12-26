@@ -79,7 +79,7 @@ import dev.chungjungsoo.gptmobile.util.getThemeModeTitle
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ThemeSettingsScreen(onDismiss: () -> Unit, asDialog: Boolean = true, initialTab: Int = 0) {
+fun ThemeSettingsScreen(onDismiss: () -> Unit, asDialog: Boolean = true, initialTab: Int = 0, onBackupRequest: (() -> Unit)? = null) {
     val editor: AppearanceEditorViewModel = hiltViewModel()
     val state by editor.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable(initialTab) { mutableStateOf(initialTab.takeIf { it in 0..3 } ?: 0) }
@@ -113,6 +113,7 @@ fun ThemeSettingsScreen(onDismiss: () -> Unit, asDialog: Boolean = true, initial
     val checks = remember(scheme) { paletteContrastChecks(scheme) }
     val selected = state.applied.savedProfiles.find { it.id == selectedId }
     val backup: SettingViewModelV2 = hiltViewModel()
+    val openBackup = onBackupRequest ?: backup::openBackupRestoreDialog
     fun exit() {
         if (state.dirty) confirm = "leave" else onDismiss()
     }
@@ -340,7 +341,7 @@ fun ThemeSettingsScreen(onDismiss: () -> Unit, asDialog: Boolean = true, initial
                                         }
                                         item {
                                             TextButton(onClick = { tab = 1 }) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_create_a_theme_85173)) }
-                                            TextButton(onClick = { if (state.dirty) confirm = "backup" else backup.openBackupRestoreDialog() }) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_backup_restore_00769)) }
+                                            TextButton(onClick = { if (state.dirty) confirm = "backup" else openBackup() }) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_backup_restore_00769)) }
                                         }
                                     }
                                 }
@@ -350,7 +351,7 @@ fun ThemeSettingsScreen(onDismiss: () -> Unit, asDialog: Boolean = true, initial
                 }
             }
         }
-        BackupRestoreHost(backup)
+        if (onBackupRequest == null) BackupRestoreHost(backup)
     }
     if (asDialog) Dialog(onDismissRequest = ::exit, properties = DialogProperties(usePlatformDefaultWidth = false)) { body() } else body()
     picker?.let { role ->
@@ -443,7 +444,7 @@ fun ThemeSettingsScreen(onDismiss: () -> Unit, asDialog: Boolean = true, initial
                     "overwrite" -> editor.save(name, selectedId) { save = false }
                     "contrast" -> editor.apply()
                     "replace" -> (ThemePresets.profiles.find { it.id == selectedId } ?: selected)?.let(editor::select)
-                    "backup" -> editor.apply { backup.openBackupRestoreDialog() }
+                    "backup" -> editor.apply { openBackup() }
                     else -> editor.apply(onDismiss)
                 }
                 confirm = ""
@@ -465,7 +466,7 @@ fun ThemeSettingsScreen(onDismiss: () -> Unit, asDialog: Boolean = true, initial
                         val target = confirm
                         editor.discard()
                         confirm = ""
-                        if (target == "backup") backup.openBackupRestoreDialog() else onDismiss()
+                        if (target == "backup") openBackup() else onDismiss()
                     }) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_discard_eb1a7)) }
                 }
                 TextButton(onClick = { confirm = "" }) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_keep_editing_e76fd)) }

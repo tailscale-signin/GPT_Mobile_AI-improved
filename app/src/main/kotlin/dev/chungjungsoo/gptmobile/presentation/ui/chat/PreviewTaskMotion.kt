@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -42,7 +43,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlinx.coroutines.delay
 
-/** One direction of the pan. A full forward and back cycle takes twice as long. */
+/** One pass from the activity glyph through the final dot. */
 internal const val PREVIEW_GRADIENT_MILLIS = 1933L
 internal const val PREVIEW_GRADIENT_WIDTH = 2.5f
 internal const val PREVIEW_ROTATION_MILLIS = 4800L
@@ -100,7 +101,7 @@ internal fun rememberPreviewClock(live: Boolean, visible: Boolean): PreviewClock
     val reduced by FrameEffectPressure.guard.reduced.collectAsStateWithLifecycle()
     val scale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val running = live && visible && motion && scale > 0f
-    SideEffect { clock.animated = live && motion && scale > 0f }
+    SideEffect { clock.animated = running }
     LaunchedEffect(clock, running, scale, reduced) {
         if (running) clock.run(scale, if (reduced) PREVIEW_PRESSURE_FRAME_MILLIS else 0L)
     }
@@ -111,15 +112,15 @@ internal fun rememberPreviewClock(live: Boolean, visible: Boolean): PreviewClock
 @Composable
 private fun rememberPreviewMotionAllowed(): Boolean {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.CREATED)
-    return lifecycle.isAtLeast(Lifecycle.State.STARTED)
+    return lifecycle.isAtLeast(Lifecycle.State.STARTED) && !dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort.current.reduceDecorativeEffects
 }
 
-/** Ease-in-out from 0 to 1 and back, without a jump at either end. */
-internal fun previewGradientPhase(millis: Long): Float {
-    val position = millis.mod(2 * PREVIEW_GRADIENT_MILLIS).toFloat() / PREVIEW_GRADIENT_MILLIS
-    val linear = if (position <= 1f) position else 2f - position
-    return linear * linear * (3f - 2f * linear)
-}
+/** A wrap happens off the glyphs, when both ends of the brush show the base tint. */
+internal fun previewGradientPhase(millis: Long): Float =
+    millis.mod(PREVIEW_GRADIENT_MILLIS).toFloat() / PREVIEW_GRADIENT_MILLIS
+
+internal fun previewGradientOffset(phase: Float, rtl: Boolean): Float =
+    (PREVIEW_GRADIENT_WIDTH - 1f) * (if (rtl) -phase else phase - 1f)
 
 internal fun previewSquareRotation(millis: Long): Float = millis.mod(PREVIEW_ROTATION_MILLIS).toFloat() / PREVIEW_ROTATION_MILLIS * 360f
 
@@ -173,22 +174,29 @@ internal fun previewSettled(text: Color, background: Color): Color {
 }
 
 /**
- * Pans a gradient that is 2.5 times as wide as the text. The brush is built once per size and theme;
+ * One brush covers the icon, text and ellipsis together. The brush is built once per size and theme;
  * each frame only moves the canvas. [strength] fades the colour out when the task settles.
  */
 internal fun Modifier.previewGradient(clock: PreviewClock, accent: Color, highlight: Color, strength: () -> Float): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithCache {
         val width = size.width * PREVIEW_GRADIENT_WIDTH
-        val brush = Brush.linearGradient(listOf(accent, highlight, accent), start = Offset.Zero, end = Offset(width.coerceAtLeast(1f), 0f))
+        val edge = 1f / PREVIEW_GRADIENT_WIDTH
+        val brush = Brush.linearGradient(
+            edge to accent,
+            0.5f to highlight,
+            1f - edge to accent,
+            start = Offset.Zero,
+            end = Offset(width.coerceAtLeast(1f), 0f)
+        )
+        val rtl = layoutDirection == LayoutDirection.Rtl
         val area = Size(width, size.height)
         onDrawWithContent {
             drawContent()
             val amount = strength()
-            if (amount > 0f) {
-                // Without motion the gradient stays visible at a fixed place.
-                val phase = if (clock.animated) previewGradientPhase(clock.millis) else 0f
-                translate(left = -(width - size.width) * phase) {
+            if (amount > 0f && clock.animated) {
+                val phase = previewGradientPhase(clock.millis)
+                translate(left = size.width * previewGradientOffset(phase, rtl)) {
                     drawRect(brush, size = area, alpha = amount, blendMode = BlendMode.SrcAtop)
                 }
             }

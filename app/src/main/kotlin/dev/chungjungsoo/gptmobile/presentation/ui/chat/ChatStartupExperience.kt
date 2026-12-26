@@ -132,6 +132,23 @@ internal fun ChatStartupControlReveal(state: ChatStartupExperience, slide: Boole
     ) { content(enabled) }
 }
 
+/** Lives with the composer, outside the scrolling mode and profile picker. */
+@Composable
+internal fun ComposerPrivacyControl(selected: Boolean, enabled: Boolean, locked: Boolean, onChanged: (Boolean) -> Unit) {
+    var optionsOpen by rememberSaveable { mutableStateOf(false) }
+    dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyControl(
+        selected = selected,
+        enabled = enabled,
+        locked = locked,
+        onChanged = onChanged,
+        tag = "new_chat_privacy_mode",
+        onSettings = { optionsOpen = true }
+    )
+    if (optionsOpen) {
+        dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyOptions { optionsOpen = false }
+    }
+}
+
 @Composable
 internal fun ChatStartupOverlay(
     state: ChatStartupExperience,
@@ -141,7 +158,6 @@ internal fun ChatStartupOverlay(
     modifier: Modifier = Modifier
 ) {
     var githubSheet by rememberSaveable { mutableStateOf(false) }
-    var privacyOptions by rememberSaveable { mutableStateOf(false) }
     if (state.destination && state.progress < 0.65f) {
         Box(
             modifier.graphicsLayer { alpha = (1f - state.progress / 0.65f).coerceIn(0f, 1f) }
@@ -186,23 +202,11 @@ internal fun ChatStartupOverlay(
                             TextButton(onClick = model::openChatModelDialog, enabled = state.interactive) { Text("Chat options") }
                         }
                     },
-                    privacyContent = {
-                        dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyControl(
-                            selected = state.selection.privacySelected,
-                            enabled = state.interactive && StartupChatSelectionPolicy.canTogglePrivacy(state.selection),
-                            onChanged = model::setComposerPrivacy,
-                            tag = "new_chat_privacy_mode",
-                            onSettings = { privacyOptions = true }
-                        )
-                    },
                     profileModifier = Modifier.onGloballyPositioned { if (state.visible) state.geometry.source = it.boundsInRoot() }
                         .graphicsLayer { alpha = if (state.progress > 0f && state.hasProfileFlight) 0f else 1f }
                 )
             }
         }
-    }
-    if (privacyOptions && state.visible) {
-        dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyOptions { privacyOptions = false }
     }
     if (githubSheet && state.visible && !state.selection.privacySelected && state.selection.mode == NewChatType.GITHUB) {
         state.selection.profileUids.singleOrNull()?.let { profileUid ->

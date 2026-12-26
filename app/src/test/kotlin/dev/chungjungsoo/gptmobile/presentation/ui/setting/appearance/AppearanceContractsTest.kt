@@ -60,7 +60,7 @@ class AppearanceContractsTest {
         val system = fixed.withDisplayMode(ThemeMode.SYSTEM)
         assertNull(system.palette)
         assertEquals("nexus:snow", system.selectedProfile(emptyList(), systemDark = false)?.id)
-        assertEquals("nexus:orbit", system.selectedProfile(emptyList(), systemDark = true)?.id)
+        assertEquals("nexus:tide", system.selectedProfile(emptyList(), systemDark = true)?.id)
         assertNull(fixed.copy(dynamic = DynamicTheme.ON).selectedProfile(emptyList(), systemDark = true))
     }
 

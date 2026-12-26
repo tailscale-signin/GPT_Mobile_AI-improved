@@ -9,7 +9,6 @@ import json
 from pathlib import Path, PurePosixPath
 import shutil
 import stat
-import tarfile
 import tempfile
 import zipfile
 
@@ -36,11 +35,10 @@ ORT = {
     "bytes": 11738264, "sha256": "c29ac82b45d958bbff08bc3d36057403831916b43a3475da24152bf6a11a6f86",
     "publisherAsset": "https://api.github.com/repos/csukuangfj/onnxruntime-libs/releases/assets/677762408",
 }
-MODEL_ROOT = "kokoro-int8-multi-lang-v1_0"
-MODEL = {
-    "url": f"https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/{MODEL_ROOT}.tar.bz2",
-    "bytes": 132353410, "sha256": "72c347230107ef8a31098ec4d468a605244beef5f1ed00db97efa13518800653",
-}
+# The publisher replaced the tts-models release archive and its ONNX graph.
+# Fetch only the production files at their immutable, previously qualified revision.
+MODEL_REPOSITORY = "csukuangfj/kokoro-int8-multi-lang-v1_0"
+MODEL_COMMIT = "57adb37fc0e8d4bd430cfc1b8f8c2294945b9af2"
 MODEL_FILES = {
     "model.int8.onnx": {"bytes": 114202993, "sha256": "75635ea3b85a32d00094dcdd61a258aba87c160f7c264c304a7b3ae9d734195e"},
     "voices.bin": {"bytes": 28200960, "sha256": "1c5a5b983d3d50d8586d437a51f3faa2da7919ce76a013c081e65671a3447c29"},
@@ -58,29 +56,13 @@ def safe_member(name):
     return path
 
 
-def extract_model(archive, output, expected=MODEL_FILES):
-    """Stream only the independently pinned production model/frontend files."""
-    seen = set()
-    with tarfile.open(archive, "r|bz2") as package:
-        for count, member in enumerate(package, 1):
-            if count > 4096:
-                raise ValueError("Model archive member count exceeds its bound")
-            relative = safe_member(member.name)
-            if relative.parts[:1] != (MODEL_ROOT,) or len(relative.parts) != 2:
-                continue
-            name = relative.name
-            if name not in expected:
-                continue
-            record = expected[name]
-            if not member.isfile() or member.issparse() or member.size != record["bytes"] or name in seen:
-                raise ValueError("Invalid or duplicate pinned model member")
-            with package.extractfile(member) as source, (output / name).open("xb") as target:
-                shutil.copyfileobj(source, target, 64 * 1024)
-            if digest(output / name) != record["sha256"]:
-                raise ValueError("Extracted model input differs from the production pin")
-            seen.add(name)
-    if seen != set(expected):
-        raise ValueError("Pinned model archive is incomplete")
+def prepare_model(output):
+    """Download the fixed file list. Each transfer requires the exact size and SHA-256."""
+    base = f"https://huggingface.co/{MODEL_REPOSITORY}/resolve/{MODEL_COMMIT}"
+    for name, pin in MODEL_FILES.items():
+        if not name or safe_member(name).name != name:
+            raise ValueError("Unsafe model input name")
+        checked_download({"url": f"{base}/{name}", "bytes": pin["bytes"], "sha256": pin["sha256"]}, output / name)
 
 
 def extract_ort(archive, output):
@@ -134,14 +116,13 @@ def prepare(output):
         ort_archive = checked_download(ORT, stage / "ort.zip")
         extract_ort(ort_archive, ort)
         ort_archive.unlink()
-        model_archive = checked_download(MODEL, stage / "model.tar.bz2")
-        extract_model(model_archive, pack)
-        model_archive.unlink()
+        prepare_model(pack)
         prepare_qnn(QNN_HOST_MANIFEST, stage / "qnn")
         receipt = {
             "schemaVersion": 1, "scope": "PINNED_FULL_MODEL_NATIVE_HOST_INPUTS_ONLY",
             "physicalDeviceQualified": False, "modelExecuted": False,
-            "dependencies": DEPENDENCIES, "ort": ORT, "model": MODEL, "modelFiles": MODEL_FILES,
+            "dependencies": DEPENDENCIES, "ort": ORT,
+            "model": {"repository": MODEL_REPOSITORY, "commit": MODEL_COMMIT}, "modelFiles": MODEL_FILES,
             "qnnPublisherManifestSha256": digest(QNN_HOST_MANIFEST),
             "qnnSdkManifestSha256": digest(QNN_SDK_MANIFEST),
             "preparedFiles": {p.relative_to(stage).as_posix(): {"bytes": p.stat().st_size, "sha256": digest(p)}

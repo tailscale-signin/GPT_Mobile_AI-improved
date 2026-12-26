@@ -19,6 +19,7 @@ import dev.chungjungsoo.gptmobile.data.model.AppFeature
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
@@ -429,7 +430,8 @@ class ToolConnectionsViewModel @Inject constructor(
                         val updated = settingRepository.mutateFeatureSettings { it.withToolPluginEnabled(ToolPluginId.connection(connection.connectionUid), false) }
                         _uiState.update { it.copy(pluginStates = updated.toolPluginStates) }
                     }
-                    if (probeAfterSave) {
+                    // Saving Amazon setup is separate from enabling a provider or explicitly checking it.
+                    if (probeAfterSave && !ToolServiceCatalog.isAmazonSource(ToolServiceCatalog.forConnection(connection).id)) {
                         // Bind auto-check permission before releasing the save mutex. A later
                         // edit must not inherit this save's permission to contact a server.
                         probeTarget = runSuspendCatching {
@@ -558,7 +560,7 @@ class ToolConnectionsViewModel @Inject constructor(
         if (force) connections.filter { it.type in setOf(ToolConnectionType.BRAVE, ToolConnectionType.EXA, ToolConnectionType.FIRECRAWL, ToolConnectionType.PERPLEXITY) }.forEach(::testSearchConnection)
         connections
             .filter { it.type == ToolConnectionType.MCP }
-            .filter { force || (features.value.remoteMcpConnections && features.value.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog.forConnection(it).id) && features.value.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.connection(it.connectionUid))) }
+            .filter { force || (features.value.remoteMcpConnections && features.value.isToolPluginEnabled(ToolServiceCatalog.forConnection(it).id) && features.value.isToolPluginEnabled(ToolPluginId.connection(it.connectionUid))) }
             .forEach { connection ->
                 val probe = beginMcpProbe(connection, force) ?: return@forEach
                 viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {

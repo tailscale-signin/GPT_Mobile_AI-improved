@@ -31,7 +31,9 @@ internal fun favoritePageStatement(query: String, ids: Set<Int>?, cursor: Conver
     }
     return ConversationSearchStatement(
         """SELECT m.message_id,m.chat_id,m.platform_type,m.created_at,
-            COALESCE((SELECT substr(x.text,1,240) FROM conversation_search_chunks x JOIN conversation_search_state s ON s.message_id=x.message_id AND s.indexed_revision=s.revision AND x.revision=s.revision WHERE x.message_id=m.message_id ORDER BY x.id LIMIT 1),CASE WHEN m.content LIKE '@gpt-archive:%' THEN 'Saved reply · open to read' ELSE substr(m.content,1,240) END)
+            COALESCE((SELECT substr(x.text,1,240) FROM conversation_search_chunks x JOIN conversation_search_state s ON s.message_id=x.message_id AND s.indexed_revision=s.revision AND x.revision=s.revision WHERE x.message_id=m.message_id AND x.revision_index=m.active_revision_index AND x.kind IN ('reply','document','revision') ORDER BY x.id LIMIT 1),
+               CASE WHEN m.active_revision_index>=0 OR m.content LIKE '@gpt-archive:%' OR m.combined_manifest IS NOT NULL THEN 'Saved reply · open to read' ELSE substr(m.content,1,240) END),
+            m.active_revision_index
             FROM messages_v2 m JOIN chats_v2 c ON c.chat_id=m.chat_id
             WHERE m.is_favorite=1 AND m.platform_type IS NOT NULL AND c.is_temporary=0$group$search$after
             ORDER BY m.created_at DESC,m.message_id DESC LIMIT 41

@@ -14,6 +14,7 @@ import dev.chungjungsoo.gptmobile.data.dto.withStableProfileIds
 import dev.chungjungsoo.gptmobile.data.model.ApiType
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.DynamicTheme
+import dev.chungjungsoo.gptmobile.data.model.FavoriteFolders
 import dev.chungjungsoo.gptmobile.data.model.LocalRuntimeBackend
 import dev.chungjungsoo.gptmobile.data.model.ThemeMode
 import javax.inject.Inject
@@ -364,6 +365,16 @@ class SettingDataSourceImpl @Inject constructor(
     override suspend fun getSystemPrompt(apiType: ApiType): String? = dataStore.data.map { pref ->
         pref[apiSystemPromptMap[apiType]!!]
     }.first()
+
+    override suspend fun mutateFavoriteFolders(transform: (FavoriteFolders) -> FavoriteFolders) {
+        dataStore.edit { pref ->
+            val groups = pref[favoriteGroupsKey]?.let { json.decodeFromString<List<String>>(it) }.orEmpty()
+            val assignments = pref[favoriteMessageGroupsKey]?.let { json.decodeFromString<Map<Int, String>>(it) }.orEmpty()
+            val next = transform(FavoriteFolders.fromStored(groups, assignments))
+            pref[favoriteGroupsKey] = json.encodeToString(next.storedGroups())
+            if (assignments != next.assignments) pref[favoriteMessageGroupsKey] = json.encodeToString(next.assignments)
+        }
+    }
 
     override suspend fun getFavoriteGroups(): List<String> = dataStore.data.map { pref ->
         val raw = pref[favoriteGroupsKey]

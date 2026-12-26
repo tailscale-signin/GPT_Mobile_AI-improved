@@ -34,6 +34,8 @@ class AppAssistedSearchAcquisitionTest {
 
     @Test fun parallelSearchUsesUnspentSlotsForOtherApprovedEnginesBeforeRetry() = runBlocking { cases().parallelSearchUsesUnspentSlotsForOtherApprovedEnginesBeforeRetry() }
 
+    @Test fun hostOnCooldownLeavesLastReadForAnotherPublisher() = runBlocking { cases().hostOnCooldownLeavesLastReadForAnotherPublisher() }
+
     @Test fun localDenialsKeepTheFinalPhysicalPageForAnotherPublisher() = runBlocking { cases().localDenialsKeepTheFinalPhysicalPageForAnotherPublisher() }
 
     @Test fun nestedReadTimeoutPreservesSiblingAndCallerCancellation() = runBlocking { cases().nestedReadTimeoutPreservesSiblingAndCallerCancellation() }
@@ -119,6 +121,8 @@ class AppAssistedSearchAcquisitionTest {
     @Test fun blankPageTextKeepsPreviewAndCompleteQualifiedClaimAheadOfDiscovery() = cases().blankPageTextKeepsPreviewAndCompleteQualifiedClaimAheadOfDiscovery()
 
     @Test fun excerptsPreserveAdjacentTextAndWholeSentences() = cases().excerptsPreserveAdjacentTextAndWholeSentences()
+
+    @Test fun tightWriterCapacityKeepsCitationsBeforeOptionalAnswerStyle() = runBlocking { cases().tightWriterCapacityKeepsCitationsBeforeOptionalAnswerStyle() }
 
     @Test fun cachedEvidenceCapacityFailureKeepsSourcesAndNeverOpensTheWriter() = runBlocking { cases().cachedEvidenceCapacityFailureKeepsSourcesAndNeverOpensTheWriter() }
 

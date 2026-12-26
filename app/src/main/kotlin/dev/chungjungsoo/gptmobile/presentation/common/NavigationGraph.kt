@@ -90,7 +90,8 @@ fun SetupNavGraph(
     toolConnectionsViewModel: ToolConnectionsViewModel,
     onLaunchOAuth: (String) -> Unit = {},
     onReportIssue: () -> Unit,
-    onReportVoiceDownload: () -> Unit = onReportIssue
+    onReportVoiceDownload: () -> Unit = onReportIssue,
+    startDestination: String = Route.CHAT_LIST
 ) {
     val currentEntry by navController.currentBackStackEntryAsState()
     SettingsGlassBackdropHost(isSettingsDestination(currentEntry?.destination?.route)) {
@@ -98,7 +99,7 @@ fun SetupNavGraph(
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f)) {
                     SettingsTypographyScope(enabled = isSettingsDestination(currentEntry?.destination?.route)) {
-                        AppNavHost(navController, toolConnectionsViewModel, onLaunchOAuth, onReportIssue, onReportVoiceDownload)
+                        AppNavHost(navController, toolConnectionsViewModel, onLaunchOAuth, onReportIssue, onReportVoiceDownload, startDestination)
                     }
                 }
                 BenchmarkExecutionBanner(
@@ -118,7 +119,8 @@ private fun AppNavHost(
     toolConnectionsViewModel: ToolConnectionsViewModel,
     onLaunchOAuth: (String) -> Unit,
     onReportIssue: () -> Unit,
-    onReportVoiceDownload: () -> Unit
+    onReportVoiceDownload: () -> Unit,
+    startDestination: String
 ) {
     var newChatOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Unspecified) }
     val conversationRouter: dev.chungjungsoo.gptmobile.presentation.ui.chat.ConversationRoutingViewModel = hiltViewModel()
@@ -127,7 +129,7 @@ private fun AppNavHost(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
         navController = navController,
-        startDestination = Route.CHAT_LIST,
+        startDestination = startDestination,
         enterTransition = {
             if (targetState.arguments?.getBoolean("startup") == true ||
                 initialState.destination.route == Route.NEW_CHAT_PROFILES
@@ -864,6 +866,7 @@ fun NavGraphBuilder.settingNavigation(
                 onNavigateToBenchmarks = { navController.navigate(Route.PROFILE_BENCHMARKS.replace("{profileUid}", android.net.Uri.encode(platformUid))) },
                 onNavigateToUsage = { navController.navigate(Route.USAGE_STATISTICS) },
                 onNavigateToLocalModels = { navController.navigate(Route.LOCAL_MODELS + "?marketplace=true") },
+                onNavigateToUltra = { navController.navigate(Route.ADVANCED_SETTINGS + "?focus=ultra") { launchSingleTop = true } },
                 onNavigateToMcpTools = {
                     navController.navigate(
                         Route.MCP_TOOLS_SELECTION.replace("{platformUid}", platformUid)
@@ -939,14 +942,17 @@ fun NavGraphBuilder.settingNavigation(
             val mcpProvider = remember {
                 ToolConnectionsViewModel.providers.first { it.type == ToolConnectionType.MCP }
             }
+            fun openPlugin(key: String) {
+                if (!navController.popBackStack(Route.TOOL_CONNECTIONS, inclusive = false)) {
+                    navController.navigate(Route.TOOL_CONNECTIONS)
+                }
+                navController.currentBackStackEntry?.savedStateHandle?.set("openPlugin", key)
+            }
             McpMarketplaceScreen(
+                connectionsViewModel = toolConnectionsViewModel,
                 startWithWebSources = entry.savedStateHandle.get<Boolean>("webCatalog") == true,
-                onOpenWebSearch = {
-                    if (!navController.popBackStack(Route.TOOL_CONNECTIONS, inclusive = false)) {
-                        navController.navigate(Route.TOOL_CONNECTIONS)
-                    }
-                    navController.currentBackStackEntry?.savedStateHandle?.set("openPlugin", "web-search")
-                },
+                onOpenWebSearch = { openPlugin("web-search") },
+                onOpenAmazon = { openPlugin("amazon") },
                 onNavigationClick = { navController.navigateUp() },
                 onInstallPresetWithConfig = { preset, name, alias, endpoint, authType, credential, allowCleartext ->
                     toolConnectionsViewModel.saveConnection(

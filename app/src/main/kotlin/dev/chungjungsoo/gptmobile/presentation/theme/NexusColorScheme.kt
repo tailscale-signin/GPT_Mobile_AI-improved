@@ -38,8 +38,9 @@ internal fun customPaletteColorScheme(baseScheme: ColorScheme, palette: CustomTh
     val highest = surface.mix(ink, 0.075f)
     fun container(accent: Color) = surface.mix(accent, if (dark) 0.18f else 0.12f)
     val primaryContainer = container(primary)
-    val secondaryContainer = container(secondary)
-    val tertiaryContainer = container(tertiary)
+    // Distinguish action emphasis by tone when both accent swatches match.
+    val secondaryContainer = if (secondary == primary) surface.mix(secondary, if (dark) 0.10f else 0.07f) else container(secondary)
+    val tertiaryContainer = if (secondary == primary) surface.mix(tertiary, if (dark) 0.14f else 0.09f) else container(tertiary)
     val inverse = surface.mix(ink, 0.92f)
     return baseScheme.copy(
         primary = primary,
@@ -65,7 +66,8 @@ internal fun customPaletteColorScheme(baseScheme: ColorScheme, palette: CustomTh
         surfaceContainerLow = background.mix(surface, 0.65f),
         surfaceContainer = surface,
         surfaceContainerHigh = surface.mix(ink, 0.04f),
-        surfaceContainerHighest = highest,
+        // Material 3 filled cards use this role. Keep matching card and canvas selections flat.
+        surfaceContainerHighest = if (surface == background) surface else highest,
         surfaceDim = if (dark) background else highest,
         surfaceBright = if (dark) highest else background,
         outline = surface.mix(ink, 0.54f),

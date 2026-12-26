@@ -22,7 +22,7 @@ public partial class MainWindow : Window
     private readonly WrapPanel sections = new();
     private static readonly Dictionary<string, string[]> Sections = new()
     {
-        ["Marketplace"] = ["Plugins", "Starter packs", "Installed", "Web & PDF"],
+        ["Marketplace"] = ["Plugins", "Starter packs", "Installed", "Image Studio", "Web & PDF"],
         ["Jobs"] = ["Tasks", "Schedules", "Approvals"],
         ["Diagnostics"] = ["Overview", "Performance", "Failures", "Events", "Benchmarks", "Reports"],
         ["Tools"] = ["Capabilities", "GitHub", "Coding agents", "Repositories", "Tests and release checks", "Environments", "Add-ons / MCP", "Analysis"],

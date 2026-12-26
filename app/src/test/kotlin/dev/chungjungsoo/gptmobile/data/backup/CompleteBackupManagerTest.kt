@@ -488,6 +488,41 @@ class CompleteBackupManagerTest {
     }
 
     @Test
+    fun compactExportAndSettingsOnlyRestoreLeaveLocalMediaAndModelsUntouched() = runBlocking {
+        val image = File(context.filesDir, "device-photo.jpg").apply { writeText("device only") }
+        seed(image)
+        database.agentRunDao().updateStatus("run", "COMPLETED", null, null, null)
+        val archive = File(context.cacheDir, "compact.gptbackup")
+        val saved = manager.backup(Uri.fromFile(archive), CompleteBackupSelection(), encrypt = false)
+        assertTrue(saved.message, saved.success)
+        val stage = File(context.cacheDir, "compact-${UUID.randomUUID()}").apply { mkdirs() }
+        try {
+            val manifest = CompleteBackupArchive.read(archive, stage, Long.MAX_VALUE)
+            assertFalse(manifest.files.keys.any { it.startsWith("internal/attachments/") || it.contains("/models/") })
+            assertFalse(manifest.sections.contains(CompleteBackupSection.AGENT_HISTORY.name))
+            android.database.sqlite.SQLiteDatabase.openDatabase(File(stage, "database.sqlite").absolutePath, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY).use { db ->
+                db.rawQuery("SELECT attachments FROM messages_v2 WHERE message_id = 11", null).use { rows ->
+                    assertTrue(rows.moveToFirst())
+                    assertEquals("[]", rows.getString(0))
+                }
+                db.rawQuery("SELECT 1 FROM local_models UNION ALL SELECT 1 FROM tool_events", null).use { rows ->
+                    assertFalse(rows.moveToFirst())
+                }
+            }
+        } finally {
+            stage.deleteRecursively()
+        }
+        database.chatRoomDao().updateTitle(7, "Current title", true)
+        val restored = manager.restore(Uri.fromFile(archive), selection = CompleteBackupSelection(setOf(CompleteBackupSection.SETTINGS)))
+        assertTrue(restored.message, restored.success)
+        assertEquals("Current title", database.chatRoomDao().getChatRooms().single().title)
+        assertEquals(image.absolutePath, database.messageDao().loadMessages(7).first { it.id == 11 }.attachments.single().localFilePath)
+        assertEquals("device only", image.readText())
+        assertEquals("READY", database.localModelDao().getAll().single().status)
+        assertEquals("model bytes", File(context.getExternalFilesDir(null), "models/local/revision/model.bin").readText())
+    }
+
+    @Test
     fun completeRoundTripRestoresEveryTablePreferencesCredentialsAndPortableFiles() = runBlocking {
         val attachment = File(context.cacheDir, "photo.txt").apply { writeText("attachment data") }
         seed(attachment)

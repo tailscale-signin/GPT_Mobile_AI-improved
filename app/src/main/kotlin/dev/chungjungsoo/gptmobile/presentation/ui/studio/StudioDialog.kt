@@ -1,0 +1,211 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.studio
+
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
+import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
+import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.studio.StudioImage
+import dev.chungjungsoo.gptmobile.studio.StudioModel
+import dev.chungjungsoo.gptmobile.studio.StudioOperation
+import dev.chungjungsoo.gptmobile.studio.StudioQuality
+import dev.chungjungsoo.gptmobile.studio.StudioRequest
+import dev.chungjungsoo.gptmobile.studio.StudioRoute
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+private val formSaver = Saver<StudioForm, String>(
+    save = { Json.encodeToString(it) },
+    restore = { encoded -> runCatching { Json.decodeFromString<StudioForm>(encoded) }.getOrNull() }
+)
+
+@Composable
+internal fun StudioDialog(
+    onDismiss: () -> Unit,
+    images: List<StudioImage>,
+    models: List<StudioModel>,
+    loading: Boolean,
+    error: String?,
+    onLoad: (StudioRoute) -> Unit,
+    onSubmit: (StudioRequest) -> Unit,
+    onUpdate: (StudioImage) -> Unit,
+    onDelete: (StudioImage) -> Unit,
+    startInLibrary: Boolean = false,
+    initialPrompt: String = "",
+    initialImageId: String? = null,
+    initialOperation: StudioOperation = StudioOperation.CREATE,
+    initialReferences: List<String> = emptyList(),
+    initialQuality: StudioQuality = StudioQuality.BALANCED,
+    privateMode: Boolean = false,
+    onUseInChat: ((File) -> Unit)? = null,
+    onSendAsText: ((String) -> Unit)? = null,
+    jobsContent: @Composable () -> Unit = {},
+    onAutoLoad: (() -> Unit)? = null
+) {
+    var library by rememberSaveable { mutableStateOf(startInLibrary) }
+    var detailId by rememberSaveable { mutableStateOf(initialImageId.takeIf { startInLibrary }) }
+    var lastDetail by rememberSaveable { mutableStateOf<String?>(null) }
+    val initial = remember {
+        val source = images.find { it.id == initialImageId && !startInLibrary }
+        source?.draft(if (initialOperation == StudioOperation.CREATE) StudioOperation.EDIT else initialOperation)
+            ?.copy(prompt = initialPrompt, quality = initialQuality)
+            ?: StudioForm(
+                route = StudioRoute.DEVICE.takeIf { privateMode },
+                prompt = initialPrompt,
+                operation = initialOperation,
+                references = initialReferences,
+                parent = initialImageId.takeUnless { startInLibrary },
+                quality = initialQuality
+            )
+    }
+    var draft by if (privateMode) remember { mutableStateOf(initial) } else rememberSaveable(stateSaver = formSaver) { mutableStateOf(initial) }
+    // Discard abandoned brush files; saved versions own a separate copy in the journal.
+    val activity = LocalActivity.current
+    val context = LocalContext.current.applicationContext
+    DisposableEffect(draft.mask) {
+        val mask = draft.mask?.let(::File)
+        onDispose {
+            if (mask != null && (privateMode || activity?.isChangingConfigurations != true)) {
+                CoroutineScope(Dispatchers.IO).launch {
+                    if (mask.parentFile == File(context.cacheDir, "studio-masks")) mask.delete()
+                }
+            }
+        }
+    }
+    val detail = images.firstOrNull { it.id == detailId }
+    val holder = rememberSaveableStateHolder()
+    val nested = detail != null || library != startInLibrary || lastDetail != null
+    val back: () -> Unit = {
+        when {
+            detail != null -> detailId = null
+            !library && lastDetail != null -> {
+                detailId = lastDetail
+                lastDetail = null
+                library = true
+            }
+            library != startInLibrary -> library = startInLibrary
+            else -> onDismiss()
+        }
+    }
+    FadingDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            securePolicy = if (privateMode) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit
+        )
+    ) {
+        BackHandler(enabled = nested || loading, onBack = back)
+        Surface(Modifier.fillMaxSize().testTag("studio.dialog")) {
+            Column(Modifier.systemBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.widthIn(max = 840.dp).fillMaxWidth().weight(1f)) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = back) {
+                            if (nested) Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Go back") else Icon(Icons.Rounded.Close, "Close Image Studio")
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(if (library) "Images" else "Image Studio", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                            if (privateMode) Text("Private session · Device only", style = MaterialTheme.typography.labelSmall)
+                        }
+                        if (detail == null) {
+                            TextButton(onClick = {
+                                lastDetail = null
+                                detailId = null
+                                library = !library
+                            }) {
+                                Icon(if (library) Icons.Rounded.Add else Icons.Rounded.PhotoLibrary, null)
+                                Text(if (library) "Create" else "Library", Modifier.padding(start = 6.dp))
+                            }
+                        } else {
+                            IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Close Image Studio") }
+                        }
+                    }
+                    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (!error.isNullOrBlank()) {
+                        Text(error, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, maxLines = 4)
+                    }
+                    when {
+                        detail != null -> StudioDetail(
+                            detail,
+                            images,
+                            privateMode,
+                            onOpen = { detailId = it.id },
+                            onUpdate = onUpdate,
+                            onDelete = {
+                                onDelete(detail)
+                                detailId = null
+                            },
+                            onUseInChat = onUseInChat,
+                            onDraft = { form ->
+                                lastDetail = detail.id
+                                detailId = null
+                                draft = form
+                                library = false
+                            }
+                        )
+                        library -> holder.SaveableStateProvider("library") {
+                            jobsContent()
+                            StudioLibrary(images, privateMode, onUpdate, onOpen = { detailId = it.id }, onCreate = { library = false })
+                        }
+                        else -> {
+                            val refresh: () -> Unit = {
+                                val route = draft.route
+                                when {
+                                    privateMode -> onLoad(StudioRoute.DEVICE)
+                                    route == null && onAutoLoad != null -> onAutoLoad()
+                                    else -> onLoad(route ?: StudioRoute.DEVICE)
+                                }
+                            }
+                            LaunchedEffect(draft.route, privateMode) {
+                                if (draft.route == null || models.none { it.route == draft.route }) refresh()
+                            }
+                            StudioComposer(draft, models, privateMode, loading, { draft = it }, refresh, onSubmit, onSendAsText)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -30,6 +30,8 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -66,6 +68,35 @@ class ComposerEffortControlsTest {
             ComposerSurfaceQueueShadow.releaseAllSurfaces()
         }
     }).around(compose)
+
+    @Test fun privacySitsAboveSendAndRespectsSavedLocksWithOrWithoutACombinedAction() {
+        val selected = mutableStateOf(false)
+        val locked = mutableStateOf(false)
+        val combined = mutableStateOf(false)
+        val draft = TextFieldState("Unsent")
+        compose.setContent {
+            MaterialTheme {
+                ChatInputBox(
+                    inputState = draft,
+                    attachmentsEnabled = false,
+                    outsideAction = if (combined.value) ({ SourceStructureButton(false) {} }) else null,
+                    privacyAction = { ComposerPrivacyControl(selected.value, true, locked.value) { selected.value = it } }
+                )
+            }
+        }
+        val toggle = compose.onNodeWithTag("new_chat_privacy_mode")
+        toggle.assertIsOff().performClick().assertIsOn()
+        for (showSources in listOf(false, true)) {
+            compose.runOnIdle { combined.value = showSources }
+            val send = compose.onNodeWithTag("chat_send").fetchSemanticsNode().boundsInRoot
+            val switch = compose.onNodeWithTag("new_chat_privacy_mode_switch", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            assertTrue(switch.bottom <= send.top)
+            assertEquals(send.center.x, switch.center.x, 2f)
+        }
+        compose.runOnIdle { locked.value = true }
+        toggle.assertIsNotEnabled().assertIsOn()
+        compose.runOnIdle { assertEquals("Unsent", draft.text.toString()) }
+    }
 
     @Test fun workflowStaysInPlaceWithStopImmediatelyToItsLeft() {
         val running = mutableStateOf(false)

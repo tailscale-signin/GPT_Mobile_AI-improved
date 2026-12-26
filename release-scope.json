@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Keep the Web Search and Amazon access switches on their routes and count only individual services in the plugin inventory.",
     "Virtual Assist can show a themed greeting and swipeable updates above your chats. In New Chat, tap a suggestion to edit it before sending.",
     "Control Web Search and Amazon in one page each, follow public interests with Virtual Assist, and open prepared updates in chat. Browse Gateway tools and install verified workers from a paired phone or Windows.",
     "Use the selected Gateway for new AI-assisted GitHub checks and inspect model execution receipts. Require local-only inference on supported profiles and recover stalled Gateway jobs safely.",
@@ -838,6 +839,8 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AppFeatureInventory.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AppFeatureInventoryTest.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistChatWelcome.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/AssistWelcome.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/AssistWelcomeTest.kt",

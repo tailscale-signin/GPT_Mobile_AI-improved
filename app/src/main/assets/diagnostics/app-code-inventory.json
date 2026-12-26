@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "10f77124820bca86b8bcfe75c95fe9264cac9bc674c812f9dca618e6fad3a3a1",
+  "source_digest": "efb02cc4287967e087e68f3e8f4fc69012fd7bf2c4bd96330b4d0610b8d97315",
   "file_count": 4419,
   "indexed_line_count": 777691,
   "line_coverage_available": false,
@@ -2327,7 +2327,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecord.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "21f52b45d26369a37c9e6ee79b5b2c5322beee8315e2d32aed4fd1f3010dc2e1",
+      "sha256": "ec4f07ba5a551ba0d909a8fc046da36dc2aee51dcbf8b4f4f7d5498d852d82e6",
       "indexed_lines": 561
     },
     {

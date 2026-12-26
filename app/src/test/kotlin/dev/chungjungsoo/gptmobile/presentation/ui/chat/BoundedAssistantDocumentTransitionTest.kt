@@ -2,7 +2,10 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import android.app.Application
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -15,10 +18,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.CombinedDocumentBlock
 import dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchTarget
 import dev.chungjungsoo.gptmobile.data.database.entity.CombinedManifestReference
@@ -50,7 +55,8 @@ class BoundedAssistantDocumentTransitionTest {
             }
         }
         compose.waitUntil(5_000) {
-            compose.onNodeWithTag("inline_assistant_document").isDisplayed()
+            compose.onAllNodesWithTag("inline_assistant_document").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onNodeWithTag("inline_assistant_document").isDisplayed()
         }
         compose.onNodeWithTag("combined_document").assertDoesNotExist()
     }
@@ -59,7 +65,9 @@ class BoundedAssistantDocumentTransitionTest {
         val answer = "START_PAGE\n\n" + "Some ordinary prose for this paragraph. ".repeat(420) + "\n\nEND_PAGE"
         compose.setContent {
             MaterialTheme {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                // Robolectric fonts can fit this entire answer in one window. Give each
+                // mounted page real vertical space so the first and last cannot both fit.
+                Column(Modifier.fillMaxWidth().height(480.dp).verticalScroll(rememberScrollState())) {
                     Text("Before answer")
                     BoundedInlineAssistantDocument(
                         identity = "paged",
@@ -67,8 +75,10 @@ class BoundedAssistantDocumentTransitionTest {
                         wording = null,
                         proseColor = null,
                         articleCards = { block ->
-                            if (block.contains("START_PAGE")) Text("First page mounted")
-                            if (block.contains("END_PAGE")) Text("Last page mounted")
+                            Box(Modifier.fillMaxWidth().height(280.dp)) {
+                                if (block.contains("START_PAGE")) Text("First page mounted")
+                                if (block.contains("END_PAGE")) Text("Last page mounted")
+                            }
                         }
                     )
                     Text("After answer")
@@ -90,30 +100,38 @@ class BoundedAssistantDocumentTransitionTest {
 
     @Test fun archivedSearchWaitsForPlacementBeforeRevealingTheRequestedPage() {
         val scroll = ScrollState(0)
-        val body = "An archived paragraph. ".repeat(40)
-        val reference = CombinedManifestReference("document", "run", "revision", 11040, 12, researchHash(body.repeat(12)))
+        val pages = List(12) { "Archive page ${it.toString().padStart(2, '0')}" }
+        val body = pages.joinToString("")
+        val reference = CombinedManifestReference("document", "run", "revision", body.length, pages.size, researchHash(body))
         val target = ConversationSearchTarget(messageId = 1, documentId = reference.id, block = 9)
         compose.setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalConversationSearchTarget provides target) {
-                    Column(Modifier.verticalScroll(scroll)) {
+                    Column(Modifier.fillMaxWidth().height(480.dp).verticalScroll(scroll)) {
                         BoundedAssistantDocument(
                             identity = "archive",
                             reference = reference,
                             loadBlocks = { _, first, count ->
                                 (first until minOf(first + count, reference.blockCount)).map { index ->
-                                    CombinedDocumentBlock(index, body.length * index, body, researchHash(body), emptyList())
+                                    val page = pages[index]
+                                    CombinedDocumentBlock(index, page.length * index, page, researchHash(page), emptyList())
                                 }
                             },
                             wording = null,
-                            proseColor = null
+                            proseColor = null,
+                            // Keep the destination outside the initial viewport even with tiny test fonts.
+                            articleCards = { page -> Text("loaded:$page", Modifier.fillMaxWidth().height(640.dp)) }
                         )
                     }
                 }
             }
         }
+        val destination = "loaded:${pages[target.block]}"
         compose.waitUntil(10_000) {
-            compose.onNodeWithTag("combined_document").isDisplayed() && scroll.value > 0
+            compose.onNodeWithTag("combined_document").isDisplayed() &&
+                scroll.value > 0 &&
+                compose.onAllNodesWithText(destination).fetchSemanticsNodes().isNotEmpty() &&
+                compose.onNodeWithText(destination).isDisplayed()
         }
     }
 

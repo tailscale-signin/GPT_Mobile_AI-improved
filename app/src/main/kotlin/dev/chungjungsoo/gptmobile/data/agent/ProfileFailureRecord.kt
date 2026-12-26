@@ -330,7 +330,7 @@ data class ProfileFailureRecord(
                 invocationId = invocationId,
                 serverRequestId = serverRequestId,
                 generationCompleted = generationCompleted,
-                requestReplayAllowed = false.takeIf { code == "LOCAL_STORAGE_FAILURE" || code in deliveryLimits || code in answerValidationCodes || configurationBlocked || claimCheckpoint || code in modelPreparationCodes || code in setOf("GITHUB_TASK_IDENTITY_CHANGED", "PROVIDER_INVOCATION_FAILED", "PRIVACY_PROVIDER_INELIGIBLE", "PRIVACY_FINAL_REQUEST_REJECTED", "ENGINEERING_STATE_OR_INPUT_CHANGED", "REVIEW_INPUT_REQUIRED", "GITHUB_VERIFICATION_INTERNAL_ERROR") }
+                requestReplayAllowed = false.takeIf { code == "LOCAL_STORAGE_FAILURE" || code in answerValidationCodes || configurationBlocked || claimCheckpoint || code in modelPreparationCodes || code in setOf("GITHUB_TASK_IDENTITY_CHANGED", "PROVIDER_INVOCATION_FAILED", "PRIVACY_PROVIDER_INELIGIBLE", "PRIVACY_FINAL_REQUEST_REJECTED", "ENGINEERING_STATE_OR_INPUT_CHANGED", "REVIEW_INPUT_REQUIRED", "GITHUB_VERIFICATION_INTERNAL_ERROR") }
                     ?: (details?.get("request_replay_allowed") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull,
                 causeTypes = causeTypes,
                 dispatchState = when {

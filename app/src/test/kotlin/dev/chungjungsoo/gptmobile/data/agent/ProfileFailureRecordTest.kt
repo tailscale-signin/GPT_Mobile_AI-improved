@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,17 +30,20 @@ class ProfileFailureRecordTest {
         }
     }
 
-    @Test fun outputLimitsAndReasoningExhaustionKeepTheirOwnTypedFailure() {
+    @Test fun outputLimitsPreserveProviderReplayEvidenceWithoutAuthorizingARetry() {
         for (code in listOf("OUTPUT_LIMIT", "REASONING_BUDGET_EXHAUSTED")) {
-            val failure = ProfileFailureRecord.fromProvider(
-                "The response reached its output limit.",
-                code,
-                kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"response_stream","request_replay_allowed":true}""") as kotlinx.serialization.json.JsonObject
-            )
-            assertEquals(code, failure.category)
-            assertEquals("response_stream", failure.phase)
-            assertEquals(false, failure.requestReplayAllowed)
-            assertFalse(failure.retryAllowed)
+            for (reported in listOf(null, false, true)) {
+                val details = buildJsonObject {
+                    put("failed_stage", "response_stream")
+                    reported?.let { put("request_replay_allowed", it) }
+                }
+                val failure = ProfileFailureRecord.fromProvider("The response reached its output limit.", code, details)
+                assertEquals(code, failure.category)
+                assertEquals("response_stream", failure.phase)
+                // An invented veto would also block a text-only continuation from the saved answer.
+                assertEquals(reported, failure.requestReplayAllowed)
+                assertFalse(failure.retryAllowed)
+            }
         }
     }
 

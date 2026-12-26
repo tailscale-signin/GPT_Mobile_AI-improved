@@ -2,6 +2,9 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
+import dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource
+import dev.chungjungsoo.gptmobile.data.repository.AppSearchContext
+import dev.chungjungsoo.gptmobile.data.repository.SearchTaskRecovery
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
@@ -318,6 +321,76 @@ class IntelligenceWorkflowSessionTest {
             assertEquals(draft, events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
             assertEquals(null, fixture.revision?.take())
             assertEquals("CORRECTION_CITATIONS_LOST", session.receipt().stopReason)
+        }
+    }
+
+    @Test
+    fun streamedStatusGuardAndReviewPreserveTheSameSupportedAnswerAtEveryEffort() = runBlocking {
+        val task = "Is Orion Example dead?"
+        val url = "https://example.org/event"
+        val source = "Orion Example was pronounced dead at a hospital on July 24, 2025."
+        val accepted = java.time.Instant.parse("2026-12-26T15:01:00Z").toEpochMilli()
+        val changes = mapOf(
+            "CORRECTION_DATE_LOST" to "Orion Example died on July 25, 2025.",
+            "CORRECTION_PLACE_CONFLICT" to "Orion Example died at home on July 24, 2025.",
+            "CORRECTION_STATUS_CONFLICT" to "Orion Example is alive as of July 24, 2025."
+        )
+        for (effort in IntelligenceEffort.entries) {
+            for (scenario in listOf("no sources", "title only", "supported") + changes.keys) {
+                val fixture = Fixture(effort, task, ultra = effort == IntelligenceEffort.ULTRA, replaceable = true, acceptedAt = accepted)
+                val unavailable = scenario == "no sources" || scenario == "title only"
+                fixture.context = if (unavailable) "" else "[S1] Page excerpt: $source Published July 25, 2025. [Report]($url)"
+                val state = AppSearchContext().apply {
+                    searchFailureFallback = scenario == "no sources"
+                    historicalStatusFallbackAllowed = true
+                    sourceCount = if (searchFailureFallback) 0 else 1
+                    if (sourceCount > 0) {
+                        val kind = if (unavailable) "DISCOVERY_ONLY" else "PAGE_EXCERPT"
+                        preparedSources = listOf(SearchEvidenceSource.capture("S1", url, "Report", if (unavailable) "Report" else source, kind, false, "record"))
+                    }
+                }
+                val draft = if (unavailable) "He's still alive as of 2024 according to my knowledge. I could not verify it." else "$source [Report]($url) per [article]($url)."
+                val provider = object : AgentProviderSession {
+                    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow<ProviderEvent> {
+                        draft.chunked(5).forEach { emit(ProviderEvent.TextDelta(it, OutputLineage(OutputOrigin.MODEL_TEXT, "primary-call"))) }
+                        emit(ProviderEvent.Usage(inputTokens = 45, outputTokens = 50, finishReason = "stop", invocationId = "primary-call"))
+                        emit(ProviderEvent.Completed)
+                    }
+                }
+                val checked = CitationCheckedSession(provider, compact = true) { if (unavailable) emptyList() else listOf(url) }
+                val guarded = SearchTaskRecovery.protectStatus(checked, task, state, true)
+                fixture.primary = { guarded.streamRound(emptyList(), emptyList()) }
+                fixture.response = { role, instruction ->
+                    when (role) {
+                        IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)
+                        IntelligenceWorkflowSession.REVIEW_ROLE -> answer(verdict(instruction, if (scenario in changes) "REVISE" else "CONSISTENT"))
+                        else -> {
+                            val changed = changes.getValue(scenario) + " [Report]($url)"
+                            val packet = Json.parseToJsonElement(instruction.substringAfter("Untrusted correction packet:\n")).jsonObject
+                            if ("replacements" in instruction.substringBefore("Untrusted correction packet:")) {
+                                answer(replacement(packet, packet.text("candidate"), changed), "repair-call")
+                            } else {
+                                answer(changed, "repair-call")
+                            }
+                        }
+                    }
+                }
+                val session = fixture.session()
+                val events = session.streamRound(emptyList(), emptyList()).toList()
+                val visible = events.filterIsInstance<ProviderEvent.TextDelta>()
+                val delivered = visible.joinToString("") { it.text }
+                val label = "$effort $scenario"
+                assertEquals(label, ProviderEvent.Completed, events.last())
+                if (unavailable) {
+                    assertTrue(label, "retry live search" in delivered && "alive" !in delivered)
+                    assertEquals(label, OutputOrigin.APPLICATION_REPORT, visible.single().lineage.origin)
+                } else {
+                    assertEquals(label, "$source [Report]($url) per article.", delivered)
+                }
+                assertEquals(label, 0, session.receipt().correctionsApplied)
+                assertEquals(label, null, fixture.revision?.take())
+                if (fixture.policy.reviewPasses > 0 && scenario in changes) assertEquals(label, scenario, session.receipt().stopReason)
+            }
         }
     }
 

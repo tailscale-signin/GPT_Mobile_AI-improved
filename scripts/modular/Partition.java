@@ -9,11 +9,10 @@ class Partition {
     static String owner(String type) {
         if (type.startsWith("Lorg/apache/poi/") || type.startsWith("Lcom/tom_roush/")) return "documents";
         if (type.startsWith("Lorg/maplibre/")) return "maps";
-        for (String name : new String[] {"ImageCompanion", "ImageStudioClient", "ImageStudioModels", "ImageJobsKt"}) {
+        for (String name : new String[] {"ImageDiffusion", "ImageStudioService", "Artwork"}) {
             String prefix = "Ldev/chungjungsoo/gptmobile/studio/" + name;
-            if (type.equals(prefix + ";") || type.startsWith(prefix + "$")) return "base";
+            if (type.equals(prefix + ";") || type.startsWith(prefix + "$")) return "images";
         }
-        if (type.startsWith("Ldev/chungjungsoo/gptmobile/studio/")) return "images";
         return "base";
     }
 

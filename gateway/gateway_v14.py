@@ -78,6 +78,8 @@ from v14.model_preparation_routes import ModelPreparationService, install_model_
 from benchmarks.service import BenchmarkService, install_benchmark_routes
 from v14.voice import VoiceService, install_voice_routes
 from v14.crawler_routes import install_crawler_routes
+from v14.image_routes import install_image_routes
+from v14.identity import control_grant
 from v14.web_intelligence_routes import install_web_intelligence
 
 runtime.GATEWAY_VERSION = VERSION
@@ -184,6 +186,15 @@ install_conversation_routes(app, runtime.gateway_conversations, engineering, ser
 install_model_preparation_routes(app, model_preparation, runtime.gateway_conversations.gateway_id)
 install_benchmark_routes(app, benchmarks)
 install_voice_routes(app, voice)
+
+
+def image_authorized(principal):
+    if principal.startswith('paired:'):
+        return (control_grant(config, principal) or {}).get('role') == 'owner'
+    return principal != 'network:shared' and principal_can_chat(config, principal, runtime.device_store)
+
+
+install_image_routes(app, runtime, image_authorized)
 from v14.maintenance import install_maintenance
 install_maintenance(app, runtime, service, engineering)
 from v14.control_settings import install_control_settings

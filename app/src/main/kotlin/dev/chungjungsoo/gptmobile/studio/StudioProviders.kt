@@ -1,0 +1,264 @@
+package dev.chungjungsoo.gptmobile.studio
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import dagger.hilt.android.EntryPointAccessors
+import dev.chungjungsoo.gptmobile.RuntimePlugin
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.github.engineeringConfig
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterPolicy
+import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
+import io.ktor.http.HttpMethod
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.Base64
+import kotlin.math.sqrt
+import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+
+/** All provider credentials are resolved afresh from enabled profiles. There is no route fallback. */
+internal class StudioProviders(private val context: Context) {
+    private val dependencies by lazy {
+        EntryPointAccessors.fromApplication(context.applicationContext, StudioProviderDependencies::class.java)
+    }
+    private val discovery = Semaphore(2)
+
+    private fun deviceModel(): StudioModel? {
+        if (!RuntimePlugin.IMAGES.available && !RuntimePlugin.IMAGES.companionInstalled) return null
+        val file = ImageStudioModels.model(context) ?: return null
+        return StudioModel(
+            StudioRoute.DEVICE, "device-sd", "Stable Diffusion · ${file.extension.uppercase()}",
+            operations = studioActions(0, 1) - StudioOperation.REMOVE_BACKGROUND, maxReferences = 1,
+            ratios = listOf("1:1"), resolutions = listOf("512"), supportsSeed = true, supportsNegative = true,
+            supportsSteps = true, price = "Offline",
+            authority = "${file.extension}-${file.length()}-${file.lastModified()}"
+        )
+    }
+
+    private suspend fun transport(profile: PlatformV2?, route: StudioRoute, authorize: suspend () -> Unit = {}): StudioTransport {
+        PrivacyModeStore.requireUnprotectedTransport()
+        val control = if (route == StudioRoute.GATEWAY) dependencies.imageOwner() else null
+        val identity = control?.identity(requireNotNull(profile).engineeringConfig())
+        return StudioTransport(dependencies.imageNetwork()(), control, profile, route, identity, authorize)
+    }
+
+    private suspend fun policy(profile: PlatformV2): StudioRouterPolicy {
+        val settings = profile.providerConnectionUid?.takeIf { it.isNotBlank() }?.let {
+            dependencies.imageRouterSettings().loadSettings(it)
+        }
+        val routing = OpenRouterPolicy.resolve(settings?.routing, OpenRouterPolicy.decodeProfile(profile.openRouterRouting).second)
+        return StudioRouterPolicy(routing, settings)
+    }
+
+    suspend fun models(profiles: List<PlatformV2>, route: StudioRoute): List<StudioModel> = withContext(Dispatchers.IO) {
+        if (route == StudioRoute.DEVICE) return@withContext listOfNotNull(deviceModel())
+        PrivacyModeStore.requireUnprotectedTransport()
+        if (route == StudioRoute.HORDE) {
+            return@withContext listOf(
+                StudioModel(
+                    StudioRoute.HORDE,
+                    "horde-image",
+                    "AI Horde · Community workers",
+                    ratios = listOf("1:1"),
+                    resolutions = listOf("512"),
+                    price = "Free",
+                    supportsSeed = true
+                )
+            )
+        }
+        val eligible = profiles.filter { studioProfileMatches(it, route) && profiles.count { p -> p.uid == it.uid } == 1 }
+        val results = coroutineScope {
+            eligible.map { profile ->
+                async {
+                    discovery.withPermit {
+                        try {
+                            val client = transport(profile, route)
+                            val options = when (route) {
+                                StudioRoute.GATEWAY -> gatewayImageModels(client.json("$STUDIO_GATEWAY/models"), profile.uid)
+                                StudioRoute.GEMINI -> client.json("/models?pageSize=1000").listAt("models")
+                                    .mapNotNull { geminiImageModel(it.textAt("name").orEmpty(), profile.uid) }
+                                    .distinctBy { it.id }
+                                    .sortedBy {
+                                        if (it.id == profile.model.removePrefix("models/")) {
+                                            0
+                                        } else if (it.id == "gemini-nano-banana-3") {
+                                            1
+                                        } else {
+                                            2
+                                        }
+                                    }
+                                StudioRoute.OPENROUTER -> client.routerModels(profile.uid, profile.model, policy(profile))
+                            }
+                            Result.success(
+                                options.map {
+                                    it.copy(
+                                        authority = client.authority,
+                                        label = if (eligible.size > 1) "${it.label} · ${profile.name.take(64)}" else it.label
+                                    )
+                                }
+                            )
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            Result.failure(error)
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+        if (results.isNotEmpty() && results.all { it.isFailure }) throw checkNotNull(results.first().exceptionOrNull())
+        results.flatMap { it.getOrNull().orEmpty() }.distinctBy { it.key }
+    }
+
+    private suspend fun bound(model: StudioModel, profile: PlatformV2?, authorize: suspend () -> Unit = {}): StudioTransport {
+        require(model.profileUid == profile?.uid.orEmpty())
+        val client = transport(profile, model.route, authorize)
+        check(client.authority == model.authority) { "Image profile or Gateway pairing changed. Select the model again." }
+        return client
+    }
+
+    suspend fun cancel(model: StudioModel, profile: PlatformV2?, remoteId: String) {
+        require(studioJobId.matches(remoteId))
+        when (model.route) {
+            StudioRoute.GATEWAY -> bound(model, profile).exchange("$STUDIO_GATEWAY/jobs/$remoteId/cancel", JsonObject(emptyMap())) { Unit }
+            StudioRoute.HORDE -> bound(model, profile).exchange("$STUDIO_HORDE/status/$remoteId", verb = HttpMethod.Delete) { Unit }
+            else -> Unit
+        }
+    }
+
+    suspend fun render(
+        request: StudioRequest,
+        profile: PlatformV2?,
+        jobId: String,
+        remoteId: String?,
+        authorize: suspend () -> Unit = {},
+        progress: suspend (StudioProgress) -> Unit
+    ): List<StudioOutput> = withContext(Dispatchers.IO) {
+        request.validateStudioOptions()
+        require(studioJobId.matches(jobId))
+        if (remoteId != null) require(studioJobId.matches(remoteId))
+        checkInputs(request, jobId)
+        if (request.model.route == StudioRoute.DEVICE) {
+            check(remoteId == null && deviceModel() == request.model) { "Install Image Studio and select the imported model again." }
+            progress(StudioProgress("Rendering on this phone"))
+            val seed = request.seed ?: Random.nextLong(0, Int.MAX_VALUE.toLong())
+            require(request.prompt.length <= 2000) { "Shorten the prompt to 2,000 characters for on-device rendering." }
+            val bitmap = ImageStudioClient.generate(
+                context,
+                request.prompt,
+                request.negative,
+                request.steps ?: 20,
+                seed,
+                request.editStrength(),
+                request.references.firstOrNull()?.let { Uri.fromFile(File(it)) }
+            )
+            val bytes = try {
+                bitmap.toPngBytes()
+            } finally {
+                bitmap.recycle()
+            }
+            return@withContext listOf(StudioOutput(bytes, StudioReceipt(request.model.label, "Android · Stable Diffusion", "CPU", costUsd = 0.0, seed = seed)))
+        }
+        val client = bound(request.model, profile, authorize)
+        val inputs = if (remoteId == null) encodeInputs(request) else StudioInputs()
+        currentCoroutineContext().ensureActive()
+        when (request.model.route) {
+            StudioRoute.GATEWAY -> client.renderGateway(request, jobId, remoteId, inputs, progress)
+            StudioRoute.HORDE -> {
+                require(request.model.id == "horde-image")
+                client.renderHorde(request, remoteId, progress)
+            }
+            StudioRoute.OPENROUTER -> client.renderRouter(request, policy(requireNotNull(profile)), remoteId, inputs, progress)
+            StudioRoute.GEMINI -> {
+                require(remoteId == null && geminiImageModel(request.model.id, request.model.profileUid) != null)
+                progress(StudioProgress("Rendering with Gemini"))
+                val response = client.json("/interactions", geminiImagePayload(request, inputs), limit = STUDIO_JSON_LIMIT)
+                listOf(geminiImageOutput(response, request.model.id))
+            }
+            StudioRoute.DEVICE -> error("Offline only")
+        }
+    }
+
+    private fun checkInputs(request: StudioRequest, jobId: String) {
+        val root = File(context.noBackupFilesDir, "image-studio/library/$jobId").canonicalFile
+        val privateRoot = File(context.cacheDir, "studio-private").canonicalFile
+        (request.references + listOfNotNull(request.mask)).forEach { path ->
+            val file = File(path).canonicalFile
+            val dir = checkNotNull(file.parentFile)
+            require(dir == root || (request.model.route == StudioRoute.DEVICE && dir.name == jobId && dir.parentFile?.parentFile == privateRoot))
+            require(file.name.matches(Regex("(?:reference-[0-7]|selection|canvas|border)[.]png")) && file.length() in 1..40L * 1024 * 1024)
+        }
+    }
+}
+
+private fun Bitmap.toPngBytes(): ByteArray = ByteArrayOutputStream().use {
+    check(compress(Bitmap.CompressFormat.PNG, 100, it))
+    it.toByteArray()
+}
+
+/** Keep the request below the Gateway's 12 MiB JSON cap and match native mask dimensions to input 0. */
+private suspend fun encodeInputs(request: StudioRequest): StudioInputs {
+    if (request.references.isEmpty()) return StudioInputs()
+    val mask = request.mask?.takeIf { request.model.supportsMask }
+    val files = (request.references + listOfNotNull(mask)).map(::File)
+    val reduce = files.sumOf { it.length() } > STUDIO_INPUT_LIMIT
+    val pixelBudget = 1_700_000.0 / files.size
+    var firstWidth = 0
+    var firstHeight = 0
+    var remaining = STUDIO_INPUT_LIMIT
+    val encoded = files.mapIndexed { index, file ->
+        currentCoroutineContext().ensureActive()
+        val matte = index == request.references.size
+        val bytes = if (!reduce && mask == null) {
+            file.readBytes()
+        } else {
+            val bitmap = requireNotNull(BitmapFactory.decodeFile(file.path))
+            val scale = if (reduce) minOf(1.0, sqrt(pixelBudget / (bitmap.width * bitmap.height))) else 1.0
+            val width = if (matte) firstWidth else (bitmap.width * scale).toInt().coerceAtLeast(1)
+            val height = if (matte) firstHeight else (bitmap.height * scale).toInt().coerceAtLeast(1)
+            if (index == 0) {
+                firstWidth = width
+                firstHeight = height
+            }
+            val resized = Bitmap.createScaledBitmap(bitmap, width, height, true)
+            try {
+                if (matte && request.model.route == StudioRoute.OPENROUTER && !request.model.id.startsWith("black-forest-labs/")) {
+                    // OpenRouter markup is a transparent coloured overlay, unlike the Gateway luminance mask.
+                    val overlay = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                    try {
+                        val row = IntArray(width)
+                        for (y in 0 until height) {
+                            resized.getPixels(row, 0, width, 0, y, width, 1)
+                            for (i in row.indices) row[i] = ((row[i] and 255) shl 24) or 0xff0000
+                            overlay.setPixels(row, 0, width, 0, y, width, 1)
+                        }
+                        overlay.toPngBytes()
+                    } finally {
+                        overlay.recycle()
+                    }
+                } else {
+                    resized.toPngBytes()
+                }
+            } finally {
+                if (resized !== bitmap) resized.recycle()
+                bitmap.recycle()
+            }
+        }
+        remaining -= bytes.size
+        require(remaining >= 0) { "Choose smaller reference photos." }
+        Base64.getEncoder().encodeToString(bytes)
+    }
+    return StudioInputs(encoded.take(request.references.size), if (mask == null) null else encoded.last())
+}

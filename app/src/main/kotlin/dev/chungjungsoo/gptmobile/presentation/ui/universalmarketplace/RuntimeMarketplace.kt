@@ -55,6 +55,7 @@ private fun sizeLabel(bytes: Long): String = "%.1f MB".format(java.util.Locale.R
 
 @Composable
 internal fun RuntimeMarketplace() {
+    dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioEntry(home = false)
     if (BuildConfig.PLAY_FEATURE_DELIVERY) {
         Column {
             Text("Plugin Marketplace", style = MaterialTheme.typography.titleLarge)

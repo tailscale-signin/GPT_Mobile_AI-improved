@@ -1503,6 +1503,7 @@ fun HomeTopBar(
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background, scrolledContainerColor = MaterialTheme.colorScheme.background, titleContentColor = MaterialTheme.colorScheme.onBackground, navigationIconContentColor = MaterialTheme.colorScheme.primary, actionIconContentColor = MaterialTheme.colorScheme.primary),
             title = highlights,
             actions = {
+                dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioEntry(home = true)
                 IconButton(onClick = onSearchToggle, colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.primary)) {
                     Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.search))
                 }

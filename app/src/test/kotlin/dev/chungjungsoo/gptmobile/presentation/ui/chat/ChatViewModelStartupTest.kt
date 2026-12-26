@@ -384,6 +384,29 @@ class ChatViewModelStartupTest {
         coVerify(exactly = 0) { repository.persistAgentTurn(any()) }
     }
 
+    @Test fun imageOnlyChatAcceptsOneRoomWithoutInvokingTheTextProvider() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val model = createViewModel(chatId = 0, startup = true)
+        withTimeout(5_000) {
+            model.isLoaded.first { it }
+            model.startupSelection.first { it.ready }
+        }
+        val profiles = model.activePlatformUids.value
+        val room = model.prepareStudioRoom()
+        assertTrue(room.id > 0)
+        assertEquals(room.id, model.prepareStudioRoom().id)
+        assertFalse(model.startupFirstTurnAccepted.value)
+        model.studioAccepted(room.id + 1, "Wrong conversation")
+        assertFalse(model.startupFirstTurnAccepted.value)
+        model.studioAccepted(room.id, "Image of a lighthouse")
+        assertTrue(model.startupFirstTurnAccepted.value)
+        assertEquals(profiles, model.activePlatformUids.value)
+        assertTrue(model.groupedMessages.value.userMessages.isEmpty())
+        coVerify(exactly = 1) { repository.configureEmptyChat(any(), any()) }
+        coVerify(exactly = 0) { repository.persistAgentTurn(any()) }
+        verify(exactly = 0) { coordinator.start(any()) }
+    }
+
     @Test fun startupTypingCreatesADurableDraftWithoutAcceptingOrSendingATurn() = runTest(dispatcher) {
         StartupRecoveryGate.start(backgroundScope) {}
         val model = createViewModel(chatId = 0, startup = true)

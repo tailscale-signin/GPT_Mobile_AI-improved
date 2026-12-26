@@ -14,6 +14,7 @@ from desktop.configuration import authority, control_host
 from desktop.control_security import verify_signature
 from desktop.control_store import ControlError
 from v14.gateway_automatic import crawler_path
+from v14.image_comfy import MAX_REQUEST, image_path
 
 SAFE_ID = r'[A-Za-z0-9:_-]{1,200}'
 READ_EXACT = {'/gateway/identity', '/gateway/job-catalog', '/gateway/dashboard', '/gateway/capabilities',
@@ -47,7 +48,7 @@ def proxy_permission(route, method, payload, grant):
         admitted = bool(re.fullmatch(r'/gateway/conversations/' + SAFE_ID + '/metadata', route))
     elif method == 'PUT':
         admitted = bool(re.fullmatch(r'/gateway/conversations/' + SAFE_ID + '/bookmarks/' + SAFE_ID, route))
-    if crawler_path(route, method) or method == 'GET' and route == '/gateway/telemetry':
+    if image_path(route, method) or crawler_path(route, method) or method == 'GET' and route == '/gateway/telemetry':
         if grant['role'] != 'owner':
             raise ControlError('owner_role_required', 403)
         admitted = True
@@ -104,12 +105,22 @@ def create_app(controller):
                 raise ControlError('forwarded_identity_refused', 403)
             if headers['host'] not in controller.allowed_hosts:
                 raise ControlError('invalid_host', 403)
+            limit = 512 * 1024
+            if request.method == 'POST' and request.url.path == '/gateway/images/jobs':
+                # Authenticate an owner before accepting a larger, still signature-bound reference payload.
+                value = headers['authorization']
+                if not value.startswith('Bearer ') or len(value) > 263:
+                    raise ControlError('device_credential_required', 401)
+                early_grant = await asyncio.to_thread(store.authenticate, value[7:])
+                if early_grant['role'] != 'owner':
+                    raise ControlError('owner_role_required', 403)
+                limit = MAX_REQUEST
             body = bytearray()
             try:
                 async with asyncio.timeout(15):
                     async for part in request.stream():
                         body.extend(part)
-                        if len(body) > 512 * 1024:
+                        if len(body) > limit:
                             raise ControlError('control_request_too_large', 413)
             except TimeoutError:
                 raise ControlError('control_request_timeout', 408) from None

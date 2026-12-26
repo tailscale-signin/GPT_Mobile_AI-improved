@@ -1623,6 +1623,34 @@ class ChatViewModel @Inject constructor(
         require(context.mainProfileUid == _startupSelection.value.profileUids.singleOrNull()) { "The selected AI profile changed. Choose the repository again." }
     }
 
+    /** Images are separate local turns. Never inject their bytes or prompts into later text requests. */
+    internal suspend fun prepareStudioRoom(): ChatRoomV2 = startupConfigurationMutex.withLock {
+        check(_isLoaded.value && !leavingConversation && _roomLoadError.value == null && _sendPreparation.value.isEmpty()) { "Wait for this chat to finish loading." }
+        if (startupDestination && !_startupFirstTurnAccepted.value) {
+            check(startupCanEdit() && _startupSelection.value.profileUids.isNotEmpty()) { "Choose a chat profile first." }
+        }
+        draftMutex.withLock {
+            if (_chatRoom.value.id > 0) _chatRoom.value else ensureStartupDraft()
+        }
+    }
+
+    internal fun studioAccepted(roomId: Int, title: String) {
+        val room = _chatRoom.value
+        if (room.id != roomId || leavingConversation) return
+        markStartupTurnAccepted(roomId)
+        if (!room.privacyModeEnabled &&
+            !room.privacyModeLocked &&
+            !room.isTemporary &&
+            !room.isTitleCustomized &&
+            _groupedMessages.value.userMessages.isEmpty() &&
+            (room.title.isBlank() || room.title == "Untitled Chat")
+        ) {
+            val name = title.lineSequence().firstOrNull()?.trim()?.take(64).orEmpty().ifEmpty { "Image Studio" }
+            _chatRoom.update { it.copy(title = name) }
+            viewModelScope.launch { chatRepository.updateChatTitle(room, name, isCustomized = false) }
+        }
+    }
+
     private fun markStartupTurnAccepted(roomId: Int) {
         if (!startupDestination || roomId <= 0) return
         savedStateHandle["startupChatRoomId"] = roomId

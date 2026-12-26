@@ -1,0 +1,252 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.studio
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
+import dev.chungjungsoo.gptmobile.studio.StudioImage
+import dev.chungjungsoo.gptmobile.studio.StudioJob
+import dev.chungjungsoo.gptmobile.studio.StudioJournal
+import dev.chungjungsoo.gptmobile.studio.StudioManager
+import dev.chungjungsoo.gptmobile.studio.StudioModel
+import dev.chungjungsoo.gptmobile.studio.StudioOperation
+import dev.chungjungsoo.gptmobile.studio.StudioPolicy
+import dev.chungjungsoo.gptmobile.studio.StudioQuality
+import dev.chungjungsoo.gptmobile.studio.StudioRequest
+import dev.chungjungsoo.gptmobile.studio.StudioRoute
+import dev.chungjungsoo.gptmobile.studio.privateStudio
+import dev.chungjungsoo.gptmobile.studio.studioFailure
+import java.io.File
+import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+internal data class StudioLaunch(
+    val library: Boolean = false,
+    val prompt: String = "",
+    val references: List<String> = emptyList(),
+    val imageId: String? = null,
+    val operation: StudioOperation = StudioOperation.CREATE,
+    val quality: StudioQuality = StudioQuality.BALANCED,
+    val composer: Boolean = false,
+    val draft: String = "",
+    val originalFiles: List<String> = emptyList()
+)
+
+@HiltViewModel
+internal class StudioSession @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val manager: StudioManager
+) : ViewModel() {
+    private val renders = mutableMapOf<String, Job>()
+    private var session: StudioJournal? = null
+    private var fetch: Job? = null
+    private var watch: Job? = null
+    private var journal: StudioJournal? = null
+    private var privateMode = false
+    val jobs = MutableStateFlow<List<StudioJob>>(emptyList())
+    var sheet by mutableStateOf<StudioLaunch?>(null)
+        private set
+    var models by mutableStateOf<List<StudioModel>>(emptyList())
+        private set
+    var error by mutableStateOf<String?>(null)
+    var fetching by mutableStateOf(false)
+        private set
+    var submitting by mutableStateOf(false)
+        private set
+    var selectedJob by mutableStateOf<String?>(null)
+
+    fun bind(privateMode: Boolean) {
+        if (watch != null && privateMode == this.privateMode) return
+        watch?.cancel()
+        fetch?.cancel()
+        fetching = false
+        if (privateMode != this.privateMode) {
+            sheet = null
+            jobs.value = emptyList()
+            models = emptyList()
+            this.privateMode = privateMode
+            journal = null
+            clearSession()
+        }
+        watch = viewModelScope.launch {
+            try {
+                val store = if (privateMode) {
+                    manager.privateSession().also { session = it }
+                } else {
+                    manager.open()
+                    manager.library
+                }
+                journal = store
+                store.jobs.collect { jobs.value = it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = studioFailure(e)
+            }
+        }
+    }
+
+    fun show(launch: StudioLaunch) {
+        if (submitting) return
+        error = null
+        sheet = launch
+    }
+
+    fun dismiss() {
+        if (submitting) return
+        sheet = null
+        fetch?.cancel()
+        fetching = false
+        error = null
+        models = emptyList()
+    }
+
+    fun load(route: StudioRoute?) {
+        if (submitting) return
+        fetch?.cancel()
+        val local = privateMode
+        fetch = viewModelScope.launch {
+            fetching = true
+            error = null
+            try {
+                val choices = manager.catalog(route ?: StudioRoute.DEVICE, local)
+                val paired = if (route == null && !local) {
+                    try {
+                        withTimeoutOrNull(3500) { manager.catalog(StudioRoute.GATEWAY, false) }.orEmpty()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                } else {
+                    emptyList()
+                }
+                models = models.filterNot { if (route == null) !it.cloud else it.route == route } + choices + paired
+                if (choices.isEmpty() && paired.isEmpty()) error = "No compatible models found. Check the profile and image service."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                models = models.filterNot { it.route == route }
+                error = studioFailure(e)
+            } finally {
+                if (currentCoroutineContext()[Job]?.isActive == true) fetching = false
+            }
+        }
+    }
+
+    fun submit(
+        request: StudioRequest,
+        afterTurn: Int,
+        owner: (suspend () -> ChatRoomV2)?,
+        accepted: (StudioLaunch, StudioJob) -> Unit
+    ) {
+        val launch = sheet ?: return
+        if (fetching || submitting) return
+        submitting = true
+        error = null
+        viewModelScope.launch {
+            try {
+                val store = checkNotNull(journal) { "Wait for image history to load." }
+                require(request.model in models) { "Refresh the image models and select one." }
+                StudioPolicy.validate(request, store.ephemeral)
+                val room = owner?.invoke()
+                check(journal === store && store.ephemeral == (room?.privateStudio == true)) { "The privacy setting changed. Reopen Image Studio." }
+                val job = manager.submit(store, room, afterTurn, request)
+                if (store.ephemeral) {
+                    renders[job.id] = viewModelScope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { manager.execute(store, job.id, 0) }
+                        } finally {
+                            renders.remove(job.id)
+                        }
+                    }
+                }
+                sheet = if (room == null) StudioLaunch(library = true) else null
+                models = emptyList()
+                selectedJob = job.id
+                accepted(launch, job)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = studioFailure(e)
+            } finally {
+                submitting = false
+            }
+        }
+    }
+
+    fun update(image: StudioImage) = modify { it.update(image) }
+    fun delete(jobId: String, imageId: String? = null) = modify { it.remove(jobId, imageId) }
+    fun stop(id: String) {
+        renders.remove(id)?.cancel()
+        modify { manager.stop(it, id) }
+    }
+
+    private fun modify(block: suspend (StudioJournal) -> Unit) {
+        val store = journal ?: return
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { block(store) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = studioFailure(e)
+            }
+        }
+    }
+
+    fun attach(source: File, onAttach: (String) -> Unit) {
+        viewModelScope.launch {
+            var staged: File? = null
+            try {
+                withContext(Dispatchers.IO) {
+                    val dir = File(context.filesDir, "attachments").apply { mkdirs() }
+                    check(source.isFile && source.length() in 1..50_331_648)
+                    staged = File.createTempFile("image-", "." + source.extension, dir)
+                    source.copyTo(requireNotNull(staged), overwrite = true)
+                }
+                currentCoroutineContext().ensureActive()
+                onAttach(requireNotNull(staged).path)
+                staged = null
+                dismiss()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = studioFailure(e)
+            } finally {
+                withContext(NonCancellable + Dispatchers.IO) { staged?.delete() }
+            }
+        }
+    }
+
+    private fun clearSession() {
+        val directory = session?.root ?: return
+        session = null
+        val active = renders.values.toList()
+        active.forEach { it.cancel() }
+        CoroutineScope(Dispatchers.IO).launch {
+            active.forEach { it.join() }
+            directory.deleteRecursively()
+        }
+    }
+
+    override fun onCleared() {
+        clearSession()
+        super.onCleared()
+    }
+}

@@ -400,6 +400,9 @@ def retry_settings(root, args, pending):
 
 
 def dispatch(root, action, args, output):
+    if action == 'gateway-image-studio':
+        from desktop.image_setup import configure
+        return configure(root, args, lambda note: emit('activity', {'message': note}, output))
     if action == 'gateway-plugins':
         from desktop.gateway_plugins import plugins
         from desktop.control_store import ControlError

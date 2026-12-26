@@ -498,6 +498,8 @@ class Supervisor:
         self.tray = None
         self.dashboard_child = None
         self.job = windows_job.create()
+        from desktop.image_setup import ImageWorker
+        self.image_worker = ImageWorker(self.root, self.job)
         self.log = logging.getLogger('desktop.' + str(self.root))
         self.log.setLevel(logging.INFO)
         (self.root / 'logs').mkdir(parents=True, exist_ok=True)
@@ -1115,6 +1117,11 @@ class Supervisor:
                     # request or prevent watchdog recovery if their journal or
                     # listener is temporarily unavailable.
                     next_settings = time.monotonic() + 3
+                    try:
+                        if getattr(self, 'image_worker', None):
+                            self.image_worker.update()
+                    except (OSError, ValueError, RuntimeError):
+                        self.log.warning('Image Studio needs attention in Marketplace')
                     try:
                         self.owner_controls.reconcile()
                         self.publish(phoneControls=self.owner_controls.description())

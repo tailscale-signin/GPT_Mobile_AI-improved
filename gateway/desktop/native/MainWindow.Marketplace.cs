@@ -13,6 +13,7 @@ public partial class MainWindow
 
     private void BuildMarketplace()
     {
+        if (Section == "Image Studio") { BuildImageStudio(); return; }
         if (Section == "Web & PDF") { BuildWebPacks(); return; }
         bool packs = Section == "Starter packs", installed = Section == "Installed";
         int viewEpoch = epoch;

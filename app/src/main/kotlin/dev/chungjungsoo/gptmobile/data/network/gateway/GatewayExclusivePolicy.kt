@@ -23,7 +23,12 @@ internal const val GATEWAY_EXCLUSIVE_TEXT_CONTRACT = "gptmobile.gateway.exclusiv
 internal const val GATEWAY_EXCLUSIVE_TOOLS_CONTRACT = "gptmobile.gateway.exclusive-tools.v3"
 
 /** Frozen for the lifetime of the turn, including retries and provider dispatch. */
-internal class GatewayExclusiveTurn(val level: String, val selection: GatewayQueuedSelection? = null) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+internal class GatewayExclusiveTurn(
+    val level: String,
+    val selection: GatewayQueuedSelection? = null,
+    val marketplace: kotlinx.serialization.json.JsonObject? = null,
+    val marketplaceCallLimit: Int? = null
+) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<GatewayExclusiveTurn>
 }
 

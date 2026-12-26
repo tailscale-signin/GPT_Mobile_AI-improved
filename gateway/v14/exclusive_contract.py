@@ -38,7 +38,7 @@ def admit(payload, principal, installation, *, durable, can_chat, runtime=None):
         reject('EXCLUSIVE_STORAGE_UNAVAILABLE', 'Exclusive execution requires durable storage.', 503)
     if not can_chat or principal == 'network:shared' or not principal or not installation:
         reject('EXCLUSIVE_IDENTITY_REQUIRED', 'Exclusive execution requires a verified installation and principal.', 403)
-    if not isinstance(intent, dict) or set(intent) != {'version', 'level'} or type(intent['version']) is not int or intent['version'] not in (2, 3) or not isinstance(intent['level'], str) or intent['level'] not in LEVELS:
+    if not isinstance(intent, dict) or set(intent) not in ({'version', 'level'}, {'version', 'level', 'marketplace'}, {'version', 'level', 'marketplace', 'max_calls'}) or type(intent['version']) is not int or intent['version'] not in (2, 3) or not isinstance(intent['level'], str) or intent['level'] not in LEVELS:
         reject('EXCLUSIVE_CONTRACT_UNSUPPORTED', 'Unsupported exclusive execution contract.')
     if metadata.get('store_conversation') is not True or not all(metadata.get(k) for k in ('command_id', 'client_conversation_id', 'profile_id')):
         reject('EXCLUSIVE_DURABILITY_REQUIRED', 'Exclusive execution requires a persistent command and profile.')
@@ -58,11 +58,15 @@ def admit(payload, principal, installation, *, durable, can_chat, runtime=None):
     if not isinstance(model, str) or not model.strip() or len(model) > 256:
         reject('EXCLUSIVE_MODEL_INVALID', 'Select an explicit Gateway model.')
     bindings = {}
+    if 'max_calls' in intent and (type(intent['max_calls']) is not int or not 1 <= intent['max_calls'] <= 128):
+        reject('EXCLUSIVE_CONTRACT_UNSUPPORTED', 'Invalid tool call limit.')
+    if 'marketplace' in intent and (intent['version'] != 3 or not isinstance(intent['marketplace'], dict) or not intent['marketplace']):
+        reject('EXCLUSIVE_CONTRACT_UNSUPPORTED', 'Unsupported public plugin selection.')
     if intent['version'] == 3:
         if runtime is None:
             reject('EXCLUSIVE_TOOL_POLICY_UNAVAILABLE', 'Gateway tool policy is unavailable.', 503)
         from v14.exclusive_tools import catalog
-        _, bindings = catalog(runtime)
+        _, bindings = catalog(runtime, intent.get('marketplace'), principal, installation)
     contract = {
         'version': intent['version'], 'mode': 'GATEWAY_EXCLUSIVE', 'installation': installation,
         'principal': principal, 'command_id': metadata['command_id'],
@@ -71,6 +75,10 @@ def admit(payload, principal, installation, *, durable, can_chat, runtime=None):
         'permissions': {'tools': bindings if intent['version'] == 3 else []}, 'fallback': False,
         'budget': metadata.get('budget') or {},
     }
+    if 'marketplace' in intent:
+        contract['marketplace'] = json.loads(json.dumps(intent['marketplace']))
+        if 'max_calls' in intent:
+            contract['max_calls'] = intent['max_calls']
     contract['hash'] = digest(contract)
     # No caller-controlled flag can re-enable local tools during execution.
     payload.pop('tools', None)

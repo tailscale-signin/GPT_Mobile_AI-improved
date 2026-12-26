@@ -118,21 +118,32 @@ public partial class MainWindow
             }
 
             string state = selected.Text("state");
+            bool publicConnection = id.StartsWith("paired.", StringComparison.Ordinal);
             body.Children.Add(state switch
             {
                 "available" => Ui.Actions(Change("Install", "install", true)),
                 "disabled" => Ui.Actions(Change("Enable", "enable", true), Change("Remove", "remove")),
                 _ => Ui.Actions(Change("Disable", "disable"), Change("Remove", "remove"))
             });
-            body.Children.Add(Ui.Text("Runs on this PC. No download, account or model needed.", 13, "MutedBrush"));
+            if (publicConnection)
+            {
+                body.Children.Add(Ui.Text("The example lists operations on this PC. A lookup sends your input to the provider over the internet.", 14, "MutedBrush"));
+                if (selected["managed_by"] is not null)
+                    body.Children.Add(Ui.Text("Android manages this plugin. Changing its state here ends automatic management.", 14, "PrimaryBrush"));
+            }
+            else
+                body.Children.Add(Ui.Text("Runs on this PC. No download, account or model needed.", 13, "MutedBrush"));
             string example = selected.Text("example", "");
             if (state != "enabled")
             {
                 var preview = Editor("Example input", example, 64);
                 preview.AcceptsTab = false;
                 preview.IsReadOnly = true;
+                string guidance = state == "disabled" ? "Enable this plugin to run it."
+                    : publicConnection ? "New connections start disabled. Choose Enable after installation to use this plugin."
+                    : "Install to try the example or use your own text.";
                 detail.Children.Add(Ui.Card(Ui.Column(Ui.Text("Example input", 18, bold: true), preview,
-                    Ui.Text(state == "disabled" ? "Enable this plugin to run it." : "Install to try the example or use your own text.", 14, "MutedBrush"))));
+                    Ui.Text(guidance, 14, "MutedBrush"))));
                 return;
             }
 
@@ -170,7 +181,7 @@ public partial class MainWindow
                 writing = true;
                 workspace.IsEnabled = false;
                 Invalidate();
-                runStatus.Text = "Running on this PC…";
+                runStatus.Text = publicConnection ? "Running through Gateway…" : "Running on this PC…";
                 try
                 {
                     var request = PluginCatalog.RunRequest(selected, input.Text);
@@ -179,7 +190,10 @@ public partial class MainWindow
                     result.Text = PluginCatalog.ReadOutput(reply, id);
                     copy.IsEnabled = result.Text.Length > 0;
                     output.Visibility = Visibility.Visible;
-                    runStatus.Text = copy.IsEnabled ? "Finished." : "Finished with an empty result.";
+                    bool lookupFailed = publicConnection && JsonNode.Parse(result.Text) is JsonObject data &&
+                        data["isError"] is JsonValue flag && flag.TryGetValue<bool>(out var failed) && failed;
+                    runStatus.Text = lookupFailed ? "Lookup failed. See the result below."
+                        : copy.IsEnabled ? "Finished." : "Finished with an empty result.";
                     result.BringIntoView();
                 }
                 catch (Exception error)
@@ -254,7 +268,7 @@ public partial class MainWindow
                     "remove" => "Removed from this PC. You can install it again at any time.",
                     "disable" => "Plugin disabled on this PC.",
                     "install" when current.Plugins.Any(plugin => plugin.Text("id") == id && plugin.Text("state") == "disabled")
-                        => "Already installed and disabled. Choose Enable when you want to use it.",
+                        => "Installed and disabled. Choose Enable when you want to use it.",
                     "install" or "enable" => "Try the example below or enter your own input.",
                     _ => packs ? "Install related plugins together. Select a pack to see what’s inside."
                         : "Choose a plugin to see its example and controls."

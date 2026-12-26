@@ -20,6 +20,8 @@ import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog
+import dev.chungjungsoo.gptmobile.data.network.gateway.PairedMarketplaceSync
+import dev.chungjungsoo.gptmobile.data.network.gateway.hasPairedAdapter
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
@@ -73,7 +75,8 @@ class ToolConnectionsViewModel @Inject constructor(
     private val agentToolResolver: AgentToolResolver? = null,
     private val toolTrust: dev.chungjungsoo.gptmobile.data.permissions.ToolTrustStore? = null,
     private val freeToolConsent: dev.chungjungsoo.gptmobile.data.permissions.FreeModelToolConsentStore? = null,
-    private val gitHubPublicAuth: dev.chungjungsoo.gptmobile.data.github.GitHubPublicAuthCoordinator? = null
+    private val gitHubPublicAuth: dev.chungjungsoo.gptmobile.data.github.GitHubPublicAuthCoordinator? = null,
+    private val paired: PairedMarketplaceSync? = null
 ) : ViewModel() {
     private val permissionAuditMutable = MutableStateFlow<List<Triple<String, String, Boolean>>>(emptyList())
     val permissionAudit = permissionAuditMutable.asStateFlow()
@@ -179,6 +182,7 @@ class ToolConnectionsViewModel @Inject constructor(
             pluginMutex.lock()
             try {
                 settingRepository.mutateFeatureSettings { current -> current.withFeature(feature, enabled) }
+                if (feature == AppFeature.REMOTE_MCP) paired?.requestSync()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -268,7 +272,9 @@ class ToolConnectionsViewModel @Inject constructor(
 
     fun setPluginEnabled(pluginId: String, enabled: Boolean) = setPluginsEnabled(setOf(pluginId), enabled)
 
-    fun setPluginsEnabled(pluginIds: Set<String>, enabled: Boolean) = changePluginChoices { latest ->
+    fun setPluginsEnabled(pluginIds: Set<String>, enabled: Boolean) = changePluginChoices(
+        sync = pluginIds.any { it.startsWith("connection:") || it.startsWith("service:") || it.startsWith("native:") || hasPairedAdapter(it) }
+    ) { latest ->
         pluginIds.fold(latest) { settings, id -> settings.withToolPluginEnabled(id, enabled) }
     }
 
@@ -282,12 +288,13 @@ class ToolConnectionsViewModel @Inject constructor(
         latest.copy(pluginExecution = latest.pluginExecution + (id to updated))
     }
 
-    private fun changePluginChoices(transform: (AppFeatureSettings) -> AppFeatureSettings) {
+    private fun changePluginChoices(sync: Boolean = false, transform: (AppFeatureSettings) -> AppFeatureSettings) {
         viewModelScope.launch {
             pluginMutex.lock()
             try {
                 val updated = settingRepository.mutateFeatureSettings(transform)
                 _uiState.update { it.copy(pluginStates = updated.toolPluginStates) }
+                if (sync) paired?.requestSync()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -304,6 +311,7 @@ class ToolConnectionsViewModel @Inject constructor(
             try {
                 settingRepository.mutateFeatureSettings { latest -> latest.withFeature(AppFeature.REMOTE_MCP, enabled) }
                 _uiState.update { it.copy(remoteMcpEnabled = enabled) }
+                paired?.requestSync()
                 if (enabled) {
                     probeConnections()
                 } else {
@@ -445,6 +453,7 @@ class ToolConnectionsViewModel @Inject constructor(
                     }
                 }
             }.onSuccess {
+                if (connection.marketplaceProviderId?.let(::hasPairedAdapter) == true) paired?.requestSync()
                 runCatching { mcpClientManager.close(connection.connectionUid) }
                 refresh()
                 // Persistence can replace secretRef or protect endpoint query values.
@@ -466,7 +475,10 @@ class ToolConnectionsViewModel @Inject constructor(
                     toolConnectionRepository.deleteConnection(connectionUid)
                 }
             }
-                .onSuccess { refresh() }
+                .onSuccess {
+                    paired?.requestSync()
+                    refresh()
+                }
                 .onFailure(::showError)
         }
     }

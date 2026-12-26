@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.network.gateway
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
@@ -8,13 +9,23 @@ import kotlinx.serialization.json.put
 
 internal const val PLUGIN_INPUT_BYTES = 16_384
 internal const val PLUGIN_PATH = "/gateway/marketplace/plugins"
+private val managementKey = Regex("[a-f0-9]{64}")
 private val pluginId = Regex("[a-z0-9][a-z0-9_.-]{0,79}")
 
 internal val GatewayControlSnapshot.offersPlugins: Boolean
     get() = role == "owner" && "update_mode" in writableFields && capabilities["marketplace.plugins.v1"] == JsonPrimitive(true)
 
 @Serializable
-internal data class GatewayPlugin(val id: String, val title: String, val description: String, val category: String, val example: String, val state: String)
+internal data class GatewayPlugin(
+    val id: String,
+    val title: String,
+    val description: String,
+    val category: String,
+    val example: String,
+    val state: String,
+    @SerialName("managed_by") val managedBy: String? = null,
+    val reviewed: List<String> = emptyList()
+)
 
 @Serializable
 internal data class GatewayPluginPack(val id: String, val title: String, val description: String, val plugins: List<String>)
@@ -42,6 +53,9 @@ internal data class GatewayPluginCatalog(val version: Int, val plugins: List<Gat
         require(
             plugins.all {
                 pluginId.matches(it.id) &&
+                    (it.managedBy == null || it.id.startsWith("paired.") && it.state != "available" && managementKey.matches(it.managedBy)) &&
+                    it.reviewed.size <= 128 &&
+                    it.reviewed.all { name -> name.length in 1..128 } &&
                     it.title.length in 1..128 &&
                     it.category.length in 1..64 &&
                     it.description.length <= 1024 &&
@@ -62,13 +76,17 @@ internal data class GatewayPluginCatalog(val version: Int, val plugins: List<Gat
     }
 }
 
-internal class GatewayPluginRequest(val action: String, val id: String, private val input: String? = null) {
+internal class GatewayPluginRequest(val action: String, val id: String, private val input: String? = null, val managedBy: String? = null) {
     fun encode(): String {
         require(action in setOf("install", "install_pack", "enable", "disable", "remove", "run") && pluginId.matches(id))
         require((input != null) == (action == "run"))
         return buildJsonObject {
             put("action", action)
             put("id", id)
+            if (managedBy != null) {
+                require(action != "install_pack" && id.startsWith("paired.") && managementKey.matches(managedBy))
+                put("managed_by", managedBy)
+            }
             if (input != null) {
                 require(input.isNotBlank() && '\u0000' !in input && input.toByteArray().size <= PLUGIN_INPUT_BYTES)
                 put("input", input)
@@ -83,6 +101,8 @@ internal class GatewayPluginFailure(status: Int) : Exception() {
         409 -> "The plugin is busy or its status changed. Refresh before trying again."
         413 -> "The input or result is too large. Try a smaller sample."
         422 -> "Check the input format against the example."
+        429 -> "This Gateway plugin has reached its daily limit."
+        502 -> "The provider could not be reached from the PC."
         503 -> "Check storage on the PC, then refresh."
         else -> "Gateway couldn’t confirm this action. Refresh to check the current state."
     }
@@ -108,6 +128,11 @@ internal fun GatewayControlResponse.pluginResult(request: GatewayPluginRequest?,
                 else -> false
             }
             check(confirmed)
+            if (request.managedBy != null) {
+                val item = catalog.plugins.single { it.id == request.id }
+                check(item.managedBy == request.managedBy.takeUnless { request.action == "remove" })
+                if (request.action == "install") check(item.state == "disabled")
+            }
         }
     }
 }

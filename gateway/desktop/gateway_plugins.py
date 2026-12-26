@@ -45,7 +45,8 @@ def _read(path):
     return data['installed']
 
 
-def _listing(installed):
+def _listing(installed, root):
+    from v14.paired_plugins import listings
     return {
         'version': 1,
         'plugins': [
@@ -53,7 +54,7 @@ def _listing(installed):
                  category=tool.category, example=tool.example,
                  state='available' if key not in installed else 'enabled' if installed[key] else 'disabled')
             for key, tool in CATALOG.items()
-        ],
+        ] + list(listings(root)),
         'packs': list(PACKS.values())
     }
 
@@ -77,11 +78,19 @@ def _run(key, text):
     return {'version': 1, 'id': key, 'output': output}
 
 
-def plugins(root, command):
+def plugins(root, command, *, owner=None, authorize=None):
     """The desktop calls with {} to browse. Remote calls require an owner grant."""
     if not isinstance(command, dict):
         raise ControlError('invalid_plugin_command')
     action, key = command.get('action'), command.get('id')
+    if isinstance(key, str) and key.startswith('paired.'):
+        from v14.paired_plugins import run_owner, state
+        if action == 'run':
+            return run_owner(root, command, owner, authorize)
+        if authorize:
+            authorize()
+        state(root, command, owner=owner)
+        return plugins(root, {})
     if command and (
             action not in ('install_pack', 'install', 'remove', 'enable', 'disable', 'run')
             or not isinstance(key, str) or key not in (PACKS if action == 'install_pack' else CATALOG)
@@ -100,7 +109,7 @@ def plugins(root, command):
         lock.acquire()
         installed = _read(path)
         if not command:
-            return _listing(installed)
+            return _listing(installed, root)
         original = installed.copy()
         if action in ('install', 'install_pack'):
             # Installing a collection never overrides a manual disable.
@@ -120,7 +129,7 @@ def plugins(root, command):
             raise ValueError
         if original != installed:
             atomic_json(path, {'version': 1, 'installed': installed}, retry_windows_sharing=True)
-        return _listing(installed)
+        return _listing(installed, root)
     except StateDirectoryAlreadyOwned:
         raise ControlError('plugins_busy', 409, 'Another plugin action is running. Refresh in a moment.') from None
     except (OSError, ValueError, RecursionError):

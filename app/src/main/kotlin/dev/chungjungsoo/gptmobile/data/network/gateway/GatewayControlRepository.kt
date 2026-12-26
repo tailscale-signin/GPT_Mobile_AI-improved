@@ -145,6 +145,17 @@ internal class GatewayControlRepository @Inject constructor(
         return json.decodeFromString<GatewayControlSnapshot>(response.body).validate(binding.installationId, binding.principalId)
     }
 
+    /** Does not contact the PC, refresh a session, or finish an invitation. */
+    suspend fun hasSavedPluginOwner(profile: PlatformV2): Boolean = mutex(profile.uid).withLock {
+        val binding = load(profile.uid) ?: return@withLock false
+        binding.originalEndpoint == original(profile) &&
+            binding.role == "owner" &&
+            binding.engineeringBindingConfirmed &&
+            !binding.revoked &&
+            !binding.revocationPending &&
+            canRememberGatewayOwner(profile.apiUrl, binding.principalId)
+    }
+
     /** Background reconnect only reads previously approved controls. Never claim a pending invitation here. */
     suspend fun refreshExistingOwner(profile: PlatformV2): GatewayControlState? = mutex(profile.uid).withLock {
         val binding = load(profile.uid) ?: return@withLock null
@@ -247,6 +258,11 @@ internal class GatewayControlRepository @Inject constructor(
         check(binding.originalEndpoint == original(profile) && !binding.revoked && !binding.revocationPending && binding.pending == null)
         check(expected.offersPlugins && binding.role == "owner" && binding.snapshot?.offersPlugins == true)
         check(binding.installationId == expected.installationId && binding.principalId == expected.principalId)
+        if (request?.managedBy != null) {
+            check(binding.engineeringBindingConfirmed && canRememberGatewayOwner(profile.apiUrl, binding.principalId))
+            check(request.managedBy == gatewayControlDigest("${binding.installationId}|${binding.principalId}"))
+            check(pairing(profile.uid)?.let { it.expiresAt > System.currentTimeMillis() / 1000 } != true)
+        }
         val response = exchange(binding, if (request == null) "GET" else "POST", PLUGIN_PATH, request?.encode().orEmpty())
         response.pluginResult(request, json)
     }

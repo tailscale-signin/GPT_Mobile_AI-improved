@@ -32,6 +32,21 @@ class GatewayExclusivePolicyTest {
     }
 
     @Test
+    fun marketplaceSelectionIsBoundToTheCommandAndOmittedByDefault() {
+        val grants = Json.parseToJsonElement("""{"artnap":{"tools":["list_museums"]}}""").jsonObject
+        val plain = gatewayConversationRequest(payload, config)
+        val selected = gatewayConversationRequest(payload, config.copy(gatewayMarketplace = grants))
+        fun intent(request: GatewayConversationRequest) =
+            Json.parseToJsonElement(request.payload).jsonObject.getValue("gateway").jsonObject.getValue("exclusive_execution").jsonObject
+        val limited = gatewayConversationRequest(payload, config.copy(gatewayMarketplace = grants, gatewayMarketplaceCallLimit = 1))
+        assertNotEquals(plain.commandId, selected.commandId)
+        assertNotEquals(selected.commandId, limited.commandId)
+        assertEquals(JsonPrimitive(1), intent(limited)["max_calls"])
+        assertTrue("marketplace" !in intent(plain))
+        assertEquals(grants, intent(selected)["marketplace"])
+    }
+
+    @Test
     fun responseRequiresDurableExclusiveReceipt() {
         val headers = mapOf(
             "X-Gateway-Execution-Mode" to "GATEWAY_EXCLUSIVE",

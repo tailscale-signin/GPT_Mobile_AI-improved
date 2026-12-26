@@ -11,6 +11,14 @@ on:
       - 'mcp/amazon/**'
       - 'mcp/research/**'
       - 'gateway/v14/academic.py'
+      - 'gateway/v14/paired_*.py'
+      - 'gateway/v14/exclusive_*.py'
+      - 'gateway/desktop/gateway_plugins.py'
+      - 'gateway/desktop/marketplace.py'
+      - 'gateway/tests/test_paired_*.py'
+      - 'app/src/**/PairedGatewayTools*.kt'
+      - 'app/src/**/PairedMarketplaceSync*.kt'
+      - 'app/src/**/GatewayPluginCatalog*.kt'
       - 'gateway/tests/test_academic.py'
       - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/academic/**'
       - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DeepResearchTool.kt'
@@ -70,6 +78,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  paired-gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --require-hashes -r gateway/requirements.txt
+      - run: python -m unittest discover -s gateway/tests -p 'test_paired_*.py'
+      - run: python -m unittest discover -s gateway/tests -p 'test_gateway_plugins.py'
+
   contracts:
     runs-on: ubuntu-latest
     # Reserve independent cold-compilation and focused-test deadlines.
@@ -161,6 +183,12 @@ jobs:
           --tests 'dev.chungjungsoo.gptmobile.data.model.ToolServicePolicyTest'
           --tests 'dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceAvailabilityTest'
           --tests 'dev.chungjungsoo.gptmobile.data.catalog.FreeMcpPresetsTest'
+          --tests 'dev.chungjungsoo.gptmobile.data.network.gateway.PairedMarketplaceSyncTest'
+          --tests 'dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlRepositoryTest'
+          --tests 'dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginCatalogTest'
+          --tests 'dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusivePolicyTest'
+          --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.PairedGatewayToolsTest'
+          --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatMarkdownWordingTest'
           --tests 'dev.chungjungsoo.gptmobile.data.agent.CompiledToolContractTest'
           --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.ModernMcpTransportTest'
           --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.McpMarketplacePresetTest'

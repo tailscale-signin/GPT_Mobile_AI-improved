@@ -19,6 +19,7 @@ import dev.chungjungsoo.gptmobile.data.catalog.McpPresetCatalog
 import dev.chungjungsoo.gptmobile.data.marketplace.NativePluginInstallation
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.data.network.gateway.PairedMarketplaceStatus
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.FactVaultViewModel
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.ToolConnectionsViewModel
@@ -47,7 +48,7 @@ class MarketplaceBrowserTest {
     private val packageState = MutableStateFlow(MarketplaceUiState())
     private var savedConnection: List<Any>? = null
 
-    private fun open() {
+    private fun openMarketplace() {
         val vault = mockk<FactVaultViewModel>()
         every { vault.vault } returns MutableStateFlow(FactVaultSnapshot())
         every { marketplace.uiState } returns packageState
@@ -76,8 +77,22 @@ class MarketplaceBrowserTest {
     }
 
     @Test
+    fun gatewayRetryIsVisibleWithoutChangingLocalAccess() {
+        packageState.value = MarketplaceUiState(gatewaySync = PairedMarketplaceStatus("Gateway offline", canRetry = true))
+        openMarketplace()
+        compose.onNodeWithText("Gateway offline").assertIsDisplayed()
+        compose.onNodeWithText("Retry sync").performClick()
+        verify(exactly = 1) { marketplace.retryGatewaySync() }
+        verify(exactly = 0) { marketplace.download(any()) }
+        verify(exactly = 0) { marketplace.setEnabled(any(), any()) }
+        packageState.value = MarketplaceUiState(gatewaySync = PairedMarketplaceStatus("Gateway synced"))
+        compose.onNodeWithText("Gateway synced").assertIsDisplayed()
+        compose.onNodeWithText("Retry sync").assertDoesNotExist()
+    }
+
+    @Test
     fun defaultCardsOnlyChangeAccessOnExplicitAction() {
-        open()
+        openMarketplace()
         val health = compose.onNodeWithContentDescription("Use Smartwatch Health Connect")
         val amazon = compose.onNodeWithContentDescription("Use Amazon")
         health.assertIsDisplayed().assertIsOff()
@@ -104,13 +119,15 @@ class MarketplaceBrowserTest {
         every { marketplace.setEnabled(entry, any()) } answers {
             installations.value = mapOf(entry.id to installations.value.getValue(entry.id).copy(enabled = secondArg()))
         }
-        open()
+        openMarketplace()
         compose.onNodeWithContentDescription("Search marketplace").performTextInput("polyhaven")
         compose.onNodeWithText("Poly Haven").assertIsDisplayed()
         compose.onNodeWithText("Add").performClick()
         compose.onNodeWithText("Add Poly Haven?").assertIsDisplayed()
         verify(exactly = 0) { marketplace.download(any()) }
-        compose.onNodeWithText("Add integration").performClick()
+        compose.onNodeWithText("Install & enable").assertIsDisplayed()
+        compose.onNodeWithText("Install only").performClick()
+        verify(exactly = 0) { marketplace.installAndEnable(any()) }
         val toggle = compose.onNodeWithContentDescription("Use Poly Haven")
         toggle.assertIsDisplayed().assertIsOff()
         verify(exactly = 1) { marketplace.download(entry) }
@@ -123,8 +140,27 @@ class MarketplaceBrowserTest {
     }
 
     @Test
+    fun oneStepInstallationEnablesOnlyTheSelectedPublicAdapter() {
+        val entry = requireNotNull(GitHubMarketplaceCatalog.find("optional-polyhaven"))
+        every { marketplace.installAndEnable(entry) } answers {
+            installations.value = mapOf(entry.id to NativePluginInstallation(enabled = true))
+            packageState.value = MarketplaceUiState(downloadedIds = setOf(entry.id))
+        }
+        openMarketplace()
+        compose.onNodeWithContentDescription("Search marketplace").performTextInput("polyhaven")
+        compose.onNodeWithText("Add").performClick()
+        verify(exactly = 0) { marketplace.installAndEnable(any()) }
+        compose.onNodeWithText("Install & enable").performClick()
+        compose.onNodeWithContentDescription("Use Poly Haven").assertIsOn()
+        verify(exactly = 1) { marketplace.installAndEnable(entry) }
+        verify(exactly = 0) { marketplace.download(any()) }
+        assertFalse(features.value.isToolPluginEnabled(ToolPluginId.AMAZON_ACCESS))
+        assertFalse(features.value.isToolPluginEnabled(ToolPluginId.HEALTH_CONNECT))
+    }
+
+    @Test
     fun filtersKeepFreeSearchSeparateFromPaidAndSelfHostedOptions() {
-        open()
+        openMarketplace()
         compose.onNode(hasText("Free · no key") and hasClickAction()).performClick()
         compose.onNodeWithText("MCP tools").performClick().assertIsSelected()
         compose.onNodeWithContentDescription("Search marketplace").performTextInput("SerpApi")

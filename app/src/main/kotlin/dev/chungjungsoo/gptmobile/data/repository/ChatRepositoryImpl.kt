@@ -2496,9 +2496,10 @@ class ChatRepositoryImpl @Inject constructor(
         }
         if (exclusive) {
             val level = tools?.intelligenceEffort.gatewayExclusiveLevel()
+            val marketplace = if (room?.privacyModeLocked == false) agentToolResolver.pairedSelection(platform, acceptedTools) else null
             emitAll(
                 completeChatWithPrivacy(userMessages, assistantMessages, platform, runId, tools, stage)
-                    .flowOn(privacy + dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn(level, chatId?.let(gatewaySettings.conversationGateway::get)))
+                    .flowOn(privacy + dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn(level, chatId?.let(gatewaySettings.conversationGateway::get), marketplace, acceptedTools?.maxToolCalls))
             )
             return@flow
         }
@@ -7821,6 +7822,8 @@ class ChatRepositoryImpl @Inject constructor(
                 ?.let { settingRepository.ensureConversationIdentity(it.chatId) },
             gatewayConversationId = savedGatewayConversation?.conversationId,
             requireGatewayConversation = latestUser?.let { agentPersistenceDao.getChatRoom(it.chatId)?.conversationMode == dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.GATEWAY } == true,
+            gatewayMarketplaceCallLimit = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn]?.marketplaceCallLimit,
+            gatewayMarketplace = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn]?.marketplace,
             gatewayExclusiveLevel = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn]?.level,
             onGatewayCommandNotDispatched = gatewayConversations?.let { conversations -> { commandId -> conversations.ordinaryNotDispatched(commandId, runId) } },
             onGatewayCommandDispatching = gatewayConversations?.let { conversations -> { commandId -> conversations.ordinaryDispatching(commandId, runId) } },

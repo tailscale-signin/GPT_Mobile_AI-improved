@@ -211,8 +211,11 @@ internal fun gatewayConversationRequest(serialized: String, config: ProviderRequ
     }
     // A changed tool-stage payload gets its own command; transport retries of
     // the same accepted payload retain the exact command identity.
+    val callLimit = config.gatewayMarketplaceCallLimit?.takeIf { config.gatewayMarketplace != null }?.coerceIn(1, 128)
     val commandId = if (persistent) {
-        val exclusive = config.gatewayExclusiveLevel?.let { "|$it" }.orEmpty()
+        val exclusive = config.gatewayExclusiveLevel?.let { level ->
+            "|$level" + config.gatewayMarketplace?.let { "|plugins=" + researchHash(it.toString()) }.orEmpty() + callLimit?.let { "|calls=$it" }.orEmpty()
+        }.orEmpty()
         researchHash("${config.queueScope}|${config.requestRole}$exclusive|$serialized")
     } else {
         null
@@ -227,6 +230,8 @@ internal fun gatewayConversationRequest(serialized: String, config: ProviderRequ
                 buildJsonObject {
                     put("version", 3)
                     put("level", level)
+                    config.gatewayMarketplace?.let { put("marketplace", it) }
+                    callLimit?.let { put("max_calls", it) }
                 }
             )
         }

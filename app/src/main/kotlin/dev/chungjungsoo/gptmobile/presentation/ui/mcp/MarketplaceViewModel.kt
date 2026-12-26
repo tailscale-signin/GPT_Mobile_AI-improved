@@ -7,6 +7,9 @@ import dev.chungjungsoo.gptmobile.data.catalog.GitHubMarketplacePackage
 import dev.chungjungsoo.gptmobile.data.marketplace.MarketplacePackageStore
 import dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceCatalog
 import dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceRegistry
+import dev.chungjungsoo.gptmobile.data.network.gateway.PairedMarketplaceStatus
+import dev.chungjungsoo.gptmobile.data.network.gateway.PairedMarketplaceSync
+import dev.chungjungsoo.gptmobile.data.network.gateway.hasPairedAdapter
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -30,7 +33,8 @@ data class MarketplaceUiState(
     val message: String? = null,
     val operations: Map<String, dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceOperationState> = emptyMap(),
     val testingConnectionUids: Set<String> = emptySet(),
-    val connectionTests: Map<String, MarketplaceConnectionTestResult> = emptyMap()
+    val connectionTests: Map<String, MarketplaceConnectionTestResult> = emptyMap(),
+    val gatewaySync: PairedMarketplaceStatus? = null
 )
 
 data class MarketplaceConnectionTestResult(
@@ -54,7 +58,8 @@ class MarketplaceViewModel @Inject constructor(
     private val settings: dev.chungjungsoo.gptmobile.data.repository.SettingRepository? = null,
     private val agentToolResolver: dev.chungjungsoo.gptmobile.data.agent.tool.AgentToolResolver? = null,
     private val marketplaceSaves: dev.chungjungsoo.gptmobile.data.universalmarketplace.MarketplaceSavesRepository? = null,
-    @dev.chungjungsoo.gptmobile.di.IoDispatcher private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    @dev.chungjungsoo.gptmobile.di.IoDispatcher private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val paired: PairedMarketplaceSync? = null
 ) : ViewModel() {
     private val _uninstallRequest = MutableStateFlow<GitHubMarketplacePackage?>(null)
     val uninstallRequest = _uninstallRequest.asStateFlow()
@@ -66,6 +71,19 @@ class MarketplaceViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(MarketplaceUiState())
     val uiState = _uiState.asStateFlow()
     private val jobs = mutableMapOf<String, Job>()
+
+    init {
+        if (paired != null) {
+            viewModelScope.launch {
+                paired.status.collect { status -> _uiState.update { it.copy(gatewaySync = status) } }
+            }
+        }
+    }
+
+    fun retryGatewaySync() {
+        paired?.requestSync()
+    }
+
     private val initialization = viewModelScope.launch {
         try {
             registry.load()
@@ -78,6 +96,7 @@ class MarketplaceViewModel @Inject constructor(
                 }
             }
             _uiState.update { it.copy(downloadedIds = ids) }
+            paired?.requestSync()
             removals.forEach { id -> dev.chungjungsoo.gptmobile.data.catalog.GitHubMarketplaceCatalog.find(id)?.let(::remove) }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -164,6 +183,7 @@ class MarketplaceViewModel @Inject constructor(
                 dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceMutations.mutex.withLock {
                     val ids = store.downloadedIds() - store.pendingRemovalIds()
                     registry.repairFromVerifiedPackages(ids)
+                    paired?.requestSync()
                     _uiState.update { it.copy(registryNeedsRepair = false, downloadedIds = ids, message = "Registrations repaired. Review settings, add credentials and enable each plugin when ready.") }
                 }
             } catch (cancelled: CancellationException) {
@@ -174,6 +194,31 @@ class MarketplaceViewModel @Inject constructor(
         }
     }
 
+    /** The caller holds the marketplace mutation lock. */
+    private suspend fun changeEnabled(entry: GitHubMarketplacePackage, enabled: Boolean) {
+        // Validate the registration/key before changing any global gates. Profile choices remain intact.
+        if (enabled) registry.configuration(entry, requireEnabled = false)
+        registry.setEnabled(entry, false)
+        if (enabled) {
+            settings?.let { repository ->
+                val previous = repository.getFeatureSettings()
+                val ids = setOf(entry.id, dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog.forPackage(entry).id)
+                repository.mutateFeatureSettings { latest -> ids.fold(latest) { value, id -> value.withToolPluginEnabled(id, true) } }
+                try {
+                    registry.setEnabled(entry, true)
+                } catch (error: Exception) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { repository.mutateFeatureSettings { latest -> latest.copy(toolPluginStates = latest.toolPluginStates - ids + previous.toolPluginStates.filterKeys { it in ids }) } }
+                    throw error
+                }
+            } ?: registry.setEnabled(entry, true)
+        }
+    }
+
+    fun installAndEnable(entry: GitHubMarketplacePackage) {
+        require(NativeMarketplaceCatalog.supports(entry) && hasPairedAdapter(entry.id))
+        runOperation(entry, removing = false, activate = true)
+    }
+
     fun setEnabled(entry: GitHubMarketplacePackage, enabled: Boolean) {
         if (entry.id in _uiState.value.changingIds || entry.id in jobs) return
         _uiState.update { it.copy(changingIds = it.changingIds + entry.id) }
@@ -181,28 +226,14 @@ class MarketplaceViewModel @Inject constructor(
             try {
                 initialization.join()
                 dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceMutations.mutex.withLock {
-                    // Validate the registration/key before changing any global gates. Profile choices remain intact.
-                    if (enabled) registry.configuration(entry, requireEnabled = false)
-                    registry.setEnabled(entry, false)
-                    if (enabled) {
-                        settings?.let { repository ->
-                            val previous = repository.getFeatureSettings()
-                            val ids = setOf(entry.id, dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog.forPackage(entry).id)
-                            repository.mutateFeatureSettings { latest -> ids.fold(latest) { value, id -> value.withToolPluginEnabled(id, true) } }
-                            try {
-                                registry.setEnabled(entry, true)
-                            } catch (error: Exception) {
-                                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { repository.mutateFeatureSettings { latest -> latest.copy(toolPluginStates = latest.toolPluginStates - ids + previous.toolPluginStates.filterKeys { it in ids }) } }
-                                throw error
-                            }
-                        } ?: registry.setEnabled(entry, true)
-                    }
+                    changeEnabled(entry, enabled)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 showMessage(dev.chungjungsoo.gptmobile.data.marketplace.marketplaceFailureMessage(error))
             } finally {
+                if (hasPairedAdapter(entry.id)) paired?.requestSync()
                 _uiState.update { it.copy(changingIds = it.changingIds - entry.id) }
             }
         }
@@ -214,6 +245,7 @@ class MarketplaceViewModel @Inject constructor(
                 dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceMutations.mutex.withLock {
                     registry.configure(entry, endpoint, key, maxResults, dailyLimit, clearKey, endpoints, disabledOperations, endpointConfigs, endpointSecrets)
                 }
+                if (hasPairedAdapter(entry.id)) paired?.requestSync()
                 onSaved()
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -223,7 +255,7 @@ class MarketplaceViewModel @Inject constructor(
         }
     }
 
-    private fun runOperation(entry: GitHubMarketplacePackage, removing: Boolean, deleteSavedData: Boolean = false) {
+    private fun runOperation(entry: GitHubMarketplacePackage, removing: Boolean, deleteSavedData: Boolean = false, activate: Boolean = false) {
         if (jobs.containsKey(entry.id)) return
         val entryRevocation = if (removing) dev.chungjungsoo.gptmobile.data.permissions.ToolGrantPersistence.prepareConnectionRevocation(toolTrust, freeConsent, entry.id) else null
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
@@ -267,7 +299,10 @@ class MarketplaceViewModel @Inject constructor(
                     store.download(entry) { phase -> setOperation(entry.id, phase) }
                     setOperation(entry.id, dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceOperationPhase.INSTALLING)
                     dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceMutations.mutex.withLock {
-                        if (NativeMarketplaceCatalog.supports(entry)) registry.install(entry)
+                        if (NativeMarketplaceCatalog.supports(entry)) {
+                            registry.install(entry)
+                            if (activate) changeEnabled(entry, true)
+                        }
                     }
                 }
                 _uiState.update {
@@ -301,6 +336,9 @@ class MarketplaceViewModel @Inject constructor(
                         }
                     )
                 }
+            } finally {
+                // Even a partially completed removal can already have revoked local access.
+                if (hasPairedAdapter(entry.id)) paired?.requestSync()
             }
         }
         jobs[entry.id] = job

@@ -36,6 +36,12 @@ class GatewayPluginTests(unittest.TestCase):
                 self.call('install_pack', pack['id'])
             for row in rows:
                 with self.subTest(plugin=row['id']):
+                    if row['category'] == 'Public connections':
+                        # Network integrations are excluded from every offline pack.
+                        self.call('install', row['id'])
+                        with self.assertRaises(ControlError):
+                            self.call('run', row['id'], input=row['example'])
+                        self.call('enable', row['id'])
                     self.assertTrue(row['description'] and row['example'])
                     result = self.call('run', row['id'], input=row['example'])
                     self.assertEqual(set(result), {'version', 'id', 'output'})

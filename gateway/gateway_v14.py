@@ -199,6 +199,7 @@ from v14.maintenance import install_maintenance
 install_maintenance(app, runtime, service, engineering)
 from v14.control_settings import install_control_settings
 install_control_settings(app, runtime, service, engineering, config)
+runtime.gateway_marketplace_root = getattr(app.state, 'connected_settings_root', None)
 
 
 @app.get("/gateway/admin/dashboard")

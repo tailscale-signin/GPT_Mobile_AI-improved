@@ -5,7 +5,7 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 ## What changed
 
 - Create and edit images in chat with Image Studio. Choose the destination before sending a prompt or an image. Image-only conversations keep their own history.
-- Browse 26 new optional integrations in the plugin marketplace. Amazon and Smartwatch Health Connect start off and require permission.
+- Browse 26 optional marketplace integrations. Compatible paired Gateways can sync these connections and run approved lookups on the PC. Amazon and Smartwatch Health Connect start off and require permission.
 - Enable Virtual Assist in Voice Chat for greetings and spoken reminders. Turn on recurring topics in Memory to rank interests based on repeated questions.
 - Restore lighter backups, browse saved answers by folder, and open Ultra settings on a dedicated screen. The welcome tour and chat controls have been updated.
 - Keep drafts and queued messages when a chat's selected model or Gateway connection changes. Restore the original connection to resume.

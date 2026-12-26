@@ -77,7 +77,9 @@ data class ProviderRequestConfig(
     /** Ephemeral binding after a masked local request has ruled out a Gateway. Never serialized. */
     internal val maskedDirectRoute: String? = null,
     /** True only for a negotiated, authenticated per-attempt telemetry contract. */
-    internal val gatewayExecutionTelemetry: Boolean = false
+    internal val gatewayExecutionTelemetry: Boolean = false,
+    internal val gatewayMarketplace: kotlinx.serialization.json.JsonObject? = null,
+    internal val gatewayMarketplaceCallLimit: Int? = null
 ) {
     /**
      * Resolves an API endpoint path against the base apiUrl, normalizing any

@@ -50,7 +50,8 @@ class GatewayNetworkRecoveryMonitor @Inject internal constructor(
     private val researchArchive: dev.chungjungsoo.gptmobile.data.research.feature.ResearchArchiveRepository,
     private val repositoryIndexes: dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncService,
     private val engineering: GatewayEngineeringRepository,
-    private val controls: Provider<GatewayControlRepository>
+    private val controls: Provider<GatewayControlRepository>,
+    private val marketplace: Provider<PairedMarketplaceSync>? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val started = AtomicBoolean(false)
@@ -203,6 +204,7 @@ class GatewayNetworkRecoveryMonitor @Inject internal constructor(
     /** A foreground launch or Wi-Fi change may recheck a saved owner, never initiate pairing. */
     private suspend fun refreshSavedOwners() {
         if (PrivacyModeStore.active() || PrivacyModeStore.auditPolicySnapshot()?.enabled != false) return
+        var connected = false
         for (profile in settings.fetchPlatformV2s().filter(GatewayChatProfilePolicy::supportsConnection)) {
             if (ApplicationVisibility.isBackgrounded ||
                 validatedNetwork == null ||
@@ -226,8 +228,10 @@ class GatewayNetworkRecoveryMonitor @Inject internal constructor(
             val snapshot = state.snapshot ?: continue
             if (state.writable && state.engineeringBindingConfirmed && canRememberGatewayOwner(profile.apiUrl, snapshot.principalId)) {
                 settings.rememberVerifiedGateway(profile, snapshot.installationId, snapshot.principalId)
+                connected = true
             }
         }
+        if (connected) marketplace?.get()?.requestSync()
     }
 
     /** Android may resume on the same Network without delivering a fresh callback. */

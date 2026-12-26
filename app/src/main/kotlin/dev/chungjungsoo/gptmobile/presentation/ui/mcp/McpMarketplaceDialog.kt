@@ -123,6 +123,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionAuthType
 import dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceCatalog
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog
+import dev.chungjungsoo.gptmobile.data.network.gateway.hasPairedAdapter
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog as Dialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as DropdownMenu
@@ -406,6 +407,17 @@ fun McpMarketplaceScreen(
                 onFilters = { showFilters = true },
                 results = filtered.size
             )
+            packageState.gatewaySync?.let { sync ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        sync.message,
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (sync.canRetry) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (sync.canRetry) TextButton(onClick = marketplaceViewModel::retryGatewaySync) { Text("Retry sync") }
+                }
+            }
             if (packageState.registryNeedsRepair) {
                 TextButton(onClick = marketplaceViewModel::repairRegistry, modifier = Modifier.padding(horizontal = 16.dp)) { Text("Repair plugin registry") }
             }
@@ -560,26 +572,42 @@ fun McpMarketplaceScreen(
         }
     }
     approving?.let { entry ->
+        val quickInstall = entry.runtime == MarketplaceRuntime.NATIVE && hasPairedAdapter(entry.id)
         AlertDialog(
             onDismissRequest = { approving = null },
             icon = { Icon(Icons.Rounded.Download, null) },
             title = { Text("Add ${entry.preset.name}?") },
             text = {
                 Text(
-                    "Download a pinned, checksum-checked package from ${GitHubMarketplaceCatalog.SOURCE_REPOSITORY}. " +
-                        "GitHub receives this download request; no provider keys are sent. " +
-                        (if (entry.runtime == MarketplaceRuntime.NATIVE) "Registers an adapter already included in this app. Internet access is required for provider data. Review setup, then enable it. " else "Installs a hosted MCP connection package. Complete its connection setup. ") +
-                        entry.serviceNotice
+                    if (quickInstall) {
+                        "Nexus checks the package from GitHub before enabling it. A compatible paired Gateway can install it too. " +
+                            "Gateway lookups run on the PC. Your profile permissions stay in place. " + entry.serviceNotice
+                    } else {
+                        "Download a checksum-checked package from ${GitHubMarketplaceCatalog.SOURCE_REPOSITORY}. " +
+                            "GitHub receives the download request without provider keys. " +
+                            (if (entry.runtime == MarketplaceRuntime.NATIVE) "Review setup, then enable this adapter. " else "Complete the hosted connection setup after installation. ") +
+                            entry.serviceNotice
+                    }
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     approving = null
                     if (entry.runtime == MarketplaceRuntime.HOSTED) pendingHostedSetup = entry.id
-                    marketplaceViewModel.download(entry)
-                }) { Text("Add integration") }
+                    if (quickInstall) marketplaceViewModel.installAndEnable(entry) else marketplaceViewModel.download(entry)
+                }) { Text(if (quickInstall) "Install & enable" else "Add integration") }
             },
-            dismissButton = { TextButton(onClick = { approving = null }) { Text("Cancel") } }
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { approving = null }) { Text("Cancel") }
+                    if (quickInstall) {
+                        TextButton(onClick = {
+                            approving = null
+                            marketplaceViewModel.download(entry)
+                        }) { Text("Install only") }
+                    }
+                }
+            }
         )
     }
     removing?.let { entry ->
@@ -1044,6 +1072,16 @@ fun McpPresetConfigureDialog(
                     )
                 }
                 if (auth == ToolConnectionAuthType.OAUTH) Text("Save, then Authorize in connection settings. Provider client approval may be required.", style = MaterialTheme.typography.bodySmall)
+                if (hasPairedAdapter(preset.id)) {
+                    Text(
+                        if (actualEndpoint == preset.defaultEndpoint && auth == ToolConnectionAuthType.NONE) {
+                            "Saving enables this public connection. Paired Gateways can sync it. Grant tools separately for each profile."
+                        } else {
+                            "Custom URLs and signed-in connections stay on this device. Gateway sync skips them."
+                        },
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
                 Text("Saving a connection does not prove it is online. Discover its tools and grant only the access you need.", style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onDismissRequest) { Text("Cancel") }

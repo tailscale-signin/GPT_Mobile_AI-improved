@@ -126,7 +126,7 @@ internal fun GatewayPluginMarket(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(plugin?.title ?: "Gateway plugins", style = MaterialTheme.typography.titleLarge)
-                        Text(profile.name.take(100) + " · Runs on this PC", style = MaterialTheme.typography.bodySmall)
+                        Text(profile.name.take(100) + " · Gateway", style = MaterialTheme.typography.bodySmall)
                     }
                     IconButton(onClick = { submit(null) }, enabled = ready) { Icon(Icons.Rounded.Refresh, "Refresh plugins") }
                     IconButton(onClick = dismiss) { Icon(Icons.Rounded.Close, "Close marketplace") }
@@ -236,9 +236,21 @@ private fun PluginWorkbench(
 ) {
     val enabled = plugin.state == "enabled"
     val installed = plugin.state != "available"
+    val publicConnection = plugin.id.startsWith("paired.")
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(plugin.description)
-        Text("Changes apply to this Gateway and its paired devices.", style = MaterialTheme.typography.bodySmall)
+        if (publicConnection) {
+            Text(
+                "The example lists operations on your PC. A lookup sends your input to the provider over the internet.",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        val guidance = when {
+            plugin.managedBy != null -> "Android manages this plugin. Changing its state here ends automatic management."
+            publicConnection && !installed -> "New connections start disabled. Choose Enable after installation to use this plugin."
+            else -> "Changes apply to this Gateway and its paired devices."
+        }
+        Text(guidance, style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val action = if (!installed) {
                 "install"
@@ -260,14 +272,22 @@ private fun PluginWorkbench(
             { if (it.length <= PLUGIN_INPUT_BYTES * 2) edit(it) },
             modifier = Modifier.fillMaxWidth(),
             enabled = ready,
-            label = { Text("Input") },
+            label = { Text(if (publicConnection) "Input (JSON)" else "Input") },
             minLines = 2,
             maxLines = 8,
             isError = size > PLUGIN_INPUT_BYTES,
             supportingText = { Text("$size / $PLUGIN_INPUT_BYTES bytes") }
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button({ submit(GatewayPluginRequest("run", plugin.id, input)) }, enabled = ready && enabled && input.isNotBlank() && size <= PLUGIN_INPUT_BYTES) { Text("Run on PC") }
+            Button({ submit(GatewayPluginRequest("run", plugin.id, input)) }, enabled = ready && enabled && input.isNotBlank() && size <= PLUGIN_INPUT_BYTES) {
+                Text(
+                    when {
+                        !publicConnection -> "Run on PC"
+                        input == plugin.example -> "List operations"
+                        else -> "Run via Gateway"
+                    }
+                )
+            }
             TextButton({ edit(plugin.example) }, enabled = ready) { Text("Use example") }
         }
         if (result != null) {

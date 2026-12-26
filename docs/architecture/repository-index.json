@@ -1204,6 +1204,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/NewsLocationQuery.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/NewsTool.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/PageClutter.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/PairedGatewayTools.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/PassageSelection.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProDiscoveryStopPolicy.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProResearchPresentation.kt",

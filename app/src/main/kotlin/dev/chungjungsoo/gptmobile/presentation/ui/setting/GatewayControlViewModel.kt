@@ -26,6 +26,7 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPairingCodeRejecte
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPairingLink
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginRequest
 import dev.chungjungsoo.gptmobile.data.network.gateway.NearbyGateway
+import dev.chungjungsoo.gptmobile.data.network.gateway.PairedMarketplaceSync
 import dev.chungjungsoo.gptmobile.data.network.gateway.canRememberGatewayOwner
 import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayAddressEndpoint
 import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayCodeOffer
@@ -53,7 +54,15 @@ import kotlinx.serialization.json.JsonPrimitive
 internal class GatewayCodePrompt(val profile: PlatformV2, val previous: PlatformV2?, val offer: GatewayPairingLink)
 
 @HiltViewModel
-internal class GatewayControlViewModel @Inject constructor(private val settings: SettingRepository, private val repository: GatewayControlRepository, private val engineering: GatewayEngineeringClient, private val preparation: GatewayModelPreparationRepository, private val connections: ToolConnectionRepository, private val vault: SecretVault) : ViewModel() {
+internal class GatewayControlViewModel @Inject constructor(
+    private val settings: SettingRepository,
+    private val repository: GatewayControlRepository,
+    private val engineering: GatewayEngineeringClient,
+    private val preparation: GatewayModelPreparationRepository,
+    private val connections: ToolConnectionRepository,
+    private val vault: SecretVault,
+    private val marketplace: PairedMarketplaceSync? = null
+) : ViewModel() {
     val profiles = settings.observePlatformV2s().map { list -> list.filter(dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy::supportsConnection) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val exclusiveConnections = settings.observeFeatureSettings().map { it.gatewayExclusiveConnections }
@@ -64,6 +73,7 @@ internal class GatewayControlViewModel @Inject constructor(private val settings:
 
     fun setAutomatic(enabled: Boolean) = launchAction {
         settings.mutateFeatureSettings { it.copy(gatewayAutomatic = enabled) }
+        marketplace?.requestSync()
     }
 
     fun setExclusive(profile: PlatformV2, enabled: Boolean) {
@@ -428,6 +438,7 @@ internal class GatewayControlViewModel @Inject constructor(private val settings:
         if (!state.writable || !state.engineeringBindingConfirmed) return
         if (canRememberGatewayOwner(profile.apiUrl, snapshot.principalId)) {
             settings.rememberVerifiedGateway(profile, snapshot.installationId, snapshot.principalId)
+            marketplace?.requestSync()
         }
         if (snapshot.desired["engineering_enabled"] != JsonPrimitive(true)) return
         settings.selectVerifiedEngineeringGateway(profile)

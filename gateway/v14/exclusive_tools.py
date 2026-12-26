@@ -38,7 +38,7 @@ def configured_names():
     return set(names)
 
 
-def catalog(runtime):
+def catalog(runtime, marketplace=None, principal=None, installation=None):
     from v14.exclusive_contract import digest
     from gateway_multisearch import search_shape
     names = configured_names()
@@ -53,6 +53,13 @@ def catalog(runtime):
         for name, definition in tool_definitions().items():
             selected[name] = definition
             bindings[name] = digest(['web-intelligence-v1', definition])
+    if marketplace:
+        from v14.paired_plugins import paired_definitions
+        public, receipts = paired_definitions(runtime, principal, installation, marketplace)
+        if public.keys() & selected.keys():
+            fail('EXCLUSIVE_TOOL_AMBIGUOUS', 'A public connection has an ambiguous name.')
+        selected.update(public)
+        bindings.update(receipts)
     if not names:
         return selected, bindings
     definitions = runtime.get_all_mcp_tools()
@@ -152,12 +159,13 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
     bytes_left = 128 * 1024**2
     count = 0
     round_limit, call_limit = LEVEL_LIMITS[contract['level']]
+    call_limit = min(call_limit, contract.get('max_calls', call_limit))
     for round_number in range(1, round_limit + 1):
         if any(e is not None and e.is_set() for e in (cancel, hard_cancel)):
             raise InterruptedError()
         if not authorized():
             fail('EXCLUSIVE_AUTHORITY_REVOKED', 'Gateway execution authority was revoked.', 403)
-        definitions, bindings = catalog(runtime)
+        definitions, bindings = catalog(runtime, contract.get('marketplace'), contract['principal'], contract['installation'])
         if bindings != contract['permissions']['tools']:
             fail('EXCLUSIVE_TOOL_BINDING_CHANGED', 'The authorized Gateway tool bindings changed.')
         request = dict(payload, messages=messages)
@@ -216,7 +224,7 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
         for call_id, name, args in admitted:
             if not authorized() or any(e is not None and e.is_set() for e in (cancel, hard_cancel)):
                 raise InterruptedError()
-            _, current = catalog(runtime)
+            _, current = catalog(runtime, contract.get('marketplace'), contract['principal'], contract['installation'])
             if current != bindings:
                 fail('EXCLUSIVE_TOOL_BINDING_CHANGED', 'The authorized Gateway tool bindings changed.')
             receipt = {'call_id': call_id, 'name': name, 'arguments_hash': digest(args),
@@ -228,7 +236,13 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
             web = (web_enabled()
                    and name in OPERATIONS and bindings[name] == digest([
                        'web-intelligence-v1', definitions[name]]))
-            if web:
+            if any(name == 'paired_' + key.replace('-', '_') for key in contract.get('marketplace', {})):
+                from v14.paired_plugins import execute
+                result = execute(runtime, contract, name, args, lambda: authorized() and not any(
+                    e is not None and e.is_set() for e in (cancel, hard_cancel)))
+                receipt['execution_owner'] = 'GATEWAY'
+                receipt['plugin_error'] = bool(result.get('isError'))
+            elif web:
                 try:
                     web_request = tool_request(name, args)
                     web_request.setdefault('options', {})['level'] = contract['level']

@@ -62,8 +62,8 @@ jobs:
     runs-on: ubuntu-latest
     # Run 47608091092 reached passing tests at the 30-minute step limit and
     # then lost lint to the 135-minute job limit. Cover the sum of the bounded
-    # cold stages (233 minutes), plus setup and final evidence upload.
-    timeout-minutes: 245
+    # cold stages (253 minutes), plus setup and final evidence upload.
+    timeout-minutes: 265
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -210,19 +210,15 @@ jobs:
           trap cleanup_watchdog EXIT
           python3 scripts/gradle_retry.py --timeout-seconds 1980 -- --no-daemon --max-workers=1 --stacktrace :app:assembleDebug '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -Djava.util.concurrent.ForkJoinPool.common.parallelism=2 -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8' 2>&1 | tee audit-apk.log
       - name: Android lint
-        # Exact-head run 43968609247 completed compilation, unit tests, and APK,
-        # but lintAnalyzeDebugUnitTest was still running when the 2040-second
-        # process deadline expired. Allow bounded cold-analysis headroom while
-        # keeping time for artifact upload within the complete job budget.
-        timeout-minutes: 65
+        # Run 51913266264 was analysing unit tests when the 64-minute
+        # deadline expired. Keep all lint variants and one minute for cleanup.
+        timeout-minutes: 85
         if: ${{ !cancelled() && steps.production_compile.outcome == 'success' }}
         shell: bash
         run: |
           set -o pipefail
           chmod +x gradlew
-          # Keep lint isolated with a 6 GiB heap and all lint variants;
-          # a 64-minute process limit leaves one minute for step cleanup.
-          python3 scripts/gradle_retry.py --timeout-seconds 3840 -- --no-daemon --max-workers=1 --stacktrace :app:lintDebug '-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8' 2>&1 | tee audit-lint.log
+          python3 scripts/gradle_retry.py --timeout-seconds 5040 -- --no-daemon --max-workers=1 --stacktrace :app:lintDebug '-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8' 2>&1 | tee audit-lint.log
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:

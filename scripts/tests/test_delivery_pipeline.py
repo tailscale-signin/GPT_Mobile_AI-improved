@@ -463,7 +463,7 @@ class PipelineTest(unittest.TestCase):
                 self.assertTrue(any(f'{prefix}-production-memory.log' in candidate or f'{prefix}-*.log' in candidate for candidate in uploads))
         audit = (root / '.github/workflows/audit-workspace.yml').read_text()
         self.assertEqual(['6144', '6144', '6144', '4096', '6144'], re.findall(r'-Xmx(\d+)m', audit))
-        for required in ('timeout-minutes: 245', ':app:compileDebugUnitTestKotlin', ':app:testDebugUnitTest', ':app:assembleDebug', ':app:lintDebug'):
+        for required in ('timeout-minutes: 265', ':app:compileDebugUnitTestKotlin', ':app:testDebugUnitTest', ':app:assembleDebug', ':app:lintDebug'):
             self.assertIn(required, audit)
 
     def test_distribution_apk_build_preserves_native_and_size_gates_after_staged_compilation(self):

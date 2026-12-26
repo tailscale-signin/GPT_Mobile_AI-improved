@@ -138,6 +138,18 @@ class ToolServicePolicyTest {
     }
 
     @Test
+    fun savedGroupSwitchesRestrictProvidersWithoutAddingPluginEntries() {
+        val saved = Json.decodeFromString<AppFeatureSettings>(
+            """{"toolPluginStates":{"web_sources":false,"web_search":true,"amazon_access":false,"amazon_free":true}}"""
+        )
+        assertFalse(saved.isToolPluginEnabled(ToolPluginId.WEB_SEARCH))
+        assertFalse(saved.isToolPluginEnabled(ToolPluginId.AMAZON_FREE))
+        assertTrue(saved.withToolPluginEnabled(ToolPluginId.WEB_ACCESS, true).isToolPluginEnabled(ToolPluginId.WEB_SEARCH))
+        assertTrue(saved.withAmazonEnabled(true).isToolPluginEnabled(ToolPluginId.AMAZON_FREE))
+        assertTrue(ToolServiceCatalog.integrated.none { it.id == ToolPluginId.WEB_ACCESS || it.id == ToolPluginId.AMAZON_ACCESS })
+    }
+
+    @Test
     fun pauseAndRestorePreserveAllLegacyWebChoicesAndProfileRestrictions() {
         val members = listOf(ToolPluginId.WEB_SEARCH, ToolPluginId.READ_URL, ToolPluginId.CRAWLERS)
         for (global in 0..7) {

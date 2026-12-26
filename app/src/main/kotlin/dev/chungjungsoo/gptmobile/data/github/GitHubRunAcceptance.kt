@@ -168,6 +168,11 @@ internal object GitHubRunAcceptance {
             put("verdict_sha256", GitHubEvidenceBook.digest(report.toString()))
             put("response_delivered", delivered)
             responseHash?.let { put("response_sha256", it) }
+            val review = report["review_state"] as? JsonObject
+            val base = review?.text("base_sha")
+            val head = review?.text("head_sha")
+            val commit = Regex("[0-9a-f]{40}")
+            if (base != null && head != null && commit.matches(base) && commit.matches(head)) put("review_pair", "$base..$head")
             put("required_criteria", criteria.size)
             put("verified_criteria", verified)
             put(GitHubAcceptanceExplanation.KEY, GitHubAcceptanceExplanation.from(report))

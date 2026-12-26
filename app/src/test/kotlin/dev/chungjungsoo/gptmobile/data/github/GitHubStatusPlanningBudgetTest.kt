@@ -540,6 +540,18 @@ class GitHubStatusPlanningBudgetTest {
         }
     }
 
+    @Test fun independentPullRequestsRetainIndependentRefreshAttempts() {
+        val rows = initial(6, totalChecks = 0)
+        rows["failed-12"] = failedReview(review(12))
+        val refresh = requireNotNull(next(rows, 12))
+        rows[refresh.callId] = updatedPullInventory(refresh, "c".repeat(40), base)
+        rows["failed-13"] = failedReview(review(13))
+        val other = requireNotNull(next(rows, 11))
+        assertEquals(JsonPrimitive("list"), other.arguments["action"])
+        assertEquals(JsonPrimitive(true), other.arguments["verify_live"])
+        assertFalse(refresh.callId == other.callId)
+    }
+
     @Test fun aSecondReviewRaceCannotStartAnotherInventoryRefresh() {
         val rows = initial(6, totalChecks = 0)
         rows["review-13"] = receipt(review(13))

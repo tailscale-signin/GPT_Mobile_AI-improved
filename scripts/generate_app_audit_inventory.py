@@ -14,6 +14,7 @@ KOTLIN = Path('app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAudi
 PRODUCTION_ROOTS = (
     'app/src/main', 'app/src/playDelivery', 'app/src/noPlayDelivery',
     'local-gguf-runtime/src/main', 'local-kokoro-runtime/src/main',
+    'local-plugin/src/main', 'voice-plugin/src/main', 'memory-plugin/src/main',
     'image-plugin/src/main', 'plugin-api/src/main', 'document-plugin/src/main', 'document-engine/src/main', 'maps-plugin/src/main',
     'images/src/main', 'local/src/main', 'compute/src/main', 'voice/src/main',
     'speech/src/main', 'memory/src/main', 'documents/src/main', 'maps/src/main',
@@ -66,7 +67,8 @@ def source_area(path):
         ('documents/', 'marketplace_plugins'), ('maps/', 'marketplace_plugins'),
         ('app/src/playDelivery/', 'marketplace_plugins'), ('app/src/noPlayDelivery/', 'marketplace_plugins'),
         ('local-kokoro-runtime/', 'voice_and_media'), ('local-gguf-runtime/', 'native_bridge'), ('core-domain/', 'portable_domain'),
-        ('caption-core/', 'voice_and_media'), ('image-plugin/', 'marketplace_plugins'), ('document-plugin/', 'marketplace_plugins'), ('document-engine/', 'marketplace_plugins'), ('maps-plugin/', 'marketplace_plugins'), ('plugin-api/', 'marketplace_plugins'),
+        ('caption-core/', 'voice_and_media'), ('local-plugin/', 'marketplace_plugins'), ('memory-plugin/', 'marketplace_plugins'), ('voice-plugin/', 'marketplace_plugins'),
+        ('image-plugin/', 'marketplace_plugins'), ('document-plugin/', 'marketplace_plugins'), ('document-engine/', 'marketplace_plugins'), ('maps-plugin/', 'marketplace_plugins'), ('plugin-api/', 'marketplace_plugins'),
         ('gateway/', 'gateway_software'), ('authentication/', 'authentication_service'),
         ('mcp/', 'external_integrations'), ('app/src/main/res/', 'accessibility_and_localization'),
         ('app/src/main/assets/', 'chat_ui'), ('app/src/main/java/', 'native_bridge'),
@@ -146,6 +148,7 @@ def production_paths(root):
         modules = {name for group in re.findall(r'\binclude\s*\(([^)]*)\)', settings.read_text())
                    for name in re.findall(r'"(:[A-Za-z0-9_:-]+)"', group)}
         if modules - {':app', ':local-kokoro-runtime', ':local-gguf-runtime', ':core-domain', ':caption-core', ':macrobenchmark', ':image-plugin', ':document-plugin', ':maps-plugin',
+                      ':voice-plugin', ':memory-plugin', ':local-plugin',
                       ':images', ':local', ':compute', ':voice', ':speech', ':memory', ':documents', ':maps'}:
             raise ValueError('A new Gradle module requires explicit production inventory roots')
     paths = set()

@@ -427,7 +427,7 @@ jobs:
           set -euo pipefail
           if [[ -z "$EXPECTED_CERT_SHA256" ]]; then
             mkdir previous-release
-            gh release download --repo "$GITHUB_REPOSITORY" --pattern '*arm64-v8a*.apk' --dir previous-release
+            gh release download --repo "$GITHUB_REPOSITORY" --pattern '*arm64-v8a*.apk' --pattern 'base.apk' --dir previous-release
             shopt -s nullglob
             previous=(previous-release/*.apk)
             [[ ${#previous[@]} -eq 1 ]] || { echo 'Set RELEASE_CERT_SHA256 for an unambiguous release identity'; exit 1; }
@@ -511,7 +511,7 @@ jobs:
           python3 scripts/verify_published_release.py "${VERIFY_NOTES[@]}" --repository "$GITHUB_REPOSITORY" --artifacts release-artifacts --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-build.yml" --output build/reports/release-upload.json
           python3 scripts/release_journal.py UPLOAD_VERIFIED
           RELEASE_ID=$(python3 scripts/release_journal.py PUBLISH_INTENT)
-          if ! gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --field draft=false --silent; then
+          if ! gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --field draft=false --raw-field make_latest=false --silent; then
             echo 'Release publication was not acknowledged; reconciling the same release without replay.' >&2
           fi
           python3 scripts/verify_published_release.py "${VERIFY_NOTES[@]}" --repository "$GITHUB_REPOSITORY" --artifacts release-artifacts --release-id "$RELEASE_ID" --published --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-build.yml" --output build/reports/release-publication.json

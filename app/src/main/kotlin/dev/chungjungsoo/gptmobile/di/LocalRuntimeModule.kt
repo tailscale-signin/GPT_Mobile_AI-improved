@@ -25,7 +25,7 @@ object LocalRuntimeModule {
         settingRepository: SettingRepository,
         benchmarkStore: dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStore
     ): LocalRuntime {
-        if (dev.chungjungsoo.gptmobile.BuildConfig.LOCAL_INFERENCE_PROCESS) {
+        if (dev.chungjungsoo.gptmobile.BuildConfig.LOCAL_INFERENCE_PROCESS || !dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.bundled) {
             return LocalEngineHolder(dev.chungjungsoo.gptmobile.data.localruntime.PlannedLocalRuntime(context, dev.chungjungsoo.gptmobile.data.localruntime.ProcessLocalRuntime(context, settingRepository), settingRepository, benchmarkStore))
         }
         val liteRtRuntime = LocalRuntimeImpl(context)

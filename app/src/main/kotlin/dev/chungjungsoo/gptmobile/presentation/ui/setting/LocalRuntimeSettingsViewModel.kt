@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.chungjungsoo.gptmobile.RuntimePlugin
 import dev.chungjungsoo.gptmobile.data.catalog.CatalogEntry
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.localmodel.resolveLocalModelSelection
@@ -76,6 +77,12 @@ class LocalRuntimeSettingsViewModel @Inject constructor(
     }
 
     fun refresh() {
+        if (!RuntimePlugin.LOCAL.bundled) {
+            val installed = RuntimePlugin.LOCAL.available
+            _qnnAvailable.value = installed && dev.chungjungsoo.gptmobile.data.localruntime.QualcommSocSupport.htpVersion(soc) != null
+            _npuStatus.value = if (installed) "Local AI Engine checks the Qualcomm runtime when loading an NPU model." else RuntimePlugin.LOCAL.guidance
+            return
+        }
         viewModelScope.launch {
             _hardware.value = runtime.getHardwareState()
             try {
@@ -249,6 +256,7 @@ class LocalRuntimeSettingsViewModel @Inject constructor(
         _status.value = if (runtime.unloadIfIdle(0L)) "Idle model memory released" else "No idle model to release; active responses are kept running"
     }
     fun createProfile(entry: CatalogEntry, onCreated: (String) -> Unit) = perform {
+        RuntimePlugin.LOCAL.requireInstalled()
         val modelPath = checkNotNull(models.resolveDownloadedPath(entry.id)) { "Download this model first" }
         val capabilities = runtime.inspectModel(modelPath)
         val declared = capabilities?.backends.orEmpty()

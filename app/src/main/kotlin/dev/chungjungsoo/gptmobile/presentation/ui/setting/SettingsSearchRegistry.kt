@@ -89,7 +89,9 @@ internal object SettingsSearchRegistry {
     fun search(query: String, candidates: List<SettingsSearchEntry> = entries): List<SettingsSearchEntry> {
         val words = query.lowercase(Locale.ROOT).trim().split(Regex("\\s+")).filter(String::isNotBlank)
         if (words.isEmpty()) return emptyList()
+        val localAvailable = dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.available
         return candidates.filter { entry ->
+            if (entry.destination == SettingsSearchDestination.LOCAL_MODELS && !localAvailable) return@filter false
             val text = "${entry.title} ${entry.breadcrumb} ${entry.keywords}".lowercase(Locale.ROOT)
             words.all { it in text }
         }.sortedWith(compareByDescending<SettingsSearchEntry> { it.title.equals(query.trim(), true) }.thenBy { it.title })

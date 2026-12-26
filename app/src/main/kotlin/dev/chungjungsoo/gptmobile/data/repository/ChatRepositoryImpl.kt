@@ -10983,10 +10983,7 @@ class ChatRepositoryImpl @Inject constructor(
 
                 is AgentRunEvent.ToolFinished -> {
                     sourceDiagnosticObservation?.observe(runEvent.call.callId, sourceProbeName(runEvent.call.name), runEvent.result.dispatched, runEvent.result.isError, runEvent.result.sharedResult, runEvent.result.errorCode)
-                    val waitingForChoice = runEvent.call.name == dev.chungjungsoo.gptmobile.data.agent.tool.GitHubDecisionTool.NAME &&
-                        runEvent.call.callId == runEvent.result.callId &&
-                        runEvent.result.errorCode == dev.chungjungsoo.gptmobile.data.agent.tool.GitHubDecisionTool.PENDING &&
-                        !runEvent.result.dispatched
+                    val waitingForChoice = dev.chungjungsoo.gptmobile.data.agent.ToolFailureMetadata.waitingForUserChoice(runEvent.call, runEvent.result)
                     val choiceProgress = "Choice saved. Waiting for your decision."
                     val toolOutcome = dev.chungjungsoo.gptmobile.data.diagnostics.classifyJournalToolOutcome(
                         identityMatches = runEvent.call.callId == runEvent.result.callId,

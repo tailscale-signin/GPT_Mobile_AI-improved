@@ -1,5 +1,14 @@
 # Nexus AI for Android 0.9.66.20 (154) and Windows Gateway 18.1.7
 
+## Modular Lite and task recovery
+
+- Start with Modular Lite and add Local AI, Image Studio, Voice, Offline Memory, Document Studio or Maps from Plugin Marketplace. Pause and resume downloads, inspect storage and keep models when removing a companion.
+- Review multiple GitHub pull request branches against their own revisions, continue past skipped workflow pages and see verified requirement counts in exported conversations.
+- Keep paused decisions separate from failures. Share duplicate Ultra advisory notes once and retain incomplete checks when a provider reaches its output limit.
+- Check diagnostic recording before export and inspect sampled Java and native heap use for a recorded run.
+
+Physical device migration, independent plugin inference and the 20-trial completion campaign must pass before Modular Lite can be promoted. GenieX and specialized voice backends still require their compatible builds.
+
 ## Virtual Assist highlights
 
 Choose team scores, topic news and neighbourhood updates in Virtual Assist. Open a highlight to start a chat, or dismiss it from Home. Automatic team follows and local searches require separate opt-ins.

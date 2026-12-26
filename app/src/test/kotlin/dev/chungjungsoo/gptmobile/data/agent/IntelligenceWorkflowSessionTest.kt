@@ -1153,7 +1153,7 @@ class IntelligenceWorkflowSessionTest {
     @Test
     fun laterUsageCannotEraseAnEarlierPrimaryOrAdvisoryOutputLimit() = runBlocking {
         for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
-            for (limit in listOf("length", "max_tokens", "output_limit", "content_filter")) {
+            for (limit in listOf("length", "max_tokens", "max_output_tokens", "max_completion_tokens", "output_limit", "content_filter")) {
                 for (reversed in listOf(false, true)) {
                     val codes = if (reversed) listOf("stop", limit) else listOf(limit, "stop")
                     val fixture = Fixture(effort)

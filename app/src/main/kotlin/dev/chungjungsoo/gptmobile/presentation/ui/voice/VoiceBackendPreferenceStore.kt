@@ -79,7 +79,7 @@ internal class VoiceBackendPreferenceStore internal constructor(private val open
                 val uid = (saved["gateway_uid"] as? String)?.takeIf { it.length <= 256 }.orEmpty()
                 VoiceBackendPreferenceState(
                     VoiceBackendPreference(
-                        backend ?: VoiceSpeechBackend.DEFAULT,
+                        backend ?: if (dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.bundled) VoiceSpeechBackend.DEFAULT else VoiceSpeechBackend.CPU,
                         uid,
                         MediaPipeSpeechVoices.restore(saved["streaming_voices"] as? Set<*>),
                         (saved["compiled_pocket_voice"] as? String)?.takeIf { it in PocketCompiledSpeechCatalog.VOICES } ?: "alba",

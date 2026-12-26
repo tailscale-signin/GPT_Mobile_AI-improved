@@ -51,4 +51,8 @@ jobs:
         app = '      - run: bash gradlew :app:assembleRelease\n'
         self.assertEqual([], self.check(setup + companion))
         self.assertTrue(self.check(setup + companion + app))
+        document = '      - run: bash gradlew :document-plugin:testDebugUnitTest\n'
+        self.assertEqual([], self.check(setup + document))
+        self.assertTrue(self.check(setup + document + app))
+        self.assertTrue(self.check(setup + document.replace("document-plugin", "memory-plugin")))
         self.assertEqual([], self.check(setup))

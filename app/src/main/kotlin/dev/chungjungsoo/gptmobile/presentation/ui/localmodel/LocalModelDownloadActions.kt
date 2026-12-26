@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.localmodel
 
 import android.content.Intent
+import dev.chungjungsoo.gptmobile.RuntimePlugin
 import dev.chungjungsoo.gptmobile.data.catalog.CatalogEntry
 import dev.chungjungsoo.gptmobile.data.huggingface.HuggingFaceTokenStore
 import dev.chungjungsoo.gptmobile.data.localmodel.GatedDownloadCoordinator
@@ -33,6 +34,7 @@ class LocalModelDownloadActions(
     val uiState: StateFlow<LocalModelDownloadUiState> = _uiState.asStateFlow()
 
     fun requestDownload(entry: CatalogEntry, currentStatus: LocalModelItemStatus? = null) {
+        if (!RuntimePlugin.LOCAL.available) return
         if (_uiState.value.checkingAccessEntryId != null) return
         if (currentStatus == LocalModelItemStatus.DOWNLOADING || currentStatus == LocalModelItemStatus.READY) {
             return
@@ -160,6 +162,7 @@ class LocalModelDownloadActions(
     }
 
     private fun beginDownload(entry: CatalogEntry) {
+        if (!RuntimePlugin.LOCAL.available) return
         scope.launch {
             val existing = localModelRepository.getById(entry.id)
             if (existing?.status == LocalModelStatus.DOWNLOADING || existing?.status == LocalModelStatus.READY) {
@@ -173,6 +176,7 @@ class LocalModelDownloadActions(
             val step = runCatching { gatedDownloadCoordinator.resolve(entry) }
                 .getOrDefault(GatedDownloadStep.Error)
             _uiState.update { it.copy(checkingAccessEntryId = null) }
+            if (!RuntimePlugin.LOCAL.available) return@launch
             when (step) {
                 GatedDownloadStep.Proceed -> localModelRepository.startDownload(entry)
 

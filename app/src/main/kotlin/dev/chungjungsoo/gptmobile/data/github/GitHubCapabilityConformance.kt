@@ -18,7 +18,7 @@ internal object GitHubCapabilityConformance {
     private val safeArguments = setOf("action", "owner", "repo", "repository", "branch", "ref", "commit_sha", "head_sha", "base_sha", "expected_head_sha", "expected_blob_sha", "pull_number", "issue_number", "workflow_id", "run_id", "job_id", "artifact_id", "release_id", "tag", "tag_name", "page", "per_page", "verify_live", "state", "limit", "depth", "include_patches", "fixture_plan", "fixture_resources")
 
     fun snapshot(task: String, capabilities: JsonArray, receipts: Map<String, JsonObject>, fixtures: JsonArray, catalog: JsonObject, continuations: JsonArray = JsonArray(emptyList())): JsonObject {
-        val revision = GitHubIntegrationRunContext.snapshot(receipts)
+        val revision = GitHubIntegrationRunContext.snapshot(receipts, task)
         val exhaustive = GitHubChecklistScope.exhaustive(task)
         val context = revision["context"] as? JsonObject
         val observations = receipts.values.filter { it["trusted"] == JsonPrimitive(true) }

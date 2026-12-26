@@ -57,6 +57,7 @@ internal object CompanionInstaller {
         }
         require(
             component != null &&
+                component.enabled &&
                 component.exported &&
                 permission == kind.permission &&
                 PluginProtocol.acceptsProtocol(component.metaData?.getInt(PluginProtocol.META_PROTOCOL) ?: 0)

@@ -1197,7 +1197,7 @@ class ChatViewModel @Inject constructor(
         loadAvailableChatTools()
         refreshStartupNetworkRequirement()
         viewModelScope.launch {
-            combine(settingRepository.observePlatformV2s(), settingRepository.observeFeatureSettings()) { profiles, current -> profiles to current }
+            combine(settingRepository.observePlatformV2s(), settingRepository.observeFeatureSettings()) { profiles, current -> profiles.filter { it.compatibleType != ClientType.LITERT_LM || dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.available } to current }
                 .collect { (profiles, current) ->
                     if (_startupFirstTurnAccepted.value) return@collect
                     _platformsInApp.value = profiles
@@ -1861,7 +1861,7 @@ class ChatViewModel @Inject constructor(
                 try {
                     startupConfigurationMutex.withLock {
                         val liveFeatures = settingRepository.getFeatureSettings()
-                        val liveProfiles = settingRepository.fetchPlatformV2s().filter { it.enabled }.associateBy { it.uid }
+                        val liveProfiles = settingRepository.fetchPlatformV2s().filter { it.enabled && (it.compatibleType != ClientType.LITERT_LM || dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.available) }.associateBy { it.uid }
                         val github = _chatToolConfig.value.github
                         val blocker = startupSelectionBlocker(selected, liveProfiles, liveFeatures, _chatToolConfig.value)
                         require(blocker == null) { blocker.orEmpty() }
@@ -5594,7 +5594,37 @@ class ChatViewModel @Inject constructor(
             val exported = groupPersistedMessages(snapshot, selectedPlatforms, roomId)
             val content = if (github != null) {
                 val turns = exported.userMessages.mapIndexed { index, user ->
-                    user.content to exported.assistantMessages.getOrNull(index).orEmpty().map { assistantExportDocument(it, format) }
+                    user.content to exported.assistantMessages.getOrNull(index).orEmpty().map { reply ->
+                        val body = assistantExportDocument(reply, format)
+                        val run = reply.currentRunId?.let(runSnapshot::get)
+                        if (run == null ||
+                            run.chatId != roomId ||
+                            run.assistantMessageId != reply.id ||
+                            run.userMessageId != user.id ||
+                            reply.ownershipFence != run.ownershipFence
+                        ) {
+                            body
+                        } else {
+                            val summary = try {
+                                val key = dev.chungjungsoo.gptmobile.data.github.GitHubRunAcceptance.key(run.runId, run.ownershipFence)
+                                val receipt = diagnosticWorkspace?.protectedSynthesisCheckpoint(key)
+                                githubExportVerification(
+                                    receipt,
+                                    run.runId,
+                                    run.ownershipFence,
+                                    roomId,
+                                    reply.id,
+                                    reply.content,
+                                    run.status == dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.COMPLETED
+                                )
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                "Verification unavailable for this reply."
+                            }
+                            "$body\n\n$summary"
+                        }
+                    }
                 }
                 val transcript = githubConversationExport(
                     room.title,
@@ -6431,7 +6461,7 @@ class ChatViewModel @Inject constructor(
     }
 
     private fun fetchEnabledPlatformsInApp() = viewModelScope.launch {
-        val allPlatforms = settingRepository.fetchPlatformV2s()
+        val allPlatforms = settingRepository.fetchPlatformV2s().filter { it.compatibleType != ClientType.LITERT_LM || dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.available }
 
         _platformsInApp.update { allPlatforms }
         initializeChatPlatformModels(allPlatforms)

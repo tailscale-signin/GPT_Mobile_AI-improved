@@ -2,7 +2,6 @@ package dev.chungjungsoo.gptmobile.data.voice
 
 import dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext
 import dev.chungjungsoo.gptmobile.data.privacy.UnverifiedServiceTransport
-import dev.melo.kokoro.KokoroFrontend
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -72,7 +71,7 @@ private class GatewayVoicePhraseEngine(
 ) : VoicePhraseEngine {
     override val executionProvider = "gateway-cuda"
     override val supportsStreaming: Boolean get() = streamingAvailable
-    private val frontend = KokoroFrontend(File(directory, KokoroModelPack.TOKENS).absolutePath, File(directory, lexicon).absolutePath)
+    private val frontend = GatewayPronunciationEngine(directory, lexicon)
     private val cancelled = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
     private val request = AtomicReference<String?>(null)

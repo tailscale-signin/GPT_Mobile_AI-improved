@@ -476,6 +476,9 @@ class SettingRepositoryImpl @Inject constructor(
         if (!platform.enabled) providerActivation?.revoke(platform.uid)
         val securedPlatform = securePlatform(platform.copy(enabled = platform.enabled && FreeAiProvider.fromApiUrl(platform.apiUrl)?.isRetired != true && !providerActivationRequired(platform)))
         platformV2Dao.editPlatform(securedPlatform)
+        if (platform.compatibleType == ClientType.LITERT_LM && (platform.enabled || previous?.enabled == true || previous?.model != platform.model)) {
+            dev.chungjungsoo.gptmobile.data.localmodel.PendingLocalActivation.forget(platform.uid)
+        }
         if (previous != null && previous.reasoning != platform.reasoning) {
             settingDataSource.mutateFeatureSettings { current ->
                 val mode = dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy.preference(platform.reasoning, null)
@@ -500,6 +503,7 @@ class SettingRepositoryImpl @Inject constructor(
         val secretRef = persisted?.secretRef ?: platform.secretRef
         val providerConnectionUid = persisted?.providerConnectionUid ?: platform.providerConnectionUid
         chatPlatformModelV2Dao.deleteByPlatformUid(platform.uid)
+        if (platform.compatibleType == ClientType.LITERT_LM) dev.chungjungsoo.gptmobile.data.localmodel.PendingLocalActivation.forget(platform.uid)
         platformV2Dao.deletePlatform(platform)
         invalidatePlatformCache()
         mutateFeatureSettings { it.copy(profileReasoningPreferences = it.profileReasoningPreferences - platform.uid) }

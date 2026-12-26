@@ -49,7 +49,7 @@ enum class RunDiagnosticRole {
 /** Deliberately has no prompt, URL, header, exception text, model label or arbitrary field map. */
 @Serializable
 data class RunDiagnosticEvent(
-    val schema: Int = 10,
+    val schema: Int = RUN_EVENT_SCHEMA,
     val eventId: String,
     val processSession: String,
     val runId: String,
@@ -92,10 +92,14 @@ data class RunDiagnosticEvent(
     val searchEffort: SearchEffortReceipt? = null,
     /** Run-scoped hash of the tool call ID. Historical events have no correlation. */
     val toolCallDigest: String? = null,
-    val toolOutcome: String? = null
+    val toolOutcome: String? = null,
+    /** Opt-in process heap samples between this input and terminal event in one process. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val processHeapDuringRun: RunHeapUsage? = null
 )
 
-const val RUN_EVENT_SCHEMA = 10
+const val RUN_EVENT_SCHEMA = 11
 
 @Serializable
 data class RunJournalSnapshot(
@@ -167,12 +171,19 @@ internal class RunDiagnosticJournal(
     private val storageFailedEvents = AtomicLong()
     private val retentionPrunedBatches = AtomicLong()
 
+    private val heapTracker = RunHeapTracker()
+
     @Volatile var enabled = false
+        set(value) = synchronized(lock) {
+            if (!value) heapTracker.clear()
+            field = value
+        }
 
     @Volatile var privateSession = false
         set(value) = synchronized(lock) {
             if (field != value) {
                 outputEpoch++
+                heapTracker.clear()
                 outputLineage.clear()
                 outputCheckpoints.clear()
                 lastObservedStages.clear()
@@ -345,6 +356,7 @@ internal class RunDiagnosticJournal(
     fun setRunPrivacy(runId: String, isTemporary: Boolean) = synchronized(lock) {
         if (isTemporary) {
             privateRuns += runId
+            heapTracker.remove(runId)
             permittedRuns.remove(runId)
             pending.removeAll { it.runId == runId }
             outputLineage.removeRun(runId)
@@ -475,8 +487,10 @@ internal class RunDiagnosticJournal(
             // Activity is observed even if bounded telemetry admission drops this row.
             // Such a gap cannot make a running invocation eligible for maintenance.
             observeInvocationActivity(runId, kind, invocationId)
+            val observedAt = System.nanoTime()
             val event = RunDiagnosticEvent(
-                eventId = UUID.randomUUID().toString(), processSession = sessionId, runId = runId, streamId = "$sessionId:$runId", sequence = sequence, capturedAtMillis = now(), monotonicNanos = System.nanoTime(), kind = kind, role = role, invocationId = lineage.invocationId, physicalAttempt = physicalAttempt, fence = fence, inputTokens = inputTokens, outputTokens = outputTokens, safetyTokens = safetyTokens, contextTokens = contextTokens, visibleBytes = visibleBytes, reasoningBytes = reasoningBytes, elapsedMillis = elapsedMillis, successful = successful, measured = measured, phase = phase, cacheHits = cacheHits, cacheMisses = cacheMisses, staleCacheReads = staleCacheReads, physicalAttemptId = physicalAttemptId, progressStage = progressStage, progressDeadline = progressDeadline, outputBoundary = outputBoundary, outputRepresentation = outputRepresentation, outputFingerprint = outputFingerprint, outputPartId = outputPartId, outputOrigin = lineage.origin, localAdmissionReceipt = localAdmissionReceipt, providerFailure = providerFailure, rejectedRequest = rejectedRequest, appSourceCommit = sourceCommit()?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) }?.lowercase(), taskProgress = taskProgress, searchEffort = searchEffort,
+                eventId = UUID.randomUUID().toString(), processSession = sessionId, runId = runId, streamId = "$sessionId:$runId", sequence = sequence, capturedAtMillis = now(), monotonicNanos = observedAt, kind = kind, role = role, invocationId = lineage.invocationId, physicalAttempt = physicalAttempt, fence = fence, inputTokens = inputTokens, outputTokens = outputTokens, safetyTokens = safetyTokens, contextTokens = contextTokens, visibleBytes = visibleBytes, reasoningBytes = reasoningBytes, elapsedMillis = elapsedMillis, successful = successful, measured = measured, phase = phase, cacheHits = cacheHits, cacheMisses = cacheMisses, staleCacheReads = staleCacheReads, physicalAttemptId = physicalAttemptId, progressStage = progressStage, progressDeadline = progressDeadline, outputBoundary = outputBoundary, outputRepresentation = outputRepresentation, outputFingerprint = outputFingerprint, outputPartId = outputPartId, outputOrigin = lineage.origin, localAdmissionReceipt = localAdmissionReceipt, providerFailure = providerFailure, rejectedRequest = rejectedRequest, appSourceCommit = sourceCommit()?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) }?.lowercase(), taskProgress = taskProgress, searchEffort = searchEffort,
+                processHeapDuringRun = if (enabled && runId !in terminals) heapTracker.observe(runId, kind, observedAt) else null,
                 toolOutcome = toolOutcome?.name?.takeIf { kind == RunDiagnosticKind.TOOL_RESULT },
                 toolCallDigest = toolCallId
                     ?.takeIf { kind in setOf(RunDiagnosticKind.TOOL_ADMITTED, RunDiagnosticKind.TOOL_RESULT) && it.isNotBlank() && it.length <= 512 }
@@ -877,6 +891,7 @@ internal class RunDiagnosticJournal(
             pending.clear()
             inFlight = emptyList()
             sequences.clear()
+            heapTracker.clear()
             terminals.clear()
             activeInvocations.clear()
             compactedVersions.clear()

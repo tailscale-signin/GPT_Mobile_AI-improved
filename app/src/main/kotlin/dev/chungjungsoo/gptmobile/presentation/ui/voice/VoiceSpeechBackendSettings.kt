@@ -21,7 +21,7 @@ internal fun VoiceSpeechBackendSettings(
     VoiceChoice(
         "Speech engine",
         value.backend.name,
-        VoiceSpeechBackend.entries.map { it.name to it.label },
+        VoiceRuntimeChoices.speech(dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.bundled).map { it.name to it.label },
         { selectBackend(VoiceSpeechBackend.valueOf(it)) },
         enabled = enabled && value.loaded
     )
@@ -45,7 +45,7 @@ internal fun VoiceSpeechBackendSettings(
                 Text("This option requests the NPU with the standard Kokoro pack. Snapdragon 8 Elite phones also support a pack compiled for their vocoder.", style = MaterialTheme.typography.bodySmall)
             else -> Unit
         }
-    } else {
+    } else if (dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.bundled) {
         if (value.backend == VoiceSpeechBackend.AUTO) {
             Text("Auto uses saved measurements from this phone. Compare engines to time CPU, GPU and NPU before the next reply.", style = MaterialTheme.typography.bodySmall)
         } else if (value.backend != VoiceSpeechBackend.CPU) {

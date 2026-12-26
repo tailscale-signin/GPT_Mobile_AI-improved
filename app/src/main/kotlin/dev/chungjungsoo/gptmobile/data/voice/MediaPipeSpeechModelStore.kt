@@ -170,7 +170,7 @@ internal class MediaPipeSpeechModelStore internal constructor(
         if (engine == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) portugal.cancelInstall()
     }
 
-    internal fun isReady(engine: MediaPipeSpeechEngine): Boolean = dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.available && localStore(engine).isInstalled()
+    internal fun isReady(engine: MediaPipeSpeechEngine): Boolean = dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.bundled && localStore(engine).isInstalled()
 
     /** Fault in the verified bundle header on the warmup worker, without contending for the microphone's native gate. */
     internal fun prefetchInstalled(engine: MediaPipeSpeechEngine, current: () -> Boolean): Int {

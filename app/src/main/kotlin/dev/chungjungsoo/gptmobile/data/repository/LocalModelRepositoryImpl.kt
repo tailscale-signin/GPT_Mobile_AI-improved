@@ -70,6 +70,7 @@ class LocalModelRepositoryImpl(
     }
 
     override suspend fun startDownload(entry: CatalogEntry) {
+        if (!dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.available) return
         awaitModelPreparation()
         withContext(ioDispatcher) {
             LocalModelTransferGuard.mutex(entry.id).withLock {

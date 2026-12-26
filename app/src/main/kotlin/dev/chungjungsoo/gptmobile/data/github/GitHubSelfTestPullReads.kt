@@ -31,11 +31,22 @@ internal object GitHubSelfTestPullReads {
                 number(row["number"])?.let { Triple(index, receipt, JsonObject(row + ("number" to it))) }
             }
         }
-        val initial = listed.filter { it.third.text("state") == "open" }
-            .maxByOrNull { it.third.text("number").toInt() }
-            ?: listed.firstOrNull()
-            ?: eligible.firstNotNullOfOrNull { (index, receipt) -> detail(receipt)?.let { Triple(index, receipt, it) } }
-            ?: return null
+        val pinned = selected != null && (selected.source["arguments"] as? JsonObject)?.get("commit_sha") == selected.head
+        val initial = if (pinned) {
+            // Prefer the verified context read that established this PR. A
+            // later list or a larger PR number cannot change the suite target.
+            val pin = requireNotNull(selected)
+            eligible.asReversed().firstNotNullOfOrNull { (index, receipt) ->
+                val row = detail(receipt) ?: return@firstNotNullOfOrNull null
+                if (head(row) != pin.head || receipt.text("tool").substringAfter("__", "") != pin.source.text("tool").substringAfter("__", "")) return@firstNotNullOfOrNull null
+                listed.firstOrNull { it.third["number"] == row["number"] && it.first <= index } ?: Triple(index, receipt, row)
+            }
+        } else {
+            listed.filter { it.third.text("state") == "open" }
+                .maxByOrNull { it.third.text("number").toInt() }
+                ?: listed.firstOrNull()
+                ?: eligible.firstNotNullOfOrNull { (index, receipt) -> detail(receipt)?.let { Triple(index, receipt, it) } }
+        } ?: return null
         // Preserve the selected PR and connection. Only a newer observation of that
         // same resource can replace its head; an old list is not a revision lease.
         val latest = eligible.firstNotNullOfOrNull { (index, receipt) ->

@@ -11,11 +11,14 @@ import android.os.IBinder
 import android.os.Message
 import android.os.Messenger
 import android.os.SystemClock
+import dev.chungjungsoo.gptmobile.RuntimePlugin
 import dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
+import dev.chungjungsoo.gptmobile.data.localruntime.ipc.LocalArtifact
 import dev.chungjungsoo.gptmobile.data.localruntime.ipc.RuntimeWire
 import dev.chungjungsoo.gptmobile.data.localruntime.ipc.RuntimeWireTransport
 import dev.chungjungsoo.gptmobile.data.localruntime.ipc.WireConversation
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.melo.gptmobile.plugin.PluginProtocol
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
@@ -43,11 +46,14 @@ class ProcessLocalRuntime(
     private val bindMutex = Mutex()
     private val readiness = LocalReadinessRegistry(java.io.File(context.noBackupFilesDir, "local-readiness-quarantine"))
     private val pending = ConcurrentHashMap<String, Pending>()
-    private val thread = HandlerThread("local-runtime-client").apply { start() }
-    private val incoming =
+
+    @Volatile private var workerUid = android.os.Process.myUid()
+    private val thread by lazy { HandlerThread("local-runtime-client").apply { start() } }
+    private val incoming by lazy {
         Messenger(
             object : Handler(thread.looper) {
                 override fun handleMessage(message: Message) {
+                    if (message.sendingUid != workerUid) return
                     runCatching {
                         receive(
                             RuntimeWireTransport.read(message)
@@ -56,6 +62,7 @@ class ProcessLocalRuntime(
                 }
             }
         )
+    }
 
     @Volatile private var remote: Messenger? = null
 
@@ -70,6 +77,8 @@ class ProcessLocalRuntime(
     @Volatile private var sessionId = ""
 
     @Volatile private var toolExecutor: LocalToolExecutor? = null
+
+    @Volatile private var companionSchema: String? = null
     private var allowedTools: Set<String> = emptySet()
     private val conversationPromptCharacters = java.util.concurrent.atomic.AtomicLong(0)
     private val deliveryReceipts = ConcurrentHashMap<String, dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDeliveryReceipt>()
@@ -138,6 +147,7 @@ class ProcessLocalRuntime(
         modelPath: String,
         accelerator: String?
     ) {
+        RuntimePlugin.LOCAL.requireInstalled()
         requireSafeAdmission()
         readiness.assertNativeAllowed(nativeRouteIdentity(modelPath, accelerator))
     }
@@ -149,7 +159,7 @@ class ProcessLocalRuntime(
         val started = SystemClock.elapsedRealtime()
         val packet = RuntimeWire("INSPECT", UUID.randomUUID().toString(), sessionId, generation, text = modelPath, spec = spec)
         try {
-            return command(packet).capabilities
+            return command(packet).capabilities?.also { if (spec != null) it.validate(spec) }
         } finally {
             inspectionReceipt?.takeIf { it.runtimeRequestId == packet.requestId }?.let {
                 inspectionReceipt = it.copy(transportRoundTripMs = SystemClock.elapsedRealtime() - started)
@@ -304,6 +314,7 @@ class ProcessLocalRuntime(
     }
 
     override suspend fun createConversation(config: LocalConversationConfig) {
+        companionSchema = config.finalResponseSchemaJson.takeUnless { RuntimePlugin.LOCAL.bundled }
         sessionId = UUID.randomUUID().toString()
         toolExecutor = config.toolExecutor
         allowedTools = config.tools.map { it.name }.toSet()
@@ -392,12 +403,15 @@ class ProcessLocalRuntime(
                     onDeadline = { failProcessDeadline(request, it) },
                     nowMs = SystemClock::elapsedRealtime
                 ) {
+                    val schema = companionSchema?.let { LocalStructuredOutputCapture(it) }
                     send(packet)
                     // The structured child keeps supervising native work even if downstream
                     // output delivery suspends, or the event buffer has no new callbacks.
                     while (true) {
                         val event = request.events!!.take() ?: break
-                        emit(event)
+                        if (event is LocalRuntimeEvent.TextDelta) schema?.append(event.text)
+                        val rejected = if (event == LocalRuntimeEvent.Done) schema?.failure() else null
+                        emit(if (rejected == null) event else LocalRuntimeEvent.Error(rejected.message.orEmpty(), rejected))
                     }
                     // A buffer can close before the command terminal (for example, overflow).
                     // Do not turn that path into an unbounded wait outside the generation monitor.
@@ -456,6 +470,7 @@ class ProcessLocalRuntime(
     override suspend fun closeConversation() {
         if (remote != null && sessionId.isNotBlank()) execute("CLOSE")
         sessionId = ""
+        companionSchema = null
         toolExecutor = null
         allowedTools = emptySet()
         conversationPromptCharacters.set(0)
@@ -465,6 +480,7 @@ class ProcessLocalRuntime(
         if (remote != null) execute("UNLOAD")
         requestedSpec = null
         sessionId = ""
+        companionSchema = null
         toolExecutor = null
         conversationPromptCharacters.set(0)
         unbind()
@@ -566,13 +582,27 @@ class ProcessLocalRuntime(
                     request.serviceBindingDisposition = if (reused) "existing_live_binder" else "bind_service"
                 }
             }
-            RuntimeWireTransport.send(context, target, packet, incoming)
+            if (workerUid == android.os.Process.myUid()) {
+                RuntimeWireTransport.send(context, target, packet, incoming)
+            } else {
+                val restricted = LocalArtifact.forCompanion(packet)
+                LocalArtifact.open(context, restricted, packet.settings?.qnnAutomaticFallback == true)?.use { artifact ->
+                    RuntimeWireTransport.send(context, target, restricted.copy(capabilities = artifact.capabilities), incoming, artifact)
+                } ?: RuntimeWireTransport.send(context, target, restricted, incoming)
+            }
         }
 
     private suspend fun connect(): Messenger =
         bindMutex.withLock {
+            RuntimePlugin.LOCAL.requireInstalled()
             requireSafeAdmission()
             remote?.let { return@withLock it }
+            val companion = !RuntimePlugin.LOCAL.bundled
+            val intent = if (companion) {
+                Intent().setClassName(PluginProtocol.LOCAL_PACKAGE, PluginProtocol.LOCAL_SERVICE)
+            } else {
+                Intent(context, LocalInferenceService::class.java)
+            }
             val result = CompletableDeferred<Messenger>()
             binding = result
             val next =
@@ -584,6 +614,13 @@ class ProcessLocalRuntime(
                         synchronized(this@ProcessLocalRuntime) {
                             if (connection !== this) return
                             try {
+                                check(name == intent.component)
+                                workerUid = if (companion) {
+                                    check(RuntimePlugin.LOCAL.companionInstalled) { RuntimePlugin.LOCAL.guidance }
+                                    context.packageManager.getPackageUid(PluginProtocol.LOCAL_PACKAGE, 0)
+                                } else {
+                                    android.os.Process.myUid()
+                                }
                                 binder.linkToDeath({
                                     synchronized(this@ProcessLocalRuntime) {
                                         if (connection === this) {
@@ -637,7 +674,7 @@ class ProcessLocalRuntime(
                 }
             synchronized(this@ProcessLocalRuntime) { connection = next }
             try {
-                check(context.bindService(Intent(context, LocalInferenceService::class.java), next, Context.BIND_AUTO_CREATE)) {
+                check(context.bindService(intent, next, Context.BIND_AUTO_CREATE)) {
                     "Could not bind inference service"
                 }
                 withTimeout(15_000) { result.await() }
@@ -1022,6 +1059,7 @@ class ProcessLocalRuntime(
         cleanupQuarantine = null
         requestedSpec = null
         sessionId = ""
+        companionSchema = null
         toolExecutor = null
         allowedTools = emptySet()
         processPssBytes = null

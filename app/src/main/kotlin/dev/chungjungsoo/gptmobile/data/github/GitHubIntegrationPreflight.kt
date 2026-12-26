@@ -13,7 +13,7 @@ import kotlinx.serialization.json.put
 /** Receipt-derived dependency plan, persisted inside the existing task checkpoint. */
 internal object GitHubIntegrationPreflight {
     fun approvalPlan(task: String, receipts: Map<String, JsonObject>, tools: List<AgentToolDefinition>, approval: JsonObject?): JsonObject? {
-        if (GitHubChecklistScope.readOnly(task) || GitHubIntegrationRunContext.invalidated(receipts)) return null
+        if (GitHubChecklistScope.readOnly(task) || GitHubIntegrationRunContext.invalidated(receipts, task)) return null
         val created = GitHubSelfTestFixtures.checkpoint(receipts).filterIsInstance<JsonObject>().firstNotNullOfOrNull { fixture ->
             receipts.values.firstOrNull { receipt ->
                 receipt["receipt_id"] == fixture["creation_receipt"] &&

@@ -79,7 +79,10 @@ internal fun rememberChatStartupExperience(model: ChatViewModel): ChatStartupExp
     val activeProfiles by model.activePlatformUids.collectAsStateWithLifecycle()
     val modes = remember(features) { availableNewChatTypes(features) }
     val visible = model.startupDestination && !accepted
-    val enabledProfiles = remember(profiles) { profiles.filter { it.enabled } }
+    val localAvailable = dev.chungjungsoo.gptmobile.presentation.ui.localmodel.rememberLocalEngineAvailable()
+    val enabledProfiles = remember(profiles, localAvailable) {
+        profiles.filter { it.enabled && (localAvailable || it.compatibleType != dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM) }
+    }
     val blocker = remember(model, visible, selection, enabledProfiles, features, tools) {
         if (visible) model.startupSelectionBlocker(selection, enabledProfiles.associateBy { it.uid }, features, tools) else null
     }

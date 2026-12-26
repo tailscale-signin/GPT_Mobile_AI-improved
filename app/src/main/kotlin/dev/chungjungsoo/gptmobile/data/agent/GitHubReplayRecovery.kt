@@ -249,6 +249,50 @@ internal object GitHubReplayRecovery {
             return listOf(identity[0], cursor.view, identity[2], identity[3])
         }
 
+        /**
+         * A replay projection may be evicted while its native page is still in
+         * the task journal. Recover it before scheduling another cursor read.
+         * This grants no delivery proof and spends no additional tool attempt.
+         */
+        suspend fun restoreJournalPage(
+            pending: Map<String, String?>,
+            exchanges: MutableList<AgentToolExchange>,
+            checkpoint: ToolBatchCheckpoint,
+            pageBudget: Int
+        ): Boolean {
+            if (pending.isEmpty() || pageBudget <= 512 || dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()) return false
+            val pairs = exchanges.flatMap { it.results }.groupBy { it.callId }
+            val calls = exchanges.flatMap { it.calls }.groupBy { it.callId }
+            for ((id, expected) in pending) {
+                val read = verifiedReads[id] ?: continue
+                if (expected == null || expected != read.deliveryDigest || immutablePageIdentity(read) == null) continue
+                val result = pairs[id]?.singleOrNull() ?: continue
+                if (calls[id]?.singleOrNull() != read.call || read.resultIdentity != savedResultIdentity(result)) continue
+                if (!ordinarySavedProjection(read.call, result) || envelope(result.content)?.containsKey("agent_instruction") == true) continue
+                val receipt = result.executionReceipt ?: continue
+                if (receipt["saved_view_body_sha256"] != JsonPrimitive(expected)) continue
+                val size = (receipt["saved_view_body_bytes"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: continue
+                if (size <= 0 || (size.toLong() + 2) / 3 + 512 > pageBudget) continue
+                val index = exchanges.indexOfFirst { read.call in it.calls && result in it.results }
+                if (index < 0) continue
+                val bodies = checkpoint.readingSourceBodies(mapOf(id to read.call), mapOf(id to expected))
+                val body = bodies[id] ?: continue
+                val restored = result.copy(content = body, measurement = null)
+                if (ToolResultDeliveryProof.incompleteProjection(body) ||
+                    savedPageKey(read.call, restored) != read.page ||
+                    !ToolResultDeliveryProof.matches(restored, mapOf(id to expected))
+                ) {
+                    continue
+                }
+                // Keep the accepted call, control annotations and receipt. The
+                // provider still has to acknowledge this exact native digest.
+                val exchange = exchanges[index]
+                exchanges[index] = exchange.copy(results = exchange.results.map { if (it.callId == id) restored else it })
+                return true
+            }
+            return false
+        }
+
         /** Fit the same authorized recovery candidate that the dispatcher can actually execute. */
         fun owedPageSchema(
             pending: Map<String, String?>,

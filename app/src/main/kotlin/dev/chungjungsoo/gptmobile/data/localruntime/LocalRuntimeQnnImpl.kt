@@ -99,6 +99,7 @@ internal class LocalRuntimeQnnImpl(
     override suspend fun inspectModel(modelPath: String): LocalModelCapabilities? = runtime.inspectModel(modelPath)
     override suspend fun inspectModel(spec: LocalEngineSpec): LocalModelCapabilities? = runtime.inspectModel(spec)
     override suspend fun allowVerification(spec: LocalEngineSpec) {
+        dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.requireInstalled()
         val verified = spec.copy(litertDispatchLibDir = probeEnvironment().dispatchDir)
         loadGuard.allowVerification(verified)
         runtime.allowVerification(verified)
@@ -110,6 +111,7 @@ internal class LocalRuntimeQnnImpl(
     override fun loadedEngineSpec(): LocalEngineSpec? = runtime.loadedEngineSpec() ?: dispatchedSpec
 
     override suspend fun loadEngine(spec: LocalEngineSpec) {
+        dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.requireInstalled()
         requestId = java.util.UUID.randomUUID().toString()
         var stage = QnnRuntimeStage.DEVICE
         var guardEntered = false

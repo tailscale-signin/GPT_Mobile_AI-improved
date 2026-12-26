@@ -34,6 +34,7 @@ import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.presentation.common.DestinationCard
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.presentation.ui.localmodel.rememberLocalEngineAvailable
 
 private data class PlatformTypeInfo(
     val clientType: ClientType,
@@ -102,6 +103,8 @@ fun SetupPlatformTypeScreen(
     onPlatformTypeSelected: () -> Unit,
     onBackAction: () -> Unit
 ) {
+    val localAvailable = rememberLocalEngineAvailable()
+    androidx.compose.runtime.LaunchedEffect(localAvailable) { setupViewModel.refreshLocalAvailability() }
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = { SetupAppBar(onBackAction) }
@@ -121,11 +124,13 @@ fun SetupPlatformTypeScreen(
                     onPlatformTypeSelected()
                 })
             }
-            item {
-                DestinationCard(title = "On this device", description = "Get a local model from the marketplace.", onClick = {
-                    setupViewModel.selectClientType(ClientType.LITERT_LM)
-                    onPlatformTypeSelected()
-                })
+            if (localAvailable) {
+                item {
+                    DestinationCard(title = "On this device", description = "Get a local model from the marketplace.", onClick = {
+                        setupViewModel.selectClientType(ClientType.LITERT_LM)
+                        onPlatformTypeSelected()
+                    })
+                }
             }
             item {
                 dev.chungjungsoo.gptmobile.presentation.common.AdvancedOptions("Connect a cloud provider") {

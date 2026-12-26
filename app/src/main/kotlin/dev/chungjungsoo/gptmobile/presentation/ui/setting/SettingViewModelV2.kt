@@ -215,7 +215,11 @@ class SettingViewModelV2 @Inject constructor(
                 secretRef = if (!profileOwnsCredential && (connection != null || platform.providerConnectionUid != null)) null else platform.secretRef
             )
             synchronizeLinkedLabelColors(profileToSave)
-            settingRepository.addPlatformV2(profileToSave)
+            if (profileToSave.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM && !dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.available) {
+                _uiEvent.emit(UiEvent.ShowToast(dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.guidance))
+                return@launch
+            }
+            dev.chungjungsoo.gptmobile.data.localmodel.PendingLocalActivation.save(settingRepository, profileToSave)
         }
     }
 
@@ -302,7 +306,9 @@ class SettingViewModelV2 @Inject constructor(
 
     fun updatePlatform(platform: PlatformV2) {
         viewModelScope.launch {
-            if (platform.enabled && settingRepository.providerActivationRequired(platform)) {
+            if (platform.enabled && platform.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM && !dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.available) {
+                _uiEvent.emit(UiEvent.ShowToast(dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.guidance))
+            } else if (platform.enabled && settingRepository.providerActivationRequired(platform)) {
                 _pendingProviderActivation.value = platform
             } else {
                 settingRepository.updatePlatformV2(platform)

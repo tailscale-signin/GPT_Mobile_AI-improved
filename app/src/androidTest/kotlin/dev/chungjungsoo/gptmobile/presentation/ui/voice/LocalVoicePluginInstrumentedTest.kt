@@ -48,6 +48,14 @@ class LocalVoicePluginInstrumentedTest {
     @get:Rule val compose = createComposeRule()
 
     @Test fun packagedNativeSpeechRuntimeMatchesItsJavaApi() {
+        if (!dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.bundled) {
+            val target = InstrumentationRegistry.getInstrumentation().targetContext
+            java.util.zip.ZipFile(target.applicationInfo.sourceDir).use { base ->
+                val forbidden = setOf("libmoonshine-jni.so", "libmoonshine.so", "libtimed_kokoro.so")
+                assertTrue(base.entries().asSequence().none { it.name.substringAfterLast('/') in forbidden })
+            }
+            return
+        }
         JNI.ensureLibraryLoaded()
         assertEquals(JNI.MOONSHINE_HEADER_VERSION, JNI.moonshineGetVersion())
     }

@@ -56,6 +56,7 @@ internal object GitHubIntegrationReport {
         val deadlineReached = (checklist["stage_budget"] as? JsonObject)?.text("stop_reason") == "ACCEPTED_TASK_DEADLINE_REACHED"
         val conformance = checklist["conformance_report"] as? JsonObject
         val revision = conformance?.get("revision_state") as? JsonObject
+        val source = checklist["suite_source"] as? JsonObject
         val qualified = GitHubTestChecklist.conformanceComplete(checklist, GitHubEvidenceBook.digest(task))
         val reason = when {
             integration && revision?.get("state") == JsonPrimitive("INVALIDATED") -> "REVISION_CONTEXT_INVALIDATED" to revision.text("reason")
@@ -69,6 +70,7 @@ internal object GitHubIntegrationReport {
             remaining == 0 -> "TOOL_BUDGET_EXHAUSTED" to "The recorded authorized tool-call budget has no remaining calls. Resume requires a new authorized budget."
             cleanupStoppedBeforeDispatch -> "FIXTURE_CLEANUP_UNVERIFIED" to "GitHub cleanup stopped during preflight. The fixture still needs a guarded cleanup and a fresh absence check."
             openFixtures.isNotEmpty() -> "FIXTURE_CLEANUP_UNVERIFIED" to "An owned fixture has unverified final state or cleanup. Reconcile its retained mutation receipt before further writes."
+            integration && source?.get("user_input_required") == JsonPrimitive(true) -> "PR_SELECTION_REQUIRED" to "Select one open pull request to test. The saved workspace was not substituted for the requested revision."
             admitted > 0 || discoverySelected -> "ADMISSIBLE_WORK_REMAINING" to "The retained plan has $admitted admitted candidate calls${if (discoverySelected) " and an exact schema-discovery call" else ""} within the current authorization and budget. Continue independent work before treating earlier operation failures as a stopping condition."
             remaining != null && verificationReserve > 0 && remaining <= verificationReserve + cleanupReserve -> "VERIFICATION_RESERVE_REACHED" to "The remaining $remaining calls include $verificationReserve reserved for actionable proof and $cleanupReserve for owned cleanup. Continue those retained obligations within the accepted ceiling."
             "SCHEMA_AND_OPERATION_BUDGET_REQUIRED" in admissionReasons -> "SCHEMA_OPERATION_BUDGET_REQUIRED" to "The remaining acquisition allowance cannot fund an action schema and its dependent operation together. Their exact recipes remain saved; reserved verification and cleanup calls have not been spent on unusable discovery."
@@ -153,6 +155,7 @@ internal object GitHubIntegrationReport {
                 "recovery_action",
                 when (reason.first) {
                     "REVISION_CONTEXT_INVALIDATED" -> "CLEANUP_THEN_START_NEW_REVISION_LOCKED_SUITE"
+                    "PR_SELECTION_REQUIRED" -> "SELECT_PULL_REQUEST"
                     "CAPABILITY_CONFORMANCE_INCOMPLETE" -> "RESOLVE_AUTHORITATIVE_CONFORMANCE_GAPS"
                     "ADMISSIBLE_WORK_REMAINING" -> "EXECUTE_ADMITTED_INDEPENDENT_LANES"
                     "CANDIDATE_ADMISSION_BLOCKED" -> "RESTORE_CANDIDATE_TOOL_ADMISSION"

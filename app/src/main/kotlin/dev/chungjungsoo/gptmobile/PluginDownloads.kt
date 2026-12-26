@@ -18,7 +18,7 @@ internal object PluginDownloads {
     data class Asset(val module: String, val bytes: Long, val sha256: String)
 
     fun directory(context: Context, module: String): File {
-        require(module in modules)
+        require(module in modules || CompanionUpdates.Kind.entries.any { it.slug == module })
         return File(context.noBackupFilesDir, "plugin-downloads/$module")
     }
 
@@ -99,7 +99,12 @@ internal object PluginDownloads {
     }
 
     suspend fun download(context: Context, asset: Asset, progress: (Long, Long) -> Unit): File {
-        require(asset.module in modules && asset.bytes in 1..MAX_BYTES && asset.sha256.matches(Regex("[0-9a-f]{64}")))
+        require(asset.module in modules)
+        return downloadVerified(context, asset, releaseUrl(context, "${asset.module}.apk"), progress)
+    }
+
+    internal suspend fun downloadVerified(context: Context, asset: Asset, url: URL, progress: (Long, Long) -> Unit): File {
+        require(asset.bytes in 1..MAX_BYTES && asset.sha256.matches(Regex("[0-9a-f]{64}")))
         val dir = directory(context, asset.module).apply { mkdirs() }
         val complete = File(dir, "${asset.sha256}.apk")
         val partial = File(dir, "${asset.sha256}.part")
@@ -107,11 +112,12 @@ internal object PluginDownloads {
         complete.delete()
         if (partial.length() >= asset.bytes) partial.delete()
         val offset = partial.length()
-        var conn = connection(releaseUrl(context, "${asset.module}.apk"), offset)
+        require(dir.usableSpace > asset.bytes - offset) { "Free storage to finish the download" }
+        var conn = connection(url, offset)
         if (offset > 0 && conn.responseCode == 416) {
             conn.disconnect()
             partial.delete()
-            conn = connection(releaseUrl(context, "${asset.module}.apk"))
+            conn = connection(url)
         }
         try {
             val append = offset > 0 && conn.responseCode == 206

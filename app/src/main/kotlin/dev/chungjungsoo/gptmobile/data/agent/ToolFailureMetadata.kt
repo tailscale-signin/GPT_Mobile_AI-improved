@@ -18,6 +18,9 @@ internal object ToolFailureMetadata {
 
     val authorityStopCodes = authorityInvalidationCodes + dev.chungjungsoo.gptmobile.data.privacy.UnverifiedServiceTransport.CODE
 
+    fun waitingForUserChoice(call: ProviderEvent.ToolCall, result: AgentToolResult): Boolean =
+        result.callId == call.callId && waitingForUserChoice(result, call.name)
+
     /** A local, bound decision wait keeps its existing control signal without becoming a failed action. */
     fun waitingForUserChoice(result: AgentToolResult, tool: String? = null): Boolean {
         val name = tool ?: (result.executionReceipt?.get("tool") as? JsonPrimitive)?.content

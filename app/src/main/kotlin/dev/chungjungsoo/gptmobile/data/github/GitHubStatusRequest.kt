@@ -340,7 +340,7 @@ internal object GitHubStatusRequest {
                     arguments["include_files"] == JsonPrimitive(false) &&
                     arguments["include_checks"] == JsonPrimitive(false)
             }
-            val currentPairFailed = moved.any { (_, receipt) ->
+            val currentPairFailure = moved.lastOrNull { (_, receipt) ->
                 val arguments = receipt["arguments"] as? JsonObject
                 fresh(receipt) &&
                     reviews.pending.any {
@@ -349,11 +349,12 @@ internal object GitHubStatusRequest {
                             arguments["expected_base_sha"] == JsonPrimitive(it.base)
                     }
             }
-            if (!currentPairFailed) return null
-            // Status observes current open PRs. Refresh their membership once after
-            // the first changed pair; never rewrite a pinned analysis or keep
-            // chasing a moving branch. The original failure and old pages remain
-            // retained, and new review reads must use the freshly observed pair.
+            val number = (currentPairFailure?.value?.get("arguments") as? JsonObject)?.get("pull_number") ?: return null
+            // A race on one PR does not spend another PR's recovery. Preserve
+            // the first attempt identity per PR even past the freshness window.
+            // Bound total refreshes and never chase the same moving PR twice.
+            val firstFailures = moved.distinctBy { (_, row) -> (row["arguments"] as? JsonObject)?.get("pull_number") }
+            val first = firstFailures.take(3).firstOrNull { (_, row) -> (row["arguments"] as? JsonObject)?.get("pull_number") == number } ?: return null
             return call(
                 "github_pr",
                 buildJsonObject {
@@ -363,7 +364,7 @@ internal object GitHubStatusRequest {
                     put("page", 1)
                     put("verify_live", true)
                 },
-                afterReceiptId = moved.first().key,
+                afterReceiptId = first.key,
                 retainAttemptIdentity = true
             )
         }

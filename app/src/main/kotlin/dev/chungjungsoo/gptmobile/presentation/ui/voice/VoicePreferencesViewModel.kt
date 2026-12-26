@@ -130,7 +130,7 @@ internal class VoicePreferencesViewModel @Inject constructor(
             // Resolve the saved variant before exposing a runtime. No temporary INT8
             // owner is created merely because preference hydration is asynchronous.
             preferences.filterNotNull().first()
-            setup.resumePending()
+            if (dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.bundled) setup.resumePending()
             val saved = preferences.filterNotNull().first()
             val selected = saved.nativeModelVariant
             val stores = withContext(Dispatchers.IO) {

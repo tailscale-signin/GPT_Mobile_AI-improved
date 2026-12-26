@@ -13,10 +13,15 @@ import kotlinx.serialization.json.put
 internal object GitHubTaskLifecycle {
     enum class State { PLANNED, RUNNING, WAITING_FOR_APPROVAL, WAITING_FOR_USER, WAITING_FOR_MEMORY, WAITING_FOR_CONNECTION, REJECTED, BLOCKED, PARTIAL, FAILED, COMPLETED }
 
+    private fun awaitingChoice(failure: ProviderEvent.Failed): Boolean =
+        failure.errorCode == "GITHUB_CHOICE_PENDING" &&
+            failure.failureDetails?.get("dispatched") != JsonPrimitive(true) &&
+            failure.failureDetails?.get("requires_reconciliation") != JsonPrimitive(true)
+
     fun progress(failure: ProviderEvent.Failed?, receiptCount: Int): State = when {
         failure == null -> State.RUNNING
         failure.errorCode == "WAITING_FOR_APPROVAL" -> State.WAITING_FOR_APPROVAL
-        failure.errorCode == "GITHUB_CHOICE_PENDING" && failure.failureDetails?.get("requires_reconciliation") != JsonPrimitive(true) -> State.WAITING_FOR_USER
+        awaitingChoice(failure) -> State.WAITING_FOR_USER
         failure.failureDetails?.get("recovery_state") == JsonPrimitive("WAITING_FOR_MEMORY") -> State.WAITING_FOR_MEMORY
         failure.taskOutcome == "REJECTED" || failure.errorCode == "APPROVAL_REJECTED" -> State.REJECTED
         failure.failureDetails?.get("recovery_state") == JsonPrimitive("WAITING_FOR_CONNECTION") -> State.WAITING_FOR_CONNECTION
@@ -154,6 +159,7 @@ internal object GitHubTaskLifecycle {
         val stop = verdict["stop_reason"] as? JsonObject
         put("stop_reason", originalFailure?.get("stop_reason") ?: stop?.get("code") ?: originalFailure?.get("code") ?: JsonPrimitive("UNVERIFIED_ACCEPTANCE_CRITERIA"))
         stop?.let { put("acceptance_stop", it) }
+        originalFailure?.get("stall_recovery")?.let { put("stall_recovery", it) }
         val domain = originalFailure?.get("failure_domain") ?: verdict["failure_domain"]
         if (domain != null || originalFailure == null) put("failure_domain", domain ?: JsonPrimitive("APPLICATION_VERIFICATION"))
         val extractionRecovery = extractionFailure?.get("recovery_action").takeIf { originalFailure == null && !unresolved }
@@ -209,13 +215,13 @@ internal object GitHubTaskLifecycle {
                 put("user_input_required", true)
                 put("blocking_condition", "WAITING_FOR_APPROVAL")
             }
-            if (failure.errorCode == "GITHUB_CHOICE_PENDING" && details["requires_reconciliation"] != JsonPrimitive(true)) {
+            if (awaitingChoice(failure)) {
                 put("task_state", "WAITING_FOR_USER")
                 put("user_input_required", true)
                 put("recovery_action", "ANSWER_SAVED_CHOICE")
             }
             details["task_state"]?.takeIf {
-                it == JsonPrimitive("WAITING_FOR_MEMORY") || (it == JsonPrimitive("WAITING_FOR_USER") && details["requires_reconciliation"] != JsonPrimitive(true))
+                it == JsonPrimitive("WAITING_FOR_MEMORY") || (it == JsonPrimitive("WAITING_FOR_USER") && awaitingChoice(failure))
             }?.let { put("task_state", it) }
             details["recovery_state"]?.let { put("recovery_state", it) }
             details["pending_approvals"]?.let { put("pending_approvals", it) }
@@ -226,7 +232,7 @@ internal object GitHubTaskLifecycle {
             classification.outputProgress?.let { put("output_progress", it) }
             details["delivery_state"]?.takeIf { it in setOf(JsonPrimitive("PARTIAL_DRAFT"), JsonPrimitive("NO_VISIBLE_ANSWER")) }?.let { put("delivery_state", it) }
             listOf(
-                "stop_reason", "next_action", "resume_allowed", "resume_kind", "user_input_required", "requires_reconciliation",
+                "stop_reason", "stall_recovery", "next_action", "resume_allowed", "resume_kind", "user_input_required", "requires_reconciliation",
                 "automatic_retry_allowed", "user_resumable", "resume_requires_changed_input_or_configuration",
                 "effective_recovery", "recovery_action", "recorded_recovery_action", "logical_continuation_allowed", "user_verification_retry_allowed",
                 "pending_invocation_fingerprints", "continuations_used", "continuation_limit", "rounds_used", "round_limit",

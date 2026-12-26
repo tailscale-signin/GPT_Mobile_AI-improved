@@ -37,6 +37,9 @@
     <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <uses-permission android:name="dev.melo.gptmobile.plugin.local.BIND" />
+    <uses-permission android:name="dev.melo.gptmobile.plugin.voice.BIND" />
+    <uses-permission android:name="dev.melo.gptmobile.plugin.memory.BIND" />
     <uses-permission android:name="dev.melo.gptmobile.imageplugin.BIND" />
 
     <uses-permission android:name="dev.melo.gptmobile.documentplugin.BIND" />
@@ -45,6 +48,9 @@
     <queries>
         <package android:name="dev.melo.gptmobile.documentplugin" />
         <package android:name="dev.melo.gptmobile.mapsplugin" />
+        <package android:name="dev.melo.gptmobile.plugin.local" />
+        <package android:name="dev.melo.gptmobile.plugin.voice" />
+        <package android:name="dev.melo.gptmobile.plugin.memory" />
         <package android:name="dev.melo.gptmobile.imageplugin" />
         <package android:name="com.google.android.apps.healthdata" />
         <intent><action android:name="android.speech.RecognitionService" /></intent>

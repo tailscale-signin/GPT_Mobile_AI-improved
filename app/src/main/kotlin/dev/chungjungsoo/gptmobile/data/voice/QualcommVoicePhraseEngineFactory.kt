@@ -266,6 +266,7 @@ internal class QualcommVoicePhraseEngineFactory(
         }
 
     private fun open(directory: File, lexicon: String, threads: Int, selected: VoiceSpeechBackend): TimedKokoro {
+        check(dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.bundled) { "Select Kokoro CPU in the standalone Voice Engine." }
         if (selected != VoiceSpeechBackend.CPU) {
             check(Build.SUPPORTED_ABIS.contains("arm64-v8a")) { "DEVICE_UNAVAILABLE" }
             check(

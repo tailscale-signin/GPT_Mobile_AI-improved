@@ -33,10 +33,7 @@ import dev.chungjungsoo.gptmobile.PluginDownloads
 import dev.chungjungsoo.gptmobile.PluginInstaller
 import dev.chungjungsoo.gptmobile.PluginStorageReport
 import dev.chungjungsoo.gptmobile.RuntimePlugin
-import dev.chungjungsoo.gptmobile.presentation.ui.chat.MapsCompanion
 import dev.chungjungsoo.gptmobile.studio.Artwork
-import dev.chungjungsoo.gptmobile.studio.ImageCompanion
-import dev.chungjungsoo.gptmobile.util.DocumentExtraction
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -61,7 +58,6 @@ internal fun RuntimeMarketplace() {
     var status by rememberSaveable { mutableStateOf("") }
     var active by remember { mutableStateOf<Job?>(null) }
     var progress by remember { mutableStateOf<Pair<Long, Long>?>(null) }
-    var companionDownload by remember { mutableStateOf(false) }
     var refresh by remember { mutableStateOf(0) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
@@ -78,29 +74,29 @@ internal fun RuntimeMarketplace() {
     var cacheSizes by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
     LaunchedEffect(refresh) {
         cacheSizes = withContext(Dispatchers.IO) {
-            RuntimePlugin.entries.flatMap { PluginDownloads.required(it) }.distinct()
+            RuntimePlugin.entries.flatMap { PluginDownloads.required(it) + it.kind.slug }.distinct()
                 .associateWith { PluginDownloads.cachedBytes(context, it) }
         }
     }
     val isModular = RuntimePlugin.modular
-    val companion = remember(refresh, isModular) {
-        if (isModular) runCatching { ImageCompanion.endpoint(context) }.getOrNull() else null
+    var installedVersions by remember { mutableStateOf<Map<CompanionUpdates.Kind, String?>>(emptyMap()) }
+    var installedPackages by remember { mutableStateOf<Map<CompanionUpdates.Kind, Long>>(emptyMap()) }
+    var showSplits by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(refresh, isModular) {
+        if (isModular) {
+            val inventory = withContext(Dispatchers.IO) {
+                CompanionUpdates.Kind.entries.associateWith { kind ->
+                    CompanionUpdates.endpoint(context, kind)?.let { it.version to CompanionUpdates.apkBytes(context, kind) }
+                }
+            }
+            installedVersions = inventory.mapValues { it.value?.first }
+            installedPackages = inventory.mapValues { it.value?.second ?: 0L }
+        }
     }
-    val documentVersion = remember(refresh, isModular) {
-        if (isModular) DocumentExtraction.companionVersion(context) else null
-    }
-    val mapsVersion = remember(refresh, isModular) {
-        if (isModular) MapsCompanion.endpoint(context)?.version else null
-    }
-    val installedVersions = mapOf(
-        CompanionUpdates.Kind.IMAGE to companion?.version,
-        CompanionUpdates.Kind.DOCUMENT to documentVersion,
-        CompanionUpdates.Kind.MAPS to mapsVersion
-    )
     var companionReleases by remember { mutableStateOf<Map<CompanionUpdates.Kind, CompanionUpdates.Release>>(emptyMap()) }
     LaunchedEffect(refresh, isModular, installedVersions) {
         companionReleases = emptyMap()
-        if (isModular) {
+        if (isModular && installedVersions.isNotEmpty()) {
             companionReleases = try {
                 withContext(Dispatchers.IO) { CompanionUpdates.latest(installedVersions) }
             } catch (cancelled: CancellationException) {
@@ -233,7 +229,6 @@ internal fun RuntimeMarketplace() {
         } else {
             active = scope.launch {
                 try {
-                    companionDownload = true
                     status = "Downloading ${release.kind.title.lowercase()} companion"
                     val proposed = withContext(Dispatchers.IO) {
                         CompanionUpdates.install(context, release) { received, total ->
@@ -242,12 +237,12 @@ internal fun RuntimeMarketplace() {
                     }
                     status = if (proposed) "Confirm the companion installation on Android" else "Companion is up to date"
                 } catch (cancelled: CancellationException) {
-                    status = "Companion download cancelled"
+                    status = "Download paused. Choose the same version to resume."
                     throw cancelled
                 } catch (failure: Exception) {
                     status = failure.message ?: "Companion download failed"
                 } finally {
-                    companionDownload = false
+                    refresh++
                     progress = null
                     active = null
                 }
@@ -275,57 +270,12 @@ internal fun RuntimeMarketplace() {
 
     Column {
         Text("Runtime plugins", style = MaterialTheme.typography.titleLarge)
-        Text("Install optional components for this app version. Downloads are verified before Android installs them.")
-        RuntimePlugin.entries.forEach { plugin ->
-            val bytes = PluginDownloads.required(plugin).sumOf { installedSizes[it] ?: 0L }
-            val cached = PluginDownloads.required(plugin).sumOf { cacheSizes[it] ?: 0L }
-            Text(plugin.title, style = MaterialTheme.typography.titleMedium)
-            Text(if (plugin.available) "Installed · ${sizeLabel(bytes)} including shared components" else "Optional")
-            if (cached > 0) Text("Download cache · ${sizeLabel(cached)} including shared components")
-            if (RuntimePlugin.modular) {
-                Row {
-                    TextButton(enabled = !busy, onClick = { download(plugin) }) {
-                        Text(if (plugin.available) "Repair" else "Download and install")
-                    }
-                    if (plugin.available) {
-                        TextButton(enabled = !busy, onClick = {
-                            active = scope.launch {
-                                try {
-                                    withContext(Dispatchers.IO) { PluginInstaller.remove(context, plugin) }
-                                    status = "Confirm removal on Android"
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (_: Exception) {
-                                    status = "Unable to remove plugin"
-                                } finally {
-                                    active = null
-                                }
-                            }
-                        }) { Text("Remove") }
-                    }
-                }
-                if (cached > 0) {
-                    TextButton(enabled = !busy, onClick = {
-                        PluginDownloads.required(plugin).forEach { PluginDownloads.clear(context, it) }
-                        refresh++
-                        status = "Download cache cleared"
-                    }) { Text("Clear download cache") }
-                }
-            }
-        }
+        Text(if (isModular) "Remote chat and Gateway are ready without local engines. Add signed plugins when needed." else "This edition includes its runtime plugins.")
         progress?.let { (received, total) ->
             LinearProgressIndicator(progress = { (received.toDouble() / total).toFloat().coerceIn(0f, 1f) })
             Text("${sizeLabel(received)} / ${sizeLabel(total)}")
-            TextButton(onClick = { active?.cancel() }) { Text(if (companionDownload) "Cancel download" else "Pause download") }
+            TextButton(onClick = { active?.cancel() }) { Text("Pause download") }
         }
-        Button(enabled = RuntimePlugin.modular && !busy, onClick = {
-            if (context.packageManager.canRequestPackageInstalls()) {
-                install.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
-            } else {
-                context.startActivity(PluginInstaller.permissionIntent(context))
-                status = "Allow installation for this app, then try again."
-            }
-        }) { Text("Install from files") }
         TextButton(enabled = !busy, onClick = { exportStorage.launch("modular-storage.json") }) { Text("Export storage report") }
         Text(status)
         if (RuntimePlugin.modular) {
@@ -345,24 +295,116 @@ internal fun RuntimeMarketplace() {
                     Text("Prepare updates automatically in Marketplace")
                 }
             }
-            installedVersions.forEach { (kind, version) ->
-                Text(version?.let { "${kind.title} companion · $it" } ?: "${kind.title} companion unavailable")
-                companionReleases[kind]?.let { release ->
-                    TextButton(enabled = !busy, onClick = { updateCompanion(release) }) {
-                        Text(if (version == null) "Download ${kind.title.lowercase()} companion ${release.version}" else "Update to ${release.version}")
+            RuntimePlugin.entries.forEach { plugin ->
+                val kind = plugin.kind
+                val version = installedVersions[kind]
+                val cached = cacheSizes[kind.slug] ?: 0L
+                Text(plugin.title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    when {
+                        plugin.bundled -> "Installed as a feature split"
+                        version != null -> "Installed · $version · ${sizeLabel(installedPackages[kind] ?: 0L)}"
+                        else -> "Optional"
+                    }
+                )
+                if (!plugin.bundled) {
+                    companionReleases[kind]?.let { release ->
+                        TextButton(enabled = !busy, onClick = { updateCompanion(release) }) {
+                            val action = if (cached > 0) {
+                                "Resume"
+                            } else if (version == null) {
+                                "Install"
+                            } else {
+                                "Update"
+                            }
+                            Text("$action ${release.version} · ${sizeLabel(release.bytes)}")
+                        }
+                    }
+                    TextButton(enabled = !busy, onClick = {
+                        if (context.packageManager.canRequestPackageInstalls()) {
+                            companionKind = kind
+                            installCompanion.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
+                        } else {
+                            context.startActivity(PluginInstaller.permissionIntent(context))
+                            status = "Allow installation for this app, then try again."
+                        }
+                    }) { Text(if (version == null) "Install signed APK" else "Repair or update from file") }
+                }
+                if (version != null) {
+                    TextButton(enabled = !busy, onClick = {
+                        val uri = android.net.Uri.fromParts("package", kind.packageName, null)
+                        val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri)
+                        runCatching { context.startActivity(intent) }.onFailure { status = "Open Android app settings to manage this plugin." }
+                    }) { Text("Manage storage or uninstall") }
+                }
+                if (cached > 0) {
+                    TextButton(enabled = !busy, onClick = {
+                        active = scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { PluginDownloads.clear(context, kind.slug) }
+                            } finally {
+                                active = null
+                                refresh++
+                            }
+                        }
+                    }) { Text("Clear download · ${sizeLabel(cached)}") }
+                }
+            }
+            TextButton(onClick = { showSplits = !showSplits }) {
+                Text(if (showSplits) "Hide feature splits" else "Advanced · matching feature splits")
+            }
+        }
+        if (!isModular || showSplits) {
+            RuntimePlugin.entries.forEach { plugin ->
+                val bytes = PluginDownloads.required(plugin).sumOf { installedSizes[it] ?: 0L }
+                val cached = PluginDownloads.required(plugin).sumOf { cacheSizes[it] ?: 0L }
+                Text(plugin.title, style = MaterialTheme.typography.titleMedium)
+                Text(if (plugin.bundled) "Installed · ${sizeLabel(bytes)} including shared components" else "Optional")
+                if (cached > 0) Text("Download cache · ${sizeLabel(cached)} including shared components")
+                if (RuntimePlugin.modular) {
+                    Row {
+                        TextButton(enabled = !busy, onClick = { download(plugin) }) {
+                            Text(if (plugin.bundled) "Repair" else "Download and install")
+                        }
+                        if (plugin.bundled) {
+                            TextButton(enabled = !busy, onClick = {
+                                active = scope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) { PluginInstaller.remove(context, plugin) }
+                                        status = "Confirm removal on Android"
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        status = "Unable to remove plugin"
+                                    } finally {
+                                        active = null
+                                    }
+                                }
+                            }) { Text("Remove") }
+                        }
+                    }
+                    if (cached > 0) {
+                        TextButton(enabled = !busy, onClick = {
+                            PluginDownloads.required(plugin).forEach { PluginDownloads.clear(context, it) }
+                            refresh++
+                            status = "Download cache cleared"
+                        }) { Text("Clear download cache") }
                     }
                 }
-                TextButton(enabled = !busy, onClick = {
+            }
+            if (isModular) {
+                Button(enabled = RuntimePlugin.modular && !busy, onClick = {
                     if (context.packageManager.canRequestPackageInstalls()) {
-                        companionKind = kind
-                        installCompanion.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
+                        install.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
                     } else {
                         context.startActivity(PluginInstaller.permissionIntent(context))
                         status = "Allow installation for this app, then try again."
                     }
-                }) { Text("Install or update ${kind.title.lowercase()} companion from file") }
+                }) { Text("Install from files") }
             }
-            if (companion != null || RuntimePlugin.IMAGES.available) ImageStudioPanel()
+        }
+        if (isModular) {
+            if (installedVersions[CompanionUpdates.Kind.IMAGE] != null || RuntimePlugin.IMAGES.available) ImageStudioPanel()
         }
         if (RuntimePlugin.IMAGES.available) {
             OutlinedTextField(seed, { seed = it.take(128) }, label = { Text("Landscape seed") })

@@ -1,6 +1,13 @@
 # Modular Lite distribution
 
-Modular Lite uses a remote-first base APK and six optional Android feature splits.
+The default GitHub download is the signed remote-first base. The full build
+remains available by explicit version. Only a physically qualified Modular Lite
+publication may become Latest. Companion releases are never marked Latest.
+
+Install each engine through Plugin Marketplace. Six separately versioned apps
+provide local inference, offline speech, semantic embeddings, image generation,
+document processing and maps. Each has its own package and update channel.
+The advanced menu still supports the six version-matched Android feature splits.
 Local AI and Voice share the compute split. Voice and Offline Memory share the
 speech split. Android requires all installed splits to share the base package,
 version code and signing certificate. Their lifecycles can be managed separately
@@ -94,9 +101,42 @@ for the exact same main commit. The workflow creates a new versioned
 `vVERSION-modular` release, verifies downloaded asset checksums, then publishes.
 The catalog is generated after signing. Existing releases are never overwritten.
 
-Production promotion requires full Android and migration qualification and
-measured device performance. The standard monolithic and Play release paths
-remain available until those results support promotion.
+For a release campaign, use a dedicated physical lab with the same base payload.
+On a separate fixture installation, update in place from a compatible build.
+Record only counts and digests of synthetic fixture data before and after the
+upgrade. Verify each same-signer companion independently, including execution,
+service restart, removal and fallback. Test remote chat and Gateway without
+optional libraries loaded. Keep test credentials and private prompts out of CI.
+
+The lab supplies a summary at `MODULAR_QUALIFICATION_DIR/<commit>.json` on
+the dedicated runner. The repository variable points to that directory.
+Use schema `nexus.modular.qualification.v1` from `qualification.py`.
+The device fingerprint and uncompressed base identity must match the smoke
+receipt. The four tasks in `qualification-v1.json` run five times each on
+warm sessions with one model, policy and route. Use the existing recovery
+trial format with the workload file digest as corpus identity. Include the
+unique retained run digest, verified and required counts, discovery count,
+operation count and task-specific observations. The tests illustrate the
+schema with synthetic inputs. Never submit test fixtures as lab results.
+
+Set `qualify_release` on the physical workflow to validate the lab report.
+Only aggregate counts and payload identities are uploaded by the gate.
+Publishing requires the same successful run and at least 19 verified outcomes.
+Unanswered decisions and partial reports stay in the denominator. A smoke-only
+run remains useful for signing dry runs. The full and Play builds remain
+separate options.
+
+## Local AI, Voice and Offline Memory companions
+
+The Independent runtime companions workflow builds all three apps and tests
+their contracts. Its manual publication input selects one independently
+versioned APK. The host owns model files, profiles and encrypted data. Local AI
+receives read-only descriptors for GGUF or LiteRT. GenieX uses the existing
+separate preview build because its native distribution conflicts with QAIRT.
+Voice supports Kokoro and Moonshine in the companion. Specialized voice backends
+still use the matching feature splits. Offline Memory accepts bounded text on
+a signature-protected service and returns vectors in the pinned encoder space.
+The base keeps exact recall and local conversation history without the encoder.
 
 ## Independently versioned Image Studio companion
 
@@ -137,7 +177,7 @@ existing Maps split continues to provide embedded maps and route controls.
 
 ## Companion updates
 
-Marketplace checks stable, published Image Studio, Document Studio and Maps releases.
+Marketplace checks stable releases for all six companions.
 Each companion keeps its own version. Downloads use the release asset's size
 and SHA-256 digest. The installer checks the APK package, version, signer and
 companion entry point before asking Android to confirm. Automatic preparation is optional

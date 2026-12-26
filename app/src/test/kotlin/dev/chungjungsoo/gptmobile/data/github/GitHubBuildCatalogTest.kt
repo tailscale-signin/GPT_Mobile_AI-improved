@@ -28,6 +28,26 @@ class GitHubBuildCatalogTest {
     private val apkDigest = "sha256:${"d".repeat(64)}"
     private val archiveDigest = "sha256:${"e".repeat(64)}"
 
+    @Test fun nexusBuildsOnlyOfferAnInstallableHostWhileOtherRepositoriesKeepAllApks() = runTest {
+        val json = """
+            [
+                {"tag_name":"voice-plugin-v1.0.0","published_at":"2026-12-25T12:00:00Z","assets":[
+                    {"id":1,"name":"voice-plugin.apk","state":"uploaded"}]},
+                {"tag_name":"v1.2.3-modular","published_at":"2026-12-25T11:00:00Z","assets":[
+                    {"id":2,"name":"voice.apk","state":"uploaded"},
+                    {"id":3,"name":"base.apk","state":"uploaded"}]}
+            ]
+        """.trimIndent()
+        val http = HttpClient(MockEngine { respond(json) })
+        try {
+            val catalog = GitHubBuildCatalog("token", http)
+            assertEquals(listOf("base.apk"), catalog.releases("tailscale-signin", "GPT_Mobile_AI-improved").builds.map { it.fileName })
+            assertEquals(3, catalog.releases("another", "project").builds.size)
+        } finally {
+            http.close()
+        }
+    }
+
     @Test fun unansweredWorkflowReadsDoNotDisableReleaseDiscoveryOnTheSharedScheduler() = runTest {
         var releaseRequests = 0
         val scheduler = GitHubRequestScheduler()

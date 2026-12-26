@@ -4,8 +4,10 @@ import android.content.Context
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.text.textembedder.TextEmbedder
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.chungjungsoo.gptmobile.RuntimePlugin
 import dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
 import dev.chungjungsoo.gptmobile.data.rag.VaultFact
+import dev.melo.gptmobile.plugin.MemoryProtocol
 import io.objectbox.BoxStore
 import java.io.File
 import java.security.MessageDigest
@@ -38,7 +40,9 @@ class LocalSemanticMemory @Inject constructor(@ApplicationContext private val co
     private val factVectors = linkedMapOf<String, FactVector>()
     private var legacyFactsPurged = false
     private val queryVectors = linkedMapOf<String, FloatArray>()
-    private val vectorCache by lazy {
+    private val companion = MemoryCompanion(context)
+    private val modelIdentity by lazy {
+        if (!RuntimePlugin.MEMORY.bundled) return@lazy MemoryProtocol.MODEL
         val digest = MessageDigest.getInstance("SHA-256")
         context.assets.open("memory/universal_sentence_encoder.tflite").use { input ->
             val buffer = ByteArray(8192)
@@ -48,20 +52,14 @@ class LocalSemanticMemory @Inject constructor(@ApplicationContext private val co
                 digest.update(buffer, 0, count)
             }
         }
-        MemoryVectorCache(File(context.noBackupFilesDir, "memory-fact-cache-v1"), memoryCipher, "meaning-v2:" + digest.digest().joinToString("") { "%02x".format(it) })
+        digest.digest().joinToString("") { "%02x".format(it) }
+    }
+    private val vectorCache by lazy {
+        MemoryVectorCache(File(context.noBackupFilesDir, "memory-fact-cache-v1"), memoryCipher, "meaning-v2:$modelIdentity")
     }
     private var embedder: TextEmbedder? = null
     private val engineeringVectorCache by lazy {
-        val model = MessageDigest.getInstance("SHA-256")
-        context.assets.open("memory/universal_sentence_encoder.tflite").use { input ->
-            val buffer = ByteArray(8192)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                model.update(buffer, 0, count)
-            }
-        }
-        MemoryVectorCache(File(context.noBackupFilesDir, "github-engineering-vectors-v1"), memoryCipher, "github:" + model.digest().joinToString("") { "%02x".format(it) })
+        MemoryVectorCache(File(context.noBackupFilesDir, "github-engineering-vectors-v1"), memoryCipher, "github:$modelIdentity")
     }
     private var embedderGeneration = 0
     private var lastReleaseReason = "first_use"
@@ -80,12 +78,17 @@ class LocalSemanticMemory @Inject constructor(@ApplicationContext private val co
 
     private fun embed(text: String): FloatArray {
         lastUsed = android.os.SystemClock.elapsedRealtime()
-        val firstInput = embedder == null
-        val engine = embedder ?: createEmbedder().also { embedder = it }
-        if (firstInput) AppLogRecorder.checkpoint("Memory", "EMBEDDING_FIRST_INPUT_STARTED")
-        val vector = engine.embed(text.take(4000)).embeddingResult().embeddings().first().floatEmbedding()
-        require(vector.size == 100 && vector.all(Float::isFinite)) { "Embedding model dimensions changed." }
-        if (firstInput) AppLogRecorder.checkpoint("Memory", "EMBEDDING_FIRST_INPUT_COMPLETED · dimensions=${vector.size}")
+        val vector = if (RuntimePlugin.MEMORY.bundled) {
+            val firstInput = embedder == null
+            val engine = embedder ?: createEmbedder().also { embedder = it }
+            if (firstInput) AppLogRecorder.checkpoint("Memory", "EMBEDDING_FIRST_INPUT_STARTED")
+            val result = engine.embed(text.take(MemoryProtocol.MAX_CHARS)).embeddingResult().embeddings().first().floatEmbedding()
+            require(result.size == MemoryProtocol.DIMENSIONS && result.all(Float::isFinite)) { "Embedding model dimensions changed." }
+            if (firstInput) AppLogRecorder.checkpoint("Memory", "EMBEDDING_FIRST_INPUT_COMPLETED · dimensions=${result.size}")
+            result
+        } else {
+            companion.embed(text)
+        }
         // A completed native embed is positive recovery evidence after pressure cooldown.
         // Do not leave the status in a permanently paused state after the engine succeeds.
         if (!_status.value.available) {
@@ -352,6 +355,7 @@ class LocalSemanticMemory @Inject constructor(@ApplicationContext private val co
 
     private fun closeEmbedder(reason: String) {
         queryVectors.clear()
+        companion.close()
         val engine = embedder ?: return
         try {
             engine.close()
@@ -371,7 +375,7 @@ class LocalSemanticMemory @Inject constructor(@ApplicationContext private val co
         }
     }
 
-    private fun retryDeferred() = !dev.chungjungsoo.gptmobile.RuntimePlugin.MEMORY.available || android.os.SystemClock.elapsedRealtime() < retryAfter
+    private fun retryDeferred() = !RuntimePlugin.MEMORY.available || android.os.SystemClock.elapsedRealtime() < retryAfter
 
     private fun text(fact: VaultFact): String {
         val meaning = fact.meaning ?: return "${fact.fact.entity.name} ${fact.fact.relation.relationType.lowercase().replace('_', ' ')} ${fact.fact.target.name}"

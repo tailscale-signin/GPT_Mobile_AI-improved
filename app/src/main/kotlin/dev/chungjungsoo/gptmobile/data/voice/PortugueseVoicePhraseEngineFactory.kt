@@ -42,9 +42,11 @@ internal class PortugueseVoicePhraseEngineFactory(
     override val nativeCleanupPending get() = cleanupFailed.get()
     override val residentIdentity = "$implementationIdentity:${TinyVocaPortuguese.RUNTIME_ID}:$modelHash:$frontendIdentity:${profile.region}:${profile.island}:${profile.accentStrength.toBits()}:tempo=${VoiceTempoProcessor.IMPLEMENTATION_ID}:prosody=${PortugueseSpeechCatalog.PROSODY_REVISION}:pcm=${PortugueseSpeechPcm.REVISION}"
     override val identity = "$residentIdentity:voice=$voiceId"
-    override fun isReady() = !nativeCleanupPending && modelStore.isReady(voiceId)
+    override fun isReady() = dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.bundled && !nativeCleanupPending && modelStore.isReady(voiceId)
     override fun prepareForPlayback(engine: VoicePhraseEngine) = engine.selectVoice(voiceId)
-    override fun preloadRuntime() = System.loadLibrary("timed_kokoro")
+    override fun preloadRuntime() {
+        if (dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.bundled) System.loadLibrary("timed_kokoro")
+    }
 
     override fun cancelPending() {
         generation.incrementAndGet()
@@ -53,6 +55,7 @@ internal class PortugueseVoicePhraseEngineFactory(
     }
 
     override fun create(directory: File, lexicon: String, threads: Int): VoicePhraseEngine {
+        check(dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.bundled) { "Choose Kokoro CPU for the standalone Voice Engine." }
         check(!nativeCleanupPending) { "Portuguese speech is still releasing its model. Restart the app before another preparation." }
         val ticket = generation.get()
         val cancelled = AtomicBoolean()

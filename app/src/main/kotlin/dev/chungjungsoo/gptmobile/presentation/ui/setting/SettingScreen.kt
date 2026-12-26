@@ -70,6 +70,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.backSlideFadeEnter
 import dev.chungjungsoo.gptmobile.presentation.common.backSlideFadeExit
 import dev.chungjungsoo.gptmobile.presentation.common.forwardSlideFadeEnter
 import dev.chungjungsoo.gptmobile.presentation.common.forwardSlideFadeExit
+import dev.chungjungsoo.gptmobile.presentation.ui.localmodel.rememberLocalEngineAvailable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -109,6 +110,7 @@ fun SettingScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var searchVisible by rememberSaveable { mutableStateOf(false) }
     var showHome by rememberSaveable { mutableStateOf(false) }
+    val localAvailable = rememberLocalEngineAvailable()
     val menuState = rememberLazyListState()
     val menuScope = rememberCoroutineScope()
     val homeTransitionState = remember { SeekableTransitionState(showHome) }
@@ -238,7 +240,7 @@ fun SettingScreen(
                             SettingsCategory("Connection & workspace", "AI profiles, models and connected work", initiallyExpanded = true) {
                                 SettingsDestination(Icons.Rounded.SmartToy, "AI Profile Settings", onNavigateToAiPlatforms)
                                 SettingsDestination(Icons.Rounded.AutoAwesome, stringResource(R.string.ultra_slider_title), { showUltra = true })
-                                SettingsDestination(Icons.Rounded.Storage, "Local Models", onNavigateToLocalModels)
+                                if (localAvailable) SettingsDestination(Icons.Rounded.Storage, "Local Models", onNavigateToLocalModels)
                                 SettingsDestination(Icons.Rounded.Storage, "Gateway", { showGateway = true })
                                 if (githubWorkspaceEnabled) SettingsDestination(Icons.Rounded.Build, "GitHub workspace", onNavigateToWorkspaces)
                             }

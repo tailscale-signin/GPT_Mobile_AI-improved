@@ -193,10 +193,25 @@ internal object GitHubSelfTestWorkflowJobs {
                     rows.isNotEmpty() && rows.all { it.text("status") == "completed" && it.text("conclusion") == "skipped" }
                 }
         }
-        // Two exact-SHA pages of skipped runs establish that this sample has no
-        // observed execution. Retain page three for an explicitly broader task;
-        // do not spend eight more discovery/read pairs on the same low-value lane.
-        return pages < MAX_DEPENDENCY_PAGES && !unproductive
+        // Permit one last issued page when its total proves that it closes
+        // this exact query. A long history of skipped runs remains sampled.
+        val pageSize = (args["per_page"] as? JsonPrimitive)?.longOrNull?.takeIf { it in 1L..100L }
+        val page = (args["page"] as? JsonPrimitive)?.longOrNull
+        val priorPage = (sourceArgs["page"] as? JsonPrimitive)?.longOrNull
+        val result = GitHubInventoryObservation.planningRoot(issuer)
+        val total = (result?.get("total_count") as? JsonPrimitive)?.longOrNull
+        val finalPage = pageSize != null &&
+            page != null &&
+            page in 2L..(MAX_DEPENDENCY_PAGES + 1L) &&
+            priorPage == page - 1 &&
+            sourceArgs["per_page"] == args["per_page"] &&
+            result?.get("has_more") == JsonPrimitive(true) &&
+            result["pagination_inconsistent"] != JsonPrimitive(true) &&
+            total != null &&
+            total > (page - 1) * pageSize &&
+            total <= page * pageSize &&
+            sourceArgs.filterKeys { it != "page" } == args.filterKeys { it != "page" }
+        return pages < MAX_DEPENDENCY_PAGES && (!unproductive || finalPage)
     }
 
     private fun executed(row: JsonObject): Boolean = row.text("conclusion") in setOf("success", "failure", "timed_out", "action_required")

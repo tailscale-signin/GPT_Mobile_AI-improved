@@ -54,14 +54,20 @@ internal object GitHubStatusEvidence {
             put("observed_statuses", observedStatuses)
             totalStatuses?.let { put("reported_total_statuses", it) }
             put("complete", complete)
-            if (settled) put("settled", true)
+            if (settled) {
+                put("settled", true)
+                put("requires_fresh_snapshot_for_release", true)
+                totalChecks?.let { put("unobserved_check_count", (it - observedChecks).coerceAtLeast(0)) }
+            }
             if (arrivedWhileReading > 0) put("checks_started_while_reading", arrivedWhileReading)
             put("traversal_state", traversalState)
             generation?.let { put("traversal_generation", it) }
             perPage?.let { put("per_page", it) }
             put(
                 "check_feed_state",
-                if (checkFeedComplete && totalChecks == 0) {
+                if (settled) {
+                    "SETTLED_DURING_CHANGE"
+                } else if (checkFeedComplete && totalChecks == 0) {
                     "EMPTY"
                 } else if (checkFeedComplete) {
                     "COMPLETE"

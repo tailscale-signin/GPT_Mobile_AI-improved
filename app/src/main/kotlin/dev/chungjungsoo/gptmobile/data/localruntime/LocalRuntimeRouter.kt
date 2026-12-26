@@ -40,12 +40,14 @@ class LocalRuntimeRouter(
     override val latestInspectionReceipt get() = lastInspectionRuntime?.latestInspectionReceipt
 
     override suspend fun inspectModel(modelPath: String): LocalModelCapabilities? {
+        dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.requireInstalled()
         val target = if (modelPath.endsWith("manifest.json")) checkNotNull(artifactRuntime) { "This build does not include an artifact runtime" } else liteRtRuntime
         lastInspectionRuntime = target
         return target.inspectModel(modelPath)
     }
 
     override suspend fun inspectModel(spec: LocalEngineSpec): LocalModelCapabilities? {
+        dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.requireInstalled()
         val target = when {
             spec.modelPath.endsWith("manifest.json") -> checkNotNull(artifactRuntime) { "This build does not include an artifact runtime" }
             spec.accelerator.equals(LocalAccelerators.NPU, true) -> qnnRuntime
@@ -64,6 +66,7 @@ class LocalRuntimeRouter(
     override fun loadedEngineSpec(): LocalEngineSpec? = state.value.engineSpec
 
     override suspend fun allowVerification(spec: LocalEngineSpec) {
+        dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.requireInstalled()
         if (spec.modelPath.endsWith("manifest.json")) {
             checkNotNull(artifactRuntime).allowVerification(spec)
         } else if (spec.accelerator == LocalAccelerators.NPU) {
@@ -93,6 +96,7 @@ class LocalRuntimeRouter(
     }
 
     override suspend fun loadEngine(requested: LocalEngineSpec) {
+        dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.requireInstalled()
         dev.chungjungsoo.gptmobile.presentation.FeaturePreparation.await(dev.chungjungsoo.gptmobile.presentation.StartupFeature.LOCAL_MODELS)
         if (isEngineLoaded(requested)) return
         val tuning = featureSettings().localEngineTuning()

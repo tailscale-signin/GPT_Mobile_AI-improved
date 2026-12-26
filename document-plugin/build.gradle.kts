@@ -2,6 +2,8 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
+apply(from = rootProject.file("gradle/companion-constraints.gradle.kts"))
+
 android {
     namespace = "dev.melo.gptmobile.documentplugin"
     compileSdk = 37
@@ -23,6 +25,7 @@ android {
 }
 
 dependencies {
+    testImplementation(libs.junit)
     implementation(libs.pdfbox)
     implementation(libs.poi)
     implementation(libs.poi.scratchpad)

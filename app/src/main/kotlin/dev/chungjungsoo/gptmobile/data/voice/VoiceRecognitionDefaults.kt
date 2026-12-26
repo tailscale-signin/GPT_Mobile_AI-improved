@@ -14,6 +14,7 @@ internal object VoiceRecognitionDefaults {
         savedAutomatic as? Boolean ?: VoiceRecognitionCompute.entries.none { it.name == savedCompute }
 
     suspend fun compute(context: Context, model: VoiceRecognitionModel): VoiceRecognitionCompute = withContext(Dispatchers.IO) {
+        if (!dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.bundled) return@withContext VoiceRecognitionCompute.CPU
         compute(
             model,
             Build.SOC_MODEL.orEmpty(),

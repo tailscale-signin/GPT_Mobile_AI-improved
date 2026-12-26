@@ -301,7 +301,7 @@ internal class GitHubVerifiedSession(
                 // Match the next native round, including reads outside the current schema window.
                 // This preview only postpones finalization. The real round rechecks admission.
                 val authorized = authorizedTools.filter { it.modelVisible && evidence.trustsTool(it.name) }
-                if (authorized.isEmpty() || GitHubIntegrationRunContext.invalidated(receipts)) return@withContext null
+                if (authorized.isEmpty() || GitHubIntegrationRunContext.invalidated(receipts, task)) return@withContext null
                 // The runner can pin a verified contract itself. Offer the remaining read, not
                 // a lookup for it: an earlier lookup of the same action would refuse the offer.
                 val direct = GitHubTestChecklist.schedule(task, authorized, authorized, receipts, remaining, verificationReserve = reserve, nowMillis = at).read

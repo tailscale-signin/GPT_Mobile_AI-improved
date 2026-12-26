@@ -80,9 +80,9 @@ internal class MediaPipeVoicePhraseEngineFactory(
     private val canUseStandardPack = onPlaybackDelegate != null &&
         (engine == MediaPipeSpeechEngine.KOKORO_GPU || engine == MediaPipeSpeechEngine.KOKORO_SM8750)
 
-    override fun isReady(): Boolean = if (regionalVoice) modelStore.portugal.isInstalled() else modelStore.isReady(engine) || (canUseStandardPack && modelStore.isReady(MediaPipeSpeechEngine.KOKORO))
+    override fun isReady(): Boolean = dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.bundled && if (regionalVoice) modelStore.portugal.isInstalled() else modelStore.isReady(engine) || (canUseStandardPack && modelStore.isReady(MediaPipeSpeechEngine.KOKORO))
     override fun preloadRuntime() {
-        if (!dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.available) return
+        if (!dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.bundled) return
         if (regionalVoice) System.loadLibrary("timed_kokoro") else super.preloadRuntime()
     }
     override fun prefetchAssets(current: () -> Boolean) {
@@ -141,7 +141,7 @@ internal class MediaPipeVoicePhraseEngineFactory(
     }
 
     override fun create(directory: File, lexicon: String, threads: Int): VoicePhraseEngine {
-        dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.requireInstalled()
+        check(dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.bundled) { "Choose Kokoro CPU in Voice Engine or install the bundled speech runtime." }
         check(!nativeCleanupPending) { "Native speech cleanup is unconfirmed; restart the app before another preparation." }
         // directory/lexicon/threads belong to the legacy engine contract. The SDK exposes no
         // thread-count control, and its model/voice frontend is wholly inside the verified bundle.

@@ -46,6 +46,10 @@ internal fun ReadinessDiagnosticsCard(runId: String?, running: Boolean, ownershi
             Text("Plan: ${it.kind.name.removePrefix("PREPARATION_")}", style = MaterialTheme.typography.bodySmall)
         }
         events.lastOrNull { it.kind == RunDiagnosticKind.CACHE_OBSERVATION }?.let { Text("Tool cache: ${it.cacheHits ?: 0} hits · ${it.cacheMisses ?: 0} misses · ${it.staleCacheReads ?: 0} stale metadata reads", style = MaterialTheme.typography.bodySmall) }
+        events.lastOrNull { it.kind == RunDiagnosticKind.RUN_TERMINAL && (ownershipFence == null || it.fence == ownershipFence) }
+            ?.processHeapDuringRun?.let { usage ->
+                Text(processHeapSummary(usage), style = MaterialTheme.typography.bodySmall)
+            }
         val phases = events.filter { it.kind == RunDiagnosticKind.PREPARATION_PHASE }.groupBy { it.phase }
         phases.forEach { (phase, samples) ->
             Text("${phase?.name?.replace('_', ' ') ?: "Preparation"}: ${samples.sumOf { it.elapsedMillis ?: 0 }} ms · ${samples.count { it.successful == false }} unsuccessful", style = MaterialTheme.typography.bodySmall)
@@ -116,4 +120,15 @@ private fun taskProgressTimingText(value: TaskProgressLatency): String = when (v
     TaskProgressTimingState.UNOBSERVED -> "not observed in this capture"
     TaskProgressTimingState.CLOCK_UNAVAILABLE -> "observed; elapsed time unavailable without a matching run clock"
     TaskProgressTimingState.OBSERVED -> "${value.elapsedMillis} ms from " + if (value.anchor == RunDiagnosticKind.INPUT_PERSISTED) "retained run input" else "dispatch eligibility"
+}
+
+internal fun processHeapSummary(usage: dev.chungjungsoo.gptmobile.data.diagnostics.RunHeapUsage): String {
+    fun mib(bytes: Long?) = bytes?.let { "%.1f".format(java.util.Locale.ROOT, it / 1_048_576.0) } ?: "unavailable"
+    return buildString {
+        append("Process heap during this run · ${usage.samples} samples")
+        append("\nStart / sampled high / end in MiB")
+        append("\nJava · ${mib(usage.javaStartBytes)} / ${mib(usage.javaSampledHighBytes)} / ${mib(usage.javaEndBytes)}")
+        append("\nNative allocated · ${mib(usage.nativeStartBytes)} / ${mib(usage.nativeSampledHighBytes)} / ${mib(usage.nativeEndBytes)}")
+        append("\nOther tasks can affect these readings.")
+    }
 }

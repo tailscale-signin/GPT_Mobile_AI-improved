@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.chungjungsoo.gptmobile.RuntimePlugin
 import dev.chungjungsoo.gptmobile.data.ModelConstants
 import dev.chungjungsoo.gptmobile.data.catalog.CatalogEntry
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
@@ -31,6 +32,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -99,18 +102,24 @@ class SetupViewModelV2 @Inject constructor(
     private val _catalogEntries = MutableStateFlow<List<CatalogEntry>>(emptyList())
     val catalogEntries = _catalogEntries.asStateFlow()
 
-    val catalogLocalModels: StateFlow<List<LocalModelListItem>> = combine(
-        _catalogEntries,
-        localModelRepository.observeAll(),
-        localModelRepository.observeWorkInfos()
-    ) { catalog, models, workInfos ->
-        catalogLocalModelItems(
-            catalog,
-            models,
-            workInfos,
-            models.associate { it.catalogEntryId to localModelRepository.diskPartialBytes(it) },
-            deviceSocModel = deviceSocModel
-        )
+    private val engineAvailable = MutableStateFlow(RuntimePlugin.LOCAL.available)
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val catalogLocalModels: StateFlow<List<LocalModelListItem>> = engineAvailable.flatMapLatest { installed ->
+        if (!installed) return@flatMapLatest flowOf(emptyList<LocalModelListItem>())
+        combine(
+            _catalogEntries,
+            localModelRepository.observeAll(),
+            localModelRepository.observeWorkInfos()
+        ) { catalog, models, workInfos ->
+            catalogLocalModelItems(
+                catalog,
+                models,
+                workInfos,
+                models.associate { it.catalogEntryId to localModelRepository.diskPartialBytes(it) },
+                deviceSocModel = deviceSocModel
+            )
+        }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val canProceed: StateFlow<Boolean> = combine(
@@ -135,8 +144,19 @@ class SetupViewModelV2 @Inject constructor(
 
     init {
         loadPlatforms()
-        viewModelScope.launch {
-            _catalogEntries.value = modelCatalogRepository.getVisibleEntries()
+        refreshLocalAvailability()
+    }
+
+    fun refreshLocalAvailability() {
+        val available = RuntimePlugin.LOCAL.available
+        engineAvailable.value = available
+        if (!available) {
+            _catalogEntries.value = emptyList()
+        } else if (_catalogEntries.value.isEmpty()) {
+            viewModelScope.launch {
+                val entries = modelCatalogRepository.getVisibleEntries()
+                if (engineAvailable.value) _catalogEntries.value = entries
+            }
         }
     }
 
@@ -148,6 +168,7 @@ class SetupViewModelV2 @Inject constructor(
     }
 
     fun selectClientType(clientType: ClientType) {
+        if (clientType == ClientType.LITERT_LM && !RuntimePlugin.LOCAL.available) return
         _selectedClientType.value = clientType
         _platformName.value = getDefaultPlatformName(clientType)
         _apiUrl.value = getDefaultApiUrl(clientType)
@@ -190,6 +211,7 @@ class SetupViewModelV2 @Inject constructor(
     }
 
     fun selectLocalModel(catalogEntryId: String) {
+        if (!RuntimePlugin.LOCAL.available) return
         _model.value = catalogEntryId
         val item = catalogLocalModels.value.firstOrNull { it.entry.id == catalogEntryId } ?: return
         downloadActions.requestDownload(item.entry, item.status)
@@ -288,7 +310,7 @@ class SetupViewModelV2 @Inject constructor(
                     if (clientType == ClientType.FREE) FreeAiProvider.requireFor(profile).applyTo(profile).copy(maxToolCalls = 50, timeout = 120) else profile
                 }
                 require(clientType != ClientType.FREE || FreeAiProvider.requireFor(platform).isAvailable) { "Choose an available Free provider." }
-                settingRepository.addPlatformV2(platform)
+                dev.chungjungsoo.gptmobile.data.localmodel.PendingLocalActivation.save(settingRepository, platform)
                 loadPlatforms()
                 _saveStatus.value = SaveStatus.Success
                 resetWizard()

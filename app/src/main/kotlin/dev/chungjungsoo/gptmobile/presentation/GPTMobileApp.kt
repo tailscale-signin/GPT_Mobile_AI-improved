@@ -150,6 +150,9 @@ class GPTMobileApp :
                             backgroundRelease?.cancel()
                             applicationScope.launch {
                                 StartupRecoveryGate.awaitReady()
+                                if (!RuntimePlugin.LOCAL.bundled && RuntimePlugin.LOCAL.companionInstalled) {
+                                    startupDependencies().pendingLocalPlatformActivator().start()
+                                }
                                 gatewayNetworkRecoveryMonitor.get().onForeground()
                                 dev.chungjungsoo.gptmobile.data.research.work.ResearchExaminationWorker.reconcile(this@GPTMobileApp, startupDependencies().researchArchiveRepository())
                             }
@@ -200,7 +203,7 @@ class GPTMobileApp :
             toolApprovals.get().recover()
             invocationLedger.get().recover()
             StartupRecoveryGate.step("observers") {
-                startup.pendingLocalPlatformActivator().start()
+                if (RuntimePlugin.LOCAL.bundled) startup.pendingLocalPlatformActivator().start()
                 applicationScope.launch {
                     kotlinx.coroutines.flow.combine(startup.settingRepository().observeFeatureSettings(), startup.settingRepository().observePlatformV2s()) { settings, profiles ->
                         settings to profiles.any { dev.chungjungsoo.gptmobile.data.pricing.billingProvider(it) == "OPENROUTER" }

@@ -135,7 +135,12 @@ internal class VoicePreferenceStore internal constructor(
                 val backendSaved = saved.isEmpty() && runCatching(hasSavedBackend).getOrDefault(false)
                 val pendingSetup = voiceSetupOperationId(saved["voice_setup_operation"], VoiceSetupSelection.restore(saved, backendSaved)) != null
                 val compute = if (automatic && !pendingSetup) resolvedCompute(VoiceRecognitionModel.fromSaved(saved["recognition_model"] as? String)) else VoiceRecognitionCompute.CPU
-                readVoicePreferences(saved, legacy, backendSaved, compute)
+                val restored = readVoicePreferences(saved, legacy, backendSaved, compute)
+                if (saved.isEmpty() && !backendSaved && !dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.bundled) {
+                    VoiceRuntimeChoices.select(restored, dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.companionInstalled)
+                } else {
+                    restored
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

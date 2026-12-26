@@ -96,8 +96,8 @@ internal object PluginInstaller {
     }
 
     fun remove(context: Context, plugin: RuntimePlugin) {
-        require(plugin.available && RuntimePlugin.modular)
-        val remaining = RuntimePlugin.entries.filter { it != plugin && it.available }
+        require(plugin.bundled && RuntimePlugin.modular)
+        val remaining = RuntimePlugin.entries.filter { it != plugin && it.bundled }
         val unused = plugin.dependencies.filter { dependency -> remaining.none { dependency in it.dependencies } }
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_INHERIT_EXISTING)

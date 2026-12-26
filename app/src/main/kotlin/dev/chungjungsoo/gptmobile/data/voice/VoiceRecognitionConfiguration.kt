@@ -298,6 +298,10 @@ internal fun createRecognitionDecoder(context: Context, pack: VoiceRecognitionMo
     if (VoiceRecognitionRetirement.process.blocked) {
         throw VoiceRecognitionRuntimeException("ASR_RETIREMENT_UNCONFIRMED", "Restart the app before loading another recognition model; previous native cleanup could not be confirmed.")
     }
+    if (!dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.bundled) {
+        dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.requireInstalled()
+        check(configuration.model.engine == VoiceRecognitionEngine.MOONSHINE) { "Choose a Moonshine model for Voice Engine." }
+    }
     VoiceRecognitionMemoryPolicy.requireCapacity(context, pack)
     val threads = if (configuration.threads > 0) configuration.threads else VoiceRecognitionCpuCalibration.recommendedThreads(context, pack) ?: minOf(2, VoiceCpuSchedulingPolicy.deviceLimit())
     return when (configuration.model.engine) {

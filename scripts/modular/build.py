@@ -29,8 +29,8 @@ def owner(path):
             "maps": ("libmaplibre", "libmapbox"),
             "speech": ("libmediapipe_tasks_jni",),
             "voice": ("libtimed_kokoro", "libkokoro", "libmoonshine", "libmediapipe_tasks_audio", "libonnxruntime"),
-            "local": ("libgptmobile_gguf", "libggml", "libllama", "libgeniex", "liblitertlm"),
-            "compute": ("libqnn", "liblitert", "libynnpack", "libhta_", "libcalculator", "libplatformvalidator", "libsnpe")
+            "local": ("libgptmobile_gguf", "libggml", "libllama", "libmtmd", "libgeniex", "liblitertlm"),
+            "compute": ("libqnn", "libnpu_jni", "libomp", "liblitert", "libynnpack", "libhta_", "libcalculator", "libplatformvalidator", "libsnpe")
         }.items():
             if name.startswith(prefixes):
                 return module

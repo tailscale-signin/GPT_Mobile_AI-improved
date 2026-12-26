@@ -26,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
@@ -50,14 +51,16 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal fun AssistGreetingSettings(vm: VirtualAssistViewModel, p: AssistPreferences) {
     var name by remember(p.name) { mutableStateOf(p.name) }
     var preview by rememberSaveable { mutableStateOf("Now") }
-    val occasions = AssistCalendar.occasions(p)
+    val locale = LocalLocale.current.platformLocale
+    val calendar = if (p.region.isBlank()) p.copy(region = locale.country) else p
+    val occasions = AssistCalendar.occasions(calendar)
     val today = LocalDate.now()
     val sample = when (preview) {
         "Now" -> java.time.LocalDateTime.now()
         "Morning", "Evening" -> today.atTime(if (preview == "Morning") 8 else 19, 0)
         else -> if (preview in occasions) MonthDay.parse("--$preview").atYear(today.year).atTime(10, 0) else today.atTime(12, 0)
     }
-    val example = p.copy(
+    val example = calendar.copy(
         name = name,
         holidays = if (preview == "Now") p.holidays else preview in occasions,
         regional = if (preview == "Now") p.regional else preview in occasions,
@@ -83,7 +86,7 @@ internal fun AssistGreetingSettings(vm: VirtualAssistViewModel, p: AssistPrefere
     }
     if (p.regional) {
         AssistNote("Calendar region")
-        val device = Locale.getDefault().displayCountry
+        val device = locale.getDisplayCountry(locale)
         val options = listOf("" to if (device.isBlank()) "Device region" else "Device · $device") + AssistCalendar.regions.toList().sortedBy { it.second }
         AssistChoices(options, p.region) { region ->
             vm.preferences { pref -> pref.copy(region = region, mutedDates = pref.mutedDates.filter { it == "12-25" || it == "01-01" }) }
@@ -94,7 +97,7 @@ internal fun AssistGreetingSettings(vm: VirtualAssistViewModel, p: AssistPrefere
     if (dates.isNotEmpty()) {
         AssistGroup("Included dates") {
             dates.forEach { (date, title) ->
-                val whenText = MonthDay.parse("--$date").format(DateTimeFormatter.ofPattern("MMMM d"))
+                val whenText = MonthDay.parse("--$date").format(DateTimeFormatter.ofPattern("MMMM d", locale))
                 AssistToggle(title, whenText, date !in p.mutedDates) { on ->
                     vm.preferences { pref -> pref.copy(mutedDates = if (on) pref.mutedDates - date else pref.mutedDates + date) }
                 }

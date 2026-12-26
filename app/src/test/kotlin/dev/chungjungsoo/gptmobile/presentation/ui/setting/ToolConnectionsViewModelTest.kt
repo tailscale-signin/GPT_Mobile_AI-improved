@@ -322,6 +322,32 @@ class ToolConnectionsViewModelTest {
         }
     }
 
+    @Test fun savingAnAmazonProviderDoesNotGrantOrProbeIt() = runBlocking {
+        val dao = FakeToolConnectionDao()
+        val resolver = mockk<AgentToolResolver>()
+        coEvery { resolver.discoverMcpTools(any(), any(), any(), any()) } returns emptyList()
+        val model = toolConnectionsModelForCheck(dao, RevisionedConnectionTestVault(), resolver)
+        try {
+            val saved = CompletableDeferred<Unit>()
+            model.saveConnection(
+                existing = null,
+                provider = ToolConnectionsViewModel.providers.first { it.type == ToolConnectionType.MCP },
+                name = "My shop", alias = "shopping", endpointUrl = "https://server.example/mcp",
+                authType = ToolConnectionAuthType.BEARER, credential = "saved-token", oauthClientId = "",
+                allowCleartext = false, clearCredential = false, marketplaceProviderId = "jannafta-amazon",
+                onSuccess = { saved.complete(Unit) }
+            )
+            withTimeout(5000) { saved.await() }
+            val state = withTimeout(5000) { model.uiState.first { it.connections.size == 1 } }
+            assertEquals("jannafta-amazon", state.connections.single().marketplaceProviderId)
+            assertTrue(state.connectionHealth.isEmpty())
+            assertFalse(model.features.value.isToolPluginEnabled("service:jannafta-amazon"))
+            coVerify(exactly = 0) { resolver.discoverMcpTools(any(), any(), any(), any()) }
+        } finally {
+            model.viewModelScope.cancel()
+        }
+    }
+
     @Test fun ordinarySaveChecksThePersistedCredentialReference() = runBlocking {
         val dao = FakeToolConnectionDao()
         val resolver = mockk<AgentToolResolver>()

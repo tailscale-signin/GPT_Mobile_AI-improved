@@ -341,9 +341,25 @@ object McpPresetCatalog {
             isPreinstalled = true
         ),
         McpPreset(
+            id = "builtin-amazon",
+            name = "Amazon",
+            description = "Look up products, compare prices and keep a local price history. Public pages can be unavailable.",
+            category = McpCategory.SEARCH,
+            commandOrUrl = "builtin://amazon_free",
+            transportType = McpTransportType.STDIO,
+            iconName = "amazon",
+            author = "Nexus AI",
+            alias = "amazon_free",
+            integratedTool = "amazon_free",
+            pricing = McpPricingType.FREE,
+            toolCapabilities = listOf("Shopping and deals", "Product details by ASIN", "Price history and manual price checks"),
+            setupInstructions = "First activation uses free public pages. Choose Amazon in each AI profile. Automatic mode can use a connected provider and incur charges.",
+            isPreinstalled = true
+        ),
+        McpPreset(
             id = "builtin-health-connect",
             name = "Smartwatch Health Connect",
-            description = "Read-only, phone-owned wellness tools for synced smartwatch records. No API key or separate MCP server. Android permissions and explicit AI-sharing consent are required.",
+            description = "Read synced steps, sleep and other watch records with your permission. Sharing with AI requires separate consent.",
             category = McpCategory.SYSTEM,
             commandOrUrl = "builtin://health_connect",
             transportType = McpTransportType.STDIO,
@@ -351,6 +367,7 @@ object McpPresetCatalog {
             author = "Nexus AI",
             alias = "health_connect",
             integratedTool = "health_connect",
+            setupInstructions = "In Settings, choose which Health Connect records Android can share. AI access also requires a profile grant and your consent.",
             suggestedAuthType = "NONE",
             pricing = McpPricingType.FREE,
             toolCapabilities = dev.chungjungsoo.gptmobile.data.health.HealthConnectTools.operations.keys.map { "health_connect_$it" },
@@ -815,7 +832,7 @@ object McpPresetCatalog {
             setupInstructions = "Copy your complete hosted MCP URL from Bright Data, including its token query parameter. This service documents URL-token authentication, not generic OAuth. Treat the URL as a secret and do not share it.",
             requiredEndpointQueryParameter = "token"
         )
-    )
+    ) + freeMcpPresets
 
     val categories = listOf("All") + McpCategory.entries.map { it.name }
 

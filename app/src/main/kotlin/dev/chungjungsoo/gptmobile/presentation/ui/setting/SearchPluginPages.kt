@@ -165,7 +165,7 @@ internal fun AmazonPluginPage(
 ) {
     val free = features.isToolPluginEnabled(ToolPluginId.AMAZON_FREE)
     val automatic = features.isToolPluginEnabled(ToolPluginId.AMAZON_SEARCH)
-    val enabled = automatic || free
+    val enabled = features.isToolPluginEnabled(ToolPluginId.AMAZON_ACCESS)
     val savedKey = state.connections.any {
         it.type == ToolConnectionType.AMAZON_SERPAPI &&
             !it.secretRef.isNullOrBlank() &&
@@ -178,7 +178,8 @@ internal fun AmazonPluginPage(
             automatic && !free -> "Connected providers only. Select Automatic to allow free fallback."
             automatic && savedKey -> "SerpApi connection saved · Public pages if the key is unavailable"
             free -> "Free public search · No API key needed"
-            else -> "Turn on product search, price history and saved targets."
+            features.savedToolPluginState(ToolPluginId.AMAZON_SEARCH) -> "Off · Turning on resumes your connected providers. Provider charges may apply."
+            else -> "Off · Start with free public pages. Choose which AI profiles can use Amazon separately."
         },
         enabled,
         viewModel::setAmazonEnabled

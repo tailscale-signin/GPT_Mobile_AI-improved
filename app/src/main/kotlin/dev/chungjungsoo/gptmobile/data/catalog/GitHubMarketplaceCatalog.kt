@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.catalog
 
+import dev.chungjungsoo.gptmobile.data.marketplace.PublicCatalogAdapter
+
 /** A downloadable connection package is not an Android executable plugin. */
 enum class MarketplaceRuntime(val label: String) {
     NATIVE("In-app adapter"),
@@ -20,8 +22,8 @@ data class GitHubMarketplacePackage(
 }
 
 enum class MarketplaceSection(val label: String) {
-    PLUGINS("Integrated Plugins"),
-    MCP("MCP Tools")
+    PLUGINS("Plugins"),
+    MCP("MCP tools")
 }
 
 enum class MarketplaceSort(val label: String) {
@@ -39,6 +41,18 @@ object MarketplacePresentation {
             MarketplaceSection.MCP
         }
 
+    private fun matches(preset: McpPreset, terms: List<String>): Boolean {
+        val fields = listOf(
+            preset.name,
+            preset.description,
+            preset.alias,
+            preset.author,
+            preset.category.displayName,
+            preset.browseGroup.title
+        ) + preset.toolCapabilities
+        return terms.all { term -> fields.any { it.contains(term, ignoreCase = true) } }
+    }
+
     fun filterAndSort(
         presets: List<McpPreset>,
         section: MarketplaceSection,
@@ -48,24 +62,13 @@ object MarketplacePresentation {
         sort: MarketplaceSort,
         addedIds: Set<String>
     ): List<McpPreset> {
-        val needle = query.trim()
+        val terms = query.trim().split(Regex("\\s+")).filter(String::isNotBlank)
         val filtered = presets.filter { preset ->
             !preset.documentationOnly &&
                 section(preset) == section &&
                 (category == null || preset.category == category) &&
                 (pricing == null || preset.pricing == pricing) &&
-                (
-                    needle.isEmpty() ||
-                        (
-                            listOf(
-                                preset.name,
-                                preset.description,
-                                preset.alias,
-                                preset.author,
-                                preset.category.displayName
-                            ) + preset.toolCapabilities
-                            ).any { it.contains(needle, ignoreCase = true) }
-                    )
+                (terms.isEmpty() || matches(preset, terms))
         }
         val names = compareBy<McpPreset> { it.name.lowercase(java.util.Locale.ROOT) }.thenBy { it.id }
         return when (sort) {
@@ -97,12 +100,13 @@ object GitHubMarketplaceCatalog {
         credential: String = "",
         notice: String = "Provider coverage and fair-use limits apply.",
         category: McpCategory = McpCategory.SEARCH,
-        pricing: McpPricingType = McpPricingType.FREE
+        pricing: McpPricingType = McpPricingType.FREE,
+        alias: String = "places_${provider.replace('-', '_')}"
     ) = GitHubMarketplacePackage(
         provider,
         McpPreset(
             id = "optional-$provider", name = name, description = description, category = category,
-            commandOrUrl = "builtin://marketplace/$provider", alias = "places_${provider.replace('-', '_')}", iconName = provider,
+            commandOrUrl = "builtin://marketplace/$provider", alias = alias, iconName = provider,
             author = "Nexus AI · Android adapter", suggestedAuthType = "NONE", pricing = pricing,
             requiredFields = if (provider in dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceCatalog.keyedProviders) listOf(credential) else emptyList(), toolCapabilities = tools,
             websiteUrl = docs,
@@ -141,6 +145,18 @@ object GitHubMarketplaceCatalog {
             MarketplaceRuntime.NATIVE,
             serviceNotice = "Free local search actions. No automatic collection, API credentials, AI calls or monitoring."
         ),
+        *PublicCatalogAdapter.entries.map { adapter ->
+            companion(
+                adapter.provider,
+                adapter.title,
+                adapter.description,
+                listOf(adapter.operation),
+                adapter.docs,
+                notice = adapter.notice,
+                category = adapter.category,
+                alias = adapter.provider.replace('-', '_')
+            )
+        }.toTypedArray(),
         companion(
             "refuge",
             "REFUGE Restrooms",

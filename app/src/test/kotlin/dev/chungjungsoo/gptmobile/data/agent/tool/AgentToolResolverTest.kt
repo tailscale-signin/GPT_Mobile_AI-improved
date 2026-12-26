@@ -690,8 +690,9 @@ class AgentToolResolverTest {
         val features = dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings().withToolPluginEnabled(ToolPluginId.GOOGLE_PLACES, true).withProfileToolPluginEnabled("profile", ToolPluginId.GOOGLE_PLACES, true)
         val resolver = resolver(settings = ResolverFakeSettingRepository(features = features), nativeRegistry = registry, nativeClient = client)
         val tools = resolver.resolve("profile").filter { it.connectionUid in records.keys }
-        assertEquals(15, tools.size)
-        assertEquals(15, tools.map { it.modelToolName }.toSet().size)
+        assertEquals(25, tools.size)
+        assertEquals(25, tools.map { it.modelToolName }.toSet().size)
+        assertTrue(tools.any { it.connectionUid == "optional-polyhaven" && it.modelToolName == "polyhaven__assets" })
         assertEquals(3, tools.count { it.connectionUid == "optional-google-places" })
         assertFalse(resolver(nativeRegistry = registry, nativeClient = client).resolve("profile").any { it.connectionUid == "optional-google-places" })
         assertTrue(tools.all { it.shareableReadOnly })

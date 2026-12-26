@@ -336,6 +336,42 @@ class NativeMarketplaceTest {
         assertTrue(vault.records.isEmpty())
     }
 
+    @Test fun publicCatalogueDispatchIsOffUntilEnabledAndProviderLimitsSurviveReload() = runBlocking {
+        val registry = registry()
+        val asset = entry("polyhaven")
+        var requests = 0
+        val tool = NativeMarketplaceTool(asset, NativeMarketplaceCatalog.definitions(asset).single(), registry) {
+            requests++
+            kotlinx.serialization.json.Json.parseToJsonElement("""{"results":[{"slug":"moss_01"}]}""")
+        }
+        val args = buildJsonObject { put("query", "moss") }
+        assertTrue(tool.execute("missing", args).isError)
+        registry.install(asset)
+        assertTrue(tool.execute("off", args).isError)
+        registry.setEnabled(asset, true)
+        val result = tool.execute("enabled", args)
+        assertFalse(result.isError)
+        val evidence = (result.content as dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Json).value.jsonObject
+        assertTrue(evidence.getValue("attribution").toString().contains("Powered by Poly Haven"))
+        assertTrue(evidence.getValue("data").toString().contains("https://polyhaven.com/a/moss_01"))
+        registry.setEnabled(asset, false)
+        assertTrue(tool.execute("revoked", args).isError)
+        assertEquals(1, requests)
+        assertTrue(vault.records.isEmpty())
+
+        for ((provider, delay) in mapOf("wikisource" to 4_000L, "ror" to 7_000L)) {
+            val source = entry(provider)
+            registry.install(source)
+            registry.setEnabled(source, true)
+            registry.reserve(source, 1_000L)
+            assertEquals(1_000L + delay, registry().load().getValue(source.id).nextRequestAt)
+            assertTrue(runCatching { registry.reserve(source, 999L + delay) }.isFailure)
+        }
+        val before = System.currentTimeMillis()
+        registry.rateLimited(entry("wikisource"), 1_000)
+        assertTrue(registry().load().getValue("optional-wikisource").nextRequestAt >= before + 4_000)
+    }
+
     @Test fun nativeReadsPassChatApprovalOnlyWhileInstalledEnabledAndValid() = runBlocking {
         val entry = entry("refuge")
         val registry = registry()

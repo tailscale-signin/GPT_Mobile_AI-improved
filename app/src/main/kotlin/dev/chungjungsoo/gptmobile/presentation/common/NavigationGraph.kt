@@ -942,14 +942,17 @@ fun NavGraphBuilder.settingNavigation(
             val mcpProvider = remember {
                 ToolConnectionsViewModel.providers.first { it.type == ToolConnectionType.MCP }
             }
+            fun openPlugin(key: String) {
+                if (!navController.popBackStack(Route.TOOL_CONNECTIONS, inclusive = false)) {
+                    navController.navigate(Route.TOOL_CONNECTIONS)
+                }
+                navController.currentBackStackEntry?.savedStateHandle?.set("openPlugin", key)
+            }
             McpMarketplaceScreen(
+                connectionsViewModel = toolConnectionsViewModel,
                 startWithWebSources = entry.savedStateHandle.get<Boolean>("webCatalog") == true,
-                onOpenWebSearch = {
-                    if (!navController.popBackStack(Route.TOOL_CONNECTIONS, inclusive = false)) {
-                        navController.navigate(Route.TOOL_CONNECTIONS)
-                    }
-                    navController.currentBackStackEntry?.savedStateHandle?.set("openPlugin", "web-search")
-                },
+                onOpenWebSearch = { openPlugin("web-search") },
+                onOpenAmazon = { openPlugin("amazon") },
                 onNavigationClick = { navController.navigateUp() },
                 onInstallPresetWithConfig = { preset, name, alias, endpoint, authType, credential, allowCleartext ->
                     toolConnectionsViewModel.saveConnection(

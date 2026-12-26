@@ -260,10 +260,14 @@ class NativeMarketplaceRegistry internal constructor(private val file: File, pri
         val day = LocalDate.now(ZoneOffset.UTC).toString()
         val used = if (current.usageDay == day) current.usageCount else 0
         check(used < current.dailyLimit) { "Daily request allowance reached. Adjust it in plugin settings or try tomorrow." }
-        current.copy(usageDay = day, usageCount = used + 1, nextRequestAt = now + 1000)
+        val intervalMs = PublicCatalogAdapter.find(entry.provider)?.intervalMs ?: 1_000
+        current.copy(usageDay = day, usageCount = used + 1, nextRequestAt = now + intervalMs)
     }
 
-    suspend fun rateLimited(entry: GitHubMarketplacePackage, retryAfterMs: Long = 60_000) = change(entry) { it?.copy(nextRequestAt = maxOf(it.nextRequestAt, System.currentTimeMillis() + retryAfterMs.coerceIn(1000, 86_400_000))) }
+    suspend fun rateLimited(entry: GitHubMarketplacePackage, retryAfterMs: Long = 60_000) = change(entry) {
+        val minimum = PublicCatalogAdapter.find(entry.provider)?.intervalMs ?: 1_000L
+        it?.copy(nextRequestAt = maxOf(it.nextRequestAt, System.currentTimeMillis() + retryAfterMs.coerceIn(minimum, 86_400_000)))
+    }
 
     private suspend fun change(entry: GitHubMarketplacePackage, transform: (NativePluginInstallation?) -> NativePluginInstallation?) = withContext(Dispatchers.IO) {
         requireKnown(entry)

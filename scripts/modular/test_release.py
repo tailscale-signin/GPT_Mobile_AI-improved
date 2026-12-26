@@ -9,6 +9,8 @@ import benchmark
 import build
 import device_smoke
 import release_catalog
+import release_evidence
+import install
 
 
 class ReleaseTests(unittest.TestCase):
@@ -49,11 +51,25 @@ class ReleaseTests(unittest.TestCase):
             for module in build.MODULES:
                 (root / (module + ".apk")).write_bytes(module.encode())
             signer = "a" * 64
-            with patch.object(release_catalog.subprocess, "check_output", return_value=f"Signer #1 certificate SHA-256 digest: {signer}"):
+            with patch.object(release_evidence.subprocess, "check_output", return_value=f"Signer #1 certificate SHA-256 digest: {signer}"):
                 catalog = release_catalog.catalog(root, signer, "apksigner")
                 self.assertEqual(set(catalog["modules"]), set(build.MODULES) - {"base"})
                 with self.assertRaises(ValueError):
                     release_catalog.catalog(root, "b" * 64, "apksigner")
+
+    def test_apksigner_37_repeated_schemes_are_one_identity_but_other_signers_fail(self):
+        base = "package: name='test' versionCode='2' versionName='1.0'"
+        split = base + " split='local'"
+        cert = "V2 Signer: certificate SHA-256 digest: " + "a" * 64
+        schemes = cert + "\n" + cert.replace("V2", "V3.0")
+        with patch.object(install.subprocess, "check_output") as output:
+            apks = [Path("base.apk"), Path("local.apk")]
+            output.side_effect = [base, schemes, split, cert]
+            install.verify(apks, "test", 2)
+            output.side_effect = [base, schemes, split, cert[:-1] + "b"]
+            self.assertRaises(ValueError, install.verify, apks, "test", 2)
+            output.side_effect = [base, schemes, split, "Source Stamp Signer: certificate SHA-256 digest: " + "a" * 64]
+            self.assertRaises(ValueError, install.verify, apks, "test", 2)
 
     def test_answer_receipt_rejects_missing_and_invalid_values(self):
         with tempfile.TemporaryDirectory() as directory:

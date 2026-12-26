@@ -37,6 +37,8 @@ jobs:
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
         with:
           packages: 'platforms;android-37.0 build-tools;37.0.0 ndk;29.0.14206865 cmake;3.22.1'
+      - name: Test runtime payload contracts
+        run: python3 -B -m unittest discover -s scripts/modular -p test_companion_payload.py
       - name: Provision pinned encoder
         if: matrix.companion == 'memory'
         run: python3 scripts/provision_memory_model.py
@@ -50,6 +52,7 @@ jobs:
           set -euo pipefail
           apk=$(find ${{ matrix.companion }}-plugin/build/outputs/apk/release -name '*.apk' | head -1)
           test -n "$apk"
+          python3 -B scripts/modular/companion_payload.py "${{ matrix.companion }}" "$apk"
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$apk" | grep "package: name='dev.melo.gptmobile.plugin.${{ matrix.companion }}'"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
@@ -96,6 +99,7 @@ jobs:
           signer="$ANDROID_HOME/build-tools/37.0.0/apksigner"
           "$signer" sign --ks "$key" --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASSWORD --out build/${{ inputs.companion }}-plugin.apk "$apk"
           "$signer" verify build/${{ inputs.companion }}-plugin.apk
+          python3 -B scripts/modular/companion_payload.py "${{ inputs.companion }}" "build/${{ inputs.companion }}-plugin.apk"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: signed-${{ inputs.companion }}-companion

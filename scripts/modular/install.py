@@ -4,7 +4,11 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 from build import MODULES, PLUGINS
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from release_evidence import observed_apk_signer
 
 
 def selection(installed, add, remove):
@@ -41,9 +45,8 @@ def verify(apks, package, version):
         if (not badging.startswith(f"package: name='{package}' versionCode='{version}'") or
                 (split[1] if split else "base") != path.stem):
             raise ValueError(f"Mismatch in {path}")
-        report = output("apksigner", "verify", "--print-certs", path)
-        identities.add(tuple(re.findall(r"Signer #\d+ certificate SHA-256 digest: (\w+)", report)))
-    if len(identities) != 1 or () in identities:
+        identities.add(observed_apk_signer("apksigner", path))
+    if len(identities) != 1:
         raise ValueError("Missing or inconsistent APK signing certificates")
 
 

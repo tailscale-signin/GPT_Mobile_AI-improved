@@ -16,11 +16,13 @@ class QualificationTests(unittest.TestCase):
         self.commit = "c" * 40
         digest = "a" * 64
         self.device = dict(physicalDevice=True, commit=self.commit, deviceFingerprintSha256=digest, payloadIdentity={"base": digest})
+        hashes = {slug: hashlib.sha256(slug.encode()).hexdigest() for slug in gate.PLUGINS}
+        self.device["companionSha256"] = hashes
         self.campaign = dict(
             schema="nexus.modular.qualification.v1", deviceFingerprintSha256=digest, baseSha256=digest,
             remoteRuntimeLoads=0, gatewayRuntimeLoads=0,
             migration={name: dict(records=2, before=digest, after=digest) for name in gate.MIGRATION},
-            companions={name: dict(apkSha256=digest, install=True, execute=True, reconnect=True,
+            companions={name: dict(apkSha256=hashes[name], install=True, execute=True, reconnect=True,
                                     uninstall=True, fallback=True) for name in gate.PLUGINS},
             trials=[])
         for task in json.loads(gate.SUITE.read_text())["tasks"]:
@@ -49,6 +51,25 @@ class QualificationTests(unittest.TestCase):
         rows.pop()
         self.assertRaises(ValueError, self.verify)
 
+    def test_measures_progress_and_cache_separately_without_inventing_missing_usage(self):
+        rows = self.campaign["trials"][5:10]
+        for row in rows:
+            row.update(model_calls=3, input_tokens=5000, output_tokens=900, total_tokens=5900,
+                       cached_input_tokens=1000, newly_verified=4, janky_frames=2, rendered_frames=200)
+        rows[-1].update(completion="PARTIAL", newly_verified=0, input_tokens=10000, total_tokens=10900)
+        rows[0].update(first_answer_ms=100, final_draw_ms=500)
+        measurements = self.verify()["workloads"]
+        self.assertEqual(16 / 30, measurements["ci"]["newly_verified_per_1000_input_tokens"])
+        self.assertEqual(1 / 6, measurements["ci"]["cached_share"])
+        self.assertEqual(15, measurements["ci"]["model_calls"])
+        self.assertEqual(0.01, measurements["ci"]["jank_share"])
+        self.assertEqual({"observed": 1, "median": 500}, measurements["ci"]["final_draw_ms"])
+        self.assertIsNone(measurements["review"]["newly_verified_per_1000_input_tokens"])
+        rows[0].pop("cached_input_tokens")
+        self.assertIsNone(self.verify()["workloads"]["ci"]["cached_share"])
+        rows[1]["model_calls"] = 0
+        self.assertRaises(ValueError, self.verify)
+
     def test_no_replay_or_unverified_success(self):
         for index, changes in (
                 (0, dict(run_sha256=self.campaign["trials"][1]["run_sha256"])),
@@ -71,6 +92,13 @@ class QualificationTests(unittest.TestCase):
             self.campaign["companions"][name]["execute"] = True
         self.campaign["migration"]["model_files"]["after"] = "b" * 64
         self.assertRaises(ValueError, self.verify)
+
+    def test_campaign_is_bound_to_the_six_installed_assets(self):
+        self.assertEqual(self.verify()["companions"], self.device["companionSha256"])
+        self.device["companionSha256"]["voice"] = "0" * 64
+        self.assertRaisesRegex(ValueError, "changed since", self.verify)
+        del self.device["companionSha256"]["voice"]
+        self.assertRaisesRegex(ValueError, "Missing independent", self.verify)
 
     def test_no_unrouted_optional_libraries(self):
         for owner, patterns in json.loads((ROOT / "gradle/play-native-ownership.json").read_text()).items():
@@ -99,6 +127,7 @@ class QualificationTests(unittest.TestCase):
         workflows = ROOT / ".github/workflows"
         release = (workflows / "modular-release.yml").read_text()
         self.assertIn("--latest=true", release)
+        self.assertLess(release.index("companion_release.py --recheck"), release.index("gh release create"))
         self.assertLess(release.index("modular-qualified-outcomes"), release.index("gh release create"))
         self.assertIn("make_latest=false", (workflows / "release-build.yml").read_text())
         self.assertIn("--latest=false", (workflows / "runtime-companions.yml").read_text())

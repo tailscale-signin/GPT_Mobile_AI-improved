@@ -10145,7 +10145,11 @@
     "voice-plugin/build.gradle.kts",
     "voice-plugin/src/main/AndroidManifest.xml",
     "voice-plugin/src/main/kotlin/dev/melo/gptmobile/plugin/voice/VoicePluginService.kt",
-    "voice-plugin/src/test/kotlin/dev/melo/gptmobile/plugin/voice/VoiceProtocolTest.kt"
+    "voice-plugin/src/test/kotlin/dev/melo/gptmobile/plugin/voice/VoiceProtocolTest.kt",
+    "scripts/modular/companion_payload.py",
+    "scripts/modular/companion_release.py",
+    "scripts/modular/test_companion_payload.py",
+    "scripts/modular/test_companion_release.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.20",

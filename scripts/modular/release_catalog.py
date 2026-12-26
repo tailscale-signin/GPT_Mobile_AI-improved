@@ -4,9 +4,12 @@ import hashlib
 import json
 from pathlib import Path
 import re
-import subprocess
+import sys
 
 from build import MODULES
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from release_evidence import verify_apk_signer
 
 
 def sha256(path):
@@ -24,10 +27,7 @@ def catalog(directory, expected_cert, apksigner):
     modules = {}
     for module in MODULES:
         apk = directory / (module + ".apk")
-        report = subprocess.check_output([apksigner, "verify", "--print-certs", apk], text=True)
-        certs = re.findall(r"Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]+)", report)
-        if [cert.lower() for cert in certs] != [expected_cert]:
-            raise ValueError("Unexpected signer for " + module)
+        verify_apk_signer(apksigner, apk, expected_cert)
         if module != "base":
             modules[module] = {"bytes": apk.stat().st_size, "sha256": sha256(apk)}
     return {"schema": 1, "package": source["package"], "version": source["version"], "modules": modules}

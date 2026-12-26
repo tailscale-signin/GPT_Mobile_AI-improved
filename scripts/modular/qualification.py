@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import statistics
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -27,6 +28,42 @@ def require_hash(value):
     return value
 
 
+def performance(rows):
+    """Never infer a zero bill or instant rendering from a missing observation."""
+    totals = ("model_calls", "input_tokens", "output_tokens", "cached_input_tokens", "total_tokens",
+              "deterministic_calls", "newly_verified", "janky_frames", "rendered_frames")
+    timings = ("first_answer_ms", "final_draw_ms", "peak_pss_kib")
+    for row in rows:
+        for key in totals + timings:
+            if row.get(key) is not None:
+                count(row, key)
+        for small, large in (("cached_input_tokens", "input_tokens"), ("newly_verified", "verified"),
+                             ("janky_frames", "rendered_frames"), ("first_answer_ms", "final_draw_ms"),
+                             ("input_tokens", "total_tokens")):
+            if row.get(small) is not None and row.get(large) is not None and count(row, small) > count(row, large):
+                raise ValueError(small + " exceeds " + large)
+        if row.get("newly_verified") is not None and row.get("verified") is None:
+            raise ValueError("Missing count of verified requirements")
+        if row.get("model_calls") == 0 and any(row.get(key) for key in ("input_tokens", "output_tokens", "total_tokens")):
+            raise ValueError("Token use without a model call")
+    # Keep failed and waiting attempts in the denominator. Ratios use summed totals
+    # over all repetitions, never a mean of percentages from dissimilar workloads.
+    result = {"trials": len(rows), "success": sum(r["completion"] == "SUCCESS" for r in rows),
+              "discovery_share": sum(r["discovery"] for r in rows) / sum(r["operations"] for r in rows)}
+    for key in totals:
+        result[key] = sum(r[key] for r in rows) if all(r.get(key) is not None for r in rows) else None
+    for key in timings:
+        values = [r[key] for r in rows if r.get(key) is not None]
+        result[key] = {"observed": len(values), "median": statistics.median(values) if values else None}
+    for key, numerator, denominator, scale in (
+            ("newly_verified_per_1000_input_tokens", "newly_verified", "input_tokens", 1000),
+            ("cached_share", "cached_input_tokens", "input_tokens", 1),
+            ("jank_share", "janky_frames", "rendered_frames", 1)):
+        result[key] = (scale * result[numerator] / result[denominator]
+                       if result[denominator] and result[numerator] is not None else None)
+    return result
+
+
 def verify(campaign, receipt, commit):
     if (campaign.get("schema") != "nexus.modular.qualification.v1" or
             receipt.get("physicalDevice") is not True or receipt.get("commit") != commit or
@@ -39,9 +76,15 @@ def verify(campaign, receipt, commit):
             raise ValueError("Migration changed " + key)
     if count(campaign, "remoteRuntimeLoads") or count(campaign, "gatewayRuntimeLoads"):
         raise ValueError("Remote execution initialized local engines")
+    hashes = receipt.get("companionSha256")
+    if not isinstance(hashes, dict) or set(hashes) != set(PLUGINS):
+        raise ValueError("Missing independent companion installation evidence")
+    if len({require_hash(value) for value in hashes.values()}) != len(PLUGINS):
+        raise ValueError("Each independent companion needs its own identity")
     for plugin in PLUGINS:
         check = campaign["companions"][plugin]
-        require_hash(check.get("apkSha256"))
+        if require_hash(check.get("apkSha256")) != hashes[plugin]:
+            raise ValueError("Companion changed since lab execution: " + plugin)
         if any(check.get(step) is not True for step in ("install", "execute", "reconnect", "uninstall", "fallback")):
             raise ValueError("Unqualified companion: " + plugin)
     raw = SUITE.read_bytes()
@@ -78,7 +121,9 @@ def verify(campaign, receipt, commit):
     if len(runs) != len(cases):
         raise ValueError("Repeated trial evidence")
     return {"source": commit, "trials": len(cases), "verified": result["completion_counts"]["SUCCESS"],
-            "base": campaign["baseSha256"], "suite": hashlib.sha256(raw).hexdigest()}
+            "base": campaign["baseSha256"], "companions": hashes, "suite": hashlib.sha256(raw).hexdigest(),
+            "workloads": {task: performance([t for t in trials if cases[t["case_id"]] == task])
+                          for task in suite["tasks"]}}
 
 
 if __name__ == "__main__":

@@ -29,6 +29,12 @@ jobs:
         with:
           name: unsigned-modular-splits
           path: build/modular
+      - name: Download and verify signed Marketplace assets
+        if: inputs.qualify_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
+        run: python3 scripts/modular/companion_release.py --prepare build/companions
       - name: Sign test packages with an ephemeral key
         run: |
           set -euo pipefail
@@ -37,13 +43,26 @@ jobs:
           trap 'rm -f "$key"' EXIT
           keytool -genkeypair -keystore "$key" -storepass test-password -keypass test-password -alias test \
             -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Modular test"
-          for apk in build/modular/*.apk; do
+          packages=(build/modular/*.apk)
+          if [[ "${{ inputs.qualify_release }}" == "true" ]]; then
+            python3 scripts/modular/companion_release.py --identity build/companions > "$RUNNER_TEMP/original-plugins.json"
+            packages+=(build/companions/*.apk)
+          fi
+          for apk in "${packages[@]}"; do
             apksigner sign --ks "$key" --ks-pass pass:test-password --key-pass pass:test-password \
               --ks-key-alias test --out "$apk.signed" "$apk"
             mv "$apk.signed" "$apk"
           done
       - name: Exercise dedicated device
-        run: python3 scripts/modular/device_smoke.py build/modular modular-device-receipt.json --commit "$GITHUB_SHA" --dedicated-device
+        run: |
+          set -euo pipefail
+          options=()
+          if [[ "${{ inputs.qualify_release }}" == "true" ]]; then
+            python3 scripts/modular/companion_release.py --identity build/companions > "$RUNNER_TEMP/resigned-plugins.json"
+            cmp "$RUNNER_TEMP/original-plugins.json" "$RUNNER_TEMP/resigned-plugins.json"
+            options+=(--companions build/companions)
+          fi
+          python3 scripts/modular/device_smoke.py build/modular modular-device-receipt.json --commit "$GITHUB_SHA" --dedicated-device "${options[@]}"
       - name: Verify campaign from the dedicated device lab
         if: inputs.qualify_release
         env:

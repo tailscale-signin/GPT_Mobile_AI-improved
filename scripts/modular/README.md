@@ -119,8 +119,23 @@ unique retained run digest, verified and required counts, discovery count,
 operation count and task-specific observations. The tests illustrate the
 schema with synthetic inputs. Never submit test fixtures as lab results.
 
-Set `qualify_release` on the physical workflow to validate the lab report.
-Only aggregate counts and payload identities are uploaded by the gate.
+Publish all six companion versions from the Gradle manifests before qualifying
+the default download. The lab records the SHA-256 of each original signed APK in
+`companions.<name>.apkSha256`. Set `qualify_release` on the physical workflow to
+validate the lab report. The runner needs GitHub CLI, `ANDROID_HOME`, build tools
+37.0.0 and an initially empty dedicated device. It verifies package identifiers,
+version codes, digests and the pinned release signer. It signs test copies with
+the same temporary key as the test base and checks for unchanged payloads. The
+runner installs each plugin alone and checks host launch before and after removal.
+These checks supplement the lab's actual execution and restart results.
+Publication downloads the signed assets again and requires matching hashes.
+The qualified outcomes artifact includes aggregate metrics by workload. To
+record progress per 1,000 input tokens, supply `newly_verified` (exclude
+previously verified criteria) and `input_tokens` for every repetition. Include
+`model_calls`, `deterministic_calls`, `cached_input_tokens`, `output_tokens`,
+`rendered_frames`, `janky_frames`, `first_answer_ms`, `final_draw_ms` and
+`peak_pss_kib` where measured. Draw times share a common start. Missing usage
+remains unknown. Timings include their sample count. No raw prompts are uploaded.
 Publishing requires the same successful run and at least 19 verified outcomes.
 Unanswered decisions and partial reports stay in the denominator. A smoke-only
 run remains useful for signing dry runs. The full and Play builds remain

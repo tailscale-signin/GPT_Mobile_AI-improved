@@ -80,6 +80,12 @@ jobs:
           assert result["suite"] == hashlib.sha256(pathlib.Path("scripts/modular/qualification-v1.json").read_bytes()).hexdigest()
           assert result["trials"] == 20 and 19 <= result["verified"] <= result["trials"]
           PYTHON
+      - name: Match all six live Marketplace APKs to the device campaign
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
+        run: python3 scripts/modular/companion_release.py --recheck "$RUNNER_TEMP/outcomes/qualified-outcomes.json"
       - name: Sign and verify modular packages
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}

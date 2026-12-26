@@ -14,8 +14,8 @@ internal fun githubExportVerification(
         ?: return "Verification unavailable for this reply."
     val progress = "${assessment.verifiedCriteria} of ${assessment.requiredCriteria} requirements verified"
     val outcome = when {
-        assessment.unresolvedOutcomes > 0 -> "Remote result pending"
-        assessment.verification == "WAITING_FOR_APPROVAL" -> "Waiting for a decision"
+        assessment.verification == "UNKNOWN_OUTCOME" || assessment.unresolvedOutcomes > 0 -> "Remote result pending"
+        assessment.taskState == "WAITING_FOR_USER" || assessment.verification == "WAITING_FOR_APPROVAL" -> "Waiting for a decision"
         assessment.verification == "VERIFIED" && completed -> "Complete"
         else -> "Incomplete"
     }

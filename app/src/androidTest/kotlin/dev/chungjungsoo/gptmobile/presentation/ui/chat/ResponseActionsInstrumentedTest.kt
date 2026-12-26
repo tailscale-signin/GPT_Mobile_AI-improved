@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -22,6 +23,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore
+import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
+import dev.chungjungsoo.gptmobile.data.conversation.highlightOwner
+import dev.chungjungsoo.gptmobile.data.conversation.responsePageKey
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.presentation.ui.home.FavoriteCardPreview
 import dev.chungjungsoo.gptmobile.presentation.ui.home.FavoritePreview
@@ -38,15 +44,36 @@ class ResponseActionsInstrumentedTest {
 
     @Test fun favoritePreviewRendersTheOriginalResponseInsteadOfTheSearchSnippet() {
         val original = "Full response " + "word ".repeat(60) + "highlighted ending"
-        val snippet = MessageV2(id = 42, chatId = 7, platformType = "profile", content = original.take(240))
-        compose.setContent {
-            MaterialTheme {
-                FavoriteCardPreview(snippet) {
-                    FavoritePreview(snippet.copy(content = original), persistHighlights = false)
+        val chatId = kotlin.random.Random.nextInt(1_000_000_000, Int.MAX_VALUE)
+        val snippet = MessageV2(id = 42, chatId = chatId, platformType = "profile", content = original.take(240))
+        val plain = snippet.copy(id = 43, content = "Unmarked search snippet")
+        val root = InstrumentationRegistry.getInstrumentation().targetContext.noBackupFilesDir
+        val owner = highlightOwner("${snippet.id}:::${snippet.activeRevisionIndex}:")
+        val store = ResponseHighlightStore(root, chatId, owner)
+        val page = responsePageKey("shared-response-v2", "prose:0:0", original)
+        val marks = listOf(ResponseMark(page, original.indexOf("highlighted ending"), original.length))
+        // Only a saved highlight warrants loading the full reply for a card.
+        store.save(emptyList(), marks)
+        try {
+            compose.setContent {
+                MaterialTheme {
+                    Column {
+                        FavoriteCardPreview(plain) { error("An unmarked card should keep its snippet") }
+                        FavoriteCardPreview(snippet) {
+                            FavoritePreview(snippet.copy(content = original), persistHighlights = true)
+                        }
+                    }
                 }
             }
+            // Highlight lookup and Markdown preparation run outside the Compose clock.
+            compose.waitUntil(timeoutMillis = 10_000) {
+                compose.onAllNodesWithText(original, substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText(plain.content).assertIsDisplayed()
+            compose.onNodeWithText(original, substring = true).assertIsDisplayed()
+        } finally {
+            store.save(marks, emptyList())
         }
-        compose.onNodeWithText(original, substring = true).assertIsDisplayed()
     }
 
     private fun showReply() {

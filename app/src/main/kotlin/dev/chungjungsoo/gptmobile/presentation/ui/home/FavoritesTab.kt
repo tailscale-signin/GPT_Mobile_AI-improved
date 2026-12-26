@@ -56,8 +56,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -86,6 +88,7 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun FavoritesTopBar(query: String, onQuery: (String) -> Unit, onSettings: () -> Unit) {
     val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
         title = {
@@ -93,7 +96,11 @@ internal fun FavoritesTopBar(query: String, onQuery: (String) -> Unit, onSetting
                 value = query,
                 onValueChange = onQuery,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                keyboardActions = KeyboardActions(onSearch = {
+                    keyboard?.hide()
+                    // Clearing focus alone can immediately reopen the first field in keyboard mode.
+                    if (!focus.moveFocus(FocusDirection.Next)) focus.clearFocus()
+                }),
                 placeholder = { Text(stringResource(R.string.search_favorites), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 trailingIcon = if (query.isNotEmpty()) {

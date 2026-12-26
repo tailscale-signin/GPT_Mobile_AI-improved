@@ -54,13 +54,13 @@ class AmazonProductMediaRepository @Inject constructor(
         val fetched = detailRequests.withPermit {
             if (!allowed(owner, chatId)) return@withPermit null
             val market = AmazonFreeMarket.fromDomain(domain)
-            val nativeProduct = if (market != null && (refreshImage || access.allowed(owner, network = true))) {
+            val nativeProduct = if (market != null && access.allowed(owner, network = true)) {
                 try {
                     val config = (settings.getFeatureSettings().pluginExecution[ToolPluginId.AMAZON_FREE] ?: PluginExecutionSettings()).normalized()
                     native.products(
                         AmazonProductRequest(listOf(asin), market),
-                        AmazonReadContext(config.timeoutSeconds, config.amazonDailyRequests) { allowed(owner, chatId) && (refreshImage || access.allowed(owner, network = true)) }
-                    ).products.firstOrNull()?.toJson()
+                        AmazonReadContext(config.timeoutSeconds, config.amazonDailyRequests) { allowed(owner, chatId) && access.allowed(owner, network = true) }
+                    ).products.firstOrNull()?.takeIf { access.allowed(owner, network = true) }?.toJson()
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {

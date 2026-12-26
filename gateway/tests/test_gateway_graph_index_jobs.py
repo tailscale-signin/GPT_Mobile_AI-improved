@@ -192,6 +192,98 @@ class IndexJobTests(unittest.TestCase):
         self.assertEqual(0, self.batches)
         self.assertIsNone(self.jobs._take())
 
+    def test_stalled_batch_rechecks_the_pinned_cursor_and_recovers_without_reset(self):
+        accepted = self.enqueue()['index_job']
+        self.assertEqual((self.clock, 'INDEX_WORKER', 'WAIT_FOR_INDEX'),
+                         (accepted['next_attempt_at'], accepted['queue_reason'], accepted['recovery_action']))
+        original = self.service.execute
+        def stalled(principal, request, **kwargs):
+            return original(principal, dict(request, action='status'), **kwargs)
+        with patch.object(self.service, 'execute', side_effect=stalled):
+            job = self.jobs._take()
+            with self.assertRaises(IndexFailure) as failure:
+                self.jobs._step(job)
+            self.jobs._failure(job, failure.exception)
+        waiting = self.jobs.status('principal', self.request)
+        self.assertEqual('QUEUED', waiting['state'])
+        self.assertEqual('INDEX_BATCH_STALLED', waiting['queue_reason'])
+        self.assertEqual('REFRESH_SAME_REVISION_CURSOR', waiting['recovery_action'])
+        self.assertGreater(waiting['next_attempt_at'], self.clock)
+        self.assertIsNone(self.jobs._take())
+        self.clock = waiting['next_attempt_at']
+        self.assertEqual('QUEUED', self.step()['state'])
+        result = self.step()
+        self.assertEqual(('COMPLETED', accepted['id'], accepted['generation']),
+                         (result['state'], result['id'], result['generation']))
+        self.assertIsNone(result['next_attempt_at'])
+        self.assertIsNone(result['queue_reason'])
+        self.assertEqual(2, self.batches)
+
+    def test_repeated_stall_terminates_and_unknown_reset_is_never_replayed(self):
+        self.enqueue()
+        for _ in range(4):
+            claimed = self.jobs._take()
+            self.jobs._failure(claimed, IndexFailure('INDEX_BATCH_STALLED'))
+            self.clock += 6
+        saved = self.jobs.status('principal', self.request)
+        self.assertEqual(('FAILED', 'INSPECT_INDEX_CHECKPOINT', False),
+                         (saved['state'], saved['recovery_action'], saved['failure']['retryable']))
+        self.assertIsNone(self.jobs._take())
+        self.enqueue(request_id='retry', retry_failed=True)
+        original = self.service.execute
+        resets = []
+        def stall_reset(principal, request, **kwargs):
+            observed = original(principal, dict(request, action='status'), **kwargs)
+            if request.get('retry_failed'):
+                resets.append(request['commit_sha'])
+                return dict(observed, index_cursor=None)
+            return observed
+        with patch.object(self.service, 'execute', side_effect=stall_reset):
+            job = self.jobs._take()
+            with self.assertRaises(IndexFailure) as failure:
+                self.jobs._step(job)
+            self.jobs._failure(job, failure.exception)
+            self.clock += 6
+            unknown = self.step()
+        self.assertEqual(['a' * 40], resets)
+        self.assertEqual(('FAILED', 'INDEX_RETRY_OUTCOME_UNKNOWN'), (unknown['state'], unknown['error_code']))
+        self.assertEqual('INSPECT_INDEX_CHECKPOINT', unknown['recovery_action'])
+        self.assertFalse(unknown['failure']['retryable'])
+
+    def test_queue_supervisor_replaces_only_dead_worker_and_survives_broken_maintenance(self):
+        accepted = self.enqueue()['index_job']
+        self.jobs.thread = threading.Thread(target=lambda: None)
+        self.jobs.thread.start()
+        self.jobs.thread.join()
+        dead = self.jobs.thread
+        self.started.stop()
+        entered, release = threading.Event(), threading.Event()
+        def maintenance():
+            raise RuntimeError('Failed watch storage')
+        def batch(job):
+            entered.set()
+            release.wait(3)
+            self.jobs._finish(job, state='COMPLETED', processing_complete=True)
+        self.service._maintenance = SimpleNamespace(tick=maintenance)
+        with patch.object(self.jobs, '_step', side_effect=batch):
+            try:
+                self.storage.runtime.gateway_service.draining = True
+                self.assertFalse(self.jobs.supervise())
+                self.assertIs(dead, self.jobs.thread)
+                self.storage.runtime.gateway_service.draining = False
+                self.assertTrue(self.jobs.supervise())
+                self.assertTrue(entered.wait(2))
+                active = self.jobs.thread
+                self.assertFalse(self.jobs.supervise())
+                self.assertIs(active, self.jobs.thread)
+            finally:
+                release.set()
+                self.jobs.close()
+        self.assertFalse(self.jobs.supervise())
+        self.assertFalse(self.jobs.thread.is_alive())
+        saved = self.jobs.status('principal', self.request)
+        self.assertEqual((accepted['id'], 'COMPLETED'), (saved['id'], saved['state']))
+
     def test_storage_capacity_failure_is_typed_and_never_blindly_retried(self):
         self.enqueue()
         self.jobs._failure(self.jobs._take(), IndexFailure('INDEX_STORAGE_CAPACITY'))

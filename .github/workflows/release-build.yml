@@ -66,9 +66,9 @@ jobs:
     if: github.event_name == 'pull_request' || needs.release_intent.outputs.publish == 'true'
     name: Validate exact release commit
     runs-on: ubuntu-latest
-    # The measured cold debug phases took 77 minutes, and production lint alone
-    # took 27 minutes. Reserve time for release generation, compilation and lint.
-    timeout-minutes: 175
+    # Run 51913266477 needed 132 minutes just to reach release KSP.
+    # Budget both full lint runs, compilation and evidence upload separately.
+    timeout-minutes: 295
     env:
       # Native GitHub reporting is available without inventing a service endpoint.
       ISSUE_REPORT_ORIGIN: ${{ vars.ISSUE_REPORT_ORIGIN }}
@@ -195,8 +195,8 @@ jobs:
         timeout-minutes: 55
         run: python3 scripts/gradle_retry.py --timeout-seconds 3180 -- :caption-core:jvmTest --rerun :app:testDebugUnitTest --no-daemon --max-workers=1 --console=plain
       - name: Lint debug in a separate process
-        timeout-minutes: 65
-        run: python3 scripts/gradle_retry.py --timeout-seconds 3840 -- :app:lintDebug --no-daemon --max-workers=1 --console=plain '-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
+        timeout-minutes: 85
+        run: python3 scripts/gradle_retry.py --timeout-seconds 5040 -- :app:lintDebug --no-daemon --max-workers=1 --console=plain '-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
       # Keep debug/release Room KSP schema writes in separate invocations too.
       # A cold lint run otherwise retains KSP and compiler state in the same JVM.
       - name: Generate release KSP sources
@@ -220,12 +220,12 @@ jobs:
           python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee release-production-memory.log
           python3 scripts/gradle_retry.py --timeout-seconds 1140 -- :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/release-production-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee release-production.log
       - name: Verify release compatibility and lint
-        timeout-minutes: 65
+        timeout-minutes: 85
         shell: bash
         run: |
           set -euo pipefail
           python3 scripts/check_android_lint_memory.py | tee release-lint-memory.log
-          python3 scripts/gradle_retry.py --timeout-seconds 3840 -- :app:checkReleaseAarMetadata :app:lintRelease --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/release-lint-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee release-lint.log
+          python3 scripts/gradle_retry.py --timeout-seconds 5040 -- :app:checkReleaseAarMetadata :app:lintRelease --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/release-lint-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee release-lint.log
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
@@ -427,7 +427,7 @@ jobs:
           set -euo pipefail
           if [[ -z "$EXPECTED_CERT_SHA256" ]]; then
             mkdir previous-release
-            gh release download --repo "$GITHUB_REPOSITORY" --pattern '*arm64-v8a*.apk' --dir previous-release
+            gh release download --repo "$GITHUB_REPOSITORY" --pattern '*arm64-v8a*.apk' --pattern 'base.apk' --dir previous-release
             shopt -s nullglob
             previous=(previous-release/*.apk)
             [[ ${#previous[@]} -eq 1 ]] || { echo 'Set RELEASE_CERT_SHA256 for an unambiguous release identity'; exit 1; }
@@ -511,7 +511,7 @@ jobs:
           python3 scripts/verify_published_release.py "${VERIFY_NOTES[@]}" --repository "$GITHUB_REPOSITORY" --artifacts release-artifacts --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-build.yml" --output build/reports/release-upload.json
           python3 scripts/release_journal.py UPLOAD_VERIFIED
           RELEASE_ID=$(python3 scripts/release_journal.py PUBLISH_INTENT)
-          if ! gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --field draft=false --silent; then
+          if ! gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --field draft=false --raw-field make_latest=false --silent; then
             echo 'Release publication was not acknowledged; reconciling the same release without replay.' >&2
           fi
           python3 scripts/verify_published_release.py "${VERIFY_NOTES[@]}" --repository "$GITHUB_REPOSITORY" --artifacts release-artifacts --release-id "$RELEASE_ID" --published --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-build.yml" --output build/reports/release-publication.json

@@ -97,7 +97,10 @@ fun StartScreen(
     val activation by viewModel.pendingProviderActivation.collectAsStateWithLifecycle()
     activation?.let { dev.chungjungsoo.gptmobile.presentation.ui.setting.ProviderActivationDialog(it, viewModel::confirmProviderActivation, viewModel::dismissProviderActivation) }
     val progress = state.progress
-    val busy = state.saving || backup.isBusy || backup.isWorking
+    val savingModel by viewModel.providerSaving.collectAsStateWithLifecycle()
+    val profiles by viewModel.platformState.collectAsStateWithLifecycle()
+    val hasData = state.hasLocalData || profiles.isNotEmpty()
+    val busy = state.saving || backup.isBusy || backup.isWorking || savingModel || activation != null
     val page = if (replay) replayPage else progress?.page ?: 0
     val finish = { if (replay) onClose() else introduction.finishAndRoute(onFinished) }
     val changePage: (Int) -> Unit = { if (replay) replayPage = it else introduction.goToPage(it) }
@@ -117,7 +120,7 @@ fun StartScreen(
     } else {
         WelcomeIntroductionContent(
             page = page,
-            hasLocalData = state.hasLocalData,
+            hasLocalData = hasData,
             busy = busy,
             error = state.error,
             replay = replay,
@@ -147,7 +150,7 @@ fun StartScreen(
     BackupRestoreHost(
         viewModel,
         onRestored = { introduction.restored(onFinished) },
-        restoreOnly = !state.hasLocalData
+        restoreOnly = !hasData
     )
 }
 
@@ -218,14 +221,14 @@ internal fun WelcomeIntroductionContent(
                     label = "introductionPage"
                 ) { step ->
                     Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 20.dp).testTag("introduction_page_$step"),
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp).testTag("introduction_page_$step"),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(20.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (step == 0) 12.dp else 20.dp)
                     ) {
                         WelcomeHero(step)
                         Text(
                             stringResource(titles[step]),
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = if (step == 0) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.semantics { heading() }
@@ -242,7 +245,7 @@ internal fun WelcomeIntroductionContent(
                                     Modifier.testTag("introduction_restore")
                                 )
                                 freeModels()
-                                TextButton(onClick = finish, enabled = !busy, modifier = Modifier.testTag("introduction_advanced")) {
+                                TextButton(onClick = openProfiles, enabled = !busy, modifier = Modifier.testTag("introduction_advanced")) {
                                     Text(stringResource(R.string.onboarding_advanced))
                                 }
                             }
@@ -283,7 +286,8 @@ internal fun WelcomeIntroductionContent(
                     modifier = Modifier.padding(vertical = 12.dp).semantics { contentDescription = pageDescription }
                 ) {
                     repeat(pages.size) { index ->
-                        Box(Modifier.size(if (index == position) 10.dp else 7.dp).background(if (index == position) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape))
+                        val width by androidx.compose.animation.core.animateDpAsState(if (index == position) 30.dp else 8.dp, tween(200), label = "Tour progress")
+                        Box(Modifier.size(width, 7.dp).background(if (index == position) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape))
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -315,7 +319,7 @@ internal fun WelcomeIntroductionContent(
 @Composable
 private fun WelcomeHero(page: Int) {
     Box(
-        Modifier.size(112.dp).background(
+        Modifier.size(if (page == 0) 96.dp else 112.dp).background(
             Brush.radialGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), MaterialTheme.colorScheme.background.copy(alpha = 0f))),
             CircleShape
         ),
@@ -324,12 +328,12 @@ private fun WelcomeHero(page: Int) {
         if (page == 0) {
             val primary = MaterialTheme.colorScheme.primary
             val secondary = MaterialTheme.colorScheme.tertiary
-            androidx.compose.foundation.Canvas(Modifier.size(112.dp)) {
+            androidx.compose.foundation.Canvas(Modifier.size(92.dp)) {
                 for (ring in 0..2) {
                     drawArc(Brush.sweepGradient(listOf(primary, secondary, primary)), 32f + ring * 112f, 92f, false, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
                 }
             }
-            ThemedAppIcon(Modifier.size(80.dp))
+            ThemedAppIcon(Modifier.size(66.dp))
         } else {
             Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(28.dp)) {
                 Icon(

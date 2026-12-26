@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <package android:name="dev.melo.gptmobile.improved" />
+        <package android:name="dev.melo.gptmobile.improved.geniex" />
+    </queries>
+    <permission android:name="dev.melo.gptmobile.plugin.memory.BIND" android:protectionLevel="signature" />
+    <application android:allowBackup="false" android:label="Nexus AI Offline Memory">
+        <service android:name=".MemoryPluginService" android:exported="true"
+            android:permission="dev.melo.gptmobile.plugin.memory.BIND" android:process=":embeddings">
+            <meta-data android:name="dev.melo.gptmobile.plugin.protocol" android:value="1" />
+        </service>
+    </application>
+</manifest>

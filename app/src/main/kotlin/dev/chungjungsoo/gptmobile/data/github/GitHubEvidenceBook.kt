@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ReplayUtf8
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputContinuationDiagnosis
 import java.security.MessageDigest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -1226,7 +1227,7 @@ internal class GitHubEvidenceBook(
     }
 
     suspend fun acceptedPromptContract(): JsonObject? = (taskContract ?: taskJournal.read())?.let { contract ->
-        val accepted = contract.filterKeys { it in setOf("source_message_id", "repository", "accepted_branch", "accepted_head_sha", "request_digest", "acceptance_criteria", "acceptance_contract", "semantic_criteria", "tool_call_limit", "effective_tool_call_limit", "tool_call_limit_source", "final_output_contract") }
+        val accepted = contract.filterKeys { it in setOf("source_message_id", "repository", "accepted_branch", "accepted_head_sha", "request_digest", "acceptance_criteria", "acceptance_contract", "semantic_criteria", "tool_call_limit", "effective_tool_call_limit", "tool_call_limit_source", "final_output_contract", "integration_test_mode", "integration_pagination_mode", "integration_sample_scope") }
         val request = (contract["requested_actions"] as? JsonPrimitive)?.contentOrNull.orEmpty()
         val source = if (GitHubReviewComparison.latestPullRequested(request)) GitHubReviewComparison.taskSourceBinding(request, snapshot().first, repository = repository, binding = binding) else null
         val remaining = remainingWorkProgress()?.let(GitHubRemainingWork::preview)
@@ -1287,7 +1288,10 @@ internal class GitHubEvidenceBook(
         val previous = load("final_explanation_current_" + digest(binding).take(24))
         val retry = explicitRetryKey?.takeIf(String::isNotBlank)?.let(::digest)
         if (previous?.get("identity") == JsonPrimitive(identity) && previous["binding"] == JsonPrimitive(binding)) {
-            val failed = previous["status"] in setOf(JsonPrimitive("STARTED"), JsonPrimitive("INVALID_RESPONSE"), JsonPrimitive("INSUFFICIENT_BUDGET"))
+            val unverified = previous["status"] == JsonPrimitive("COMPLETE") &&
+                (previous["stage_budget"] as? JsonObject)?.get("required") == JsonPrimitive(true) &&
+                !GitHubIntegrationParticipation.verified(previous)
+            val failed = unverified || previous["status"] in setOf(JsonPrimitive("STARTED"), JsonPrimitive("INVALID_RESPONSE"), JsonPrimitive("INSUFFICIENT_BUDGET"))
             if (!failed || retry == null || previous["retry_key_sha256"] == JsonPrimitive(retry)) return@withLock false to previous
         }
         val record = buildJsonObject {
@@ -1848,6 +1852,7 @@ internal class GitHubEvidenceBook(
             put("snapshot_id", id)
             listOf("phase", "task_state", "task_outcome", "failure_code", "verification_failure", "completion_verified", "response_prepared", "response_delivered", "progress_state").forEach { field -> snapshot[field]?.let { put(field, it) } }
             (snapshot["stop_reason"] as? JsonObject)?.get("code")?.let { put("stop_code", it) }
+            if (kind == "verification") OutputContinuationDiagnosis.project(snapshot)?.forEach { (key, observed) -> put(key, observed) }
             val requirements = (snapshot["requirements"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
             put("requirements", JsonArray(requirements.take(64).map { row -> JsonObject(row.filterKeys { it in setOf("id", "status", "acceptance_state") }) }))
             ((snapshot["acceptance_ledger"] as? JsonObject)?.get("diagnostic_projection") as? JsonObject)?.takeIf(GitHubAcceptanceDiagnostics::valid)?.let { projection ->

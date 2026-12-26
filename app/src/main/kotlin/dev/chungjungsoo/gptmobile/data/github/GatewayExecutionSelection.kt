@@ -8,6 +8,8 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ProviderConnection
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ClientType
+import dev.chungjungsoo.gptmobile.data.network.gateway.LocalGatewayTurn
+import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey
 import java.net.URI
 import java.security.MessageDigest
 import kotlinx.serialization.SerialName
@@ -20,6 +22,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+
+private const val LOCAL_ONLY = "LOCAL_ONLY"
 
 /** Stable selection contains references only. Boot, lease and credential generations are attempt evidence. */
 @Serializable
@@ -65,6 +69,36 @@ data class GatewayExecutionAdmission(val binding: JsonObject, val capabilities: 
         )
         check(expected.all { (key, value) -> binding[key]?.jsonPrimitive?.content == value }) { "The gateway substituted part of the selected execution identity." }
         check(binding["generation_parameters"] == selection.generationParameters) { "The gateway changed the selected generation parameters." }
+        if (LOCAL_ONLY in selection.requiredCapabilityPolicy) {
+            val policy = binding["required_capability_policy"] as? JsonArray
+            check(policy != null && policy.size == selection.requiredCapabilityPolicy.size && policy.containsAll(selection.requiredCapabilityPolicy.map(::JsonPrimitive))) {
+                "This saved binding does not enforce the selected local-only policy. Start a new conversation on a compatible Gateway."
+            }
+        }
+    }
+}
+
+/** A saved binding can retain stricter requirements, but never weaken a new lock. */
+internal fun AppFeatureSettings.engineeringSelection(
+    profile: PlatformV2,
+    connection: ProviderConnection?,
+    privacyScope: String,
+    llama: GatewayLlamaPolicy?,
+    retainedBinding: JsonObject?
+): GatewayExecutionSelection {
+    val selection = executionSelection(profile, connection, privacyScope, llama)
+    val lock = localOnlyGatewayProfiles[profile.uid]
+    val retained = retainedBinding?.get("required_capability_policy") as? JsonArray
+    if (lock == null && retained?.contains(JsonPrimitive(LOCAL_ONLY)) != true) return selection
+    check(LocalGatewayTurn.eligible(profile) && (lock == null || lock == gatewayExclusiveConnectionKey(profile.uid, profile.apiUrl))) {
+        "Local-only engineering requires the original Gateway endpoint and a specific model. No substitute was sent."
+    }
+    return selection.copy(requiredCapabilityPolicy = selection.requiredCapabilityPolicy + LOCAL_ONLY)
+}
+
+internal fun GatewayEngineeringCapabilities.requireExecutionSupport(selection: GatewayExecutionSelection) {
+    check(LOCAL_ONLY !in selection.requiredCapabilityPolicy || localOnlyExecution) {
+        "Update the selected engineering Gateway to enforce local-only model execution before submitting work."
     }
 }
 

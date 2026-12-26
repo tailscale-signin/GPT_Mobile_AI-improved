@@ -1,10 +1,31 @@
 """Measurements collected by the desktop observer. Missing collectors yield absent values."""
 from collections import deque
 import ctypes
+import math
 import os
 import shutil
 import subprocess
 import time
+
+
+def gpu_rows(output):
+    """One missing sensor must not hide the remaining measured values."""
+    for line in output.splitlines()[:16]:
+        columns = line.rsplit(',', 5)
+        if len(columns) != 6:
+            continue
+        result = {'name': columns[0].strip()[:128]}
+        for raw, (key, maximum) in zip(columns[1:], (
+                ('gpuPercent', 100), ('vramMiB', 1_000_000), ('vramTotalMiB', 1_000_000),
+                ('temperatureC', 150), ('powerW', 10_000))):
+            try:
+                value = float(raw)
+                if math.isfinite(value) and 0 <= value <= maximum:
+                    result[key] = value
+            except ValueError:
+                pass
+        if len(result) > 1:
+            yield result
 
 
 class HostMetrics:
@@ -16,7 +37,8 @@ class HostMetrics:
 
     def observe(self, snapshot):
         now = time.time()
-        if self.last_sample is None or now - self.last_sample >= 15:
+        interval = 5 if snapshot.get('service', {}).get('activeWorkers') else 15
+        if self.last_sample is None or now - self.last_sample >= interval:
             self.last_sample = now
             point = {'at': now, 'workers': snapshot.get('service', {}).get('activeWorkers'),
                      'queued': snapshot.get('service', {}).get('queuedWorkers'), 'requests': snapshot.get('requests'),
@@ -46,12 +68,11 @@ class HostMetrics:
             point['memoryGiB'] = round((memory.total - memory.available) / 2**30, 2)
         if self.gpu:
             try:
-                output = subprocess.run([self.gpu, '--query-gpu=name,utilization.gpu,memory.used', '--format=csv,noheader,nounits'],
+                env = {'PATH': os.defpath, 'LANG': 'C', 'LC_ALL': 'C', 'SystemRoot': os.environ.get('SystemRoot', r'C:\Windows')}
+                output = subprocess.run([self.gpu, '--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw',
+                    '--format=csv,noheader,nounits'], env=env,
                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=2, check=True,
                     creationflags=subprocess.CREATE_NO_WINDOW, text=True)
-                point['adapters'] = []
-                for line in output.stdout.splitlines()[:16]:
-                    name, percent, mib = line.rsplit(',', 2)
-                    point['adapters'].append({'name': name.strip(), 'gpuPercent': float(percent), 'vramMiB': float(mib)})
+                point['adapters'] = list(gpu_rows(output.stdout))
             except (OSError, ValueError, subprocess.SubprocessError):
                 pass

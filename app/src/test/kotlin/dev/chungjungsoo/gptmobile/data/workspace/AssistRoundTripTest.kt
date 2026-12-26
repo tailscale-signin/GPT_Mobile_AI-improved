@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.workspace
 
 import android.app.Application
+import android.os.Looper
 import androidx.room.Room
 import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
@@ -11,9 +12,15 @@ import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.network.NetworkClient
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeState
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
+import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
+import dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import dev.chungjungsoo.gptmobile.data.security.SecretVaultException
+import dev.chungjungsoo.gptmobile.presentation.common.Route
+import dev.chungjungsoo.gptmobile.presentation.ui.main.MainActivity
+import dev.chungjungsoo.gptmobile.presentation.ui.main.assistHighlightDestination
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.VirtualAssistViewModel
 import dev.chungjungsoo.gptmobile.util.NotificationManager
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -24,19 +31,43 @@ import io.mockk.mockk
 import io.mockk.verify
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class AssistRoundTripTest {
+    @Test fun highlightNotificationOpensHomeWithOnlyAnOpaqueEventId() {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val manager = NotificationManager(app)
+        val system = requireNotNull(app.getSystemService(android.app.NotificationManager::class.java))
+        fun post(delivery: String? = null): UUID {
+            manager.showAssistHighlights(delivery)
+            val alert = system.activeNotifications.single { it.tag == "virtual-assist" }.notification
+            val intent = shadowOf(requireNotNull(alert.contentIntent)).savedIntent
+            assertEquals(MainActivity::class.java.name, intent.component?.className)
+            assertEquals(Route.CHAT_LIST, assistHighlightDestination(intent.action, homeAvailable = true))
+            assertEquals(setOf(MainActivity.EXTRA_NOTIFICATION_EVENT_ID), intent.extras?.keySet())
+            return UUID.fromString(requireNotNull(intent.getStringExtra(MainActivity.EXTRA_NOTIFICATION_EVENT_ID)))
+        }
+        assertTrue(post() != post())
+        val current = UUID.randomUUID()
+        assertEquals(current, post(current.toString()))
+    }
+
     @Test fun reminder() = runScenario(false)
 
     @Test fun automaticPublicSearch() = runScenario(true)
@@ -124,5 +155,57 @@ class AssistRoundTripTest {
             client.close()
             db.close()
         }
+    }
+
+    @Test fun addingCanResumeWhenAnOldTaskIsRemovedAfterTheLimit() {
+        val store = mockk<AssistStore>()
+        val settings = mockk<SettingRepository>()
+        val privacy = mockk<PrivacyModeStore>()
+        val memory = mockk<FactVaultRepository>()
+        val task = AssistTask("profile", 1L)
+        val ready = CompletableDeferred<Unit>()
+        var attempts = 0
+        var saved = 0
+        every { store.options } returns MutableStateFlow(AssistOptions(enabled = true))
+        every { store.items } returns flowOf(emptyList())
+        every { privacy.state } returns MutableStateFlow(PrivacyModeState())
+        every { privacy.snapshot() } returns PrivacyModeState()
+        every { memory.state } returns MutableStateFlow(FactVaultSnapshot())
+        every { settings.observePlatformV2s() } returns flowOf(emptyList())
+        coEvery { store.reconcile() } returns Unit
+        coEvery { store.change("old", any()) } returns Unit
+        coEvery { store.add("Meeting", task) } coAnswers {
+            attempts++
+            require(attempts > 1) { "Remove an older reminder or topic first." }
+            ready.await()
+        }
+        val updates = mockk<AssistFeedStore>()
+        every { updates.loaded } returns MutableStateFlow(true)
+        every { updates.state } returns MutableStateFlow(AssistFeedState())
+        every { settings.observeFeatureSettings() } returns flowOf(AppFeatureSettings())
+        coEvery { updates.restore() } returns Unit
+        coEvery { memory.load() } returns Unit
+        val vm = VirtualAssistViewModel(store, privacy, settings, memory, updates)
+        val main = shadowOf(Looper.getMainLooper())
+        main.idle()
+        fun submit() {
+            vm.add("Meeting", task) { saved++ }
+            main.idle()
+        }
+        submit()
+        assertTrue(vm.error.isNotBlank())
+        assertFalse(vm.adding)
+        assertEquals(0, saved)
+        vm.remove(AssistItem("old", task, "Old reminder"))
+        main.idle()
+        assertTrue(vm.error.isEmpty())
+        submit()
+        assertTrue(vm.adding)
+        submit()
+        ready.complete(Unit)
+        main.idle()
+        assertFalse(vm.adding)
+        assertEquals(2, attempts)
+        assertEquals(1, saved)
     }
 }

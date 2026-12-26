@@ -109,6 +109,7 @@ class FactVaultViewModel @Inject constructor(
             current.copy(
                 learningEnabled = true,
                 recallEnabled = true,
+                sameChatOnly = false,
                 learnPreferences = true,
                 learnRelationships = true,
                 localModelLearning = true,

@@ -40,6 +40,32 @@ public partial class MainWindow
         var manifest=await JsonNode.ParseAsync(stream);
         if(manifest!=null)ShowDetails("Exported report · "+System.IO.Path.GetFileName(path),manifest);
     }
+    private static string AdapterMetrics(JsonNode? adapter)
+    {
+        var fields = new List<string> { adapter.Text("name", "GPU") };
+        if (adapter.Number("gpuPercent") is double load) fields.Add($"{load:0.#}% GPU");
+        if (adapter.Number("vramMiB") is double used)
+            fields.Add(adapter.Number("vramTotalMiB") is double total
+                ? $"{used:N0} / {total:N0} MiB VRAM" : $"{used:N0} MiB VRAM");
+        if (adapter.Number("temperatureC") is double temp) fields.Add($"{temp:0.#} °C");
+        if (adapter.Number("powerW") is double watts) fields.Add($"{watts:0.#} W");
+        return string.Join(" · ", fields);
+    }
+
+    private static string? RecentInference(JsonObject observation)
+    {
+        if (!observation.Flag("fresh")) return null;
+        var sample = observation.Object("recentInference");
+        var state = sample.Text("state");
+        if (state is not ("DISPATCHED" or "VERIFIED")) return null;
+        var fields = new List<string> { state == "DISPATCHED" ? "Model processing" : "Recent model response" };
+        if (sample.Number("inputTokens") is double input) fields.Add($"{input:N0} input tokens");
+        if (sample.Number("promptTps") is double prefill) fields.Add($"Prefill {prefill:N1} tokens/s");
+        if (sample.Number("outputTokens") is double output) fields.Add($"{output:N0} output tokens");
+        if (sample.Number("generationTps") is double generation) fields.Add($"Generation {generation:N1} tokens/s");
+        return string.Join(" · ", fields);
+    }
+
     private static string Age(JsonNode? obj,string key) => LocalTime(obj.Number(key));
     private static string TimeOf(double? stamp) => stamp is >0 ? DateTimeOffset.FromUnixTimeSeconds((long)stamp.Value).ToLocalTime().ToString("T") : "unobserved";
     private void RefreshReadinessIfDue()
@@ -73,7 +99,7 @@ public partial class MainWindow
         bool running = state == "running";
         string title = state switch
         {
-            "running" => "Welcome to Gateway",
+            "running" => "Gateway is running",
             "starting" or "restarting" => "Starting Gateway",
             "recovering" => "Gateway needs attention",
             "stopped" => "Gateway is stopped",
@@ -95,9 +121,10 @@ public partial class MainWindow
         } : running ? "Your personal AI workspace is available on this PC." : "Check the connection settings or start the Gateway supervisor.";
         var hero = Ui.Column(Ui.Text("This PC · " + Environment.MachineName, 14, "PrimaryBrush", true),
             Ui.Text(title, 32, bold: true), Ui.Text(guidance, 16, "MutedBrush"));
-        hero.Children.Add(Ui.Actions(Ui.Button("Connect phone", () => Navigate("Connect phone"), true),
-            Ui.Button("Open chat", () => Navigate("Chat")),
-            Ui.Button("Marketplace", () => Navigate("Marketplace")),
+        bool hasDevice = GatewayHomePresentation.From(snapshot).RecentDevices > 0;
+        hero.Children.Add(Ui.Actions(Ui.Button("Pair phone", () => Navigate("Connect phone"), !hasDevice),
+            Ui.Button("Open chat", () => Navigate("Chat"), hasDevice),
+            Ui.Button("Marketplace", () => Navigate("Marketplace/Starter packs")),
             Ui.Button(running ? "Pause Gateway" : "Start Gateway", () => Run(async () =>
             {
                 if (running)
@@ -133,8 +160,16 @@ public partial class MainWindow
                 Ui.Text("Devices observed recently on this Gateway.", 14, "MutedBrush"),
                 Ui.Button("Manage devices", () => Navigate("Devices"))),
             Card("AI engine", Ui.Text(home.AiStatus, 22, "PrimaryBrush", true),
-                Ui.Text("Model preparation runs in the background.", 14, "MutedBrush"),
+                Ui.Text(GatewayHomePresentation.WorkerSummary(snapshot), 14, "MutedBrush"),
                 Ui.Button("Open AI", () => Navigate("AI center"))));
+        Pair(page,
+            Card("Marketplace", Ui.Text("Add tools to this PC", 20, "PrimaryBrush", true),
+                Ui.Actions(Ui.Button("Starter packs", () => Navigate("Marketplace/Starter packs")),
+                    Ui.Button("My plugins", () => Navigate("Marketplace/Installed")),
+                    Ui.Button("Web & PDF", () => Navigate("Marketplace/Web & PDF")))),
+            Card("Conversations", Ui.Text("Pick up where you left off", 20, "PrimaryBrush", true),
+                Ui.Actions(Ui.Button("Saved chats", () => Navigate("Saved")),
+                    Ui.Button("Activity", () => Navigate("Jobs/Tasks")))));
         var observed = snapshot.Flag("fresh");
         var metrics = observed
             ? snapshot.Array("measurements").OfType<JsonObject>().TakeLast(24).ToArray()
@@ -150,12 +185,15 @@ public partial class MainWindow
         resources.Children.Add(Trend(memory, "Memory usage history"));
         if (adapters.Length > 0)
         {
-            resources.Children.Add(Ui.Text(string.Join(" · ", adapters.Select(g => g.Text("name") + " " + g.Text("gpuPercent") + "%")), 14, "MutedBrush"));
+            foreach (var graphics in adapters)
+                resources.Children.Add(Ui.Text(AdapterMetrics(graphics), 14, "MutedBrush"));
             string adapter = adapters[0].Text("name", "");
             var gpu = metrics.Select(m => m.Array("adapters").OfType<JsonObject>()
                 .FirstOrDefault(a => a.Text("name", "") == adapter)?.Number("gpuPercent")).ToArray();
             resources.Children.Add(Trend(gpu, adapter + " utilization history"));
         }
+        if (RecentInference(snapshot) is string inference)
+            resources.Children.Add(Ui.Text(inference, 14, "PrimaryBrush"));
         var details = new Expander { Header = "CPU, memory and graphics", Content = resources,
             IsExpanded = preferences.Flag("homeHardware") };
         details.Expanded += (_, _) => { preferences["homeHardware"] = true; SavePreferences(); };
@@ -176,7 +214,9 @@ public partial class MainWindow
         }
         if (work.Children.Count == 1)
             work.Children.Add(Ui.Text("No running or pending jobs in the loaded catalog.", 14, "MutedBrush"));
-        work.Children.Add(Ui.Button("View all jobs", () => Navigate("Jobs")));
+        work.Children.Add(Ui.Actions(Ui.Button("View all jobs", () => Navigate("Jobs/Tasks")),
+            Ui.Button("Approvals", () => Navigate("Jobs/Approvals")),
+            Ui.Button("Schedules", () => Navigate("Jobs/Schedules"))));
         page.Children.Add(Ui.Card(work));
         page.Children.Add(Ui.Card(details));
         page.Children.Add(Ui.Actions(Ui.Button("Devices", () => Navigate("Devices")),
@@ -262,7 +302,9 @@ public partial class MainWindow
                 Pair(data,Series("Model output rate · all timed rounds","tokensPerSecond","tokens/s"),UsageCard());
                 Pair(data,Series("Host CPU","cpuPercent","%"),Series("Host memory used","memoryGiB","GiB"));
                 var gpu=new StackPanel();foreach(var adapter in history.LastOrDefault().Array("adapters"))
-                    gpu.Children.Add(Ui.Text($"{adapter.Text("name")} · {adapter.Text("gpuPercent")}% GPU · {adapter.Text("vramMiB")} MiB VRAM"));
+                    gpu.Children.Add(Ui.Text(AdapterMetrics(adapter)));
+                if (RecentInference(snapshot) is string inference)
+                    data.Children.Add(Ui.Text(inference, 14, "PrimaryBrush"));
                 if(gpu.Children.Count==0)gpu.Children.Add(Ui.Text("GPU and VRAM measurements unavailable for this adapter.",13,"MutedBrush"));
                 var latency=new StackPanel();
                 void Percentiles(string title, IEnumerable<double?> values){

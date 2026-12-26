@@ -12,6 +12,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ObservedExecutionOutcomeTest {
+    @Test fun onlyTheBoundPendingChoiceCanPauseTheWorkerAndJournal() {
+        val payload = buildJsonObject {
+            put("status", "GITHUB_CHOICE_PENDING")
+            put("choice_prompt_id", "a".repeat(64))
+        }
+        val call = ProviderEvent.ToolCall("choice", "github_decide", JsonObject(emptyMap()))
+        val result = AgentToolResult(call.callId, ToolResultContent.Json(payload), true, dispatched = false, errorCode = "GITHUB_CHOICE_PENDING")
+        assertTrue(ToolFailureMetadata.waitingForUserChoice(call, result))
+        assertFalse(ToolFailureMetadata.waitingForUserChoice(call.copy(name = "github_ci"), result))
+        assertFalse(ToolFailureMetadata.waitingForUserChoice(call.copy(callId = "other"), result))
+        assertFalse(ToolFailureMetadata.waitingForUserChoice(call, result.copy(dispatched = true)))
+        assertFalse(ToolFailureMetadata.waitingForUserChoice(call, result.copy(content = ToolResultContent.Text("wait"))))
+    }
+
     @Test fun pendingAndLocalSuccessCannotHideContradictoryRemoteReconciliationDebt() {
         val payload = buildJsonObject {
             put("status", "GITHUB_CHOICE_PENDING")

@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
 import dev.chungjungsoo.gptmobile.data.model.AppFeature
 import dev.chungjungsoo.gptmobile.data.model.DebugMetric
+import dev.chungjungsoo.gptmobile.presentation.common.Route
 import java.util.Locale
 
 internal enum class SettingsSearchDestination {
@@ -11,6 +12,7 @@ internal enum class SettingsSearchDestination {
     LOCAL_MODELS,
     PROFILES,
     TOOLS,
+    GATEWAY,
     DELEGATION,
     DEBUG,
     STATISTICS,
@@ -28,6 +30,13 @@ internal data class SettingsSearchEntry(
     val focus: String = "",
     val keywords: String = ""
 )
+
+internal val virtualAssistEntry = SettingsSearchEntry("virtual-assist", "Virtual Assist", "Plugins & Tools › Virtual Assist", SettingsSearchDestination.TOOLS, "virtual-assist", "assistant reminders follow-up updates highlights greetings holiday calendar interests teams scores spoilers nearby neighbourhood stores local deals")
+
+internal fun toolSettingsRoute(focus: String) = if (focus == virtualAssistEntry.focus) Route.VIRTUAL_ASSIST else Route.TOOL_CONNECTIONS
+
+internal fun matchesAssistSearch(query: String): Boolean = query.isBlank() ||
+    SettingsSearchRegistry.search(query, listOf(virtualAssistEntry)).isNotEmpty()
 
 /** Stable keys and concrete route/tab targets. Dynamic profiles are supplied by the owner. */
 internal object SettingsSearchRegistry {
@@ -49,6 +58,10 @@ internal object SettingsSearchRegistry {
     } + listOf(SettingsSearchEntry("local-assist", "Local Assist", "AI › Local Models", SettingsSearchDestination.LOCAL_MODELS, "assist", "helper local research sources")) + DebugMetric.entries.map {
         SettingsSearchEntry("debug.${it.name}", it.title, "Debug › Display", SettingsSearchDestination.DEBUG, it.name, it.description)
     } + listOf(
+        virtualAssistEntry,
+        SettingsSearchEntry("web-search", "Web Search", "Plugins & Tools › Web Search", SettingsSearchDestination.TOOLS, "web-search", "Web Intelligence Web Pages page reading engines SafeSearch"),
+        SettingsSearchEntry("web-crawling", "Crawling", "Plugins & Tools › Web Search › Crawling", SettingsSearchDestination.TOOLS, "web-crawling", "crawlers scrape pages readers depth jobs"),
+        SettingsSearchEntry("amazon", "Amazon", "Plugins & Tools › Web Search › Amazon", SettingsSearchDestination.TOOLS, "amazon", "Amazon Research Free Amazon Search shopping deals prices history products SerpApi"),
         SettingsSearchEntry("research", "Research", "Plugins & Tools › Research", SettingsSearchDestination.TOOLS, "research", "archive article examine evidence appraisal papers study statistics"),
         SettingsSearchEntry("appearance.reading", "Reading Comfort", "Appearance › Reading Comfort", SettingsSearchDestination.APPEARANCE, keywords = "font size spacing reader contrast animations"),
         SettingsSearchEntry("appearance.presets", "Theme Styles", "Appearance › Style", SettingsSearchDestination.APPEARANCE, "0", "theme colours colors graphite cyan midnight"),
@@ -61,6 +74,7 @@ internal object SettingsSearchRegistry {
         SettingsSearchEntry("local.library", "Local Models", "AI › Local Models › Library", SettingsSearchDestination.LOCAL_MODELS, "library", "downloaded on device models litert qnn genie"),
         SettingsSearchEntry("local.runtime", "Runtime Settings", "AI › Local Models › Settings", SettingsSearchDestination.LOCAL_MODELS, "runtime", "threads cache cpu gpu npu fallback speculative idle"),
         SettingsSearchEntry("profiles", "AI Profile Settings", "AI › Profiles", SettingsSearchDestination.PROFILES, keywords = "AI Profiles ULTRA agents platform providers connections remote free models labels"),
+        SettingsSearchEntry("gateway", "Gateway", "Connection & workspace › Gateway", SettingsSearchDestination.GATEWAY, keywords = "Nexus AI Windows PC connect phone nearby pairing code private Wi-Fi local network plugins marketplace starter packs installed tools Docker"),
         SettingsSearchEntry("tools", "Plugins & Tools", "Plugins & Tools", SettingsSearchDestination.TOOLS, keywords = "tool connections marketplace mcp endpoint permissions revoke data access"),
         SettingsSearchEntry("delegation", "Ultra mode", "Connection & workspace › Ultra mode", SettingsSearchDestination.DELEGATION, keywords = "delegation agents profile team planner critic analyst reviewer local assist worker budget research cloud recall"),
         SettingsSearchEntry("privacy", "Privacy & Storage", "Advanced Settings › Privacy & Storage", SettingsSearchDestination.ADVANCED, "privacy", "biometric device unlock screenshots cleanup storage"),
@@ -80,7 +94,9 @@ internal object SettingsSearchRegistry {
     fun search(query: String, candidates: List<SettingsSearchEntry> = entries): List<SettingsSearchEntry> {
         val words = query.lowercase(Locale.ROOT).trim().split(Regex("\\s+")).filter(String::isNotBlank)
         if (words.isEmpty()) return emptyList()
+        val localAvailable = dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.available
         return candidates.filter { entry ->
+            if (entry.destination == SettingsSearchDestination.LOCAL_MODELS && !localAvailable) return@filter false
             val text = "${entry.title} ${entry.breadcrumb} ${entry.keywords}".lowercase(Locale.ROOT)
             words.all { it in text }
         }.sortedWith(compareByDescending<SettingsSearchEntry> { it.title.equals(query.trim(), true) }.thenBy { it.title })

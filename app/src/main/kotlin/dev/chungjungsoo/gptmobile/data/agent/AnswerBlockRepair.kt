@@ -1,8 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
-import dev.chungjungsoo.gptmobile.data.model.AnswerDataset
 import dev.chungjungsoo.gptmobile.data.model.AnswerDatasetProjection
 import dev.chungjungsoo.gptmobile.data.model.TimelinePanels
+import dev.chungjungsoo.gptmobile.data.model.VisualFenceAdapter
 
 /** One unambiguous rejected fence. Never give the correction writer ownership of neighboring prose. */
 internal class AnswerBlockRepair private constructor(private val draft: String, private val start: Int, private val end: Int) {
@@ -22,7 +22,7 @@ internal class AnswerBlockRepair private constructor(private val draft: String, 
             if (!eligible(failures)) return null
             var found: AnswerBlockRepair? = null
             AnswerDatasetProjection.scan(draft) { start, end, first, last ->
-                if (last - first !in 2..32768 || AnswerDataset.parse(draft.substring(first, last)) == null) {
+                if (last - first !in 2..32768 || VisualFenceAdapter.parse(null, draft.substring(first, last)) == null) {
                     if (found != null || end - start > 33000) return null
                     found = AnswerBlockRepair(draft, start, end)
                 }

@@ -82,19 +82,76 @@ internal fun ProfileToolsPanel(
         }
         Text("Choose services for ${platform.name}", style = MaterialTheme.typography.titleMedium)
         Text("Enable a service in Plugins & Tools first, then choose what this AI profile can use. Your choices are saved independently for each profile.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ToolkitControls(search, { search = it }, filter, { filter = it }, sort, { sort = it })
         var page by rememberSaveable { mutableStateOf(PluginPage.ALL) }
+        androidx.activity.compose.BackHandler(page != PluginPage.ALL) { page = PluginPage.ALL }
+        if (page != PluginPage.AMAZON) {
+            ToolkitControls(search, { search = it }, filter, { filter = it }, sort, { sort = it })
+        }
         val matched = sortedToolServices(services, search, filter, sort, ::selected) { it.requiredFields(installations).isNotEmpty() }
         if (page == PluginPage.ALL) {
             listOf(PluginPage.SEARCH, PluginPage.AMAZON).forEach { group ->
                 val children = matched.filter { it.pluginPage() == group }
-                if (children.isNotEmpty()) PluginPageEntry(group, "${children.count(::selected)} selected · Manage profile access") { page = group }
+                if (children.isNotEmpty()) {
+                    val status = if (group == PluginPage.AMAZON) {
+                        if (children.any { it.integrated && selected(it) && available(it) }) "On" else "Off"
+                    } else {
+                        "${children.count { selected(it) && available(it) }} enabled"
+                    }
+                    PluginPageEntry(group, "$status · Manage profile access") {
+                        search = ""
+                        filter = ToolkitFilter.ALL
+                        page = group
+                    }
+                }
             }
         } else {
-            OutlinedButton(onClick = { page = PluginPage.ALL }) { Text("‹  All services") }
+            OutlinedButton(onClick = {
+                search = ""
+                filter = ToolkitFilter.ALL
+                page = PluginPage.ALL
+            }) { Text("‹  All services") }
             Text(page.title, style = MaterialTheme.typography.titleLarge)
         }
+        if (page == PluginPage.AMAZON) {
+            val publicAllowed = features.isToolPluginEnabled(ToolPluginId.AMAZON_FREE)
+            val paidAllowed = features.isToolPluginEnabled(ToolPluginId.AMAZON_SEARCH)
+            val free = features.isToolPluginSelected(platform.uid, ToolPluginId.AMAZON_FREE)
+            val paid = features.isToolPluginSelected(platform.uid, ToolPluginId.AMAZON_SEARCH)
+            Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ProfileToolSwitch(
+                        if (paidAllowed && !publicAllowed) "Use connected Amazon providers" else "Use Amazon",
+                        when {
+                            !publicAllowed && paidAllowed -> "SerpApi may charge for requests. Public pages are disabled."
+                            !publicAllowed -> "Turn on Amazon in Plugins first."
+                            platform.disableRemoteTools -> "Online search is off. Local history remains available."
+                            else -> "Search public pages when no permitted key is available."
+                        },
+                        checked = free || paid,
+                        enabled = toolsAllowed && (publicAllowed || paidAllowed || free || paid) && (!platform.disableLocalTools || !platform.disableRemoteTools)
+                    ) { onServiceChange(ToolPluginId.AMAZON_ACCESS, it, emptySet()) }
+                    if (paidAllowed && publicAllowed && (free || paid)) {
+                        ProfileToolSwitch(
+                            "Allow connected providers",
+                            "SerpApi may charge for requests. MCP tools need their own assignment.",
+                            checked = paid,
+                            enabled = toolsAllowed && !platform.disableRemoteTools
+                        ) { allow -> onServiceChange(ToolPluginId.AMAZON_SEARCH, allow, emptySet()) }
+                    }
+                    if (paid && !free && publicAllowed) {
+                        OutlinedButton(onClick = { onServiceChange(ToolPluginId.AMAZON_FREE, true, emptySet()) }, enabled = toolsAllowed) {
+                            Text("Allow free fallback")
+                        }
+                    }
+                    dev.chungjungsoo.gptmobile.presentation.common.DetailsSection("Amazon activity") {
+                        dev.chungjungsoo.gptmobile.presentation.ui.setting.toolstatistics.ToolStatisticsPanel(ToolPluginId.AMAZON_FREE, "Amazon public pages", publicAllowed && free, profileUid = platform.uid)
+                        dev.chungjungsoo.gptmobile.presentation.ui.setting.toolstatistics.ToolStatisticsPanel(ToolPluginId.AMAZON_SEARCH, "Connected providers", paidAllowed && paid, profileUid = platform.uid)
+                    }
+                }
+            }
+        }
         val visible = matched.filter { it.pluginPage() == page }
+            .filterNot { page == PluginPage.AMAZON && it.integrated && it.connections.isEmpty() }
         if (matched.isEmpty()) Text("No matching services.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         visible.forEach { service ->
             key(service.id) {
@@ -129,6 +186,7 @@ internal fun ProfileToolsPanel(
                         else -> if (service.definition.usesNetwork) "In-app plugin · Uses the network" else "In-app plugin · On device"
                     },
                     required = service.requiredFields(installations),
+                    showToggle = service.id != ToolPluginId.AMAZON_SEARCH,
                     toggleEnabled = toolsAllowed && active && mcpAllowed && (localAllowed || onlineAllowed)
                 ) {
                     dev.chungjungsoo.gptmobile.presentation.ui.setting.toolstatistics.ToolStatisticsPanel(service.id, service.definition.displayName, active, profileUid = platform.uid)

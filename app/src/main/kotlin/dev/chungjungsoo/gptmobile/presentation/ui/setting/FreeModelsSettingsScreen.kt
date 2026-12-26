@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -39,6 +40,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -240,24 +243,40 @@ internal fun FreeQuickStart(viewModel: SettingViewModelV2, enabled: Boolean = tr
     val profiles by viewModel.platformState.collectAsStateWithLifecycle()
     val provider = FreeAiProvider.default
     val candidate = freeStarter(profiles)
+    val saving by viewModel.providerSaving.collectAsStateWithLifecycle()
+    val error by viewModel.starterError.collectAsStateWithLifecycle()
+    FreeStarterSwitch(candidate?.enabled == true, enabled && !saving, viewModel::setFreeStarterEnabled, provider, error)
+}
+
+@Composable
+internal fun FreeStarterSwitch(
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    provider: FreeAiProvider = FreeAiProvider.default,
+    error: String? = null
+) {
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-        Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f)) {
+        Row(
+            Modifier.fillMaxWidth().testTag("free_starter").toggleable(
+                value = checked,
+                enabled = enabled && (checked || provider.isAvailable),
+                role = Role.Switch,
+                onValueChange = onCheckedChange
+            ).padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Free models", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("Start with ${provider.displayName} · No API key needed", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    provider.unavailableReason ?: if (checked) "${provider.displayName} enabled · Usage limits apply" else "${provider.displayName} · No API key needed",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text("Prompts go to ${provider.displayName} and its partners. Keep personal data out of these chats.", style = MaterialTheme.typography.bodySmall)
+                if (error != null) Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
-            Switch(
-                checked = candidate?.enabled == true,
-                enabled = enabled && provider.isAvailable,
-                onCheckedChange = { value ->
-                    if (candidate == null) {
-                        viewModel.createFreeStarter()
-                    } else {
-                        viewModel.updatePlatform(candidate.copy(enabled = value))
-                    }
-                },
-                modifier = Modifier.semantics { contentDescription = "Free models with ${provider.displayName}" }
-            )
+            Switch(checked = checked, enabled = enabled && (checked || provider.isAvailable), onCheckedChange = null)
         }
     }
 }

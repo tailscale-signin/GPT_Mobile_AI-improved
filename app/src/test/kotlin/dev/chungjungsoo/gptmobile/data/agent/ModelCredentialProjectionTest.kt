@@ -80,6 +80,23 @@ class ModelCredentialProjectionTest {
     }
 
     @Test
+    fun multilineCheckoutProofRequiresEveryCredentialAssignmentToBeAlreadyMasked() {
+        val timestamp = "2026-12-21T05:29:11.1000000Z "
+        val trace = listOf(
+            timestamp + "  GITHUB_TOKEN: ***",
+            timestamp + "[command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***",
+            timestamp + "e: Example.kt:27: unresolved reference"
+        ).joinToString("\r\n")
+        assertEquals(trace, ModelCredentialProjection.text(trace))
+        val result = AgentToolResult("trace", ToolResultContent.Text(trace), false)
+        assertEquals(ToolResultDeliveryProof.digest(result.content), ToolResultDeliveryProof.capture(listOf(result))["trace"])
+        for (unsafe in listOf(trace + "\npassword: secret", trace + "\npassword:\nsecret", trace.replaceFirst("***", "***secret"), trace.replace("basic ***", "basic secret"))) {
+            assertFalse(ModelCredentialProjection.text(unsafe).contains("secret"))
+            assertTrue(ToolResultDeliveryProof.capture(listOf(result.copy(content = ToolResultContent.Text(unsafe)))).isEmpty())
+        }
+    }
+
+    @Test
     fun signedUrlsUserInfoAndPartialAssignmentsAreWithheld() {
         val values = listOf(
             "https://host/path?a=2&X-Amz-Signature=fixture",

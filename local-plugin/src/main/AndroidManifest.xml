@@ -1,0 +1,18 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <package android:name="dev.melo.gptmobile.improved" />
+        <package android:name="dev.melo.gptmobile.improved.geniex" />
+    </queries>
+    <permission android:name="dev.melo.gptmobile.plugin.local.BIND" android:protectionLevel="signature" />
+    <application android:allowBackup="false" android:label="Nexus AI Local AI Engine">
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL-pixel.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL-car.so" android:required="false" />
+        <uses-native-library android:name="libcdsprpc.so" android:required="false" />
+        <service android:name=".LocalPluginService" android:exported="true"
+            android:permission="dev.melo.gptmobile.plugin.local.BIND" android:process=":inference">
+            <meta-data android:name="dev.melo.gptmobile.plugin.protocol" android:value="1" />
+        </service>
+    </application>
+</manifest>

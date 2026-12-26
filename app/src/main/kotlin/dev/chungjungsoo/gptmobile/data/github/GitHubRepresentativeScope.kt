@@ -10,6 +10,8 @@ import kotlinx.serialization.json.put
 internal object GitHubRepresentativeScope {
     private const val PREFIX = "[github-integration-sample:v1 operations="
     private val selection = Regex("^\\[github-integration-sample:v1 operations=([a-z_:,]+)]$")
+    fun metadataLine(line: String): Boolean = selection.matches(line.trim())
+
     private data class Group(val operations: List<String>, val calls: Int)
 
     // Costs include a cold action schema and a required advancing collection page.

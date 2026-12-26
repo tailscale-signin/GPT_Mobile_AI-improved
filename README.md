@@ -13,8 +13,8 @@ Chat with online AI services or compatible models running on your phone. Compare
 
 ## Get started
 
-1. **Install the app.** You need Android 12 or newer. Open [Releases](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/releases/latest), expand **Assets**, and download a release `.apk`, not the source-code ZIP or `.aab`. The universal APK includes the supported processor variants. Android may ask you to allow installation from your browser or file manager.
-2. **Choose an AI connection.** In **Settings → AI**, add an online provider and its API key, select an available free-service option, or set up a compatible model from **Local Models**. An API key is the access credential supplied by your chosen AI service.
+1. **Install Modular Lite.** On Android 12 or newer, choose [base.apk](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/releases/latest/download/base.apk) from the latest qualified Modular Lite release. Until that release is published, the [release list](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/releases) also offers the full APK. When upgrading, install over your existing app. Uninstalling first erases private data.
+2. **Choose an AI connection.** In **Settings → AI**, add an online provider and its API key, select an available free service or connect your Windows Gateway. For offline inference, install Local AI Engine in **Plugin Marketplace** before selecting a local model.
 3. **Start a conversation.** Select one AI profile for a normal chat, or several profiles to compare their answers. A profile is a saved model and its settings.
 4. **Add extras when you need them.** Enable research, memory or a plugin separately. Review its permissions and setup requirements before using it. You do not need a PC gateway or an MCP server for basic chat.
 

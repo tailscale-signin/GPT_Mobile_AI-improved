@@ -1832,11 +1832,11 @@ class EngineeringService:
         def current():
             if cancellation.is_set() or self.stop.is_set() or time.time() >= job['deadline']:
                 raise InterruptedError('Context token count cancelled or expired')
-            binding, _, observation = self.validate_execution(job)
+            binding, route, observation = self.validate_execution(job)
             if source != job['data'].get('head_sha'):
                 raise ExecutionBindingError('EXECUTION_SOURCE_CHANGED', 'The source revision changed before context measurement.')
-            return binding, observation
-        binding, observation = current()
+            return binding, route, observation
+        binding, route, observation = current()
         scope = 'CONTEXT_WITH_USER_MESSAGE_FRAMING'
         endpoint = observation.get('tokenizer_endpoint')
         if not endpoint:
@@ -1847,12 +1847,14 @@ class EngineeringService:
         payload = {'model': binding['requested_model_id'], 'messages': [{'role': 'user', 'content': text}]}
         payload.update(template_controls(binding))
         def before_send():
-            selected, actual = current()
+            selected, _, actual = current()
             if selected != binding or actual.get('tokenizer_endpoint') != endpoint or actual.get('capability_revision') != observation.get('capability_revision'):
                 raise ExecutionBindingError('EXECUTION_CAPABILITY_INVALID', 'The selected tokenizer changed before context measurement.')
         try:
-            measured = self.capabilities._json('POST', endpoint, body=payload, maximum=65536,
-                deadline_at=time.monotonic() + min(2, max(0, job['deadline'] - time.time())), on_start=before_send)
+            from v14.retrieval_local import bound_local_scope
+            with bound_local_scope(route, binding):
+                measured = self.capabilities._json('POST', endpoint, body=payload, maximum=65536,
+                    deadline_at=time.monotonic() + min(2, max(0, job['deadline'] - time.time())), on_start=before_send)
         except ExecutionBindingError as error:
             if error.code not in {'EXECUTION_CAPABILITY_UNSUPPORTED', 'EXECUTION_BACKEND_UNAVAILABLE',
                                   'EXECUTION_METADATA_DEADLINE', 'EXECUTION_METADATA_OVERSIZE'}:
@@ -2654,6 +2656,15 @@ class EngineeringService:
             workers = max(1, min(4, int(configured))) if configured.isdigit() else 2
             with ThreadPoolExecutor(max_workers=workers, thread_name_prefix='engineering-stage') as pool:
                 while not self.stop.is_set():
+                    for graph in (self.graph, self.public_graph):
+                        indexer = getattr(graph, '_index_jobs', None)
+                        if indexer is not None:
+                            try:
+                                indexer.supervise()
+                            except Exception as error:
+                                # Index availability cannot invalidate a live
+                                # publication lease or block unrelated stages.
+                                logging.getLogger(__name__).warning('Index worker unavailable: %s', type(error).__name__)
                     for job_id, (future, _) in list(pending.items()):
                         if future.done():
                             del pending[job_id]

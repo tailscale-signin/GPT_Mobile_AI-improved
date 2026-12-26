@@ -27,6 +27,8 @@ internal object GitHubAcceptanceContract {
 
     private val exhaustive = Regex("""(?i)\b(?:all|every|each|entire|whole|full|complete|exhaustive|comprehensive)\b(?:\s+(?:the|repository|relevant|applicable|changed|source|test|implementation|code|project|pull request|of|in))*\s+(?:source|code|files?|repository|repo|codebase|paths?|lines?|tests?|changes|diff|issues?|workflows?|checks?|features?|review|audit|inventory)\b|\b(?:repo(?:sitory)?-wide|exhaustively)\b""")
 
+    fun explicitlyExhaustive(text: String): Boolean = exhaustive.containsMatchIn(text.replace(quoted, " "))
+
     data class Criterion(
         val text: String,
         val sourceStart: Int?,
@@ -36,7 +38,7 @@ internal object GitHubAcceptanceContract {
         val proofObligations: List<ProofObligation> = emptyList()
     ) {
         val id: String get() = GitHubRequestCompletion.id(text)
-        val coverage = if (exhaustive.containsMatchIn(text.replace(quoted, " ")) || producer in setOf(Producer.COMPARISON_OBSERVATION, Producer.DIFF_REVIEW)) Coverage.EXHAUSTIVE else Coverage.TARGETED
+        val coverage = if (explicitlyExhaustive(text) || producer in setOf(Producer.COMPARISON_OBSERVATION, Producer.DIFF_REVIEW)) Coverage.EXHAUSTIVE else Coverage.TARGETED
 
         fun json(): JsonObject = buildJsonObject {
             put("id", id)
@@ -268,7 +270,12 @@ internal object GitHubAcceptanceContract {
                 .flatMap { line -> listOf(line, GitHubRequestMaterial.item(line)) + split(GitHubRequestMaterial.item(line)) }.toSet()
             // A bullet can name an actual deliverable with the same text as a
             // heading. Only remove a legacy heading that has no substantive use.
-            val retained = old.filterNot { (it in standaloneHeadings || it in sourceOnly) && it !in requested }
+            val executionMetadata = if (GitHubTestChecklist.integration(request)) {
+                GitHubRequestMaterial.project(request).lines.filter(GitHubIntegrationTestMode::metadataLine).toSet()
+            } else {
+                emptySet()
+            }
+            val retained = old.filterNot { (it in standaloneHeadings || it in sourceOnly || it in executionMetadata) && it !in requested }
             if (retained.isNotEmpty() && retained.size < old.size && (compiled == null || sameSourceCriteria(compiled as? JsonObject, json(request, old)))) {
                 return JsonObject(contract + mapOf("acceptance_criteria" to JsonArray(retained.map(::JsonPrimitive)), "acceptance_contract" to json(request, retained)))
             }

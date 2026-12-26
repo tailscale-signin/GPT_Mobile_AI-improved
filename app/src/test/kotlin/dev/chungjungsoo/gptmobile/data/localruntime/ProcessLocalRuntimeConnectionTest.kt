@@ -54,7 +54,10 @@ class ProcessLocalRuntimeConnectionTest {
         runtimes.forEach { runtime ->
             ReflectionHelpers.callInstanceMethod<Unit>(runtime, "unbind")
             ReflectionHelpers.getField<CoroutineScope>(runtime, "scope").cancel()
-            val thread = ReflectionHelpers.getField<HandlerThread>(runtime, "thread")
+            // Failed and bind-only requests must not start a client thread just to tear it down.
+            val client = ReflectionHelpers.getField<Lazy<HandlerThread>>(runtime, "thread\$delegate")
+            if (!client.isInitialized()) return@forEach
+            val thread = client.value
             thread.quitSafely()
             thread.join(5_000)
             assertFalse("The fixture client thread must settle", thread.isAlive)
@@ -91,7 +94,7 @@ class ProcessLocalRuntimeConnectionTest {
         val original = SecurityException("PRIVATE_BIND_DENIED")
         for (throwFromBind in listOf(false, true)) {
             val context = bindingContext().apply {
-                bindAction = { if (throwFromBind) throw original else false }
+                bindAction = { _, _ -> if (throwFromBind) throw original else false }
             }
             val failure = runCatching { connect(runtime(context)) }.exceptionOrNull()
             assertTrue(failure is LocalRuntimeConnectionException)
@@ -139,7 +142,7 @@ class ProcessLocalRuntimeConnectionTest {
         assertEquals(1, timeoutContext.bindCalls.get())
         assertEquals(1, timeoutContext.unbindCalls.get())
         val fatal = LinkageError("PRIVATE_FATAL_BIND")
-        val fatalContext = bindingContext().apply { bindAction = { throw fatal } }
+        val fatalContext = bindingContext().apply { bindAction = { _, _ -> throw fatal } }
         assertSame(fatal, runCatching { connect(runtime(fatalContext)) }.exceptionOrNull())
         assertEquals(1, fatalContext.unbindCalls.get())
     }
@@ -165,8 +168,8 @@ class ProcessLocalRuntimeConnectionTest {
     fun successfulBindingAndExistingMessengerReuseDoNotCreateFailureEvidence() = runBlocking {
         val worker = Messenger(Handler(Looper.getMainLooper()))
         val context = bindingContext().apply {
-            bindAction = { connection ->
-                connection.onServiceConnected(ComponentName("fixture", "InferenceService"), worker.binder)
+            bindAction = { requested, connection ->
+                connection.onServiceConnected(requested, worker.binder)
                 true
             }
         }
@@ -179,6 +182,26 @@ class ProcessLocalRuntimeConnectionTest {
         assertSame(connected, reused)
         assertEquals(1, context.bindCalls.get())
         assertEquals(0, context.unbindCalls.get())
+    }
+
+    @Test
+    fun unexpectedServiceComponentIsRejectedAndUnbound() = runBlocking {
+        val worker = Messenger(Handler(Looper.getMainLooper()))
+        val context = bindingContext().apply {
+            bindAction = { requested, connection ->
+                connection.onServiceConnected(ComponentName(requested.packageName, "UnexpectedService"), worker.binder)
+                true
+            }
+        }
+        val runtime = runtime(context)
+
+        val failure = runCatching { connect(runtime) }.exceptionOrNull()
+
+        assertTrue(failure is LocalRuntimeConnectionException)
+        assertTrue(failure?.cause is IllegalStateException)
+        assertEquals(1, context.bindCalls.get())
+        assertEquals(1, context.unbindCalls.get())
+        assertFalse(runtime.isBusy)
     }
 
     private fun runtime(context: Context): ProcessLocalRuntime =
@@ -200,14 +223,14 @@ class ProcessLocalRuntimeConnectionTest {
         val bindCalls = AtomicInteger()
         val unbindCalls = AtomicInteger()
         val bindings = Channel<ServiceConnection>(Channel.UNLIMITED)
-        var bindAction: (ServiceConnection) -> Boolean = { true }
+        var bindAction: (ComponentName, ServiceConnection) -> Boolean = { _, _ -> true }
 
         override fun getNoBackupFilesDir(): File = storage
 
         override fun bindService(service: Intent, connection: ServiceConnection, flags: Int): Boolean {
             bindCalls.incrementAndGet()
             check(bindings.trySend(connection).isSuccess)
-            return bindAction(connection)
+            return bindAction(requireNotNull(service.component), connection)
         }
 
         override fun unbindService(connection: ServiceConnection) {

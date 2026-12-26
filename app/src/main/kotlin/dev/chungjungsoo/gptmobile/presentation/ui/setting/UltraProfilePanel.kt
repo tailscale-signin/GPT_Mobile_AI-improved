@@ -61,6 +61,14 @@ internal fun UltraProfilePanel(
                 isChecked = behavior.delegationEnabled,
                 onCheckedChange = { enabled -> update { it.copy(delegationEnabled = enabled) } }
             )
+            val globalAccess = features.isToolPluginEnabled(ToolPluginId.MODEL_DELEGATION)
+            val profileAccess = features.isToolPluginSelected(primary.uid, ToolPluginId.MODEL_DELEGATION)
+            LocalToolToggle("Allow specialist requests for this profile", profileAccess, editable && (globalAccess || profileAccess)) { enabled ->
+                update { current ->
+                    current.copy(toolPluginStates = current.toolPluginStates + (ToolPluginId.MODEL_DELEGATION to enabled))
+                }
+            }
+            if (!globalAccess) Text("Specialist requests are blocked in global Ultra settings.", color = MaterialTheme.colorScheme.error)
             PreferenceListSwitch(
                 title = stringResource(R.string.v0950_profile_private_helpers),
                 description = stringResource(R.string.v0950_profile_private_helpers_description),

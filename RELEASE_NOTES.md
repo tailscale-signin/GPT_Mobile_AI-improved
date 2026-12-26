@@ -1,4 +1,40 @@
-# Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
+# Nexus AI for Android 0.9.66.20 (154) and Windows Gateway 18.1.7
+
+## First launch, plugins and chat
+
+- Restore a backup before the introduction, or choose Free models and review where prompts go. Cancelling first-use consent leaves a fresh install unchanged.
+- Use Web Search to manage engines, page reading and crawling. Pausing the group keeps individual choices. Amazon can use public pages without a SerpApi key. Connected searches still need permission.
+- Turn on Memory for eligible conversations. Virtual Assist can prepare reminders and follow public topics with separate permission. Open the Home bubble or notification to continue in a saved chat.
+- Search Advanced for individual controls, including blur and charts. Find Ultra mode in Settings. Transparent dialogs and inline elements now sample separate backgrounds.
+- High through Ultra prefer diagrams and charts for explanations when the available facts support them. Chat also reads compact chart data and supported Mermaid flows, pie charts and single-series plots.
+
+## Windows Gateway and Android controls
+
+- Approve a new phone with a short pairing code. Browse 101 bundled utilities in 14 packs. The Web and PDF tools can install on a paired PC with Docker. Both clients show the same installation state.
+- Windows installation, live Docker downloads, hardware blur and phone notification delivery still need device qualification.
+
+## Gateway inference and GitHub checks
+
+- New integration checks default to AI assistance when the selected profile is a recognized Gateway. GitHub API checks still run in the app. The selected model analyzes the available results, and missed checks stay visible. Existing tasks retain their accepted mode.
+- Review the model for new messages when a saved chat and profile disagree. Tap the execution label to inspect the provider, model and request. A completed report can contain only application output.
+- Enable **Local-only inference** on a compatible Gateway profile to block other model routes. The updated Gateway must verify the local backend and the selected model. GitHub and other authorized online tools can still connect.
+- Inspect measured token counts and rates when the backend supplies them. Windows and authenticated connections can show NVIDIA host measurements when available. Shared LAN connections omit host readings. These readings do not establish which model layers ran on the GPU.
+- Recover abandoned queue work and report stalled indexing. Requests that may have started stay protected from automatic replay.
+
+## Modular Lite and task recovery
+
+- Start with Modular Lite and add Local AI, Image Studio, Voice, Offline Memory, Document Studio or Maps from Plugin Marketplace. Pause and resume downloads, inspect storage and keep models when removing a companion.
+- Review multiple GitHub pull request branches against their own revisions, continue past skipped workflow pages and see verified requirement counts in exported conversations.
+- Keep paused decisions separate from failures. Share duplicate Ultra advisory notes once and retain incomplete checks when a provider reaches its output limit.
+- Check diagnostic recording before export and inspect sampled Java and native heap use for a recorded run.
+
+Physical device migration, independent plugin inference and the 20-trial completion campaign must pass before Modular Lite can be promoted. GenieX and specialized voice backends still require their compatible builds.
+
+## Virtual Assist highlights
+
+Choose team scores, topic news and neighbourhood updates in Virtual Assist. Open a highlight to start a chat, or dismiss it from Home. Automatic team follows and local searches require separate opt-ins.
+
+Sports and local highlights depend on public sources and can be delayed or incomplete. Team detection covers supported teams only. Live accuracy, background timing and notification delivery still need verification on a physical phone.
 
 ## December 25 · Welcome, plugins and Gateway Marketplace
 
@@ -6,7 +42,11 @@
 - Manage search engines, readers, crawlers and specialist sources under Web Search. Amazon offers public search without an API key and can use an authorized SerpApi connection.
 - Enable Memory to recall relevant details across eligible conversations. Virtual Assist can schedule reminders and public follow-up searches, with a briefing in a regular chat.
 - Install and verify Gateway web tools from the Windows Marketplace or an authorized Android owner connection. Home separates everyday actions from hardware details.
-- Show supported chart data and simple flow diagrams in chat. High through Ultra prefer visual explanations when the evidence supports them. Popups switch to an opaque background when blur is unavailable.
+- Show supported chart data and simple flow diagrams in chat. High through Ultra prefer visual explanations when the evidence supports them.
+- Keep the translucent tint when blur is switched off. Paused or overloaded windows use a solid surface for readability.
+- Turn specialist access back on in Ultra settings and choose which profiles can make requests. Each profile keeps its own permissions.
+- Retry a reminder after making room for it. Chat also accepts standalone timeline and chart data and preserves more words across interrupted replies.
+- Virtual Assist keeps a blocked reminder or search available for review. Chat recognizes timeline data that has already been rendered.
 
 Virtual Assist uses Android background scheduling, so delivery times can vary. Search briefings summarize public results and can miss updates. Gateway add-ons need Docker Desktop. Windows installation, physical phone pairing, notifications and live blur performance still need device qualification.
 
@@ -19,6 +59,8 @@ Virtual Assist uses Android background scheduling, so delivery times can vary. S
 
 ## December 25 · Answer delivery and GitHub recovery
 
+- Explain missing checks and changes to tool access in GitHub chat. An unknown review decision can trigger one live refresh for the same pull request and revisions.
+- Keep GitHub review reads tied to the selected revision. Recover verified findings if an answer reaches its length limit and show what remains to be checked.
 - Recover long timeline panels locally, bound short Instant follow-ups, preserve continuation boundaries and distinguish visible draws, provider outcomes and GitHub qualification. Fall back to pinned metadata and workflow directory reads when GitHub responses exceed the inspection limit.
 - Live provider latency, device frame presentation, process restart and repository-wide GitHub conformance still require qualification on the selected build.
 
@@ -1084,7 +1126,7 @@ New diagnostic cause values require an updated report receiver; clients verify s
 - Keep Pocket captions synchronized through word-end corrections, speech-rate changes, trimmed pauses and updated playback clocks. Require complete lexical cue coverage in native smoke checks. Corrections that move behind playback retain observed timing boundaries; unusable caption intervals are omitted without interrupting valid audio.
 - Add local final-audio caption alignment for compiled Pocket GPU/NPU with an explicitly installed caption pack, a bounded background analysis copy and separate alignment provenance. Unmatched words remain untimed instead of receiving invented durations.
 
-Android build **153** and Windows Gateway **18.1.6** use the Gateway 18 contract.
+Android build **154** and Windows Gateway **18.1.7** use the Gateway 18 contract.
 
 This version pair supersedes Android 0.9.66.18 (build 152) and Gateway 18.1.5 for the intelligence upgrade in PR #2651. PR #2646 requested the earlier versions from main commit `6435462ac6f306d63b720205a9f2aafc33de1e4d`. This release keeps its sixteen build-151 runtime repairs and adds the changes listed below.
 

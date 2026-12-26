@@ -62,6 +62,8 @@ internal class ProviderSessionDispatcher(
         localOptions: suspend () -> LocalProviderSessionOptions = { LocalProviderSessionOptions() }
     ): AgentProviderSession {
         val context = currentCoroutineContext()
+        val localOnly = context[dev.chungjungsoo.gptmobile.data.network.gateway.LocalGatewayTurn]
+        localOnly?.requireProfile(platform)
         val exclusive = context[dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn]
         if (exclusive != null) {
             check(
@@ -81,6 +83,7 @@ internal class ProviderSessionDispatcher(
         val accepted = context[AcceptedIntelligenceEffortScope]
         val acceptedEffort = accepted?.effort
         val withPreference = constraints.copy(
+            lockSelectedRoute = constraints.lockSelectedRoute || localOnly != null,
             profileReasoningPreference = constraints.profileReasoningPreference ?: accepted?.profileReasoningPreferences?.get(platform.uid)
         )
         val attributed = if (acceptedEffort != null &&

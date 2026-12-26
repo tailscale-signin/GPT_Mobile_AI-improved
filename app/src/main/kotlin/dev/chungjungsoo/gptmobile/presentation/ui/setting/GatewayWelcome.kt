@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Computer
@@ -26,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -58,13 +60,13 @@ internal fun GatewayWelcome(onDismiss: () -> Unit) {
                     ) {
                         Icon(Icons.Rounded.Computer, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
                         Text("Meet Gateway", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Text("Bring the power of your Windows PC to GPT Mobile.", color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("Use your Windows PC from Nexus AI.", color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
-                    GatewayIntroSection("What you can do", "Run AI on your computer, use its workspace tools and continue conversations from your phone.")
-                    GatewayIntroSection("Before you start", "Open Gateway on your Windows PC and connect both devices to a reachable network.")
-                    GatewayIntroSection("1 · Create an invitation", "In Gateway on your PC, create a pairing invitation.")
-                    GatewayIntroSection("2 · Connect your phone", "Open the invitation on this phone and approve the connection.")
-                    GatewayIntroSection("3 · Choose your profile", "Select a Gateway model in the connection settings to start chatting.")
+                    GatewayIntroSection("What you can do", "Run AI on your PC, install plugin packs and continue chats from your phone.")
+                    GatewayWindowsInstaller()
+                    GatewayIntroSection("1 · Find your PC", "Use the same private Wi-Fi. In Windows Gateway, select Devices, then Show pairing code.")
+                    GatewayIntroSection("2 · Enter the code", "Select your PC on this phone and enter the four characters shown on the PC.")
+                    GatewayIntroSection("3 · Approve once", "Compare the groups on both screens and choose Allow on the PC. Nexus AI remembers this connection.")
                 }
                 Button(
                     onClick = {
@@ -84,5 +86,25 @@ private fun GatewayIntroSection(title: String, description: String) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+// A Gateway release is separate from the latest Android release. Never guess a
+// download URL or send a Windows executable to the Android package installer.
+private const val GATEWAY_WINDOWS_RELEASES = "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/releases?q=Gateway"
+
+@Composable
+internal fun GatewayWindowsInstaller() {
+    val handler = LocalUriHandler.current
+    var unavailable by rememberSaveable { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("On Windows, open the newest Gateway release and run the x64 setup file.", style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = { unavailable = runCatching { handler.openUri(GATEWAY_WINDOWS_RELEASES) }.isFailure }) {
+            Text("Get Gateway for Windows")
+        }
+        if (unavailable) {
+            Text("Copy this link and open it on your PC.", style = MaterialTheme.typography.bodySmall)
+            SelectionContainer { Text(GATEWAY_WINDOWS_RELEASES, style = MaterialTheme.typography.bodySmall) }
+        }
     }
 }

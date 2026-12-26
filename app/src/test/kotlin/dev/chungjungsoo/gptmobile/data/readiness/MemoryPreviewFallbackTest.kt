@@ -55,4 +55,26 @@ class MemoryPreviewFallbackTest {
         val coordinator = MemoryPreviewCoordinator(vault, backgroundScope)
         assertSame(lexical, coordinator.submitted(1, "local", "toolbar", 7, true, false, "", 50))
     }
+
+    @Test fun coldSendAndConcurrentInterestLearningKeepRelevantRecallWithoutSharingAfterRevocation() = runTest {
+        val vault = mockk<FactVaultRepository>()
+        val initial = FactVaultSnapshot(enabled = true)
+        val state = MutableStateFlow(FactVaultSnapshot())
+        coEvery { vault.state } returns state
+        coEvery { vault.ensureLoadedReadOnly() } coAnswers { state.value = initial }
+        val coordinator = MemoryPreviewCoordinator(vault, backgroundScope)
+        val selected = FactRecall(includesHistory = true)
+        val topic = dev.chungjungsoo.gptmobile.data.rag.MemoryTopicEvidence("coffee", "personal", setOf("1:2"), 20L)
+        coEvery { vault.recallReadOnly("coffee", 1, 2, true, false, "", false) } coAnswers {
+            state.value = initial.copy(topics = listOf(topic))
+            selected
+        }
+        coEvery { vault.recallReadOnly("coffee", 1, 2, true, false, "", true) } coAnswers { awaitCancellation() }
+        assertSame(selected, coordinator.submitted(1, "local", "coffee", 2, true, false, "", 50))
+        coEvery { vault.recallReadOnly("coffee", 1, 2, true, false, "", true) } coAnswers {
+            state.value = initial.copy(enabled = false)
+            selected
+        }
+        org.junit.Assert.assertEquals(FactRecall(), coordinator.submitted(1, "local", "coffee", 2, true, false, "", 50))
+    }
 }

@@ -141,6 +141,7 @@ class Admission:
             await JSONResponse({"error": {"code": code}}, status_code=status, headers={"Cache-Control": "no-store", "X-Gateway-Admission-Error": code})(scope, receive, send)
         pairs = [(k.decode("latin1").lower(), v.decode("latin1")) for k, v in scope.get("headers", [])]
         sensitive = {"host", "origin", "authorization", "tailscale-user-login", "x-gateway-csrf", "x-gateway-management",
+                     "x-nexus-execution-id", "x-nexus-local-only", "x-nexus-observation-key",
                      "x-melo-private-route", "x-gateway-profile-id", "x-gateway-profile-name-base64", "x-gateway-conversation-retention",
                      "x-gateway-installation-id", "x-gateway-principal-id", "idempotency-key", "x-gateway-control-principal"}
         if any(sum(k == name for k, _ in pairs) > 1 for name in sensitive):
@@ -150,6 +151,8 @@ class Admission:
         # if the client posts to an old route or a proxy rewrites the path.
         if "x-melo-private-route" in headers and (scope.get("path") != "/gateway/privacy/inference" or scope["method"] != "POST"):
             return await deny("PRIVACY_SERVICE_UNVERIFIED")
+        if "x-nexus-local-only" in headers and (scope.get("path") not in {"/chat/completions", "/v1/chat/completions"} or scope["method"] != "POST"):
+            return await deny("EXECUTION_PRIVACY_BLOCKED")
         host = headers.get("host", "")
         # Open network mode accepts the actual destination IP plus explicitly
         # configured hostnames. Arbitrary DNS names would allow DNS rebinding.
@@ -197,7 +200,7 @@ class Admission:
         if engineering_path and not principal.engineering_allowed and not (public_map_path and 'tools' in principal.scopes):
             return await deny("engineering_scope_required")
         if self.config.mode in {"trusted_proxy", "open_network"} and not principal.local_admin:
-            public_reads = {"/gateway/privacy/inference", "/models", "/gateway/capabilities", "/gateway/ready", "/gateway/live", "/gateway/v13", "/gateway/v14", "/gateway/v15", "/gateway/v16", "/gateway/v17", "/gateway/v18", "/gateway/connections", "/gateway/tools", "/gateway/session", "/gateway/dashboard"}
+            public_reads = {"/gateway/privacy/inference", "/models", "/gateway/capabilities", "/gateway/ready", "/gateway/live", "/gateway/v13", "/gateway/v14", "/gateway/v15", "/gateway/v16", "/gateway/v17", "/gateway/v18", "/gateway/connections", "/gateway/tools", "/gateway/session", "/gateway/dashboard", "/gateway/telemetry"}
             job_path = path == "/gateway/jobs" or path.startswith("/gateway/jobs/")
             if scope["method"] in {"GET", "HEAD"}:
                 landing_page = self.config.mode == "open_network" and request_path in LANDING_PATHS

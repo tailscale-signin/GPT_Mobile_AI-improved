@@ -30,6 +30,40 @@ from v14.execution_binding import ExecutionBindingError
 
 
 class ConversationJobStateTests(unittest.TestCase):
+    def test_queue_monitor_requires_durable_jobs_and_joins_on_shutdown(self):
+        async def scenario(enabled):
+            state = ServiceState(1)
+            started, stopped = asyncio.Event(), asyncio.Event()
+
+            async def monitor(runtime):
+                started.set()
+                try:
+                    await asyncio.Event().wait()
+                finally:
+                    stopped.set()
+
+            runtime = SimpleNamespace(process_chat_payload=Mock(), start_gateway_background_services=Mock(),
+                                      close_all_mcp_sessions=Mock(), startup_services_started=True)
+            if enabled is not None:
+                runtime.GATEWAY_DURABLE_JOBS = enabled
+            if not enabled:
+                runtime.gateway_conversations = Mock()
+            state.install(runtime)
+            with patch.object(state, '_monitor_queues', monitor):
+                async with state.lifespan(runtime, 1)(None):
+                    if enabled:
+                        await asyncio.wait_for(started.wait(), 1)
+                    else:
+                        await asyncio.sleep(0)
+                        runtime.gateway_conversations.pending_generation.assert_not_called()
+                    self.assertEqual(bool(enabled), started.is_set())
+            self.assertEqual(bool(enabled), stopped.is_set())
+            runtime.close_all_mcp_sessions.assert_called_once()
+
+        for enabled in (None, False, True):
+            with self.subTest(enabled=enabled):
+                asyncio.run(scenario(enabled))
+
     def test_saved_job_state_is_principal_scoped_and_distinguishes_terminal_work(self):
         with sqlite3.connect(':memory:') as db:
             db.row_factory = sqlite3.Row
@@ -518,6 +552,93 @@ class ConversationHTTPTests(unittest.TestCase):
                 restored.append(content)
             self.assertEqual(['Inspect the repository', 'SQLite reply'] + contents, restored)
 
+    def defer_generation(self, client, command, headers):
+        body = self.payload(command, command)
+        body['_gateway_performance'] = {'request_role': 'primary', 'allow_gateway_local_tools': True}
+        with patch.object(self.runtime, 'process_chat_payload', return_value=(503, {
+                '_gateway_deferred': True, 'error': {'code': 'gateway_restarting', 'message': 'Restarting'}})) as live:
+            response = client.post('/v1/chat/completions', json=body, headers=headers)
+            self.assertEqual(503, response.status_code, response.text)
+            return response.headers['x-gateway-job-id'], live.call_args.args[0]
+
+    def recover_deferred(self):
+        self.runtime.job_registry.clear()
+        self.runtime.singleflight_workers.clear()
+        self.runtime.durable_job_initialized = False
+        self.runtime.init_durable_job_store()
+        self.runtime.gateway_draining = self.gateway.service.draining = False
+        async def recover():
+            restarted = ServiceState(1)
+            await restarted.recover_queued(self.runtime)
+            await asyncio.gather(*list(restarted.recovery_tasks))
+        asyncio.run(recover())
+
+    def test_restart_preserves_authenticated_local_only_and_client_owned_dispatch_policy(self):
+        from v14.execution_telemetry import before_dispatch, observe, strict_http_session
+        from v14.conversations import GenerationCheckpointChanged, generation_route
+        headers = {'X-Gateway-Request-Role': 'github-final-explanation', 'X-Gateway-Delegated-Worker': 'true',
+                   'X-Gateway-Allow-Local-Tools': 'false', 'X-Nexus-Execution-ID': 'a' * 32, 'X-Nexus-Local-Only': '1'}
+        with self.client() as client:
+            job_id, live = self.defer_generation(client, 'strict-deferred', headers)
+        row = self.runtime.gateway_conversations.pending_generation(job_id)
+        queued = json.loads(row['payload_json'])
+        self.assertEqual(live['_gateway_performance'], queued['_gateway_performance'])
+        self.assertTrue(queued['_gateway_local_only'])
+        self.assertEqual('a' * 32, queued['_gateway_observation_id'])
+        with self.assertRaises(GenerationCheckpointChanged):
+            generation_route(row, dict(live, _gateway_performance={'allow_gateway_local_tools': True}))
+        def delegate(incoming, policy, progress, cancel, hard):
+            self.assertEqual('github-final-explanation', policy['request_role'])
+            self.assertTrue(policy['delegated_worker'])
+            self.assertTrue(policy['github_client_owned'])
+            self.assertFalse(policy['allow_gateway_local_tools'])
+            self.assertEqual(job_id, policy['affinity_key'])
+            before_dispatch(strict_http_session().root + '/v1/chat/completions', incoming)
+            observe({'model': 'local'}, final=True)
+            return self.completion(incoming, cancel, progress, hard)
+        with patch.object(self.runtime, '_v12_delegate_model_round', side_effect=delegate) as selected, \
+                patch('v14.execution_telemetry._strict_weights') as weights:
+            self.recover_deferred()
+            selected.assert_called_once()
+            weights.assert_called_once()
+        self.assertEqual('completed', self.runtime.job_registry[job_id]['status'])
+
+    def test_restart_legacy_only_restores_policy_proved_by_the_original_admission_digest(self):
+        from v14.conversations import generation_binding, generation_route
+        journal = self.runtime.gateway_conversations
+        with self.client() as client:
+            ordinary, live = self.defer_generation(client, 'legacy-ordinary', {})
+            delegated, _ = self.defer_generation(client, 'legacy-isolated', {'X-Gateway-Request-Role': 'retrieval-review',
+                'X-Gateway-Delegated-Worker': 'true', 'X-Gateway-Allow-Local-Tools': 'false'})
+            damaged, _ = self.defer_generation(client, 'legacy-malformed', {})
+        for job_id in (ordinary, delegated, damaged):
+            row = journal.pending_generation(job_id)
+            payload = json.loads(row['payload_json'])
+            payload['_gateway_performance'] = {'allow_gateway_local_tools': True}
+            for invalid in (dict(payload, gateway='damaged'), dict(payload, _gateway_local_only=True),
+                            dict(payload, _gateway_observation_id='', _gateway_local_only=True), payload):
+                self.assertFalse(journal.restore_generation_policy(row, invalid, None))
+            if job_id == damaged:
+                payload['gateway'] = 'damaged'
+            raw = json.dumps(payload)
+            guard = generation_binding(generation_route(row), job_id, row['principal'], row['deadline'], raw,
+                                       version='gateway.generation.v1')
+            journal.tx(lambda db: db.execute('UPDATE gateway_generation_admissions SET payload_json=?,binding_fingerprint=? WHERE job_id=?',
+                                             (raw, guard, job_id)))
+        original = self.runtime.process_chat_payload
+        try:
+            self.runtime.process_chat_payload = model = Mock(side_effect=self.completion)
+            ServiceState(1).install(self.runtime)
+            self.recover_deferred()
+            model.assert_called_once()
+            self.assertEqual(live['_gateway_performance'], model.call_args.args[0]['_gateway_performance'])
+        finally:
+            self.runtime.process_chat_payload = original
+        self.assertEqual('completed', self.runtime.job_registry[ordinary]['status'])
+        for job_id in (delegated, damaged):
+            self.assertEqual(409, self.runtime.job_registry[job_id]['status_code'])
+            self.assertEqual('queued_execution_policy_unavailable', self.runtime.job_registry[job_id]['_result']['error']['code'])
+
     def test_restart_dispatches_only_proved_undispatched_queue_records(self):
         self.runtime.init_durable_job_store()
         for name, dispatched in (('retained-queued', False), ('possibly-dispatched', True)):
@@ -571,6 +692,128 @@ class ConversationHTTPTests(unittest.TestCase):
         finally:
             admission_context.reset(marker)
         return payload
+
+    def test_live_queue_monitor_recovers_an_orphan_once_without_restarting_the_gateway(self):
+        service = ServiceState(1)
+        entered, release = threading.Event(), threading.Event()
+
+        def complete(*args):
+            entered.set()
+            self.assertTrue(release.wait(5))
+            return self.completion(*args)
+
+        async def scenario():
+            async with service.lifespan(self.runtime, 2)(None):
+                # Simulate losing the submitting observer after durable admission,
+                # before its worker is registered with the single-flight owner.
+                payload = self.register_pending_generation('lost-worker')
+                current = self.runtime.job_registry['lost-worker']
+                original = current['_hard_cancel_event']
+                try:
+                    self.assertTrue(await asyncio.to_thread(entered.wait, 3))
+                    await service.recover_queued(self.runtime, monitor=True)
+                    self.assertEqual(1, len(service.recovery_tasks))
+                    self.assertEqual(1, service.snapshot()['orphanedWorkersRescheduled'])
+                    # A late caller still holds its original cancellation signal.
+                    # It must neither generate again nor finish the recovered job.
+                    code, result = self.runtime.process_chat_payload(
+                        dict(payload, _gateway_job_id='lost-worker'), threading.Event(), None, original)
+                    self.assertEqual('queued_worker_replaced', result['error']['code'])
+                    self.runtime.finish_gateway_job('lost-worker', code, result, expected_generation=current['generation'])
+                    self.assertEqual('running', current['status'])
+                finally:
+                    release.set()
+                await asyncio.gather(*list(service.recovery_tasks))
+                self.assertEqual('completed', self.runtime.job_registry['lost-worker']['status'])
+                self.assertEqual('finished', self.runtime.gateway_conversations.pending_generation('lost-worker')['dispatch_state'])
+
+        with patch.object(self.runtime, 'process_chat_payload', side_effect=complete) as model, \
+                patch.object(service, 'QUEUE_MONITOR_INTERVAL', .02), patch.object(service, 'ORPHAN_GRACE', 0):
+            service.install(self.runtime)
+            asyncio.run(scenario())
+            self.assertEqual(1, model.call_count)
+
+    def test_live_monitor_fences_active_cancelled_unowned_and_unconfirmed_jobs(self):
+        service = ServiceState(1)
+        service.ORPHAN_GRACE = 0
+        for name in ('live', 'uncertain', 'cancelled', 'wrong-owner', 'unconfirmed', 'new-request', 'stale', 'physical'):
+            self.register_pending_generation(name)
+        self.runtime.singleflight_workers['live'] = {'task': object()}
+        self.runtime.singleflight_workers['uncertain'] = {'persistence_error': OSError()}
+        self.runtime.cancel_gateway_job('cancelled')
+        self.runtime.gateway_conversations.tx(lambda db: db.execute(
+            "UPDATE gateway_generation_admissions SET dispatch_state='dispatched' WHERE job_id='unconfirmed'"))
+        self.runtime.job_registry['new-request']['queued_at'] = time.time() + 100
+        self.runtime.job_registry['stale']['generation'] = 'replacement'
+        physical = self.runtime.job_registry['physical']
+        physical['_queue_worker_entered'] = physical['_hard_cancel_event']
+        owns = self.store.owns
+        async def scenario():
+            await service.recover_queued(self.runtime, monitor=True)
+            self.assertFalse(service.recovery_tasks)
+
+        with patch.object(self.store, 'owns', side_effect=lambda key, owner: key != 'wrong-owner' and owns(key, owner)), \
+                patch.object(self.runtime, 'process_chat_payload') as model:
+            service.install(self.runtime)
+            asyncio.run(scenario())
+            model.assert_not_called()
+        self.assertEqual('cancelled', self.runtime.job_registry['cancelled']['status'])
+        self.assertEqual('dispatched', self.runtime.gateway_conversations.pending_generation('unconfirmed')['dispatch_state'])
+
+    def test_monitor_replaces_startup_observer_only_after_proof_of_abandonment_before_submission(self):
+        service = ServiceState(1)
+        service.ORPHAN_GRACE = 0
+        self.register_pending_generation('before-submission')
+        async def scenario():
+            await service.recover_queued(self.runtime)
+            observer = next(iter(service.recovery_tasks))
+            observer.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await observer
+            await asyncio.sleep(0)
+            self.assertFalse(service.physical_calls)
+            self.assertEqual('queued', self.runtime.job_registry['before-submission']['status'])
+            await service.recover_queued(self.runtime, monitor=True)
+            await asyncio.gather(*list(service.recovery_tasks))
+            self.assertEqual('completed', self.runtime.job_registry['before-submission']['status'])
+            self.assertEqual(1, service.snapshot()['orphanedWorkersRescheduled'])
+
+        with patch.object(self.runtime, 'process_chat_payload', side_effect=self.completion) as model:
+            service.install(self.runtime)
+            asyncio.run(scenario())
+            self.assertEqual(1, model.call_count)
+
+    def test_monitor_expires_only_undispatched_generation_even_when_recovery_lane_is_full(self):
+        service = ServiceState(1)
+        self.register_pending_generation('waiting')
+        self.register_pending_generation('already-claimed')
+        self.runtime.gateway_conversations.tx(lambda db: db.execute(
+            "UPDATE gateway_generation_admissions SET dispatch_state='dispatched' WHERE job_id='already-claimed'"))
+        hard = self.runtime.job_registry['waiting']['_hard_cancel_event']
+        async def scenario():
+            entered, release = threading.Event(), threading.Event()
+            def block():
+                entered.set()
+                release.wait(5)
+            busy = asyncio.create_task(service.recovery_lane.call(block))
+            try:
+                self.assertTrue(await asyncio.to_thread(entered.wait, 2))
+                with patch('v14.service.time.time', return_value=time.time() + 1000):
+                    await asyncio.wait_for(service.recover_queued(self.runtime, monitor=True), 1)
+                    self.assertTrue(hard.is_set())
+                    self.assertEqual('failed', self.runtime.job_registry['waiting']['status'])
+                    self.assertEqual('queue_deadline_exceeded', self.runtime.job_registry['waiting']['_result']['error']['code'])
+                    self.assertEqual('finished', self.runtime.gateway_conversations.pending_generation('waiting')['dispatch_state'])
+                    self.assertEqual(1, service.snapshot()['undispatchedJobsExpired'])
+                    self.assertEqual('queued', self.runtime.job_registry['already-claimed']['status'])
+                    self.assertFalse(service.recovery_tasks)
+            finally:
+                release.set()
+                await busy
+        with patch.object(self.runtime, 'process_chat_payload') as model:
+            service.install(self.runtime)
+            asyncio.run(scenario())
+            model.assert_not_called()
 
     def test_desktop_resume_wakes_queued_generations_once_and_result_polling_finishes(self):
         from v14.maintenance import install_maintenance

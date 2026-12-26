@@ -1,12 +1,13 @@
-"""Selected local-only authority for app-owned retrieval helper generations."""
+"""Pinned local inference sessions for retrieval, chat and engineering."""
 from __future__ import annotations
 
 import contextvars
 import json
 import os
+import re
 from contextlib import contextmanager
 from dataclasses import dataclass
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 import httpx
 import requests
@@ -16,6 +17,7 @@ from v14.private_inference import MAX_BYTES, local_backend
 
 
 _lease = contextvars.ContextVar('gateway_retrieval_local_lease', default=None)
+_bound_session = contextvars.ContextVar('gateway_bound_local_session', default=None)
 
 
 def unavailable():
@@ -47,6 +49,66 @@ class LocalSession(requests.Session):
         return super().request(method, target.geturl(), **kwargs)
 
 
+@contextmanager
+def bound_local_scope(route, binding):
+    """Pin metadata, tokenizer and generation requests to the same local origin."""
+    if 'LOCAL_ONLY' not in binding['required_capability_policy']:
+        yield
+        return
+    try:
+        root = local_backend(route['endpoint'])
+        if binding['requested_model_id'].lower().endswith((':cloud', '-cloud')):
+            raise ValueError()
+    except (TypeError, ValueError) as error:
+        raise ExecutionBindingError('EXECUTION_PRIVACY_BLOCKED', 'The selected model requires a local backend.') from error
+    with LocalSession(root) as session:
+        token = _bound_session.set(session)
+        try:
+            yield
+        finally:
+            _bound_session.reset(token)
+
+
+def bound_local_session():
+    return _bound_session.get()
+
+
+def _local_llama_allocation(props):
+    path = props.get('model_path')
+    return (isinstance(path, str) and path.lower().endswith('.gguf')
+            and '://' not in path and not path.startswith(('//', '\\\\'))
+            and not props.get('remote_host') and not props.get('remote_model'))
+
+
+def local_llama_weights(rows, model, props):
+    """Router catalogues need a unique exact entry and a model-scoped allocation."""
+    matches = [item for item in rows if item['id'] == model]
+    identity = props.get('model_alias') or props.get('model_id')
+    return (len(matches) == 1 and (identity == model or not identity and len(rows) == 1)
+            and _local_llama_allocation(props)
+            and not matches[0].get('remote_host') and not matches[0].get('remote_model'))
+
+
+def local_ollama_digest(catalog, model):
+    matches = [item for item in catalog if isinstance(item, dict) and item.get('name') == model]
+    if len(matches) != 1 or model.lower().endswith((':cloud', '-cloud')):
+        return None
+    item = matches[0]
+    digest = item.get('digest')
+    if (item.get('remote_host') or item.get('remote_model') or not isinstance(digest, str)
+            or not re.fullmatch(r'(?:sha256:)?[0-9a-f]{64}', digest)
+            or not isinstance(item.get('details'), dict) or item['details'].get('format') != 'gguf'
+            or type(item.get('size')) is not int or item['size'] <= 0):
+        return None
+    return digest.removeprefix('sha256:')
+
+
+def local_ollama_weights(show):
+    return (not show.get('remote_host') and not show.get('remote_model')
+            and isinstance(show.get('details'), dict) and show['details'].get('format') == 'gguf'
+            and isinstance(show.get('model_info'), dict) and bool(show['model_info'].get('general.architecture')))
+
+
 def _json(client, method, url, payload=None):
     with client.stream(method, url, json=payload) as response:
         response.raise_for_status()
@@ -63,27 +125,19 @@ def verify_model(root, model, kind):
     try:
         with httpx.Client(follow_redirects=False, trust_env=False, timeout=5) as client:
             if kind == 'LLAMA':
-                props = _json(client, 'GET', root + '/props')
-                path = props.get('model_path')
-                if not isinstance(path, str) or not path.lower().endswith('.gguf') or '://' in path:
+                query = urlencode({'model': model, 'autoload': 'false'})
+                props = _json(client, 'GET', root + '/props?' + query)
+                if not _local_llama_allocation(props):
                     raise unavailable()
                 models = _json(client, 'GET', root + '/v1/models')['data']
-                if len(models) != 1 or models[0]['id'] != model:
+                if not local_llama_weights(models, model, props):
                     raise unavailable()
             elif kind == 'OLLAMA':
-                import re
                 catalog = _json(client, 'GET', root + '/api/tags')['models']
-                matches = [item for item in catalog if isinstance(item, dict) and item.get('name') == model]
-                if len(matches) != 1:
-                    raise unavailable()
-                item = matches[0]
-                if (model.endswith((':cloud', '-cloud')) or item.get('remote_host') or item.get('remote_model')
-                        or not re.fullmatch(r'(?:sha256:)?[0-9a-f]{64}', item.get('digest', ''))
-                        or item.get('details', {}).get('format') != 'gguf' or item.get('size', 0) <= 0):
+                if not local_ollama_digest(catalog, model):
                     raise unavailable()
                 show = _json(client, 'POST', root + '/api/show', {'model': model})
-                if (show.get('remote_host') or show.get('remote_model') or show.get('details', {}).get('format') != 'gguf'
-                        or not show.get('model_info', {}).get('general.architecture')):
+                if not local_ollama_weights(show):
                     raise unavailable()
             else:
                 raise unavailable()
@@ -122,7 +176,7 @@ def retrieval_local_scope(base, model, provider=None, *, enabled):
 
 def local_http_session():
     current = _lease.get()
-    return current.session if current else None
+    return current.session if current else bound_local_session()
 
 
 def verify_local_dispatch(url, payload):

@@ -1,0 +1,84 @@
+package dev.chungjungsoo.gptmobile.data.workspace
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class AssistPreferences(
+    val greeting: Boolean = true,
+    val name: String = "",
+    val holidays: Boolean = false,
+    val regional: Boolean = false,
+    val region: String = "",
+    val mutedDates: List<String> = emptyList(),
+    val learning: Boolean = false,
+    val autoTeams: Boolean = false,
+    val games: Int = 3,
+    val news: Boolean = true,
+    val hideScores: Boolean = false,
+    val showHighlights: Boolean = true,
+    val compact: Boolean = false,
+    val nearby: Boolean = false,
+    val area: String = "",
+    val stores: Boolean = true,
+    val deals: Boolean = false,
+    val profile: String = "",
+    val showBubbles: Boolean = true,
+    val autoTopics: Boolean = false,
+    val stackedHome: Boolean = true,
+    val newChatWelcome: Boolean = true
+)
+
+@Serializable
+data class AssistFollow(
+    val id: String,
+    val name: String,
+    val started: Long,
+    val sourceChat: Int = 0,
+    val sourceMessage: Int = 0,
+    val limit: Int = 3,
+    val finals: List<String> = emptyList(),
+    val pinned: Boolean = false,
+    val paused: Boolean = false,
+    val team: Boolean = true,
+    val lastCheck: Long = 0L,
+    val lastGame: Long = 0L,
+    val lastNews: String = ""
+) {
+    val learned: Boolean get() = sourceChat > 0 && !pinned
+    val finished: Boolean get() = !pinned && finals.size >= limit
+}
+
+@Serializable
+data class AssistHighlight(
+    val id: String,
+    val kind: String,
+    val title: String,
+    val detail: String,
+    val source: String,
+    val url: String,
+    val at: Long,
+    val expires: Long,
+    val why: String,
+    val followId: String = "",
+    val news: String = "",
+    val newsUrl: String = "",
+    val deliveryId: String = "",
+    val briefing: String = "",
+    val replyProfile: String = ""
+) {
+    val deliveryKey: String get() = deliveryId.ifBlank { id }
+}
+
+@Serializable
+data class AssistFeedState(
+    val configured: Boolean = false,
+    val preferences: AssistPreferences = AssistPreferences(),
+    val follows: List<AssistFollow> = emptyList(),
+    val highlights: List<AssistHighlight> = emptyList(),
+    val muted: List<String> = emptyList(),
+    val dismissed: List<String> = emptyList(),
+    val status: String = "",
+    val lastLocal: Long = 0L,
+    val clearedAt: Long = 0L,
+    val opened: List<String> = emptyList()
+)

@@ -400,7 +400,7 @@ elif args[:2] == ["release", "create"]:
     print("https://github.com/owner/repo/releases/tag/untagged-fixture")
 elif args[:3] == ["api", "--method", "PATCH"]:
     assert args[3] == prefix + "/releases/17"
-    assert args[4:] == ["--field", "draft=false", "--silent"]
+    assert args[4:] == ["--field", "draft=false", "--raw-field", "make_latest=false", "--silent"]
     state["publications"] += 1
     release.update(draft=False, published_at="2026-11-07T00:00:00Z")
     save()

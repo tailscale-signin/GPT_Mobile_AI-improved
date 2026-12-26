@@ -52,6 +52,7 @@ object Route {
     const val PROFILE_BENCHMARKS = "profile_benchmarks?profileUid={profileUid}"
     const val DEBUG_DIAGNOSTICS = "debug_diagnostics"
     const val TOOL_CONNECTIONS = "tool_connections"
+    const val VIRTUAL_ASSIST = "tool_connections/virtual_assist"
     const val ADD_TOOL_CONNECTION = "tool_connections/add"
     const val EDIT_TOOL_CONNECTION = "tool_connections/edit/{connectionUid}"
     const val AUDIT_CONNECTION_REPAIR = "tool_connections/audit/{connectionUid}"

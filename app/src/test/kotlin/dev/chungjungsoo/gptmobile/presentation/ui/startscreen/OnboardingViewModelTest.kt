@@ -92,6 +92,27 @@ class OnboardingViewModelTest {
         assertEquals(true, progress.completed)
     }
 
+    @Test fun restoredDisabledProfileCountsAsLocalDataButNeedsSetup() = runTest(dispatcher) {
+        coEvery { settings.fetchPlatformV2s() } returns listOf(PlatformV2(name = "Free", enabled = false))
+        val model = OnboardingViewModel(store, settings, chats, backups)
+        advanceUntilIdle()
+        assertEquals(true, model.state.value.hasLocalData)
+        var destination: WelcomeDestination? = null
+        model.restored { destination = it }
+        advanceUntilIdle()
+        assertEquals(WelcomeDestination.SETUP, destination)
+    }
+
+    @Test fun turningTheOnlyFreeProfileOffReturnsToSetup() = runTest(dispatcher) {
+        val model = OnboardingViewModel(store, settings, chats, backups)
+        advanceUntilIdle()
+        coEvery { settings.fetchPlatformV2s() } returns listOf(PlatformV2(name = "Free", enabled = false))
+        var destination: WelcomeDestination? = null
+        model.finishAndRoute { destination = it }
+        advanceUntilIdle()
+        assertEquals(WelcomeDestination.SETUP, destination)
+    }
+
     @Test fun aProfileConnectedDuringTheTourOpensChatWithoutRepeatingSetup() = runTest(dispatcher) {
         val model = OnboardingViewModel(store, settings, chats, backups)
         advanceUntilIdle()

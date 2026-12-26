@@ -125,6 +125,67 @@ class GitHubReviewSourceHintsTest {
         )
     }
 
+    @Test fun incidentReviewStopsSpeculativeHeadersButRetainsEveryOutstandingWindowAndIssuedCursor() {
+        val request = "Analyze this current GitHub interaction against the latest PR branch."
+        val incident = "app/src/main/data/repository/ChatRepositoryImpl.kt"
+        val files = (1..63).map { file("app/src/main/data/Background$it.kt") } +
+            (1..9).map { file("app/src/main/data/ZAdded$it.kt", "added") } + file(incident)
+        val first = plan(files = files, request = request)
+        assertEquals(JsonPrimitive(137), first.checkpoint["header_fallback_windows"])
+        assertEquals(JsonPrimitive(incident), ranges(first).first()["path"])
+        val rows = first.recipes.mapIndexed { index, recipe ->
+            "read-$index" to receipt("github_read", recipe.getValue("arguments").jsonObject, json("{}"))
+        }.toMap()
+        val next = plan(rows, files, request)
+        assertTrue(next.recipes.isEmpty())
+        assertEquals(JsonPrimitive(129), next.checkpoint["remaining_windows"])
+        assertEquals(JsonPrimitive(129), next.checkpoint["deferred_header_windows"])
+        assertEquals(JsonPrimitive(0), next.checkpoint["pending_windows"])
+        assertFalse(next.checkpoint["source_review_verified"] == JsonPrimitive(true))
+        val cursor = json("""{"tool":"github_read","arguments":{"view_cursor":"saved:20:8192"}}""")
+        val saved = JsonObject(rows.getValue("read-0") + ("view" to buildJsonObject { put("continuation_call", cursor) }))
+        assertEquals(cursor, plan(rows + ("read-0" to saved), files, request).recipes.single())
+        for (full in listOf("$request Review every changed file.", "$request Make an exhaustive review.", "$request Make a complete review.", "$request Review each changed file.", "Review the whole PR.")) {
+            val resumed = plan(rows, files, full)
+            assertTrue(resumed.recipes.isNotEmpty())
+            assertEquals(JsonPrimitive(0), resumed.checkpoint["deferred_header_windows"])
+            assertEquals(JsonPrimitive(129), resumed.checkpoint["remaining_windows"])
+        }
+    }
+
+    @Test fun incidentReviewKeepsNamedPathsAndNewLocationsBeyondTheHeaderSample() {
+        val request = "Analyze this current GitHub interaction against the latest PR branch."
+        val files = (1..6).map { file("app/src/main/Part$it.kt") } + file()
+        val rows = plan(files = files, request = request).recipes.mapIndexed { index, recipe ->
+            "read-$index" to receipt("github_read", recipe.getValue("arguments").jsonObject, json("{}"))
+        }.toMap()
+        val located = plan(rows + ("search" to search()), files, request)
+        assertEquals(JsonPrimitive(1750), ranges(located).single { it["path"] == JsonPrimitive(path) }["start_line"])
+        val named = plan(rows, files, "$request Inspect app/src/main/Part6.kt.")
+        assertTrue(ranges(named).any { it["path"] == JsonPrimitive("app/src/main/Part6.kt") })
+    }
+
+    @Test fun targetedLocationUsesTheRecordedHeadLineWithoutInventingABaseHunk() {
+        val request = "Inspect $path:1830 against the latest PR branch."
+        val work = GitHubReviewSourceQueue.targeted(request, emptyMap(), base, head, "owner/repo", "selected")
+        assertEquals(json("""{"path":"$path","start_line":1822,"max_lines":160}"""), ranges(work).single())
+        assertEquals(json("""{"path":"$path","start_line":1,"max_lines":48}"""), ranges(work, base).single())
+        assertEquals(JsonPrimitive(false), work.checkpoint["changed_file_membership_verified"])
+        assertEquals(JsonPrimitive(false), work.checkpoint["inventory_complete"])
+    }
+
+    @Test fun targetedCiLocationCannotBeReissuedFromItsOwnReadOrTransferredToAnotherRevision() {
+        val observation = receipt("github_ci", json("""{"action":"logs"}"""), json("""{"head_sha":"$head","excerpt":"$path:1830 failed"}"""))
+        fun targeted(rows: Map<String, JsonObject>) = GitHubReviewSourceQueue.targeted("Review the latest PR", rows, base, head, "owner/repo", "selected")
+        val work = targeted(mapOf("ci" to observation))
+        assertEquals(JsonPrimitive(1822), ranges(work).single()["start_line"])
+        val call = work.recipes.first { it.getValue("arguments").jsonObject["commit_sha"] == JsonPrimitive(head) }
+        val read = receipt("github_read", call.getValue("arguments").jsonObject, json("""{"commit_sha":"$head","items":[{"path":"$path","start_line":1822}]}"""))
+        assertTrue(ranges(targeted(mapOf("source" to read, "ci" to observation))).isEmpty())
+        val foreign = JsonObject(observation + ("source_head_sha" to JsonPrimitive(base)))
+        assertTrue(targeted(mapOf("source" to read, "other" to foreign)).recipes.isEmpty())
+    }
+
     @Test fun unrelatedOrUntrustedReceiptCannotSteerTheSourceWindow() {
         val original = search()
         val bad = listOf(

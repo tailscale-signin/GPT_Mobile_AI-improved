@@ -10,10 +10,22 @@ internal sealed record AnswerVisual(string Kind, string Title, string[] Columns,
 {
     public static bool Named(string language) => language.Trim().ToLowerInvariant() is
         "gpt-ui" or "gptmobile-visual" or "gpt-visual" or "chart" or "chartjs" or "chart.js" or
-        "graph" or "visual" or "nexus-visual" or "diagram" or "mermaid";
+        "graph" or "visual" or "nexus-visual" or "diagram" or "mermaid" or "chart-json" or "graph-json" or "gptmobile-chart";
+
+    private static readonly Regex ChartType = new(
+        @"""type""\s*:\s*""(line|bar|pie|doughnut|grouped-bar|diagram|timeline)""", RegexOptions.NonBacktracking);
+
+    private static bool ChartPrefix(string text, int start)
+    {
+        if (start >= text.Length) return false;
+        string sample = text.Substring(start, Math.Min(768, text.Length - start)).TrimStart();
+        return sample.StartsWith('{') && ChartType.IsMatch(sample) &&
+            (sample.Contains("\"labels\"") || sample.Contains("\"columns\""));
+    }
 
     public static string Preview(string text)
     {
+        if (text.Length <= 32768 && ChartPrefix(text, 0)) return "Preparing visual…";
         if (!text.Contains("```") && !text.Contains("~~~")) return text;
         int start = 0, copy = 0;
         string marker = "";
@@ -27,7 +39,8 @@ internal sealed record AnswerVisual(string Kind, string Title, string[] Columns,
             if (marker.Length == 0 && (line.StartsWith("```") || line.StartsWith("~~~")))
             {
                 marker = new string(line.TakeWhile(c => c == line[0]).ToArray());
-                visual = Named(line[marker.Length..]);
+                string language = line[marker.Length..].Trim().ToLowerInvariant();
+                visual = Named(language) || (language is "json" or "") && ChartPrefix(text, end + 1);
                 if (visual) projected.Append(text, copy, start - copy).Append("Preparing visual…");
             }
             else if (marker.Length >= 3 && line.Length >= marker.Length && line.All(c => c == marker[0]))
@@ -61,8 +74,7 @@ internal sealed record AnswerVisual(string Kind, string Title, string[] Columns,
     {
         language = language.Trim().ToLowerInvariant();
         if (raw.Length is < 2 or > 32768 || (!Named(language) && language is not ("" or "json"))) return null;
-        if (language == "mermaid") return Flow(raw);
-        if (!raw.TrimStart().StartsWith('{')) return null;
+        if (!raw.TrimStart().StartsWith('{')) return language == "json" ? null : Diagram(raw);
         try
         {
             using var data = JsonDocument.Parse(raw, new JsonDocumentOptions { MaxDepth = 12 });
@@ -85,25 +97,47 @@ internal sealed record AnswerVisual(string Kind, string Title, string[] Columns,
             }
             else
             {
-                if (root.EnumerateObject().Any(p => p.Name is not ("title" or "type" or "data" or "options"))) return null;
+                bool compact = root.TryGetProperty("labels", out _);
+                var names = root.EnumerateObject().Select(p => p.Name).ToArray();
+                if (names.Distinct().Count() != names.Length) return null;
+                if (compact)
+                {
+                    if (names.Any(n => n is not ("title" or "type" or "data" or "values" or "labels" or "label" or "datasets"))
+                        || names.Count(n => n is "data" or "values" or "datasets") != 1) return null;
+                }
+                else if (names.Any(n => n is not ("title" or "type" or "data" or "options"))) return null;
                 kind = kind switch
                 {
                     "line" => "line", "bar" => "grouped-bar", "pie" or "doughnut" => "distribution", _ => ""
                 };
                 if (kind.Length == 0) return null;
-                var chart = root.GetProperty("data");
+                var chart = compact ? root : root.GetProperty("data");
                 var categories = chart.GetProperty("labels");
-                var series = chart.GetProperty("datasets");
-                if (categories.GetArrayLength() is < 1 or > 64 || series.GetArrayLength() is < 1 or > 7 ||
-                    kind == "distribution" && series.GetArrayLength() != 1) return null;
+                if (categories.GetArrayLength() is < 1 or > 64) return null;
                 var labels = categories.EnumerateArray().Select(Cell).ToArray();
-                var datasets = series.EnumerateArray().ToArray();
-                if (datasets.Any(d => d.TryGetProperty("type", out _) || d.TryGetProperty("yAxisID", out _) ||
-                    d.TryGetProperty("stack", out _) || d.GetProperty("data").GetArrayLength() != labels.Length)) return null;
-                columns = ["Category", .. datasets.Select((d, i) =>
-                    Field(d, "label") is { Length: > 0 } label ? label : $"Series {i + 1}")];
-                rows = labels.Select((label, i) =>
-                    new[] { label }.Concat(datasets.Select(d => Cell(d.GetProperty("data")[i]))).ToArray()).ToArray();
+                var dataColumns = new List<JsonElement>();
+                var headings = new List<string> { "Category" };
+                if (compact && !chart.TryGetProperty("datasets", out _))
+                {
+                    dataColumns.Add(chart.TryGetProperty("values", out var values) ? values : chart.GetProperty("data"));
+                    headings.Add(chart.TryGetProperty("label", out var label) ? Cell(label) : "Value");
+                }
+                else
+                {
+                    var series = chart.GetProperty("datasets");
+                    if (series.GetArrayLength() is < 1 or > 7) return null;
+                    foreach (var dataset in series.EnumerateArray())
+                    {
+                        if (dataset.TryGetProperty("type", out _) || dataset.TryGetProperty("yAxisID", out _) ||
+                            dataset.TryGetProperty("stack", out _)) return null;
+                        headings.Add(Field(dataset, "label") is { Length: > 0 } label ? label : $"Series {headings.Count}");
+                        dataColumns.Add(dataset.GetProperty("data"));
+                    }
+                }
+                if (dataColumns.Any(d => d.GetArrayLength() != labels.Length)) return null;
+                columns = headings.ToArray();
+                rows = labels.Select((name, i) => new[] { name }.Concat(dataColumns.Select(d => Cell(d[i]))).ToArray()).ToArray();
+                return Series(kind, title.Length == 0 ? string.Join(" · ", columns.Skip(1)) : title, columns, rows);
             }
             if (title.Length > 200 || columns.Any(c => string.IsNullOrWhiteSpace(c) || c.Length > 120)
                 || rows.Any(r => r.Length != columns.Length || string.IsNullOrWhiteSpace(r[0]) ||
@@ -124,31 +158,127 @@ internal sealed record AnswerVisual(string Kind, string Title, string[] Columns,
         }
     }
 
-    private static readonly Regex Edge = new(
-        @"^([\w-]+)(?:\[([^\[\]<>]{1,80})\])?\s*-->\s*([\w-]+)(?:\[([^\[\]<>]{1,80})\])?$",
-        RegexOptions.NonBacktracking);
+    private static bool Label(string value, int limit) =>
+        !string.IsNullOrWhiteSpace(value) && value.Length <= limit && !value.Any(char.IsControl);
 
-    private static AnswerVisual? Flow(string text)
+    private static readonly Regex DecimalValue = new(@"^-?[0-9]{1,24}(?:\.[0-9]{1,12})?\z", RegexOptions.NonBacktracking);
+
+    private static AnswerVisual? Series(string kind, string title, string[] columns, string[][] rows)
     {
-        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (lines.Length is < 2 or > 33 || !Regex.IsMatch(lines[0].TrimEnd(';'), @"^(graph|flowchart)\s+(TD|TB|LR|RL|BT)$")) return null;
-        var nodes = new Dictionary<string, string>();
-        var links = new List<string[]>();
-        foreach (string line in lines.Skip(1))
+        bool shares = kind == "distribution";
+        if (!Label(title, 120) || columns.Length is < 2 or > 8 || columns.Any(c => !Label(c, 80))
+            || columns.Distinct().Count() != columns.Length || rows.Length is < 1 or > 64
+            || shares && (columns.Length != 2 || rows.Length > 12)
+            || rows.Select(r => r[0]).Distinct().Count() != rows.Length) return null;
+        foreach (var row in rows)
         {
-            var m = Edge.Match(line.TrimEnd(';'));
-            if (!m.Success) return null;
-            foreach (int i in new[] { 1, 3 })
+            if (!Label(row[0], shares ? 80 : 256) || row.Length != columns.Length) return null;
+            foreach (string cell in row.Skip(1))
             {
-                string id = m.Groups[i].Value, name = m.Groups[i + 1].Value;
-                if (id.Length > 80) return null;
-                if (name.Length == 0) continue;
-                if (nodes.TryGetValue(id, out var previous) && name != previous) return null;
-                nodes[id] = name;
+                if (cell.Length == 0 && !shares) continue;
+                if (!DecimalValue.IsMatch(cell) || Number(cell) is not double n || shares && n < 0) return null;
             }
-            links.Add([m.Groups[1].Value, m.Groups[3].Value]);
         }
+        for (int i = 1; i < columns.Length; i++)
+            if (!rows.Any(row => row[i].Length != 0)) return null;
+        return new AnswerVisual(kind, title, columns, rows);
+    }
+
+    private static readonly Regex Node = new(
+        @"^([\w-]+)(?:\[([^\[\]<>]+)\]|\(([^()<>]+)\)|\{([^{}<>]+)\})?$", RegexOptions.NonBacktracking);
+    private static readonly Regex Pie = new(@"^pie(?:\s+showData)?(?:\s+title\s+(.+))?$", RegexOptions.NonBacktracking);
+    private static readonly Regex Slice = new(@"^""([^""<>]+)""\s*:\s*([0-9]+(?:\.[0-9]+)?)$", RegexOptions.NonBacktracking);
+    private static readonly Regex Axis = new(
+        @"^""([^""]+)""(?:\s+-?[0-9]+(?:\.[0-9]+)?\s*-->\s*-?[0-9]+(?:\.[0-9]+)?)?$", RegexOptions.NonBacktracking);
+
+    private static string Unquote(string value) =>
+        value.Length >= 2 && value[0] == '"' && value[^1] == '"' ? value[1..^1] : value;
+
+    private static AnswerVisual? Diagram(string text)
+    {
+        if (text.Contains('<') || text.Contains("%%")) return null;
+        string[] lines = text.Split('\n').Select(line => line.Trim().TrimEnd(';'))
+            .Where(line => line.Length > 0).Take(67).ToArray();
+        if (lines.Length is < 2 or > 66) return null;
+        var body = lines.Skip(1);
+        if (lines[0] is "xychart" or "xychart-beta") return XY(body);
+        var pie = Pie.Match(lines[0]);
+        if (pie.Success)
+        {
+            var slices = new List<string[]>();
+            foreach (var line in body)
+            {
+                var m = Slice.Match(line);
+                if (!m.Success) return null;
+                slices.Add([m.Groups[1].Value, m.Groups[2].Value]);
+            }
+            return Series("distribution", pie.Groups[1].Success ? pie.Groups[1].Value : "Distribution",
+                ["Category", "Value"], slices.ToArray());
+        }
+        if (!Regex.IsMatch(lines[0], @"^(graph|flowchart)\s+(TD|TB|LR|RL|BT)$")) return null;
+        var nodes = new Dictionary<string, string>();
+        var links = new List<(string From, string To)>();
+        foreach (var line in body)
+        {
+            var chain = line.Split("-->", 34, StringSplitOptions.TrimEntries);
+            if (chain.Length is < 2 or > 33 || links.Count + chain.Length - 1 > 32) return null;
+            string? prior = null;
+            foreach (var expression in chain)
+            {
+                var m = Node.Match(expression);
+                if (!m.Success) return null;
+                string id = m.Groups[1].Value;
+                if (id.Length > 64) return null;
+                string name = Unquote(m.Groups[2].Value + m.Groups[3].Value + m.Groups[4].Value);
+                nodes.TryAdd(id, "");
+                if (name.Length > 0)
+                {
+                    if (!Label(name, 64) || nodes[id].Length > 0 && nodes[id] != name) return null;
+                    nodes[id] = name;
+                }
+                if (prior != null) links.Add((prior, id));
+                prior = id;
+            }
+        }
+        string Name(string id) => nodes[id].Length == 0 ? id : nodes[id];
+        if (nodes.Count > 16 || nodes.Keys.Select(Name).Distinct().Count() != nodes.Count
+            || links.Distinct().Count() != links.Count) return null;
         return new AnswerVisual("diagram", "Flow", ["From", "To"],
-            links.Select(edge => edge.Select(id => nodes.GetValueOrDefault(id, id)).ToArray()).ToArray());
+            links.Select(edge => new[] { Name(edge.From), Name(edge.To) }).ToArray());
+    }
+
+    private static AnswerVisual? XY(IEnumerable<string> lines)
+    {
+        string? title = null, axis = null, kind = null;
+        string[]? labels = null, values = null;
+        foreach (var line in lines)
+        {
+            int space = line.IndexOf(' ');
+            if (space < 1) return null;
+            string key = line[..space], body = line[(space + 1)..].Trim();
+            if (key == "title" && title == null) title = Unquote(body);
+            else if (key == "y-axis" && axis == null)
+            {
+                var match = Axis.Match(body);
+                if (!match.Success) return null;
+                axis = match.Groups[1].Value;
+            }
+            else if (body.StartsWith('[') && body.EndsWith(']'))
+            {
+                var parts = body[1..^1].Split(',', 65, StringSplitOptions.TrimEntries).Select(Unquote).ToArray();
+                if (parts.Length > 64 || parts.Any(v => string.IsNullOrWhiteSpace(v) || v.Contains('"'))) return null;
+                if (key == "x-axis" && labels == null) labels = parts;
+                else if ((key is "bar" or "line") && values == null)
+                {
+                    kind = key == "bar" ? "grouped-bar" : "line";
+                    values = parts;
+                }
+                else return null;
+            }
+            else return null;
+        }
+        if (labels == null || values == null || kind == null || labels.Length != values.Length) return null;
+        return Series(kind, title ?? axis ?? "Chart", ["Category", axis ?? "Value"],
+            labels.Zip(values, (x, y) => new[] { x, y }).ToArray());
     }
 }

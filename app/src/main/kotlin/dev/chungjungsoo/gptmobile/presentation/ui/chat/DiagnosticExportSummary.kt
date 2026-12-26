@@ -5,6 +5,13 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
+/** Inform before capture. Exporting never enables the recorder or changes privacy settings. */
+internal fun diagnosticRecordingWarning(recording: Boolean, privateSession: Boolean): String? = when {
+    privateSession -> "A private session has paused application logging. This export cannot recover events from that session."
+    !recording -> "App log recording is off. Critical events may be missing. To collect future events, enable Track app logs in Debug → Logs before reproducing the issue."
+    else -> null
+}
+
 /** Sharing a structurally valid ZIP is not proof that it contains diagnostic evidence. */
 internal fun diagnosticExportSummary(manifest: JsonObject): String {
     val stages = (manifest["stages"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
@@ -96,7 +103,12 @@ private fun diagnosticReadabilitySummary(preflight: JsonObject): String {
             if (stage["retentionWindowLimited"] == JsonPrimitive(true)) add("retention limit reached")
             if (count("overInspectionLimit") > 0 || count("uninspectedChunks") > 0) add("some records could not be inspected")
             if (stage.text("state") == "SOURCE_UNAVAILABLE") add("source unavailable")
-            if (stage.text("state") == "RECORDING_DISABLED_AT_CAPTURE") add("recording off at capture")
+            if (stage.text("state") == "RECORDING_DISABLED_AT_CAPTURE" || counts["trackingEnabledAtCapture"] == JsonPrimitive(false)) {
+                add("recording off at capture")
+            }
+            val criticalDrops = count("criticalDropsAtCapture")
+            if (key == "criticalLogs" && criticalDrops > 0) add("$criticalDrops critical events dropped by the recorder")
+            if (count("failedSourceCount") > 0) add("some log sources were unavailable")
         }
         val detail = if (details.isEmpty()) "" else " (${details.joinToString(", ")})"
         return "$label logs had ${count("readableRecords")} readable lines out of ${count("inspectedRecords")} inspected$detail."

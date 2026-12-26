@@ -213,30 +213,36 @@ internal fun VoiceSettingsScreen(
                     TextButton(onClick = { replayIntroduction = true }, modifier = Modifier.testTag("voice_intro_replay")) {
                         Text(stringResource(R.string.voice_intro_replay))
                     }
-                    VoiceSettingsCard("Speech & downloaded voices") { engineContent() }
-                    VoiceSettingsCard("Speech recognition") {
-                        VoiceRecognitionModelChoices(
-                            state.recognitionConfiguration.model,
-                            state.recognitionConfiguration.compute,
-                            state.recognitionConfiguration.threads,
-                            state.language,
-                            actions.selectRecognitionModel,
-                            actions.selectRecognitionCompute,
-                            actions.selectRecognitionThreads,
-                            automaticCompute = state.recognitionComputeAutomatic,
-                            selectAutomaticCompute = actions.selectAutomaticRecognitionCompute,
-                            automaticComputeReady = state.recognitionAutomaticReady,
-                            showAdvanced = false
-                        )
-                        if (state.recognitionBackend == VoiceRecognitionBackend.LOCAL_MOONSHINE) {
-                            LocalVoiceSetupCard(state.localModel, actions.installLocalModel, actions.cancelLocalModelInstall, actions.removeLocalModel, showRemove = true, model = state.recognitionConfiguration.model, compute = state.recognitionConfiguration.compute)
+                    val voice = dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE
+                    val installed = voice.available
+                    VoiceSettingsCard("Speech & downloaded voices") {
+                        if (installed) engineContent() else Text(voice.guidance)
+                    }
+                    if (installed) {
+                        VoiceSettingsCard("Speech recognition") {
+                            VoiceRecognitionModelChoices(
+                                state.recognitionConfiguration.model,
+                                state.recognitionConfiguration.compute,
+                                state.recognitionConfiguration.threads,
+                                state.language,
+                                actions.selectRecognitionModel,
+                                actions.selectRecognitionCompute,
+                                actions.selectRecognitionThreads,
+                                automaticCompute = state.recognitionComputeAutomatic,
+                                selectAutomaticCompute = actions.selectAutomaticRecognitionCompute,
+                                automaticComputeReady = state.recognitionAutomaticReady,
+                                showAdvanced = false
+                            )
+                            if (state.recognitionBackend == VoiceRecognitionBackend.LOCAL_MOONSHINE) {
+                                LocalVoiceSetupCard(state.localModel, actions.installLocalModel, actions.cancelLocalModelInstall, actions.removeLocalModel, showRemove = true, model = state.recognitionConfiguration.model, compute = state.recognitionConfiguration.compute)
+                            }
+                            VoiceRecognitionStatus(state.recognitionEvidence)
                         }
-                        VoiceRecognitionStatus(state.recognitionEvidence)
                     }
                     VoiceSettingsDisclosure("Advanced", "Timing, processing and diagnostics", "voice_settings_advanced") {
                         VoiceAdvancedPlaybackSettings(state, actions)
                         tuningContent(selectedTab)
-                        benchmarkContent()
+                        if (voice.bundled) benchmarkContent()
                     }
                 }
             }

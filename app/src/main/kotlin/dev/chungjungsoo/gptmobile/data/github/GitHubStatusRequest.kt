@@ -132,7 +132,10 @@ internal object GitHubStatusRequest {
                     (!repositoryMatches || health(task) && (head == null || branch == null))
                 val incompleteRead = last["success"] == JsonPrimitive(true) &&
                     incompleteObservation(operation, action, last, head, branch, needsReviews)
-                if (unusableClock(last) || missingStatusIdentity || incompleteRead) {
+                // A second compact read with the same arguments can return the cached UNKNOWN
+                // decision. Spend the single recovery on a live read of the same PR and revisions.
+                val incompleteReview = reviewOnly && last["success"] == JsonPrimitive(true) && (!reviewed(last) || truncated(last))
+                if (unusableClock(last) || missingStatusIdentity || incompleteRead || incompleteReview) {
                     if (last["success"] != JsonPrimitive(true) ||
                         (last["arguments"] as? JsonObject)?.get("verify_live") == JsonPrimitive(true) ||
                         last["remote_mutation"] == JsonPrimitive(true) ||
@@ -162,8 +165,7 @@ internal object GitHubStatusRequest {
                 val workflowUnavailable = action == "status" &&
                     successful.lastOrNull()?.let(GitHubStatusEvidence::data)
                         ?.get("status_availability")?.let { it as? JsonObject }?.get("latest_workflow") == JsonPrimitive("Workflow read was unavailable")
-                val incompleteReview = reviewOnly && last["success"] == JsonPrimitive(true) && !reviewed(last)
-                val recoverableObservation = forceLive || truncatedSource || incompleteChecks || workflowUnavailable || incompleteReview
+                val recoverableObservation = forceLive || truncatedSource || incompleteChecks || workflowUnavailable
                 if (!recoverableObservation && (successful.isNotEmpty() || !retryable)) return null
             }
             if (executable == null) {
@@ -338,7 +340,7 @@ internal object GitHubStatusRequest {
                     arguments["include_files"] == JsonPrimitive(false) &&
                     arguments["include_checks"] == JsonPrimitive(false)
             }
-            val currentPairFailed = moved.any { (_, receipt) ->
+            val currentPairFailure = moved.lastOrNull { (_, receipt) ->
                 val arguments = receipt["arguments"] as? JsonObject
                 fresh(receipt) &&
                     reviews.pending.any {
@@ -347,11 +349,12 @@ internal object GitHubStatusRequest {
                             arguments["expected_base_sha"] == JsonPrimitive(it.base)
                     }
             }
-            if (!currentPairFailed) return null
-            // Status observes current open PRs. Refresh their membership once after
-            // the first changed pair; never rewrite a pinned analysis or keep
-            // chasing a moving branch. The original failure and old pages remain
-            // retained, and new review reads must use the freshly observed pair.
+            val number = (currentPairFailure?.value?.get("arguments") as? JsonObject)?.get("pull_number") ?: return null
+            // A race on one PR does not spend another PR's recovery. Preserve
+            // the first attempt identity per PR even past the freshness window.
+            // Bound total refreshes and never chase the same moving PR twice.
+            val firstFailures = moved.distinctBy { (_, row) -> (row["arguments"] as? JsonObject)?.get("pull_number") }
+            val first = firstFailures.take(3).firstOrNull { (_, row) -> (row["arguments"] as? JsonObject)?.get("pull_number") == number } ?: return null
             return call(
                 "github_pr",
                 buildJsonObject {
@@ -361,7 +364,7 @@ internal object GitHubStatusRequest {
                     put("page", 1)
                     put("verify_live", true)
                 },
-                afterReceiptId = moved.first().key,
+                afterReceiptId = first.key,
                 retainAttemptIdentity = true
             )
         }
@@ -553,6 +556,7 @@ internal object GitHubStatusRequest {
         val checkInventory = selectedHead?.content?.let { GitHubStatusEvidence.checks(selectedReceipts, it, now, epoch) }
         val checkBlocker = if (selectedHead != null && checkInventory != null) GitHubStatusEvidence.checkBlocker(selectedReceipts, selectedHead.content, now, epoch, checkInventory) else null
         val onlyChecksMissing = missingObservations == listOf("Checks and statuses for the current commit")
+        val onlyReviewsMissing = missingObservations == listOf("Outstanding review decisions")
         val deadlineReached = budget["stop_reason"] == JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED")
         val code = when {
             complete -> "STATUS_OBSERVATIONS_COMPLETE"
@@ -629,7 +633,7 @@ internal object GitHubStatusRequest {
                             else -> "RESOLVE_CAPABILITY_PREREQUISITE"
                         }
                     )
-                    if (deadlineReached || next == null && policyAccessRequired) put("automatic_retry_allowed", false)
+                    if (deadlineReached || next == null && (policyAccessRequired || onlyReviewsMissing)) put("automatic_retry_allowed", false)
                     put(
                         "detail",
                         (
@@ -647,6 +651,14 @@ internal object GitHubStatusRequest {
                                 "STATUS_OBSERVATION_UNAVAILABLE" -> (policy?.get("reason") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
                                     ?: if (policyAccessRequired) {
                                         "The selected connection could not observe the complete required-check policy. Retain the observed policy source and restore access to the unavailable endpoint before refreshing this branch at its current head. Missing or inaccessible protection does not prove the absence of requirements; repeating the unchanged read does not close this gap."
+                                    } else if (onlyReviewsMissing) {
+                                        val pending = GitHubStatusEvidence.reviews(selectedReceipts, now, epoch)
+                                        if (pending.minimumRemainingReads == null || pending.pending.isEmpty()) {
+                                            "Refresh the complete open pull request list with head and base revisions before checking outstanding reviews."
+                                        } else {
+                                            val pulls = pending.pending.take(5).joinToString { "#${it.number}" } + if (pending.pending.size > 5) " and ${pending.pending.size - 5} more" else ""
+                                            "Review decisions remain unknown for $pulls. Check pull request read access and refresh review health at the listed head and base revisions. Refresh the open pull request list first if either revision changed. Unknown review status cannot establish approval."
+                                        }
                                     } else if (onlyChecksMissing) {
                                         "Refresh the checks for the same revision after inspecting the missing page, schema or recorded failure. Reuse the original query and its valid continuation to complete the check runs and commit statuses."
                                     } else {

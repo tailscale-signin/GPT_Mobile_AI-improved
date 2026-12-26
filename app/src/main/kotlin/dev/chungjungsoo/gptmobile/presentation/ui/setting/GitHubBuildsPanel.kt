@@ -569,6 +569,7 @@ internal fun githubApkVariantRank(
     val name = fileName.lowercase(Locale.ROOT)
     val abi = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86").firstOrNull { it in name }
     return when {
+        name == "base.apk" -> -1
         abi != null && abi == deviceAbis.firstOrNull() -> 0
         "universal" in name -> 1
         else -> 2
@@ -579,11 +580,12 @@ private fun preferredGitHubBuildOrder(builds: List<GitHubApkBuild>): List<GitHub
     fun group(build: GitHubApkBuild) = if (build.source == GitHubBuildSource.RELEASE) build.releaseTag ?: build.title else build.id
     val groups = builds.groupBy(::group)
     val latestStable = builds.firstOrNull { it.source == GitHubBuildSource.RELEASE && !it.prerelease }?.let(::group)
+    val recommended = latestStable?.let { tag ->
+        groups.keys.firstOrNull { it == "$tag-modular" && groups[it].orEmpty().any { build -> build.fileName == "base.apk" && !build.prerelease } }
+    } ?: latestStable
     return groups.entries
         .sortedBy {
-            if (it.key ==
-                latestStable
-            ) {
+            if (it.key == recommended) {
                 0
             } else {
                 1

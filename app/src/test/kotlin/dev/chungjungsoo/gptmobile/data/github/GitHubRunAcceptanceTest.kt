@@ -59,6 +59,61 @@ class GitHubRunAcceptanceTest {
         GitHubRunAcceptance.assess(GitHubRunAcceptance.capture(report, "run", 7, 1, 2), "run", 7, 1, 2, text)
     )
 
+    @Test fun readableExportIncludesOnlyBoundCountsAndReviewedRevisions() {
+        val base = "e".repeat(40)
+        val head = "f".repeat(40)
+        val input = buildJsonObject {
+            report().forEach { (key, value) -> put(key, value) }
+            put(
+                "review_state",
+                buildJsonObject {
+                    put("base_sha", base)
+                    put("head_sha", head)
+                    put("private", "sensitive draft")
+                }
+            )
+        }
+        val receipt = GitHubRunAcceptance.capture(input, "run", 7, 1, 2)
+        fun export(fence: Long, content: String, completed: Boolean) =
+            dev.chungjungsoo.gptmobile.presentation.ui.chat.githubExportVerification(receipt, "run", fence, 1, 2, content, completed)
+        val rendered = export(7, response, true)
+        assertTrue(rendered.startsWith("Complete · 1 of 1"))
+        assertTrue("$base..$head" in rendered)
+        assertTrue("sensitive draft" !in rendered)
+        assertTrue(export(8, response, true).startsWith("Verification unavailable"))
+        assertTrue(export(7, response, false).startsWith("Incomplete"))
+        assertTrue(export(7, "replaced", true).startsWith("Incomplete"))
+    }
+
+    private fun savedDecision(reconcile: Boolean = false) = GitHubRunAcceptance.capture(
+        buildJsonObject {
+            report(passed = false).forEach { (key, value) -> put(key, value) }
+            put("completion_verified", false)
+            put("task_state", "WAITING_FOR_USER")
+            put("task_outcome", "BLOCKED")
+            put("requires_reconciliation", reconcile)
+        },
+        "run",
+        7,
+        1,
+        2
+    )
+
+    @Test fun readableExportKeepsSavedDecisionsWaitingEvenWithMissingDiagnosticPages() {
+        val receipt = savedDecision()
+        for (checkpoint in listOf(receipt, JsonObject(receipt - "diagnostic_projection"))) {
+            val rendered = dev.chungjungsoo.gptmobile.presentation.ui.chat.githubExportVerification(checkpoint, "run", 7, 1, 2, response, false)
+            assertTrue(rendered.startsWith("Waiting for a decision · 0 of 1"))
+        }
+    }
+
+    @Test fun readableExportPrioritizesReconciliationOverSavedDecisionsEvenWithZeroPendingReceipts() {
+        val receipt = savedDecision(reconcile = true)
+        assertEquals(JsonPrimitive(0), receipt["unresolved_remote_outcomes"])
+        val rendered = dev.chungjungsoo.gptmobile.presentation.ui.chat.githubExportVerification(receipt, "run", 7, 1, 2, response, false)
+        assertTrue(rendered.startsWith("Remote result pending · 0 of 1"))
+    }
+
     @Test fun deliveredAcceptanceReachesTerminalDiagnosticsWithExactEvidenceIdentity() {
         val acceptance = assess()
         assertEquals("VERIFIED", acceptance.verification)

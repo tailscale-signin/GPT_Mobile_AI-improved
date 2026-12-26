@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.chungjungsoo.gptmobile.RuntimePlugin
 import dev.chungjungsoo.gptmobile.data.catalog.CatalogEntry
 import dev.chungjungsoo.gptmobile.data.huggingface.HuggingFaceTokenStore
 import dev.chungjungsoo.gptmobile.data.localmodel.GatedDownloadCoordinator
@@ -22,6 +23,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -51,18 +54,24 @@ class AddPlatformViewModel @Inject constructor(
 
     val selectedCatalogEntryId: StateFlow<String> = _selectedCatalogEntryId.asStateFlow()
 
-    val catalogLocalModels: StateFlow<List<LocalModelListItem>> = combine(
-        _catalogEntries,
-        localModelRepository.observeAll(),
-        localModelRepository.observeWorkInfos()
-    ) { catalog, models, workInfos ->
-        catalogLocalModelItems(
-            catalog,
-            models,
-            workInfos,
-            models.associate { it.catalogEntryId to localModelRepository.diskPartialBytes(it) },
-            deviceSocModel = deviceSocModel
-        )
+    private val engineAvailable = MutableStateFlow(RuntimePlugin.LOCAL.available)
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val catalogLocalModels: StateFlow<List<LocalModelListItem>> = engineAvailable.flatMapLatest { installed ->
+        if (!installed) return@flatMapLatest flowOf(emptyList<LocalModelListItem>())
+        combine(
+            _catalogEntries,
+            localModelRepository.observeAll(),
+            localModelRepository.observeWorkInfos()
+        ) { catalog, models, workInfos ->
+            catalogLocalModelItems(
+                catalog,
+                models,
+                workInfos,
+                models.associate { it.catalogEntryId to localModelRepository.diskPartialBytes(it) },
+                deviceSocModel = deviceSocModel
+            )
+        }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val canSave: StateFlow<Boolean> = _selectedCatalogEntryId
@@ -79,12 +88,24 @@ class AddPlatformViewModel @Inject constructor(
     val localModelDownloadState: StateFlow<LocalModelDownloadUiState> = downloadActions.uiState
 
     init {
-        viewModelScope.launch {
-            _catalogEntries.value = modelCatalogRepository.getVisibleEntries()
+        refreshLocalAvailability()
+    }
+
+    fun refreshLocalAvailability() {
+        val available = RuntimePlugin.LOCAL.available
+        engineAvailable.value = available
+        if (!available) {
+            _catalogEntries.value = emptyList()
+        } else if (_catalogEntries.value.isEmpty()) {
+            viewModelScope.launch {
+                val entries = modelCatalogRepository.getVisibleEntries()
+                if (engineAvailable.value) _catalogEntries.value = entries
+            }
         }
     }
 
     fun selectLocalModel(catalogEntryId: String) {
+        if (!RuntimePlugin.LOCAL.available) return
         _selectedCatalogEntryId.value = catalogEntryId
         val item = catalogLocalModels.value.firstOrNull { it.entry.id == catalogEntryId } ?: return
         downloadActions.requestDownload(item.entry, item.status)
@@ -116,7 +137,7 @@ class AddPlatformViewModel @Inject constructor(
         downloadActions.retryAfterLicense()
     }
 
-    fun canSaveLocalModel(): Boolean = canSave.value
+    fun canSaveLocalModel(): Boolean = RuntimePlugin.LOCAL.available && canSave.value
 
     fun shouldEnableLocalPlatform(): Boolean = selectedLocalModelStatus(_selectedCatalogEntryId.value, catalogLocalModels.value) == LocalModelItemStatus.READY
 

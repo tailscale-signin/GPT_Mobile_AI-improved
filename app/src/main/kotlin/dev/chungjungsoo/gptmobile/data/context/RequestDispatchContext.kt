@@ -18,6 +18,10 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
         const val MAX_RETAINED_REQUEST_SETTINGS = 64
     }
 
+    @Volatile var gatewayExecution: JsonElement? = null
+
+    @Volatile var gatewayReceiptExpected: Boolean = false
+
     @Volatile var preparedRoute: JsonObject? = null
         private set
 

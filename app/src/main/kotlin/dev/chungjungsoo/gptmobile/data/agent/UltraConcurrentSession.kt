@@ -40,7 +40,7 @@ internal class UltraConcurrentSession(
                 val notes = ConcurrentHashMap<UltraAdvisoryTeam.Role, String>()
                 val identities = ConcurrentHashMap<UltraAdvisoryTeam.Role, String>()
                 coroutineScope {
-                    val advisors = roles.map { role ->
+                    val advisors = roles.distinct().map { role ->
                         async {
                             val start = System.nanoTime()
                             UltraAdvisoryTeam.collect(
@@ -88,7 +88,7 @@ internal class UltraConcurrentSession(
                 }
                 val brief = UltraAdvisoryTeam.synthesis(UltraAdvisoryTeam.Role.entries.mapNotNull { role -> notes[role]?.let { role to it } })
                 onBriefReady(brief)
-                if (notes.isNotEmpty()) followUp(notes.values.toList())
+                if (notes.isNotEmpty()) followUp(UltraAdvisoryTeam.Role.entries.mapNotNull(notes::get).distinct())
                 if (brief.isBlank()) {
                     primary
                 } else {

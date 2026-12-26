@@ -12,10 +12,14 @@ import kotlinx.serialization.json.put
 
 /** Fixed diagnostic metadata travels with the original receipt, including compacted/replayed results. */
 internal object ToolFailureMetadata {
+    const val POLICY_RECOVERY = "RESTORE_AUTHORIZED_CONFIGURATION"
     private val unavailableCode = setOf("", "none", "null", "unknown")
     val authorityInvalidationCodes = setOf("DISPATCH_POLICY_CHANGED", "POLICY_STALE")
 
     val authorityStopCodes = authorityInvalidationCodes + dev.chungjungsoo.gptmobile.data.privacy.UnverifiedServiceTransport.CODE
+
+    fun waitingForUserChoice(call: ProviderEvent.ToolCall, result: AgentToolResult): Boolean =
+        result.callId == call.callId && waitingForUserChoice(result, call.name)
 
     /** A local, bound decision wait keeps its existing control signal without becoming a failed action. */
     fun waitingForUserChoice(result: AgentToolResult, tool: String? = null): Boolean {
@@ -88,6 +92,13 @@ internal object ToolFailureMetadata {
                     put("authority_invalidation_code", code)
                     put("authority_failed_stage", stage)
                     put("resume_required", true)
+                    if (code in authorityInvalidationCodes) {
+                        val uncertain = ToolReconciliationEvidence.requiresRetainedReconciliation(result)
+                        if (uncertain || result.executionReceipt?.containsKey("recovery_action") != true) {
+                            put("recovery_action", if (uncertain) "RECONCILE_REMOTE_OUTCOME" else POLICY_RECOVERY)
+                        }
+                        put("request_replay_allowed", false)
+                    }
                     policy?.let { put("changed_policy_fields", JsonArray(it.fields.map(::JsonPrimitive))) }
                     policy?.gatewaySelectionChange?.let { put("dispatch_gateway_selection_change", it) }
                 }
@@ -122,7 +133,9 @@ internal object ToolFailureMetadata {
 
     fun authorityFailure(result: AgentToolResult, hasUnknownOutcome: Boolean): ProviderEvent.Failed {
         val code = requireNotNull(authorityCode(result))
-        val unknown = hasUnknownOutcome || result.errorCode in ToolResultEnvelope.unknownOutcomeCodes
+        val unknown = hasUnknownOutcome ||
+            result.errorCode in ToolResultEnvelope.unknownOutcomeCodes ||
+            ToolReconciliationEvidence.requiresRetainedReconciliation(result)
         val stage = (result.executionReceipt?.get("authority_failed_stage") as? JsonPrimitive)?.content
             ?: if (result.dispatched) "tool_execution" else "tool_precheck"
         val gatewayChange = (result.executionReceipt?.get("dispatch_gateway_selection_change") as? JsonPrimitive)?.content
@@ -138,6 +151,12 @@ internal object ToolFailureMetadata {
                 "The engineering Gateway was deselected during this task. Resume to check which tools are available for the remaining work."
             } else if (gatewayChange == "REPLACED") {
                 "The engineering Gateway selection changed while this task was running. Resume to check the new Gateway and continue from the saved results."
+            } else if (code == "DISPATCH_POLICY_CHANGED" &&
+                stage == "delivery" &&
+                result.dispatched &&
+                result.executionReceipt?.get("changed_policy_fields") == JsonArray(listOf(JsonPrimitive("tools")))
+            ) {
+                "Your tool settings changed after this request was sent. Check the tools enabled for this task, then resume to revalidate the saved results. The request was not repeated."
             } else if (code == dev.chungjungsoo.gptmobile.data.privacy.UnverifiedServiceTransport.CODE) {
                 "Privacy Mode blocked this tool. Choose a verified text profile to continue chatting."
             } else {
@@ -156,6 +175,10 @@ internal object ToolFailureMetadata {
                 put("blocked_stage_dispatched", result.dispatched)
                 put("resume_required", true)
                 put("requires_reconciliation", unknown)
+                if (unknown || code in authorityInvalidationCodes) {
+                    put("recovery_action", if (unknown) "RECONCILE_REMOTE_OUTCOME" else POLICY_RECOVERY)
+                    if (!unknown) put("request_replay_allowed", false)
+                }
                 result.executionReceipt?.get("changed_policy_fields")?.let { put("changed_policy_fields", it) }
                 result.executionReceipt?.get("dispatch_gateway_selection_change")?.let { put("dispatch_gateway_selection_change", it) }
             }

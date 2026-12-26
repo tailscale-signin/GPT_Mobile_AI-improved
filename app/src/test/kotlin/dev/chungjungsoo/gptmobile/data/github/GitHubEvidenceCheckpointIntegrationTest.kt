@@ -179,6 +179,52 @@ class GitHubEvidenceCheckpointIntegrationTest {
         }
     }
 
+    @Test fun gatewayReceiptRequiresAllExecutionFieldsAndSurvivesResume() = runBlocking {
+        val base = result()
+        val proof = base["provider_execution"] as JsonObject
+        val gateway = buildJsonObject {
+            put("gateway_id", "gw_" + "a".repeat(32))
+            put("gateway_execution_id", "12345678-1234-1234-1234-123456789abc")
+            put("gateway_provider", "llama.cpp")
+            put("gateway_local_backend", true)
+        }
+        fun withGateway(fields: JsonObject) = JsonObject(base + ("provider_execution" to JsonObject(proof + fields)))
+        val rows = mutableMapOf<String, JsonObject>()
+        val owner = book(rows)
+        val reservation = owner.reserveFinalExplanation(input, 0, emptySet()).second
+        val malformed = gateway.keys.map { JsonObject(gateway - it) } + listOf(
+            JsonObject(gateway + ("gateway_provider" to JsonPrimitive("https://private.invalid"))),
+            JsonObject(gateway + ("gateway_local_backend" to JsonPrimitive("true"))),
+            JsonObject(gateway + ("gateway_local_only" to JsonPrimitive("true"))),
+            JsonObject(gateway + mapOf("gateway_local_only" to JsonPrimitive(true), "gateway_local_backend" to JsonPrimitive(false))),
+            JsonObject(gateway + ("gateway_execution_id" to JsonPrimitive("invalid")))
+        )
+        for (fields in malformed) {
+            val bad = withGateway(fields)
+            assertFalse(GitHubIntegrationParticipation.verified(bad))
+            assertTrue(runCatching { owner.finishFinalExplanation(reservation, bad, 0, emptySet()) }.exceptionOrNull() is IllegalArgumentException)
+        }
+        val legacy = withGateway(gateway)
+        assertTrue(GitHubIntegrationParticipation.verified(legacy))
+        assertTrue(GitHubIntegrationParticipation.notice(GitHubIntegrationExecutionMode.AI_ASSISTED, legacy).contains("Where the model ran is unverified"))
+        val strict = JsonObject(gateway + ("gateway_local_only" to JsonPrimitive(true)))
+        assertTrue(owner.finishFinalExplanation(reservation, withGateway(strict), 0, emptySet()))
+        val restored = book(rows).reserveFinalExplanation(input, 0, emptySet())
+        assertFalse(restored.first)
+        assertTrue(GitHubIntegrationParticipation.verified(restored.second))
+        assertTrue(GitHubIntegrationParticipation.notice(GitHubIntegrationExecutionMode.AI_ASSISTED, restored.second).contains("local model generation"))
+    }
+
+    @Test fun requiredExplanationWithoutUsageProofCanBeRetriedOnlyByExplicitRequest() = runBlocking {
+        val rows = mutableMapOf<String, JsonObject>()
+        val owner = book(rows)
+        val reservation = owner.reserveFinalExplanation(input, 0, emptySet()).second
+        assertTrue(owner.finishFinalExplanation(reservation, JsonObject(result() - "provider_execution"), 0, emptySet()))
+        assertFalse(book(rows).reserveFinalExplanation(input, 0, emptySet()).first)
+        assertTrue(book(rows).reserveFinalExplanation(input, 0, emptySet(), "new-message").first)
+        assertFalse(book(rows).reserveFinalExplanation(input, 0, emptySet(), "new-message").first)
+    }
+
     @Test fun historicalCompletePresentationRemainsReadableWithoutInventingBudgetOrProviderProof() = runBlocking {
         val rows = mutableMapOf<String, JsonObject>()
         val owner = book(rows)

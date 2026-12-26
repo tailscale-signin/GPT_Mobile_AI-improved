@@ -38,7 +38,7 @@ from fastapi import FastAPI, HTTPException, Request
 from starlette.datastructures import Headers
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from v14.identity import Admission, principal_can_chat, principal_can_graph
-from v14.gateway_automatic import scoped_capabilities, verified_caller
+from v14.gateway_automatic import scoped_capabilities, verified_caller, telemetry_caller
 from v14.research import run_searches
 from v14.jobs import install_terminal_guard, migrate_legacy_owner, TERMINAL, DurableCommitError
 from v14.errors import GatewayFailure
@@ -66,6 +66,7 @@ from gateway_security import device_store
 from v14.engineering_backend import GitHubEngineeringBackend
 from v14.engineering_routes import install_engineering_routes
 from v14.usage import install_usage
+from v14.execution_telemetry import ExecutionTelemetry, execution_id, ID_HEADER, LOCAL_HEADER, OBSERVATION_HEADER
 from v14.conversations import admission_context, ConversationConflict, QueueFull, FEATURES
 from v14.operator_schedule import schedule_lifespan
 from v14.job_catalog import install_routes as install_conversation_routes
@@ -119,6 +120,8 @@ install_batch(runtime)
 install_usage(runtime)
 service = ServiceState(config.max_workers)
 service.install(runtime)
+telemetry = ExecutionTelemetry(runtime, service)
+runtime.process_chat_payload = telemetry.wrap(runtime.process_chat_payload)
 runtime.gateway_service = service
 service.authorized = lambda principal: principal_can_chat(config, principal, runtime.device_store)
 activity = ActivityTracker(os.getenv("GATEWAY_ACTIVITY_STATE"))
@@ -189,7 +192,9 @@ install_control_settings(app, runtime, service, engineering, config)
 
 @app.get("/gateway/admin/dashboard")
 async def dashboard_snapshot():
-    return await state_to_thread(service, desktop_snapshot, runtime, service, activity)
+    snapshot = await state_to_thread(service, desktop_snapshot, runtime, service, activity)
+    snapshot['recentInference'] = telemetry.desktop_summary()
+    return snapshot
 
 
 @app.get("/gateway/dashboard")
@@ -209,6 +214,23 @@ async def mobile_dashboard_snapshot(request: Request, inventory_page_size: int |
             raise HTTPException(400, str(error)) from error
         return {'capabilityInventory': page}
     return await state_to_thread(service, client_snapshot, runtime, service, activity, principal, device_store, inventory_preview=inventory_preview)
+
+
+@app.get("/gateway/telemetry")
+@app.get("/v1/gateway/telemetry")
+async def execution_telemetry(request: Request):
+    principal = request.state.principal
+    if not telemetry_caller(principal):
+        raise HTTPException(403, 'Chat and tool access are required.')
+    try:
+        trace = execution_id(request.headers)
+        return await state_to_thread(service, telemetry.snapshot, principal.id, trace,
+                                     request.client.host if request.client else None,
+                                     request.headers.get(OBSERVATION_HEADER))
+    except ExecutionBindingError as error:
+        return JSONResponse({'error': error.error_payload()}, status_code=error.status)
+    except (OSError, sqlite3.Error, DurableCommitError):
+        raise HTTPException(503, 'The Gateway installation identity is unavailable.') from None
 
 
 @app.post("/v1/chat/completions")
@@ -237,7 +259,8 @@ async def chat(request: Request):
         return await rejected_generation(runtime, admission_context.get() if context_token is not None else None, error, status)
     try:
         payload = await request.json()
-        if isinstance(payload, dict) and not payload.get('model') and getattr(runtime, 'gateway_default_model', ''):
+        if (isinstance(payload, dict) and not payload.get('model') and ID_HEADER not in request.headers
+                and getattr(runtime, 'gateway_default_model', '')):
             payload['model'] = runtime.gateway_default_model
         runtime.validate_chat_request(payload)
         verify_mutation_identity(request.headers, request.state.principal.id, runtime.gateway_conversations.gateway_id)
@@ -263,6 +286,12 @@ async def chat(request: Request):
                             runtime=runtime)
         stage = "recall_preparation"
         request._json = apply_client_recall(payload, runtime.LLAMA_BASE)
+        trace = telemetry.bind(request.headers, request._json, request.state.principal, request.client.host if request.client else None)
+        if trace:
+            try:
+                installation = await state_to_thread(service, telemetry.installation, request.state.principal.id)
+            except (OSError, sqlite3.Error, DurableCommitError):
+                return rejected("EXECUTION_IDENTITY_UNAVAILABLE", "Gateway installation identity is unavailable.", 503)
         stage = "job_admission"
         metadata = payload.get('gateway') or {}
         command_id = metadata.get('command_id') or request.headers.get('idempotency-key') or request_id
@@ -290,6 +319,8 @@ async def chat(request: Request):
                 finally:
                     await iterator.aclose()
             response.body_iterator = admitted_stream()
+        if trace:
+            response.headers['X-Nexus-Gateway-ID'] = installation
         job_id = response.headers.get('x-gateway-job-id')
         with runtime.job_registry_lock:
             job = runtime.job_registry.get(job_id) or {}
@@ -302,7 +333,7 @@ async def chat(request: Request):
                 response.headers['X-Gateway-Execution-Mode'] = 'GATEWAY_EXCLUSIVE'
                 response.headers['X-Gateway-Policy-Hash'] = job['policy_hash']
             response.headers['X-Gateway-Detach-Safe'] = 'true' if (job.get('_durable_background_admitted') or job.get('execution_mode') == 'GATEWAY_EXCLUSIVE' and job.get('detach_safe') is True) and not job.get('_ephemeral') else 'false'
-        response.headers['Access-Control-Expose-Headers'] = response.headers.get('Access-Control-Expose-Headers', '') + ', X-Gateway-ID, X-Gateway-Principal-ID, X-Gateway-Conversation-ID, X-Gateway-Command-ID, X-Gateway-Detach-Safe, X-Gateway-Execution-Mode, X-Gateway-Policy-Hash'
+        response.headers['Access-Control-Expose-Headers'] = response.headers.get('Access-Control-Expose-Headers', '') + ', X-Gateway-ID, X-Gateway-Principal-ID, X-Gateway-Conversation-ID, X-Gateway-Command-ID, X-Gateway-Detach-Safe, X-Gateway-Execution-Mode, X-Gateway-Policy-Hash, X-Nexus-Gateway-ID'
         return response
     except ExecutionBindingError as error:
         response = rejected(error.code, str(error), error.status)
@@ -386,7 +417,7 @@ def capabilities(model=""):
             pass
     result.update({"gatewayVersion": VERSION, "contractVersion": 1,
                    "build": build,
-                   "accepted_request_headers": ["X-Gateway-Job-ID", "X-Gateway-Performance-Profile", "X-Gateway-Slot-Pinning", "X-Gateway-Slot-Count", "X-Gateway-Cache-Prompt", "X-Gateway-Cache-Reuse", "X-Gateway-Reasoning-Effort", "X-Gateway-Tool-Optimization", "X-Gateway-Tool-Surface-Limit", "X-Gateway-Stable-Tool-Surface", "X-Gateway-Intermediate-Max-Tokens", "X-Gateway-Soft-Synthesis-Round", "X-Gateway-Result-Char-Limit", "X-Gateway-Delegated-Worker", "X-Gateway-Allow-Local-Tools", "X-Gateway-Request-Role", "X-Gateway-Attempt-ID", "X-Gateway-Client-Diagnostics", "X-Gateway-Diagnostic-Session", "X-Gateway-Diagnostic-Started", "traceparent"],
+                   "accepted_request_headers": [ID_HEADER, LOCAL_HEADER, OBSERVATION_HEADER, "X-Gateway-Job-ID", "X-Gateway-Performance-Profile", "X-Gateway-Slot-Pinning", "X-Gateway-Slot-Count", "X-Gateway-Cache-Prompt", "X-Gateway-Cache-Reuse", "X-Gateway-Reasoning-Effort", "X-Gateway-Tool-Optimization", "X-Gateway-Tool-Surface-Limit", "X-Gateway-Stable-Tool-Surface", "X-Gateway-Intermediate-Max-Tokens", "X-Gateway-Soft-Synthesis-Round", "X-Gateway-Result-Char-Limit", "X-Gateway-Delegated-Worker", "X-Gateway-Allow-Local-Tools", "X-Gateway-Request-Role", "X-Gateway-Attempt-ID", "X-Gateway-Client-Diagnostics", "X-Gateway-Diagnostic-Session", "X-Gateway-Diagnostic-Started", "traceparent"],
                    "auth": {"mode": config.mode, "apiKeyRequired": False, "legacyBearerEnabled": config.legacy_bearer},
                    "desktop": {"managed": bool(config.management_token), "maintenanceProtocol": 1,
                                "stateSchema": 1, "updateAuthority": "local-manager", "idleUpdates": True},

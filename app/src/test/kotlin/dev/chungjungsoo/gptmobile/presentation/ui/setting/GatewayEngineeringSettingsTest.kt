@@ -13,13 +13,21 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.github.GatewayAdmissionSetting
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlPending
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlPhase
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlSnapshot
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlState
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPairingLink
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPlugin
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginCatalog
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginOutput
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginPack
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginRequest
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayUpdateStatus
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -62,6 +70,7 @@ class GatewayEngineeringSettingsTest {
         every { model.states } returns states
         every { model.busy } returns busy
         every { model.error } returns MutableStateFlow(null)
+        every { model.codePrompt } returns MutableStateFlow(null)
         every { model.direct } returns direct
         every { model.networkOverview } returns MutableStateFlow(emptyMap())
         every { model.modelChoices } returns MutableStateFlow(emptyMap())
@@ -72,6 +81,135 @@ class GatewayEngineeringSettingsTest {
         compose.setContent {
             MaterialTheme { GatewayControlSettingsDialog({}, initialProfileUid = profile.uid, model = model) }
         }
+    }
+
+    @Test fun codePromptRequiresFourUnambiguousCharactersAndClearsAfterSubmitting() {
+        val offer = GatewayPairingLink(endpoint, "pc", "a".repeat(64), "ask_ticket", System.currentTimeMillis() / 1000 + 120, 8090)
+        val prompt = GatewayCodePrompt(profile, null, offer)
+        val submissions = mutableListOf<String>()
+        compose.setContent {
+            MaterialTheme { GatewayPairingCodeDialog(prompt, false, null, {}) { submissions += it } }
+        }
+        val input = compose.onNodeWithTag("gateway_pairing_code")
+        val button = compose.onNodeWithTag("gateway_pairing_submit")
+        input.performTextReplacement("AB2")
+        button.assertIsNotEnabled()
+        input.performTextReplacement("ABC0")
+        button.assertIsNotEnabled()
+        input.performTextReplacement("t8k2")
+        button.performClick()
+        button.assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(listOf("T8K2"), submissions) }
+    }
+
+    @Test fun marketplaceInstallsPackSearchesRunsAndDisablesTool() {
+        val owner = snapshot.copy(
+            writableFields = listOf("update_mode"),
+            capabilities = JsonObject(mapOf("marketplace.v1" to JsonPrimitive(true), "marketplace.plugins.v1" to JsonPrimitive(true)))
+        )
+        states.value = states.value.mapValues { (_, state) -> state.copy(snapshot = owner) }
+        val words = GatewayPlugin("word-count", "Word counter", "Count words", "Writing", "Hello world", "available")
+        val pack = GatewayPluginPack("starter", "Quick start", "Ready to try", listOf(words.id))
+        val list = GatewayPluginCatalog(1, listOf(words), listOf(pack))
+        val actions = mutableListOf<String>()
+        coEvery { model.plugins(profile, owner, any<GatewayPluginRequest>()) } coAnswers {
+            val command = arg<GatewayPluginRequest>(2)
+            actions += command.action
+            when (command.action) {
+                "install_pack" -> list.copy(plugins = listOf(words.copy(state = "enabled")))
+                "run" -> GatewayPluginOutput(1, words.id, "Words 2")
+                "disable" -> list.copy(plugins = listOf(words.copy(state = "disabled")))
+                else -> error("Unexpected action")
+            }
+        }
+        coEvery { model.plugins(profile, owner, null) } returns list
+        showDialog()
+        compose.onNodeWithTag("gateway_browse_plugins").performScrollTo().performClick()
+        compose.onNodeWithText("Packs · 1").performClick()
+        compose.onNodeWithText("Install 1").performClick()
+        compose.onNodeWithTag("gateway_plugin_search").performTextReplacement("word")
+        compose.onNodeWithText("Word counter").performClick()
+        compose.onNodeWithText("Run on PC").performScrollTo().performClick()
+        compose.onNodeWithText("Words 2").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Use in another tool").performScrollTo().performClick()
+        compose.onNodeWithText("Word counter").performClick()
+        compose.onNodeWithText("Words 2").assertExists()
+        compose.onNodeWithText("Disable").performScrollTo().performClick()
+        compose.onNodeWithText("Run on PC").assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(listOf("install_pack", "run", "disable"), actions) }
+    }
+
+    @Test fun webDownloadStartsOnceAndTheTestActionOnlyVerifiesTheSelectedPackage() {
+        val owner = snapshot.copy(
+            writableFields = listOf("update_mode"),
+            capabilities = JsonObject(mapOf("marketplace.v1" to JsonPrimitive(true), "marketplace.verify.v1" to JsonPrimitive(true)))
+        )
+        states.value = states.value.mapValues { (_, state) -> state.copy(snapshot = owner) }
+        val commands = mutableListOf<String>()
+        fun report(status: String) = JsonObject(
+            mapOf(
+                "version" to JsonPrimitive(1),
+                "busy" to JsonPrimitive(status == "installing"),
+                "packages" to JsonObject(mapOf("core" to JsonPrimitive(status)))
+            )
+        )
+        coEvery { model.marketplace(profile, owner, null, false) } coAnswers {
+            report(if (commands.isEmpty()) "not_prepared" else "ready")
+        }
+        coEvery { model.marketplace(profile, owner, "core", false) } coAnswers {
+            commands += "install"
+            report("installing")
+        }
+        coEvery { model.marketplace(profile, owner, "core", true) } coAnswers {
+            commands += "test"
+            report("ready")
+        }
+        showDialog()
+        compose.onNodeWithText("Browse downloads").performScrollTo().performClick()
+        compose.onNodeWithTag("gateway_package_core").performScrollTo().performClick()
+        compose.onNodeWithText("Refresh status").performScrollTo().performClick()
+        compose.onNodeWithText("Ready").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("gateway_package_core").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(listOf("install", "test"), commands) }
+    }
+
+    @Test fun busyPcDoesNotImplyThatAnotherToolWasQueuedAndRefreshNeverReplaysIt() {
+        val owner = snapshot.copy(
+            writableFields = listOf("update_mode"),
+            capabilities = JsonObject(mapOf("marketplace.v1" to JsonPrimitive(true)))
+        )
+        states.value = states.value.mapValues { (_, state) -> state.copy(snapshot = owner) }
+        var submissions = 0
+        val idle = JsonObject(
+            mapOf(
+                "busy" to JsonPrimitive(false),
+                "packages" to JsonObject(mapOf("documents" to JsonPrimitive("not_prepared")))
+            )
+        )
+        val occupied = JsonObject(
+            idle + mapOf(
+                "busy" to JsonPrimitive(true),
+                "active" to JsonPrimitive("core"),
+                "outcome" to JsonPrimitive("busy")
+            )
+        )
+        coEvery { model.marketplace(profile, owner, null, false) } returns idle
+        coEvery { model.marketplace(profile, owner, "documents", false) } coAnswers {
+            submissions++
+            occupied
+        }
+        showDialog()
+        compose.onNodeWithText("Browse downloads").performScrollTo().performClick()
+        compose.onNodeWithTag("gateway_package_documents").performScrollTo().performClick()
+        val notice = "PC busy. PDF and OCR installation did not start. Try again when the PC is free."
+        compose.onNodeWithText(notice).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("gateway_package_documents").assertIsNotEnabled()
+        compose.onNodeWithText("Refresh status").performScrollTo().performClick()
+        compose.onNodeWithText(notice).assertExists()
+        compose.runOnIdle { assertEquals(1, submissions) }
+        assertEquals(notice, gatewayDownloadNotice(JsonObject(occupied - "outcome"), "documents", false))
+        val duplicate = JsonObject(occupied + ("outcome" to JsonPrimitive("already_running")))
+        assertEquals("Page reader test was already running. No duplicate was started.", gatewayDownloadNotice(duplicate, "core", true))
     }
 
     @Test fun automaticIsOnAndCanBeDisabledWithoutChangingEngineering() {

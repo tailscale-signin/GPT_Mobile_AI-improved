@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -349,23 +350,59 @@ fun HomeScreen(
         }
     }
 
+    val normalChats = currentTab == HomeTab.CHATS && !chatListState.isSelectionMode && !chatListState.isSearchMode
+    val assist = if (normalChats) rememberAssistHome() else null
+    val height = with(LocalDensity.current) { windowHeight.toDp() }
+    val fontScale = LocalDensity.current.fontScale
+    val hasHighlights = !assist?.cards.isNullOrEmpty()
+    val stacked = assist?.preferences?.stackedHome == true
+    val docked = !stacked && hasHighlights && height >= 540.dp
+    val compact = height < 750.dp || fontScale > 1.15f || assist?.preferences?.compact == true
+    val openAssistChat: (Int) -> Unit = { id ->
+        homeViewModel.getChatRoom(id) { room -> if (room != null) homeViewModel.openConversation(room, openExistingChat) }
+    }
+    val completedButton: @Composable () -> Unit = {
+        if (completedGenerations.isNotEmpty()) {
+            val knownChats = remember(chatListState.chats, archivedChats) {
+                (chatListState.chats + archivedChats).associateBy { it.id }
+            }
+            CompletedGenerationNavigator(
+                items = completedGenerations,
+                profileNames = platformState.associate { it.uid to plainProfileName(it.name, it.model.ifBlank { "AI profile" }) },
+                chatTitles = completedGenerations.associate { item ->
+                    val room = knownChats[item.visibleChatId]
+                    item.chatId to ((room?.title ?: "Conversation ${item.visibleChatId}") + if (room?.isArchived == true) " · Archived" else "")
+                },
+                onOpen = { item ->
+                    homeViewModel.consumeCompletedGeneration(item.runId)
+                    homeViewModel.getChatRoom(item.chatId) { room ->
+                        if (room != null) openExistingChat(room, item.assistantMessageId)
+                    }
+                }
+            )
+        }
+    }
     Scaffold(
         modifier = modifier.then(backFade.modifier)
             .diagnosticFrameTiming("Home")
             .fillMaxSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = {
-            Column {
-                dev.chungjungsoo.gptmobile.presentation.ui.setting.AssistBubble(open = { id ->
-                    homeViewModel.getChatRoom(id) { room -> if (room != null) homeViewModel.openConversation(room, openExistingChat) }
-                })
-                SnackbarHost(archiveSnackbarState)
-            }
-        },
+        snackbarHost = { SnackbarHost(archiveSnackbarState) },
         topBar = {
-            Column {
+            if (!stacked && assist != null && assist.preferences.greeting && height >= 600.dp && fontScale <= 1.4f) {
+                AssistGreetingBar(
+                    preferences = assist.preferences,
+                    now = assist.now.toLocalDateTime(),
+                    onSearch = homeViewModel::enableSearchMode,
+                    onSettings = settingOnClick,
+                    onPersonalize = assist.settings
+                )
+            } else {
                 HomeTopBar(
+                    highlights = {
+                        if (!stacked && assist != null && hasHighlights && !docked) AssistHighlights(assist, true, openAssistChat)
+                    },
                     selectionActions = selectionActions,
                     chatListState = chatListState,
                     scrollBehavior = scrollBehavior,
@@ -394,30 +431,28 @@ fun HomeScreen(
                 )
             }
         },
+        bottomBar = {
+            if (docked && assist != null) {
+                Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+                    AssistHighlights(assist, compact, openAssistChat)
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        completedButton()
+                        dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceChatButton(onClick = navigateToVoice)
+                        NewChatButton(onClick = navigateToNewChat)
+                    }
+                }
+            }
+        },
         floatingActionButton = {
-            if (currentTab == HomeTab.CHATS && !chatListState.isSelectionMode && !chatListState.isSearchMode) {
+            if (normalChats && !docked) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
                     dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceChatButton(onClick = navigateToVoice)
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (completedGenerations.isNotEmpty()) {
-                            val knownChats = remember(chatListState.chats, archivedChats) {
-                                (chatListState.chats + archivedChats).associateBy { it.id }
-                            }
-                            CompletedGenerationNavigator(
-                                items = completedGenerations,
-                                profileNames = platformState.associate { it.uid to plainProfileName(it.name, it.model.ifBlank { "AI profile" }) },
-                                chatTitles = completedGenerations.associate { item ->
-                                    val room = knownChats[item.visibleChatId]
-                                    item.chatId to ((room?.title ?: "Conversation ${item.visibleChatId}") + if (room?.isArchived == true) " · Archived" else "")
-                                },
-                                onOpen = { item ->
-                                    homeViewModel.consumeCompletedGeneration(item.runId)
-                                    homeViewModel.getChatRoom(item.chatId) { room ->
-                                        if (room != null) openExistingChat(room, item.assistantMessageId)
-                                    }
-                                }
-                            )
-                        }
+                        completedButton()
                         NewChatButton(onClick = navigateToNewChat)
                     }
                 }
@@ -453,7 +488,7 @@ fun HomeScreen(
                                 Text("$selectedChatCount selected")
                             }
                         }
-                        if (!chatListState.isSearchMode) {
+                        if (!chatListState.isSearchMode && (assist == null || conversationFolders.isNotEmpty())) {
                             ConversationFolderStrip(
                                 folders = conversationFolders,
                                 selectedId = selectedFolderId,
@@ -468,12 +503,30 @@ fun HomeScreen(
                         }
                         LazyColumn(
                             modifier = Modifier.fillMaxWidth().weight(1f).homeRowFades(listState, homeFeatures.edgeFades && !chatListState.isSelectionMode).onGloballyPositioned { conversationListTop = it.boundsInRoot().top },
-                            contentPadding = PaddingValues(top = 12.dp, bottom = if (completedGenerations.isEmpty() || chatListState.isSearchMode || chatListState.isSelectionMode) 104.dp else 156.dp),
+                            contentPadding = PaddingValues(
+                                top = 12.dp,
+                                bottom = when {
+                                    docked -> 12.dp
+                                    completedGenerations.isEmpty() || chatListState.isSearchMode || chatListState.isSelectionMode -> 104.dp
+                                    else -> 156.dp
+                                }
+                            ),
                             state = listState
                         ) {
                             if (unassignedResearchRecovery.isNotEmpty()) {
                                 item(key = "home-unassigned-research-recovery", contentType = "recovery-notice") {
                                     dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchStorageRecoveryCard(unassignedResearchRecovery)
+                                }
+                            }
+                            if (stacked && (assist.preferences.greeting || hasHighlights)) {
+                                item(key = "assist-welcome", contentType = "assist") {
+                                    val center = chatListState.chats.isEmpty() && archivedChats.isEmpty() && unassignedResearchRecovery.isEmpty()
+                                    Box(
+                                        if (center) Modifier.fillParentMaxHeight().fillMaxWidth() else Modifier.fillMaxWidth(),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        AssistHomeWelcome(assist, openAssistChat) { navigateToNewChat(Offset.Unspecified) }
+                                    }
                                 }
                             }
                             if (chatListState.isSearchMode && chatListState.chats.isEmpty() && searchQuery.isNotEmpty() && !searchState.loading) {
@@ -712,7 +765,7 @@ fun HomeScreen(
                                         onChatClick = { room -> homeViewModel.openConversation(room, openExistingChat) },
                                         unreadChatIds = unreadChatIds,
                                         researchChatIds = homeFeatures.researchChatIds + homeFeatures.conversationResearch.filterValues { it.researchToggle }.keys,
-                                        modifier = Modifier.padding(bottom = 80.dp)
+                                        modifier = Modifier.padding(bottom = if (docked) 0.dp else 80.dp)
                                     )
                                 }
                             }
@@ -1869,7 +1922,8 @@ fun HomeTopBar(
     onSettingClick: () -> Unit,
     onSearchToggle: () -> Unit,
     onSearchQueryChanged: (String) -> Unit,
-    searchQuery: String
+    searchQuery: String,
+    highlights: @Composable () -> Unit = {}
 ) {
     if (chatListState.isSelectionMode) {
         TopAppBar(
@@ -1921,7 +1975,7 @@ fun HomeTopBar(
     } else {
         TopAppBar(
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background, scrolledContainerColor = MaterialTheme.colorScheme.background, titleContentColor = MaterialTheme.colorScheme.onBackground, navigationIconContentColor = MaterialTheme.colorScheme.primary, actionIconContentColor = MaterialTheme.colorScheme.primary),
-            title = { },
+            title = highlights,
             actions = {
                 IconButton(onClick = onSearchToggle, colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.primary)) {
                     Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.search))

@@ -68,6 +68,10 @@ class SelectedExecutionTests(unittest.TestCase):
             def do_GET(self):
                 if self.path.startswith('/v1/models'):
                     return self.reply({'data': [{'id': 'A', 'context_length': 1048576}]})
+                if self.path == '/api/tags':
+                    return self.reply({'models': [fixture.ollama_tag]})
+                if self.path == '/api/ps':
+                    return self.reply({'models': [{'model': 'A', 'digest': 'a' * 64, 'context_length': 32768}]})
                 if self.path.startswith('/props'):
                     return self.reply({'model_alias': 'A', 'model_sha256': 'weights-A', 'chat_template': 'template-A',
                                        'default_generation_settings': {'n_ctx': 32768}, **getattr(fixture, 'props_overrides', {})})
@@ -78,12 +82,22 @@ class SelectedExecutionTests(unittest.TestCase):
 
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                if self.path == '/api/show':
+                    return self.reply({'details': {'format': 'gguf'}, 'model_info': {'general.architecture': 'llama'}})
                 if self.path == '/v1/chat/completions/input_tokens':
                     fixture.token_requests.append(body)
                     return self.reply({'input_tokens': 300})
                 if self.path != '/v1/chat/completions':
                     return self.reply({}, 404)
                 fixture.calls.append({'path': self.path, 'body': body, 'headers': dict(self.headers)})
+                if getattr(fixture, 'remote_stream', False):
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'text/event-stream')
+                    self.end_headers()
+                    self.wfile.write(b'data: {"model":"A","remote_model":"upstream","choices":[]}\n\n'
+                                     b'data: {"model":"A","choices":[{"delta":{"content":"{}"},"finish_reason":"stop"}]}\n\n'
+                                     b'data: [DONE]\n\n')
+                    return
                 if hasattr(fixture, 'slot_task'):
                     fixture.slot_task += 1
                 if getattr(fixture, 'disconnect_once', False):
@@ -100,6 +114,10 @@ class SelectedExecutionTests(unittest.TestCase):
                 fixture.empty_once = False
                 result = {'model': fixture.answer_model, 'choices': [{'finish_reason': 'stop', 'message': {'role': 'assistant', 'content': content}}],
                           'usage': {'prompt_tokens': 300, 'completion_tokens': 10, 'total_tokens': 310}}
+                if getattr(fixture, 'remote_response', False):
+                    result['remote_host'] = 'private-backend.example'
+                if getattr(fixture, 'replace_on_retry', False):
+                    fixture.props_overrides['remote_model'] = 'upstream'
                 if getattr(fixture, 'cache_metrics', False):
                     cached = getattr(fixture, 'cache_metric_override', 128 if body.get('cache_prompt') is True else 0)
                     result['usage']['prompt_tokens_details'] = {'cached_tokens': cached}
@@ -117,6 +135,92 @@ class SelectedExecutionTests(unittest.TestCase):
                         'objective': getattr(self, 'accepted_objective', 'Repair tests'),
                         'model': 'A', 'profile_id': 'profile-A', 'request_id': 'one', 'execution_binding_id': self.binding['binding_id']}
         self.job = self.store.claim(self.store.create('owner', self.request)['id'])[0]
+
+    def local_job(self, provider='LLAMA'):
+        selection = selected(self.endpoint)
+        selection['required_capability_policy'].append('LOCAL_ONLY')
+        selection['provider_kind'] = provider
+        admission = self.service.prepare_binding('owner', selection)
+        self.assertIn('LOCAL_ONLY', admission['capabilities']['supported'])
+        binding = admission['binding']
+        self.assertNotEqual(self.binding['binding_id'], binding['binding_id'])
+        request = dict(self.request, request_id='strict-' + provider, execution_binding_id=binding['binding_id'])
+        return self.store.claim(self.store.create('owner', request)['id'])[0]
+
+    def test_local_only_refuses_nonlocal_origin_before_metadata_and_requires_exact_local_weights(self):
+        with patch.object(self.runtime, 'LLAMA_BASE', 'https://remote.example'), patch.object(self.service.capabilities, '_json') as metadata:
+            selection = selected(self.runtime.LLAMA_BASE)
+            selection['required_capability_policy'].append('LOCAL_ONLY')
+            with self.assertRaises(ExecutionBindingError) as error:
+                self.service.prepare_binding('owner', selection)
+            self.assertEqual('EXECUTION_PRIVACY_BLOCKED', error.exception.code)
+            metadata.assert_not_called()
+        for overrides in ({}, {'model_path': r'\\share\weights.gguf'},
+                          {'model_path': 'A.gguf', 'model_alias': 'B'}, {'model_path': 'A.gguf', 'remote_host': 'remote'}):
+            self.props_overrides = overrides
+            with self.subTest(props=overrides), self.assertRaises(ExecutionBindingError) as error:
+                self.local_job()
+            self.assertEqual('EXECUTION_PRIVACY_BLOCKED', error.exception.code)
+        self.assertEqual([], self.token_requests + self.calls)
+
+    def test_local_only_pins_tokenizer_and_inference_even_when_host_proxy_is_configured(self):
+        self.props_overrides = {'model_path': r'D:\models\weights.gguf'}
+        with patch.dict(os.environ, {'HTTP_PROXY': 'http://127.0.0.1:1', 'http_proxy': 'http://127.0.0.1:1',
+                                     'NO_PROXY': '', 'no_proxy': ''}):
+            job = self.local_job()
+            self.assertEqual(300, self.service.count_context_tokens(job, 'export')[0])
+            self.backend.model(job, 'planner', {})
+        self.assertEqual(['A'], [call['body']['model'] for call in self.calls])
+        self.assertTrue(self.token_requests)
+        attempt, = self.store.model_attempts(job['id'])
+        self.assertTrue(attempt['local_only'])
+        self.assertEqual('VERIFIED', attempt['identity_status'])
+        self.assertNotIn('weights.gguf', json.dumps(attempt))
+
+    def test_local_only_rechecks_weights_before_repair_dispatch(self):
+        self.props_overrides = {'model_path': 'A.gguf'}
+        job = self.local_job()
+        self.empty_once = self.replace_on_retry = True
+        with self.assertRaises(ExecutionBindingError) as error:
+            self.backend.model(job, 'planner', {})
+        self.assertEqual('EXECUTION_PRIVACY_BLOCKED', error.exception.code)
+        self.assertEqual(1, len(self.calls))
+        self.assertEqual('PRECHECK_REJECTED', self.store.model_attempts(job['id'])[-1]['state'])
+
+    def test_local_only_does_not_reuse_a_cached_proof_for_token_counting(self):
+        self.props_overrides = {'model_path': 'A.gguf'}
+        job = self.local_job()
+        self.props_overrides['remote_host'] = 'remote'
+        for call in (lambda: self.service.count_context_tokens(job, 'export'),
+                     lambda: self.backend.model(job, 'planner', {})):
+            with self.assertRaises(ExecutionBindingError) as error:
+                call()
+            self.assertEqual('EXECUTION_PRIVACY_BLOCKED', error.exception.code)
+        self.assertEqual([], self.token_requests + self.calls)
+
+    def test_local_only_ollama_requires_installed_and_loaded_digest_agreement(self):
+        self.ollama_tag = {'name': 'A', 'digest': 'sha256:' + 'a' * 64, 'details': {'format': 'gguf'}, 'size': 100}
+        job = self.local_job('OLLAMA')
+        self.backend.model(job, 'planner', {})
+        for overrides in ({'digest': 'b' * 64}, {'remote_model': 'upstream'}):
+            with patch.dict(self.ollama_tag, overrides), self.assertRaises(ExecutionBindingError) as error:
+                self.service.bindings.validate('owner', job['request']['execution_binding_id'], force=True)
+            self.assertEqual('EXECUTION_PRIVACY_BLOCKED', error.exception.code)
+        self.assertEqual(1, len(self.calls))
+
+    def test_local_only_rejects_remote_json_and_early_sse_markers_even_with_matching_alias(self):
+        self.props_overrides = {'model_path': 'A.gguf'}
+        job = self.local_job()
+        for self.remote_stream in (False, True):
+            self.remote_response = True
+            with self.subTest(stream=self.remote_stream), self.assertRaises(ExecutionBindingError) as error:
+                self.backend.model(job, 'planner', {})
+            self.assertEqual('EXECUTION_RESPONSE_IDENTITY_CONTRADICTED', error.exception.code)
+            self.assertEqual('CONTRADICTED', job['data']['execution_integrity'])
+            attempt = self.store.model_attempts(job['id'])[-1]
+            self.assertEqual('FAILED', attempt['state'])
+            self.assertNotIn('private-backend.example', json.dumps(attempt))
+        self.assertEqual(2, len(self.calls))
 
     def test_public_model_handshake_observes_loaded_allocation_without_claiming_catalog_or_output_limits(self):
         observed = self.service.capabilities.selected_model('A')

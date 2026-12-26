@@ -36,9 +36,10 @@ internal class PocketCompiledVoicePhraseEngineFactory(
     override val nativeCleanupPending get() = cleanupFailed.get()
     override val residentIdentity = "${PocketCompiledSpeechCatalog.RUNTIME_ID}:${PocketCompiledSpeechCatalog.MODEL_SHA256}:${backend.name}:tempo=${VoiceTempoProcessor.IMPLEMENTATION_ID}:rate=${speakingRate.toBits()}:captions=${captions.identity}"
     override val identity = "$residentIdentity:voice=$voiceId"
-    override fun isReady() = modelStore.isReady()
+    override fun isReady() = dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.bundled && modelStore.isReady()
 
     override fun preloadRuntime() {
+        if (!dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.bundled) return
         System.loadLibrary("LiteRt")
         System.loadLibrary("litert_jni")
     }
@@ -51,6 +52,7 @@ internal class PocketCompiledVoicePhraseEngineFactory(
     }
 
     override fun create(directory: File, lexicon: String, threads: Int): VoicePhraseEngine {
+        check(dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.bundled) { "Choose Kokoro CPU for the standalone Voice Engine." }
         check(!nativeCleanupPending) { "Pocket native cleanup is unconfirmed; restart the app before another preparation." }
         val started = System.nanoTime()
         val ticket = generation.get()

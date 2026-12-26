@@ -2,6 +2,15 @@ package dev.melo.gptmobile.plugin
 
 /** Wire contract shared by independently released companion applications. */
 object PluginProtocol {
+    const val LOCAL_PACKAGE = "dev.melo.gptmobile.plugin.local"
+    const val LOCAL_SERVICE = "dev.melo.gptmobile.plugin.local.LocalPluginService"
+    const val LOCAL_PERMISSION = "dev.melo.gptmobile.plugin.local.BIND"
+    const val VOICE_PACKAGE = "dev.melo.gptmobile.plugin.voice"
+    const val VOICE_SERVICE = "dev.melo.gptmobile.plugin.voice.VoicePluginService"
+    const val VOICE_PERMISSION = "dev.melo.gptmobile.plugin.voice.BIND"
+    const val MEMORY_PACKAGE = "dev.melo.gptmobile.plugin.memory"
+    const val MEMORY_SERVICE = "dev.melo.gptmobile.plugin.memory.MemoryPluginService"
+    const val MEMORY_PERMISSION = "dev.melo.gptmobile.plugin.memory.BIND"
     const val IMAGE_PACKAGE = "dev.melo.gptmobile.imageplugin"
     const val IMAGE_SERVICE = "dev.melo.gptmobile.imageplugin.ImagePluginService"
     const val BIND_PERMISSION = "dev.melo.gptmobile.imageplugin.BIND"

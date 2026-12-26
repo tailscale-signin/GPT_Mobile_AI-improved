@@ -58,6 +58,112 @@ class GitHubLatestPullTaskBindingTest {
         assertEquals(code, (failure as GitHubTaskSourceRejected).errorCode)
     }
 
+    @Test fun suppliedReviewAndTestWordingsBindReferencesWithoutGrantingWrites() {
+        for (task in listOf(
+            "Examine this on the latest PR branches:",
+            "Examine this on the latest PR branch",
+            "Test all GitHub tools on the latest PR branch",
+            "Please diagnose CI on the newest open pull request",
+            "Run all tests on the latest PR branch"
+        )) {
+            assertTrue(task, GitHubReviewComparison.latestPullRequested(task))
+            assertEquals(task, JsonPrimitive(head), scope.sourceBinding(task, rows(), tools)?.get("head_sha"))
+            assertEquals(task, JsonPrimitive(head), bind("github_search", json("""{"query":"foo"}"""), task = task)["commit_sha"])
+        }
+        for (task in listOf(
+            "Do not examine this on the latest PR branches",
+            "Examine this, but not on the latest PR branch",
+            "Review this on the latest PR. Don't review this on the latest PR.",
+            "Why did you test all GitHub tools on the latest PR branch?",
+            "Explain this example: \u0060Test all GitHub tools on the latest PR branch\u0060",
+            "Examine this:\n> Examine this on the latest PR branches"
+        )) {
+            assertFalse(task, GitHubReviewComparison.latestPullRequested(task))
+        }
+    }
+
+    private fun pairInventory() = JsonObject(
+        inventory() + ("result" to json("""{"items":[{"number":99,"state":"open","created_at":"2026-12-04T10:00:00Z"},{"number":12,"state":"open","created_at":"2026-12-05T10:00:00Z"}],"total_count":2,"has_more":false,"complete":true}"""))
+    )
+
+    @Test fun pluralReadPinsEachBranchAndRefusesAnAmbiguousWrite() {
+        val task = "Examine this on the latest PR branches:"
+        val retained = linkedMapOf("list" to pairInventory(), "first" to metadata(), "second" to metadata(newer, 99))
+        val plan = requireNotNull(GitHubReviewComparison.plan(task, tools, retained))
+        assertEquals("[12,99]", plan.checkpoint["requested_pull_numbers"].toString())
+        assertEquals(JsonPrimitive(2), plan.checkpoint["remaining_pull_count"])
+        assertEquals(JsonPrimitive(head), plan.nextCall?.arguments?.get("commit_sha"))
+        assertEquals(JsonPrimitive(newer), bind("github_search", json("""{"query":"app","commit_sha":"$newer"}"""), retained, task)["commit_sha"])
+        rejected("GITHUB_TASK_SOURCE_MISMATCH") {
+            bind("github_context", json("""{"action":"changes","base_sha":"$head","commit_sha":"$newer"}"""), retained, task)
+        }
+        assertNotNull(GitHubReviewComparison.incompleteReason(task, retained))
+        fun recordEmptyComparison(sha: String) {
+            val call = requireNotNull(GitHubReviewComparison.plan(task, tools, retained)?.nextCall)
+            assertEquals(JsonPrimitive(sha), call.arguments["commit_sha"])
+            retained[call.callId] = receipt(call.name, call.arguments, json("""{"base_sha":"$base","head_sha":"$sha","tree_complete":true,"has_more":false,"files_total":0,"files":[]}"""))
+        }
+        recordEmptyComparison(head)
+        assertEquals(JsonPrimitive(1), GitHubReviewComparison.plan(task, tools, retained)?.checkpoint?.get("remaining_pull_count"))
+        assertNotNull(GitHubReviewComparison.incompleteReason(task, retained))
+        recordEmptyComparison(newer)
+        assertEquals(JsonPrimitive(0), GitHubReviewComparison.plan(task, tools, retained)?.checkpoint?.get("remaining_pull_count"))
+        assertNull(GitHubReviewComparison.incompleteReason(task, retained))
+        val mutation = "Implement all repairs on the latest PR branches"
+        assertNull(scope.sourceBinding(mutation, retained, tools))
+        assertEquals(JsonPrimitive(true), GitHubReviewComparison.plan(mutation, tools, retained)?.checkpoint?.get("user_input_required"))
+    }
+
+    @Test fun suiteResolvesPullBeforeStatusAndNeverFreezesWorkspaceMain() {
+        val task = "Test all GitHub tools on the latest PR branch"
+        val retained = linkedMapOf<String, JsonObject>()
+        fun next() = requireNotNull(GitHubTestChecklist.nextCall(task, tools, retained, 80))
+        assertTrue(GitHubTestChecklist.integration(task))
+        assertEquals(JsonPrimitive("list"), next().arguments["action"])
+        assertEquals(JsonPrimitive("list"), GitHubTestChecklist.schedule(task, tools, tools, retained, 80).next?.arguments?.get("action"))
+        val sample = "$task\n" + GitHubIntegrationTestMode.READ_ONLY.marker + "\n" + GitHubRepresentativeScope.marker(20)
+        assertEquals(JsonPrimitive("list"), GitHubTestChecklist.schedule(sample, tools, tools, retained, 80).next?.arguments?.get("action"))
+        rejected("GITHUB_TASK_SOURCE_REQUIRED") { bind("github_context", json("""{"action":"status"}"""), retained, task) }
+        retained["list"] = pairInventory()
+        assertEquals(JsonPrimitive("context"), next().arguments["action"])
+        assertEquals(JsonPrimitive(12), next().arguments["pull_number"])
+        retained["metadata"] = metadata()
+        val status = next()
+        assertEquals(JsonPrimitive("status"), status.arguments["action"])
+        assertEquals(JsonPrimitive("feature/repair"), status.arguments["ref"])
+        assertEquals(JsonPrimitive(head), status.arguments["commit_sha"])
+        assertEquals(status.arguments, bind("github_context", status.arguments, retained, task))
+        val checkpoint = GitHubTestChecklist.checkpoint(task, retained, tools, 80)
+        assertTrue(GitHubTestChecklist.progressSummary(checkpoint, status).contains("PR #12"))
+        assertEquals(JsonPrimitive(head), (checkpoint["suite_source"] as JsonObject)["head_sha"])
+        val ambiguous = task + "es"
+        val stop = GitHubIntegrationReport.stopReason(ambiguous, retained, tools, 80)
+        assertEquals(JsonPrimitive("PR_SELECTION_REQUIRED"), stop["code"])
+        rejected("GITHUB_TASK_SOURCE_MISMATCH") { bind("github_context", json("""{"action":"status","ref":"main"}"""), retained, task) }
+        val ci = bind("github_ci", json("""{"action":"runs","per_page":10}"""), retained, task)
+        assertEquals(JsonPrimitive(head), ci["commit_sha"])
+        rejected("GITHUB_TASK_SOURCE_MISMATCH") { bind("github_ci", json("""{"action":"runs","head_sha":"$newer"}"""), retained, task) }
+        fun live(sha: String) = receipt(status.name, status.arguments, json("""{"commit_sha":"$sha","branch":"feature/repair"}"""))
+        assertNull(GitHubIntegrationRunContext.capture(live(newer), "2022-11-28"))
+        retained["drift"] = live(newer)
+        assertEquals(JsonPrimitive("context"), next().arguments["action"])
+        assertEquals(JsonPrimitive(12), next().arguments["pull_number"])
+        retained["refreshed"] = metadata(newer)
+        assertEquals(JsonPrimitive(newer), next().arguments["commit_sha"])
+        retained.remove("drift")
+        retained.remove("refreshed")
+        retained["status"] = live(head)
+        assertFalse(GitHubIntegrationRunContext.invalidated(retained, task))
+        assertEquals(JsonPrimitive(head), GitHubIntegrationRunContext.snapshot(retained, task)["requested_head_sha"])
+        val locked = requireNotNull(GitHubIntegrationRunContext.capture(retained.getValue("status"), "2022-11-28"))
+        val orphan = retained - "status" + ("metadata" to JsonObject(metadata() + ("execution_context" to locked)))
+        assertTrue(GitHubIntegrationRunContext.invalidated(orphan, task))
+        assertEquals(JsonPrimitive(12), GitHubSelfTestPullReads.select(retained.values.toList())?.row?.get("number"))
+        retained["status"] = receipt(status.name, json("""{"action":"status"}"""), json("""{"commit_sha":"$newer","branch":"main"}"""))
+        assertTrue(GitHubIntegrationRunContext.invalidated(retained, task))
+        assertNull(GitHubTestChecklist.nextCall(task, tools, retained, 80))
+    }
+
     @Test fun selectedConnectionUidAndModelAliasBindTheSameVerifiedPullAfterRestore() {
         val uid = "00000000-0000-4000-8000-000000000001"
         val repository = requireNotNull(scope.repository)

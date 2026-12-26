@@ -160,6 +160,7 @@ internal fun NearbyGatewayPicker(automatic: Boolean, busy: Boolean, connect: (Ne
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Nearby PCs", style = MaterialTheme.typography.titleMedium)
+        Text("First time? Open Devices in Windows Gateway to get a four-character code.", style = MaterialTheme.typography.bodySmall)
         for (pc in found) {
             OutlinedButton(
                 onClick = { connect(pc) },

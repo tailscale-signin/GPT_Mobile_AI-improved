@@ -1,6 +1,11 @@
 name: Modular Lite physical device qualification
 on:
   workflow_dispatch:
+    inputs:
+      qualify_release:
+        description: Verify the dedicated device campaign for this commit and base
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -24,6 +29,12 @@ jobs:
         with:
           name: unsigned-modular-splits
           path: build/modular
+      - name: Download and verify signed Marketplace assets
+        if: inputs.qualify_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
+        run: python3 scripts/modular/companion_release.py --prepare build/companions
       - name: Sign test packages with an ephemeral key
         run: |
           set -euo pipefail
@@ -32,13 +43,40 @@ jobs:
           trap 'rm -f "$key"' EXIT
           keytool -genkeypair -keystore "$key" -storepass test-password -keypass test-password -alias test \
             -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Modular test"
-          for apk in build/modular/*.apk; do
+          packages=(build/modular/*.apk)
+          if [[ "${{ inputs.qualify_release }}" == "true" ]]; then
+            python3 scripts/modular/companion_release.py --identity build/companions > "$RUNNER_TEMP/original-plugins.json"
+            packages+=(build/companions/*.apk)
+          fi
+          for apk in "${packages[@]}"; do
             apksigner sign --ks "$key" --ks-pass pass:test-password --key-pass pass:test-password \
               --ks-key-alias test --out "$apk.signed" "$apk"
             mv "$apk.signed" "$apk"
           done
       - name: Exercise dedicated device
-        run: python3 scripts/modular/device_smoke.py build/modular modular-device-receipt.json --commit "$GITHUB_SHA" --dedicated-device
+        run: |
+          set -euo pipefail
+          options=()
+          if [[ "${{ inputs.qualify_release }}" == "true" ]]; then
+            python3 scripts/modular/companion_release.py --identity build/companions > "$RUNNER_TEMP/resigned-plugins.json"
+            cmp "$RUNNER_TEMP/original-plugins.json" "$RUNNER_TEMP/resigned-plugins.json"
+            options+=(--companions build/companions)
+          fi
+          python3 scripts/modular/device_smoke.py build/modular modular-device-receipt.json --commit "$GITHUB_SHA" --dedicated-device "${options[@]}"
+      - name: Verify campaign from the dedicated device lab
+        if: inputs.qualify_release
+        env:
+          EVIDENCE_DIR: ${{ vars.MODULAR_QUALIFICATION_DIR }}
+        run: |
+          set -euo pipefail
+          test -n "$EVIDENCE_DIR"
+          python3 scripts/modular/qualification.py "$EVIDENCE_DIR/$GITHUB_SHA.json" modular-device-receipt.json --commit "$GITHUB_SHA" > qualified-outcomes.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: inputs.qualify_release
+        with:
+          name: modular-qualified-outcomes
+          path: qualified-outcomes.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: modular-device-receipt

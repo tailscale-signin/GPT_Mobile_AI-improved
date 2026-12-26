@@ -3,7 +3,6 @@ package dev.chungjungsoo.gptmobile
 import android.content.Context
 import dev.melo.gptmobile.plugin.PluginProtocol
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.net.URL
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -14,12 +13,52 @@ internal object CompanionUpdates {
     private const val MAX_INDEX_BYTES = 4 * 1024 * 1024
 
     enum class Kind(val title: String, val slug: String, val packageName: String, val component: String, val permission: String, val opensActivity: Boolean = false) {
+        LOCAL("Local AI", "local-plugin", PluginProtocol.LOCAL_PACKAGE, PluginProtocol.LOCAL_SERVICE, PluginProtocol.LOCAL_PERMISSION),
+        VOICE("Voice", "voice-plugin", PluginProtocol.VOICE_PACKAGE, PluginProtocol.VOICE_SERVICE, PluginProtocol.VOICE_PERMISSION),
+        MEMORY("Offline Memory", "memory-plugin", PluginProtocol.MEMORY_PACKAGE, PluginProtocol.MEMORY_SERVICE, PluginProtocol.MEMORY_PERMISSION),
         IMAGE("Image", "image-plugin", PluginProtocol.IMAGE_PACKAGE, PluginProtocol.IMAGE_SERVICE, PluginProtocol.BIND_PERMISSION),
         DOCUMENT("Document", "document-plugin", PluginProtocol.DOCUMENT_PACKAGE, PluginProtocol.DOCUMENT_SERVICE, PluginProtocol.DOCUMENT_PERMISSION),
         MAPS("Maps", "maps-plugin", PluginProtocol.MAPS_PACKAGE, PluginProtocol.MAPS_ACTIVITY, PluginProtocol.MAPS_PERMISSION, opensActivity = true);
 
         val tagPrefix get() = "$slug-v"
         val assetName get() = "$slug.apk"
+    }
+
+    data class Endpoint(val uid: Int, val version: String)
+
+    @Suppress("DEPRECATION")
+    fun endpoint(context: Context, kind: Kind): Endpoint? {
+        val pm = context.packageManager
+        val component = android.content.ComponentName(kind.packageName, kind.component)
+        val flags = android.content.pm.PackageManager.GET_META_DATA
+        return try {
+            if (pm.checkSignatures(context.packageName, kind.packageName) != android.content.pm.PackageManager.SIGNATURE_MATCH) return null
+            val info = if (kind.opensActivity) {
+                pm.getActivityInfo(component, flags).takeIf { it.permission == kind.permission }
+            } else {
+                pm.getServiceInfo(component, flags).takeIf { it.permission == kind.permission }
+            } ?: return null
+            if (!info.exported ||
+                !info.enabled ||
+                !info.applicationInfo.enabled ||
+                !PluginProtocol.acceptsProtocol(info.metaData?.getInt(PluginProtocol.META_PROTOCOL) ?: 0)
+            ) {
+                return null
+            }
+            Endpoint(info.applicationInfo.uid, pm.getPackageInfo(kind.packageName, 0).versionName ?: return null)
+        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    fun apkBytes(context: Context, kind: Kind): Long = try {
+        val info = context.packageManager.getApplicationInfo(kind.packageName, 0)
+        (listOf(info.sourceDir) + info.splitSourceDirs.orEmpty()).sumOf { java.io.File(it).length() }
+    } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+        0L
     }
 
     data class Release(val kind: Kind, val version: String, val bytes: Long, val sha256: String) {
@@ -85,32 +124,9 @@ internal object CompanionUpdates {
     }
 
     suspend fun install(context: Context, release: Release, progress: (Long, Long) -> Unit): Boolean {
-        require(context.cacheDir.usableSpace > release.bytes) { "Free storage to download the companion" }
-        val file = File.createTempFile("runtime-companion-release-", ".apk", context.cacheDir)
+        val asset = PluginDownloads.Asset(release.kind.slug, release.bytes, release.sha256)
+        val file = PluginDownloads.downloadVerified(context, asset, release.url, progress)
         try {
-            val connection = PluginDownloads.connection(release.url)
-            try {
-                check(connection.responseCode == 200) { "Companion download failed (${connection.responseCode})" }
-                connection.inputStream.use { input ->
-                    file.outputStream().use { output ->
-                        var received = 0L
-                        val buffer = ByteArray(65536)
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            received += count
-                            require(received <= release.bytes) { "Companion download exceeds the release size" }
-                            output.write(buffer, 0, count)
-                            progress(received, release.bytes)
-                        }
-                        check(received == release.bytes) { "Companion download incomplete" }
-                    }
-                }
-            } finally {
-                connection.disconnect()
-            }
-            check(PluginDownloads.digest(file) == release.sha256) { "Companion download checksum mismatch" }
             currentCoroutineContext().ensureActive()
             return CompanionInstaller.install(context, file, release.kind, expectedVersion = release.version)
         } finally {

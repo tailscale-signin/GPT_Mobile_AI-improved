@@ -2,6 +2,8 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
+apply(from = rootProject.file("gradle/companion-constraints.gradle.kts"))
+
 android {
     namespace = "dev.melo.gptmobile.imageplugin"
     compileSdk = 37

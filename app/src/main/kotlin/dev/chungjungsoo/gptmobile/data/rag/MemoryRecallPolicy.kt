@@ -9,6 +9,10 @@ internal object MemoryRecallPolicy {
 
     // Generic task words cannot make an unrelated personal fact relevant by themselves.
     private val generic = setOf("answer", "response", "reply", "question", "topic", "project", "work", "working", "help", "information", "history", "research", "explain", "write", "create", "make", "use", "using", "thing", "time")
+    private val priceIntent = Regex("""(?i)\b(?:prices?|priced|pricing|costs?|budget|affordable|how much|cheapest|deals?|currency)\b""")
+    private val currencies = Regex("""(?i)\b(?:CAD|USD|EUR|GBP|AUD|NZD|INR|JPY|CHF|BRL|CNY|euros?|canadian dollars?|us dollars?|pounds? sterling)\b""")
+    private val nearMe = Regex("""(?i)\b(?:near me|nearby|in my (?:area|city|neighbou?rhood)|where I live)\b""")
+    private val myTime = Regex("""(?i)\b(?:my (?:local )?time|my time ?zone|local time for me|what time is it here)\b""")
     private val groups = listOf(
         setOf("concise", "brief", "short", "succinct", "brevity"),
         setOf("reply", "response", "answer", "replies"),
@@ -24,7 +28,8 @@ internal object MemoryRecallPolicy {
         setOf("repeat", "repeating", "duplicate", "duplicated", "redundant", "repetition"),
         setOf("model", "models", "multi-model", "ai", "assistant", "profile")
     )
-    private fun tokens(text: String): Set<String> = Regex("[\\p{L}\\p{N}]+", RegexOption.IGNORE_CASE).findAll(java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC).lowercase(Locale.ROOT))
+    private val tokenPattern = Regex("""[\p{L}\p{N}]+""")
+    private fun tokens(text: String): Set<String> = tokenPattern.findAll(java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC).lowercase(Locale.ROOT))
         .map { it.value }.filter { (it.length > 2 || it == "ai") && it !in stop }.map { if (it.endsWith("s") && it.length > 4) it.dropLast(1) else it }.toSet()
     private fun expanded(text: String, document: Boolean = false): Set<String> {
         val terms = tokens(text + " " + RecurringTopicLearning.topics(text).joinToString(" ")).toMutableSet()
@@ -78,6 +83,9 @@ internal object MemoryRecallPolicy {
         val asksCorrection = queryTerms.any { it in setOf("correction", "corrected", "changed", "change", "updated", "instead") }
         val broad = Regex("(?i)\\b(?:remember|know|saved|facts|profile)\\b.*\\b(?:me|my|about me)\\b|\\b(?:my memories|my preferences)\\b").containsMatchIn(query)
         val personal = Regex("(?i)\\b(?:I|me|my|mine)\\b").containsMatchIn(query)
+        val useCurrency = priceIntent.containsMatchIn(query) && !currencies.containsMatchIn(query)
+        val useLocation = nearMe.containsMatchIn(query)
+        val useTimeZone = myTime.containsMatchIn(query)
         val expandedQuery = expanded(query)
         val continuity = if (isFollowUp(query)) expanded(previousContext.takeLast(2000)) else emptySet()
         val corpus = facts.associateWith { fact ->
@@ -98,9 +106,20 @@ internal object MemoryRecallPolicy {
             val terms = corpus.getValue(fact)
             val exact = queryTerms.intersect(terms).filterNot { it in generic }.sumOf { term -> ln(1.0 + facts.size.toDouble() / (1 + documentFrequency.getOrDefault(term, 0))) * 4 }
             val specificSynonym = groups.any { group -> group.any { it in queryTerms && it !in generic } && group.any { it in terms && it !in generic } }
-            val relatedMatches = expandedQuery.intersect(expanded(fact.fact.target.name, document = true)).filterNot { it in generic }.size
             val relation = fact.fact.relation.relationType
-            val intent = if (!personal) {
+            val preference = when {
+                fact.fact.entity.id != "user" -> 0.0
+                useLocation && relation == "LOCATED_IN" -> 4.0
+                useTimeZone && relation == "TIMEZONE" -> 4.0
+                useCurrency &&
+                    relation in setOf("PREFERS", "USES", "REMEMBERS") &&
+                    currencies.containsMatchIn(fact.fact.target.name) &&
+                    (currencies.matches(fact.fact.target.name) || terms.any { it in setOf("price", "cost", "currency", "pricing", "budget") }) -> 4.0
+                else -> 0.0
+            }
+            val intent = if (preference > 0.0) {
+                preference
+            } else if (!personal) {
                 0.0
             } else {
                 when {
@@ -134,7 +153,11 @@ internal object MemoryRecallPolicy {
                 }
             }
             // Synonyms boost an anchored match; a generic topic expansion alone is not evidence.
-            val related = if (exact > 0.0 || intent > 0.0 || followUp > 0.0 || semantic > 0.0 || specificSynonym) relatedMatches.coerceAtMost(3) * 0.35 else 0.0
+            val related = if (meaningAnchor || intent > 0.0) {
+                expandedQuery.intersect(expanded(fact.fact.target.name, document = true)).count { it !in generic }.coerceAtMost(3) * 0.35
+            } else {
+                0.0
+            }
             val relevance = exact + related + intent + followUp + broadProfile + meaningIntent + semantic
             val ageDays = ((now - fact.lastSeenMillis).coerceAtLeast(0) / 86_400_000.0)
             val recency = if (useRecency) 0.6 / (1.0 + ageDays / 30.0) else 0.0

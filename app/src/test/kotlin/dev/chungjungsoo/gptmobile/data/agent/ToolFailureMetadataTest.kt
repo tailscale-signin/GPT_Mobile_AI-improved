@@ -344,6 +344,32 @@ class ToolFailureMetadataTest {
         }
     }
 
+    @Test fun dispatchedReadAndChatShareTheRecoveryActionWithoutGrantingReplay() {
+        val changed = dev.chungjungsoo.gptmobile.data.context.DispatchPolicyChangedException(listOf("tools"), blockedStage = "delivery")
+        val read = AgentToolResult("owned", ToolResultContent.Text("PRIVATE_READ"), true, errorCode = "DISPATCH_POLICY_CHANGED", dispatched = true)
+        val result = requireNotNull(ToolFailureMetadata.withAuthorityFailure(read, changed, "delivery"))
+        val failure = ToolFailureMetadata.authorityFailure(result, hasUnknownOutcome = false)
+        val tool = policyIncident(ReportFeature.TOOLS, "TOOL_RESULT", requireNotNull(result.errorCode), result.executionReceipt.orEmpty())
+        val chat = policyIncident(ReportFeature.CHAT, "CHAT_FAILURE", requireNotNull(failure.errorCode), failure.failureDetails.orEmpty())
+        for (incident in listOf(tool, chat)) {
+            assertEquals("RESTORE_AUTHORIZED_CONFIGURATION", incident.recoveryAction)
+            assertFalse(policyReport(incident).contains("PRIVATE_READ"))
+        }
+        val profile = ProfileFailureRecord.fromProvider(failure.message, failure.errorCode, failure.failureDetails)
+        assertTrue("RESTORE_AUTHORIZED_CONFIGURATION" in profile.recoveryActions)
+        assertFalse(profile.retryAllowed)
+        assertTrue(failure.message.contains("tool settings changed"))
+        assertEquals(JsonPrimitive(true), failure.failureDetails?.get("dispatched"))
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))
+        val withoutReceipt = dev.chungjungsoo.gptmobile.data.github.GitHubTaskLifecycle.configurationInvalidated(changed)
+        assertEquals(JsonPrimitive("delivery"), withoutReceipt.failureDetails?.get("failed_stage"))
+        assertNull(withoutReceipt.failureDetails?.get("dispatched"))
+        val uncertain = result.copy(executionReceipt = buildJsonObject { put("requires_reconciliation", true) })
+        val stop = ToolFailureMetadata.authorityFailure(uncertain, hasUnknownOutcome = false)
+        assertEquals("RECONCILIATION_REQUIRED", stop.errorCode)
+        assertEquals(JsonPrimitive("RECONCILE_REMOTE_OUTCOME"), stop.failureDetails?.get("recovery_action"))
+    }
+
     @Test fun deliveryPolicyProjectionPreservesTheCompletedDomainReceipt() {
         val original =
             AgentToolResult(

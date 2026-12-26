@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
@@ -100,7 +101,20 @@ class GitHubFreshProgressRunnerTest {
         assertTrue(events.filterIsInstance<AgentRunEvent.Notice>().any { it.message.contains("Four rounds added no new") })
     }
 
-    private suspend fun runPages(repeatRows: Boolean, restoredPages: Int = 0): Pair<Int, List<AgentRunEvent>> {
+    @Test fun stalledSuiteRetainsWhichRecoveryRoutesWereActuallyChecked() = runTest {
+        val (count, events) = runPages(repeatRows = true, task = "Test all GitHub tools")
+        assertEquals(5, count)
+        val failure = events.filterIsInstance<AgentRunEvent.Provider>().mapNotNull { it.event as? ProviderEvent.Failed }.single()
+        val checks = requireNotNull(failure.failureDetails?.get("stall_recovery") as? JsonObject)
+        assertEquals(JsonPrimitive(true), checks["independent_read_checked"])
+        assertEquals(JsonPrimitive(false), checks["expired_cursor_checked"])
+        assertEquals(JsonPrimitive(false), checks["investigation_replan_checked"])
+        assertEquals(JsonPrimitive(true), checks["transport_deferral_checked"])
+        assertEquals(JsonPrimitive(false), checks["reconciliation_pending"])
+        assertEquals(checks, dev.chungjungsoo.gptmobile.data.github.GitHubTaskLifecycle.failureMetadata(failure)["stall_recovery"])
+    }
+
+    private suspend fun runPages(repeatRows: Boolean, restoredPages: Int = 0, task: String = "Inspect workflow run history"): Pair<Int, List<AgentRunEvent>> {
         var dispatched = 0
         var rounds = 0
         val head = "a".repeat(40)
@@ -184,7 +198,7 @@ class GitHubFreshProgressRunnerTest {
             }
         }
         val events = AgentRunner(
-            AgentRunLimits(githubTask = true, githubTaskRequest = "Inspect workflow run history", maxToolCalls = 32, maxReplayResultTokens = 64, maxRetainedEvidenceTokens = 1024),
+            AgentRunLimits(githubTask = true, githubTaskRequest = task, maxToolCalls = 32, maxReplayResultTokens = 64, maxRetainedEvidenceTokens = 1024),
             recoveredInvestigationExchanges = recovered
         ).run(session, listOf(ci)).toList()
         return dispatched to events

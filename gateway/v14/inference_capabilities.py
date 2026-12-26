@@ -2,14 +2,12 @@
 from __future__ import annotations
 
 import copy
-import ipaddress
 import json
 import os
 import re
 import threading
 import time
 from collections import OrderedDict
-from urllib.parse import urlsplit
 
 import requests
 
@@ -17,6 +15,7 @@ from v14.engineering_secret_scan import require_clean_model_content
 from v14.execution_binding import ExecutionBindingError, canonical, configured_route, fingerprint
 from v14.backend_observation import exception_failure, failure, model_state, record_backend_result, response_failure
 from v14.debug_projection import backend_build_provenance
+from v14.retrieval_local import bound_local_session, local_llama_weights, local_ollama_digest, local_ollama_weights
 
 
 def positive(value, maximum=2097152):
@@ -93,7 +92,11 @@ class InferenceCapabilities:
             deadline_at = min(deadline_at, self.deadline_at) if deadline_at is not None else self.deadline_at
         get = getattr(self.runtime, 'http_get', requests.get)
         session = getattr(self.runtime, 'get_http_session', None)
-        call = get if method == 'GET' else (session().post if callable(session) else requests.post)
+        pinned = bound_local_session()
+        if pinned is not None:
+            call = pinned.get if method == 'GET' else pinned.post
+        else:
+            call = get if method == 'GET' else (session().post if callable(session) else requests.post)
         kwargs = {'timeout': (2, 5), 'allow_redirects': False, 'stream': True}
         if deadline_at is not None:
             remaining = deadline_at - time.monotonic()
@@ -159,7 +162,8 @@ class InferenceCapabilities:
 
     def inspect(self, route, model, *, force=False):
         transport = getattr(self.runtime, 'http_get', requests.get)
-        key = (route['runtime_config_revision'], model, getattr(self.runtime, 'gateway_backend_recovery_epoch', 0), id(transport))
+        key = (route['runtime_config_revision'], model, getattr(self.runtime, 'gateway_backend_recovery_epoch', 0),
+               id(transport), bound_local_session() is not None)
         # Each backend/model has its own gate. Failed observations have the same
         # short TTL as successes; force=True still measures each physical boundary.
         with self.lock:
@@ -532,6 +536,23 @@ class InferenceCapabilities:
             tokenizer = root + '/v1/chat/completions/input_tokens'
             template = props.get('chat_template')
             build = props.get('build_info') or props.get('build')
+        strict = bound_local_session() is not None
+        if strict:
+            # Use this exact allocation observation. Neither loopback alone nor
+            # a name in a router catalogue proves that local weights are loaded.
+            if route['provider_kind'] == 'OLLAMA':
+                tags = self._json('GET', root + '/api/tags', deadline_at=deadline_at).get('models', [])
+                digest = local_ollama_digest(tags, model)
+                local = (digest and isinstance(revision, str) and revision.removeprefix('sha256:') == digest
+                         and local_ollama_weights(props)
+                         and not any(row.get('remote_host') or row.get('remote_model') for row in (active, selected))
+                         and sum(row['id'] == model for row in rows) == 1
+                         and sum(isinstance(row, dict) and row.get('model', row.get('name')) == model for row in running) == 1)
+            else:
+                local = local_llama_weights(rows, model, props)
+            if not local:
+                raise ExecutionBindingError('EXECUTION_PRIVACY_BLOCKED',
+                    'The selected model could not be verified on a local GGUF runtime. No fallback was attempted.')
         if context is None:
             raise ExecutionBindingError('EXECUTION_CONTEXT_UNAVAILABLE', 'The selected model context capacity is unknown. Configure or expose its actual allocation before inference.')
         output = positive(props.get('max_output_tokens')) or positive(selected.get('max_output_tokens'))
@@ -550,6 +571,8 @@ class InferenceCapabilities:
                     'evidence_origin': 'GATEWAY_OBSERVED_PROVIDER_METADATA', 'hardware': {},
                     'total_slots': positive(props.get('total_slots'), 8) if route['provider_kind'] == 'LLAMA' else None,
                     'limits_verified': True}
+        if strict:
+            observed['supported'].append('LOCAL_ONLY')
         if route['provider_kind'] == 'LLAMA':
             caps = _reasoning_caps(props.get('chat_template_caps'))
             if caps:
@@ -586,7 +609,7 @@ class InferenceCapabilities:
                 raise ExecutionBindingError('EXECUTION_MODEL_MISMATCH', 'The loaded model does not match the exact selected model or its explicitly approved advertised alias.')
         if observation.get('limits_verified') is not True:
             raise ExecutionBindingError('EXECUTION_CONTEXT_UNAVAILABLE', 'Selected model limits have not been verified.')
-        if set(selected['required_capability_policy']) - set(observation['supported']) - {'LOCAL_ONLY'}:
+        if set(selected['required_capability_policy']) - set(observation['supported']):
             raise ExecutionBindingError('EXECUTION_CAPABILITY_UNSUPPORTED', 'The selected backend does not support a mandatory execution capability.')
 
     def count(self, payload, observation):
@@ -605,15 +628,3 @@ class InferenceCapabilities:
         # it is not relabelled as an observed/native token count.
         encoded = canonical(prompt).encode()
         return len(encoded) + 64 * (len(payload.get('messages', [])) + len(payload.get('tools', [])) + 1), 'CONSERVATIVE_UTF8_BOUND'
-
-    @staticmethod
-    def require_local(route, binding):
-        if 'LOCAL_ONLY' not in binding['required_capability_policy']:
-            return
-        host = urlsplit(route['endpoint']).hostname
-        try:
-            local = host == 'localhost' or ipaddress.ip_address(host or '').is_loopback
-        except ValueError:
-            local = False
-        if not local:
-            raise ExecutionBindingError('EXECUTION_PRIVACY_BLOCKED', 'Local-only evidence cannot leave this gateway host through the selected route.')

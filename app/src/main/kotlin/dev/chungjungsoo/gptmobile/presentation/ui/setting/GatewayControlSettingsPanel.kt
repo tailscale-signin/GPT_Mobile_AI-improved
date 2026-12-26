@@ -29,6 +29,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
@@ -43,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,14 +64,17 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlField
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlPhase
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlSnapshot
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlState
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPairingLink
+import dev.chungjungsoo.gptmobile.data.network.gateway.offersPlugins
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as DropdownMenu
 import dev.chungjungsoo.gptmobile.util.PERMISSION_ACCESS_LOCAL_NETWORK
 import dev.chungjungsoo.gptmobile.util.requiresLocalNetworkAccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -105,7 +110,9 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
     val exclusiveConnections by model.exclusiveConnections.collectAsStateWithLifecycle()
     val busy by model.busy.collectAsStateWithLifecycle()
     val error by model.error.collectAsStateWithLifecycle()
+    val codePrompt by model.codePrompt.collectAsStateWithLifecycle()
     var selected by rememberSaveable(initialProfileUid, initialPairingLink) { mutableStateOf(initialProfileUid) }
+    var addConnection by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val linkedAddress = remember(initialPairingLink) {
         initialPairingLink?.let { runCatching { GatewayPairingLink.parse(it, System.currentTimeMillis() / 1000).profileEndpoint }.getOrNull() }
@@ -116,12 +123,20 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
         else -> profiles.singleOrNull()
     }
     val lifecycle = LocalLifecycleOwner.current
-    LaunchedEffect(profile, lifecycle) {
+    val pairing = profile?.let { states[it.uid]?.phase } == GatewayControlPhase.PAIRING
+    LaunchedEffect(profile, lifecycle, pairing, codePrompt) {
+        if (codePrompt != null) return@LaunchedEffect
         if (profile != null) {
             lifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (isActive) {
                     model.refresh(profile)
-                    delay(if (model.states.value[profile.uid]?.phase in setOf(GatewayControlPhase.RECONCILING, GatewayControlPhase.PAIRING)) 5_000 else 30_000)
+                    delay(
+                        when (model.states.value[profile.uid]?.phase) {
+                            GatewayControlPhase.PAIRING -> 2_000L
+                            GatewayControlPhase.RECONCILING -> 5_000L
+                            else -> 30_000L
+                        }
+                    )
                 }
             }
         }
@@ -160,7 +175,6 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                             }
                         }
                     }
-                    var addConnection by remember { mutableStateOf(false) }
                     if (linkedAddress != null && profile == null) {
                         Text(linkedAddress)
                         OutlinedButton(onClick = {
@@ -173,6 +187,7 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                             }
                         }
                         if (profiles.isEmpty() || addConnection) {
+                            GatewayWindowsInstaller()
                             if (automatic != null) {
                                 NearbyGatewayPicker(automatic == true, busy) { pc ->
                                     model.connectNearby(pc) {
@@ -210,6 +225,10 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                         }
                     }
                     profile?.let {
+                        if (pairing) {
+                            GatewayControlSettingsContent(it, states.getValue(it.uid), busy, model, initialPairingLink)
+                            return@let
+                        }
                         GatewayExclusiveModeRow(it, exclusiveConnections, busy, model::setExclusive)
                         val choices by model.modelChoices.collectAsStateWithLifecycle()
                         if (it.model.isBlank()) {
@@ -231,9 +250,10 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                         val overview = overviews[it.uid to it.apiUrl]?.takeIf { _ -> initialPairingLink == null && states[it.uid]?.phase == GatewayControlPhase.UNPAIRED }
                         val admission = direct[it.uid to it.apiUrl]?.takeIf { _ -> states[it.uid]?.phase == GatewayControlPhase.UNPAIRED && initialPairingLink == null }
                         if (overview != null) {
+                            states[it.uid]?.message?.let { message -> Text(message, style = MaterialTheme.typography.bodyMedium) }
                             GatewayNetworkOverview(overview)
-                            Text("View only. Ask the PC owner for access or connect using the PC’s Tailscale address.", style = MaterialTheme.typography.bodyMedium)
-                            OutlinedButton(onClick = { model.connectAddress(it.apiUrl) { selected = it } }, enabled = !busy) { Text("Request access on PC") }
+                            Text("View only. Pair with this PC to use its owner controls.", style = MaterialTheme.typography.bodyMedium)
+                            OutlinedButton(onClick = { model.connectAddress(it.apiUrl) { selected = it } }, enabled = !busy) { Text("Pair with this PC") }
                             TextButton(onClick = { model.refresh(it, forceNetwork = true) }, enabled = !busy) { Text("Refresh settings") }
                         } else if (admission != null) {
                             Text("Gateway engineering", style = MaterialTheme.typography.titleMedium)
@@ -246,8 +266,16 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                             GatewayControlSettingsContent(it, states[it.uid] ?: GatewayControlState(targetName = it.name), busy, model, initialPairingLink)
                         }
                     }
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    if (codePrompt == null) error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 }
+            }
+        }
+    }
+    codePrompt?.let { prompt ->
+        GatewayPairingCodeDialog(prompt, busy, error, model::dismissPairingCode) { code ->
+            model.submitPairingCode(prompt, code) {
+                selected = it
+                addConnection = false
             }
         }
     }
@@ -333,14 +361,14 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
         OutlinedCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
                 val match = fingerprint.length == 14
-                Text(if (match) "Match these numbers on your PC" else "This phone’s key fingerprint", style = MaterialTheme.typography.titleSmall)
+                Text(if (match) "Compare these groups with your PC" else "This phone’s key fingerprint", style = MaterialTheme.typography.titleSmall)
                 Text(if (match) fingerprint else fingerprint.chunked(8).joinToString(" "), style = if (match) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("gateway_phone_key_fingerprint"))
-                Text("Open Devices in Windows Gateway. Choose Allow only if both screens match. No typing required.", style = MaterialTheme.typography.bodySmall)
+                Text("Open Devices in Windows Gateway. Choose Allow only if both screens match.", style = MaterialTheme.typography.bodySmall)
             }
         }
     }
     if (!showPairing && state.phase in setOf(GatewayControlPhase.UNPAIRED, GatewayControlPhase.REVOKED)) {
-        Text("Connect using the same account or approve this phone once on your PC.", style = MaterialTheme.typography.bodyMedium)
+        Text("For first-time pairing, open Devices on the PC to get a four-character code.", style = MaterialTheme.typography.bodyMedium)
         OutlinedButton(onClick = { model.connectAddress(profile.apiUrl) {} }, enabled = !busy) { Text("Connect to this PC") }
         TextButton(onClick = { showPairing = true }, enabled = !busy) { Text("Advanced · Use invitation") }
     }
@@ -375,52 +403,8 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
     if (snapshot != null && state.phase !in setOf(GatewayControlPhase.UNPAIRED, GatewayControlPhase.PAIRING)) {
         Text("${if (snapshot.role == "owner") "Connected owner" else "Viewer"} · Revision ${snapshot.revision} · ${snapshot.installationId.takeLast(12)}", style = MaterialTheme.typography.bodySmall)
         if (snapshot.role == "owner" && snapshot.capabilities["marketplace.v1"] == JsonPrimitive(true) && "update_mode" in snapshot.writableFields) {
-            var catalog by remember(target, profile.apiUrl) { mutableStateOf<JsonObject?>(null) }
-            var expanded by remember(target) { mutableStateOf(false) }
-            val installing = catalog?.get("busy") == JsonPrimitive(true)
-            LaunchedEffect(target, expanded, installing, live) {
-                if (expanded && live && installing) {
-                    if (installing) delay(4000L)
-                    model.marketplace(profile, null) { catalog = it }
-                }
-            }
-            OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Gateway Marketplace", style = MaterialTheme.typography.titleLarge)
-                    Text("Install Web Search tools on this PC. Docker downloads and tests each selection.", style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = {
-                        expanded = !expanded
-                        if (expanded && live) model.marketplace(profile, null) { catalog = it }
-                    }, enabled = live || expanded) { Text(if (expanded) "Close marketplace" else "Browse add-ons") }
-                    if (expanded) {
-                        val states = catalog?.get("packages") as? JsonObject
-                        listOf("core" to "Web pages · 400 MB", "browser" to "Offline browser · 600 MB", "documents" to "PDF and OCR · 250 MB").forEach { (id, title) ->
-                            val status = (states?.get(id) as? JsonPrimitive)?.content
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(title, style = MaterialTheme.typography.titleSmall)
-                                    Text(
-                                        when (status) {
-                                            "ready" -> "Ready"
-                                            "installed" -> "Installed · Check on PC"
-                                            "installing" -> "Downloading and testing…"
-                                            "not_prepared" -> "Available"
-                                            null -> "Waiting for PC"
-                                            else -> "Check Docker and retry"
-                                        },
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
-                                if (status !in listOf("ready", "installed")) {
-                                    OutlinedButton(onClick = { model.marketplace(profile, id) { catalog = it } }, enabled = live && status != null && !installing) {
-                                        Text(if (status == "not_prepared") "Install" else "Retry")
-                                    }
-                                }
-                            }
-                        }
-                        TextButton(onClick = { model.marketplace(profile, null) { catalog = it } }, enabled = live) { Text("Refresh status") }
-                    }
-                }
+            key(target, profile.apiUrl) {
+                GatewayMarketplaceCard(profile, snapshot, model, state.writable, busy)
             }
         }
         if (state.readRouteRegistrationAllowed) {
@@ -861,5 +845,151 @@ private fun GatewayExclusiveModeRow(
             enabled = !busy && (configured || key in connections),
             modifier = Modifier.testTag("gateway_exclusive_${profile.uid}")
         )
+    }
+}
+
+private val downloadTools = mapOf("core" to "Page reader", "browser" to "Offline browser", "documents" to "PDF and OCR")
+
+internal fun gatewayDownloadNotice(report: JsonObject, packageId: String, testOnly: Boolean): String? {
+    val tool = downloadTools.getValue(packageId)
+    val operation = if (testOnly) "test" else "installation"
+    val outcome = (report["outcome"] as? JsonPrimitive)?.content
+    val active = (report["active"] as? JsonPrimitive)?.content
+    val occupied = report["busy"] == JsonPrimitive(true)
+    return when {
+        // Older PCs may return only the currently running package, even for a different request.
+        outcome == "busy" || occupied && active != null && active != packageId ->
+            "PC busy. $tool $operation did not start. Try again when the PC is free."
+        outcome == "already_running" -> "$tool $operation was already running. No duplicate was started."
+        occupied && active == null && outcome == null -> "PC busy. Check the status of $tool before trying again."
+        else -> null
+    }
+}
+
+@Composable
+private fun GatewayMarketplaceCard(
+    profile: PlatformV2,
+    snapshot: GatewayControlSnapshot,
+    model: GatewayControlViewModel,
+    writable: Boolean,
+    busy: Boolean
+) {
+    val lifecycle = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    var browsing by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var catalog by remember { mutableStateOf<JsonObject?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var reconcile by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    val installing = catalog?.get("busy") == JsonPrimitive(true)
+    val canTest = snapshot.capabilities["marketplace.verify.v1"] == JsonPrimitive(true)
+    val live = writable && !busy
+
+    suspend fun refresh(packageId: String? = null, testOnly: Boolean = false) {
+        if (loading || !writable) return
+        loading = true
+        if (packageId != null) notice = null
+        try {
+            val report = model.marketplace(profile, snapshot, packageId, testOnly)
+            catalog = report
+            if (packageId != null) notice = gatewayDownloadNotice(report, packageId, testOnly)
+            reconcile = false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // An interrupted POST may have started a build. Only GET is retried.
+            if (packageId != null) notice = "Couldn’t confirm the action. Check the tool’s status before trying again."
+            reconcile = true
+        } finally {
+            loading = false
+        }
+    }
+
+    LaunchedEffect(lifecycle, expanded, writable) {
+        if (!expanded || !writable) return@LaunchedEffect
+        lifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            refresh()
+            var idleTicks = 0
+            while (isActive) {
+                delay(4_000L)
+                // A second client can start a job or change an installed image while this list is open.
+                if (reconcile || catalog?.get("busy") == JsonPrimitive(true) || ++idleTicks >= 5) {
+                    idleTicks = 0
+                    refresh()
+                }
+            }
+        }
+    }
+    OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Gateway Marketplace", style = MaterialTheme.typography.titleLarge)
+            Text("Install on ${profile.name}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+            if (snapshot.offersPlugins) {
+                Text("Choose a starter pack or try an individual tool. These plugins are already bundled with Gateway.", style = MaterialTheme.typography.bodyMedium)
+                OutlinedButton({ browsing = true }, enabled = live, modifier = Modifier.testTag("gateway_browse_plugins")) { Text("Browse plugins and packs") }
+                if (browsing) GatewayPluginMarket(profile, snapshot, model, writable) { browsing = false }
+                HorizontalDivider()
+            }
+            Text("Web & PDF", style = MaterialTheme.typography.titleMedium)
+            Text("Docker Desktop downloads and tests each selection on the PC. Sizes are approximate.", style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = { expanded = !expanded }, enabled = live || expanded) { Text(if (expanded) "Hide downloads" else "Browse downloads") }
+            if (expanded) {
+                if (installing || loading && catalog == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (writable) notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+                when {
+                    !writable -> Text("Offline · Last known status", style = MaterialTheme.typography.bodySmall)
+                    reconcile -> Text("Refreshing status only. No new install will be sent.", style = MaterialTheme.typography.bodySmall)
+                    installing && notice == null -> Text("Setup continues on the PC. You can close this screen.", style = MaterialTheme.typography.bodySmall)
+                }
+                val states = catalog?.get("packages") as? JsonObject
+                downloadTools.forEach { (id, name) ->
+                    val size = when (id) {
+                        "core" -> 400
+                        "browser" -> 600
+                        else -> 250
+                    }
+                    val title = "$name · $size MB"
+                    val status = (states?.get(id) as? JsonPrimitive)?.content
+                    val check = status == "ready" || status == "installed"
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(title, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                when (status) {
+                                    "ready" -> "Ready"
+                                    "installed" -> if (canTest) "Installed" else "Installed · Check on PC"
+                                    "installing" -> "Downloading and installing…"
+                                    "testing" -> "Testing on your PC…"
+                                    "not_prepared" -> "Available"
+                                    "build_failed" -> "Check Docker, storage and internet access"
+                                    "verification_failed" -> "Test failed. This version was not activated."
+                                    "interrupted" -> "Setup stopped before completion"
+                                    "access_revoked" -> "Check device permissions on your PC"
+                                    null -> "Waiting for PC"
+                                    else -> "Start Docker Desktop and retry"
+                                },
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        if (check && canTest || !check && status !in listOf("testing", "installing", null)) {
+                            OutlinedButton(
+                                onClick = { scope.launch { refresh(id, check) } },
+                                enabled = live && !loading && !installing && !reconcile,
+                                modifier = Modifier.testTag("gateway_package_$id")
+                            ) {
+                                val action = when {
+                                    check -> "Test"
+                                    status == "not_prepared" -> "Install"
+                                    else -> "Retry"
+                                }
+                                Text(action)
+                            }
+                        }
+                    }
+                }
+                TextButton(onClick = { scope.launch { refresh() } }, enabled = live && !loading) { Text("Refresh status") }
+            }
+        }
     }
 }

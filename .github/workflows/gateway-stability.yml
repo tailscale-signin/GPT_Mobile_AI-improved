@@ -57,8 +57,9 @@ jobs:
     # Mac machines are scarce, and each Python version needs one for less than a minute. In 22 finished
     # runs on 23 and 24 December 2026, two separate jobs never both got a machine in the same attempt.
     # One job needs one machine and still leaves one receipt for each version.
-    name: Portable Gateway contracts (macos-latest, Python 3.12 and 3.13)
-    runs-on: macos-latest
+    # GitHub reported repeated ARM capacity cancellations. Keep both probes on one Intel Mac.
+    name: Portable Gateway contracts (macos-26-intel, Python 3.12 and 3.13)
+    runs-on: macos-26-intel
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

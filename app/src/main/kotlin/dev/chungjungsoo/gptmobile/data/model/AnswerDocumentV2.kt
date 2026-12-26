@@ -9,8 +9,8 @@ internal object AnswerDocumentV2 {
 
     /** Unknown or incomplete fences remain ordinary Markdown at the rendering boundary. */
     fun visual(language: String?, payload: String, markdown: String): Block.Visual? {
-        if (!AnswerDataset.isVisualFence(language)) return null
-        val dataset = AnswerDataset.parse(payload) ?: return null
+        if (!AnswerDataset.isVisualFence(language) && !language.isNullOrBlank() && !language.equals("json", true)) return null
+        val dataset = VisualFenceAdapter.parse(language, payload) ?: return null
         return Block.Visual(markdown, dataset)
     }
 

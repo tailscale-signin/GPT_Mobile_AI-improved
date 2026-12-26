@@ -1,6 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ClientType
+import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -9,7 +12,7 @@ import kotlinx.serialization.json.put
 /** The accepted task owns participation. A profile preference cannot add or remove this requirement on resume. */
 internal enum class GitHubIntegrationExecutionMode(val title: String, val description: String) {
     APPLICATION_CHECKS("Application checks", "The app runs the API checks and writes their report. The primary AI is not invoked; optional progress or explanations use the selected profile."),
-    AI_ASSISTED("AI-assisted checks", "The app runs the same authorized checks. After repeated stalls the selected AI may rank authorized reads once, using up to 10 seconds and 128 output tokens. The selected AI must complete a separate analysis: up to 60 seconds and 768 output tokens within the remaining task and profile budgets. An unavailable AI leaves this task incomplete.");
+    AI_ASSISTED("AI-assisted checks", "The app checks GitHub first. The selected AI then analyzes the results, including partial results, for up to 60 seconds and 768 tokens within the remaining budget. It may also rank reads once after repeated stalls. No other AI is substituted.");
 
     val marker: String get() = "GitHub integration execution: $name"
 
@@ -24,6 +27,18 @@ internal enum class GitHubIntegrationExecutionMode(val title: String, val descri
     fun prompt(task: String): String = task.lineSequence().filterNot { it in entries.map { mode -> mode.marker } }.joinToString("\n") + "\n" + marker
 
     companion object {
+        /** Only the new-workflow picker uses this default. A tool-only Gateway cannot opt a cloud AI into inference. */
+        fun forNewWorkflow(profile: PlatformV2?, settings: AppFeatureSettings): GitHubIntegrationExecutionMode {
+            if (profile == null || !GatewayChatProfilePolicy.configured(profile)) return APPLICATION_CHECKS
+            val connection = gatewayExclusiveConnectionKey(profile.uid, profile.apiUrl)
+            val selected = settings.githubProfileOverrides[profile.uid]?.engineeringGatewayProfileUid == profile.uid
+            return if (selected || connection in settings.gatewayVerifiedConnections || connection in settings.gatewayExclusiveConnections || settings.localOnlyGatewayProfiles[profile.uid] == connection) {
+                AI_ASSISTED
+            } else {
+                APPLICATION_CHECKS
+            }
+        }
+
         fun from(task: String): GitHubIntegrationExecutionMode {
             // A fenced example or quoted source cannot select the accepted execution mode.
             var fence: Char? = null
@@ -53,13 +68,15 @@ internal object GitHubIntegrationParticipation {
     const val REQUIRED = "GITHUB_AI_PARTICIPATION_REQUIRED"
 
     fun verified(explanation: JsonObject?): Boolean {
-        if (explanation?.get("status") !in setOf(JsonPrimitive("COMPLETE"), JsonPrimitive("REUSED"))) return false
-        val execution = explanation?.get("provider_execution") as? JsonObject ?: return false
+        if (explanation == null || explanation["status"] !in setOf(JsonPrimitive("COMPLETE"), JsonPrimitive("REUSED"))) return false
+        val invocation = (explanation["invocation_id"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() } ?: return false
+        val execution = explanation["provider_execution"] as? JsonObject ?: return false
         return execution["schema"] == JsonPrimitive("github.selected-ai-participation.v1") &&
             execution["same_profile_verified"] == JsonPrimitive(true) &&
             execution["generation_completed"] == JsonPrimitive(true) &&
             execution["inference_observed"] == JsonPrimitive(true) &&
-            execution["invocation_id"] == explanation["invocation_id"]
+            execution["invocation_id"] == invocation &&
+            GitHubFinalExplanationCheckpoint.validGatewayBinding(execution)
     }
 
     fun attach(mode: GitHubIntegrationExecutionMode, report: JsonObject, explanation: JsonObject? = null): JsonObject {
@@ -116,7 +133,22 @@ internal object GitHubIntegrationParticipation {
 
     fun notice(mode: GitHubIntegrationExecutionMode, explanation: JsonObject?): String = when {
         mode == GitHubIntegrationExecutionMode.APPLICATION_CHECKS -> "**Application checks.** The app selected and executed these API checks. Primary AI inference was not invoked; any AI explanation is identified separately.\n\n"
-        verified(explanation) -> "**AI-assisted checks.** The app executed the API checks and the selected AI completed the separate analysis below. Its analysis does not certify missing execution evidence.\n\n"
+
+        verified(explanation) && explanation?.get("status") == JsonPrimitive("REUSED") -> "**AI-assisted checks.** The app reused the saved analysis from the selected AI. No new generation was needed for this explanation.\n\n"
+
+        verified(explanation) -> {
+            val proof = explanation?.get("provider_execution") as? JsonObject
+            val origin = when {
+                proof?.get("gateway_local_only") == JsonPrimitive(true) -> "The selected Gateway confirmed local model generation."
+                proof?.get("gateway_local_backend") == JsonPrimitive(true) -> "The Gateway matched the selected model at a local endpoint. Where the model ran is unverified."
+                proof?.get("gateway_local_backend") == JsonPrimitive(false) -> "The Gateway used a remote model endpoint."
+                else -> "The selected AI completed the separate analysis."
+            }
+            "**AI-assisted checks.** The app ran the API checks. $origin The analysis cannot verify missing operations.\n\n"
+        }
+
+        explanation?.get("status") in setOf(JsonPrimitive("COMPLETE"), JsonPrimitive("REUSED")) -> "**AI-assisted checks incomplete.** An explanation is available, but the selected model's execution receipt could not be verified. Use Retry writing to request a new analysis.\n\n"
+
         else -> "**AI-assisted checks incomplete.** The app's observations are retained, but the required selected-profile analysis did not complete with verified inference evidence. No alternative profile was selected.\n\n"
     }
 }

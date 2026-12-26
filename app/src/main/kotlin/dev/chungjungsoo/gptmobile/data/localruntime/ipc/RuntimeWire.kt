@@ -121,7 +121,8 @@ internal object RuntimeWireTransport {
         context: Context,
         target: Messenger,
         packet: RuntimeWire,
-        replyTo: Messenger? = null
+        replyTo: Messenger? = null,
+        artifact: LocalArtifact? = null
     ) {
         RuntimeWireEnvelope.validate(
             packet.version,
@@ -139,6 +140,7 @@ internal object RuntimeWireTransport {
         var descriptor: ParcelFileDescriptor? = null
         try {
             val data = Bundle()
+            artifact?.attach(data)
             if (contentBytes.size < 16 * 1024) {
                 data.putString("json", content)
             } else {

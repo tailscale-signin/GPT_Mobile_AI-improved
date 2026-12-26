@@ -2,3 +2,5 @@ self-hosted-runner:
   labels:
     - android-device
     - android-modular
+    # GitHub-hosted Intel runner used by Gateway. The pinned actionlint predates this image.
+    - macos-26-intel

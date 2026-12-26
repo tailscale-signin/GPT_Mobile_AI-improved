@@ -87,10 +87,15 @@ class GitHubBuildCatalog(
         }.flatMap { release ->
             val tag = release.string("tag_name")
             if (tag.isBlank()) return@flatMap emptyList()
+            val nexus = "$owner/$repo".equals("tailscale-signin/GPT_Mobile_AI-improved", ignoreCase = true)
+            if (nexus && dev.chungjungsoo.gptmobile.CompanionUpdates.Kind.entries.any { tag.startsWith(it.tagPrefix) }) {
+                return@flatMap emptyList()
+            }
             val title = release.string("name").ifBlank { tag }
             (release["assets"] as? JsonArray).orEmpty().mapNotNull asset@{ item ->
                 val asset = item as? JsonObject ?: return@asset null
                 val name = asset.string("name")
+                if (nexus && tag.endsWith("-modular") && name != "base.apk") return@asset null
                 val id = asset.positiveId("id") ?: return@asset null
                 if (!name.endsWith(".apk", ignoreCase = true) || asset.string("state") != "uploaded") return@asset null
                 GitHubApkBuild(

@@ -28,6 +28,13 @@ def verified_caller(principal):
                 and (not principal.id.startswith('paired:') or 'owner' in principal.scopes))
 
 
+def telemetry_caller(principal):
+    # Never grant any owner, crawler or exclusive execution permission.
+    # Unpaired network chats can only poll their own opaque request identifier.
+    return verified_caller(principal) or (principal.id == 'network:shared'
+        and {'chat', 'tools'} <= getattr(principal, 'scopes', frozenset()))
+
+
 def scoped_capabilities(base, principal):
     # Construct the private projection after the possibly shared readiness read.
     if 'features' not in base and 'contracts' not in base:
@@ -37,7 +44,7 @@ def scoped_capabilities(base, principal):
     contracts = dict(base['contracts'],
                      exclusiveText=['gptmobile.gateway.exclusive-text.v2'] if eligible else [],
                      exclusiveTools=['gptmobile.gateway.exclusive-tools.v3'] if eligible else [])
-    features = dict(base['features'], automatic_gateway_v1=eligible and automatic_enabled(),
+    features = dict(base['features'], execution_telemetry_v1=telemetry_caller(principal), automatic_gateway_v1=eligible and automatic_enabled(),
                     integrated_crawler_v1=eligible and web_enabled())
     result = dict(base, principal_id=principal.id, contracts=contracts, features=features)
     if trusted and base.get('identityScope') == 'shared-network':

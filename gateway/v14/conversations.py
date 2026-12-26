@@ -41,6 +41,10 @@ class CommandIdentityConflict(ConversationConflict):
 def generation_command_request(request):
     """Use the same identity at initial admission, tool continuation and rejection."""
     metadata = request.get('gateway') or {}
+    # Correlation may change across a retry. Local-only policy remains
+    # bound to the command, and the full marker remains in the queue guard.
+    if '_gateway_observation_id' in request:
+        request = {k: v for k, v in request.items() if k != '_gateway_observation_id'}
     return dict(request, **{key: metadata[key] for key in (
         'conversation_id', 'client_conversation_id', 'expected_revision') if key in metadata})
 
@@ -81,11 +85,24 @@ class GenerationCheckpointChanged(ConversationConflict):
         super().__init__('The saved generation no longer matches its accepted request. Review the retained turn.')
 
 
-def generation_binding(route, job_id, principal, deadline, payload_json):
+GENERATION_VERSION = 'gateway.generation.v2'
+
+
+def queued_payload(context):
+    # The body's _gateway_performance was never authority. Bind the exact
+    # server policy used by the live worker, including tool isolation.
+    payload = dict(context['payload'])
+    payload.pop('_gateway_performance', None)
+    if context.get('performance') is not None:
+        payload['_gateway_performance'] = context['performance']
+    return json.dumps(payload)
+
+
+def generation_binding(route, job_id, principal, deadline, payload_json, *, version=GENERATION_VERSION):
     # A versioned envelope retains the original routing digest across tool
     # continuations. No new copy of the request survives the dispatch commit.
     task = fingerprint([route, job_id, principal, float(deadline), payload_json])
-    return 'gateway.generation.v1:' + route + ':' + task
+    return version + ':' + route + ':' + task
 
 
 def generation_route(row, payload=None):
@@ -94,17 +111,19 @@ def generation_route(row, payload=None):
     if re.fullmatch('[a-f0-9]{64}', saved):
         return saved  # Existing route-only admissions retain their original checks.
     parts = saved.split(':')
-    if len(parts) != 3 or parts[0] != 'gateway.generation.v1' or not re.fullmatch('[a-f0-9]{64}', parts[1]):
+    if len(parts) != 3 or parts[0] not in {'gateway.generation.v1', GENERATION_VERSION} or not re.fullmatch('[a-f0-9]{64}', parts[1]):
         raise GenerationCheckpointChanged()
     route = parts[1]
     if row['dispatch_state'] == 'queued':
         original = row['payload_json']
-        if not original or generation_binding(route, row['job_id'], row['principal'], row['deadline'], original) != saved:
+        if not original or generation_binding(route, row['job_id'], row['principal'], row['deadline'], original, version=parts[0]) != saved:
             raise GenerationCheckpointChanged()
         if payload is not None:
             # The HTTP adapter replaces these transport-only fields after
             # admission. All model inputs and tool declarations must agree.
-            excluded = {'gateway_job_id', '_gateway_job_id', '_gateway_performance'}
+            excluded = {'gateway_job_id', '_gateway_job_id'}
+            if parts[0] != GENERATION_VERSION:
+                excluded.add('_gateway_performance')
             submitted = {k: v for k, v in json.loads(original).items() if k not in excluded}
             live = {k: v for k, v in payload.items() if k not in excluded}
             if fingerprint(submitted) != fingerprint(live):
@@ -531,7 +550,7 @@ class Conversations:
             self.check_generation_capacity(db)
             seconds = ((metadata.get('budget') or {}).get('totalDeadlineMs', 900000)) / 1000
             route_fingerprint = fingerprint([getattr(self.runtime, 'LLAMA_BASE', None), public.get('model')])
-            raw, deadline = json.dumps(request), receipt['accepted_at'] + seconds
+            raw, deadline = queued_payload(context), receipt['accepted_at'] + seconds
             contract = generation_binding(route_fingerprint, public['job_id'], context['principal'], deadline, raw)
             db.execute('INSERT INTO gateway_generation_admissions VALUES(?,?,?,?,?,?,?)',
                        (public['job_id'], context['principal'], raw, 'queued', receipt['accepted_at'], deadline, contract))
@@ -575,7 +594,7 @@ class Conversations:
                     receipt = dict(json.loads(base[0]), command_id=segment_command, request_fingerprint=request_hash, command_accepted_at=now, server_now=now, turn_id=public['command_id'])
                     db.execute('INSERT INTO gateway_commands VALUES(?,?,?,?,?,?,?,?)', (context['principal'], segment_command, request_hash, public['conversation_id'], 'generation', public['job_id'], json.dumps(receipt), now))
             deadline = now + (metadata.get('budget') or {}).get('totalDeadlineMs', 900000) / 1000
-            raw = json.dumps(request)
+            raw = queued_payload(context)
             contract = generation_binding(route, public['job_id'], context['principal'], deadline, raw)
             db.execute('UPDATE gateway_generation_admissions SET payload_json=?,dispatch_state=?,deadline=?,binding_fingerprint=? WHERE job_id=?',
                        (raw, 'queued', deadline, contract, public['job_id']))
@@ -634,6 +653,52 @@ class Conversations:
         if state in {'NEEDS_INPUT', 'MERGE_READY'} and not content:
             content = job.get('message', '')
         self.message(db, job['conversation_id'], command, 'assistant', text_content(content), status, command + ':assistant')
+
+    def restore_generation_policy(self, row, payload, command_id):
+        metadata = payload.get('gateway', {})
+        if (not isinstance(metadata, dict) or not isinstance(row.get('binding_fingerprint'), str)
+                or not isinstance(payload.get('model'), str) or not payload['model'].strip()):
+            return False
+        if '_gateway_local_only' in payload and (payload['_gateway_local_only'] is not True
+                or not isinstance(payload.get('_gateway_observation_id'), str) or not payload['_gateway_observation_id']):
+            return False  # A local-only request must enter the strict telemetry wrapper.
+        if row['binding_fingerprint'].startswith(GENERATION_VERSION + ':'):
+            # generation_route also checks the entire snapshot before dispatch.
+            policy = payload.get('_gateway_performance')
+            return ('_gateway_performance' not in payload or isinstance(policy, dict)
+                    and policy.get('affinity_key') == row['job_id']
+                    and isinstance(policy.get('request_role'), str)
+                    and type(policy.get('delegated_worker')) is bool
+                    and type(policy.get('allow_gateway_local_tools')) is bool)
+        # Older queues retained only the HTTP body. Never interpret its policy
+        # as trusted headers. Exclusive rounds enforce their own signed policy.
+        payload.pop('_gateway_performance', None)
+        if metadata.get('exclusive_execution') is not None:
+            return isinstance(metadata['exclusive_execution'], dict)
+        # The request ledger fingerprints the resolved controls before job
+        # affinity is assigned. Restore ordinary defaults only on an exact match.
+        key = metadata.get('command_id') or command_id
+        if not isinstance(key, str):
+            return False
+        def lookup(db):
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gateway_requests'").fetchone():
+                return db.execute("SELECT request_digest FROM gateway_requests WHERE principal_id=? AND job_id=? "
+                    "AND api_scope='POST /v1/chat/completions' AND canonicalization_version=1 AND idempotency_key_digest=?",
+                    (row['principal'], row['job_id'], hashlib.sha256(key.encode()).hexdigest())).fetchone()
+        expected = self.read(lookup)
+        if not expected:
+            return False
+        canonical = {k: v for k, v in payload.items() if k not in {'gateway_job_id', '_gateway_observation_id'}}
+        if metadata.get('store_conversation') is not True:
+            canonical['_gateway_conversation_retention'] = 'full'
+        if fingerprint({'version': 1, 'payload': canonical}) == expected[0]:
+            return True  # Header controls were disabled at admission.
+        defaults = self.runtime.resolve_mobile_performance({})
+        canonical['_gateway_performance'] = defaults
+        if fingerprint({'version': 1, 'payload': canonical}) != expected[0]:
+            return False
+        payload['_gateway_performance'] = dict(defaults, affinity_key=row['job_id'])
+        return True
 
     def pending_generation(self, job_id=None):
         def read(db):

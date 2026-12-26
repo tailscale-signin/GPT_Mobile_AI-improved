@@ -62,7 +62,8 @@ data class AssistTask(
     val status: String = "Scheduled",
     val chat: Int? = null,
     val unread: Boolean = false,
-    val completed: Boolean = false
+    val completed: Boolean = false,
+    val deliveredAt: Long = 0L
 ) {
     fun eligible(now: Long, manual: Boolean) = !paused && !completed && (now >= due || manual && search)
 }
@@ -230,7 +231,7 @@ class AssistStore @Inject constructor(
                 dao.addMessages(MessageV2(chatId = id, content = body, platformType = updated.profile, linkedMessageId = parent))
                 id
             }
-            val task = if (chat == null) updated else updated.copy(chat = chat, unread = true)
+            val task = if (chat == null) updated else updated.copy(chat = chat, unread = true, deliveredAt = System.currentTimeMillis())
             workspace.dao.save(entry.copy(payload = workspace.json.encodeToString(task), updatedAt = System.currentTimeMillis()))
             chat
         }

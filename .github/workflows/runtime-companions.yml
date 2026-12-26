@@ -1,0 +1,126 @@
+name: Independent runtime companions
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      companion:
+        description: Companion to publish
+        type: choice
+        options: [local, voice, memory]
+        required: true
+      publish:
+        description: Publish a new independently versioned companion
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: runtime-companions-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        companion: [local, voice, memory]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'platforms;android-37.0 build-tools;37.0.0 ndk;29.0.14206865 cmake;3.22.1'
+      - name: Test runtime payload contracts
+        run: python3 -B -m unittest discover -s scripts/modular -p test_companion_payload.py
+      - name: Provision pinned encoder
+        if: matrix.companion == 'memory'
+        run: python3 scripts/provision_memory_model.py
+      - name: Install native build tools
+        if: matrix.companion != 'memory'
+        run: sudo apt-get update && sudo apt-get install -y glslc libvulkan-dev spirv-headers
+      - name: Build independent companion
+        run: bash gradlew :${{ matrix.companion }}-plugin:testDebugUnitTest :${{ matrix.companion }}-plugin:assembleRelease
+      - name: Inspect companion payload
+        run: |
+          set -euo pipefail
+          apk=$(find ${{ matrix.companion }}-plugin/build/outputs/apk/release -name '*.apk' | head -1)
+          test -n "$apk"
+          python3 -B scripts/modular/companion_payload.py "${{ matrix.companion }}" "$apk"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$apk" | grep "package: name='dev.melo.gptmobile.plugin.${{ matrix.companion }}'"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: unsigned-${{ matrix.companion }}-companion
+          path: ${{ matrix.companion }}-plugin/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'build-tools;37.0.0'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: unsigned-${{ inputs.companion }}-companion
+          path: build/${{ inputs.companion }}-companion
+      - name: Sign with the approved host identity
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          EXPECTED_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$EXPECTED_CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          fingerprint=$(keytool -exportcert -keystore "$key" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" | sha256sum)
+          [[ "${fingerprint%% *}" == "$EXPECTED_CERT_SHA256" ]]
+          apk=$(find build/${{ inputs.companion }}-companion -name '*.apk' | head -1)
+          signer="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          "$signer" sign --ks "$key" --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASSWORD --out build/${{ inputs.companion }}-plugin.apk "$apk"
+          "$signer" verify build/${{ inputs.companion }}-plugin.apk
+          python3 -B scripts/modular/companion_payload.py "${{ inputs.companion }}" "build/${{ inputs.companion }}-plugin.apk"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: signed-${{ inputs.companion }}-companion
+          path: build/${{ inputs.companion }}-plugin.apk
+      - name: Publish immutable companion release
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' ${{ inputs.companion }}-plugin/build.gradle.kts)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="${{ inputs.companion }}-plugin-v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo 'Increment the companion version before publishing' >&2
+            exit 1
+          fi
+          (cd build && sha256sum ${{ inputs.companion }}-plugin.apk > ${{ inputs.companion }}-plugin.sha256)
+          gh release create "$tag" build/${{ inputs.companion }}-plugin.apk build/${{ inputs.companion }}-plugin.sha256 --target "$GITHUB_SHA" --title "Nexus AI ${{ inputs.companion }} companion $version" --draft
+          mkdir "$RUNNER_TEMP/verify-${{ inputs.companion }}"
+          gh release download "$tag" --dir "$RUNNER_TEMP/verify-${{ inputs.companion }}"
+          cmp build/${{ inputs.companion }}-plugin.sha256 "$RUNNER_TEMP/verify-${{ inputs.companion }}/${{ inputs.companion }}-plugin.sha256"
+          (cd "$RUNNER_TEMP/verify-${{ inputs.companion }}" && sha256sum --check --strict ${{ inputs.companion }}-plugin.sha256)
+          gh release edit "$tag" --draft=false --latest=false

@@ -72,7 +72,7 @@ class MainViewModel @Inject constructor(
                     val committed = backups.get().lastCommittedRestoreIdentity()
                     progress = onboarding.update { it.reconcileRestore(committed) }
                 }
-                when (welcomeDestination(progress, platformV2s.isNotEmpty(), hasLegacyProfiles)) {
+                when (welcomeDestination(progress, platformV2s.any { it.enabled }, hasLegacyProfiles)) {
                     WelcomeDestination.INTRODUCTION -> sendSplashEvent(SplashEvent.OpenIntro)
                     WelcomeDestination.SETUP -> sendSplashEvent(SplashEvent.OpenSetup)
                     WelcomeDestination.MIGRATION -> sendSplashEvent(SplashEvent.OpenMigrate)

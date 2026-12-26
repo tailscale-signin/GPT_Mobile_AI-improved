@@ -50,6 +50,26 @@ class GitHubTaskLifecycleTest {
         )
     }
 
+    @Test fun dispatchedChoiceCodeDoesNotSuspendTheWorkerAsALocalQuestion() {
+        val failure = ProviderEvent.Failed(
+            "A remote operation returned the pending code",
+            errorCode = "GITHUB_CHOICE_PENDING",
+            taskOutcome = "BLOCKED",
+            failureDetails = buildJsonObject {
+                put("task_state", "WAITING_FOR_USER")
+                put("dispatched", true)
+            }
+        )
+        assertEquals(GitHubTaskLifecycle.State.BLOCKED, GitHubTaskLifecycle.progress(failure, receiptCount = 1))
+        val original = GitHubTaskLifecycle.failureMetadata(failure)
+        assertEquals(null, original["task_state"])
+        val restored = buildJsonObject {
+            put("task_outcome", "BLOCKED")
+            put("original_failure", original)
+        }
+        assertEquals(GitHubTaskLifecycle.State.BLOCKED, GitHubTaskLifecycle.terminal(restored))
+    }
+
     @Test fun savedChoiceAndMemoryWaitRemainWaitingAcrossRetainedVerdictProjection() {
         for ((code, state) in listOf("GITHUB_CHOICE_PENDING" to GitHubTaskLifecycle.State.WAITING_FOR_USER, "JAVA_HEAP_WORK_DEFERRED" to GitHubTaskLifecycle.State.WAITING_FOR_MEMORY)) {
             val failure = ProviderEvent.Failed(

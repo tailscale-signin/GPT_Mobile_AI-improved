@@ -12,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -74,6 +75,31 @@ class AmazonProductMediaRepositoryTest {
         assertNotNull(photo.image)
         assertEquals("CAD 50", AmazonProducts.text(photo.product, "price"))
         coVerify(exactly = 2) { native.products(any(), any()) }
+    }
+
+    @Test fun connectedOnlyPhotoRefreshDoesNotReadPublicPages() = runBlocking {
+        val repository = repository()
+        coEvery { access.allowed("owner", true) } returns false
+        val connected = Json.parseToJsonElement(product.toString().dropLast(1) + ",\"imageUrl\":\"$url\"}") as JsonObject
+        coEvery { tools.amazonProductDetails("owner", "amazon.ca", "B000000001") } returns connected
+        assertNotNull(repository.photo("owner", 7, product).image)
+        coVerify(exactly = 0) { native.products(any(), any()) }
+        coVerify(exactly = 1) { tools.amazonProductDetails("owner", "amazon.ca", "B000000001") }
+    }
+
+    @Test fun photoRefreshRechecksPublicPagePermissionDuringTheRead() = runBlocking {
+        val repository = repository()
+        var granted = true
+        coEvery { access.allowed("owner", true) } answers { granted }
+        coEvery { native.products(any(), any()) } coAnswers {
+            val context = secondArg<AmazonReadContext>()
+            assertTrue(context.isAllowed())
+            granted = false
+            assertFalse(context.isAllowed())
+            AmazonFetchResult(emptyList())
+        }
+        repository.photo("owner", 7, product)
+        coVerify(exactly = 1) { native.products(any(), any()) }
     }
 
     @Test fun disabledProfileDoesNotPreloadAnyRemoteMedia() = runBlocking {

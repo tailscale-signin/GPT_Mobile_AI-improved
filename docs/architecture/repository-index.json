@@ -1037,6 +1037,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportReceiptEligibilityTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportSessionContinuationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportWaitTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTruncatedReviewTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubValidationRecoveryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCatalogTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpointTest.kt",
@@ -1421,7 +1422,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/RuntimeInspectionReceipt.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/RuntimeProcessDeadlinePolicy.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/RuntimeReceipts.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/ThermalForecast.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/ThermalForecast.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/Utf8GenerationDecoder.kt"
       ]
     },
     "benchmark_and_app_audit": {
@@ -1613,6 +1615,9 @@
     },
     "modular_plugins": {
       "roots": [
+        "local-plugin/src/main/kotlin/dev/melo/gptmobile/plugin/local",
+        "voice-plugin/src/main/kotlin/dev/melo/gptmobile/plugin/voice",
+        "memory-plugin/src/main/kotlin/dev/melo/gptmobile/plugin/memory",
         "maps-plugin/src/main/kotlin/dev/melo/gptmobile/mapsplugin",
         "document-plugin/src/main/kotlin/dev/melo/gptmobile/documentplugin",
         "document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util",
@@ -1633,9 +1638,18 @@
         "document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util/PdfPageTextWriter.kt",
         "document-plugin/src/main/kotlin/dev/melo/gptmobile/documentplugin/DocumentPluginService.kt",
         "image-plugin/src/main/kotlin/dev/melo/gptmobile/imageplugin/ImagePluginService.kt",
+        "local-plugin/src/main/kotlin/dev/melo/gptmobile/plugin/local/GgufSession.kt",
+        "local-plugin/src/main/kotlin/dev/melo/gptmobile/plugin/local/InferenceEngine.kt",
+        "local-plugin/src/main/kotlin/dev/melo/gptmobile/plugin/local/LiteSession.kt",
+        "local-plugin/src/main/kotlin/dev/melo/gptmobile/plugin/local/LocalPluginService.kt",
+        "local-plugin/src/main/kotlin/dev/melo/gptmobile/plugin/local/ModelStorage.kt",
         "maps-plugin/src/main/kotlin/dev/melo/gptmobile/mapsplugin/MapsActivity.kt",
+        "memory-plugin/src/main/kotlin/dev/melo/gptmobile/plugin/memory/MemoryPluginService.kt",
         "plugin-api/src/main/kotlin/dev/melo/gptmobile/plugin/MapPreviewRequest.kt",
-        "plugin-api/src/main/kotlin/dev/melo/gptmobile/plugin/PluginProtocol.kt"
+        "plugin-api/src/main/kotlin/dev/melo/gptmobile/plugin/MemoryProtocol.kt",
+        "plugin-api/src/main/kotlin/dev/melo/gptmobile/plugin/PluginProtocol.kt",
+        "plugin-api/src/main/kotlin/dev/melo/gptmobile/plugin/VoiceProtocol.kt",
+        "voice-plugin/src/main/kotlin/dev/melo/gptmobile/plugin/voice/VoicePluginService.kt"
       ]
     },
     "workflows": {
@@ -1685,6 +1699,7 @@
         ".github/workflows/release-0950-acceptance.yml",
         ".github/workflows/release-build.yml",
         ".github/workflows/remote-diagnostics.yml",
+        ".github/workflows/runtime-companions.yml",
         ".github/workflows/scoreboard.yml",
         ".github/workflows/speech-engine-smoke.yml",
         ".github/workflows/ui-review-apk.yml",

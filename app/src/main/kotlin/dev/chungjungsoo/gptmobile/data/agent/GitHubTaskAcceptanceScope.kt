@@ -12,6 +12,7 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryContext
 import dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletion
 import dev.chungjungsoo.gptmobile.data.github.GitHubReviewComparison
 import dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity
+import dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist
 import dev.chungjungsoo.gptmobile.data.github.githubOperationFamily
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -71,7 +72,8 @@ internal data class GitHubTaskScope(
         val stage = nativeAction == "stage_patch" && "restore_stage_id" !in arguments
         val change = nativeAction in setOf("commit_files", "commit_staged_patch", "create_branch")
         val status = nativeAction in setOf("repo_status", "get_branch_head", "branch_context")
-        if (!source && !stage && !change && !status) return arguments
+        val revisionCi = nativeAction in setOf("list_workflow_runs", "get_commit_status_summary", "ci_failure_digest") && "run_id" !in arguments
+        if (!source && !stage && !change && !status && !revisionCi) return arguments
         val selectedRepository = repository ?: throw GitHubTaskSourceRejected("GITHUB_REPOSITORY_TARGET_REQUIRED", "Select the original repository before resolving its PR source.")
         for ((key, expected) in listOf("owner" to selectedRepository.owner, "repo" to selectedRepository.repo)) {
             arguments[key]?.let { value ->
@@ -83,10 +85,22 @@ internal data class GitHubTaskScope(
         if ((stage || change) && !GitHubRequestCompletion.requestsExecution(request)) {
             throw GitHubTaskSourceRejected("PERMISSION_DENIED", "The accepted latest-PR review does not authorize an implementation operation.")
         }
-        val binding = sourceBinding(request, receipts, authorizedTools)
-        if (binding == null) {
-            if (status) return arguments // Access and revision prerequisites remain available.
+        val primary = sourceBinding(request, receipts, authorizedTools)
+        if (primary == null) {
+            if (status && !GitHubTestChecklist.integration(request)) return arguments // Ordinary access observations cannot lock a suite.
             throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_REQUIRED", "Resolve the accepted latest PR and its exact head before dependent source reads or implementation. Retain the original repository, connection and request.")
+        }
+        // A plural request permits reads at each independently proven pair.
+        // Never borrow a base from another PR or grant a second mutation target.
+        val requested = arguments["commit_sha"] ?: arguments["head"] ?: arguments["head_sha"] ?: arguments["ref"] ?: arguments["branch"]
+        val binding = if (requested != null && !stage && !change && primary["additional_read_sources"] is JsonArray) {
+            val sources = listOf(primary) + (primary["additional_read_sources"] as JsonArray).filterIsInstance<JsonObject>()
+            sources.firstOrNull { candidate ->
+                (requested == candidate["head_sha"] || requested == candidate["branch"]) &&
+                    (arguments["base_sha"] ?: arguments["base"])?.let { it in (candidate["read_base_shas"] as? JsonArray).orEmpty() } != false
+            } ?: sources.firstOrNull { requested in (it["read_base_shas"] as? JsonArray).orEmpty() } ?: primary
+        } else {
+            primary
         }
         fun text(key: String) = (binding[key] as? JsonPrimitive)?.content.orEmpty()
         if (tool.name.substringAfter("__", "") != text("tool_connection")) {
@@ -132,9 +146,20 @@ internal data class GitHubTaskScope(
             }
             select("expected_head_sha", head)
         }
-        if (status && arguments.keys.none { it in setOf("ref", "branch", "commit_sha") }) {
-            if (branch.isBlank() && nativeAction in setOf("get_branch_head", "branch_context")) throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_REQUIRED", "Read the selected PR's branch identity before a branch-specific observation.")
-            bounded[if (nativeAction in setOf("get_branch_head", "branch_context")) "branch" else "ref"] = JsonPrimitive(branch.ifBlank { head })
+        if (status || revisionCi) {
+            val allowed = setOf(head, branch).filterTo(mutableSetOf(), String::isNotBlank)
+            for (key in listOf("ref", "branch", "commit_sha", "head_sha", "expected_head_sha")) {
+                if (key in arguments) select(key, head, if (key == "ref" || key == "branch") allowed else setOf(head))
+            }
+            if (revisionCi) {
+                select(if (nativeAction == "ci_failure_digest") "head_sha" else "commit_sha", head)
+            } else if (nativeAction == "repo_status") {
+                if ("branch" !in arguments && "ref" !in arguments) select("ref", branch.ifBlank { head })
+                if (GitHubTestChecklist.integration(request)) select("commit_sha", head)
+            } else {
+                if (branch.isBlank()) throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_REQUIRED", "Read the selected PR's branch identity before a branch-specific observation.")
+                select("branch", branch)
+            }
         }
         val result = JsonObject(bounded)
         if (ToolArgumentValidator.errors(result, tool.inputSchema).isNotEmpty()) {

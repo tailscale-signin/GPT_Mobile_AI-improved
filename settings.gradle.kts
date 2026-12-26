@@ -68,6 +68,9 @@ include(":caption-core")
 include(":image-plugin")
 
 include(":document-plugin")
+include(":local-plugin")
+include(":voice-plugin")
+include(":memory-plugin")
 include(":maps-plugin")
 
 // Play builds opt in with -PplayFeatureDelivery=true. GitHub APK builds stay unchanged.

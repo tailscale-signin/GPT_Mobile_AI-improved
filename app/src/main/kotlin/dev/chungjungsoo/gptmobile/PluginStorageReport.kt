@@ -38,6 +38,21 @@ internal object PluginStorageReport {
         return JSONObject().put("schema", 1).put("package", context.packageName)
             .put("versionCode", packageInfo.longVersionCode).put("device", android.os.Build.FINGERPRINT)
             .put("apkBytes", apk).put("privateBytes", bytes(File(info.dataDir)))
+            .put(
+                "companions",
+                JSONObject().apply {
+                    for (kind in CompanionUpdates.Kind.entries) {
+                        val endpoint = CompanionUpdates.endpoint(context, kind)
+                        put(
+                            kind.slug,
+                            JSONObject().put("installed", endpoint != null)
+                                .put("version", endpoint?.version)
+                                .put("apkBytes", if (endpoint != null) CompanionUpdates.apkBytes(context, kind) else 0L)
+                                .put("downloadBytes", PluginDownloads.cachedBytes(context, kind.slug))
+                        )
+                    }
+                }
+            )
             .put("externalBytes", external).put("nativeBytes", native).toString(2)
     }
 }

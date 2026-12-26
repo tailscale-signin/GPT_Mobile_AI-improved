@@ -39,15 +39,33 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ProNavy
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ProTint
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ultraPurple
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ultraStars
 
+internal fun ultraTeamSummary(settings: AppFeatureSettings): String {
+    val team = settings.delegation.normalized()
+    return when {
+        !settings.isToolPluginEnabled(ToolPluginId.MODEL_DELEGATION) -> "Specialist access is paused. Your assignments are saved."
+        !team.enabled || !team.orchestrationEnabled -> "Specialists are off. Ultra can still use the selected model."
+        settings.profileBehavior.none { (uid, behavior) ->
+            behavior.delegationEnabled && settings.isToolPluginEnabledForProfile(uid, ToolPluginId.MODEL_DELEGATION)
+        } -> "Choose a participating AI profile to use your team."
+        else -> {
+            val route = if (team.remoteWorkersAllowed()) "Remote helpers permitted" else "Local helpers only"
+            "$route · Up to ${team.maxConcurrentDelegates} at once · ${team.preparationTimeoutSeconds}s preparation limit"
+        }
+    }
+}
+
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-internal fun UltraIntelligenceDialog(enabled: Boolean, onChange: (Boolean) -> Unit, onClose: () -> Unit, onAdvanced: () -> Unit) {
+internal fun UltraIntelligenceDialog(settings: AppFeatureSettings, onChange: (Boolean) -> Unit, onClose: () -> Unit, onAdvanced: () -> Unit) {
+    val enabled = settings.ultraIntelligenceEnabled
     val scheme = MaterialTheme.colorScheme
     val purple = ultraPurple(scheme.surface)
     FadingModalBottomSheet(onDismissRequest = onClose) {
@@ -64,23 +82,24 @@ internal fun UltraIntelligenceDialog(enabled: Boolean, onChange: (Boolean) -> Un
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Box(
-                    Modifier.size(48.dp).background(purple.copy(alpha = 0.16f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(26.dp), tint = purple)
-                }
                 Text(stringResource(R.string.ultra_slider_title), style = MaterialTheme.typography.headlineMedium, color = scheme.onSurface)
-                Text(stringResource(R.string.ultra_slider_summary), style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant)
+                Text(stringResource(R.string.ultra_slider_enable_hint), style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant)
+                if (enabled) UltraModePreview(true)
             }
             UltraIntelligencePreference(enabled, onChange)
             if (enabled) {
-                UltraModePreview(true)
-                Text("Select Ultra above PRO in chat. Use team settings to choose specialist profiles and limits.", style = MaterialTheme.typography.bodySmall)
+                Text("Automatic", style = MaterialTheme.typography.titleMedium)
+                Text("For harder questions, the selected model can check its approach and look for gaps before it answers.", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
             }
-            OutlinedButton(onClick = onAdvanced, modifier = Modifier.heightIn(min = 48.dp)) {
-                Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp))
-                Text("Team and limits", Modifier.padding(start = 8.dp))
+            Surface(shape = RoundedCornerShape(22.dp), color = scheme.surfaceContainerLow) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("My team", style = MaterialTheme.typography.titleMedium)
+                    Text(ultraTeamSummary(settings), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                    OutlinedButton(onClick = onAdvanced, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp))
+                        Text("Team and limits", Modifier.padding(start = 8.dp))
+                    }
+                }
             }
         }
     }

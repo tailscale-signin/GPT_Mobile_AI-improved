@@ -81,6 +81,9 @@ internal object GitHubReviewSourceQueue {
     fun targeted(task: String, receipts: Map<String, JsonObject>, base: String, head: String, repository: String, binding: String?): Work {
         val locations = GitHubReviewSourceHints.exactSourceLocations(buildJsonObject { put("text", task) }).toMutableList()
         for (row in receipts.values.toList().takeLast(128)) {
+            // A source read returns its own start_line. Feeding it through the
+            // context offset again would walk backwards by eight lines per turn.
+            if (row.text("tool").githubOperationFamily() == "github_read") continue
             if (row["trusted"] != JsonPrimitive(true) ||
                 row["success"] != JsonPrimitive(true) ||
                 row["verification_eligible"] == JsonPrimitive(false) ||
@@ -93,7 +96,7 @@ internal object GitHubReviewSourceQueue {
             }
             val result = data(row)
             val revision = result.text("commit_sha").ifBlank { result.text("head_sha") }
-            if (!revision.equals(head, true)) continue
+            if (!revision.equals(head, true) || row.text("source_head_sha").let { it.isNotBlank() && !it.equals(head, true) }) continue
             locations += GitHubReviewSourceHints.exactSourceLocations(result)
         }
         val paths = locations.distinctBy { it.text("path") }.take(16)
@@ -105,8 +108,7 @@ internal object GitHubReviewSourceQueue {
                         buildJsonObject {
                             put("filename", location.getValue("path"))
                             put("status", "inspection_target")
-                            val start = (location["start_line"] as? JsonPrimitive)?.intOrNull ?: 1
-                            put("hunk_preview", "@@ -$start,1 +$start,1 @@")
+                            put("target_start_line", location.getValue("start_line"))
                         }
                     }
                 )
@@ -131,6 +133,11 @@ internal object GitHubReviewSourceQueue {
         val maxWindows = if (preview) PREVIEW_WINDOWS else MAX_WINDOWS
         val integrationReview = Regex("(?i)github[ /-]+(?:integration|tools?|gateway)|gateway[ /-]+(?:integration|tools?)").containsMatchIn(task)
         val audit = GitHubRequestCompletion.interactionReview(task)
+        val sampleHeaders = !preview &&
+            audit &&
+            GitHubRequestCompletion.informational(task) &&
+            !GitHubInteractionComparison.requiresWholePullInventory(task) &&
+            !GitHubAcceptanceContract.explicitlyExhaustive(GitHubTaskContinuity.request(task))
         val files = comparison.values.flatMap { row ->
             val value = data(row)
             (if (audit) (value["incident_sample"] as? JsonArray).orEmpty() else emptyList()) + (value["files"] as? JsonArray).orEmpty()
@@ -148,7 +155,7 @@ internal object GitHubReviewSourceQueue {
         val ranks = files.associateWith { row ->
             val path = row.text("filename")
             (if (task.contains(path) || task.contains(path.substringAfterLast('/'))) 32 else 0) +
-                (if (audit && (path.contains("/github/", true) || path.contains("/diagnostics/", true))) 16 else 0) +
+                (if (audit && (path.contains("/github/", true) || path.contains("/diagnostics/", true) || GitHubReviewInventory.incidentCandidate(path))) 16 else 0) +
                 (if (audit) reviewLocationPriority(row) else 0) +
                 (if (integrationReview && (path.contains("github", true) || path.contains("gateway", true))) 8 else 0) +
                 (if (source.containsMatchIn(path)) 4 else 0) + (if (test.containsMatchIn(path)) 0 else 2) +
@@ -188,6 +195,14 @@ internal object GitHubReviewSourceQueue {
                 }
             }
             fun windows(revision: String, path: String, group: Int): List<Window> {
+                // The location already includes context. It is a head read target,
+                // never evidence of a patch or of the same line on the other side.
+                if (revision == head && row.text("status") == "inspection_target") {
+                    val start = (row["target_start_line"] as? JsonPrimitive)?.intOrNull
+                    if (start != null && start in 2..Int.MAX_VALUE - windowLines) {
+                        return listOf(Window(revision, path, start, windowLines, "TARGET_LOCATION"))
+                    }
+                }
                 val lines = matches.mapNotNull { it.groupValues[group].toIntOrNull() }.filter { it in 1..Int.MAX_VALUE - windowLines }.distinct().sorted()
                 val selected = mutableListOf<Int>()
                 for (line in lines) {
@@ -271,7 +286,21 @@ internal object GitHubReviewSourceQueue {
         } else {
             0
         }
-        val pending = unattempted.take((maxWindows - previewAttempts).coerceAtLeast(0))
+        // A metadata-only interaction audit otherwise walks every file header
+        // across model turns. Reuse the same ranked seed after restore. Keep
+        // explicit paths, located changes and their counterparts eligible even
+        // outside the sample, and retain the complete unattempted count.
+        val deferred = if (sampleHeaders) {
+            byFile.asSequence().drop(RepositorySourcePriority.SAMPLE_FILES)
+                .mapNotNull { it.singleOrNull() }
+                .filter { pair -> pair.all { it.selection == "HEADER_FALLBACK" && it.path !in explicitPaths } }
+                .flatten()
+                .filterNot(::attempted)
+                .toSet()
+        } else {
+            emptySet()
+        }
+        val pending = unattempted.asSequence().filterNot { it in deferred }.take((maxWindows - previewAttempts).coerceAtLeast(0)).toList()
         val selected = (windows.take(maxWindows).filter(::attempted) + pending).takeLast(maxWindows)
 
         // The cap bounds a single saved-result chain, not every source result
@@ -333,7 +362,12 @@ internal object GitHubReviewSourceQueue {
                     }
                 )
                 put("hinted_windows", windows.count { it.selection == "RETAINED_SOURCE_LOCATION" })
+                put("targeted_windows", windows.count { it.selection == "TARGET_LOCATION" })
                 put("header_fallback_windows", windows.count { it.selection == "HEADER_FALLBACK" })
+                put("deferred_header_windows", deferred.size)
+                if (deferred.isNotEmpty()) {
+                    put("header_selection_scope", "Advisory interaction sample. Remaining file headers are unverified. Request relevant pinned ranges or search for symbols before attributing a fix.")
+                }
                 put("source_hint_receipts_inspected", hints.receipts)
                 put("source_hint_index_bounded", hints.bounded)
                 put("source_hint_scope", "Same repository, binding, immutable commit and observed blob; lexical locations guide reads, not compiler resolution or reviewed source. Historical line locations are not promoted across commits.")

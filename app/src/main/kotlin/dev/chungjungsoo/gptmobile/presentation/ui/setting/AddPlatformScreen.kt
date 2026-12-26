@@ -68,6 +68,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as Drop
 import dev.chungjungsoo.gptmobile.presentation.common.FreeProviderPicker
 import dev.chungjungsoo.gptmobile.presentation.common.ProfileLabelEditorDialog
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.presentation.ui.localmodel.rememberLocalEngineAvailable
 import dev.chungjungsoo.gptmobile.presentation.ui.setup.LocalModelCatalogPicker
 import dev.chungjungsoo.gptmobile.util.pinnedExitUntilCollapsedScrollBehavior
 import kotlinx.serialization.encodeToString
@@ -116,6 +117,14 @@ fun AddPlatformScreen(
     val canSave by viewModel.canSave.collectAsStateWithLifecycle()
     val isWaitingForDownload by viewModel.isWaitingForDownload.collectAsStateWithLifecycle()
 
+    val localAvailable = rememberLocalEngineAvailable()
+    androidx.compose.runtime.LaunchedEffect(localAvailable) {
+        viewModel.refreshLocalAvailability()
+        if (!localAvailable && selectedClientType == ClientType.LITERT_LM) {
+            selectedClientType = null
+            step = AddPlatformStep.API_TYPE
+        }
+    }
     val isLocalPlatform = selectedClientType == ClientType.LITERT_LM
     val title = stringResource(if (step == AddPlatformStep.API_TYPE) R.string.choose_platform_type else R.string.platform_details)
     val hasProviderConnection = selectedConnectionUid != null || (createNewConnection && apiUrl.isNotBlank())
@@ -226,7 +235,7 @@ fun AddPlatformScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 16.dp)
                 )
-                (listOf(ClientType.FREE) + ClientType.entries.filter { it != ClientType.FREE }).forEach { clientType ->
+                (listOf(ClientType.FREE) + ClientType.entries.filter { it != ClientType.FREE && (localAvailable || it != ClientType.LITERT_LM) }).forEach { clientType ->
                     DestinationCard(
                         title = getClientTypeName(clientType),
                         description = getClientTypeDescription(clientType),

@@ -59,6 +59,25 @@ class GitHubSelfTestWorkflowJobsTest {
     }
 
     private val sha = "a".repeat(40)
+
+    @Test fun oneProvenFinalPageCanRecoverAnExecutedJobAfterSkippedPages() {
+        val tool = AgentToolDefinition("github_ci", "CI", json("""{"properties":{"action":{"enum":["runs","jobs","job","logs"]}}}"""))
+        fun page(number: Int, total: Int) = receipt(
+            "runs",
+            """{"workflow_runs":[${run(number).replace("success", "skipped")}],"has_more":true,"total_count":$total}""",
+            """, "commit_sha":"$sha", "page":$number,"per_page":1"""
+        )
+        fun eligible(total: Int): Boolean {
+            val issuer = page(2, total)
+            val prior = listOf(status(), page(1, total), jobs(1, job(1, 1, "skipped")), issuer)
+            val recipe = json("""{"tool":"github_ci","arguments":{"action":"runs","commit_sha":"$sha","page":3,"per_page":1}}""")
+            return GitHubSelfTestWorkflowJobs.dependencyPage(recipe, listOf(tool), prior, issuer)
+        }
+        assertTrue(eligible(3))
+        assertFalse(eligible(4))
+        assertFalse(eligible(2))
+    }
+
     private fun json(value: String) = Json.parseToJsonElement(value) as JsonObject
     private fun receipt(action: String, result: String, args: String = "", scope: String = "owner/repo") = json(
         """{"binding":"task","repository":"$scope","trusted":true,"success":true,"tool":"github_ci","arguments":{"action":"$action"$args},"result":$result}"""

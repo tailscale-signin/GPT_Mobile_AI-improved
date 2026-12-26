@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -97,7 +98,10 @@ class InteractiveResponseInstrumentedTest {
             click(Offset(center.x * 1.66f, center.y))
         }
         compose.onNodeWithText("Latency: 8 ms").assertExists()
-        clickChartControl("Runtime")
+        compose.onNodeWithText("Runtime: 16 ms").assertExists()
+        // Legend chips wrap in a FlowRow and scroll only with the chart's vertical parent.
+        compose.onNodeWithText("Runtime").performScrollTo().assertIsDisplayed().assertIsSelected().performClick()
+        compose.onNodeWithText("Runtime").assertIsNotSelected()
         compose.onNodeWithText("Runtime: 16 ms").assertDoesNotExist()
         compose.onNodeWithText("Export visible data").assertIsSelected()
         clickChartControl("Export all data")

@@ -56,7 +56,7 @@ internal class OnboardingViewModel @Inject constructor(
 
     /** Optional setup may have added a profile while the tour was on the back stack. */
     fun finishAndRoute(onFinished: (WelcomeDestination) -> Unit) = runChange {
-        val hasProfiles = settings.fetchPlatformV2s().isNotEmpty()
+        val hasProfiles = settings.fetchPlatformV2s().any { it.enabled }
         val hasLegacyProfiles = settings.fetchPlatforms().any { it.enabled || it.token != null }
         val progress = store.update { it.complete() }
         mutable.value = mutable.value.copy(progress = progress)
@@ -73,7 +73,7 @@ internal class OnboardingViewModel @Inject constructor(
     fun restored(onFinished: (WelcomeDestination) -> Unit) = runChange {
         val progress = store.update { it.complete() }
         mutable.value = mutable.value.copy(progress = progress, hasLocalData = true)
-        onFinished(welcomeDestination(progress, settings.fetchPlatformV2s().isNotEmpty(), settings.fetchPlatforms().any { it.enabled || it.token != null }))
+        onFinished(welcomeDestination(progress, settings.fetchPlatformV2s().any { it.enabled }, settings.fetchPlatforms().any { it.enabled || it.token != null }))
     }
 
     private fun runChange(block: suspend () -> Unit) {

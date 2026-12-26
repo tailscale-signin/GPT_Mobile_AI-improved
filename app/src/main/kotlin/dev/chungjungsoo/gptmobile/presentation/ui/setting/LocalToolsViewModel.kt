@@ -7,8 +7,10 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMode
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStore
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkRating
 import dev.chungjungsoo.gptmobile.data.benchmark.delegationBenchmarkRating
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -24,6 +26,8 @@ class LocalToolsViewModel @Inject constructor(
     private val settings: SettingRepository,
     private val benchmarkStore: BenchmarkStore
 ) : ViewModel() {
+    val specialistAccess = settings.observeFeatureSettings().map { it.isToolPluginEnabled(ToolPluginId.MODEL_DELEGATION) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val delegation = settings.observeFeatureSettings().map { it.delegation.normalized() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ModelDelegationSettings())
     val tokenBudget = settings.observeFeatureSettings().map { it.tokenBudget.normalized() }
@@ -91,12 +95,17 @@ class LocalToolsViewModel @Inject constructor(
     }
 
     private var pendingEdits = 0
-    fun update(transform: (ModelDelegationSettings) -> ModelDelegationSettings) {
+    fun setSpecialistAccess(enabled: Boolean) = edit { it.withToolPluginEnabled(ToolPluginId.MODEL_DELEGATION, enabled) }
+
+    fun update(transform: (ModelDelegationSettings) -> ModelDelegationSettings) =
+        edit { latest -> latest.copy(delegation = transform(latest.delegation.normalized()).normalized()) }
+
+    private fun edit(transform: (AppFeatureSettings) -> AppFeatureSettings) {
         pendingEdits += 1
         _busy.value = true
         viewModelScope.launch {
             try {
-                settings.mutateFeatureSettings { latest -> latest.copy(delegation = transform(latest.delegation.normalized()).normalized()) }
+                settings.mutateFeatureSettings(transform)
                 _error.value = null
             } catch (cancellation: CancellationException) {
                 throw cancellation

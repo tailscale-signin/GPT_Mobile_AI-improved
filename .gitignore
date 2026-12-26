@@ -41,6 +41,9 @@ local-kokoro-runtime/build/**
 /local/build/
 /maps/build/
 /maps-plugin/build/
+/local-plugin/build/
+/voice-plugin/build/
+/memory-plugin/build/
 /memory/build/
 /speech/build/
 /voice/build/

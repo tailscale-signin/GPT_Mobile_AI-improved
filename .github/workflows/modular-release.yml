@@ -65,6 +65,27 @@ jobs:
           assert receipt["payloadIdentity"] == json.load(open(sys.argv[3]))
           assert set(receipt["checks"]) == {"base-install", "all-plugin-installs", "cold-launch", "all-plugin-removals"}
           PYTHON
+      - name: Require verified outcomes for default distribution
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEVICE_RUN: ${{ inputs.device_run }}
+        run: |
+          set -euo pipefail
+          gh run download "$DEVICE_RUN" --name modular-qualified-outcomes --dir "$RUNNER_TEMP/outcomes"
+          python3 - "$RUNNER_TEMP/outcomes/qualified-outcomes.json" "$RUNNER_TEMP/payload-identity.json" "$GITHUB_SHA" <<'PYTHON'
+          import hashlib, json, pathlib, sys
+          result = json.load(open(sys.argv[1]))
+          assert result["source"] == sys.argv[3] and result["base"] == json.load(open(sys.argv[2]))["base"]
+          assert result["suite"] == hashlib.sha256(pathlib.Path("scripts/modular/qualification-v1.json").read_bytes()).hexdigest()
+          assert result["trials"] == 20 and 19 <= result["verified"] <= result["trials"]
+          PYTHON
+      - name: Match all six live Marketplace APKs to the device campaign
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
+        run: python3 scripts/modular/companion_release.py --recheck "$RUNNER_TEMP/outcomes/qualified-outcomes.json"
       - name: Sign and verify modular packages
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -92,10 +113,10 @@ jobs:
           fi
           (cd build/modular && sha256sum *.apk catalog.json > SHA256SUMS.txt)
           gh release create "$tag" build/modular/*.apk build/modular/catalog.json build/modular/SHA256SUMS.txt \
-            --target "$GITHUB_SHA" --title "GPT Mobile AI Modular Lite $version" --draft \
-            --notes "Modular Lite base and optional signed plugins. Install base.apk for remote-first use."
+            --target "$GITHUB_SHA" --title "Nexus AI Modular Lite $version" --draft \
+            --notes "Install base.apk for Nexus AI. Add independent engines from Plugin Marketplace. The remaining APKs are matching feature splits for advanced installations."
           mkdir "$RUNNER_TEMP/verify-modular"
           gh release download "$tag" --dir "$RUNNER_TEMP/verify-modular"
           cmp build/modular/SHA256SUMS.txt "$RUNNER_TEMP/verify-modular/SHA256SUMS.txt"
           (cd "$RUNNER_TEMP/verify-modular" && sha256sum --check --strict SHA256SUMS.txt)
-          gh release edit "$tag" --draft=false --latest=false
+          gh release edit "$tag" --draft=false --latest=true

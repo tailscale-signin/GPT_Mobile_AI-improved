@@ -263,7 +263,7 @@ def install_engineering_routes(app, service):
                     'repair_attempts': 5, 'explicit_merge_approval': True, 'approval_ttl_seconds': 1800,
                     'notifications': 'android_background_sync', 'batch_reads': True,
                     'execution_batch': batch_capability(durable=service.store.runtime.GATEWAY_DURABLE_JOBS),
-                    'execution_binding_protocol': 1, 'routing_policy': 'SELECTED_ONLY',
+                    'execution_binding_protocol': 1, 'routing_policy': 'SELECTED_ONLY', 'local_only_execution_v1': True,
                     'typed_acceptance_protocol': 1, 'ownership_history_protocol': 1,
                     'acceptance_dependencies_protocol': 1,
                     'acceptance_types': ['SOURCE_CHANGE', 'BEHAVIOR_VERIFICATION', 'REMOTE_ACTION', 'DEVICE_QUALIFICATION', 'RELEASE_PUBLICATION'],

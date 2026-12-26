@@ -33,6 +33,27 @@ class RetrievalLocalTest(unittest.TestCase):
         self.assertEqual(['GET'] * 4, [item.method for item in requests_seen])
         self.assertTrue(all(item.url.host == '127.0.0.1' for item in requests_seen))
 
+    def test_router_requires_exact_local_allocation_before_helper_content(self):
+        allocation = {'model_path': 'weights.gguf', 'model_alias': 'selected'}
+        catalog = {'data': [{'id': 'other'}, {'id': 'selected'}]}
+        observed, client = self.runtime([allocation, catalog])
+        with client, retrieval_local_scope('http://localhost:8080', 'selected', 'LLAMA', enabled=True):
+            self.assertIsNotNone(local_http_session())
+        self.assertEqual('selected', observed[0].url.params['model'])
+        self.assertEqual('false', observed[0].url.params['autoload'])
+        for props, rows in (
+                ({'model_path': 'weights.gguf'}, catalog),
+                (dict(allocation, model_alias='other'), catalog),
+                (dict(allocation, remote_model='upstream'), catalog),
+                (dict(allocation, model_path=r'\\server\remote.gguf'), catalog),
+                (allocation, {'data': [{'id': 'selected', 'remote_host': 'https://remote.example'}]}),
+                (allocation, {'data': [{'id': 'selected'}] * 2})):
+            with self.subTest(props=props, rows=rows):
+                _, client = self.runtime([props, rows])
+                with client, self.assertRaises(ExecutionBindingError):
+                    with retrieval_local_scope('http://localhost:8080', 'selected', 'LLAMA', enabled=True):
+                        self.fail('Unverified model accepted for retrieval')
+
     def test_proxy_redirect_and_origin_substitution_cannot_escape_the_local_lease(self):
         _, client = self.runtime(self.model())
         with client, retrieval_local_scope('http://127.0.0.1:8080', 'selected', enabled=True):

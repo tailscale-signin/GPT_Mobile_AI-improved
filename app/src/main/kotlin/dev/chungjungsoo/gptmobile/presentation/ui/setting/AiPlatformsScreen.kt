@@ -63,6 +63,7 @@ import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.parseProfileLabels
 import dev.chungjungsoo.gptmobile.presentation.common.BeveledProfileLabel
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.presentation.ui.localmodel.rememberLocalEngineAvailable
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,8 +82,9 @@ fun AiPlatformsScreen(
     val allProviderConnections by settingViewModel.providerConnections.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }
-    val platforms = remember(allPlatforms, query, favoritesOnly) {
-        allPlatforms.filter { dev.chungjungsoo.gptmobile.presentation.common.profileMatchesQuery(it, query) && (!favoritesOnly || it.isFavorite) }
+    val localAvailable = rememberLocalEngineAvailable()
+    val platforms = remember(allPlatforms, query, favoritesOnly, localAvailable) {
+        allPlatforms.filter { (localAvailable || it.compatibleType != ClientType.LITERT_LM) && dev.chungjungsoo.gptmobile.presentation.common.profileMatchesQuery(it, query) && (!favoritesOnly || it.isFavorite) }
             .sortedWith(compareByDescending<PlatformV2> { it.isFavorite }.thenBy { it.name.lowercase(java.util.Locale.ROOT) })
     }
     val providerConnections = allProviderConnections.filter { connection ->

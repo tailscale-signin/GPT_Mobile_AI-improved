@@ -4,25 +4,43 @@ Optional [Gateway CUDA voice synthesis](../VOICE-CUDA.md) is available through
 the bundled setup helper and a separate pinned GPU environment. It uses the
 existing phone connection and starts only after actual CUDA execution qualifies.
 
-Gateway connects GPT Mobile to your model backend and approved PC tools. The Windows x64 installer bundles Python, the pinned gateway dependencies and the self-contained .NET 10 native Windows workspace. The model server is a separate prerequisite. No Tailscale installation is needed.
+Gateway connects Nexus AI to your model backend and approved PC tools. The Windows x64 installer bundles Python, the pinned gateway dependencies and the self-contained .NET 10 native Windows workspace. The model server is a separate prerequisite. No Tailscale installation is needed.
 
 ## Install and connect
 
 1. Run the Windows x64 setup and choose **My phone and this PC**. The installer selects your active Tailscale address or an IPv4 interface marked Private in Windows. An offline PC starts on loopback. **Advanced settings** lets you specify a model backend, listener, capacity or update schedule. The default model backend is `http://127.0.0.1:8080` and the Gateway port is 8090.
 2. Leave **Allow phone connections** selected if you want Setup to request a Windows Private-profile, local-subnet firewall rule. Setup opens the inference port and, on a private LAN, the device-settings TLS port on the selected interface. Repairs retain the saved settings, jobs and access choices.
-3. On private Wi-Fi, open GPT Mobile AI, select this PC and tap **Connect**. If the phone requests approval, open **Devices** on Windows. Check that both screens show the same code, then choose **Codes match · Allow and remember** on the PC. The request expires in three minutes. Approve only your own phone. A trusted phone can reuse its saved device key. **Devices → Revoke access** removes its permission.
+3. On the PC, open **Home → Pair phone** or **Devices → Show pairing code**. In Nexus AI on the same private Wi-Fi, open **Settings → Gateway**, choose this computer under **Nearby PCs**, enter the four characters and tap **Pair**. Compare the three groups shown next on both screens. If all match, select **Codes match · Allow and remember** on Windows. You only type the four characters once. Leave Nexus AI open until the PC lists your phone under **Trusted devices**.
 4. Engineering starts enabled for new owner connections. Android can change worker and chat limits, batch mode, validation workers, approved routes and models, public maps, startup, updates and diagnostics. Windows and Android show the same committed revision, effective settings and pending changes. Configure the GitHub account and allowed repositories on the PC for jobs that use them. Private LAN owners follow this PC's configured repository list. A bare LAN address also supports ordinary shared model access.
 5. **Home** opens even when the model is offline. Opening the installed dashboard starts the supervisor when needed. Start menu shortcuts and the installed executables resolve the active version. If the native window cannot start, its launcher can open the compatibility dashboard. Logs and retained work are in the installation folder.
 
+### Pairing help
+
+The code lasts three minutes. Letters work in either case. The code excludes I, O, 0 and 1. Five wrong attempts lock it. Select **New code** on the PC to replace it. If the phone's request also expired, select the PC again. A request from another phone should be declined. Use **Devices → Revoke access** to disconnect a trusted phone.
+
+The code flow needs the updated Android app and Gateway. Already trusted phones keep their device key. Older clients can still use a private invitation. For a new phone, this flow grants owner access including settings and approved repositories. To restrict access, create a scoped invitation under device permissions.
+
+### Use the plugin marketplace
+
+Windows **Home → Starter packs** opens collections. On an authorized phone, open **Gateway settings → Gateway Marketplace → Browse plugins and packs**. Select **Packs → Quick start**, check the included tools and install the pack. This enables the bundled tools on that PC. The tools need no model, API key, Docker or separate download.
+
+Try **Installed → Word counter** with its example. Run it to see the word, character, line and byte counts. For game assets, search for **Texture memory**, install the tool and try `4096 4096 4`. The result includes each uncompressed mip level. To reuse output on Android, choose **Use in another tool** and pick the next tool. Review the input before running it.
+
+- Installation, disable, enable and removal apply across the PC and its authorized phones. Installing a pack preserves your disabled tools.
+- Inputs are sent to this Gateway only when you select Run. These tools operate on provided text. The installation file stores plugin IDs and enabled flags. Keep inputs within 16 KiB and results within 64 KiB.
+- Refresh the list after another device makes changes or if a reply is interrupted. Existing Docker downloads remain under **Marketplace → Web & PDF**.
+
 ### Automatic Gateway and web tools
 
-**Automatic** starts on by default. To change it, open **AI center → Automatic Gateway** on the PC and select **Save and restart when idle**. Your choice survives restarts. A local-only installation stays local until you allow a private network connection.
+**Automatic** starts on by default. To change it, open **Models → Automatic Gateway** on the PC and select **Save and restart when idle**. Your choice survives restarts. A local-only installation stays local until you allow a private network connection.
 
-If the PC does not appear, check that both devices use the same private Wi-Fi and that Windows allows the private network connection. Use **Devices → Connection options** on Windows for the PC address or a short-lived QR invitation. In GPT Mobile AI you can also connect by address, using `IP:port` if the port differs from 8090. On the same Tailscale account, the PC’s Tailscale address is sufficient. Keep invitations private.
+If the PC does not appear, check that both devices use the same private Wi-Fi and that Windows allows the private network connection. Use **Devices → QR code and connection options** on Windows for the PC address or a short-lived QR invitation. In Nexus AI you can also connect by address, using `IP:port` if the port differs from 8090. On the same Tailscale account, the PC’s Tailscale address is sufficient. Keep invitations private.
 
-**Web Intelligence** lets supported chats request public web content automatically. Turn it off separately to keep automatic discovery without web requests. **Advanced read permissions** initially contains no external tools. Add only exact names of read tools you have reviewed. Services you enable may charge for requests.
+**Web Search** lets supported chats request public web content automatically. Turn it off separately to keep automatic discovery without web requests. **Advanced read permissions** initially contains no external tools. Add only exact names of read tools you have reviewed. Services you enable may charge for requests.
 
-For additional extraction options, start Docker Desktop and open **AI center → Optional Docker web tools**. Choose **HTML**, **Offline browser** or **PDF and OCR**. Confirm the download once for each worker you want. Setup builds and tests it on this PC. **Check workers** tests installed workers again without downloading them. Leave the PC running during setup. A missing or failed worker stays unavailable until you fix Docker or rerun setup.
+For additional extraction options, start Docker Desktop on the PC. In Windows, select **Marketplace → Web & PDF**. On an authorized phone, open **Settings → Gateway → Gateway Marketplace → Browse downloads**. Choose **Install** beside Page reader, Offline browser or PDF and OCR. The PC downloads dependencies, builds locally and tests the isolated image before switching to it. Keep the PC running during setup. A missing Docker installation or unsuccessful test leaves a previous working image in place.
+
+Use **Test installed tools** on Windows or **Test** next to a tool on the phone to check it again without downloading anything. Only a recent successful test of that exact image shows **Ready**. You can check the installation from either device while it runs. After a lost connection, reconnect and refresh the existing status before retrying.
 
 ## Use llama.cpp with Android and Windows
 

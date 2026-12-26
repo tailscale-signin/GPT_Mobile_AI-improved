@@ -871,7 +871,12 @@ class ChatRepositoryImplTest {
         coEvery { trace.gateway(any()) } returns null
         coEvery { trace.finish(any(), any()) } returns null
         val choice = ProviderEvent.ToolCall("saved-choice", GitHubDecisionTool.NAME, buildJsonObject { put("question", "Which layout?") })
-        val pending = AgentToolResult(choice.callId, ToolResultContent.Text("The choice is saved"), true, sharedResult = true, dispatched = false, errorCode = GitHubDecisionTool.PENDING)
+        val receipt = buildJsonObject {
+            put("status", GitHubDecisionTool.PENDING)
+            put("choice_prompt_id", "a".repeat(64))
+            put("message", "The question is saved and awaits an answer.")
+        }
+        val pending = AgentToolResult(choice.callId, ToolResultContent.Json(receipt), true, sharedResult = true, dispatched = false, errorCode = GitHubDecisionTool.PENDING)
         for (githubChat in listOf(false, true)) {
             for (gatewaySeen in listOf(false, true)) {
                 val events = buildList {
@@ -921,13 +926,15 @@ class ChatRepositoryImplTest {
             ProviderEvent.ToolCall("cancelled-choice", GitHubDecisionTool.NAME, JsonObject(emptyMap())),
             ProviderEvent.ToolCall("failed-read", "github_read", JsonObject(emptyMap())),
             ProviderEvent.ToolCall("unrelated-code", "other_tool", JsonObject(emptyMap())),
-            ProviderEvent.ToolCall("dispatched-choice", GitHubDecisionTool.NAME, JsonObject(emptyMap()))
+            ProviderEvent.ToolCall("dispatched-choice", GitHubDecisionTool.NAME, JsonObject(emptyMap())),
+            ProviderEvent.ToolCall("unbound-choice", GitHubDecisionTool.NAME, JsonObject(emptyMap()))
         )
         val results = listOf(
             AgentToolResult(calls[0].callId, ToolResultContent.Text("User stopped"), true, sharedResult = true, dispatched = false, errorCode = "GITHUB_USER_STOP"),
             AgentToolResult(calls[1].callId, ToolResultContent.Text("Read failed"), true, dispatched = true, errorCode = "READ_FAILED"),
             AgentToolResult(calls[2].callId, ToolResultContent.Text("Unrelated tool failed"), true, dispatched = false, errorCode = GitHubDecisionTool.PENDING),
-            AgentToolResult(calls[3].callId, ToolResultContent.Text("Unexpected dispatched result"), true, dispatched = true, errorCode = GitHubDecisionTool.PENDING)
+            AgentToolResult(calls[3].callId, ToolResultContent.Text("Unexpected dispatched result"), true, dispatched = true, errorCode = GitHubDecisionTool.PENDING),
+            AgentToolResult(calls[4].callId, ToolResultContent.Text("The choice is saved"), true, sharedResult = true, dispatched = false, errorCode = GitHubDecisionTool.PENDING)
         )
         val events = calls.zip(results).flatMap { (call, result) -> listOf(AgentRunEvent.ToolStarted(call), AgentRunEvent.ToolFinished(call, result)) }
         val states = repository.streamAgentEvents(
@@ -941,7 +948,7 @@ class ChatRepositoryImplTest {
         ).toList()
         val failures = states.filterIsInstance<ApiState.GatewayProgressChanged>().map { it.progress }.filter { it.event == "tool_failed" }
         assertEquals(calls.map { it.callId }, failures.map { it.toolCallId })
-        assertEquals(listOf(1, 2, 3, 4), failures.map { it.noProgress })
+        assertEquals(listOf(1, 2, 3, 4, 5), failures.map { it.noProgress })
         assertTrue(failures.all { it.status == "failed" && it.resultQuality == "error" })
         assertFalse(states.filterIsInstance<ApiState.GatewayProgressChanged>().any { it.progress.event == "tool_blocked" })
     }

@@ -2,6 +2,8 @@ package dev.chungjungsoo.gptmobile.data.readiness
 
 import dev.chungjungsoo.gptmobile.data.rag.FactRecall
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
+import dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot
+import dev.chungjungsoo.gptmobile.data.rag.sameRecallInputs
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -129,30 +131,49 @@ class MemoryPreviewCoordinator @Inject constructor(
     }
 
     internal suspend fun submitted(chat: Int, profile: String, text: String, messageId: Int, local: Boolean, localOnly: Boolean, history: String, budgetMillis: Long): FactRecall {
-        val ready = synchronized(this) { preview?.takeIf { it.key == Key(chat, profile, text, local, localOnly, history) && it.revision == revision && it.snapshot == vault.state.value } }
-        if (budgetMillis <= 0) return FactRecall()
-        val snapshot = vault.state.value
-        if (!snapshot.enabled || !snapshot.settings.recallEnabled) return FactRecall()
-        val fallback = java.util.concurrent.atomic.AtomicReference(FactRecall())
-        // Producer is not a child of Send: timeout does not join native/DB cleanup.
+        if (budgetMillis <= 0 || chat <= 0) return FactRecall()
+        val key = Key(chat, profile, text, local, localOnly, history)
+        val ready = synchronized(this) { preview?.takeIf { it.key == key && it.revision == revision } }
+        // Capture of an accepted turn can finish during ranking. Bind the fallback to the
+        // exact records/permissions it used and retry lexical retrieval once on a real change.
+        val fallback = java.util.concurrent.atomic.AtomicReference<Pair<FactVaultSnapshot, FactRecall>?>(null)
         val lookup = scope.async(start = CoroutineStart.LAZY) {
-            val usable = ready?.takeIf { it.boundary == vault.scopeForChat(chat) }
-            val lexical = usable?.recall ?: vault.recallReadOnly(text, chat, messageId, local, localOnly, history)
-            fallback.set(lexical)
-            if (usable?.semanticAttempted == true) lexical else vault.recallReadOnly(text, chat, messageId, local, localOnly, history, useSemantic = true)
+            // Direct sends may beat startup warmup. Count this read against the same deadline.
+            if (!vault.state.value.enabled) vault.ensureLoadedReadOnly()
+            repeat(2) { attempt ->
+                val snapshot = vault.state.value
+                if (!snapshot.enabled || !snapshot.settings.recallEnabled || !local && !snapshot.settings.allowCloudRecall) return@async
+                val usable = ready?.takeIf { it.snapshot.sameRecallInputs(snapshot) && it.boundary == vault.scopeForChat(chat) }
+                val lexical = usable?.recall ?: vault.recallReadOnly(text, chat, messageId, local, localOnly, history)
+                if (!snapshot.sameRecallInputs(vault.state.value)) return@repeat
+                fallback.set(snapshot to lexical)
+                if (attempt > 0 || usable?.semanticAttempted == true || !snapshot.settings.semanticRecall) return@async
+                val ranked = vault.recallReadOnly(text, chat, messageId, local, localOnly, history, useSemantic = true)
+                if (snapshot.sameRecallInputs(vault.state.value)) {
+                    fallback.set(snapshot to ranked)
+                    return@async
+                }
+            }
         }
-        val result = try {
-            withTimeoutOrNull(budgetMillis) { lookup.await() } ?: fallback.get()
+        try {
+            withTimeoutOrNull(budgetMillis) { lookup.await() }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            fallback.get()
+            // A completed authorized lexical result remains usable without the optional index.
         } catch (_: LinkageError) {
-            fallback.get()
+            // The optional semantic runtime may be absent.
         } finally {
             lookup.cancel()
         }
-        return if (snapshot == vault.state.value) result else FactRecall()
+        val (snapshot, result) = fallback.get() ?: return FactRecall()
+        if (!snapshot.sameRecallInputs(vault.state.value)) return FactRecall()
+        // Typing previews precede the final message ID. Reapply expiry and self-reference rules.
+        val now = System.currentTimeMillis()
+        val eligible = result.facts.filter {
+            dev.chungjungsoo.gptmobile.data.rag.MemoryEligibility.accepts(it, snapshot.settings, chat, messageId, local, localOnly, now, result.includesHistory)
+        }
+        return if (eligible.size == result.facts.size) result else result.copy(facts = eligible)
     }
 
     fun captureAccepted(text: String, chatId: Int, messageId: Int, local: Boolean, history: String) {

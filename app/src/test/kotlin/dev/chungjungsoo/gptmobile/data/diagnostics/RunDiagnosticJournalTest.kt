@@ -11,6 +11,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RunDiagnosticJournalTest {
+    @Test fun heapUsageRequiresUninterruptedConsentFromInputToTerminal() = runTest {
+        val journal = RunDiagnosticJournal(MemoryVault(), backgroundScope, coalesceMillis = 0)
+        for (id in listOf("disabled", "changed", "private", "captured")) {
+            journal.setRunPrivacy(id, false)
+            journal.enabled = id != "disabled"
+            journal.record(id, RunDiagnosticKind.INPUT_PERSISTED)
+            if (id == "changed") {
+                journal.enabled = false
+                journal.enabled = true
+            }
+            if (id == "private") {
+                journal.privateSession = true
+                journal.privateSession = false
+            }
+            val terminal = requireNotNull(journal.record(id, RunDiagnosticKind.RUN_TERMINAL))
+            assertEquals(id == "captured", terminal.processHeapDuringRun != null)
+        }
+        runCurrent()
+        val records = journal.snapshot(setOf("captured")).events
+        val summary = requireNotNull(records.single { it.kind == RunDiagnosticKind.RUN_TERMINAL }.processHeapDuringRun)
+        assertEquals(2L, summary.samples)
+        assertTrue(summary.javaSampledHighBytes >= maxOf(summary.javaStartBytes, summary.javaEndBytes))
+    }
+
     @Test fun crashContextAdvancesOnlyAfterPersistenceAndPrivacyRevocationClearsIt() = runTest {
         val journal = RunDiagnosticJournal(MemoryVault(), backgroundScope, coalesceMillis = 0).apply {
             enabled = true

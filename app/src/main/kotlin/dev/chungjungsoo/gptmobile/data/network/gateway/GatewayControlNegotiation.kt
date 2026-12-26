@@ -55,10 +55,10 @@ internal class GatewayControlNegotiation(
         // Captured display metadata and retention cannot bypass negotiation.
         val requestedHeaders = GatewayClientDiagnostics.preparationHeaders(config)
         val permittedHeaders = requestedHeaders.filterKeys { it.lowercase() !in profileHeaders }
-        val permitted = config.copy(extraHeaders = permittedHeaders, gatewayConversationSync = false, gatewayQueuedModelLifecycle = false)
+        val permitted = config.copy(gatewayExecutionTelemetry = false, extraHeaders = permittedHeaders, gatewayConversationSync = false, gatewayQueuedModelLifecycle = false)
         val requested = permittedHeaders.filterKeys { it.startsWith("X-Gateway-", true) }
         val knownGateway = GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved"
-        val discoverLocalHistory = config.providerType in setOf("LLAMA", "OLLAMA")
+        val discoverLocalHistory = config.providerType in setOf("LLAMA", "OLLAMA") || currentCoroutineContext()[LocalGatewayTurn] != null
         // A gateway remains a gateway when diagnostics and optional request controls are disabled.
         if (requested.isEmpty() && !knownGateway && !discoverLocalHistory && resume == null && config.gatewayExclusiveLevel == null) return permitted
         val route = GatewayClientDiagnostics.routeIdentity(config)
@@ -119,6 +119,7 @@ internal class GatewayControlNegotiation(
         diagnostic("CONTROL_NEGOTIATION · route=$identity · contract=$contract · requested=${requestedHeaders.keys.filter { it.startsWith("X-Gateway-", true) }.sorted()} · clientAllowed=${requested.keys.sorted()} · preparedForDispatch=${transmitted.keys.sorted()} · transmitted=Not measured · serverAdvertised=${capability?.acceptedRequestHeaders.orEmpty().distinct().sorted()} · serverAcknowledged=Not measured · serverCommit=${sourceCommit ?: "Not measured"} · effective=Not measured · gatewayVersion=${capability?.gatewayVersion ?: capability?.version ?: "unavailable"}")
         return permitted.copy(
             extraHeaders = permittedHeaders - requested.keys + transmitted,
+            gatewayExecutionTelemetry = dev.chungjungsoo.gptmobile.data.diagnostics.reportedModelIdentifier(config.selectedModel) != null && capability?.supportsFeature("execution_telemetry_v1") == true,
             gatewayConversationSync = capability?.supportsFeature("conversation_sync_v1") == true,
             gatewayQueuedModelLifecycle = capability?.supportsFeature("queued_model_lifecycle_v1") == true &&
                 capability?.supportsFeature("conversation_sync_v1") == true

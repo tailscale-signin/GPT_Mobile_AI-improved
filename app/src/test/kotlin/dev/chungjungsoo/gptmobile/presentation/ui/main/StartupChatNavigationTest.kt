@@ -9,6 +9,14 @@ import org.junit.Test
 
 class StartupChatNavigationTest {
     @Test
+    fun highlightsOpenHomeWithoutReplacingSetupOrRoutingAnUnrelatedNotification() {
+        assertEquals(Route.CHAT_LIST, assistHighlightDestination(ACTION_ASSIST_HIGHLIGHTS, homeAvailable = true))
+        assertEquals(null, assistHighlightDestination(ACTION_ASSIST_HIGHLIGHTS, homeAvailable = false))
+        assertEquals(null, assistHighlightDestination(null, homeAvailable = true))
+        assertEquals(null, assistHighlightDestination("android.intent.action.MAIN", homeAvailable = true))
+    }
+
+    @Test
     fun coldLauncherOpensStartupFromChatList() {
         assertTrue(shouldOpenStartupChat(true, Route.CHAT_LIST, false))
     }

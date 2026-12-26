@@ -72,6 +72,8 @@ import dev.chungjungsoo.gptmobile.presentation.ui.setting.SettingsTypographyScop
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.ToolConnectionEditorScreen
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.ToolConnectionsScreen
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.ToolConnectionsViewModel
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.VirtualAssistPanel
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.toolSettingsRoute
 import dev.chungjungsoo.gptmobile.presentation.ui.setup.SetupCompleteScreen
 import dev.chungjungsoo.gptmobile.presentation.ui.setup.SetupPlatformListScreen
 import dev.chungjungsoo.gptmobile.presentation.ui.setup.SetupPlatformTypeScreen
@@ -643,7 +645,7 @@ fun NavGraphBuilder.settingNavigation(
                             val parts = focus.split('|', limit = 3)
                             Route.PLATFORM_SETTINGS.replace("{platformUid}", android.net.Uri.encode(parts[0])) + "?tab=${parts.getOrNull(1) ?: "0"}&focus=${android.net.Uri.encode(parts.getOrNull(2).orEmpty())}"
                         }
-                        "TOOLS" -> Route.TOOL_CONNECTIONS
+                        "TOOLS" -> toolSettingsRoute(focus)
                         "DEBUG" -> Route.DEBUG_DIAGNOSTICS + "?focus=$encoded"
                         "STATISTICS" -> Route.USAGE_STATISTICS
                         "BENCHMARKS" -> Route.PROFILE_BENCHMARKS.replace("{profileUid}", "")
@@ -651,6 +653,9 @@ fun NavGraphBuilder.settingNavigation(
                         else -> Route.ABOUT_PAGE
                     }
                     navController.navigate(target)
+                    if (target == Route.TOOL_CONNECTIONS && focus.isNotBlank()) {
+                        navController.currentBackStackEntry?.savedStateHandle?.set("openPlugin", focus)
+                    }
                 }
             )
         }
@@ -903,13 +908,23 @@ fun NavGraphBuilder.settingNavigation(
                 onNavigationClick = { navController.navigateUp() }
             )
         }
-        composable(Route.TOOL_CONNECTIONS) {
+        composable(Route.VIRTUAL_ASSIST) {
+            VirtualAssistPanel(onBack = { navController.navigateUp() })
+        }
+        composable(Route.TOOL_CONNECTIONS) { entry ->
+            val openPlugin by entry.savedStateHandle.getStateFlow("openPlugin", "").collectAsStateWithLifecycle()
             ToolConnectionsScreen(
                 viewModel = toolConnectionsViewModel,
+                openPlugin = openPlugin,
+                onPluginOpened = { entry.savedStateHandle["openPlugin"] = "" },
                 onLaunchOAuth = onLaunchOAuth,
                 onOpenGitHubConversation = { id -> navController.navigate("chat_room/$id") },
                 onNavigationClick = { navController.navigateUp() },
                 onMarketplaceClick = { navController.navigate(Route.MCP_MARKETPLACE) },
+                onWebCatalogClick = {
+                    navController.navigate(Route.MCP_MARKETPLACE)
+                    navController.currentBackStackEntry?.savedStateHandle?.set("webCatalog", true)
+                },
                 onAddConnectionClick = { navController.navigate(Route.ADD_TOOL_CONNECTION) },
                 onEditConnectionClick = { connectionUid ->
                     navController.navigate(Route.EDIT_TOOL_CONNECTION.replace("{connectionUid}", connectionUid))
@@ -925,7 +940,13 @@ fun NavGraphBuilder.settingNavigation(
                 ToolConnectionsViewModel.providers.first { it.type == ToolConnectionType.MCP }
             }
             McpMarketplaceScreen(
-                onOpenDelegation = null,
+                startWithWebSources = entry.savedStateHandle.get<Boolean>("webCatalog") == true,
+                onOpenWebSearch = {
+                    if (!navController.popBackStack(Route.TOOL_CONNECTIONS, inclusive = false)) {
+                        navController.navigate(Route.TOOL_CONNECTIONS)
+                    }
+                    navController.currentBackStackEntry?.savedStateHandle?.set("openPlugin", "web-search")
+                },
                 onNavigationClick = { navController.navigateUp() },
                 onInstallPresetWithConfig = { preset, name, alias, endpoint, authType, credential, allowCleartext ->
                     toolConnectionsViewModel.saveConnection(

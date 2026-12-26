@@ -46,6 +46,7 @@ import kotlinx.coroutines.launch
 class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedActivity() {
 
     private val mainViewModel: MainViewModel by viewModels()
+    private val assistViewModel: dev.chungjungsoo.gptmobile.presentation.ui.setting.VirtualAssistViewModel by viewModels()
     private val toolConnectionsViewModel: ToolConnectionsViewModel by viewModels()
     private val issueReportViewModel: IssueReportViewModel by viewModels()
     private lateinit var authTabLauncher: ActivityResultLauncher<Intent>
@@ -144,6 +145,11 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
     private fun handleNotificationIntent(intent: Intent?) {
         if (intent == null) return
         val eventId = intent.getStringExtra(EXTRA_NOTIFICATION_EVENT_ID)?.takeIf { it.matches(Regex("[a-f0-9-]{36}")) } ?: java.util.UUID.randomUUID().toString()
+        if (intent.action == ACTION_ASSIST_HIGHLIGHTS) {
+            startupLauncherEntryPending = false
+            mainViewModel.enqueueNavigation(ACTION_ASSIST_HIGHLIGHTS, eventId)
+            return
+        }
         if (intent.getBooleanExtra(dev.chungjungsoo.gptmobile.presentation.service.BenchmarkForegroundService.EXTRA_OPEN_BENCHMARKS, false)) {
             mainViewModel.enqueueNavigation(Route.PROFILE_BENCHMARKS.replace("{profileUid}", "all"), eventId)
             return
@@ -167,9 +173,18 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 mainViewModel.pendingNavigation.collect { events ->
                     events.firstOrNull()?.let { event ->
-                        val route = event.substringAfter('|')
+                        val target = event.substringAfter('|')
+                        // Resolve the alert after startup. Setup and migration have no Home entry.
+                        val route = if (target == ACTION_ASSIST_HIGHLIGHTS) {
+                            val home = assistHighlightDestination(target, runCatching { getBackStackEntry(Route.CHAT_LIST) }.isSuccess)
+                            // The opaque ID resolves only against a current, permitted delivery.
+                            // A legacy or expired alert still opens Home, never a fabricated chat.
+                            if (home == null) null else assistViewModel.openNotification(event.substringBefore('|'))?.let { "chat_room/$it" } ?: home
+                        } else {
+                            target
+                        }
                         // A notification for another report needs its own SavedStateHandle and message owner.
-                        navigate(route) { launchSingleTop = "&researchReportId=" !in route }
+                        if (route != null) navigate(route) { launchSingleTop = "&researchReportId=" !in route }
                         mainViewModel.consumeNavigation(event)
                     }
                 }

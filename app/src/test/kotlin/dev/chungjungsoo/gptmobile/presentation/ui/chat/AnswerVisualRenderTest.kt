@@ -8,7 +8,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.model.AnswerDataset
@@ -25,6 +27,25 @@ import org.robolectric.annotation.Config
 class AnswerVisualRenderTest {
     @get:Rule val compose = createComposeRule()
     private val metrics = AnswerDataset(1, "metrics", "Results", listOf("Metric", "Value"), listOf(listOf("Failed", "0"), listOf("Latency", "")), units = listOf("%", "ms"), notes = listOf("Observed", "No measurement"))
+
+    @Test fun chatRendersChartInsteadOfExposingProviderJson() {
+        val chart = """{"type":"bar","title":"Render comparison","labels":["Studio","Forest","City"],"values":[24,48,36]}"""
+        compose.setContent {
+            MaterialTheme {
+                ChatMarkdown("By scene\n\n```json\n$chart\n```", animateStreaming = false)
+            }
+        }
+        compose.waitUntil(timeoutMillis = 10000) {
+            compose.onAllNodesWithText("Render comparison", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Show source").assertExists()
+        compose.onNodeWithText("Forest", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("48", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("More").performClick()
+        compose.onNodeWithText("Lollipop").assertExists()
+        compose.onNodeWithText("Less").performClick()
+        compose.onNodeWithText(chart, substring = true, useUnmergedTree = true).assertDoesNotExist()
+    }
 
     @Test fun roomyMetricsUseTwoCardsAndExposeZeroUnknownUnitsAndNotes() {
         compose.setContent { MaterialTheme { Column(Modifier.width(340.dp)) { AnswerMetricCards(metrics, listOf(0, 1)) } } }

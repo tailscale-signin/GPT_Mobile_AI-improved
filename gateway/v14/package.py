@@ -70,6 +70,15 @@ REQUIRED.update({
     'desktop/control_security.py',
     'desktop/control_store.py',
     'desktop/marketplace.py',
+    'desktop/gateway_plugins.py',
+    'desktop/plugin_catalog.py',
+    'desktop/plugin_creative.py',
+    'desktop/plugin_data.py',
+    'desktop/plugin_utilities.py',
+    'desktop/native/MainWindow.Marketplace.cs',
+    'desktop/native/MainWindow.Pairing.cs',
+    'desktop/native/Core/PluginCatalog.cs',
+    'desktop/native/Core/PairingCodePresentation.cs',
     'desktop/development_profiles.py',
     'desktop/github_credentials.py',
     'desktop/github_setup.py',
@@ -172,6 +181,7 @@ REQUIRED.add('desktop/windows_job.py')
 REQUIRED.update({'v14/web_intelligence.py', 'v14/web_intelligence_routes.py', 'v14/web_render_worker.py', 'install_web_intelligence.ps1'})
 REQUIRED.update({'v14/crawler_contracts.py', 'v14/crawler_ledger.py', 'v14/crawler_inference.py', 'v14/crawler_routes.py'})
 REQUIRED.add('v14/retrieval_local.py')
+REQUIRED.add('v14/execution_telemetry.py')
 REQUIRED.add('v14/academic.py')
 REQUIRED.add('v14/engineering_intelligence.py')
 

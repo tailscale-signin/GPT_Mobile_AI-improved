@@ -177,6 +177,42 @@ class GitHubSelfTestGraphTest {
         assertFalse(GitHubSelfTestGraph.incomplete("index", queued, listOf(status(), queued, gatewayComplete, phoneComplete)))
     }
 
+    @Test fun activeIndexRespectsHostRetryTimesAndPreservesTheAnalysisWindow() {
+        fun observations(time: String, state: String = "QUEUED") = listOf(
+            status(),
+            graph("index", """"index_job":{"id":"job","generation":1,"state":"$state","next_attempt_at":$time,"queue_reason":"INDEX_WORKER","recovery_action":"WAIT_FOR_INDEX"}""").fromSource("gateway")
+        )
+        val active = observations("101.25")
+        assertEquals(1250L, GitHubSelfTestGraph.finalStatusDelay(active, 100000L, 20000L))
+        assertEquals(1000L, GitHubSelfTestGraph.finalStatusDelay(observations("99"), 100000L, 20000L))
+        assertNull(GitHubSelfTestGraph.finalStatusDelay(active, 100000L, 8000L))
+        assertNull(GitHubSelfTestGraph.finalStatusDelay(observations("152"), 100000L, 60000L))
+        assertNull(GitHubSelfTestGraph.finalStatusDelay(observations("100", "PAUSED"), 100000L, 60000L))
+        assertNull(GitHubSelfTestGraph.finalStatusDelay(observations("100", "COMPLETED"), 100000L, 6000L))
+        val summary = GitHubSelfTestGraph.qualification(active)
+        assertEquals(JsonPrimitive(false), summary["graph_complete"])
+        assertEquals(JsonPrimitive("gateway"), summary["map_source"])
+        assertEquals(JsonPrimitive("QUEUED"), summary["index_state"])
+        assertEquals(JsonPrimitive("WAIT_FOR_INDEX"), summary["recovery_action"])
+        assertTrue(GitHubSelfTestGraph.available(listOf(tool), active).isEmpty())
+    }
+
+    @Test fun successfulIndexTransportCannotHideExplicitlyIncompleteGatewayCoverage() {
+        val queued = graph("index", """"index_job":{"id":"job","generation":1,"state":"QUEUED"}""").fromSource("gateway")
+        fun snapshot(coverage: Boolean): JsonObject {
+            val row = graph("status", """"has_more":false,"index_job":{"id":"job","generation":1,"state":"COMPLETED"}""").fromSource("gateway")
+            val result = row["result"] as JsonObject
+            val metadata = result["graph"] as JsonObject
+            val fields = mapOf("processing_complete" to JsonPrimitive(true), "coverage_complete" to JsonPrimitive(coverage))
+            return JsonObject(row + ("result" to JsonObject(result + ("graph" to JsonObject(metadata + fields)))))
+        }
+        for (coverage in listOf(false, true)) {
+            val observations = listOf(status(), queued, snapshot(coverage))
+            assertEquals(JsonPrimitive(coverage), GitHubSelfTestGraph.qualification(observations)["graph_complete"])
+            assertEquals(!coverage, GitHubSelfTestGraph.incomplete("index", queued, observations))
+        }
+    }
+
     @Test fun savedJobsObserveOncePerRequestAndNeverLaunchCompetingCursorBatches() {
         fun saved(action: String, state: String, complete: Boolean = false) = graph(
             action,
@@ -235,6 +271,14 @@ class GitHubSelfTestGraphTest {
         assertEquals(json("""{"action":"index","options":$options}"""), next.arguments)
         val sample = graph("index", """"has_more":false,"complete":false,"qualification_scope":"BOUNDED_SOURCE_SAMPLE","qualification_complete":true,"qualification_paths":["src/Foo.kt","src/FooTest.kt"]""", """, "options":$options""")
         assertFalse(GitHubSelfTestGraph.incomplete("index", sample))
+        val result = sample.getValue("result").jsonObject
+        val graph = result.getValue("graph").jsonObject
+        val partial = JsonObject(graph + mapOf("processing_complete" to JsonPrimitive(false), "coverage_complete" to JsonPrimitive(false)))
+        val scoped = JsonObject(sample + ("result" to JsonObject(result + ("graph" to partial))))
+        val summary = GitHubSelfTestGraph.qualification(listOf(status(), observed, scoped))
+        assertEquals(JsonPrimitive(true), summary["bounded_graph_sample_complete"])
+        assertEquals(JsonPrimitive(false), summary["graph_complete"])
+        assertEquals(JsonPrimitive("architecture"), calls(observed, scoped).first().arguments["action"])
         val architecture = calls(observed, sample).first()
         assertEquals(JsonPrimitive("architecture"), architecture.arguments["action"])
         assertEquals(json(options), architecture.arguments["options"])

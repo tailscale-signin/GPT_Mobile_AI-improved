@@ -1,0 +1,72 @@
+using System.Text;
+using System.Text.Json.Nodes;
+
+namespace Gateway.Desktop.Core;
+
+/// <summary>Only a validated local listing determines controls and current installation state.</summary>
+public sealed class PluginCatalog
+{
+    public JsonObject[] Plugins { get; }
+    public JsonObject[] Packs { get; }
+    private readonly Dictionary<string, JsonObject> byId;
+    public int Installed => Plugins.Count(plugin => plugin.Text("state") != "available");
+
+    public PluginCatalog(JsonObject listing)
+    {
+        const string invalid = "This plugin list is incomplete or incompatible. Refresh it or update Gateway.";
+        if (listing.Number("version") != 1 || listing["plugins"] is not JsonArray plugins || plugins.Count == 0 ||
+            listing["packs"] is not JsonArray packs) throw new InvalidOperationException(invalid);
+        byId = new(StringComparer.Ordinal);
+        foreach (var plugin in plugins)
+        {
+            if (plugin is not JsonObject entry || string.IsNullOrWhiteSpace(entry.Text("id", "")) ||
+                string.IsNullOrWhiteSpace(entry.Text("title", "")) || string.IsNullOrWhiteSpace(entry.Text("category", "")) ||
+                entry.Text("state") is not ("available" or "enabled" or "disabled") || !byId.TryAdd(entry.Text("id"), entry))
+                throw new InvalidOperationException(invalid);
+        }
+        var packIds = new HashSet<string>();
+        foreach (var pack in packs)
+        {
+            if (pack is not JsonObject item || string.IsNullOrWhiteSpace(item.Text("id", "")) ||
+                string.IsNullOrWhiteSpace(item.Text("title", "")) || !packIds.Add(item.Text("id")) ||
+                item["plugins"] is not JsonArray members || members.Count == 0 ||
+                members.Any(id => id is null || !byId.ContainsKey(id.ToString())))
+                throw new InvalidOperationException(invalid);
+        }
+        Plugins = byId.Values.OrderBy(entry => entry.Text("title"), StringComparer.CurrentCultureIgnoreCase).ToArray();
+        Packs = packs.OfType<JsonObject>().ToArray();
+    }
+
+    public JsonObject[] Members(JsonObject pack) =>
+        pack.Array("plugins").Select(id => byId[id!.ToString()]).ToArray();
+
+    public JsonObject[] Filter(bool packs, bool installedOnly, string category, string query)
+    {
+        var words = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        return (packs ? Packs : Plugins).Where(entry =>
+        {
+            if (!packs && (installedOnly && entry.Text("state") == "available" ||
+                category.Length > 0 && category != entry.Text("category"))) return false;
+            var search = string.Join(" ", entry.Text("title"), entry.Text("description"), entry.Text("category", ""), entry.Text("id"));
+            if (packs) search += " " + string.Join(" ", Members(entry).Select(member => member.Text("title")));
+            return words.All(word => search.Contains(word, StringComparison.OrdinalIgnoreCase));
+        }).ToArray();
+    }
+
+    public static JsonObject RunRequest(JsonObject plugin, string input)
+    {
+        if (plugin.Text("state") != "enabled") throw new InvalidOperationException("Enable this plugin to run it.");
+        if (string.IsNullOrWhiteSpace(input)) throw new InvalidOperationException("Enter text or use the example.");
+        if (Encoding.UTF8.GetByteCount(input) > 16384) throw new InvalidOperationException("Shorten the input to 16 KiB or less.");
+        return new JsonObject { ["action"] = "run", ["id"] = plugin.Text("id"), ["input"] = input };
+    }
+
+    public static string ReadOutput(JsonObject result, string expectedId)
+    {
+        if (result.Number("version") != 1 || result.Text("id") != expectedId ||
+            result["output"] is not JsonValue value || !value.TryGetValue<string>(out var output) ||
+            output is null || Encoding.UTF8.GetByteCount(output) > 65536)
+            throw new InvalidOperationException("Gateway could not confirm this plugin’s result. Refresh the catalog.");
+        return output;
+    }
+}

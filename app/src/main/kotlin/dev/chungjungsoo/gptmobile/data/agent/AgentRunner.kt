@@ -767,9 +767,18 @@ class AgentRunner(
         val observedLimit = if (limits.combined == null) limits.maxObservedToolCalls.coerceAtLeast(1) else limits.maxObservedToolCalls.coerceAtLeast(0)
         val automaticRecovery = if (limits.githubTask && !session.handlesToolResultRecovery) savedResultRecovery else null
         val pendingSavedPages = automaticRecovery?.pendingSavedPageDeliveries(exchanges, deliveredResultDigests).orEmpty()
+        val recoveryPageBudget = minOf(admittedReplayLimit, limits.maxRetainedEvidenceTokens.coerceIn(1024, 262_144))
+        if (pendingSavedPages.isNotEmpty() &&
+            checkpoint != null &&
+            restoredCalls.isEmpty() &&
+            !retainedUnknownOutcome &&
+            unknownOutcomes.isEmpty() &&
+            !session.handlesToolsInternally
+        ) {
+            automaticRecovery?.restoreJournalPage(pendingSavedPages, exchanges, checkpoint, recoveryPageBudget)
+        }
         val sessionActionRequired = prepareAutomaticInvestigation(session, state, exchanges, ciInvestigation, executionToolCallLimit, observedLimit, pendingSavedPages, dynamicTools)
         val authorizedPageTools = if (pendingSavedPages.isEmpty()) emptyList() else exposedDefinitions.filter { it.name in executableToolByName }
-        val recoveryPageBudget = minOf(admittedReplayLimit, limits.maxRetainedEvidenceTokens.coerceIn(1024, 262_144))
         val owedSchema = automaticRecovery?.owedPageSchema(pendingSavedPages, authorizedPageTools, exchanges, replayRenderCache, recoveryPageBudget)
         val offered = selectedForRound(exposedDefinitions, selectDefinitions)
         val selected = pendingInvestigationSchema?.takeIf { it.name in executableToolByName }?.let { required ->
@@ -1444,14 +1453,12 @@ class AgentRunner(
                 // Keep one execution opportunity for the exact native restart; the next
                 // round still applies current schema, authority, and resource admission.
                 val observedLimit = if (limits.combined == null) limits.maxObservedToolCalls.coerceAtLeast(1) else limits.maxObservedToolCalls.coerceAtLeast(0)
-                if (automaticRecovery != null &&
-                    !session.handlesToolsInternally &&
-                    !retainedUnknownOutcome &&
-                    unknownOutcomes.isEmpty() &&
+                val mayReplan = !session.handlesToolsInternally && !retainedUnknownOutcome && unknownOutcomes.isEmpty()
+                val mayRead = mayReplan &&
                     !roundLimitReached &&
                     observedToolCalls < observedLimit &&
                     ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) > 0
-                ) {
+                if (automaticRecovery != null && mayRead) {
                     val restart = GitHubReplayRecovery.nextExpiredCheckpointRead(exchanges, exposedDefinitions.filter { it.name in executableToolByName }, automaticRecovery)
                     if (investigation.claimExpiredRestartGrace(restart)) {
                         emit(AgentRunEvent.Notice("A verified GitHub pagination checkpoint expired. Preserving one bounded recovery opportunity before finalization.", persistent = false))
@@ -1462,15 +1469,8 @@ class AgentRunner(
                 // failure streak is not evidence that an unattempted, authorized
                 // operation is unavailable. Preserve one round per exact fresh
                 // recipe; no mutation or exhausted/repeated read receives grace.
-                if (limits.githubTask &&
-                    session.handlesToolResultRecovery &&
-                    !session.handlesToolsInternally &&
-                    !retainedUnknownOutcome &&
-                    unknownOutcomes.isEmpty() &&
-                    !roundLimitReached &&
-                    observedToolCalls < observedLimit &&
-                    ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) > 0
-                ) {
+                val checklistEligible = limits.githubTask && session.handlesToolResultRecovery && mayRead
+                if (checklistEligible) {
                     if (admitFreshChecklistAction(session, exchanges, state, dynamicTools, roundDefinitions, observedLimit, executionToolCallLimit)) {
                         unsuccessfulGitHubRounds = 0
                         consecutiveGitHubDispatchFailures = 0
@@ -1478,7 +1478,7 @@ class AgentRunner(
                         return true
                     }
                 }
-                val replan = if (automaticRecovery != null && !session.handlesToolsInternally && !retainedUnknownOutcome && unknownOutcomes.isEmpty()) {
+                val replan = if (automaticRecovery != null && mayReplan) {
                     val authorized = investigationTools(state, dynamicTools())
                     resumeGitHubInvestigation(investigation, ciInvestigation, authorized.map { it.definition }, exchanges, consumedCallIds) { definition, action ->
                         authorized.firstOrNull { it.definition.name == definition.name }?.let { admitInvestigationAction(state, it, action) } == true
@@ -1496,6 +1496,16 @@ class AgentRunner(
                     // wait does not finish it or authorize replay of a mutation.
                     if (deferKnownTransport(session, state, exchanges, executionToolCallLimit)) return false
                     finalResponseRequested = true
+                    // Record only routes actually evaluated. A skipped route is
+                    // not proof that a remote operation failed or was attempted.
+                    stallRecovery = buildJsonObject {
+                        put("expired_cursor_checked", automaticRecovery != null && mayRead)
+                        put("independent_read_checked", checklistEligible)
+                        put("investigation_replan_checked", automaticRecovery != null && mayReplan)
+                        put("transport_deferral_checked", true)
+                        put("reconciliation_pending", retainedUnknownOutcome || unknownOutcomes.isNotEmpty())
+                        put("read_budget_available", !roundLimitReached && observedToolCalls < observedLimit && ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) > 0)
+                    }
                     finalResponseReason = if (consecutiveGitHubDispatchFailures >= 3) GitHubIntegrationFinalization.Reason.CONSECUTIVE_OPERATION_FAILURES else GitHubIntegrationFinalization.Reason.NO_PROGRESS
                     exposedDefinitions = emptyList()
                     executableToolByName = emptyMap()
@@ -1958,6 +1968,7 @@ class AgentRunner(
         var answerOnlySynthesis = false
         var finalResponseRequested = false
         var finalResponseReason: GitHubIntegrationFinalization.Reason? = null
+        var stallRecovery: JsonObject? = null
         var roundLimitFinalizationAttempted = false
         var wrapUpNoticeEmitted = false
         var replayTokens = 0L
@@ -2139,7 +2150,10 @@ class AgentRunner(
         ) ?: return false
         // The session's existing terminal publication rechecks authority and
         // uncertainty. It cannot acquire another schema or dispatch another call.
-        session.retainedFailureResponse(failure).collect { event ->
+        val retained = state.stallRecovery?.let { checks ->
+            failure.copy(failureDetails = JsonObject(failure.failureDetails.orEmpty() + ("stall_recovery" to checks)))
+        } ?: failure
+        session.retainedFailureResponse(retained).collect { event ->
             if (event is ProviderEvent.Completed && !verificationOnlyRequested) checkpoint?.finish()
             emit(AgentRunEvent.Provider(event))
         }
@@ -2905,7 +2919,11 @@ class AgentRunner(
             emit(AgentRunEvent.Provider(ToolFailureMetadata.authorityFailure(failure, unknown)))
             return null
         }
-        if (executedResults.any { it.errorCode == dev.chungjungsoo.gptmobile.data.agent.tool.GitHubDecisionTool.PENDING }) {
+        val waitingForChoice = executedResults.any { result ->
+            result.errorCode == dev.chungjungsoo.gptmobile.data.agent.tool.GitHubDecisionTool.PENDING &&
+                executableCalls.singleOrNull { it.callId == result.callId }?.let { ToolFailureMetadata.waitingForUserChoice(it, result) } == true
+        }
+        if (waitingForChoice) {
             // Release the complete run/worker now. There is no model round, wait
             // loop or timeout while the user considers a persistent question.
             emit(

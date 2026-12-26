@@ -77,10 +77,10 @@ def install_connected_settings(app, root, config):
             raise ControlError('connected_account_required', 403)
         return principal
 
-    async def dispatch(request, command=None, updates=False, connection=False, marketplace=False):
+    async def dispatch(request, command=None, updates=False, connection=False, marketplace=False, plugins=False):
         try:
             raw = await request.body()
-            if len(raw) > 32768:
+            if len(raw) > (128 * 1024 if plugins else 32768):
                 raise ControlError('control_request_too_large', 413)
             def handle():
                 principal = account(request)
@@ -91,6 +91,9 @@ def install_connected_settings(app, root, config):
                 with store.tx() as db:
                     if request.headers.get('x-gateway-installation-id') != store.installation(db):
                         raise ControlError('installation_changed', 409)
+                if plugins:
+                    from desktop.marketplace import plugin_marketplace
+                    return plugin_marketplace(store, principal, raw if request.method == 'POST' else None)
                 if marketplace:
                     from desktop.marketplace import marketplace as handle_marketplace
                     body = json.loads(raw) if request.method == 'POST' else None
@@ -127,6 +130,8 @@ def install_connected_settings(app, root, config):
                 return result
             return await asyncio.to_thread(handle)
         except ControlError as exc:
+            if plugins and exc.code.startswith(('plugin_', 'plugins_', 'invalid_plugin_')):
+                return JSONResponse({'error': {'code': exc.code, 'message': str(exc)}}, status_code=exc.status)
             return JSONResponse({'error': {'code': exc.code}}, status_code=exc.status)
         except (ValueError, TypeError, UnicodeError):
             return JSONResponse({'error': {'code': 'invalid_settings_command'}}, status_code=400)
@@ -143,6 +148,9 @@ def install_connected_settings(app, root, config):
     async def marketplace(request: Request):
         return await dispatch(request, marketplace=True)
 
+    async def plugins(request: Request):
+        return await dispatch(request, plugins=True)
+
     async def update(request: Request):
         return await dispatch(request, updates=True)
 
@@ -151,6 +159,7 @@ def install_connected_settings(app, root, config):
         app.add_api_route(prefix + '/settings/connection', connection, methods=['GET', 'PATCH'])
         app.add_api_route(prefix + '/settings/commands/{command}', receipt, methods=['GET'])
         app.add_api_route(prefix + '/marketplace', marketplace, methods=['GET', 'POST'])
+        app.add_api_route(prefix + '/marketplace/plugins', plugins, methods=['GET', 'POST'])
         app.add_api_route(prefix + '/updates', update, methods=['POST'])
 
 

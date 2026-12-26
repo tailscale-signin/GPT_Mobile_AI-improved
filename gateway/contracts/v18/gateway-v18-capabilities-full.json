@@ -1,5 +1,8 @@
 {
   "accepted_request_headers": [
+    "X-Nexus-Execution-ID",
+    "X-Nexus-Local-Only",
+    "X-Nexus-Observation-Key",
     "X-Gateway-Job-ID",
     "X-Gateway-Performance-Profile",
     "X-Gateway-Slot-Pinning",
@@ -155,6 +158,7 @@
     "empty_result_is_success": true,
     "engineeringSupervisor": true,
     "exact_llama_input_token_count": true,
+    "execution_telemetry_v1": true,
     "explicit_reasoning_passthrough": true,
     "fastapi_lifespan": true,
     "flat_android_contract": true,
@@ -229,9 +233,9 @@
     "workflow_tool_profiles": true
   },
   "gatewayId": "gw_00000000000000000000000000000000",
-  "gatewayVersion": "18.1.6",
+  "gatewayVersion": "18.1.7",
   "gateway_id": "gw_00000000000000000000000000000000",
-  "gateway_version": "18.1.6",
+  "gateway_version": "18.1.7",
   "headers": {
     "command_id": "X-Gateway-Command-ID",
     "conversation_id": "X-Gateway-Conversation-ID",
@@ -296,5 +300,5 @@
     "hide_server_text_field": "gateway_progress.ui.show_server_text",
     "title_field": "gateway_progress.ui.title"
   },
-  "version": "18.1.6"
+  "version": "18.1.7"
 }

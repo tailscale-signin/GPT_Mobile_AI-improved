@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
+import dev.chungjungsoo.gptmobile.RuntimePlugin
 import dev.melo.kokoro.KokoroFrontend
 import dev.melo.kokoro.TimedKokoro
 import java.io.File
@@ -183,6 +184,7 @@ internal interface VoicePhraseEngineFactory {
 
     /** Map only the selected local JNI library. The platform owns its pages; model creation still needs the native gate. */
     fun preloadRuntime() {
+        if (!RuntimePlugin.VOICE.bundled) return
         when {
             selectedBackend.isStreamingLocal -> System.loadLibrary("mediapipe_tasks_audio_jni")
             selectedBackend != VoiceSpeechBackend.GATEWAY_CUDA -> System.loadLibrary("timed_kokoro")
@@ -209,6 +211,7 @@ internal object TimedKokoroPhraseEngineFactory : VoicePhraseEngineFactory {
     override fun create(directory: File, lexicon: String, threads: Int): VoicePhraseEngine = createVariant(directory, lexicon, threads, KokoroModelVariant.INT8)
 
     private fun createVariant(directory: File, lexicon: String, threads: Int, variant: KokoroModelVariant): VoicePhraseEngine {
+        if (!RuntimePlugin.VOICE.bundled) return companionSpeechEngine(directory, lexicon, variant, threads)
         val engine = TimedKokoro(
             File(directory, variant.modelFile).absolutePath,
             File(directory, KokoroModelPack.VOICES).absolutePath,

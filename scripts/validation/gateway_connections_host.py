@@ -49,7 +49,7 @@ def main():
     base = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/'
     tests = 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/'
     paths = [base + 'network/gateway/' + name + '.kt' for name in (
-        'GatewayConnectionOwner', 'GatewayControlTransport', 'GatewayControlModels', 'GatewayControlRepository',
+        'GatewayConnectionOwner', 'GatewayControlTransport', 'GatewayControlModels', 'GatewayControlRepository', 'GatewayPluginCatalog',
         'GatewayReadRouteHandoff', 'GatewayReadRouteRegistry', 'GatewayDiscoveryPolicy')]
     paths += [base + 'network/BoundedMetadata.kt', base + 'network/LocalEndpointConnectionPolicy.kt', base + 'github/GatewayArtifactReadCache.kt']
     paths += ['app/src/main/java/dev/chungjungsoo/gptmobile/llama/LlamaLaunchSettings.kt']

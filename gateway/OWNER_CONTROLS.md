@@ -1,8 +1,10 @@
 # Windows and Android Gateway controls
 
-Open **Connect phone** on Windows. If the Gateway uses Tailscale, copy the displayed PC address or enter the PC’s Tailscale IP in **Gateway settings** on Android, then tap **Connect**. Both devices must use the same Tailscale account. The PC verifies the phone’s identity through its local Tailscale daemon. The default Gateway port is 8090.
+For the first connection over private Wi-Fi, open **Home → Pair phone** on Windows and choose that PC in **Settings → Gateway** on Android. Enter the four characters from Windows on Android. Check that the three groups on the confirmation screens match, then approve on the PC. [Setup help and plugin examples](desktop/README.md#pairing-help) cover recovery and device permissions.
 
-On private Wi-Fi, enter the PC's IP on Android. When both devices already use the same GitHub.com personal access token, they verify a short-lived proof tied to the installation, TLS certificate and Android device key. The token stays in each device’s credential store. Rotating the token on the PC invalidates existing account-based Wi-Fi credentials. Devices without an owner identity can view the shared settings overview.
+Open **Connect phone** on Windows for alternate routes. If the Gateway uses Tailscale, copy the displayed PC address or enter the PC’s Tailscale IP in **Gateway settings** on Android, then tap **Connect**. Both devices must use the same Tailscale account. The PC verifies the phone’s identity through its local Tailscale daemon. The default Gateway port is 8090.
+
+On installations using the legacy account-based Wi-Fi flow, when both devices already use the same GitHub.com personal access token, they verify a short-lived proof tied to the installation, TLS certificate and Android device key. The token stays in each device’s credential store. Rotating the token on the PC invalidates existing account-based Wi-Fi credentials. Devices without an owner identity can view the shared settings overview.
 
 If the devices use different credentials, **Other connection options** on Windows includes **Copy secure phone link**. Paste the full link into **Gateway settings** on Android and tap **Connect** within five minutes. If the PC has several network interfaces, **Advanced network choice** lets you select the one your phone can reach. Android verifies the certificate fingerprint in the link and signs its request over TLS. Future connections use the saved certificate and device key, including after the phone’s IP changes. Windows can revoke the device under **Settings → Devices**.
 
@@ -152,12 +154,22 @@ The GitHub Copilot preview API does not provide remote task cancellation. The
 Gateway therefore does not offer a local stop as if it cancelled the cloud
 worker. Uncertain submissions and timeouts remain visible for reconciliation.
 
+## Nearby pairing and local plugins
+
+A managed, automatic private LAN Gateway advertises `pairing_code_length` of 4 beside `approve_connection` during explicit connection discovery. A signed claim presents the four characters in `pairing_code` over the pinned TLS channel. Keep them out of addresses, diagnostics and saved profiles. The local supervisor allows five attempts across all peers per challenge. A new request consumes the challenge. A signed retry with the same ticket and key can retrieve the existing request. Grant issuance still requires an explicit Windows decision and a successful finish. The code and the signed discovery ticket each expire after three minutes.
+
+The `marketplace.plugins.v1` capability requires owner access and the update permission. Paired phones use the routes below. Authenticated connected accounts use the corresponding `/gateway/engineering/connected/marketplace/plugins` path with their original installation and principal. A host without this capability still has its existing Docker marketplace.
+
+Plugin commands use a catalog ID and one action from `install`, `install_pack`, `disable`, `enable`, `remove` and `run`. Only `run` accepts an `input` string. A successful run returns version, ID and output. Other successful operations return the updated catalog. Refresh after an uncertain write. Plugins execute only on explicit request and have no automatic access to conversations, files, accounts or model tools. The built-in catalog ships with Gateway. Installing an entry activates its packaged implementation.
+
 ## Additive API contract
 
 | Endpoint | Purpose |
 | --- | --- |
 | `POST /gateway/pairing/claim` | Bind an unexpired invitation to the phone's public key and request PC confirmation. |
 | `POST /gateway/pairing/finish` | Recover the approved device grant using the same key and invitation. |
+| `GET /gateway/marketplace/plugins` | List built-in tools, examples, installation states and packs. |
+| `POST /gateway/marketplace/plugins` | Change the installed tools or run one enabled tool. |
 | `GET /gateway/settings` | Read the paired owner's view of the shared revision. |
 | `PATCH /gateway/settings` | Submit one revision-bound settings command. |
 | `GET /gateway/settings/commands/{command_id}` | Reconcile the original command without resubmitting it. |

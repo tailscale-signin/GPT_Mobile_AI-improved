@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <queries>
+        <package android:name="dev.melo.gptmobile.improved" />
+        <package android:name="dev.melo.gptmobile.improved.geniex" />
+    </queries>
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
+    <permission android:name="dev.melo.gptmobile.plugin.voice.BIND" android:protectionLevel="signature" />
+    <application android:allowBackup="false" android:label="Nexus AI Voice Engine">
+        <activity android:name="ai.moonshine.voice.MicrophonePermissionActivity" tools:node="remove" />
+        <service android:name=".VoicePluginService" android:exported="true"
+            android:permission="dev.melo.gptmobile.plugin.voice.BIND" android:process=":voice">
+            <meta-data android:name="dev.melo.gptmobile.plugin.protocol" android:value="1" />
+        </service>
+    </application>
+</manifest>

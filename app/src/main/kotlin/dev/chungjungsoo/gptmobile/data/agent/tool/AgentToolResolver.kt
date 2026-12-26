@@ -566,7 +566,11 @@ class AgentToolResolver @Inject constructor(
         appendResearchEvidenceTools(resolved, profileUid, platform, featureSettings, chatToolConfig, userMessage, disableLocal, academicAllowed)
 
         suspend fun admittedTools() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            finalizeResolvedTools(resolved, profileUid, platform, featureSettings, bindings, chatToolConfig, freeProfile, disableRemote, disableLocal, onConnectionError, chatId = userMessage?.chatId, consentPlatform = consentPlatform, personalContext = discoveryContext)
+            finalizeResolvedTools(
+                resolved, profileUid, platform, featureSettings, bindings, chatToolConfig, freeProfile, disableRemote, disableLocal,
+                onConnectionError, chatId = userMessage?.chatId, consentPlatform = consentPlatform, personalContext = discoveryContext,
+                nativeSerpApi = connections.filter { it.type == ToolConnectionType.AMAZON_SERPAPI }.mapTo(mutableSetOf()) { it.connectionUid }
+            )
         }
         var finalized = admittedTools()
         if (repositoryRead != null && mcpGroups.isNotEmpty() && finalized.none { it.nativeGitHub && it.gitHubPlanningContext?.repository != null }) {
@@ -1135,7 +1139,7 @@ class AgentToolResolver @Inject constructor(
                 generate = delegate,
                 hardware = { documentContext?.let { dev.chungjungsoo.gptmobile.data.localruntime.DeviceHardwareGovernor.inspectHardwareState(it) } ?: dev.chungjungsoo.gptmobile.data.localruntime.DeviceHardwareState() }
             )
-            resolved += tool.resolved(null, "ULTRA 1.0", tool.definition.name)
+            resolved += tool.resolved(null, "Ultra mode", tool.definition.name)
         }
         if (
             featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.LOCAL_MEMORY) &&
@@ -1408,7 +1412,8 @@ class AgentToolResolver @Inject constructor(
         nativeGitHubAlternatives: List<ResolvedAgentTool> = emptyList(),
         chatId: Int? = null,
         consentPlatform: PlatformV2? = platform,
-        personalContext: dev.chungjungsoo.gptmobile.data.permissions.PersonalDataContext? = null
+        personalContext: dev.chungjungsoo.gptmobile.data.permissions.PersonalDataContext? = null,
+        nativeSerpApi: Set<String> = emptySet()
     ): List<ResolvedAgentTool> {
         fun implicitlyPublic(tool: ResolvedAgentTool): Boolean {
             if (tool.requiresPrivateServiceConsent) return false
@@ -1441,7 +1446,9 @@ class AgentToolResolver @Inject constructor(
         }
         val authorized = callable
             .filterForToolPolicy("PLUGIN_DISABLED") { tool ->
-                if (tool.modelToolName in AmazonNativeTool.names + AmazonLocalTool.names) {
+                if (tool.isWebSearchEngine() && !featureSettings.isToolPluginEnabled(ToolPluginId.WEB_ACCESS)) {
+                    false
+                } else if (tool.modelToolName in AmazonNativeTool.names + AmazonLocalTool.names) {
                     featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.AMAZON_FREE)
                 } else {
                     !tool.isAmazonProductTool() || featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.AMAZON_SEARCH)
@@ -1504,6 +1511,9 @@ class AgentToolResolver @Inject constructor(
             }
             .map { resolved ->
                 if (resolved.nativeMarketplace) return@map resolved
+                if (resolved.realToolName == BuiltInAgentTool.READ_URL && resolved.connectionUid == null) {
+                    return@map resolved.withAdmissionGate { pluginMediaAllowed(profileUid, ToolPluginId.READ_URL) }
+                }
                 if (resolved.isWebSearchEngine()) {
                     val snapshot = bindings.filter { it.binding.connectionUid == resolved.connectionUid && it.binding.toolName == resolved.realToolName }
                     return@map resolved.withAdmissionGate {
@@ -1515,6 +1525,7 @@ class AgentToolResolver @Inject constructor(
                             current.enabled &&
                             !current.disableAllTools &&
                             !current.disableRemoteTools &&
+                            features.isToolPluginEnabled(ToolPluginId.WEB_ACCESS) &&
                             (
                                 resolved.connectionUid == null &&
                                     features.isToolPluginEnabledForProfile(profileUid, ToolPluginId.WEB_SEARCH) ||
@@ -1542,6 +1553,14 @@ class AgentToolResolver @Inject constructor(
             .map { resolved ->
                 val connection = resolved.connectionUid ?: return@map resolved
                 if (connection == "optional-universal-marketplace" || resolved.nativeGitHub || resolved.nativeMarketplace) return@map resolved
+                // Native SerpApi is granted through the Amazon profile choice, never an MCP binding.
+                // Its own gate checks the exact saved connection and credential on every admission.
+                if (connection in nativeSerpApi && resolved.realToolName in setOf(AmazonSearchTool.SEARCH, AmazonSearchTool.GET_PRODUCTS)) {
+                    return@map resolved.withAdmissionGate {
+                        val current = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid }
+                        current != null && platform != null && dev.chungjungsoo.gptmobile.data.agent.sameRecoveryDestination(platform, current)
+                    }
+                }
                 val admittedBindings = bindings.filter { it.binding.connectionUid == connection }.let { rows -> rows.filter { it.binding.toolName in setOf(resolved.realToolName, "*") }.ifEmpty { rows } }
                 val admittedNames = admittedBindings.map { it.binding.toolName }.toSet()
                 resolved.withAdmissionGate {
@@ -1631,6 +1650,7 @@ class AgentToolResolver @Inject constructor(
             return false
         }
         if (connection != null && !settings.isToolPluginEnabledForProfile(profileUid, ToolServiceCatalog.forConnection(connection).id)) return false
+        if (connection != null && !settings.isToolPluginEnabled(ToolPluginId.WEB_ACCESS) && ToolServiceCatalog.isWebConnection(connection)) return false
         if (connection?.type == ToolConnectionType.MCP) return true
         return when (connection?.type) {
             ToolConnectionType.AMAZON_SERPAPI -> settings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.AMAZON_SEARCH)
@@ -1829,14 +1849,21 @@ class AgentToolResolver @Inject constructor(
         )
     }
 
-    private suspend fun resolveAmazon(connection: ToolConnection, features: AppFeatureSettings): List<ResolvedAgentTool> {
-        val token = connection.secretRef?.let { secretVault.read(it) }?.let { bytes ->
+    private suspend fun amazonToken(connection: ToolConnection): String = try {
+        connection.secretRef?.let { secretVault.read(it) }?.let { bytes ->
             try {
                 bytes.decodeToString().trim()
             } finally {
                 bytes.fill(0)
             }
         }.orEmpty()
+    } catch (_: dev.chungjungsoo.gptmobile.data.security.SecretVaultException) {
+        // A restored connection may retain its reference after the device has lost the key.
+        ""
+    }
+
+    private suspend fun resolveAmazon(connection: ToolConnection, features: AppFeatureSettings): List<ResolvedAgentTool> {
+        val token = amazonToken(connection)
         if (token.isBlank()) return emptyList()
         val client = SerpApiAmazonClient(networkClient, token)
         val settings = features.pluginExecution[ToolPluginId.connection(connection.connectionUid)]
@@ -1845,6 +1872,9 @@ class AgentToolResolver @Inject constructor(
             val name = if (details) AmazonSearchTool.GET_PRODUCTS else AmazonSearchTool.SEARCH
             AmazonSearchTool(client::fetch, settings, details, "${name}__${connection.alias}")
                 .resolved(connection.connectionUid, connection.name, name)
+                .withAdmissionGate {
+                    toolConnectionRepository.getConnection(connection.connectionUid) == connection && amazonToken(connection) == token
+                }
         }
     }
 
@@ -2508,7 +2538,27 @@ class AgentToolResolver @Inject constructor(
         return selected
     }
 
+    /** Fixed, public sample only. No chat, profile, API key or user search is sent. */
+    suspend fun testBuiltInWebSearch(): AgentToolResult {
+        val features = settingRepository.getFeatureSettings()
+        if (!features.isToolPluginEnabled(ToolPluginId.WEB_SEARCH)) {
+            return AgentToolResult("settings", ToolResultContent.Text("Web Search is paused."), true, dispatched = false)
+        }
+        val config = features.pluginExecution[ToolPluginId.WEB_SEARCH] ?: PluginExecutionSettings()
+        val tool = WebSearchTool(WebSearchProviderConfig(WebSearchProvider.AUTO, "", "", safeSearch = config.searchSafeSearch), networkClient)
+        return tool.execute(
+            "web-test-${java.util.UUID.randomUUID()}",
+            buildJsonObject {
+                put("query", "Toronto Public Library")
+                put("maxResults", 1)
+            }
+        )
+    }
+
     suspend fun testSearchConnection(connection: ToolConnection): dev.chungjungsoo.gptmobile.data.agent.AgentToolResult {
+        if (!settingRepository.getFeatureSettings().isToolPluginEnabled(ToolPluginId.WEB_ACCESS)) {
+            return AgentToolResult("settings", ToolResultContent.Text("Web Search is paused."), true, dispatched = false)
+        }
         val tool = requireNotNull(resolveWebSearch(connection, resetAccess = true)) { "Not a search connection" }
         return tool.tool.execute(
             "connection-test-${java.util.UUID.randomUUID()}",

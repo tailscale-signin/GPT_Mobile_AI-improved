@@ -33,6 +33,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.SettingsHelpIcon
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
@@ -121,6 +123,12 @@ internal fun ChatExportDialog(
                     if (includeUserMessages) "Includes your messages and selected AI replies with headings, tables, links and code. System prompts, thinking and tool activity are excluded." else "Saves the original response formatting in a .md file. Open it in a Markdown editor to render headings, tables, source links, and code blocks. Exports the selected response revisions without prompts, thinking, or tool activity."
                 ) { onExport(ChatExportFormat.MARKDOWN) }
                 if (debugMode) {
+                    if (!restrictedDiagnostics) {
+                        val recording by AppLogRecorder.enabled.collectAsStateWithLifecycle()
+                        diagnosticRecordingWarning(recording, AppLogRecorder.privateSessionActive)?.let { warning ->
+                            Text(warning, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("diagnostic_recording_warning"))
+                        }
+                    }
                     diagnosticNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     ExportFormatCard(
                         if (restrictedDiagnostics) "Privacy status · Redacted" else "Redacted diagnostic summary",

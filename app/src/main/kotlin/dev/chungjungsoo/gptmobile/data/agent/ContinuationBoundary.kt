@@ -81,6 +81,9 @@ internal object ContinuationBoundary {
             left.length >= 4 ||
             left.length >= 5 &&
             left.endsWith("ist") &&
+            // An isolated ending can be the rest of the interrupted word (resist + ance).
+            right.length >= 6 &&
+            right.first() !in "aeiou" &&
             (right.endsWith("ance") || right.endsWith("ism") || right.endsWith("tion")) ||
             right.first().isUpperCase() &&
             right.drop(1).all(Char::isLowerCase) &&

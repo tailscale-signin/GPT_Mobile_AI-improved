@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.chungjungsoo.gptmobile.RuntimePlugin
 import dev.chungjungsoo.gptmobile.data.database.entity.ProviderConnection
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
@@ -294,6 +295,8 @@ internal class VoiceBackendViewModel internal constructor(
             }
         }
     }
+
+    fun refreshRuntime() = reconcile(force = true)
 
     fun selectBackend(backend: VoiceSpeechBackend) {
         // A region change can already be preparing an engine. The new explicit
@@ -827,7 +830,7 @@ internal class VoiceBackendViewModel internal constructor(
         update = viewModelScope.launch {
             try {
                 val prepared = withContext(io) {
-                    if (retest) QualcommVoicePhraseEngineFactory.requestRetest(context, preference.backend)
+                    if (retest && RuntimePlugin.VOICE.bundled) QualcommVoicePhraseEngineFactory.requestRetest(context, preference.backend)
                     prepare(preference, report, retest, capturedVoice, capturedRate, capturedBucket, capturedIncremental, capturedVariant, capturedSynthesis.voiceId, capturedPortuguese)
                 }
                 if (generation == epoch) {
@@ -849,7 +852,19 @@ internal class VoiceBackendViewModel internal constructor(
 
     private data class Prepared(val factory: VoicePhraseEngineFactory, val status: String)
 
-    private suspend fun prepare(value: VoiceBackendPreference, report: (String) -> Unit, retest: Boolean, voice: KokoroVoice, rate: Float, bucket: MediaPipeKokoroBucket, incremental: Boolean, modelVariant: KokoroModelVariant, streamingVoiceId: String, portugueseProfile: VoicePortugueseProfile): Prepared = when (value.backend) {
+    private suspend fun prepare(value: VoiceBackendPreference, report: (String) -> Unit, retest: Boolean, voice: KokoroVoice, rate: Float, bucket: MediaPipeKokoroBucket, incremental: Boolean, modelVariant: KokoroModelVariant, streamingVoiceId: String, portugueseProfile: VoicePortugueseProfile): Prepared {
+        if (!RuntimePlugin.VOICE.available) return Prepared(UnavailableVoicePhraseEngineFactory(RuntimePlugin.VOICE.guidance), RuntimePlugin.VOICE.guidance)
+        if (!RuntimePlugin.VOICE.bundled && value.backend == VoiceSpeechBackend.CPU) {
+            return Prepared(dev.chungjungsoo.gptmobile.data.voice.TimedKokoroPhraseEngineFactory.forVariant(modelVariant), "Voice Engine runs Kokoro on the phone’s CPU.")
+        }
+        if (value.backend !in VoiceRuntimeChoices.speech(RuntimePlugin.VOICE.bundled)) {
+            val reason = "Your saved engine requires the bundled speech runtime. Choose Kokoro CPU or Gateway CUDA."
+            return Prepared(UnavailableVoicePhraseEngineFactory(reason), reason)
+        }
+        return prepareBackend(value, report, retest, voice, rate, bucket, incremental, modelVariant, streamingVoiceId, portugueseProfile)
+    }
+
+    private suspend fun prepareBackend(value: VoiceBackendPreference, report: (String) -> Unit, retest: Boolean, voice: KokoroVoice, rate: Float, bucket: MediaPipeKokoroBucket, incremental: Boolean, modelVariant: KokoroModelVariant, streamingVoiceId: String, portugueseProfile: VoicePortugueseProfile): Prepared = when (value.backend) {
         VoiceSpeechBackend.PORTUGUESE_CPU -> Prepared(
             PortugueseVoicePhraseEngineFactory(portugueseModels(), value.portugueseVoiceId, portugueseProfile),
             "Portuguese speech runs on this phone's CPU once its voice pack is installed. São Miguel pronunciation is experimental. Translation also works offline when the selected AI model and recognition model run locally."

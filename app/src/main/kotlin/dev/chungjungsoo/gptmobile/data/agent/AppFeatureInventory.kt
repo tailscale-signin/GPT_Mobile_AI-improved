@@ -13,6 +13,7 @@ import dev.chungjungsoo.gptmobile.data.catalog.MarketplaceRuntime
 import dev.chungjungsoo.gptmobile.data.health.HealthConnectTools
 import dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceCatalog
 import dev.chungjungsoo.gptmobile.data.model.AppFeature as FeatureToggle
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog
 import dev.chungjungsoo.gptmobile.data.research.feature.ResearchEvidenceTool
 import dev.chungjungsoo.gptmobile.data.universalmarketplace.MarketplaceContract
@@ -34,7 +35,12 @@ internal data class AppFeature(
 )
 
 internal object AppFeatureInventory {
-    val pluginIds: Set<String> by lazy { reviewedAppFeatures.flatMap { it.plugins }.toSortedSet() }
+    // Routes also name the switches that control access to whole groups of services.
+    val pluginIds: Set<String> by lazy {
+        reviewedAppFeatures.flatMap { it.plugins }
+            .filterNot { it == ToolPluginId.WEB_ACCESS || it == ToolPluginId.AMAZON_ACCESS }
+            .toSortedSet()
+    }
 
     val auditedToolSources: List<String> get() = auditedToolProducerSources
 

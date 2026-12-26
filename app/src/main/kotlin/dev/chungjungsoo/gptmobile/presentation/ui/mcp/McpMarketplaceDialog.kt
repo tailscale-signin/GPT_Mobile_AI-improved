@@ -55,6 +55,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -110,6 +111,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionAuthType
 import dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceCatalog
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog as Dialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as DropdownMenu
@@ -170,7 +172,8 @@ fun McpMarketplaceScreen(
         allowCleartext: Boolean
     ) -> Unit,
     modifier: Modifier = Modifier,
-    onOpenDelegation: (() -> Unit)? = null,
+    onOpenWebSearch: () -> Unit,
+    startWithWebSources: Boolean = false,
     marketplaceViewModel: MarketplaceViewModel = hiltViewModel(),
     connectionsViewModel: ToolConnectionsViewModel = hiltViewModel()
 ) {
@@ -181,7 +184,8 @@ fun McpMarketplaceScreen(
     val connectionsState by connectionsViewModel.uiState.collectAsStateWithLifecycle()
     val features by connectionsViewModel.features.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    var section by rememberSaveable { mutableStateOf(MarketplaceSection.PLUGINS) }
+    var webOnly by rememberSaveable { mutableStateOf(startWithWebSources) }
+    var section by rememberSaveable { mutableStateOf(if (startWithWebSources) MarketplaceSection.MCP else MarketplaceSection.PLUGINS) }
     var statusFilter by rememberSaveable { mutableStateOf("All states") }
     var showFilters by rememberSaveable { mutableStateOf(false) }
     var sort by rememberSaveable { mutableStateOf(MarketplaceSort.RECOMMENDED) }
@@ -217,8 +221,9 @@ fun McpMarketplaceScreen(
     fun added(preset: McpPreset) = preset.isPreinstalled ||
         resolveMarketplaceConnections(preset, connectionsState.connections).isNotEmpty()
     val addedIds = presets.filter(::added).map { it.id }.toSet() + downloaded + installations.keys
-    val filtered = remember(presets, section, query, category, pricing, sort, addedIds, statusFilter, installations, packageState, connectionsState.connections) {
+    val filtered = remember(presets, section, webOnly, features, query, category, pricing, sort, addedIds, statusFilter, installations, packageState, connectionsState.connections) {
         MarketplacePresentation.filterAndSort(presets, section, query, category, pricing, sort, addedIds).filter { preset ->
+            if (webOnly && !ToolServiceCatalog.isSearchPreset(preset)) return@filter false
             val entry = GitHubMarketplaceCatalog.find(preset.id)
             when (statusFilter) {
                 "Installed" -> preset.id in addedIds
@@ -256,7 +261,7 @@ fun McpMarketplaceScreen(
     }
     LaunchedEffect(Unit) {
         // Keep each tab's position, including restored state after rotation.
-        snapshotFlow { listOf(query, category, pricing, sort, statusFilter) }.drop(1).collect {
+        snapshotFlow { listOf(webOnly, query, category, pricing, sort, statusFilter) }.drop(1).collect {
             pluginScroll.scrollToItem(0)
             mcpScroll.scrollToItem(0)
         }
@@ -285,6 +290,7 @@ fun McpMarketplaceScreen(
     if (showFilters) {
         androidx.compose.material3.ModalBottomSheet(onDismissRequest = { showFilters = false }) {
             Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilterChip(selected = webOnly, onClick = { webOnly = !webOnly }, label = { Text("Web sources only") })
                 MarketplaceDropdown(statusFilter, listOf("All states", "Installed", "Needs attention", "Downloading"), statusFilter, { it }) { statusFilter = it }
                 MarketplaceDropdown(
                     category?.displayName ?: "All categories",
@@ -299,6 +305,7 @@ fun McpMarketplaceScreen(
                     { it?.let(::pricingLabel) ?: "All pricing" }
                 ) { pricing = it }
                 TextButton(onClick = {
+                    webOnly = false
                     category = null
                     pricing = null
                     statusFilter = "All states"
@@ -309,7 +316,7 @@ fun McpMarketplaceScreen(
     }
 
     Scaffold(modifier = modifier.fillMaxSize(), topBar = {
-        TopAppBar(title = { Text("Marketplace", fontWeight = FontWeight.Bold) }, navigationIcon = {
+        TopAppBar(title = { Text(if (webOnly) "Web sources" else "Marketplace", fontWeight = FontWeight.Bold) }, navigationIcon = {
             IconButton(onClick = onNavigationClick) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.go_back))
             }
@@ -329,7 +336,7 @@ fun McpMarketplaceScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Icon(Icons.Rounded.Extension, null, modifier = Modifier.size(30.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Find your next tool", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text(if (webOnly) "Search, read and crawl" else "Find your next tool", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             Text(
                                 "${installations.size} in-app integrations · ${connectionsState.connections.size} connections",
                                 style = MaterialTheme.typography.bodySmall,
@@ -370,7 +377,7 @@ fun McpMarketplaceScreen(
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val count = listOf(category != null, pricing != null, statusFilter != "All states").count { it }
+                val count = listOf(webOnly, category != null, pricing != null, statusFilter != "All states").count { it }
                 OutlinedButton(onClick = { showFilters = true }) {
                     Text(stringResource(if (count == 0) R.string.marketplace_filters else R.string.marketplace_filter_count, count))
                 }
@@ -404,6 +411,7 @@ fun McpMarketplaceScreen(
                                 Icon(Icons.Rounded.Search, null, modifier = Modifier.size(36.dp))
                                 Text("No matching ${if (section == MarketplaceSection.PLUGINS) "plugins" else "tools"}", style = MaterialTheme.typography.titleMedium)
                                 TextButton(onClick = {
+                                    webOnly = false
                                     query = ""
                                     category = null
                                     pricing = null
@@ -439,8 +447,7 @@ fun McpMarketplaceScreen(
                     val builtinId = when (preset.id) {
                         "airbnb-native" -> ToolPluginId.AIRBNB
                         "builtin-memory" -> ToolPluginId.LOCAL_MEMORY
-                        "builtin-model-delegation" -> ToolPluginId.MODEL_DELEGATION
-                        "builtin-web" -> ToolPluginId.WEB_SEARCH
+                        "builtin-web" -> ToolPluginId.WEB_ACCESS
                         "builtin-health-connect" -> ToolPluginId.HEALTH_CONNECT
                         "device-location" -> ToolPluginId.DEVICE_LOCATION
                         else -> null
@@ -457,7 +464,7 @@ fun McpMarketplaceScreen(
                             preset, added(preset), onAddClick = {
                                 when {
                                     preset.integratedTool == "health_connect" -> context.startActivity(Intent(context, dev.chungjungsoo.gptmobile.presentation.ui.health.HealthConnectActivity::class.java))
-                                    preset.integratedTool == "delegation" && onOpenDelegation != null -> onOpenDelegation()
+                                    preset.id == "builtin-web" -> onOpenWebSearch()
                                     preset.documentationOnly -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(preset.websiteUrl))) }
                                     connection != null -> editingConnection = connection
                                     else -> configuring = preset
@@ -596,23 +603,7 @@ fun McpMarketplaceScreen(
     }
     configuring?.let { preset ->
         val native = preset.integratedTool
-        if (preset.id == "builtin-web") {
-            val profiles by connectionsViewModel.retrievalProfiles.collectAsStateWithLifecycle()
-            dev.chungjungsoo.gptmobile.presentation.ui.setting.PluginConfigurationDialog(
-                id = ToolPluginId.WEB_SEARCH,
-                name = "Web Search",
-                features = features,
-                profiles = profiles,
-                onFeature = connectionsViewModel::updateFeature,
-                onSave = { connectionsViewModel.configurePlugin(ToolPluginId.WEB_SEARCH, it) },
-                onConnection = {
-                    configuring = null
-                    section = MarketplaceSection.MCP
-                    query = "Search"
-                },
-                onDismiss = { configuring = null }
-            )
-        } else if (preset.id == "airbnb-native" || native == "crawlers") {
+        if (preset.id == "airbnb-native" || native == "crawlers") {
             val retrievalProfiles = if (native == "crawlers") connectionsViewModel.retrievalProfiles.collectAsStateWithLifecycle().value else emptyList()
             dev.chungjungsoo.gptmobile.presentation.ui.setting.PluginConfigurationDialog(
                 id = if (native == "crawlers") ToolPluginId.CRAWLERS else ToolPluginId.AIRBNB,

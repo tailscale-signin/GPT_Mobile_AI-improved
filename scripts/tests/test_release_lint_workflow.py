@@ -123,12 +123,22 @@ class ReleaseLintWorkflowTest(unittest.TestCase):
         self.assertIn('Lint found 1 errors', log)
         self.assertNotIn('retry 2/', log)
 
+    def test_cold_debug_and_release_lint_fit_the_validation_job(self):
+        validation = WORKFLOW.read_text().split('\n  validate:\n', 1)[1].split('\n  unsigned_candidate:\n', 1)[0]
+        job_minutes = int(re.search(r'(?m)^    timeout-minutes: (\d+)$', validation)[1])
+        debug = validation.split('      - name: Lint debug in a separate process\n', 1)[1].split('\n      - ', 1)[0]
+        self.assertIn(':app:lintDebug', debug)
+        self.assertIn('--timeout-seconds 5040 --', debug)
+        self.assertIn('timeout-minutes: 85', debug)
+        # 72 minutes for cold debug setup/tests, 52 for release compilation and 1 for upload.
+        self.assertGreaterEqual(job_minutes, 72 + 85 + 52 + 85 + 1)
+
     def test_deadline_cleanup_headroom_and_failure_diagnostics_are_retained(self):
         step = lint_step()
         outer_minutes = int(re.search(r'(?m)^        timeout-minutes: (\d+)$', step)[1])
         inner_seconds = int(re.search(r'--timeout-seconds (\d+)', lint_command())[1])
-        self.assertEqual(65, outer_minutes)
-        self.assertEqual(3840, inner_seconds)
+        self.assertEqual(85, outer_minutes)
+        self.assertEqual(5040, inner_seconds)
         self.assertGreater(outer_minutes * 60 - inner_seconds, 15)
         for bypass in ('continue-on-error:', '|| true', '--continue', ' -x '):
             self.assertNotIn(bypass, step)

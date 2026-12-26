@@ -52,6 +52,8 @@ import java.util.Locale
 @Composable
 internal fun RecognitionLanguageChoice(language: String, backend: VoiceRecognitionBackend, model: VoiceRecognitionModel = VoiceRecognitionModel.DEFAULT, select: (String, VoiceRecognitionBackend) -> Unit) {
     var choosing by remember { mutableStateOf(false) }
+    val runtime = dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE
+    val localSupported = runtime.available && model in VoiceRuntimeChoices.recognition(runtime.bundled)
     OutlinedButton(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth()) {
         Text("Recognition language · ${Locale.forLanguageTag(language).displayName}")
     }
@@ -74,7 +76,11 @@ internal fun RecognitionLanguageChoice(language: String, backend: VoiceRecogniti
                     LazyColumn(Modifier.heightIn(max = 360.dp)) {
                         items(matches, key = { it.first }) { (tag, name) ->
                             TextButton(onClick = {
-                                val selectedBackend = if (model.supportsLanguage(language)) backend else VoiceRecognitionBackend.LOCAL_MOONSHINE
+                                val selectedBackend = when {
+                                    !localSupported -> VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE
+                                    model.supportsLanguage(language) -> backend
+                                    else -> VoiceRecognitionBackend.LOCAL_MOONSHINE
+                                }
                                 select(tag, SpeechLanguages.recognitionBackend(tag, selectedBackend, model))
                                 choosing = false
                             }) { Text("$name · $tag") }
@@ -85,7 +91,7 @@ internal fun RecognitionLanguageChoice(language: String, backend: VoiceRecogniti
             confirmButton = { TextButton(onClick = { choosing = false }) { Text("Close") } }
         )
     }
-    if (model.supportsLanguage(language)) {
+    if (localSupported && model.supportsLanguage(language)) {
         VoiceChoice(
             "Recognition engine",
             backend.name,
@@ -103,7 +109,8 @@ internal fun RecognitionLanguageChoice(language: String, backend: VoiceRecogniti
 
 @Composable
 internal fun SynthesisLanguageChoices(value: VoiceSynthesisPreferences, kokoroVoices: Boolean, enabled: Boolean = true, change: (VoiceSynthesisPreferences) -> Unit) {
-    VoiceChoice("Installed voice language", value.profile.tag, SpeechLanguages.synthesis.map { it.tag to it.label }, { change(value.selectLanguage(it)) }, enabled)
+    val profiles = if (dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.bundled) SpeechLanguages.synthesis else SpeechLanguages.synthesis.filter { it.tag.startsWith("en-") }
+    VoiceChoice("Installed voice language", value.profile.tag, profiles.map { it.tag to it.label }, { change(value.selectLanguage(it)) }, enabled)
     if (kokoroVoices) {
         VoiceChoice("Voice for ${value.profile.label}", value.voiceId, value.profile.voices.map { it to it.substringAfter('_').replaceFirstChar(Char::uppercaseChar) }, { change(value.selectVoice(it)) }, enabled)
     }

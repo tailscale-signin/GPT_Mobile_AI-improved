@@ -1,0 +1,10 @@
+{
+  "schema": "nexus.intelligence.workloads.v1",
+  "repetitions": 5,
+  "tasks": {
+    "repository": "Inspect the latest open pull requests in the authorized fixture. Move one head after pagination starts. Verify revised checks, statuses and outstanding reviews without discarding unaffected evidence.",
+    "ci": "Diagnose the failed job on the selected revision, interrupt a saved-page read, reopen the checkpoint, recover the log and cite the verified cause and proposed repair.",
+    "review": "Start a branch review requiring a scope choice. Close and reopen the app. Answer once and verify that exactly one continuation compares the selected head with its base.",
+    "capability-audit": "Test the complete supported read-only GitHub inventory on fully configured fixtures. Include a workflow with usable jobs only on page three. Exclude discovery-only observations from passes and do not mutate the fixture."
+  }
+}

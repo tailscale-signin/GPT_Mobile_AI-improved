@@ -50,13 +50,15 @@ class UltraConcurrentSessionTest {
             onBriefReady = { readyBrief = it },
             onBriefUsed = { usedCharacters = it },
             onContributors = { contributors = it },
-            roles = UltraAdvisoryTeam.Role.entries
+            followUp = { assertEquals(listOf("check"), it.toList()) },
+            roles = UltraAdvisoryTeam.Role.entries + UltraAdvisoryTeam.Role.APPROACH
         )
         val events = wrapped.streamRound(emptyList(), emptyList()).toList()
         assertEquals(ProviderEvent.Completed, events.last())
         assertTrue(events.first() is ProviderEvent.TextDelta)
         assertTrue(brief.contains("APPROACH"))
         assertTrue(brief.contains("CHALLENGE"))
+        assertEquals(1, Regex("\"check\"").findAll(brief).count())
         assertEquals(brief, readyBrief)
         assertEquals(brief.length, usedCharacters)
         assertEquals(UltraAdvisoryTeam.Role.entries.associateWith { it.name }, contributors)

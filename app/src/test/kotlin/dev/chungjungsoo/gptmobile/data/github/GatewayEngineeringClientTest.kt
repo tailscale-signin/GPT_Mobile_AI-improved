@@ -30,6 +30,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GatewayEngineeringClientTest {
+    @Test fun newWindowsIdentityNegotiatesFourCharactersAndLegacyHostsKeepTheirFlow() = runTest {
+        var length = ""
+        http(
+            MockEngine { request ->
+                assertEquals("GET", request.method.value)
+                assertEquals("/v1/gateway/identity", request.url.encodedPath)
+                assertEquals("1", request.url.parameters["connect"])
+                respond("""{"gateway_id":"pc","principal_id":"network:shared","approve_connection":"request"$length}""")
+            }
+        ).use { http ->
+            val client = GatewayEngineeringClient(http)
+            assertFalse(client.connectionIdentity(config).requiresPairingCode)
+            length = ""","pairing_code_length":4"""
+            assertTrue(client.connectionIdentity(config).requiresPairingCode)
+            for (value in listOf("null", "6", "\"4\"")) {
+                length = ""","pairing_code_length":$value"""
+                assertTrue(runCatching { client.connectionIdentity(config) }.isFailure)
+            }
+        }
+    }
+
     @Test fun cachedCapabilitiesCannotCrossAnAuthorityChangeDuringAnInFlightRead() = runTest {
         var authority = "original-session"
         var calls = 0

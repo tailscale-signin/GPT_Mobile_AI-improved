@@ -1,0 +1,278 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.setting
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
+import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
+import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedState
+import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedStore
+import dev.chungjungsoo.gptmobile.data.workspace.AssistFollow
+import dev.chungjungsoo.gptmobile.data.workspace.AssistHighlight
+import dev.chungjungsoo.gptmobile.data.workspace.AssistItem
+import dev.chungjungsoo.gptmobile.data.workspace.AssistOptions
+import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
+import dev.chungjungsoo.gptmobile.data.workspace.AssistSports
+import dev.chungjungsoo.gptmobile.data.workspace.AssistStore
+import dev.chungjungsoo.gptmobile.data.workspace.AssistTask
+import dev.chungjungsoo.gptmobile.data.workspace.addTeam
+import dev.chungjungsoo.gptmobile.data.workspace.permitsAssist
+import dev.chungjungsoo.gptmobile.data.workspace.visible
+import dev.chungjungsoo.gptmobile.data.workspace.withPreferences
+import dev.chungjungsoo.gptmobile.data.workspace.withoutForgottenSources
+import java.util.UUID
+import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+@HiltViewModel
+class VirtualAssistViewModel @Inject constructor(
+    private val store: AssistStore,
+    private val privacy: PrivacyModeStore,
+    private val settings: SettingRepository,
+    private val memory: FactVaultRepository,
+    private val updates: AssistFeedStore
+) : ViewModel() {
+    val options = store.options
+    val feedReady = updates.loaded
+    val privateMode = privacy.state.map { it.enabled }.stateIn(viewModelScope, SharingStarted.Eagerly, privacy.snapshot().enabled)
+    val memoryReady = memory.state.map { it.permitsAssist() }.stateIn(viewModelScope, SharingStarted.Eagerly, memory.state.value.permitsAssist())
+    val locationAllowed = settings.observeFeatureSettings().map {
+        it.deviceLocationTool && it.isToolPluginEnabled(ToolPluginId.DEVICE_LOCATION)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val feed = combine(updates.state, privacy.state, options, memory.state) { snapshot, protection, config, facts ->
+        if (protection.enabled || !config.enabled) {
+            AssistFeedState(configured = snapshot.configured)
+        } else {
+            snapshot.visible(System.currentTimeMillis(), facts)
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, AssistFeedState())
+
+    val items = store.items.combine(privacy.state) { tasks, policy -> if (policy.enabled) emptyList() else tasks }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val profiles = settings.observePlatformV2s().map { list -> list.filter { it.enabled }.map { it.uid to it.name } }
+    val topics = combine(memory.state, privacy.state, feed) { snapshot, policy, current ->
+        if (!current.preferences.learning || !snapshot.permitsAssist() || policy.enabled) {
+            emptyList()
+        } else {
+            snapshot.topics.asSequence().filter {
+                it.scope == "personal" &&
+                    it.messageKeys.size >= snapshot.settings.topicRepetitions &&
+                    it.lastSeenMillis > current.clearedAt &&
+                    it.label !in current.muted &&
+                    current.follows.none { follow -> follow.name.equals(it.label, true) }
+            }.sortedByDescending { it.lastSeenMillis }.map { it.label }.distinct().take(4).toList()
+        }
+    }
+    var adding by mutableStateOf(false)
+        private set
+    var error by mutableStateOf("")
+        private set
+    private var opening = false
+
+    private fun perform(action: suspend () -> Unit) {
+        viewModelScope.launch {
+            error = ""
+            try {
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                error = "Could not save this change. Check storage or remove an older task or follow."
+            }
+        }
+    }
+
+    init {
+        if (options.value.enabled) {
+            perform {
+                updates.restore()
+                store.reconcile()
+                if (!privacy.snapshot().enabled) memory.load()
+            }
+        }
+    }
+
+    fun prepareSetup() = perform {
+        if (!options.value.enabled && !privacy.snapshot().enabled) {
+            updates.restore()
+            memory.load()
+        }
+    }
+
+    fun configure(value: AssistOptions) = perform {
+        val starting = !options.value.enabled && value.enabled
+        updates.configure(value)
+        if (starting && !privacy.snapshot().enabled) memory.load()
+    }
+
+    fun enable(preferences: AssistPreferences) = perform {
+        updates.edit { it.withPreferences(preferences) }
+        updates.configure(options.value.copy(enabled = true))
+        if (!privacy.snapshot().enabled) memory.load()
+    }
+
+    fun preferences(update: (AssistPreferences) -> AssistPreferences) = perform {
+        val previous = updates.state.value.preferences
+        updates.edit { it.withPreferences(update(it.preferences)) }
+        val current = updates.state.value.preferences
+        if (previous.nearby != current.nearby ||
+            previous.area != current.area ||
+            previous.deals != current.deals ||
+            previous.stores != current.stores ||
+            previous.profile != current.profile ||
+            previous.autoTeams != current.autoTeams ||
+            previous.autoTopics != current.autoTopics
+        ) {
+            updates.edit(refresh = true) { it }
+        }
+    }
+
+    fun startTeam(query: String) = perform {
+        if (privacy.snapshot().enabled) {
+            error = "Turn off Privacy Mode to follow a team."
+            return@perform
+        }
+        val team = AssistSports.byName(query.trim()) ?: AssistSports.detect(query.trim())
+        if (team == null) {
+            error = "Use the full team name. If the team is unavailable, follow its news as a public topic."
+        } else {
+            updates.edit(refresh = true) { it.withoutForgottenSources(memory.state.value).addTeam(team, System.currentTimeMillis()) }
+        }
+    }
+
+    fun followTopic(name: String) = perform {
+        val label = name.trim()
+        require(label.length in 1..100 && !privacy.snapshot().enabled)
+        updates.edit(refresh = true) { saved ->
+            val state = saved.withoutForgottenSources(memory.state.value)
+            if (state.follows.any { it.name.equals(label, true) }) {
+                state
+            } else {
+                state.copy(
+                    follows = state.follows + AssistFollow(UUID.randomUUID().toString(), label, System.currentTimeMillis(), pinned = true, team = false),
+                    muted = state.muted - label
+                )
+            }
+        }
+    }
+
+    private fun change(id: String, update: (AssistFollow) -> AssistFollow) = perform {
+        updates.edit(refresh = true) { state ->
+            val current = state.withoutForgottenSources(memory.state.value)
+            current.copy(follows = current.follows.map { if (it.id == id) update(it) else it })
+        }
+    }
+
+    fun pauseFollow(id: String) = change(id) { it.copy(paused = !it.paused) }
+    fun keepFollowing(id: String) = change(id) { it.copy(pinned = true, paused = false, sourceChat = 0, sourceMessage = 0) }
+    fun removeFollow(id: String) = forget(id, false)
+    fun muteFollow(id: String) = forget(id, true)
+
+    private fun forget(id: String, mute: Boolean) = perform {
+        updates.edit { state ->
+            val name = state.follows.find { it.id == id }?.name
+            state.copy(
+                follows = state.follows.filterNot { it.id == id },
+                highlights = state.highlights.filterNot { it.followId == id },
+                muted = if (mute && name != null) (state.muted + name).distinct() else state.muted
+            )
+        }
+    }
+
+    fun muteTopic(name: String) = perform { updates.edit { it.copy(muted = (it.muted + name).distinct()) } }
+    fun unmute(name: String) = perform { updates.edit { it.copy(muted = it.muted - name) } }
+
+    fun clearLearned() = perform {
+        updates.edit { state ->
+            val remove = state.follows.filter { it.learned }.map { it.id }.toSet()
+            state.copy(
+                follows = state.follows.filterNot { it.learned },
+                highlights = state.highlights.filterNot { it.followId in remove },
+                clearedAt = System.currentTimeMillis()
+            )
+        }
+    }
+
+    fun dismissHighlight(id: String) = perform { updates.edit { it.copy(dismissed = it.dismissed + id) } }
+    fun restoreHighlights() = perform { updates.edit { it.copy(dismissed = emptyList()) } }
+    fun refreshFeed() = perform { updates.edit(refresh = true) { it.copy(status = "Waiting for an allowed network") } }
+
+    /** Use only an opaque delivery ID from the intent. A dismissed, expired or
+     * revoked highlight cannot authorize a chat, even after a process restart. */
+    suspend fun openNotification(delivery: String): Int? {
+        if (!options.value.enabled || !options.value.notifications || privacy.snapshot().enabled) return null
+        return try {
+            val state = updates.read().second
+            val item = state.highlights.singleOrNull { it.deliveryId.isNotBlank() && it.deliveryId == delivery } ?: return null
+            resolve(item)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun resolve(item: AssistHighlight): Int? {
+        val policy = privacy.snapshot()
+        if (policy.enabled || !options.value.enabled) return null
+        val state = updates.read().second
+        val follow = state.follows.singleOrNull { it.id == item.followId }
+        if (follow?.learned == true) {
+            memory.load()
+            if (!updates.validSource(follow, memory)) return null
+        }
+        val uid = item.replyProfile.ifBlank { state.preferences.profile }
+        val profile = settings.fetchPlatformV2s().firstOrNull { it.enabled && (uid.isBlank() || uid == it.uid) } ?: return null
+        if (policy != privacy.snapshot()) return null
+        return updates.ask(item, profile, memory.state)
+    }
+
+    fun ask(item: AssistHighlight, open: (Int) -> Unit) {
+        if (opening) return
+        opening = true
+        perform {
+            try {
+                val chat = resolve(item)
+                if (chat == null) {
+                    error = "Check the original reply profile and update permissions in Virtual Assist."
+                } else {
+                    open(chat)
+                }
+            } finally {
+                opening = false
+            }
+        }
+    }
+
+    fun add(text: String, task: AssistTask, saved: () -> Unit) {
+        if (adding) return
+        adding = true
+        perform {
+            try {
+                if (privacy.snapshot().enabled) {
+                    error = "Turn off Privacy Mode to schedule Virtual Assist."
+                } else {
+                    store.add(text, task)
+                    saved()
+                }
+            } finally {
+                adding = false
+            }
+        }
+    }
+    fun dismiss(item: AssistItem) = perform { store.change(item.id) { if (it.chat == item.task.chat) it.copy(unread = false) else it } }
+    fun remove(item: AssistItem) = perform { store.change(item.id) { null } }
+    fun pause(item: AssistItem) = perform { store.change(item.id) { it.copy(paused = !it.paused, status = if (it.paused) "Scheduled" else "Paused") } }
+    fun check(item: AssistItem) = perform { store.checkNow(item.id) }
+    fun snooze(item: AssistItem) = perform { store.change(item.id) { it.copy(completed = false, paused = false, unread = false, due = System.currentTimeMillis() + 3600000L, status = "Snoozed") } }
+}

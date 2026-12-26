@@ -1,9 +1,16 @@
 package dev.chungjungsoo.gptmobile.data.model
 
+import dev.chungjungsoo.gptmobile.data.catalog.McpPresetCatalog
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionAuthType
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionType
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.PluginPage
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.ToolkitFilter
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.ToolkitSort
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.pluginPage
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.sortedToolServices
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.toolServiceItems
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.ultraTeamSummary
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -128,6 +135,109 @@ class ToolServicePolicyTest {
         assertEquals("service:searxng-mcp", ToolServiceCatalog.forConnection(savedFromMarketplace).id)
         assertEquals(ToolServiceCatalog.forConnection(savedFromMarketplace).id, ToolServiceCatalog.forConnection(renamed).id)
         assertEquals("install-1", renamed.marketplaceInstallationId)
+    }
+
+    @Test
+    fun savedGroupSwitchesRestrictProvidersWithoutAddingPluginEntries() {
+        val saved = Json.decodeFromString<AppFeatureSettings>(
+            """{"toolPluginStates":{"web_sources":false,"web_search":true,"amazon_access":false,"amazon_free":true}}"""
+        )
+        assertFalse(saved.isToolPluginEnabled(ToolPluginId.WEB_SEARCH))
+        assertFalse(saved.isToolPluginEnabled(ToolPluginId.AMAZON_FREE))
+        assertTrue(saved.withToolPluginEnabled(ToolPluginId.WEB_ACCESS, true).isToolPluginEnabled(ToolPluginId.WEB_SEARCH))
+        assertTrue(saved.withAmazonEnabled(true).isToolPluginEnabled(ToolPluginId.AMAZON_FREE))
+        assertTrue(ToolServiceCatalog.integrated.none { it.id == ToolPluginId.WEB_ACCESS || it.id == ToolPluginId.AMAZON_ACCESS })
+    }
+
+    @Test
+    fun pauseAndRestorePreserveAllLegacyWebChoicesAndProfileRestrictions() {
+        val members = listOf(ToolPluginId.WEB_SEARCH, ToolPluginId.READ_URL, ToolPluginId.CRAWLERS)
+        for (global in 0..7) {
+            for (profile in 0..7) {
+                val original = members.foldIndexed(AppFeatureSettings()) { index, settings, id ->
+                    settings.withToolPluginEnabled(id, global and (1 shl index) != 0)
+                        .withProfileToolPluginEnabled("work", id, profile and (1 shl index) != 0)
+                }
+                val paused = original.withToolPluginEnabled(ToolPluginId.WEB_ACCESS, false)
+                assertTrue(members.none { paused.isToolPluginEnabledForProfile("work", it) })
+                assertTrue(paused.isToolPluginEnabledForProfile("work", ToolPluginId.CALCULATOR))
+                val resumed = Json.decodeFromString<AppFeatureSettings>(Json.encodeToString(paused))
+                    .withToolPluginEnabled(ToolPluginId.WEB_ACCESS, true)
+                assertEquals(original.profileBehavior, resumed.profileBehavior)
+                members.forEachIndexed { index, id ->
+                    assertEquals((profile and global and (1 shl index)) != 0, resumed.isToolPluginEnabledForProfile("work", id))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun webPauseLeavesPrivateSearchAndDelegationAlone() {
+        val paused = AppFeatureSettings().withToolPluginEnabled(ToolPluginId.WEB_ACCESS, false)
+        val privateProviders = listOf("graphiti-memory", "mem0-hosted", "supermemory", "clawmem", "uteke", "pearls", "smart-connections-mcp", "cloudflare", "builtin-model-delegation")
+        for (id in privateProviders) {
+            val preset = requireNotNull(McpPresetCatalog.findById(id))
+            val item = connection(id, "Renamed", "https://private.example/mcp").copy(
+                marketplaceOrigin = "MARKETPLACE",
+                marketplaceProviderId = id,
+                approvedReadTools = "search"
+            )
+            assertFalse(id, ToolServiceCatalog.isSearchPreset(preset))
+            assertFalse(id, ToolServiceCatalog.isWebConnection(item))
+            assertTrue(id, paused.isToolPluginEnabled("service:$id"))
+        }
+        assertFalse(paused.isToolPluginEnabled("service:searxng-mcp"))
+        assertTrue(ToolServiceCatalog.isWebConnection(connection("custom", "Reader", "https://public.example").copy(approvedReadTools = "crawl")))
+    }
+
+    @Test
+    fun allSearchProvidersAndLegacyNamesHaveOneDestination() {
+        val sources = listOf(
+            connection("brave", "Desktop", "https://example.org", ToolConnectionType.BRAVE),
+            connection("custom", "Custom", "https://sample.org").copy(approvedReadTools = "read_url"),
+            connection("jan", "Shop", "https://shop.example").copy(marketplaceOrigin = "MARKETPLACE", marketplaceProviderId = "jannafta-amazon")
+        )
+        val services = toolServiceItems(sources, emptyMap())
+        fun page(uid: String) = services.single { it.connections.any { c -> c.connectionUid == uid } }.pluginPage()
+        assertEquals(PluginPage.SEARCH, page("brave"))
+        assertEquals(PluginPage.SEARCH, page("custom"))
+        assertEquals(PluginPage.AMAZON, page("jan"))
+        for ((alias, destination) in listOf("Web Pages" to PluginPage.SEARCH, "Web Intelligence" to PluginPage.SEARCH, "Amazon Research Free" to PluginPage.AMAZON, "Amazon Search" to PluginPage.AMAZON)) {
+            val results = sortedToolServices(services, alias, ToolkitFilter.ALL, ToolkitSort.NAME, { true }, { false })
+            assertEquals(setOf(destination), results.map { it.pluginPage() }.toSet())
+        }
+        assertFalse(services.any { it.id == ToolPluginId.MODEL_DELEGATION })
+    }
+
+    @Test
+    fun amazonControlSeparatesFreeLookupFromPermissionToSpend() {
+        val first = AppFeatureSettings().withAmazonEnabled(true)
+        assertFalse(first.isToolPluginEnabledForProfile("shop", ToolPluginId.AMAZON_FREE))
+        val selected = first.withProfileToolPluginEnabled("shop", ToolPluginId.AMAZON_ACCESS, true)
+        assertTrue(selected.isToolPluginEnabledForProfile("shop", ToolPluginId.AMAZON_FREE))
+        val automatic = selected.withAmazonMethod(true)
+        assertFalse(automatic.isToolPluginEnabledForProfile("shop", ToolPluginId.AMAZON_SEARCH))
+        val paid = automatic.withProfileToolPluginEnabled("shop", ToolPluginId.AMAZON_SEARCH, true)
+        assertTrue(paid.isToolPluginEnabledForProfile("shop", ToolPluginId.AMAZON_SEARCH))
+        assertFalse(paid.withAmazonMethod(false).isToolPluginEnabledForProfile("shop", ToolPluginId.AMAZON_SEARCH))
+        val paused = paid.withAmazonEnabled(false)
+        val profilePaused = paid.withProfileToolPluginEnabled("shop", ToolPluginId.AMAZON_ACCESS, false)
+        for (id in listOf(ToolPluginId.AMAZON_FREE, ToolPluginId.AMAZON_SEARCH)) {
+            assertFalse(paused.isToolPluginEnabledForProfile("shop", id))
+            assertFalse(profilePaused.isToolPluginEnabledForProfile("shop", id))
+            assertTrue(paused.withAmazonEnabled(true).isToolPluginEnabledForProfile("shop", id))
+            assertFalse(paid.isToolPluginEnabledForProfile("unrelated", id))
+        }
+    }
+
+    @Test
+    fun ultraSummaryReflectsLivePermissionsWithoutMutatingAssignments() {
+        val team = AppFeatureSettings(delegation = ModelDelegationSettings(enabled = true))
+        assertTrue(ultraTeamSummary(team).contains("participating AI profile"))
+        val ready = team.copy(profileBehavior = mapOf("writer" to ProfileBehaviorSettings(delegationEnabled = true)))
+        assertTrue(ultraTeamSummary(ready).contains("Local helpers only"))
+        assertTrue(ultraTeamSummary(ready.copy(delegation = ready.delegation.withRemoteWorkersAllowed(true))).contains("Remote helpers permitted"))
+        assertTrue(ultraTeamSummary(ready.withToolPluginEnabled(ToolPluginId.MODEL_DELEGATION, false)).contains("paused"))
     }
 
     private fun connection(uid: String, name: String, endpoint: String, type: String = ToolConnectionType.MCP) = ToolConnection(

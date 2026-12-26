@@ -24,6 +24,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import dev.chungjungsoo.gptmobile.RuntimePlugin
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelState
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus
 import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechCatalog
@@ -57,7 +58,8 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
         val setupError by voiceSettings.setupError.collectAsStateWithLifecycle()
         val setupPlans by voiceSettings.setupPlans.collectAsStateWithLifecycle()
         val setupTargetPlan by voiceSettings.setupTargetPlan.collectAsStateWithLifecycle()
-        val acceptedSetupPlan = setupTargetPlan ?: preferences?.let(VoiceSetupPlan::restore)
+        val bundledVoice = RuntimePlugin.VOICE.bundled
+        val acceptedSetupPlan = if (bundledVoice) setupTargetPlan ?: preferences?.let(VoiceSetupPlan::restore) else null
         var advancedSetup by rememberSaveable { mutableStateOf(false) }
         var choosePreset by rememberSaveable { mutableStateOf(false) }
         LaunchedEffect(backendOwner, preferences) {
@@ -89,11 +91,15 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
             }
         }
         val lifecycleState by lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+        val voiceInstalled = androidx.compose.runtime.remember(context, lifecycleState) { RuntimePlugin.VOICE.available }
+        LaunchedEffect(voiceInstalled) { if (!bundledVoice) backendOwner.refreshRuntime() }
         val offlineService = androidRecognition &&
             androidx.compose.runtime.remember(context, lifecycleState) {
                 android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
             }
         val modelsReady = preferences != null &&
+            (androidRecognition || voiceInstalled && recognitionConfiguration.model in VoiceRuntimeChoices.recognition(bundledVoice)) &&
+            (preferences?.spokenReplies != true || voiceInstalled) &&
             preferences?.setupSelection != VoiceSetupSelection.REQUIRED &&
             preferences?.setupOperationId == null &&
             !setupApplying &&
@@ -191,7 +197,7 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                 val showPresets = setupApplying || setupError != null || !advancedSetup && (choosePreset || savedSetup?.setupSelection == VoiceSetupSelection.REQUIRED || setupTargetPlan != null || savedSetup?.setupOperationId != null || presetMatches)
                 if (savedSetup == null) {
                     androidx.compose.material3.LinearProgressIndicator()
-                } else if (showPresets) {
+                } else if (bundledVoice && showPresets) {
                     val includeForcedAlignment = selectedPlan?.forcedAlignment == true
                     val selectedInstall = selectedPlan?.let { selected ->
                         installation.takeIf { it.planId == selected.install.identity }
@@ -258,36 +264,57 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                         )
                     }
                 } else {
-                    androidx.compose.material3.TextButton(onClick = {
-                        choosePreset = true
-                        advancedSetup = false
-                    }) { androidx.compose.material3.Text("Choose language support") }
-                    preferences?.let { saved ->
-                        VoiceRecognitionModelChoices(
-                            saved.recognitionModel,
-                            saved.recognitionCompute,
-                            saved.recognitionThreads,
-                            saved.language,
-                            { selected ->
-                                voiceAutomaticRecognitionCompute(selected, setupPlans?.get(VoiceSetupPreset.MULTILINGUAL))?.let { compute ->
-                                    voiceSettings.save(saved.copy(recognitionModel = selected, recognitionCompute = compute, recognitionComputeAutomatic = true, recognitionBackend = VoiceRecognitionBackend.LOCAL_MOONSHINE))
-                                }
-                            },
-                            { selected -> voiceSettings.save(saved.copy(recognitionCompute = selected, recognitionComputeAutomatic = false)) },
-                            { selected -> voiceSettings.save(saved.copy(recognitionThreads = selected)) },
-                            automaticCompute = saved.recognitionComputeAutomatic,
-                            selectAutomaticCompute = {
-                                voiceAutomaticRecognitionCompute(saved.recognitionModel, setupPlans?.get(VoiceSetupPreset.MULTILINGUAL))?.let { compute ->
-                                    voiceSettings.save(saved.copy(recognitionCompute = compute, recognitionComputeAutomatic = true))
-                                }
-                            },
-                            automaticComputeReady = setupPlans != null
+                    if (bundledVoice) {
+                        androidx.compose.material3.TextButton(onClick = {
+                            choosePreset = true
+                            advancedSetup = false
+                        }) { androidx.compose.material3.Text("Choose language support") }
+                    } else {
+                        androidx.compose.material3.Text(
+                            if (voiceInstalled) {
+                                "Voice Engine supports English recognition with Moonshine and spoken replies with Kokoro. Download the models below."
+                            } else {
+                                "Install Voice Engine from Plugin Marketplace to use Moonshine and Kokoro. Your downloaded models stay on this phone."
+                            }
                         )
+                        if (voiceInstalled) {
+                            androidx.compose.material3.TextButton(onClick = {
+                                backendOwner.selectBackend(VoiceSpeechBackend.CPU)
+                                voiceSettings.save(VoiceRuntimeChoices.select(savedSetup, plugin = true))
+                            }, enabled = backend.loaded) { androidx.compose.material3.Text("Use Moonshine and Kokoro") }
+                        }
+                        androidx.compose.material3.TextButton(onClick = {
+                            voiceSettings.save(VoiceRuntimeChoices.select(savedSetup, plugin = false))
+                        }) { androidx.compose.material3.Text("Use Android offline recognition with text replies") }
+                    }
+                    preferences?.let { saved ->
+                        if (voiceInstalled) {
+                            VoiceRecognitionModelChoices(
+                                saved.recognitionModel,
+                                saved.recognitionCompute,
+                                saved.recognitionThreads,
+                                saved.language,
+                                { selected ->
+                                    voiceAutomaticRecognitionCompute(selected, setupPlans?.get(VoiceSetupPreset.MULTILINGUAL))?.let { compute ->
+                                        voiceSettings.save(saved.copy(recognitionModel = selected, recognitionCompute = compute, recognitionComputeAutomatic = true, recognitionBackend = VoiceRecognitionBackend.LOCAL_MOONSHINE))
+                                    }
+                                },
+                                { selected -> voiceSettings.save(saved.copy(recognitionCompute = selected, recognitionComputeAutomatic = false)) },
+                                { selected -> voiceSettings.save(saved.copy(recognitionThreads = selected)) },
+                                automaticCompute = saved.recognitionComputeAutomatic,
+                                selectAutomaticCompute = {
+                                    voiceAutomaticRecognitionCompute(saved.recognitionModel, setupPlans?.get(VoiceSetupPreset.MULTILINGUAL))?.let { compute ->
+                                        voiceSettings.save(saved.copy(recognitionCompute = compute, recognitionComputeAutomatic = true))
+                                    }
+                                },
+                                automaticComputeReady = setupPlans != null
+                            )
+                        }
                         RecognitionLanguageChoice(saved.language, saved.recognitionBackend, saved.recognitionModel) { tag, engine ->
                             voiceSettings.save(saved.copy(language = tag, recognitionBackend = engine))
                         }
                         if (androidRecognition && !offlineService) androidx.compose.material3.Text("Android offline recognition is unavailable on this phone. Choose a local model that supports your recognition language.")
-                        if (!androidRecognition && saved.recognitionModel != VoiceRecognitionModel.MOONSHINE_TINY && recognition != null) {
+                        if (voiceInstalled && !androidRecognition && saved.recognitionModel in VoiceRuntimeChoices.recognition(bundledVoice) && saved.recognitionModel != VoiceRecognitionModel.MOONSHINE_TINY && recognition != null) {
                             LocalVoiceSetupCard(
                                 recognition,
                                 { voiceSettings.installRecognitionModel(recognitionConfiguration) },
@@ -298,28 +325,30 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                                 compute = saved.recognitionCompute
                             )
                         }
-                        if (backend.backend.usesKokoroVoices) {
+                        if (voiceInstalled && backend.backend.usesKokoroVoices) {
                             SynthesisLanguageChoices(saved.synthesis, backend.backend.usesKokoroVoices) {
                                 val native = it.nativeVoice(saved.kokoroVoice)
                                 voiceSettings.save(saved.copy(synthesis = it, kokoroVoice = native))
                             }
                         }
                     }
-                    VoiceEntrySpeechSettings(backend, { selected ->
-                        backendOwner.selectBackend(selected)
-                        if (selected == VoiceSpeechBackend.PORTUGUESE_CPU) {
-                            preferences?.let { voiceSettings.save(it.copy(replyLanguage = "pt-PT", replyLanguageExplicit = true, replyOutput = dev.chungjungsoo.gptmobile.data.voice.VoiceLanguageOutput.SPOKEN)) }
-                        }
-                    }, backendOwner::selectGateway)
-                    if (backend.backend == VoiceSpeechBackend.PORTUGUESE_CPU) {
+                    if (voiceInstalled) {
+                        VoiceEntrySpeechSettings(backend, { selected ->
+                            backendOwner.selectBackend(selected)
+                            if (selected == VoiceSpeechBackend.PORTUGUESE_CPU) {
+                                preferences?.let { voiceSettings.save(it.copy(replyLanguage = "pt-PT", replyLanguageExplicit = true, replyOutput = dev.chungjungsoo.gptmobile.data.voice.VoiceLanguageOutput.SPOKEN)) }
+                            }
+                        }, backendOwner::selectGateway)
+                    }
+                    if (bundledVoice && backend.backend == VoiceSpeechBackend.PORTUGUESE_CPU) {
                         VoiceChoice("Portuguese voice", backend.streamingVoiceId ?: dev.chungjungsoo.gptmobile.data.voice.PortugueseSpeechCatalog.DEFAULT_VOICE, dev.chungjungsoo.gptmobile.data.voice.PortugueseSpeechCatalog.choices, backendOwner::selectStreamingVoice, enabled = backend.loaded)
                         preferences?.let { saved -> VoicePortugueseProfileChoices(saved.portugueseProfile, { voiceSettings.save(saved.copy(portugueseProfile = it.normalized())) }) }
                         PortugueseSpeechModelCard(backend.portugueseModel, backend.loaded && !backend.removingPortugueseModel, backendOwner::installPortugueseModel, backendOwner::cancelPortugueseModel, backendOwner::removePortugueseModel)
                     }
-                    if (moonshine != null && kokoro != null && defaultStreaming != null) {
+                    if (voiceInstalled && moonshine != null && kokoro != null && defaultStreaming != null) {
                         val engine = backend.backend.streamingEngine()
-                        val bundleSelected = recognitionConfiguration.model == VoiceRecognitionModel.MOONSHINE_TINY && preferences?.spokenReplies != false && !backend.backend.isCompiledPocket && backend.backend != VoiceSpeechBackend.PORTUGUESE_CPU && (engine == null || engine == MediaPipeSpeechCatalog.DEFAULT_ENGINE)
-                        if (installation.pending || bundleSelected) {
+                        val bundleSelected = bundledVoice && recognitionConfiguration.model == VoiceRecognitionModel.MOONSHINE_TINY && preferences?.spokenReplies != false && !backend.backend.isCompiledPocket && backend.backend != VoiceSpeechBackend.PORTUGUESE_CPU && (engine == null || engine == MediaPipeSpeechCatalog.DEFAULT_ENGINE)
+                        if (bundledVoice && (installation.pending || bundleSelected)) {
                             VoicePluginSetup(
                                 moonshine,
                                 kokoro,
@@ -341,7 +370,7 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                                 compact = true
                             )
                         }
-                        if (!bundleSelected && !installation.pending && backend.factory.requiresKokoroAssets && preferences?.spokenReplies != false) {
+                        if (!bundleSelected && (!bundledVoice || !installation.pending) && backend.backend in VoiceRuntimeChoices.speech(bundledVoice) && backend.factory.requiresKokoroAssets && preferences?.spokenReplies != false) {
                             val saved = preferences
                             KokoroPlaybackCard(
                                 state = kokoro,
@@ -357,7 +386,7 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                                 setup = true
                             )
                         }
-                        if (engine != null && !bundleSelected && preferences?.spokenReplies != false) {
+                        if (bundledVoice && engine != null && !bundleSelected && preferences?.spokenReplies != false) {
                             StreamingVoiceModelCard(
                                 engine = engine,
                                 state = backend.streamingModels[engine],
@@ -385,7 +414,7 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                                 )
                             }
                         }
-                        if (backend.backend.isCompiledPocket && preferences?.spokenReplies != false) {
+                        if (bundledVoice && backend.backend.isCompiledPocket && preferences?.spokenReplies != false) {
                             PocketCompiledModelCard(
                                 state = backend.compiledPocketModel,
                                 captionState = backend.pocketCaptionModel,
@@ -454,7 +483,7 @@ internal fun VoiceEntrySpeechSettings(value: VoiceBackendSettings, selectBackend
     VoiceChoice(
         "Speech engine",
         value.backend.name,
-        VoiceSpeechBackend.entries.map { it.name to it.label },
+        VoiceRuntimeChoices.speech(dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.bundled).map { it.name to it.label },
         { selectBackend(VoiceSpeechBackend.valueOf(it)) },
         enabled = value.loaded
     )

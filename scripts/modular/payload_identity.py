@@ -11,9 +11,9 @@ from build import MODULES
 SIGNATURE = re.compile(r"META-INF/(MANIFEST\.MF|[^/]+\.(SF|RSA|DSA|EC))", re.I)
 
 
-def identity(directory):
+def identity(directory, modules=MODULES):
     result = {}
-    for module in MODULES:
+    for module in modules:
         digest = hashlib.sha256()
         with ZipFile(directory / (module + ".apk")) as apk:
             names = apk.namelist()

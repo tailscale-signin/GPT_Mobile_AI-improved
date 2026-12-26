@@ -24,13 +24,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.github.GitHubFixtureTestMode
+import dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationExecutionMode
 import dev.chungjungsoo.gptmobile.data.github.GitHubQuickWorkflow
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon
 
 @Composable
-internal fun GitHubWorkflowButton(workflows: List<GitHubQuickWorkflow>, enabled: Boolean, running: Boolean = false, inspectionRuns: List<AgentRun> = emptyList(), onInspect: (AgentRun) -> Unit = {}, integrationBudgetSummary: String? = null, integrationEffectiveCalls: Int? = null, integrationProfileType: ClientType? = null, onRun: (GitHubQuickWorkflow) -> Unit) {
+internal fun GitHubWorkflowButton(workflows: List<GitHubQuickWorkflow>, enabled: Boolean, running: Boolean = false, inspectionRuns: List<AgentRun> = emptyList(), onInspect: (AgentRun) -> Unit = {}, integrationBudgetSummary: String? = null, integrationEffectiveCalls: Int? = null, integrationProfileType: ClientType? = null, integrationAiDefault: Boolean = false, onRun: (GitHubQuickWorkflow) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     var configured by remember(workflows) { mutableStateOf<GitHubQuickWorkflow?>(null) }
     configured?.let { workflow ->
@@ -38,7 +39,8 @@ internal fun GitHubWorkflowButton(workflows: List<GitHubQuickWorkflow>, enabled:
         var baseline by remember(workflow) { mutableStateOf("") }
         var criteria by remember(workflow) { mutableStateOf("") }
         var fixtureMode by remember(workflow) { mutableStateOf(GitHubFixtureTestMode.EXISTING_READ_ONLY) }
-        var executionMode by remember(workflow) { mutableStateOf(dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationExecutionMode.APPLICATION_CHECKS) }
+        var chosenExecution by remember(workflow) { mutableStateOf<GitHubIntegrationExecutionMode?>(null) }
+        val executionMode = chosenExecution ?: if (integrationAiDefault) GitHubIntegrationExecutionMode.AI_ASSISTED else GitHubIntegrationExecutionMode.APPLICATION_CHECKS
         val analysisUnavailable = dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationExecutionMode.AI_ASSISTED.unavailableReason(integrationProfileType)
         val selectedExecutionAvailable = executionMode.unavailableReason(integrationProfileType) == null
         val valid = baseline.isBlank() || baseline.trim().matches(Regex("[A-Za-z0-9_][A-Za-z0-9._/+@-]{0,254}"))
@@ -53,7 +55,7 @@ internal fun GitHubWorkflowButton(workflows: List<GitHubQuickWorkflow>, enabled:
                     if (workflow.id == "integration") {
                         Text("Execution", style = MaterialTheme.typography.titleSmall)
                         dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationExecutionMode.entries.forEach { mode ->
-                            TextButton(onClick = { executionMode = mode }, enabled = mode.unavailableReason(integrationProfileType) == null, modifier = Modifier.testTag("github_execution_mode_${mode.name.lowercase()}")) {
+                            TextButton(onClick = { chosenExecution = mode }, enabled = mode.unavailableReason(integrationProfileType) == null, modifier = Modifier.testTag("github_execution_mode_${mode.name.lowercase()}")) {
                                 Text(mode.title + if (executionMode == mode) " ✓" else "")
                             }
                         }

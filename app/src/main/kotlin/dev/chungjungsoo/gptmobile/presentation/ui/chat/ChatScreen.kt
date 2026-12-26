@@ -314,7 +314,7 @@ private fun ChatScreenContent(
         val origin = githubLinkOrigin
         if (github == null || origin == null) null else GitHubAssistantReferenceContext(github.owner, github.repo, origin, github.ref)
     }
-    val snackbarHost = remember { androidx.compose.material3.SnackbarHostState() }
+    val snackbarHost = rememberChatSnackbarHost(chatRoom)
     ChatScreenLifecycleEffects(chatViewModel, snackbarHost, onOpenConversation)
     val allInputRequests by observations.decisions.allInputRequests
     val allApprovals by observations.decisions.allApprovals
@@ -357,7 +357,7 @@ private fun ChatScreenContent(
     val hasNewerHistory by observations.conversation.hasNewerHistory
     val latestHistoryJump by observations.conversation.latestHistoryJump
     val groupedMessages by observations.conversation.groupedMessages
-    val invocationDiagnostics by observations.conversation.invocationDiagnostics
+    val invocationDiagnostics by chatViewModel.conversationUsage.collectAsStateWithLifecycle()
     val invocationsByRun = remember(invocationDiagnostics) { invocationDiagnostics.groupBy { it.parentRunId } }
     val runsByTurn = remember(agentRunsById) { agentRunsById.values.groupBy { it.userMessageId } }
     val hasTargetMessage = chatViewModel.targetMessageId > 0
@@ -1658,9 +1658,36 @@ private fun ChatScreenContent(
                         }.toMap()
                         ChatActiveIntelligenceControls(currentRuns, currentStatuses, enabledPlatformLookup, chatViewModel)
                     }
+                    if (!startup.visible && !chatRoom.privacyModeLocked) {
+                        val executionUid = chatToolConfig.github?.mainProfileUid ?: nextMessageProfileUid ?: activePlatformUids.singleOrNull()
+                        val selected = enabledPlatformLookup[executionUid]
+                        if (selected != null) {
+                            GatewayInferenceControl(
+                                profile = selected.copy(model = chatPlatformModels[selected.uid] ?: selected.model),
+                                locked = selected.uid in featureSettings.localOnlyGatewayProfiles,
+                                enabled = isIdle && sendPreparation.isEmpty() && pendingPrompts.isEmpty(),
+                                onChange = { chatViewModel.setGatewayLocalOnly(selected.uid, it) }
+                            )
+                        }
+                    }
                     val pickScanPage = rememberScanPagePicker(chatViewModel.chatRoom, chatViewModel::addSelectedFile)
+                    val integrationProfile = chatToolConfig.github?.mainProfileUid?.let { uid -> appAllPlatforms.singleOrNull { it.uid == uid } }
+                    val conflictingModel = dev.chungjungsoo.gptmobile.data.github.GitHubSelectedProfileIdentity.conflictingChatModel(integrationProfile, chatPlatformModels)
+                    if (conflictingModel != null && integrationProfile != null) {
+                        Text(
+                            "GitHub chat uses $conflictingModel. The selected profile now uses " + integrationProfile.model.ifBlank { "a server default" } + ". Choose the model for new messages.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (integrationProfile.model.isNotBlank()) {
+                            TextButton(
+                                enabled = isIdle && sendPreparation.isEmpty() && pendingPrompts.isEmpty() && integrationProfile.uid in activePlatformUidSet,
+                                onClick = { chatViewModel.updateChatPlatformModels(mapOf(integrationProfile.uid to integrationProfile.model)) }
+                            ) { Text("Use " + integrationProfile.model + " in this chat") }
+                        }
+                        TextButton(onClick = { onProfileSettings(integrationProfile.uid) }) { Text("Review profile model") }
+                    }
                     val integrationBudget = chatToolConfig.github?.let { github ->
-                        val profile = appAllPlatforms.singleOrNull { it.uid == github.mainProfileUid }
+                        val profile = integrationProfile
                         val preference = dev.chungjungsoo.gptmobile.data.github.GitHubChatPolicy.settings(featureSettings, github.mainProfileUid, github)
                         dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationBudgetView.resolve(
                             profile = if (profile?.disableAllTools == true || chatToolConfig.allToolsDisabled) 0 else profile?.maxToolCalls,
@@ -1704,7 +1731,8 @@ private fun ChatScreenContent(
                             onInspectWorkflow = { inspectedWorkflow = it },
                             integrationBudgetSummary = integrationBudget?.summary,
                             integrationEffectiveCalls = integrationBudget?.effective,
-                            integrationProfileType = chatToolConfig.github?.mainProfileUid?.let { uid -> appAllPlatforms.singleOrNull { it.uid == uid }?.compatibleType },
+                            integrationProfileType = integrationProfile?.compatibleType,
+                            integrationAiDefault = dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationExecutionMode.forNewWorkflow(integrationProfile, featureSettings) == dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationExecutionMode.AI_ASSISTED,
                             onPickScanPage = pickScanPage,
                             modifier = Modifier.fillMaxWidth(),
                             inputState = chatViewModel.question,
@@ -1715,7 +1743,7 @@ private fun ChatScreenContent(
                                     ?: dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride.newProfile.quickWorkflows
                             }.orEmpty(),
                             chatEnabled = if (startup.visible) startup.selection.ready else canUseChat,
-                            sendButtonEnabled = selectedAttachments.none { it.status != ChatAttachmentDraft.Status.Ready } && (!startup.visible || canUseChat && startup.canSubmit),
+                            sendButtonEnabled = conflictingModel == null && selectedAttachments.none { it.status != ChatAttachmentDraft.Status.Ready } && (!startup.visible || (canUseChat && startup.canSubmit)),
                             isPreparingSend = sendPreparation.isNotEmpty(),
                             isRunning = !isIdle,
                             selectedAttachments = selectedAttachments,
@@ -3893,6 +3921,7 @@ fun ChatInputBox(
     integrationBudgetSummary: String? = null,
     integrationEffectiveCalls: Int? = null,
     integrationProfileType: dev.chungjungsoo.gptmobile.data.model.ClientType? = null,
+    integrationAiDefault: Boolean = false,
     isPreparingSend: Boolean = false,
     stopInProgress: Boolean = false,
     diagnostics: ComposerInputDiagnostics? = null,
@@ -4157,7 +4186,7 @@ fun ChatInputBox(
                             ) { Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.cancel_active_runs)) }
                         }
                         if (showWorkflow && !hasDraft) {
-                            GitHubWorkflowButton(workflows, enabled = chatEnabled && sendButtonEnabled && !isPreparingSend && !hasQuestionText && selectedAttachments.isEmpty(), running = isRunning, inspectionRuns = workflowInspectionRuns, onInspect = onInspectWorkflow, integrationBudgetSummary = integrationBudgetSummary, integrationEffectiveCalls = integrationEffectiveCalls, integrationProfileType = integrationProfileType) { workflow ->
+                            GitHubWorkflowButton(workflows, enabled = chatEnabled && sendButtonEnabled && !isPreparingSend && !hasQuestionText && selectedAttachments.isEmpty(), running = isRunning, inspectionRuns = workflowInspectionRuns, onInspect = onInspectWorkflow, integrationBudgetSummary = integrationBudgetSummary, integrationEffectiveCalls = integrationEffectiveCalls, integrationProfileType = integrationProfileType, integrationAiDefault = integrationAiDefault) { workflow ->
                                 inputState.edit { replace(0, length, workflow.prompt) }
                                 sendAction()
                             }

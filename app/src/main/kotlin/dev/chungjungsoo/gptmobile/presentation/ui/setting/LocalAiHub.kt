@@ -61,6 +61,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as Drop
 import dev.chungjungsoo.gptmobile.presentation.common.SettingsHelpIcon
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.ui.localmodel.LocalModelDownloadDialogHost
+import dev.chungjungsoo.gptmobile.presentation.ui.localmodel.rememberLocalEngineAvailable
 
 internal enum class LocalAiTab { MODELS, MARKETPLACE, SETTINGS }
 
@@ -70,12 +71,21 @@ fun LocalModelsScreen(
     startInMarketplace: Boolean = false,
     startInDelegation: Boolean = false,
     modifier: Modifier = Modifier,
-    viewModel: LocalModelsViewModel = hiltViewModel(),
-    runtimeViewModel: LocalRuntimeSettingsViewModel = hiltViewModel(),
+    viewModel: LocalModelsViewModel? = null,
+    runtimeViewModel: LocalRuntimeSettingsViewModel? = null,
     onOpenProfile: (String) -> Unit = {},
     onUseProfile: (String) -> Unit = {},
     onNavigationClick: () -> Unit
 ) {
+    if (!rememberLocalEngineAvailable()) {
+        Column(modifier.padding(20.dp)) {
+            Text(dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.guidance)
+            TextButton(onClick = onNavigationClick) { Text("Back") }
+        }
+        return
+    }
+    val viewModel = viewModel ?: hiltViewModel<LocalModelsViewModel>()
+    val runtimeViewModel = runtimeViewModel ?: hiltViewModel<LocalRuntimeSettingsViewModel>()
     var tab by rememberSaveable {
         mutableStateOf(
             if (startInMarketplace) {

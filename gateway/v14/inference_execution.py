@@ -22,6 +22,7 @@ from v14.graph_context import admitted_graph_receipt
 from v14.task_context import admitted_receipt as admitted_task_context
 from v14.execution_budget_receipt import receipt as budget_receipt
 from v14.inference_scheduler import admission_context, bound_invocation
+from v14.retrieval_local import bound_local_scope
 from v14.inference_resources import admission as memory_admission, reservation as memory_reservation
 from v14.prefix_cache import cache_for, cold, invalidate_unbound
 from v14.debug import diagnostic_execution_event
@@ -53,6 +54,8 @@ def _check_reasoning(binding, payload):
 def before_physical_dispatch(url, payload):
     from v14.retrieval_local import verify_local_dispatch
     verify_local_dispatch(url, payload)
+    from v14.execution_telemetry import before_dispatch
+    before_dispatch(url, payload)
     from v14.exclusive_contract import before_dispatch as exclusive_before_dispatch
     exclusive_before_dispatch(url, payload)
     invocation = bound_invocation.get()
@@ -67,6 +70,8 @@ def before_physical_dispatch(url, payload):
 
 
 def observe_physical_response(data, response):
+    from v14.execution_telemetry import observe
+    observe(data, final=True)
     from v14.exclusive_contract import observe_response
     observe_response(data, response)
     invocation = bound_invocation.get()
@@ -94,6 +99,7 @@ class BoundModelInvocation:
         self.service, self.job, self.role = service, job, role
         self.runtime, self.store = service.store.runtime, service.store
         self.binding, self.route, self.capability = service.validate_execution(job)
+        self.local_only = 'LOCAL_ONLY' in self.binding['required_capability_policy']
         self.current, self.ticket, self.cancellation = None, None, None
         self.model_call_id = 'call_' + uuid.uuid4().hex
         self.physical_count, self.observed_count = 0, 0
@@ -154,6 +160,7 @@ class BoundModelInvocation:
                 'lease_id': self.job['_execution_lease'], 'state': 'PRECHECK', 'dispatched': False,
                 'requested_model_id': self.binding['requested_model_id'], 'observed_model_id': None,
                 'provider_kind': self.binding['provider_kind'],
+                'local_only': self.local_only,
                 'backend_endpoint_identity': self.binding['backend_endpoint_identity'],
                 'identity_status': 'UNAVAILABLE', 'observed_at_ms': int(time.time() * 1000),
                 'capability_revision': self.capability['capability_revision'],
@@ -267,9 +274,26 @@ class BoundModelInvocation:
         self.stream_checkpoint_size = size
         self.persist()
 
+    def check_local_response(self, data):
+        if not self.local_only or not isinstance(data, dict):
+            return
+        observed = data.get('model')
+        if (data.get('remote_host') or data.get('remote_model')
+                or observed is not None and observed != self.binding['requested_model_id']):
+            self.job['data']['execution_integrity'] = 'CONTRADICTED'
+            self.current.update(state='FAILED', identity_status='CONTRADICTED',
+                                error_code='EXECUTION_RESPONSE_IDENTITY_CONTRADICTED',
+                                completed_at_ms=int(time.time() * 1000))
+            self.persist()
+            error = ExecutionBindingError(self.current['error_code'],
+                'The selected local model response reported a different model or remote execution. Dependent writes are paused.')
+            error.dispatched = True
+            raise error
+
     def observe_response(self, data, response):
         if self.current is None or not self.current['dispatched']:
             raise ExecutionBindingError('EXECUTION_RECEIPT_MISSING', 'No fenced physical dispatch receipt exists for this response.')
+        self.check_local_response(data)
         observed = data.get('model') if isinstance(data, dict) else None
         self.current.update(observed_model_id=observed if isinstance(observed, str) and len(observed) <= 256 else None,
                             http_status=getattr(response, 'status_code', None),
@@ -328,6 +352,10 @@ class BoundModelInvocation:
             self.service.scheduler.transition(self.ticket, 'DECODING')
 
     def execute(self, payload, cancellation):
+        with bound_local_scope(self.route, self.binding):
+            return self._execute(payload, cancellation)
+
+    def _execute(self, payload, cancellation):
         self.cancellation = cancellation
         if getattr(self.runtime, 'SELECTED_ONLY_PHYSICAL_GUARDS', False) is not True:
             raise ExecutionBindingError('SELECTED_ONLY_TRANSPORT_UNSUPPORTED', 'This backend transport cannot enforce a binding at each physical request.')

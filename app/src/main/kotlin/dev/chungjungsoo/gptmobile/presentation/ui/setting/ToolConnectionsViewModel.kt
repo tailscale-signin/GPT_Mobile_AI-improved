@@ -16,6 +16,8 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionAuthType
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionType
 import dev.chungjungsoo.gptmobile.data.diagnostics.diagnosticMessageForStorage
 import dev.chungjungsoo.gptmobile.data.model.AppFeature
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
@@ -265,11 +267,25 @@ class ToolConnectionsViewModel @Inject constructor(
 
     fun setPluginEnabled(pluginId: String, enabled: Boolean) = setPluginsEnabled(setOf(pluginId), enabled)
 
-    fun setPluginsEnabled(pluginIds: Set<String>, enabled: Boolean) {
+    fun setPluginsEnabled(pluginIds: Set<String>, enabled: Boolean) = changePluginChoices { latest ->
+        pluginIds.fold(latest) { settings, id -> settings.withToolPluginEnabled(id, enabled) }
+    }
+
+    fun setAmazonEnabled(enabled: Boolean) = changePluginChoices { it.withAmazonEnabled(enabled) }
+
+    fun setAmazonMethod(automatic: Boolean) = changePluginChoices { it.withAmazonMethod(automatic) }
+
+    fun changePluginOption(id: String, edit: (PluginExecutionSettings) -> PluginExecutionSettings) = changePluginChoices { latest ->
+        val updated = edit(latest.pluginExecution[id] ?: PluginExecutionSettings()).normalized()
+        dev.chungjungsoo.gptmobile.data.workspace.PluginConfiguration.validate(updated)
+        latest.copy(pluginExecution = latest.pluginExecution + (id to updated))
+    }
+
+    private fun changePluginChoices(transform: (AppFeatureSettings) -> AppFeatureSettings) {
         viewModelScope.launch {
             pluginMutex.lock()
             try {
-                val updated = settingRepository.mutateFeatureSettings { latest -> pluginIds.fold(latest) { settings, id -> settings.withToolPluginEnabled(id, enabled) } }
+                val updated = settingRepository.mutateFeatureSettings(transform)
                 _uiState.update { it.copy(pluginStates = updated.toolPluginStates) }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -454,6 +470,33 @@ class ToolConnectionsViewModel @Inject constructor(
     }
 
     fun clearError() = _uiState.update { it.copy(errorMessage = null) }
+
+    fun testBuiltInWebSearch() {
+        val id = ToolPluginId.WEB_SEARCH
+        val resolver = agentToolResolver ?: return
+        if (!features.value.isToolPluginEnabled(id) || _uiState.value.connectionHealth[id]?.status == ToolConnectionHealthStatus.CHECKING) return
+        fun report(status: ToolConnectionHealthStatus, message: String) {
+            _uiState.update { it.copy(connectionHealth = it.connectionHealth + (id to ToolConnectionHealth(status, message = message))) }
+        }
+        report(ToolConnectionHealthStatus.CHECKING, "Looking up Toronto Public Library…")
+        viewModelScope.launch {
+            try {
+                val result = kotlinx.coroutines.withTimeoutOrNull(20_000) { resolver.testBuiltInWebSearch() }
+                val payload = (result?.content as? dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Json)?.value as? kotlinx.serialization.json.JsonObject
+                val count = (payload?.get("results") as? kotlinx.serialization.json.JsonArray)?.size ?: 0
+                when {
+                    result == null -> report(ToolConnectionHealthStatus.OFFLINE, "Test timed out. Try again when online.")
+                    result.isError -> report(ToolConnectionHealthStatus.OFFLINE, "No result. Check connectivity and SafeSearch support.")
+                    count == 0 -> report(ToolConnectionHealthStatus.LIMITED, "The search returned no matches.")
+                    else -> report(ToolConnectionHealthStatus.ONLINE, "The built-in search returned a sample result.")
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                report(ToolConnectionHealthStatus.OFFLINE, "Test failed. Check your connection.")
+            }
+        }
+    }
 
     fun testAmazonFreeSearch() {
         val id = dev.chungjungsoo.gptmobile.data.model.ToolPluginId.AMAZON_FREE

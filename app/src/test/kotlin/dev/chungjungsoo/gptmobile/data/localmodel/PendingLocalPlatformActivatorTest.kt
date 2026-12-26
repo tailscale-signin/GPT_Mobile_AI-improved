@@ -37,7 +37,8 @@ class PendingLocalPlatformActivatorTest {
         val activator = PendingLocalPlatformActivator(
             localModelRepository = localModels,
             settingRepository = settings,
-            scope = CoroutineScope(UnconfinedTestDispatcher())
+            scope = CoroutineScope(UnconfinedTestDispatcher()),
+            requested = { it.name == "pending-local" }
         )
 
         activator.start()
@@ -56,14 +57,17 @@ class PendingLocalPlatformActivatorTest {
         val settings = RecordingPlatformRepository(
             listOf(localPlatform("pending-local", "ready-model", enabled = false))
         )
+        var saved = false
         val activator = PendingLocalPlatformActivator(
             localModelRepository = localModels,
             settingRepository = settings,
-            scope = CoroutineScope(UnconfinedTestDispatcher())
+            scope = CoroutineScope(UnconfinedTestDispatcher()),
+            requested = { saved }
         )
 
         activator.start()
         assertTrue(settings.updatedPlatforms.isEmpty())
+        saved = true
 
         activator.onModelsBecameReady(setOf("ready-model"))
 
@@ -89,6 +93,31 @@ class PendingLocalPlatformActivatorTest {
 
         assertTrue(settings.updatedPlatforms.isEmpty())
         assertFalse(settings.platforms.single().enabled)
+    }
+
+    @Test
+    fun `download and direct callbacks respect manual disable and plugin removal`() = runTest {
+        val models = FakeLocalModelRepository(listOf(wizardStoredModel("shared", LocalModelStatus.DOWNLOADING)))
+        val settings = RecordingPlatformRepository(
+            listOf(localPlatform("manual-off", "shared", false), localPlatform("waiting", "shared", false))
+        )
+        var installed = true
+        val activator = PendingLocalPlatformActivator(
+            models,
+            settings,
+            CoroutineScope(UnconfinedTestDispatcher()),
+            requested = { it.name == "waiting" },
+            available = { installed }
+        )
+        activator.start()
+        installed = false
+        models.setModels(listOf(wizardStoredModel("shared", LocalModelStatus.READY)))
+        activator.onModelsBecameReady(setOf("shared"))
+        assertTrue(settings.updatedPlatforms.isEmpty())
+        installed = true
+        activator.onModelsBecameReady(setOf("shared"))
+        activator.onModelsBecameReady(setOf("shared"))
+        assertEquals(listOf("waiting"), settings.updatedPlatforms.map { it.name })
     }
 
     private fun localPlatform(

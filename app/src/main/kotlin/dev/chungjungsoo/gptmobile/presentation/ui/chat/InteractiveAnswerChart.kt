@@ -7,9 +7,9 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -155,8 +156,11 @@ internal fun InteractiveAnswerChart(original: AnswerDataset) {
     fun Body(full: Boolean) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (summary != null) TrendComparison(summary)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                modes.forEach { option ->
+            var showOptions by rememberSaveable(data, full) { mutableStateOf(false) }
+            val primaryModes = (modes.take(3) + mode).distinct()
+            val hasOptions = modes.size > primaryModes.size || relativeData != null || ChartTransforms.supportsLog(original)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                (if (showOptions) modes else primaryModes).forEach { option ->
                     FilterChip(
                         selected = mode == option,
                         onClick = {
@@ -174,7 +178,7 @@ internal fun InteractiveAnswerChart(original: AnswerDataset) {
                         }
                     )
                 }
-                if (relativeData != null) {
+                if (showOptions && relativeData != null) {
                     FilterChip(
                         selected = relative,
                         onClick = {
@@ -184,10 +188,13 @@ internal fun InteractiveAnswerChart(original: AnswerDataset) {
                         label = { Text("Relative %") }
                     )
                 }
-                if (!relative && ChartTransforms.supportsLog(original) && mode in setOf("line", "area", "step", "sparkline")) {
+                if (showOptions && !relative && ChartTransforms.supportsLog(original) && mode in setOf("line", "area", "step", "sparkline")) {
                     FilterChip(selected = logarithmic, onClick = { logarithmic = !logarithmic }, label = { Text("Log scale") })
                 }
-                if (VisualPreferences.enabled(store, "fullscreen") && data.interaction.fullscreen) {
+                if (hasOptions || data.interaction.fullscreen && VisualPreferences.enabled(store, "fullscreen")) {
+                    TextButton(onClick = { showOptions = !showOptions }) { Text(if (showOptions) "Less" else "More") }
+                }
+                if ((showOptions || full) && VisualPreferences.enabled(store, "fullscreen") && data.interaction.fullscreen) {
                     TextButton(onClick = { expanded = !full }) { Text(if (full) "Close" else "Fullscreen") }
                 }
             }
@@ -380,10 +387,37 @@ internal fun InteractiveAnswerChart(original: AnswerDataset) {
             }
             if (data.xLabel.isNotBlank()) Text(data.xLabel, style = MaterialTheme.typography.labelSmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(data.rows[indices.first()][0], modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, maxLines = 2)
-                if (indices.size > 1) Text(data.rows[indices.last()][0], modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End, maxLines = 2)
+                if (mode in setOf("grouped-bar", "stacked-bar") && indices.size <= 5) {
+                    // Each bar occupies one equal-width slot. Keep every category visible on small comparisons.
+                    indices.forEach { row ->
+                        Column(Modifier.weight(1f).padding(horizontal = 2.dp)) {
+                            Text(
+                                data.rows[row][0],
+                                modifier = Modifier.fillMaxWidth(),
+                                style = MaterialTheme.typography.labelSmall,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (active.size == 1) {
+                                val value = if (data.supportsSeriesChart) data.seriesValue(row, active.single()) else data.displayedValue(row)
+                                Text(
+                                    value,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Text(data.rows[indices.first()][0], modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, maxLines = 2)
+                    if (indices.size > 1) Text(data.rows[indices.last()][0], modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End, maxLines = 2)
+                }
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 (1 until data.columns.size).forEach { column ->
                     val bit = 1 shl (column - 1)
                     FilterChip(selected = column in active, onClick = {
@@ -402,7 +436,7 @@ internal fun InteractiveAnswerChart(original: AnswerDataset) {
             }
             val dated = remember(data) { data.rows.all { row -> runCatching { java.time.LocalDate.parse(row[0]) }.isSuccess } }
             if (dated && data.interaction.zoom) {
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                FlowRow(Modifier.fillMaxWidth()) {
                     listOf("Latest 7", "Latest 30", "All dates").forEach { range ->
                         TextButton(onClick = {
                             val amount = when (range) {
@@ -417,11 +451,11 @@ internal fun InteractiveAnswerChart(original: AnswerDataset) {
                 }
             }
             if (data.rows.size > 1 && (data.interaction.zoom || data.interaction.pan)) {
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                FlowRow(Modifier.fillMaxWidth()) {
                     if (data.interaction.zoom) TextButton(onClick = { windowSize = (windowSize / 2).coerceAtLeast(1) }, enabled = windowSize > 1) { Text("Zoom in") }
                     if (data.interaction.zoom) TextButton(onClick = { windowSize = (windowSize * 2).coerceAtMost(data.rows.size) }, enabled = windowSize < data.rows.size) { Text("Zoom out") }
-                    if (data.interaction.pan) TextButton(onClick = { start = (safeStart - windowSize).coerceAtLeast(0) }, enabled = safeStart > 0) { Text("Previous") }
-                    if (data.interaction.pan) TextButton(onClick = { start = (safeStart + windowSize).coerceAtMost(data.rows.size - windowSize) }, enabled = indices.last() < data.rows.lastIndex) { Text("Next") }
+                    if (data.interaction.pan && windowSize < data.rows.size) TextButton(onClick = { start = (safeStart - windowSize).coerceAtLeast(0) }, enabled = safeStart > 0) { Text("Previous") }
+                    if (data.interaction.pan && windowSize < data.rows.size) TextButton(onClick = { start = (safeStart + windowSize).coerceAtMost(data.rows.size - windowSize) }, enabled = indices.last() < data.rows.lastIndex) { Text("Next") }
                     TextButton(onClick = {
                         relative = false
                         logarithmic = false

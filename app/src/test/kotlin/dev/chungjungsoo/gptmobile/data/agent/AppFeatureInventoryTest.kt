@@ -7,6 +7,7 @@ import dev.chungjungsoo.gptmobile.data.catalog.MarketplaceRuntime
 import dev.chungjungsoo.gptmobile.data.database.entity.BuiltInAgentTool
 import dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceCatalog
 import dev.chungjungsoo.gptmobile.data.model.AppFeature as FeatureToggle
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.SettingsSearchRegistry
 import kotlinx.serialization.json.Json
@@ -30,6 +31,14 @@ class AppFeatureInventoryTest {
         assertEquals(presets.filterNot { it.documentationOnly }.map { "preset.${it.id}" }.toSet(), rows.filter { it.kind == "preset" }.map { it.id }.toSet())
         assertTrue(rows.filter { it.kind != "feature" }.all { it.tools.isEmpty() })
         assertTrue(rows.all { it.title.isNotBlank() && it.admission.isNotBlank() })
+    }
+
+    @Test fun groupAccessSwitchesStayOnTheirRoutesWithoutBecomingPlugins() {
+        val routes = reviewedAppFeatures.associateBy { it.id }
+        assertTrue(ToolPluginId.WEB_ACCESS in routes.getValue("web-academic-research").plugins)
+        assertTrue(ToolPluginId.AMAZON_ACCESS in routes.getValue("products").plugins)
+        val routeIds = reviewedAppFeatures.flatMap { it.plugins }.toSet()
+        assertEquals(setOf(ToolPluginId.WEB_ACCESS, ToolPluginId.AMAZON_ACCESS), routeIds - AppFeatureInventory.pluginIds)
     }
 
     @Test fun fixedAppToolsRetainVerifiedProducerPathsWithoutInventingDynamicConnectionNames() {

@@ -20,9 +20,12 @@ internal object ModelCredentialProjection {
     private val field = Regex(FIELD, RegexOption.IGNORE_CASE)
     private val assignment = Regex("""(?:^|[^\w-])$FIELD["']?\s*[:=]\s*(?=\S)""", RegexOption.IGNORE_CASE)
 
-    // GitHub Actions prints this exact, already masked checkout input. Accept
-    // only the complete timestamped line. Extra text must still be inspected.
-    private val maskedCheckoutToken = Regex("""[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{1,9}Z[ \t]+token:[ \t]+\*{3}""")
+    // Accept only complete timestamped, already-masked checkout lines.
+    // A mixed page still loses its proof if any other assignment is present.
+    private val maskedCheckoutLines = Regex(
+        """^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{1,9}Z[ \t]+(?:token:|GITHUB_TOKEN:|\[command]/usr/bin/git config --local http\.https://github\.com/\.extraheader AUTHORIZATION: basic)[ \t]+\*{3}$""",
+        RegexOption.MULTILINE
+    )
     private val credential = Regex(
         """gh[pousr]_[\w.-]+|github_pat_[\w]+|\bbearer[ \t]+[a-z0-9._~+/=-]+|\bbasic[ \t]+[a-z0-9+/]{12,}={0,2}|https?://[^\s/@]+@|\b(?:sk-|gsk_|nvapi-)[a-z0-9_-]{32,}|AIza[0-9A-Za-z_-]{35}|AKIA[0-9A-Z]{16}|GOCSPX-[A-Za-z0-9_-]{20,}""",
         RegexOption.IGNORE_CASE
@@ -102,5 +105,5 @@ internal object ModelCredentialProjection {
     private fun sensitive(value: String): Boolean =
         value.contains("PRIVATE KEY-----") ||
             credential.containsMatchIn(value) ||
-            (assignment.containsMatchIn(value) && !maskedCheckoutToken.matches(value))
+            (assignment.containsMatchIn(value) && assignment.containsMatchIn(maskedCheckoutLines.replace(value, "***")))
 }

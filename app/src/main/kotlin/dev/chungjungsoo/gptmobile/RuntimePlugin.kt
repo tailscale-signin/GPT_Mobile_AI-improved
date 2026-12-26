@@ -10,17 +10,30 @@ internal enum class RuntimePlugin(val id: String, val title: String, vararg val 
     DOCUMENTS("documents", "Document Studio"),
     MAPS("maps", "Maps Engine");
 
+    val kind: CompanionUpdates.Kind
+        get() = when (this) {
+            LOCAL -> CompanionUpdates.Kind.LOCAL
+            IMAGES -> CompanionUpdates.Kind.IMAGE
+            VOICE -> CompanionUpdates.Kind.VOICE
+            MEMORY -> CompanionUpdates.Kind.MEMORY
+            DOCUMENTS -> CompanionUpdates.Kind.DOCUMENT
+            MAPS -> CompanionUpdates.Kind.MAPS
+        }
+
+    val companionInstalled: Boolean
+        get() = modular && companionContext?.let { CompanionUpdates.endpoint(it, kind) } != null
+
+    // Documents, maps and images route IPC explicitly before using their in-process fallback.
     val available: Boolean
+        get() = bundled || ((this == LOCAL || this == VOICE || this == MEMORY) && companionInstalled)
+
+    val bundled: Boolean
         get() = if (BuildConfig.PLAY_FEATURE_DELIVERY) {
             PlayPluginDelivery.available(this)
         } else {
             splitNames?.let { id in it && dependencies.all(it::contains) } ?: true
         }
-    val guidance: String get() = if (BuildConfig.PLAY_FEATURE_DELIVERY) {
-        "Install $title from Plugin Marketplace."
-    } else {
-        "Install $title from the matching GPT Mobile split release."
-    }
+    val guidance: String get() = "Install $title from Plugin Marketplace."
 
     fun requireInstalled() = check(available) { guidance }
 
@@ -39,7 +52,11 @@ internal enum class RuntimePlugin(val id: String, val title: String, vararg val 
 
         val modular: Boolean get() = splitNames != null
 
+        @Volatile var companionContext: Context? = null
+            private set
+
         fun initialize(context: Context) {
+            companionContext = context.applicationContext
             if (dev.chungjungsoo.gptmobile.BuildConfig.PLAY_FEATURE_DELIVERY) {
                 PlayPluginDelivery.initialize(context)
                 return

@@ -56,6 +56,7 @@ internal object GitHubIntegrationReport {
         val deadlineReached = (checklist["stage_budget"] as? JsonObject)?.text("stop_reason") == "ACCEPTED_TASK_DEADLINE_REACHED"
         val conformance = checklist["conformance_report"] as? JsonObject
         val revision = conformance?.get("revision_state") as? JsonObject
+        val source = checklist["suite_source"] as? JsonObject
         val qualified = GitHubTestChecklist.conformanceComplete(checklist, GitHubEvidenceBook.digest(task))
         val reason = when {
             integration && revision?.get("state") == JsonPrimitive("INVALIDATED") -> "REVISION_CONTEXT_INVALIDATED" to revision.text("reason")
@@ -69,6 +70,7 @@ internal object GitHubIntegrationReport {
             remaining == 0 -> "TOOL_BUDGET_EXHAUSTED" to "The recorded authorized tool-call budget has no remaining calls. Resume requires a new authorized budget."
             cleanupStoppedBeforeDispatch -> "FIXTURE_CLEANUP_UNVERIFIED" to "GitHub cleanup stopped during preflight. The fixture still needs a guarded cleanup and a fresh absence check."
             openFixtures.isNotEmpty() -> "FIXTURE_CLEANUP_UNVERIFIED" to "An owned fixture has unverified final state or cleanup. Reconcile its retained mutation receipt before further writes."
+            integration && source?.get("user_input_required") == JsonPrimitive(true) -> "PR_SELECTION_REQUIRED" to "Select one open pull request to test. The saved workspace was not substituted for the requested revision."
             admitted > 0 || discoverySelected -> "ADMISSIBLE_WORK_REMAINING" to "The retained plan has $admitted admitted candidate calls${if (discoverySelected) " and an exact schema-discovery call" else ""} within the current authorization and budget. Continue independent work before treating earlier operation failures as a stopping condition."
             remaining != null && verificationReserve > 0 && remaining <= verificationReserve + cleanupReserve -> "VERIFICATION_RESERVE_REACHED" to "The remaining $remaining calls include $verificationReserve reserved for actionable proof and $cleanupReserve for owned cleanup. Continue those retained obligations within the accepted ceiling."
             "SCHEMA_AND_OPERATION_BUDGET_REQUIRED" in admissionReasons -> "SCHEMA_OPERATION_BUDGET_REQUIRED" to "The remaining acquisition allowance cannot fund an action schema and its dependent operation together. Their exact recipes remain saved; reserved verification and cleanup calls have not been spent on unusable discovery."
@@ -79,6 +81,9 @@ internal object GitHubIntegrationReport {
             pending.isNotEmpty() && exhaustiveInventory -> "INVENTORY_CONTINUATION_BLOCKED" to "Requested inventory traversal has ${pending.size} unfinished exact recipes; no executable authorized continuation was selected."
             unmet.isNotEmpty() -> "CAPABILITY_PREREQUISITES_MISSING" to buildString {
                 append("Required capabilities remain unverified. ")
+                if ("CONTINUATION_REQUIRED" in blockers) append("For unfinished checks, restore the exact saved continuation and recheck access before proceeding. ")
+                if ("AUTHORIZATION_REQUIRED" in blockers) append("Check the selected account's access to the blocked operations. ")
+                if ("APPROVAL_REQUIRED" in blockers) append("Review the existing approval request before continuing those operations. ")
                 if ("FIXTURE_APPROVAL_STATE_UNKNOWN" in blockers) append("The effective fixture approval mode needs to be verified. ")
                 if ("FIXTURE_APPROVAL_MODE_REQUIRED" in blockers) append("${blockers.getValue("FIXTURE_APPROVAL_MODE_REQUIRED")} require the explicit fixture approval policy; no fixture mutation was started under the current policy. ")
                 if ("OWNED_FIXTURE_REQUIRED" in blockers) append("${blockers.getValue("OWNED_FIXTURE_REQUIRED")} require a separately authorized disposable resource and verified cleanup lifecycle. ")
@@ -150,6 +155,7 @@ internal object GitHubIntegrationReport {
                 "recovery_action",
                 when (reason.first) {
                     "REVISION_CONTEXT_INVALIDATED" -> "CLEANUP_THEN_START_NEW_REVISION_LOCKED_SUITE"
+                    "PR_SELECTION_REQUIRED" -> "SELECT_PULL_REQUEST"
                     "CAPABILITY_CONFORMANCE_INCOMPLETE" -> "RESOLVE_AUTHORITATIVE_CONFORMANCE_GAPS"
                     "ADMISSIBLE_WORK_REMAINING" -> "EXECUTE_ADMITTED_INDEPENDENT_LANES"
                     "CANDIDATE_ADMISSION_BLOCKED" -> "RESTORE_CANDIDATE_TOOL_ADMISSION"
@@ -253,6 +259,7 @@ internal object GitHubIntegrationReport {
         }
         val budget = checkpoint["stage_budget"] as JsonObject
         val stop = stopReason(task, receipts, tools, budget.number("remaining_calls"), checkpoint)
+        appendIndexStatus(checkpoint)
         if (concise && !complete) {
             appendCompact(checkpoint, receipts, stop, statuses, detailsConsistent)
             return@buildString
@@ -466,6 +473,23 @@ internal object GitHubIntegrationReport {
                     ?: "Revalidate the saved pending operation's authorization, executable tool schema and required inputs, then resume from the first unverified criterion."
             }
         }
+    }
+
+    private fun StringBuilder.appendIndexStatus(checkpoint: JsonObject) {
+        val graph = checkpoint["graph_qualification"] as? JsonObject ?: return
+        if (graph.text("map_source") != "gateway") return
+        val state = graph.text("index_state")
+        val action = when (state) {
+            "QUEUED", "RUNNING" -> "Continue to check this saved job without starting another index."
+            "PAUSED", "INTERRUPTED" -> "Resume the saved index on the Gateway, then continue the checks."
+            "FAILED", "CANCELLED" -> "Review the saved indexing job on the Gateway before retrying."
+            "COMPLETED" -> if (graph["graph_complete"] == JsonPrimitive(true)) "Full graph coverage was confirmed." else "Full graph coverage remains unverified."
+            else -> return
+        }
+        val processed = graph.number("completed_files")
+        val total = graph.number("total_files")
+        val files = if (processed != null && total != null && processed in 0..total) " ($processed/$total files)" else ""
+        append("**Gateway repository index** · " + state.lowercase() + "$files. $action This job processes files independently of AI generation.\n\n")
     }
 
     private const val MAX_LISTED_CHECKS = 10

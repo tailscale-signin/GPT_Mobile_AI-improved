@@ -23,8 +23,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** Both Android entry points use this installation-bound store. No settings write is queued offline. */
@@ -153,7 +153,7 @@ internal class GatewayControlRepository @Inject constructor(
             !binding.engineeringBindingConfirmed ||
             binding.revocationPending ||
             binding.pending != null ||
-            pairing(profile.uid) != null ||
+            pairing(profile.uid)?.let { it.expiresAt > System.currentTimeMillis() / 1000 } == true ||
             !canRememberGatewayOwner(profile.apiUrl, binding.principalId)
         ) {
             return@withLock null
@@ -171,8 +171,10 @@ internal class GatewayControlRepository @Inject constructor(
             finishLocked(profile, requireNotNull(pendingPair))
             return@withLock
         }
+        val expired = pendingPair?.originalEndpoint == endpoint
+        if (expired) vault.delete(pairingReference(profile.uid))
         if (binding == null || binding.originalEndpoint != endpoint) {
-            publish(profile, GatewayControlPhase.UNPAIRED)
+            publish(profile, GatewayControlPhase.UNPAIRED, message = if (expired) "Pairing expired. Connect again for a new request." else null)
             return@withLock
         }
         refreshLocked(profile, binding)
@@ -240,16 +242,36 @@ internal class GatewayControlRepository @Inject constructor(
         json.decodeFromString<JsonObject>(response.body)
     }
 
-    suspend fun marketplace(profile: PlatformV2, packageId: String? = null): JsonObject = mutex(profile.uid).withLock {
+    suspend fun plugins(profile: PlatformV2, expected: GatewayControlSnapshot, request: GatewayPluginRequest?): GatewayPluginResponse = mutex(profile.uid).withLock {
+        val binding = requireNotNull(load(profile.uid))
+        check(binding.originalEndpoint == original(profile) && !binding.revoked && !binding.revocationPending && binding.pending == null)
+        check(expected.offersPlugins && binding.role == "owner" && binding.snapshot?.offersPlugins == true)
+        check(binding.installationId == expected.installationId && binding.principalId == expected.principalId)
+        val response = exchange(binding, if (request == null) "GET" else "POST", PLUGIN_PATH, request?.encode().orEmpty())
+        response.pluginResult(request, json)
+    }
+
+    suspend fun marketplace(
+        profile: PlatformV2,
+        packageId: String? = null,
+        expected: GatewayControlSnapshot? = null,
+        testOnly: Boolean = false
+    ): JsonObject = mutex(profile.uid).withLock {
         require(packageId == null || packageId in setOf("core", "browser", "documents"))
         val binding = requireNotNull(load(profile.uid))
         check(binding.originalEndpoint == original(profile) && !binding.revoked && !binding.revocationPending && binding.pending == null)
         val state = requireNotNull(binding.snapshot)
-        check(state.role == "owner" && "update_mode" in state.writableFields && state.capabilities["marketplace.v1"] == JsonPrimitive(true))
+        check(binding.role == "owner" && state.role == "owner" && "update_mode" in state.writableFields && state.capabilities["marketplace.v1"] == JsonPrimitive(true))
+        if (expected != null) {
+            check(expected.installationId == binding.installationId && expected.principalId == binding.principalId)
+            check(expected.role == "owner" && "update_mode" in expected.writableFields && expected.capabilities["marketplace.v1"] == JsonPrimitive(true))
+        }
+        if (testOnly) check(packageId != null && state.capabilities["marketplace.verify.v1"] == JsonPrimitive(true))
         val payload = packageId?.let {
             buildJsonObject {
                 put("profile", JsonPrimitive(it))
                 put("confirmed", JsonPrimitive(true))
+                if (testOnly) put("action", JsonPrimitive("test"))
             }
         }
         val result = exchange(binding, if (payload == null) "GET" else "POST", "/gateway/marketplace", payload?.toString().orEmpty())
@@ -273,6 +295,36 @@ internal class GatewayControlRepository @Inject constructor(
     }
 
     suspend fun pair(profile: PlatformV2, link: String) = beginConnection(profile, GatewayPairingLink.parse(link, System.currentTimeMillis() / 1000), false)
+
+    /** Keep the human-entered code out of the vault and every automatic retry. Only the
+     * accepted request, its original pin and device key may survive a process restart. */
+    suspend fun pairWithCode(profile: PlatformV2, offer: GatewayPairingLink, input: String) = mutex(profile.uid).withLock {
+        val code = requireNotNull(gatewayPairingCode(input))
+        val endpoint = original(profile)
+        val now = System.currentTimeMillis() / 1000
+        require(offer.expiresAt > now && offer.profileEndpoint == endpoint && offer.code.startsWith("ask_"))
+        check(pairing(profile.uid)?.let { it.expiresAt > now } != true)
+        val previous = load(profile.uid)
+        if (previous != null) {
+            check(previous.revoked && previous.pending == null && !previous.revocationPending)
+            check(
+                previous.originalEndpoint == endpoint &&
+                    previous.endpoint == offer.endpoint &&
+                    previous.installationId == offer.installationId &&
+                    previous.fingerprint == offer.fingerprint
+            )
+        }
+        val alias = "gptmobile_gateway_control_${gatewayControlDigest(profile.uid + offer.endpoint)}"
+        val pending = GatewayControlPairing(
+            profile.uid, endpoint, offer.endpoint, offer.fingerprint, offer.installationId,
+            offer.code, offer.expiresAt, alias, keys.publicKey(alias), gatewayPort = offer.gatewayPort
+        )
+        val accepted = claim(pending, code)
+        withContext(NonCancellable) {
+            savePairing(accepted)
+            publish(profile, GatewayControlPhase.PAIRING, message = "Approve this phone on the PC.", deviceFingerprint = approvalText(accepted))
+        }
+    }
 
     suspend fun connectPrivate(profile: PlatformV2, address: GatewayPairingLink) = beginConnection(profile, address, true)
 
@@ -323,20 +375,34 @@ internal class GatewayControlRepository @Inject constructor(
         gatewayControlDigest(pending.publicKey)
     }
 
-    private suspend fun claim(pending: GatewayControlPairing): GatewayControlPairing {
+    private suspend fun claim(pending: GatewayControlPairing, pairingCode: String? = null): GatewayControlPairing {
         val body = buildJsonObject {
             put("installation_id", pending.installationId)
             put("device_name", "Nexus AI Android")
             put("public_key", pending.publicKey)
+            if (pairingCode != null) put("pairing_code", pairingCode)
         }.toString()
         val result = transport.exchange(pending.endpoint, pending.fingerprint, pending.installationId, pending.code, pending.keyAlias, "POST", "/gateway/pairing/claim", body)
+        if (pairingCode != null && result.status in setOf(401, 429)) {
+            val error = (json.parseToJsonElement(result.body) as? JsonObject)?.get("error") as? JsonObject
+            when ((error?.get("code") as? JsonPrimitive)?.contentOrNull) {
+                "pairing_code_locked" -> throw GatewayPairingCodeRejected(GatewayPairingCodeRejected.Reason.LOCKED)
+                "pairing_code_required", "pairing_code_invalid" -> throw GatewayPairingCodeRejected(GatewayPairingCodeRejected.Reason.INVALID)
+                "access_revoked" -> throw GatewayPairingCodeRejected(GatewayPairingCodeRejected.Reason.REVOKED)
+                "too_many_approval_requests" -> throw GatewayPairingCodeRejected(GatewayPairingCodeRejected.Reason.PENDING_LIMIT)
+            }
+        }
         check(result.status in setOf(200, 201, 202)) { "The pairing code was not accepted. Create a new code on the PC." }
         val data = json.parseToJsonElement(result.body) as? JsonObject ?: error("Invalid pairing response.")
         val id = (data["pairing_id"] as? JsonPrimitive)?.contentOrNull
         require(id?.matches(Regex("[A-Za-z0-9_-]{1,160}")) == true)
         require(data["state"] in setOf(JsonPrimitive("awaiting_confirmation"), JsonPrimitive("approved")))
-        require((data["expires_at"] as? JsonPrimitive)?.longOrNull?.let { it > System.currentTimeMillis() / 1000 && it <= pending.expiresAt } == true)
-        return pending.copy(pairingId = id)
+        // Older Windows builds return SQLite REAL values such as 1700000000.0.
+        val rawExpiry = requireNotNull((data["expires_at"] as? JsonPrimitive)?.takeUnless { it.isString }?.doubleOrNull)
+        val expires = rawExpiry.toLong()
+        require(expires.toDouble() == rawExpiry)
+        require(expires > System.currentTimeMillis() / 1000 && expires <= pending.expiresAt)
+        return pending.copy(pairingId = id, expiresAt = expires)
     }
 
     suspend fun finishPairing(profile: PlatformV2) = mutex(profile.uid).withLock {

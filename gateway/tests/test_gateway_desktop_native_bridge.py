@@ -30,6 +30,62 @@ class NativeBridgeTest(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def native_frame(self, action, args, expected=0):
+        stream = io.StringIO(json.dumps({'protocol': native_bridge.PROTOCOL, 'action': action, 'args': args}))
+        output = io.StringIO()
+        self.assertEqual(expected, native_bridge.serve(self.root, stream, output))
+        frame = json.loads(output.getvalue())
+        self.assertEqual('error' if expected else 'result', frame['event'])
+        return frame['value']
+
+    def test_pairing_code_uses_supervisor_only_and_does_not_write_a_settings_receipt(self):
+        response = {'code': 'K4V9', 'seconds_left': 180, 'expires_at': 1800000000,
+                    'endpoint': 'http://192.168.1.4:8090/v1'}
+        lock = native_bridge.StateDirectoryLock(self.root / 'native-control-action' / 'owner')
+        lock.acquire()
+        try:
+            with patch.object(native_bridge, 'request', return_value={'result': response}) as request:
+                for payload in ({}, {'rotate': True}):
+                    self.assertEqual(response, self.native_frame('control-pairing-code', payload))
+                    request.assert_called_with(self.root.resolve(), 'control-pairing-code', payload=payload)
+                for invalid in ({'code': 'K4V9'}, {'rotate': 'true'}, {'rotate': 1}):
+                    self.assertNotIn('K4V9', str(self.native_frame('control-pairing-code', invalid, 1)))
+                self.assertEqual(2, request.call_count)
+        finally:
+            lock.release()
+        self.assertFalse((self.root / 'data' / 'native-settings-pending.json').exists())
+
+    def test_pairing_guidance_is_selected_by_error_code_without_relaying_private_manager_text(self):
+        for reason, cue in [('automatic_gateway_disabled', 'Automatic'),
+                            ('private_network_required', 'private connection'),
+                            ('control_listener_unavailable', 'Android controls')]:
+            error = ManagerRequestError({'error_code': reason, 'error': 'PRIVATE_REPLY', 'http_status': 409})
+            with self.subTest(reason=reason), patch.object(native_bridge, 'request', side_effect=error):
+                response = self.native_frame('control-pairing-code', {}, 1)
+                self.assertIn(cue, response['message'])
+                self.assertNotIn('PRIVATE_REPLY', str(response))
+
+    def test_local_marketplace_runs_installed_tool_and_respects_later_disable_or_remove(self):
+        def plugins(**args):
+            return self.native_frame('gateway-plugins', args)
+
+        def state(result):
+            self.assertEqual(1, result['version'])
+            return next(item['state'] for item in result['plugins'] if item['id'] == 'word-count')
+
+        command = {'action': 'run', 'id': 'word-count', 'input': 'Hello world'}
+        self.assertEqual('available', state(plugins()))
+        self.assertNotIn('Hello world', str(self.native_frame('gateway-plugins', command, 1)))
+        self.assertEqual('enabled', state(plugins(action='install_pack', id='starter')))
+        self.assertIn('Words: 2', plugins(**command)['output'])
+        self.assertEqual('disabled', state(plugins(action='disable', id='word-count')))
+        self.assertNotIn('Hello world', str(self.native_frame('gateway-plugins', command, 1)))
+        self.assertEqual('disabled', state(plugins(action='install_pack', id='starter')))
+        self.assertEqual('enabled', state(plugins(action='enable', id='word-count')))
+        self.assertEqual('available', state(plugins(action='remove', id='word-count')))
+        self.assertEqual('enabled', state(plugins(action='install', id='word-count')))
+        self.assertEqual('enabled', state(plugins()))
+
     def test_packaged_launcher_routes_marketplace_to_the_native_window(self):
         from desktop import entry
         from desktop.native_launch import NATIVE_VIEWS

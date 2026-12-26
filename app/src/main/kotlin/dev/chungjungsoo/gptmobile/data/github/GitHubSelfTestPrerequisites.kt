@@ -23,10 +23,22 @@ internal object GitHubSelfTestPrerequisites {
         val head = (GitHubInventoryObservation.planningRoot(source)?.get("commit_sha") as? JsonPrimitive)
             ?.takeIf { it.isString && it.content.matches(Regex("[a-fA-F0-9]{40}")) } ?: return null
         val branch = source["branch"] ?: GitHubInventoryObservation.planningRoot(source)?.get("branch")
-        val scoped = trusted.filter {
-            it["binding"] == source["binding"] &&
-                it["repository"] == source["repository"] &&
-                (branch == null || it["branch"] == null || it["branch"] == branch)
+        val pinned = (source["arguments"] as? JsonObject)?.get("commit_sha") == head
+        val context = (source["execution_context"] as? JsonObject)?.takeIf { pinned && GitHubIntegrationRunContext.valid(it) }
+        val scoped = trusted.filter { row ->
+            if (row["binding"] != source["binding"] || row["repository"] != source["repository"]) return@filter false
+            if (branch == null || row["branch"] == null || row["branch"] == branch) return@filter true
+            // For a PR suite the saved UI branch can be main. PR metadata
+            // precedes the lock and subsequent unqualified resources carry
+            // the suite context. Never reinterpret explicit foreign selectors.
+            val args = row["arguments"] as? JsonObject ?: return@filter false
+            if (!pinned || args["ref"] != null || args["branch"] != null) return@filter false
+            val sameContext = context != null && row["execution_context"] == context
+            val prerequisite = row.text("tool").githubOperationFamily() == "github_pr" &&
+                row.text("tool").substringAfter("__", "") == source.text("tool").substringAfter("__", "") &&
+                args["verify_live"] == JsonPrimitive(true) &&
+                args.text("action") in setOf("list", "context")
+            sameContext || prerequisite
         }
         // Discard previous revision epochs, including A -> B -> A. Pull head selectors
         // can legitimately differ from the selected workspace commit.

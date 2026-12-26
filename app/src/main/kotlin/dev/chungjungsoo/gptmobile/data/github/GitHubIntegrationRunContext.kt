@@ -31,6 +31,10 @@ internal object GitHubIntegrationRunContext {
         val revision = data.text("commit_sha")
         if (!repository.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) || branch.isBlank() || !sha.matches(revision) || receipt.text("binding").isBlank()) return null
         val arguments = receipt["arguments"] as? JsonObject
+        // A live branch lookup may race the PR metadata read. Its answer is
+        // useful drift evidence, never permission to lock a different SHA.
+        val pin = arguments?.text("commit_sha").orEmpty()
+        if (pin.isNotEmpty() && !pin.equals(revision, true)) return null
         val selectedBranch = arguments?.text("branch").orEmpty().ifBlank { arguments?.text("ref").orEmpty() }.ifBlank { receipt.text("workspace_branch") }
         val targetMatches = if (sha.matches(selectedBranch)) selectedBranch.equals(revision, true) else selectedBranch == branch
         if (selectedBranch.isNotBlank() && !targetMatches) return null
@@ -66,10 +70,28 @@ internal object GitHubIntegrationRunContext {
         context.text("branch").isNotBlank() &&
         context.text("context_sha256") == digest(JsonObject(context.filterKeys { it != "context_sha256" }).toString())
 
-    fun snapshot(receipts: Map<String, JsonObject>): JsonObject {
+    fun snapshot(receipts: Map<String, JsonObject>): JsonObject = snapshot(receipts, null)
+
+    fun snapshot(receipts: Map<String, JsonObject>, task: String?): JsonObject {
         val observed = receipts.values.filter { it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) }
         val saved = observed.firstNotNullOfOrNull { (it["execution_context"] as? JsonObject)?.takeIf(::valid) }
         val context = saved ?: observed.firstNotNullOfOrNull { capture(it, it.text("api_version").ifBlank { "UNKNOWN" }) }
+        // A restored suite must not silently claim coverage of a different
+        // request, connection or revision after the source selector is resolved.
+        val pullSelected = context != null && task != null && GitHubReviewComparison.latestPullRequested(task)
+        val binding = if (pullSelected) GitHubReviewComparison.taskSourceBinding(requireNotNull(task), receipts) else null
+        val sourceStatus = if (pullSelected) observed.firstOrNull { status(it) && it["repository_role"] != JsonPrimitive("READ_SOURCE") } else null
+        val sourceConflict = if (pullSelected && context != null) {
+            sourceStatus == null ||
+                binding == null ||
+                binding["binding"] != context["binding"] ||
+                !binding.text("repository").equals(context.text("repository"), true) ||
+                binding.text("tool_connection") != sourceStatus.text("tool").substringAfter("__", "") ||
+                !binding.text("head_sha").equals(context.text("commit_sha"), true) ||
+                context.text("branch") !in setOf(binding.text("branch"), binding.text("head_sha"))
+        } else {
+            false
+        }
         val toolVersions = linkedMapOf<String, String>()
         observed.forEach { receipt -> receipt.text("tool_schema_sha256").takeIf(String::isNotBlank)?.let { toolVersions.putIfAbsent(receipt.text("tool"), it) } }
         val missing = buildList {
@@ -90,6 +112,9 @@ internal object GitHubIntegrationRunContext {
                 val selectedRepository = receipt.text("repository").equals(context.text("repository"), true)
                 if (receipt.text("repository_role") == "READ_SOURCE") return@mapNotNull null
                 val reasons = buildList {
+                    if (sourceConflict && (receipt === sourceStatus || sourceStatus == null && receipt["execution_context"] == saved)) {
+                        add("REQUESTED_PR_REVISION_NOT_OBSERVED")
+                    }
                     if (receipt.text("binding").isNotBlank() && receipt["binding"] != context["binding"]) add("TASK_OR_AUTHENTICATION_BINDING_CHANGED")
                     if (receipt["execution_context_error"] != null) add("IMMUTABLE_CONTEXT_UNAVAILABLE")
                     val githubIdentity = context.text("authentication_identity_scope") == GITHUB_IDENTITY_SCOPE
@@ -154,6 +179,11 @@ internal object GitHubIntegrationRunContext {
             put("acquisition_allowed", conflicts.isEmpty())
             put("restart_required", conflicts.isNotEmpty())
             put("context", context ?: JsonNull)
+            if (binding != null && !sourceConflict) {
+                put("requested_pull_number", binding.getValue("pull_number"))
+                put("requested_base_sha", binding.getValue("base_sha"))
+                put("requested_head_sha", binding.getValue("head_sha"))
+            }
             put("missing_prerequisites", JsonArray(missing.map(::JsonPrimitive)))
             put("conflicts", JsonArray(conflicts))
             put("conflict_reason_codes", JsonArray(conflictReasons))
@@ -168,7 +198,9 @@ internal object GitHubIntegrationRunContext {
         }
     }
 
-    fun invalidated(receipts: Map<String, JsonObject>): Boolean = snapshot(receipts)["state"] == JsonPrimitive("INVALIDATED")
+    fun invalidated(receipts: Map<String, JsonObject>): Boolean = invalidated(receipts, null)
+
+    fun invalidated(receipts: Map<String, JsonObject>, task: String?): Boolean = snapshot(receipts, task)["state"] == JsonPrimitive("INVALIDATED")
 
     /** Nested graph selectors must not silently become a successful read of another source revision. */
     fun resourceConflicts(receipt: JsonObject, context: JsonObject? = receipt["execution_context"] as? JsonObject): List<String> {

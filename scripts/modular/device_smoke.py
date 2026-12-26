@@ -10,6 +10,7 @@ import time
 
 from benchmark import measure
 from build import PLUGINS
+from companion_release import SLUGS, spec
 from install import installed
 from payload_identity import identity
 
@@ -33,7 +34,33 @@ def require_stable_launch(package):
         raise ValueError("App process did not survive cold launch")
 
 
-def main(directory, receipt, commit):
+def check_companions(directory, host):
+    # Only use the dedicated ephemeral-key copies. Never replace an installed package.
+    hashes = json.loads((directory / "digests.json").read_text())
+    if set(hashes) != set(SLUGS):
+        raise ValueError("Incomplete set of signed companions")
+    targets = [spec(name) for name in SLUGS]
+    if any(installed(package) for _, package, _, _ in targets):
+        raise ValueError("An independent companion is already installed")
+    for slug, package, _, _ in targets:
+        path = directory / (slug + ".apk")
+        if installed(package):
+            raise ValueError("Refusing to replace an installed companion")
+        result = adb("install", str(path))
+        if "Success" not in result.splitlines():
+            raise ValueError("Companion installation was not confirmed: " + slug)
+        try:
+            if installed(package) != ["base"] or installed(host) != ["base"]:
+                raise ValueError("Companion must install separately from the Lite host")
+            require_stable_launch(host)
+        finally:
+            if adb("uninstall", package) != "Success" or installed(package):
+                raise ValueError("Unable to clean up companion: " + slug)
+        require_stable_launch(host)
+    return hashes
+
+
+def main(directory, receipt, commit, companions=None):
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise ValueError("Expected an exact commit")
     catalog = json.loads((directory / "catalog.json").read_text())
@@ -55,6 +82,7 @@ def main(directory, receipt, commit):
         created = True
         require_stable_launch(package)
         base_measurement = measure(package, 3)
+        companion_hashes = check_companions(companions, package) if companions is not None else {}
         for arguments in (["--add", plugin] for plugin in PLUGINS):
             subprocess.run([sys.executable, "scripts/modular/install.py", str(directory), *arguments], check=True)
         require_stable_launch(package)
@@ -67,6 +95,7 @@ def main(directory, receipt, commit):
             "deviceFingerprintSha256": hashlib.sha256(fingerprint.encode()).hexdigest(),
             "payloadIdentity": identity(directory), "physicalDevice": True, "checks": ["base-install", "all-plugin-installs", "cold-launch", "all-plugin-removals"],
             "measurements": {"base": base_measurement, "allPlugins": full_measurement},
+            "companionSha256": companion_hashes,
             "inferenceQualified": False, "migrationQualified": False
         }, indent=2) + "\n")
     finally:
@@ -81,5 +110,6 @@ if __name__ == "__main__":
     parser.add_argument("receipt", type=Path)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--dedicated-device", action="store_true", required=True)
+    parser.add_argument("--companions", type=Path)
     args = parser.parse_args()
-    main(args.directory, args.receipt, args.commit)
+    main(args.directory, args.receipt, args.commit, args.companions)

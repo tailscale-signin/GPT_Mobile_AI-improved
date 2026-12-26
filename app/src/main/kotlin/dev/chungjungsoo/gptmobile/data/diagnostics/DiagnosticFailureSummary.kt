@@ -160,12 +160,23 @@ internal fun diagnosticFailureSummary(
         ?: retained.firstNotNullOfOrNull { item -> (item.payload["stop_reason"] as? JsonObject)?.text("code")?.let { Value(it, item.source, item.recordId) } }
         ?: terminalCode?.let { Value(it, "TERMINAL_ERROR") }
     val failure = terminalRecoveryCode?.let { Value(it, "TERMINAL_ERROR") } ?: retainedFailure
-    // An older allocation refusal must not lend its stage or wait action to a
-    // different current failure, even when both observations belong to this run.
-    val causal = causalCandidates.filter { item ->
-        item.recordId == failure?.recordId ||
-            listOfNotNull(item.payload["verification_failure"] as? JsonObject, item.payload["failure_details"] as? JsonObject, item.payload)
-                .none { it["failure_origin"] == JsonPrimitive("LOCAL_RESOURCE") }
+    val outputLimit = verification?.takeIf {
+        !reviewResolved && runStatus == "BLOCKED" && failure?.value == OutputContinuationDiagnosis.FAILURE && it.recordId == failure.recordId
+    }?.let { current ->
+        OutputContinuationDiagnosis.project(current.payload)?.let { current.copy(payload = it) }
+    }
+    val causal = if (outputLimit != null) {
+        // An exhausted final synthesis is a local decision. The last provider
+        // checkpoint may describe a different attempt, even within this run.
+        listOf(outputLimit)
+    } else {
+        // An older allocation refusal must not lend its stage or wait action to a
+        // different current failure, even when both observations belong to this run.
+        causalCandidates.filter { item ->
+            item.recordId == failure?.recordId ||
+                listOfNotNull(item.payload["verification_failure"] as? JsonObject, item.payload["failure_details"] as? JsonObject, item.payload)
+                    .none { it["failure_origin"] == JsonPrimitive("LOCAL_RESOURCE") }
+        }
     }
     val retainedTaskState = read("task_state")
     val terminalRunState = runStatus?.takeIf { it in AgentRunStatus.terminal }
@@ -181,14 +192,20 @@ internal fun diagnosticFailureSummary(
     }
     val taskOutcome = read("task_outcome")
     val approvalState = read("approval_state")
-    val stopCode = if (terminalRecoveryCode != null) failure else read("stop_code") ?: failure
+    val stopCode = when {
+        terminalRecoveryCode != null -> failure
+        outputLimit != null -> Value(OutputContinuationDiagnosis.STOP, outputLimit.source)
+        else -> read("stop_code") ?: failure
+    }
     val failedStage = terminalRecoveryCode?.let { Value(if (it == "LOCAL_MEMORY_RESUME_BLOCKED") "memory_recovery" else "lifecycle", "FAILURE_CODE_POLICY") } ?: readFrom(causal, "failed_stage")
+        ?: outputLimit?.let { Value(OutputContinuationDiagnosis.STAGE, "FAILURE_CODE_POLICY") }
         ?: readFrom(causal, "phase")?.takeIf { it.value.matches(Regex("[a-z][a-z0-9_]{1,63}")) }
         ?: Regex(";\\s*([a-z][a-z0-9_]{2,63})\\)").find(terminalError.orEmpty())?.groupValues?.get(1)?.let { Value(it, "TERMINAL_ERROR") }
     val recoveryAction = readFrom(causal, "recovery_action", "next_action") ?: when (failure?.value) {
         "PROVIDER_WAIT_CHECKPOINT_CHANGED", "RESEARCH_RECOVERY_ACTION_CHANGED", "LOCAL_MEMORY_RESUME_BLOCKED" -> "REVIEW_SAVED_RECOVERY"
         "conversation_conflict", "CONVERSATION_CONFLICT" -> "RECONCILE_ACTIVE_GATEWAY_JOB"
         "tool_results_required", "GATEWAY_TOOL_RESULTS_REQUIRED", "CLIENT_TOOL_RESULTS_REQUIRED" -> "RESUME_WITH_RETAINED_TOOL_RESULTS"
+        OutputContinuationDiagnosis.FAILURE -> OutputContinuationDiagnosis.ACTION.takeIf { outputLimit != null }
         "EXECUTION_SELECTION_INVALID" -> "REFRESH_SELECTED_PROFILE_AND_GATEWAY_READINESS"
         else -> null
     }?.let { Value(it, "FAILURE_CODE_POLICY") }
@@ -275,6 +292,14 @@ internal fun diagnosticFailureSummary(
             put("prior_interruption_code", record("prior_interruption_code", retainedFailure))
         }
         put("recovery_action", record("recovery_action", recoveryAction))
+        if (outputLimit != null) {
+            for (key in listOf("continuations_used", "continuation_limit", "failed_stage_dispatched")) {
+                outputLimit.payload[key]?.let {
+                    put(key, it)
+                    sources[key] = JsonPrimitive(outputLimit.source)
+                }
+            }
+        }
         // This bounded envelope survives when large workspace/log stages are
         // deferred. Keep the actual cause's phase and safe stack identity, never
         // an exception message or a successful earlier invocation's failure.

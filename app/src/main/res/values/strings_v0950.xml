@@ -53,7 +53,7 @@
     <string formatted="false" name="v0950_low_sample_10261">Low sample</string>
     <string formatted="false" name="v0950_mcp_upstream_attempts_are_correlated_when_obs_759db">MCP upstream attempts are correlated when observed; other producers may not report them. Discovery and connection checks are not tool uses. A server response does not verify every operation.</string>
     <string formatted="false" name="v0950_measurement_coverage_53769">Measurement coverage</string>
-    <string formatted="false" name="v0950_model_delegation_7637c">ULTRA 1.0</string>
+    <string formatted="false" name="v0950_model_delegation_7637c">Ultra mode</string>
     <string formatted="false" name="v0950_model_details_5ddbc">Model details</string>
     <string formatted="false" name="v0950_model_filters_d4bb9">Model filters</string>
     <string formatted="false" name="v0950_move_up_c66fe">Move up</string>

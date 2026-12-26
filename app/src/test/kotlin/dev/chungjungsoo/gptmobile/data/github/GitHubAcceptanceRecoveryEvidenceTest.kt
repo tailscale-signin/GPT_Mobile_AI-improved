@@ -148,6 +148,30 @@ class GitHubAcceptanceRecoveryEvidenceTest {
         assertTrue(evidence.isEmpty())
     }
 
+    @Test fun compactPrerequisitesRetainOnlyKnownPositiveBlockersWithoutInferringRecoveryAuthority() {
+        val verdict = json(
+            """{"execution_ledger":{"required_criteria":7,"verified_criteria":4,"remaining_criteria":3},
+                "resume_allowed":false,"stop_reason":{"code":"CAPABILITY_PREREQUISITES_MISSING",
+                "required_capability_blocker_counts":{"CONTINUATION_REQUIRED":3,"AUTHORIZATION_REQUIRED":0,"APPROVAL_REQUIRED":"1","private":1},
+                "blocking_capabilities":[{"id":"repository_graph__private:query","blocker_code":"CONTINUATION_REQUIRED","next_action":"private"},
+                    {"id":"github_commit:branch","blocker_code":"APPROVAL_REQUIRED"},{"id":"private:query","blocker_code":"CONTINUATION_REQUIRED"}]}}"""
+        )
+        val before = verdict.toString()
+        val fields = GitHubAcceptanceReportDiagnostics.fields(verdict, retainedReport = true)
+        assertEquals(JsonPrimitive("RETAINED_VERDICT"), fields["acceptance_evidence_scope"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("CONTINUATION_REQUIRED"))), fields["acceptance_prerequisite_blockers"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("repository_graph"))), fields["acceptance_blocked_operation_families"])
+        assertFalse("private" in fields.toString())
+        assertFalse("acceptance_acquisition_allowed" in fields)
+        assertFalse("acceptance_additional_blocked_family_count" in fields)
+        assertFalse("resume_allowed" in fields)
+        assertEquals(before, verdict.toString())
+        val other = json(before.replace("CAPABILITY_PREREQUISITES_MISSING", "OTHER"))
+        assertTrue(GitHubAcceptanceReportDiagnostics.fields(other, retainedReport = true).isEmpty())
+        val restored = JsonObject(verdict + json("""{"acceptance_ledger":{"capabilities":[]},"test_checklist":{"preparation":{"schema":"github.integration-preparation.v1","blockers":[]}}}"""))
+        assertTrue(GitHubAcceptanceRecoveryEvidence.fields(restored).isEmpty())
+    }
+
     @Test fun expiredPreparationUsesTheExistingPublicDeadlineVocabulary() {
         for (remainingKnown in listOf(true, false)) {
             val verdict = json("""{"completion_verified":false,"test_checklist":{"preparation":{"schema":"github.integration-preparation.v1","status":"TIME_WINDOW_EXPIRED","ready_read_count":0,"additional_ready_read_count":0,"owned_fixture_creation_admissible":false,"budget":{"remaining_known":$remainingKnown,"acquisition_allowed":false,"stop_reason":"ACCEPTED_TASK_DEADLINE_REACHED"}}}}""")

@@ -760,6 +760,49 @@ class AgentToolResolverTest {
     }
 
     @Test
+    fun webPauseStopsBuiltInsConnectionsAndPreviouslyResolvedReads() = runBlocking {
+        val profile = PlatformV2(uid = "web", name = "Web")
+        val settings = ResolverFakeSettingRepository(listOf(profile))
+        val dao = ResolverFakeToolConnectionDao()
+        val key = ResolverFakeSecretVault(mapOf("brave" to "fixture".encodeToByteArray()))
+        dao.bind(connection("source", ToolConnectionType.BRAVE, secretRef = "brave"), binding(profile.uid, "source", "web_search"))
+        val discovery = resolver(dao, key, settings)
+        suspend fun sources() = discovery.resolve(profile.uid).filter { it.realToolName in setOf("read_url", "web_search") }
+        val active = sources()
+        assertTrue(active.any { it.connectionUid == "source" })
+        assertTrue(active.any { it.realToolName == "read_url" })
+        settings.features = settings.features.withToolPluginEnabled(ToolPluginId.WEB_ACCESS, false)
+        assertTrue(sources().isEmpty())
+        assertTrue(discovery.testBuiltInWebSearch().isError)
+        assertTrue(active.none { it.executionAdmission(buildJsonObject {})() })
+        settings.features = settings.features.withToolPluginEnabled(ToolPluginId.WEB_ACCESS, true)
+        assertEquals(active.map { it.modelToolName }, sources().map { it.modelToolName })
+    }
+
+    @Test
+    fun nativeSerpApiRequiresLiveCredentialAndFallsBackOnlyToPermittedPublicPages() = runBlocking {
+        val profile = PlatformV2(uid = "profile", name = "Shopping")
+        val settings = ResolverFakeSettingRepository(listOf(profile), amazonEnabled().withAmazonMethod(true).withProfileToolPluginEnabled(profile.uid, ToolPluginId.AMAZON_FREE, true))
+        val dao = ResolverFakeToolConnectionDao()
+        dao.upsertConnection(connection("shop", ToolConnectionType.AMAZON_SERPAPI, secretRef = "serp"))
+        val vault = ResolverFakeSecretVault(mapOf("serp" to "fixture".encodeToByteArray()))
+        val discovery = resolver(dao, vault, settings, amazonFree = mockk<AmazonHtmlProvider>())
+        suspend fun search() = discovery.resolve(profile.uid).single { it.realToolName == AmazonSearchTool.SEARCH }
+        val paid = search()
+        assertEquals("shop", paid.connectionUid)
+        assertTrue(paid.executionAdmission(buildJsonObject {})())
+        vault.delete("serp")
+        assertFalse(paid.executionAdmission(buildJsonObject {})())
+        assertEquals(AmazonNativeTool.SEARCH, search().modelToolName)
+        vault.put("serp", "new-fixture".encodeToByteArray())
+        assertFalse(paid.executionAdmission(buildJsonObject {})())
+        settings.features = settings.features.withAmazonMethod(false)
+        assertEquals(AmazonNativeTool.SEARCH, search().modelToolName)
+        settings.features = settings.features.withAmazonEnabled(false)
+        assertFalse(discovery.resolve(profile.uid).any { it.isAmazonProductTool() })
+    }
+
+    @Test
     fun conversationDelegationCannotEnableDisabledGlobalPolicyAndCanRestrictEnabledDefaults() = runBlocking {
         val main = PlatformV2(uid = "main", name = "Main", compatibleType = ClientType.OPENAI)
         val helper = PlatformV2(uid = "helper", name = "Helper", compatibleType = ClientType.OLLAMA, apiUrl = "http://localhost:11434")

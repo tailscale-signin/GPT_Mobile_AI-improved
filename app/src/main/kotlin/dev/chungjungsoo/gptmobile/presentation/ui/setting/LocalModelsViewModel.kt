@@ -88,6 +88,7 @@ class LocalModelsViewModel @Inject constructor(
     val catalogStatus: StateFlow<dev.chungjungsoo.gptmobile.data.catalog.CatalogSnapshot?> = mutableCatalogStatus
     private var refreshJob: Job? = null
     fun refreshCatalog() {
+        if (!dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.available) return
         if (refreshJob?.isActive == true) return
         refreshJob = viewModelScope.launch {
             val snapshot = modelCatalogRepository.getSnapshot(refresh = true)
@@ -280,6 +281,7 @@ class LocalModelsViewModel @Inject constructor(
     }
 
     private fun scheduleHuggingFaceSearch(query: String, immediate: Boolean = false) {
+        if (!dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.available) return
         huggingFaceSearchJob?.cancel()
         val client = huggingFaceModelSearchClient
         if (client == null) {
@@ -321,6 +323,7 @@ class LocalModelsViewModel @Inject constructor(
     }
 
     fun onDownloadClick(entry: CatalogEntry) {
+        if (!dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.available) return
         downloadActions.requestDownload(entry, currentStatus(entry.id))
     }
 
@@ -373,6 +376,7 @@ class LocalModelsViewModel @Inject constructor(
     suspend fun inspectImport(source: dev.chungjungsoo.gptmobile.data.localmodel.LocalModelSource) = inspectImport(source.uri, source.folder)
 
     suspend fun inspectImport(uri: Uri, folder: Boolean): dev.chungjungsoo.gptmobile.data.localmodel.LocalImportPreview = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.requireInstalled()
         val resolver = checkNotNull(importContext).contentResolver
         var name = uri.lastPathSegment.orEmpty()
         var size: Long? = null
@@ -463,6 +467,7 @@ class LocalModelsViewModel @Inject constructor(
     fun importCustomModel(contentResolver: ContentResolver, source: dev.chungjungsoo.gptmobile.data.localmodel.LocalModelSource) = importCustomModel(contentResolver, source.uri, source.folder, source.mode)
 
     fun importCustomModel(contentResolver: ContentResolver, uri: Uri, folder: Boolean = false, mode: dev.chungjungsoo.gptmobile.data.localmodel.LocalModelSource.Mode = dev.chungjungsoo.gptmobile.data.localmodel.LocalModelSource.Mode.LINK) {
+        if (!dev.chungjungsoo.gptmobile.RuntimePlugin.LOCAL.available) return
         val context = importContext ?: return
         if (importActive.value) return
         importScheduling.value = true

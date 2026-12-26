@@ -224,9 +224,13 @@ class ExecutionBindings:
             allowed.update({public, public + '/v1'} if not public.endswith('/v1') else {public, public[:-3]})
         if selected['configured_endpoint'] not in allowed:
             raise ExecutionBindingError('EXECUTION_ENDPOINT_UNAVAILABLE', 'The selected address is not an authorized route to this configured backend.')
+        from v14.retrieval_local import bound_local_scope
+        with bound_local_scope(route, selected):
+            return self._prepare(principal, selected, route)
+
+    def _prepare(self, principal, selected, route):
         observation = self.capabilities.inspect(route, selected['requested_model_id'], force=True)
         self.capabilities.require(observation, selected)
-        self.capabilities.require_local(route, selected)
         parameters = selected['generation_parameters']
         self._require_template_options(observation, parameters)
         # Bind the transition instruction by digest. It must never appear in
@@ -325,10 +329,14 @@ class ExecutionBindings:
         return binding, route
 
     def validate(self, principal, binding_id, *, force=False):
+        from v14.retrieval_local import bound_local_scope
         binding, route = self.bound_route(principal, binding_id)
-        observation = self.capabilities.inspect(route, binding['requested_model_id'], force=force)
+        with bound_local_scope(route, binding):
+            # Token counting may send the prompt before queue admission. Do not
+            # reuse a previous local observation across those operations.
+            observation = self.capabilities.inspect(route, binding['requested_model_id'],
+                force=force or 'LOCAL_ONLY' in binding['required_capability_policy'])
         self.capabilities.require(observation, binding)
-        self.capabilities.require_local(route, binding)
         self._require_template_options(observation, binding['generation_parameters'])
         for field, observed in (('admitted_model_revision', 'model_revision'), ('admitted_template_digest', 'template_digest')):
             if binding.get(field) is not None and observation.get(observed) != binding[field]:

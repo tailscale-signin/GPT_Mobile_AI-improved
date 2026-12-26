@@ -22,7 +22,7 @@ internal fun VoiceRecognitionModelChoices(
     automaticComputeReady: Boolean = true,
     showAdvanced: Boolean = true
 ) {
-    VoiceChoice("Local recognition model", model.id, VoiceRecognitionModel.entries.map { it.id to it.title }, { selectModel(VoiceRecognitionModel.fromSaved(it)) }, enabled = automaticComputeReady)
+    VoiceChoice("Local recognition model", model.id, VoiceRuntimeChoices.recognition(dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.bundled).map { it.id to it.title }, { selectModel(VoiceRecognitionModel.fromSaved(it)) }, enabled = automaticComputeReady)
     val routes = VoiceRecognitionModelCatalog.computes(model)
     if (routes.size > 1) {
         VoiceChoice(

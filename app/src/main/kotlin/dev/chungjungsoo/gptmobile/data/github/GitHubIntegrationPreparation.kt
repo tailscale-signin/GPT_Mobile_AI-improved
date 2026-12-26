@@ -42,7 +42,7 @@ internal object GitHubIntegrationPreparation {
         val budget = stageBudget ?: GitHubChecklistBudget.checkpoint(receipts, remainingToolCalls, GitHubSelfTestFixtures.minimumCalls(tools), acceptedContract)
         val remaining = (budget["remaining_calls"] as? JsonPrimitive)?.intOrNull ?: GitHubChecklistBudget.remaining(receipts, remainingToolCalls)
         val deadlineReached = budget["stop_reason"] == JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED")
-        val revision = GitHubIntegrationRunContext.snapshot(receipts)
+        val revision = GitHubIntegrationRunContext.snapshot(receipts, task)
         val revisionInvalidated = revision["state"] == JsonPrimitive("INVALIDATED")
         val pinned = revision["context"] as? JsonObject
         val source = receipts.values.firstOrNull { it["receipt_id"] == pinned?.get("source_receipt_id") }

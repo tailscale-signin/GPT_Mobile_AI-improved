@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.voice
 import ai.moonshine.voice.JNI
 import ai.moonshine.voice.TranscriberOption
 import ai.moonshine.voice.Transcript
+import dev.chungjungsoo.gptmobile.RuntimePlugin
 import java.io.File
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -12,7 +13,7 @@ import java.util.concurrent.atomic.AtomicLong
  * it directly avoids Transcriber's completed-line map retaining IDs across turns.
  * Every call belongs to MoonshineVoiceRecognizer's serial worker/native gate.
  */
-internal class MoonshineStreamDecoder(private val native: MoonshineNativeApi = JniMoonshineNativeApi()) : LocalSpeechDecoder {
+internal class MoonshineStreamDecoder(private val native: MoonshineNativeApi = moonshineApi(JNI.MOONSHINE_MODEL_ARCH_TINY_STREAMING, false)) : LocalSpeechDecoder {
     private var model = -1
     private var stream = -1
     private var style = VoiceListeningStyle.NATURAL
@@ -167,7 +168,7 @@ internal class MoonshineStreamDecoder(private val native: MoonshineNativeApi = J
 
         fun forModel(
             model: VoiceRecognitionModel,
-            nativeFactory: (Int, Boolean) -> MoonshineNativeApi = { architecture, timestamps -> JniMoonshineNativeApi(architecture, timestamps) }
+            nativeFactory: (Int, Boolean) -> MoonshineNativeApi = ::moonshineApi
         ): MoonshineStreamDecoder {
             require(model.engine == VoiceRecognitionEngine.MOONSHINE)
             return MoonshineStreamDecoder(nativeFactory(requireNotNull(model.nativeArchitecture), model.timingCapability == VoiceRecognitionTimingCapability.WORD))
@@ -187,6 +188,13 @@ internal interface MoonshineNativeApi {
     fun freeModel(model: Int)
     fun setKeyterms(model: Int, terms: String): Int = JNI.MOONSHINE_ERROR_NONE
 }
+
+private fun moonshineApi(architecture: Int, timestamps: Boolean): MoonshineNativeApi =
+    if (RuntimePlugin.VOICE.bundled) {
+        JniMoonshineNativeApi(architecture, timestamps)
+    } else {
+        VoiceCompanionRecognition(architecture, timestamps)
+    }
 
 private class JniMoonshineNativeApi(
     private val architecture: Int = JNI.MOONSHINE_MODEL_ARCH_TINY_STREAMING,

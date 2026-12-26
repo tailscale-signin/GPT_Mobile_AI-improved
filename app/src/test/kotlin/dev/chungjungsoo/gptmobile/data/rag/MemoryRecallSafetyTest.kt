@@ -84,4 +84,18 @@ class MemoryRecallSafetyTest {
         assertFalse(prefix.contains("\"evidenceKind\":\"USER_STATEMENT\""))
         assertTrue(MemoryRecallPolicy.select("my concise replies", listOf(fact), FactVaultSettings(), now = 101).isEmpty())
     }
+
+    @Test fun practicalQuestionsRecallOnlyApplicablePersonalDefaults() {
+        val price = preference("currency", "CAD", "PREFERS")
+        val home = preference("home", "Toronto", "LOCATED_IN")
+        val zone = preference("zone", "America/Toronto", "TIMEZONE")
+        val avoid = preference("food", "coffee", "AVOIDS")
+        val facts = listOf(price, home, zone, avoid)
+        fun forQuery(text: String) = MemoryRecallPolicy.select(text, facts, FactVaultSettings(semanticRecall = false))
+        assertEquals(listOf(price), forQuery("How much does it cost?"))
+        assertEquals(listOf(home), forQuery("Find a library nearby"))
+        assertEquals(listOf(zone), forQuery("Convert the meeting to my local time"))
+        assertTrue(forQuery("Show the price in USD").isEmpty())
+        assertTrue(forQuery("Explain camera lenses").isEmpty())
+    }
 }

@@ -161,6 +161,24 @@ class GitHubIntegrationStopReasonTest {
         assertEquals(JsonPrimitive("TOOL_BUDGET_EXHAUSTED"), stop(budget = 0)["code"])
     }
 
+    @Test fun partialChecklistNamesContinuationAndAccessGapsWithoutGrantingResume() {
+        val checklist = json(
+            """{"authorized_catalog":{"complete":true},"capabilities":[
+                {"id":"repository_graph:query","required":true,"status":"BLOCKED","blocker_code":"CONTINUATION_REQUIRED"},
+                {"id":"github_ci:logs","required":true,"status":"BLOCKED","blocker_code":"AUTHORIZATION_REQUIRED"},
+                {"id":"github_commit:create","required":true,"status":"BLOCKED","blocker_code":"APPROVAL_REQUIRED"}
+            ]}"""
+        )
+        val stop = GitHubIntegrationReport.stopReason("Test all GitHub tools", emptyMap(), emptyList(), 8, checklist)
+        assertEquals(JsonPrimitive("RESOLVE_CAPABILITY_PREREQUISITE"), stop["recovery_action"])
+        assertEquals("BLOCKED", GitHubIntegrationReport.taskOutcome(stop))
+        assertFalse("independent_read_candidates" in stop)
+        val detail = (stop.getValue("detail") as JsonPrimitive).content
+        assertTrue(detail.contains("exact saved continuation"))
+        assertTrue(detail.contains("selected account's access"))
+        assertTrue(detail.contains("existing approval request"))
+    }
+
     @Test fun phoneGraphPrerequisitesNameTheGatewayAndRetainTheRequiredChecks() {
         val checkpoint = json(
             """{"authorized_catalog":{"complete":true},"capabilities":[

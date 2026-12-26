@@ -280,11 +280,7 @@ private fun ChatMarkdownContent(
                         val sourceWithoutMetadata = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(request.content)
                         val nativePayload = sourceWithoutMetadata.trim()
                         val standalone = !request.streaming &&
-                            request.wording == null &&
-                            request.provenance == null &&
-                            nativePayload.length in 2..32768 &&
-                            nativePayload.startsWith("{") &&
-                            dev.chungjungsoo.gptmobile.data.model.VisualFenceAdapter.parse("json", nativePayload) != null
+                            dev.chungjungsoo.gptmobile.data.model.VisualFenceAdapter.standalone(nativePayload) != null
                         val visibleSource = if (standalone) {
                             "```json\n$nativePayload\n```"
                         } else {
@@ -673,12 +669,12 @@ private fun ChatMarkdownContent(
                                 null
                             }
                         }
-                        if (visualFence && unfinished && streaming) {
+                        if (unfinished && streaming && (visualFence || dev.chungjungsoo.gptmobile.data.model.VisualFenceAdapter.looksVisual(code))) {
                             Text(VISUAL_PENDING, style = MaterialTheme.typography.bodySmall)
                         } else if (dataset != null) {
                             Column {
                                 AnswerDatasetCard(dataset)
-                                if (!visualFence) {
+                                if (!visualFence || cleanLang == "mermaid") {
                                     var showSource by remember(code) { mutableStateOf(false) }
                                     TextButton(onClick = { showSource = !showSource }) { Text(if (showSource) "Hide source" else "Show source") }
                                     if (showSource) {

@@ -16,7 +16,10 @@ internal enum class GitHubIntegrationTestMode(val token: String) {
     companion object {
         private val marker = Regex("^\\[github-integration-mode:([^]\\r\\n]+)]$")
 
-        fun metadataLine(line: String): Boolean = marker.matches(line.trim()) || GitHubChecklistScope.paginationMetadataLine(line)
+        fun metadataLine(line: String): Boolean = marker.matches(line.trim()) ||
+            GitHubChecklistScope.paginationMetadataLine(line) ||
+            GitHubRepresentativeScope.metadataLine(line) ||
+            GitHubIntegrationExecutionMode.entries.any { it.marker == line }
 
         /** Unmarked saved tasks keep their accepted scope. Conflicting new selections fail closed. */
         fun selected(task: String): GitHubIntegrationTestMode? {

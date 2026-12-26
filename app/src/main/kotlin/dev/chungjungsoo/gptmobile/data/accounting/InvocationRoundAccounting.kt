@@ -123,6 +123,8 @@ internal class InvocationRoundAccounting(
         dispatch.compiledResearchReceipt?.let { put("compiled_research_envelope", it) }
         put("invocation_id", kotlinx.serialization.json.JsonPrimitive(record.id))
         dispatch.preparedRoute?.let { put("prepared_route", it) }
+        if (dispatch.gatewayReceiptExpected) put("gateway_receipt_expected", true)
+        dispatch.gatewayExecution?.let { put("gateway_execution", it) }
         providerReceipt?.let { put("provider_receipt", it) }
         gatewayCapabilityFailure?.let { put("gateway_capability_failure", it) }
         put("input_reservation", kotlinx.serialization.json.JsonPrimitive(record.inputTokens))

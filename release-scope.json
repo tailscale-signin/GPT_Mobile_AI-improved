@@ -3386,6 +3386,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/PhoneOptimizationTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/PhoneWorkloadRecommendationTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/PlannedLocalRuntimeTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/ProcessLocalRuntimeConnectionTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/ThermalForecastTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDatasetProjectionTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDatasetTest.kt",

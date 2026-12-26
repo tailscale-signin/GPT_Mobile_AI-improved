@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14.contracts import CompiledContract, SchemaValidationError, model_schema, validate_arguments
+from v14.conversations import Conversations, generation_binding
 from v14.execution_lanes import ExecutionLane, control_call
 from v14.inference_resources import MIB, admission
 from v14.inference_scheduler import FairInferenceScheduler, Ticket
@@ -119,7 +120,12 @@ class ScalabilityAdmissionTests(unittest.TestCase):
         async def run():
             state = ServiceState(1)
             entered, release, finished = threading.Event(), threading.Event(), threading.Event()
-            row = dict(job_id='retained', principal='owner', payload_json='{}', accepted_at=time.time())
+            now = time.time()
+            raw = json.dumps({'model': 'selected'})
+            row = dict(job_id='retained', principal='owner', payload_json=raw, accepted_at=now, deadline=now + 60,
+                       binding_fingerprint=generation_binding('a' * 64, 'retained', 'owner', now + 60, raw))
+            journal = Conversations(SimpleNamespace())
+            journal.pending_generation = lambda: [row]
             calls = []
             def process(*args):
                 calls.append('physical')
@@ -127,7 +133,7 @@ class ScalabilityAdmissionTests(unittest.TestCase):
                 release.wait(3)
                 return 200, {}
             runtime = SimpleNamespace(GATEWAY_DURABLE_JOBS=True,
-                gateway_conversations=SimpleNamespace(pending_generation=lambda: [row]),
+                gateway_conversations=journal,
                 device_store=SimpleNamespace(owns=lambda *args: True),
                 job_registry_lock=threading.RLock(), job_registry={'retained': {'status': 'queued', 'generation': 1}},
                 singleflight_lock=threading.RLock(), singleflight_workers={}, process_chat_payload=process,

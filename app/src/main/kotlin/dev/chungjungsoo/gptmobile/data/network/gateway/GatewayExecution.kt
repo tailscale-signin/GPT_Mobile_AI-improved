@@ -12,6 +12,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
 
 /** An explicit inference lock is inherited by child model requests. GitHub API reads are separate. */
 internal class LocalGatewayTurn(private val uid: String, private val endpoint: String, private val model: String) : AbstractCoroutineContextElement(Key) {
@@ -56,9 +59,13 @@ internal data class GatewayExecution(
     val vramUsedMiB: Long? = null,
     val vramTotalMiB: Long? = null,
     val temperatureC: Double? = null,
-    val powerW: Double? = null
+    val powerW: Double? = null,
+    /** A loopback URL can be a relay. Only the local-only contract checks local model weights. */
+    val localOnly: Boolean = false
 ) {
     fun confirms(requested: String): Boolean = state == "VERIFIED" && !executionId.isNullOrBlank() && !model.isNullOrBlank() && (requested.isBlank() || model == requested)
+
+    fun confirmsLocal(requested: String): Boolean = localBackend && localOnly && confirms(requested)
 
     companion object {
         private val codec = Json { ignoreUnknownKeys = true }
@@ -69,10 +76,17 @@ internal data class GatewayExecution(
 
         fun parse(body: String, requestId: String? = null, expectedGateway: String? = null): GatewayExecution? {
             if (body.length > 8192) return null
-            val sample = runCatching { codec.decodeFromString<GatewayExecution>(body) }.getOrNull() ?: return null
+            val sample = runCatching {
+                val payload = codec.parseToJsonElement(body) as? JsonObject ?: return null
+                for (key in listOf("localBackend", "localOnly")) {
+                    if (key in payload && payload[key] !in setOf(JsonPrimitive(true), JsonPrimitive(false))) return null
+                }
+                codec.decodeFromJsonElement<GatewayExecution>(payload)
+            }.getOrNull() ?: return null
             with(sample) {
                 if (version != 1 || !identity.matches(gatewayId) || !engine.matches(provider) || state !in states) return null
                 if (expectedGateway != null && expectedGateway != gatewayId) return null
+                if (state == "VERIFIED" && localOnly && !localBackend) return null
                 if (executionId != null && !execution.matches(executionId)) return null
                 if ((state != "IDLE" && executionId == null) || (requestId != null && executionId != requestId)) return null
                 if (model != null && reportedModelIdentifier(model) == null) return null

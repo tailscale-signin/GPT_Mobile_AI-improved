@@ -195,6 +195,8 @@ class GitHubEvidenceCheckpointIntegrationTest {
         val malformed = gateway.keys.map { JsonObject(gateway - it) } + listOf(
             JsonObject(gateway + ("gateway_provider" to JsonPrimitive("https://private.invalid"))),
             JsonObject(gateway + ("gateway_local_backend" to JsonPrimitive("true"))),
+            JsonObject(gateway + ("gateway_local_only" to JsonPrimitive("true"))),
+            JsonObject(gateway + mapOf("gateway_local_only" to JsonPrimitive(true), "gateway_local_backend" to JsonPrimitive(false))),
             JsonObject(gateway + ("gateway_execution_id" to JsonPrimitive("invalid")))
         )
         for (fields in malformed) {
@@ -202,7 +204,11 @@ class GitHubEvidenceCheckpointIntegrationTest {
             assertFalse(GitHubIntegrationParticipation.verified(bad))
             assertTrue(runCatching { owner.finishFinalExplanation(reservation, bad, 0, emptySet()) }.exceptionOrNull() is IllegalArgumentException)
         }
-        assertTrue(owner.finishFinalExplanation(reservation, withGateway(gateway), 0, emptySet()))
+        val legacy = withGateway(gateway)
+        assertTrue(GitHubIntegrationParticipation.verified(legacy))
+        assertTrue(GitHubIntegrationParticipation.notice(GitHubIntegrationExecutionMode.AI_ASSISTED, legacy).contains("Where the model ran is unverified"))
+        val strict = JsonObject(gateway + ("gateway_local_only" to JsonPrimitive(true)))
+        assertTrue(owner.finishFinalExplanation(reservation, withGateway(strict), 0, emptySet()))
         val restored = book(rows).reserveFinalExplanation(input, 0, emptySet())
         assertFalse(restored.first)
         assertTrue(GitHubIntegrationParticipation.verified(restored.second))

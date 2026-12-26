@@ -9,8 +9,10 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ProviderConnection
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ClientType
+import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -66,6 +68,50 @@ class GatewayExecutionSelectionTest {
             result.copy(capabilities = JsonObject(result.capabilities + ("reported_model_id" to JsonPrimitive("B")))).verify(selection)
         }
         assertEquals(result, Json.decodeFromString<GatewayExecutionAdmission>(Json.encodeToString(result)))
+    }
+
+    private val locked = AppFeatureSettings(
+        localOnlyGatewayProfiles = mapOf(profile.uid to gatewayExclusiveConnectionKey(profile.uid, profile.apiUrl))
+    )
+
+    @Test fun localOnlyEngineeringRequiresExplicitModelAndTheLockedInferenceEndpoint() {
+        val selected = locked.engineeringSelection(profile.copy(model = "chat-model"), null, "chat", null, null)
+        assertEquals("chat-model", selected.requestedModelId)
+        assertEquals(listOf("SELECTED_ONLY", "MODEL_IDENTITY", "CONTEXT_BUDGET", "LOCAL_ONLY"), selected.requiredCapabilityPolicy)
+        assertEquals(selected, Json.decodeFromString<GatewayExecutionSelection>(Json.encodeToString(selected)))
+        for (other in listOf(profile.copy(apiUrl = "http://localhost:8080/v1"), profile.copy(model = "auto"), profile.copy(model = "AUTOMATIC"))) {
+            assertThrows(IllegalStateException::class.java) { locked.engineeringSelection(other, null, "chat", null, null) }
+        }
+    }
+
+    @Test fun legacyGatewayCannotAcceptLockedEngineeringButUnrelatedProfilesAreUnchanged() {
+        val legacy = Json.decodeFromString<GatewayEngineeringCapabilities>("""{"service":"engineering-gateway","protocol_version":1}""")
+        val strict = locked.engineeringSelection(profile, null, "chat", null, null)
+        assertThrows(IllegalStateException::class.java) { legacy.requireExecutionSupport(strict) }
+        val compatible = Json.decodeFromString<GatewayEngineeringCapabilities>("""{"service":"engineering-gateway","protocol_version":1,"local_only_execution_v1":true}""")
+        compatible.requireExecutionSupport(strict)
+        val other = profile.copy(uid = "other")
+        val ordinary = locked.engineeringSelection(other, null, "chat", null, null)
+        assertEquals(executionSelection(other, null, "chat"), ordinary)
+        legacy.requireExecutionSupport(ordinary)
+        admission(ordinary).verify(ordinary)
+    }
+
+    @Test fun savedEngineeringCannotWeakenLocalOnlyOrRetrofitItOnAnUnlockedBinding() {
+        val selection = locked.engineeringSelection(profile, null, "chat", null, null)
+        val legacy = admission(selection)
+        assertThrows(IllegalStateException::class.java) { legacy.verify(selection) }
+        fun withPolicy(policy: List<String>) = legacy.copy(
+            binding = JsonObject(legacy.binding + ("required_capability_policy" to JsonArray(policy.sorted().map(::JsonPrimitive))))
+        )
+        val original = withPolicy(selection.requiredCapabilityPolicy)
+        original.verify(selection)
+        val retained = AppFeatureSettings().engineeringSelection(profile, null, "chat", null, original.binding)
+        assertEquals(selection, retained)
+        val permissive = withPolicy(selection.requiredCapabilityPolicy - "LOCAL_ONLY")
+        val newlyLocked = locked.engineeringSelection(profile, null, "chat", null, permissive.binding)
+        assertThrows(IllegalStateException::class.java) { permissive.verifySelection(newlyLocked) }
+        assertThrows(IllegalStateException::class.java) { withPolicy(listOf("LOCAL_ONLY")).verifySelection(selection) }
     }
 
     @Test fun unsupportedOllamaOptionsFailInsteadOfDroppingSelectedParameters() {

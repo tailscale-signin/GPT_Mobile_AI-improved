@@ -94,6 +94,7 @@ internal class GatewayExecutionMonitor private constructor(
         }
         val observation = when {
             sample.state == "VERIFIED" && !sample.confirms(requested) -> sample.copy(state = "MISMATCH")
+            sample.state == "VERIFIED" && strict && !sample.confirmsLocal(requested) -> sample.copy(state = "UNVERIFIED")
             sample.state == "VERIFIED" && (!acknowledged || sample.gatewayId != gateway) -> sample.copy(state = "UNVERIFIED")
             else -> sample
         }

@@ -591,7 +591,8 @@ class GatewayEngineeringRepository @Inject constructor(
         val originalExecution = savedSnapshot?.executionBinding
         val privacyScope = originalExecution?.get("privacy_scope")?.jsonPrimitive?.content ?: "$principal/chat/$chatId/repository/$repository"
         val llamaPolicy = featuresAtAdmission.gatewayLlamaPolicy(profile, chatId)
-        val selection = executionSelection(profile, connection, privacyScope, llamaPolicy)
+        val selection = featuresAtAdmission.engineeringSelection(profile, connection, privacyScope, llamaPolicy, originalExecution)
+        capability.requireExecutionSupport(selection)
         val originalAdmission = originalExecution?.let { GatewayExecutionAdmission(it, JsonObject(emptyMap())) }
         prepareSubmissionModel(
             chatId, storedProfile, profile, gateway, featuresAtAdmission, frozenConfig,
@@ -744,6 +745,7 @@ class GatewayEngineeringRepository @Inject constructor(
         val afterPreparation = settings.fetchPlatformV2s().singleOrNull { it.uid == profileUid && it.enabled }
         val currentFeatures = settings.getFeatureSettings()
         check(afterPreparation != null && ConfiguredDispatchAuthority.profileRevision(afterPreparation) == ConfiguredDispatchAuthority.profileRevision(storedProfile) && currentFeatures.llamaReasoningModes[profile.uid] == featuresAtAdmission.llamaReasoningModes[profile.uid] && currentFeatures.conversationReasoning[chatId] == featuresAtAdmission.conversationReasoning[chatId]) { "The selected model or reasoning setting changed during preparation. Review the retained draft before sending it." }
+        check(currentFeatures.localOnlyGatewayProfiles[profileUid] == featuresAtAdmission.localOnlyGatewayProfiles[profileUid]) { "The local-only setting changed during preparation. Review the draft before sending." }
         check(currentFeatures.gatewayLlamaPolicy(profile, chatId) == featuresAtAdmission.gatewayLlamaPolicy(profile, chatId)) { "The llama.cpp reasoning controls changed during preparation. Review the draft before sending." }
         check(savedBinding != null || currentFeatures.githubProfileOverrides[profile.uid]?.engineeringGatewayProfileUid == gateway.uid) { "The engineering gateway changed during model preparation." }
         val preferences = currentFeatures.githubProfileOverrides[profile.uid] ?: GitHubChatProfileOverride.newProfile
@@ -787,8 +789,15 @@ class GatewayEngineeringRepository @Inject constructor(
         }
         val current = settings.fetchPlatformV2s().singleOrNull { it.uid == profile.uid && it.enabled }
             ?: error("The selected profile was disabled during admission.")
-        val currentPolicy = settings.getFeatureSettings().gatewayLlamaPolicy(current, chatId)
-        check(executionSelection(current.copy(model = profile.model, reasoning = profile.reasoning), current.providerConnectionUid?.let { settings.getProviderConnection(it) }, selection.privacyScope, currentPolicy) == selection) { "The selected profile changed during admission. Review it before starting." }
+        val features = settings.getFeatureSettings()
+        val currentSelection = features.engineeringSelection(
+            current.copy(model = profile.model, reasoning = profile.reasoning),
+            current.providerConnectionUid?.let { settings.getProviderConnection(it) },
+            selection.privacyScope,
+            features.gatewayLlamaPolicy(current, chatId),
+            originalAdmission?.binding
+        )
+        check(currentSelection == selection) { "The selected profile changed during admission. Review it before starting." }
         val currentGateway = if (savedBinding == null) settings.engineeringGateway(profile.uid) else settings.fetchPlatformV2s().singleOrNull { it.uid == gateway.uid && it.enabled }
         check(currentGateway?.engineeringConfig() == frozenConfig) { "The engineering gateway changed during admission." }
         return admission
@@ -921,6 +930,7 @@ class GatewayEngineeringRepository @Inject constructor(
                 val selection = requireNotNull(binding.executionSelection) { "This saved request predates strict execution binding. Select a profile explicitly before starting new work." }
                 val accepted = requireNotNull(binding.executionAdmission)
                 accepted.verify(selection)
+                capability.requireExecutionSupport(selection)
                 check(binding.request.executionBindingId == accepted.bindingId)
                 try {
                     client.bindingCapabilities(config, selection, accepted.bindingId)

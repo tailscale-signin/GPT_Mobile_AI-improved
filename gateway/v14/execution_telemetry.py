@@ -23,7 +23,7 @@ from v14.execution_binding import ExecutionBindingError, configured_route
 from v14.gateway_automatic import telemetry_caller
 from v14.inference_device_memory import nvidia_host_sample
 from v14.private_inference import local_backend
-from v14.retrieval_local import LocalSession, _json, local_target, verify_model
+from v14.retrieval_local import LocalSession, _json, local_llama_weights, local_target, verify_model
 
 TRACE = '_gateway_observation_id'
 STRICT = '_gateway_local_only'
@@ -104,15 +104,9 @@ def _strict_weights(root, model, provider):
     try:
         with httpx.Client(follow_redirects=False, trust_env=False, timeout=4) as client:
             rows = _json(client, 'GET', root + '/v1/models')['data']
-            selected, = [item for item in rows if item['id'] == model]
             query = urlencode({'model': model, 'autoload': 'false'})
             props = _json(client, 'GET', root + '/props?' + query)
-            path = props.get('model_path')
-            identity = props.get('model_alias') or props.get('model_id')
-            if ((identity or len(rows) != 1) and identity != model
-                    or not isinstance(path, str) or not path.lower().endswith('.gguf')
-                    or '://' in path or path.startswith(('//', '\\\\'))
-                    or any(item.get('remote_host') or item.get('remote_model') for item in (props, selected))):
+            if not local_llama_weights(rows, model, props):
                 raise ValueError()
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError, httpx.HTTPError) as error:
         raise ExecutionBindingError('EXECUTION_PRIVACY_BLOCKED',

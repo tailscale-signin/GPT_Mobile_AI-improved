@@ -19490,6 +19490,13 @@ async def chat_completions(
     if isinstance(incoming_payload.get("_gateway_performance"), dict):
         incoming_payload["_gateway_performance"]["affinity_key"] = gateway_job_id
 
+    # Admission captured the original body before resolving headers. Keep
+    # only this server-resolved policy for a possible queued restart.
+    from v14.conversations import admission_context
+    admission = admission_context.get()
+    if admission is not None:
+        admission['performance'] = copy.deepcopy(incoming_payload.get('_gateway_performance'))
+
     response_headers = {
         "Cache-Control":
             "no-cache, no-transform",

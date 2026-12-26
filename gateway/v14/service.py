@@ -592,7 +592,8 @@ class ServiceState:
                 if monitor:
                     job['_queue_recovered'] = hard
                     self.queue_recoveries += 1
-            def run(job_id=job_id, raw=row['payload_json'], cancel=cancel, hard=hard, principal=row['principal'], generation=job['generation']):
+            def run(job_id=job_id, row=row, cancel=cancel, hard=hard, principal=row['principal'],
+                    generation=job['generation'], command=job.get('command_id')):
                 token = current_device.set(principal)
                 context_token = admission_context.set(None)
                 try:
@@ -600,12 +601,18 @@ class ServiceState:
                         # Parse each row in its own worker. An unreadable request
                         # must not abort recovery of independent queued jobs.
                         try:
-                            payload = json.loads(raw)
+                            payload = json.loads(row['payload_json'])
                         except (TypeError, ValueError):
                             payload = None
                         if not isinstance(payload, dict):
                             result = {'error': dict(GenerationCheckpointChanged().error_payload(), code='queued_task_changed')}
                             code = 409
+                        elif not journal.restore_generation_policy(row, payload, command):
+                            code = 409
+                            result = {'error': {'code': 'queued_execution_policy_unavailable',
+                                'message': 'The original tool and model controls could not be verified after the update. '
+                                           'Review the saved turn and submit a new request. No model or tool was called.',
+                                'dispatch_state': 'not_dispatched', 'retryable': False}}
                         else:
                             payload['_gateway_job_id'] = job_id
                             code, result = runtime.process_chat_payload(payload, cancel, lambda event: runtime.update_gateway_job(job_id, event), hard)

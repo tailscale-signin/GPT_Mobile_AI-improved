@@ -617,6 +617,7 @@ class EngineeringHTTPTests(unittest.TestCase):
         self.assertEqual(403, response.status_code)
         capability = self.client.get('/gateway/engineering/capabilities', headers=self.headers)
         self.assertTrue(capability.json()['explicit_merge_approval'])
+        self.assertIs(capability.json()['local_only_execution_v1'], True)
         self.assertEqual('android_background_sync', capability.json()['notifications'])
 
     def test_disabled_durable_storage_does_not_break_gateway_startup(self):

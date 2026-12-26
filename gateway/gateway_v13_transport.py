@@ -14,6 +14,7 @@ from gateway_v13_runtime import (GatewayContractError, backend_template_error, c
                                 validate_completion_tools, validate_tool_message_pairs, visible_answer_text)
 from v14.inference_execution import before_physical_dispatch, observe_physical_response, selected_dispatch_headers, checkpoint_structured_stream
 from v14.inference_scheduler import bound_invocation
+from v14.retrieval_local import bound_local_session
 from v14.debug import diagnostic_trace_headers
 
 
@@ -401,7 +402,11 @@ def _post_once(session, url, request, connect_timeout, idle_timeout, deadline_at
         nonlocal last_progress, last_size, last_state, terminal_seen_at, backend_first_output_ms
         nonlocal backend_first_visible_output_ms, backend_first_reasoning_output_ms, backend_first_event_ms
         from v14.execution_telemetry import observe
-        observe(dict(state.meta, remote_model=True) if state.remote_model else state.meta)
+        metadata = dict(state.meta, remote_model=True) if state.remote_model else state.meta
+        observe(metadata)
+        invocation = bound_invocation.get()
+        if invocation is not None:
+            invocation.check_local_response(metadata)
         last_state = state
         now = time.monotonic()
         if backend_first_event_ms is None:
@@ -447,7 +452,8 @@ def _post_once(session, url, request, connect_timeout, idle_timeout, deadline_at
                                "terminal_error_code": None, "terminal_status_code": None,
                                "backend_response_observed": False, "status": "UNKNOWN"}
             attempt_receipts.append(attempt_receipt)
-        response = session.post(url, json=request, stream=True, timeout=(connect, idle), headers=dispatch_headers, allow_redirects=False)
+        transport = bound_local_session() or session
+        response = transport.post(url, json=request, stream=True, timeout=(connect, idle), headers=dispatch_headers, allow_redirects=False)
         if attempt_receipt is not None:
             attempt_receipt["backend_response_observed"] = True
             status = response.status_code

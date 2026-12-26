@@ -14,6 +14,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.GatewayConversationRecord
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ClientType
+import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey
 import dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext
 import dev.chungjungsoo.gptmobile.data.privacy.UnverifiedServiceTransport
 import dev.chungjungsoo.gptmobile.data.privacy.requireUnprotectedConversationPrivacy
@@ -342,6 +343,27 @@ class GatewayEngineeringSubmissionTest {
         assertTrue(failure?.message?.contains("original gateway or account changed") == true)
         coVerify(exactly = 1) { history.identity(savedGatewayConfig) }
         coVerify(exactly = 0) {
+            modelPreparation.prepareSelected(any(), any(), any(), any())
+            client.prepareBinding(any(), any())
+            store.add(any())
+            client.create(any(), any())
+        }
+    }
+
+    @Test fun localOnlySavedTurnRejectsLegacyGatewayAndPermissiveBindingBeforeModelPreparation() = runTest {
+        savedExecutionConversation()
+        coEvery { settings.getFeatureSettings() } returns AppFeatureSettings(
+            githubProfileOverrides = mapOf(selected.uid to GitHubChatProfileOverride(githubTools = true)),
+            localOnlyGatewayProfiles = mapOf(selected.uid to gatewayExclusiveConnectionKey(selected.uid, selected.apiUrl))
+        )
+        val unsupported = runCatching { submitSavedExecutionTurn() }.exceptionOrNull()
+        assertTrue(unsupported?.message?.contains("Update the selected engineering Gateway") == true)
+
+        coEvery { client.capabilities(savedGatewayConfig, forceRefresh = true) } returns capability.copy(localOnlyExecution = true)
+        val permissive = runCatching { submitSavedExecutionTurn() }.exceptionOrNull()
+        assertTrue(permissive?.message?.contains("local-only policy") == true)
+        coVerify(exactly = 0) {
+            client.bindingCapabilities(any(), any(), any())
             modelPreparation.prepareSelected(any(), any(), any(), any())
             client.prepareBinding(any(), any())
             store.add(any())

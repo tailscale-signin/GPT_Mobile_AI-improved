@@ -46,7 +46,8 @@ data class GatewayEngineeringCapabilities(
     @SerialName("execution_batch") val executionBatch: GatewayIntegrationBatchCapability? = null,
     @SerialName("next_action_policy_protocol") val nextActionPolicyProtocol: Int = 0,
     @SerialName("typed_acceptance_protocol") val typedAcceptanceProtocol: Int = 0,
-    @SerialName("acceptance_dependencies_protocol") val acceptanceDependenciesProtocol: Int = 0
+    @SerialName("acceptance_dependencies_protocol") val acceptanceDependenciesProtocol: Int = 0,
+    @SerialName("local_only_execution_v1") val localOnlyExecution: Boolean = false
 ) {
     val supportsFullBatch: Boolean get() = executionBatch?.let {
         it.protocolVersion == 1 && it.fullEnabled && "full" in it.modes

@@ -138,9 +138,10 @@ internal object GitHubIntegrationParticipation {
 
         verified(explanation) -> {
             val proof = explanation?.get("provider_execution") as? JsonObject
-            val origin = when (proof?.get("gateway_local_backend")) {
-                JsonPrimitive(true) -> "The selected Gateway confirmed local model generation."
-                JsonPrimitive(false) -> "The Gateway used a remote model provider."
+            val origin = when {
+                proof?.get("gateway_local_only") == JsonPrimitive(true) -> "The selected Gateway confirmed local model generation."
+                proof?.get("gateway_local_backend") == JsonPrimitive(true) -> "The Gateway matched the selected model at a local endpoint. Where the model ran is unverified."
+                proof?.get("gateway_local_backend") == JsonPrimitive(false) -> "The Gateway used a remote model endpoint."
                 else -> "The selected AI completed the separate analysis."
             }
             "**AI-assisted checks.** The app ran the API checks. $origin The analysis cannot verify missing operations.\n\n"

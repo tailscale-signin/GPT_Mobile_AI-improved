@@ -552,6 +552,93 @@ class ConversationHTTPTests(unittest.TestCase):
                 restored.append(content)
             self.assertEqual(['Inspect the repository', 'SQLite reply'] + contents, restored)
 
+    def defer_generation(self, client, command, headers):
+        body = self.payload(command, command)
+        body['_gateway_performance'] = {'request_role': 'primary', 'allow_gateway_local_tools': True}
+        with patch.object(self.runtime, 'process_chat_payload', return_value=(503, {
+                '_gateway_deferred': True, 'error': {'code': 'gateway_restarting', 'message': 'Restarting'}})) as live:
+            response = client.post('/v1/chat/completions', json=body, headers=headers)
+            self.assertEqual(503, response.status_code, response.text)
+            return response.headers['x-gateway-job-id'], live.call_args.args[0]
+
+    def recover_deferred(self):
+        self.runtime.job_registry.clear()
+        self.runtime.singleflight_workers.clear()
+        self.runtime.durable_job_initialized = False
+        self.runtime.init_durable_job_store()
+        self.runtime.gateway_draining = self.gateway.service.draining = False
+        async def recover():
+            restarted = ServiceState(1)
+            await restarted.recover_queued(self.runtime)
+            await asyncio.gather(*list(restarted.recovery_tasks))
+        asyncio.run(recover())
+
+    def test_restart_preserves_authenticated_local_only_and_client_owned_dispatch_policy(self):
+        from v14.execution_telemetry import before_dispatch, observe, strict_http_session
+        from v14.conversations import GenerationCheckpointChanged, generation_route
+        headers = {'X-Gateway-Request-Role': 'github-final-explanation', 'X-Gateway-Delegated-Worker': 'true',
+                   'X-Gateway-Allow-Local-Tools': 'false', 'X-Nexus-Execution-ID': 'a' * 32, 'X-Nexus-Local-Only': '1'}
+        with self.client() as client:
+            job_id, live = self.defer_generation(client, 'strict-deferred', headers)
+        row = self.runtime.gateway_conversations.pending_generation(job_id)
+        queued = json.loads(row['payload_json'])
+        self.assertEqual(live['_gateway_performance'], queued['_gateway_performance'])
+        self.assertTrue(queued['_gateway_local_only'])
+        self.assertEqual('a' * 32, queued['_gateway_observation_id'])
+        with self.assertRaises(GenerationCheckpointChanged):
+            generation_route(row, dict(live, _gateway_performance={'allow_gateway_local_tools': True}))
+        def delegate(incoming, policy, progress, cancel, hard):
+            self.assertEqual('github-final-explanation', policy['request_role'])
+            self.assertTrue(policy['delegated_worker'])
+            self.assertTrue(policy['github_client_owned'])
+            self.assertFalse(policy['allow_gateway_local_tools'])
+            self.assertEqual(job_id, policy['affinity_key'])
+            before_dispatch(strict_http_session().root + '/v1/chat/completions', incoming)
+            observe({'model': 'local'}, final=True)
+            return self.completion(incoming, cancel, progress, hard)
+        with patch.object(self.runtime, '_v12_delegate_model_round', side_effect=delegate) as selected, \
+                patch('v14.execution_telemetry._strict_weights') as weights:
+            self.recover_deferred()
+            selected.assert_called_once()
+            weights.assert_called_once()
+        self.assertEqual('completed', self.runtime.job_registry[job_id]['status'])
+
+    def test_restart_legacy_only_restores_policy_proved_by_the_original_admission_digest(self):
+        from v14.conversations import generation_binding, generation_route
+        journal = self.runtime.gateway_conversations
+        with self.client() as client:
+            ordinary, live = self.defer_generation(client, 'legacy-ordinary', {})
+            delegated, _ = self.defer_generation(client, 'legacy-isolated', {'X-Gateway-Request-Role': 'retrieval-review',
+                'X-Gateway-Delegated-Worker': 'true', 'X-Gateway-Allow-Local-Tools': 'false'})
+            damaged, _ = self.defer_generation(client, 'legacy-malformed', {})
+        for job_id in (ordinary, delegated, damaged):
+            row = journal.pending_generation(job_id)
+            payload = json.loads(row['payload_json'])
+            payload['_gateway_performance'] = {'allow_gateway_local_tools': True}
+            for invalid in (dict(payload, gateway='damaged'), dict(payload, _gateway_local_only=True),
+                            dict(payload, _gateway_observation_id='', _gateway_local_only=True), payload):
+                self.assertFalse(journal.restore_generation_policy(row, invalid, None))
+            if job_id == damaged:
+                payload['gateway'] = 'damaged'
+            raw = json.dumps(payload)
+            guard = generation_binding(generation_route(row), job_id, row['principal'], row['deadline'], raw,
+                                       version='gateway.generation.v1')
+            journal.tx(lambda db: db.execute('UPDATE gateway_generation_admissions SET payload_json=?,binding_fingerprint=? WHERE job_id=?',
+                                             (raw, guard, job_id)))
+        original = self.runtime.process_chat_payload
+        try:
+            self.runtime.process_chat_payload = model = Mock(side_effect=self.completion)
+            ServiceState(1).install(self.runtime)
+            self.recover_deferred()
+            model.assert_called_once()
+            self.assertEqual(live['_gateway_performance'], model.call_args.args[0]['_gateway_performance'])
+        finally:
+            self.runtime.process_chat_payload = original
+        self.assertEqual('completed', self.runtime.job_registry[ordinary]['status'])
+        for job_id in (delegated, damaged):
+            self.assertEqual(409, self.runtime.job_registry[job_id]['status_code'])
+            self.assertEqual('queued_execution_policy_unavailable', self.runtime.job_registry[job_id]['_result']['error']['code'])
+
     def test_restart_dispatches_only_proved_undispatched_queue_records(self):
         self.runtime.init_durable_job_store()
         for name, dispatched in (('retained-queued', False), ('possibly-dispatched', True)):

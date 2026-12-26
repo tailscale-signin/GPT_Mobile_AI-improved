@@ -9,11 +9,15 @@ import kotlinx.serialization.json.longOrNull
 
 /** Closed presentation receipt. It cannot become operation evidence or renew an execution budget. */
 internal object GitHubFinalExplanationCheckpoint {
-    private val gatewayFields = setOf("gateway_id", "gateway_execution_id", "gateway_provider", "gateway_local_backend")
+    private val gatewayFields = setOf("gateway_id", "gateway_execution_id", "gateway_provider", "gateway_local_backend", "gateway_local_only")
 
     /** A negotiated execution is one atomic tuple. Historical and direct provider receipts omit it entirely. */
     fun validGatewayBinding(proof: JsonObject): Boolean {
         if (gatewayFields.none(proof::containsKey)) return true
+        // Older saved receipts prove only the endpoint. Never upgrade them to checked local weights.
+        val localOnly = proof["gateway_local_only"]
+        if (localOnly != null && localOnly !in setOf(JsonPrimitive(true), JsonPrimitive(false))) return false
+        if (localOnly == JsonPrimitive(true) && proof["gateway_local_backend"] != JsonPrimitive(true)) return false
         return proof.text("gateway_id")?.matches(Regex("(?:gw_)?[0-9a-f]{32}")) == true &&
             proof.text("gateway_execution_id")?.matches(Regex("[0-9a-f]{32}|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")) == true &&
             proof.text("gateway_provider")?.matches(Regex("[a-zA-Z0-9_. -]{1,64}")) == true &&

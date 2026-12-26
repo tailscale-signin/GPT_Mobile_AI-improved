@@ -26,12 +26,16 @@ class GatewayExecutionMonitorTest {
     private val id = "d".repeat(32)
     private val config = ProviderRequestConfig("http://192.168.1.3:8090/v1", "secret", profileUid = "selected", providerType = "LLAMA", selectedModel = "qwen", gatewayExecutionTelemetry = true)
     private val lock = LocalGatewayTurn("selected", config.apiUrl, "qwen")
-    private fun sample(execution: String, state: String = "VERIFIED", local: Boolean = true) = """{"version":1,"executionId":"$execution","gatewayId":"$host","provider":"LLAMA","state":"$state","localBackend":$local,"model":"qwen","gpuPercent":76,"temperatureC":63,"powerW":158.7,"vramUsedMiB":9728,"vramTotalMiB":16384,"inputTokens":90,"outputTokens":15,"generationTps":42.1,"promptTps":500}"""
+    private fun sample(execution: String, state: String = "VERIFIED", local: Boolean = true, strict: Boolean = false) = """{"version":1,"executionId":"$execution","gatewayId":"$host","provider":"LLAMA","state":"$state","localBackend":$local,"localOnly":$strict,"model":"qwen","gpuPercent":76,"temperatureC":63,"powerW":158.7,"vramUsedMiB":9728,"vramTotalMiB":16384,"inputTokens":90,"outputTokens":15,"generationTps":42.1,"promptTps":500}"""
 
     @Test fun identityAndRangesMustMatchBeforeCreditingTheSelection() {
         val data = sample(id)
         val proof = requireNotNull(GatewayExecution.parse(data, id, host))
         assertTrue(proof.confirms("qwen"))
+        assertFalse(proof.confirmsLocal("qwen"))
+        assertTrue(requireNotNull(GatewayExecution.parse(sample(id, strict = true))).confirmsLocal("qwen"))
+        assertNull(GatewayExecution.parse(sample(id, local = false, strict = true)))
+        assertNull(GatewayExecution.parse(data.replace("false", "\"true\"")))
         assertFalse(proof.confirms("substitute"))
         assertFalse(requireNotNull(GatewayExecution.parse(sample(id, "ADMITTED"))).confirms("qwen"))
         assertNull(GatewayExecution.parse(data, "e".repeat(32), host))
@@ -98,7 +102,7 @@ class GatewayExecutionMonitorTest {
                 val trace = requireNotNull(request.headers["X-Nexus-Execution-ID"])
                 ids.add(trace)
                 keys.add(requireNotNull(request.headers["X-Nexus-Observation-Key"]))
-                respond(sample(trace, if (ids.size == 1) "IDLE" else "VERIFIED"), HttpStatusCode.OK)
+                respond(sample(trace, if (ids.size == 1) "IDLE" else "VERIFIED", strict = ids.size > 1), HttpStatusCode.OK)
             }
         ) { install(HttpTimeout) }.use { client ->
             withContext(dispatch + lock) {
@@ -112,8 +116,28 @@ class GatewayExecutionMonitorTest {
                 assertTrue(secret.matches(Regex("[0-9a-f]{32}")))
                 assertEquals(secret, monitor.headers["X-Nexus-Observation-Key"])
                 assertFalse(dispatch.gatewayExecution.toString().contains(secret))
-                assertTrue(requireNotNull(GatewayExecution.parse(dispatch.gatewayExecution.toString(), ids.first(), host)).confirms("qwen"))
+                assertTrue(requireNotNull(GatewayExecution.parse(dispatch.gatewayExecution.toString(), ids.first(), host)).confirmsLocal("qwen"))
                 assertTrue(GatewayLiveExecutions.active.value.isEmpty())
+            }
+        }
+    }
+
+    @Test fun strictRequestCannotCreditAnEndpointOnlyReceipt() = runBlocking {
+        val dispatch = RequestDispatchContext(emptySet(), "run", "invocation")
+        var reads = 0
+        HttpClient(
+            MockEngine { request ->
+                val trace = requireNotNull(request.headers["X-Nexus-Execution-ID"])
+                respond(sample(trace, if (++reads == 1) "IDLE" else "VERIFIED"), HttpStatusCode.OK)
+            }
+        ) { install(HttpTimeout) }.use { client ->
+            withContext(dispatch + lock) {
+                val monitor = requireNotNull(GatewayExecutionMonitor.prepare(config, "qwen", { client }, null, "attempt"))
+                monitor.observe { monitor.acknowledge(host) }
+                val observed = requireNotNull(GatewayExecution.parse(dispatch.gatewayExecution.toString()))
+                assertEquals("UNVERIFIED", observed.state)
+                assertFalse(observed.confirms("qwen"))
+                assertEquals(2, reads)
             }
         }
     }

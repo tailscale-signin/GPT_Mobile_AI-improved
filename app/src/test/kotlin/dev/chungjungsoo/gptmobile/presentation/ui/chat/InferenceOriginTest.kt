@@ -30,7 +30,7 @@ class InferenceOriginTest {
         answerDelivery = AnswerDeliveryReceipt(runId = "run", emittedTextBytes = 6964, emittedReportBytes = 6964, emittedAnswerBytes = 0)
     )
     private val model = AssistantTimelineItem(AssistantTimelineItemType.TEXT, outputLineage = OutputLineage(OutputOrigin.MODEL_TEXT, "id"))
-    private val gateway = GatewayExecution(1, "gw_" + "a".repeat(32), "LLAMA", true, "VERIFIED", "b".repeat(32), "qwen", 42L, 17L, 800.0, 72.0, 23.0, 2300, 16384, 66.0, 110.0)
+    private val gateway = GatewayExecution(1, "gw_" + "a".repeat(32), "LLAMA", true, "VERIFIED", "b".repeat(32), "qwen", 42L, 17L, 800.0, 72.0, 23.0, 2300, 16384, 66.0, 110.0, localOnly = true)
     private val config = ProviderRequestConfig("http://10.0.0.3:8090", null, profileUid = "selected", selectedModel = "qwen", providerType = "LLAMA", requestRole = "github-final-explanation")
     private fun record(sample: GatewayExecution?, destination: ProviderRequestConfig = config) = ModelInvocation(
         "id", "run", "turn", "LLAMA", "qwen", "github-final-explanation", 20, 10,
@@ -64,6 +64,19 @@ class InferenceOriginTest {
         for (invalid in listOf(null, gateway.copy(state = "DISPATCHED"), gateway.copy(model = "other"), gateway.copy(state = "MISMATCH"))) {
             assertNull(InvocationExecutionEvidence.participation(record(invalid), "run", "selected", "qwen"))
         }
+    }
+
+    @Test fun aLoopbackEndpointIsInsufficientToCreditLocalGeneration() {
+        val endpoint = record(gateway.copy(localOnly = false))
+        val label = requireNotNull(classifyExecution(run, listOf(model), listOf(endpoint), false))
+        assertEquals("Gateway AI · model matched", label.title)
+        assertTrue(label.detail.contains("Where the model ran is unverified"))
+        val proof = requireNotNull(InvocationExecutionEvidence.participation(endpoint, "run", "selected", "qwen"))
+        assertEquals("false", proof["gateway_local_only"].toString())
+        val strict = requireNotNull(InvocationExecutionEvidence.participation(record(gateway), "run", "selected", "qwen"))
+        assertEquals("true", strict["gateway_local_only"].toString())
+        val remote = record(gateway.copy(localBackend = false, localOnly = false))
+        assertEquals("Gateway AI · remote endpoint", classifyExecution(run, listOf(model), listOf(remote), false)?.title)
     }
 
     @Test fun cloudAndPhoneNeverDependOnSelectedGatewayName() {

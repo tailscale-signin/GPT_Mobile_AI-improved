@@ -97,8 +97,10 @@ internal fun classifyExecution(
     val title = when {
         gateway != null && (gateway.state == "MISMATCH" || (reported != null && reported != gateway.model)) -> "Gateway · model mismatch"
 
+        gateway != null && generated && gateway.confirmsLocal(candidate.model) -> "Gateway AI · local"
+
         gateway != null && generated && gateway.confirms(candidate.model) ->
-            if (gateway.localBackend) "Gateway AI · local" else "Gateway AI · remote backend"
+            if (gateway.localBackend) "Gateway AI · model matched" else "Gateway AI · remote endpoint"
 
         gateway != null -> "Gateway · inference unverified"
 
@@ -114,6 +116,9 @@ internal fun classifyExecution(
     }
     val detail = buildList {
         add("${candidate.provider} · ${if (reported == null) "requested " else ""}$model")
+        if (gateway?.localBackend == true && !gateway.confirmsLocal(candidate.model)) {
+            add("The Gateway contacted a local endpoint. Where the model ran is unverified.")
+        }
         if (report) add("The app produced the checks. AI attribution applies to the analysis.")
         add("Invocation ${candidate.id}")
         if (!candidate.estimated) add("${candidate.inputTokens} in · ${candidate.outputTokens} out")

@@ -56,6 +56,7 @@ internal object InvocationExecutionEvidence {
                 put("gateway_execution_id", it.executionId)
                 put("gateway_provider", it.provider)
                 put("gateway_local_backend", it.localBackend)
+                put("gateway_local_only", it.confirmsLocal(model))
             }
             put("inference_observed", true)
             put("generation_completed", true)
@@ -87,6 +88,7 @@ internal object InvocationExecutionEvidence {
                 add("Gateway request" to sample.executionId.orEmpty())
                 add("Gateway inference" to "${sample.provider} · ${sample.state}")
                 add("Gateway model" to (sample.model ?: "Unconfirmed"))
+                add("Local model verification" to if (sample.confirmsLocal(record.model)) "Verified by Gateway" else "Unverified")
                 sample.promptTps?.let { add("Prompt tokens/s" to it.toString()) }
                 sample.generationTps?.let { add("Generated tokens/s" to it.toString()) }
             }

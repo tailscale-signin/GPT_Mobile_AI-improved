@@ -1178,7 +1178,7 @@ class ChatViewModel @Inject constructor(
             when {
                 selected == null || profile == null -> "The original Gateway profile binding is unavailable. The saved transcript remains readable; restore its original supported profile to queue new messages."
                 _chatRoom.value.isTemporary || _activePlatformUids.value != listOf(selected.profileUid) || _chatPlatformModels.value[selected.profileUid] != selected.model -> "Restore this saved Gateway chat's original participant and model before queueing new messages."
-                else -> selected.validate(profile)
+                else -> selected.exclusiveRouteBlocker(featureSettings.value.gatewayExclusiveChats[chatId]) ?: selected.validate(profile)
             }
         } else if (chatId > 0 && !_chatRoom.value.isTemporary) {
             agentRunCoordinator.gatewayConversationWriteBlocker(chatId)
@@ -2053,6 +2053,11 @@ class ChatViewModel @Inject constructor(
                 return
             }
         }
+        if (room.conversationMode != ConversationMode.GATEWAY && room.id > 0 && room.id in featureSettings.value.gatewayExclusiveChats) {
+            _attachmentNotice.value = "This chat belongs to its original Gateway. Reopen it from Gateway or start a new chat. Your draft is kept."
+            attempt.finish("GATEWAY_CONVERSATION_READ_ONLY")
+            return
+        }
         if (!checks.routingChecked && room.conversationMode != ConversationMode.GATEWAY && room.id > 0 && knownGatewayProfiles != null) {
             val profiles = _platformsInApp.value.filter { it.enabled && it.uid in _activePlatformUids.value }
             val candidates = profiles.filter(dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy::configured)
@@ -2238,7 +2243,19 @@ class ChatViewModel @Inject constructor(
             return
         }
         val acceptedProfiles = acceptedTools.combined?.requested?.participantUids ?: oneMessageUid?.let(::listOf) ?: _activePlatformUids.value
-        val acceptedModels = acceptedTools.combined?.requested?.requestedModels ?: _chatPlatformModels.value
+        val githubUid = acceptedTools.github?.mainProfileUid
+        val acceptedModels = acceptedTools.combined?.requested?.requestedModels ?: if (githubUid != null) {
+            val selected = _platformsInApp.value.singleOrNull { it.uid == githubUid && it.uid in acceptedProfiles }
+            val models = selected?.let { dev.chungjungsoo.gptmobile.data.github.GitHubSelectedProfileIdentity.newMessageModels(it, _chatPlatformModels.value) }
+            if (models == null) {
+                _attachmentNotice.value = "Review the selected GitHub profile and model above the message box. Your draft is kept."
+                attempt.finish("VALIDATION_REJECTED")
+                return
+            }
+            models
+        } else {
+            _chatPlatformModels.value
+        }
         val gatewayQueued = _chatRoom.value.conversationMode == ConversationMode.GATEWAY
         val gatewaySelection = if (gatewayQueued) featureSettings.value.conversationGateway[_chatRoom.value.id] ?: startupGatewaySelection else null
         if (gatewayQueued) {
@@ -2247,7 +2264,7 @@ class ChatViewModel @Inject constructor(
                 durablePromptQueue == null || _chatRoom.value.isTemporary -> "A saved Gateway conversation is required to queue this message."
                 gatewaySelection == null || profile == null -> "The original Gateway profile selection is unavailable."
                 acceptedProfiles != listOf(gatewaySelection.profileUid) || acceptedModels[gatewaySelection.profileUid] != gatewaySelection.model -> "Restore this Gateway chat's original profile and model before sending."
-                else -> gatewaySelection.validate(profile)
+                else -> gatewaySelection.exclusiveRouteBlocker(featureSettings.value.gatewayExclusiveChats[room.id]) ?: gatewaySelection.validate(profile)
             }
             if (blocker != null) {
                 _attachmentNotice.value = "$blocker Your draft is kept."

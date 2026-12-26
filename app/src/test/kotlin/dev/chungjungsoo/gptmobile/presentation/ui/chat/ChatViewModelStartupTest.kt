@@ -833,6 +833,38 @@ class ChatViewModelStartupTest {
         assertTrue(model.attachmentNotice.value.orEmpty().contains("Use Jobs to confirm"))
     }
 
+    @Test fun staleGitHubModelKeepsTheDraftForExplicitSelectionBeforeSending() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        profiles = profiles.take(1)
+        val profile = profiles.single()
+        val workspace = GitHubConversationContext("github", "owner", "repository", "main", "a".repeat(40), profile.uid)
+        val model = createViewModel(
+            combined = false,
+            testFeatures = features.copy(conversationGitHub = mapOf(7 to workspace))
+        ) {
+            coEvery { repository.fetchChatPlatformModels(7) } returns mapOf(profile.uid to "older-model")
+        }
+        withTimeout(5_000) { model.isLoaded.first { it } }
+        model.question.edit { replace(0, length, "Inspect the open issues") }
+        model.askQuestion()
+        withTimeout(5_000) { model.attachmentNotice.first { it.orEmpty().contains("GitHub profile and model") } }
+        assertEquals("Inspect the open issues", model.question.text.toString())
+        coVerify(exactly = 0) { repository.persistAgentTurn(any()) }
+        verify(exactly = 0) { coordinator.start(any()) }
+    }
+
+    @Test fun pinnedGatewayChatCannotSubmitAnOrdinaryTurnAfterRestoringItsTranscript() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val model = createViewModel(combined = false, testFeatures = features.copy(gatewayExclusiveChats = mapOf(7 to "pinned")))
+        withTimeout(5_000) { model.isLoaded.first { it } }
+        model.question.edit { replace(0, length, "Keep this draft") }
+        model.askQuestion()
+        withTimeout(5_000) { model.attachmentNotice.first { it.orEmpty().contains("original Gateway") } }
+        assertEquals("Keep this draft", model.question.text.toString())
+        coVerify(exactly = 0) { repository.persistAgentTurn(any()) }
+        verify(exactly = 0) { coordinator.start(any()) }
+    }
+
     @Test fun aChangedGatewayBindingCannotFallBackToLocalSendAndKeepsTheDraft() = runTest(dispatcher) {
         StartupRecoveryGate.start(backgroundScope) {}
         val reason = "Restore the original gateway profile before sending."

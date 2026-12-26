@@ -1537,7 +1537,7 @@ internal class GitHubOperationTool(
                     properties["default_branch_only"] = field("boolean")
                 }
                 "github_context" -> {
-                    properties["action"] = choice("resolve", "status", "index", "changes", "efficiency", "capabilities", "branches", "branch", "branch_dependencies", "commits", "commit", "commit_search", "checks", "repository", "repositories", "organization_repositories", "recovery")
+                    properties["action"] = choice(*GitHubOperationArguments.contextActions.toTypedArray())
                     properties["organization"] = buildJsonObject {
                         put("type", "string")
                         // Keep the exact login constraint inside the shared bounded regex dialect.
@@ -1636,20 +1636,21 @@ internal class GitHubOperationTool(
                                 )
                                 put("required", JsonArray(listOf("path").map(::JsonPrimitive)))
                                 put("additionalProperties", false)
-                                // The third branch preserves bounded default reads when neither limit is supplied.
+                                // Some providers drop oneOf. Each portable shape allows just one
+                                // limit, or neither. Shared field types and ranges are checked above.
                                 put(
-                                    "oneOf",
+                                    "anyOf",
                                     JsonArray(
                                         listOf("end_line", "max_lines").map { limit ->
-                                            buildJsonObject { put("required", JsonArray(listOf(JsonPrimitive(limit)))) }
-                                        } + buildJsonObject {
-                                            put(
-                                                "properties",
-                                                buildJsonObject {
-                                                    listOf("path", "start_line", "start_offset").forEach { put(it, buildJsonObject {}) }
-                                                }
-                                            )
-                                            put("additionalProperties", false)
+                                            buildJsonObject {
+                                                put(
+                                                    "properties",
+                                                    buildJsonObject {
+                                                        listOf("path", "start_line", "start_offset", limit).forEach { put(it, buildJsonObject {}) }
+                                                    }
+                                                )
+                                                put("additionalProperties", false)
+                                            }
                                         }
                                     )
                                 )
@@ -1983,9 +1984,9 @@ internal class GitHubOperationTool(
             if (operation in setOf("github_context", "github_ci", "github_pr", "github_read", "github_issue")) properties["response_detail"] = choice("compact", "full")
             val description = when (operation) {
                 "github_repository" -> "Create a repository, fork upstream, import an independent snapshot/history, or clone on the gateway. Explicit destination_owner, destination_repo, owner_type and visibility are required for remote creation; source_owner/source_repo stay separate. Import requires source_ref and copy_mode. Snapshot copies the exact file tree without history; history, Git LFS and local clone require a qualified Git gateway. Status uses expected_repository_id for native creation or operation_id for a gateway transfer, plus operation from the retained receipt. Asynchronous acceptance alone is not completion. Creation never changes the selected workspace."
-                "github_context" -> "Changes:base_sha; fixture recovery:base_sha=origin,commit_sha=head. organization_repositories takes an exact organization login outside a repository-bound job; copy returned continuation IDs and paging."
+                "github_context" -> "Changes:base_sha. repositories and commit_search require query. Use status for a known owner/repo and ref. Fixture recovery:base_sha=origin,commit_sha=head. organization_repositories takes an exact organization login outside a repository-bound job; copy returned continuation IDs and paging."
                 "github_search" -> "Search pinned code, paths (mode=paths), or live is:issue/is:pr. Follow source_read_call."
-                "github_read" -> "Read ranges or evidence_id. For paths follow source_read_call, then source_coverage.next_action."
+                "github_read" -> "Read ranges or evidence_id. Each range takes end_line or max_lines, never both. For paths follow source_read_call, then source_coverage.next_action."
                 "github_stage_patch" -> "Stage an exact replacement with target_file, search_snippet and replacement_snippet, or SHA-checked edits. Reads the pinned blob and rejects ambiguous anchors. Returns immutable version/stage_id and preserves publication receipts. Supply restore_stage_id alone to select its saved version. If the branch advanced, use restore_stage_id, branch and the new expected_head_sha to revalidate unchanged files without publishing. Review the returned stage ID before committing."
                 "github_commit" -> "Create a working branch, commit a validated stage_id, or delete_branch with expected_head_sha after dependency inspection. Ordinary deletion blocks selected/default/protected branches, unmerged commits, open PRs and active runs. delete_fixture_branch additionally requires durable same-task ownership from fixture_plan=content_v1, origin_head_sha and a verified chain containing only its exact synthetic file; it never grants generic unmerged-branch deletion. GitHub deletion is not an atomic SHA lease."
                 "github_write" -> "Every files item requires a repository-relative path (for example app/src/main/kotlin/.../MainActivity.kt), never an absolute path or directory. Stage up to 20 UTF-8 file creations, replacements or deletions for exact user approval and one atomic commit on a working branch. Supply expected_head_sha and expected_blob_sha for existing files. Replacements require content; deletions require delete=true and no content. Never write to the default branch."

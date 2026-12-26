@@ -365,7 +365,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         assertEquals(listOf(0, 3), history.select(queue, 4))
         history.observe(0, "SOURCE_ACCESS_BLOCKED", false)
         assertEquals(listOf(2, 3), history.select(queue, 4))
-        for (failure in listOf("SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE", "APP_ERROR", "READER_FAILED", "TOOL_FAILURE", "PAGE_READ_FAILED", "TIMEOUT")) {
+        for (failure in listOf("SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE", "APP_ERROR", "UNAVAILABLE", "STREAM_INTERRUPTED", "READER_FAILED", "TOOL_FAILURE", "PAGE_READ_FAILED", "TIMEOUT")) {
             history.observe(2, failure, false)
             assertEquals(listOf(3, 2), history.select(queue, 4))
             history.observe(2, "READ", true)
@@ -379,7 +379,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
 
     suspend fun readerFailuresKeepIndependentAlternativesWithinLimits() {
         for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.PRO)) {
-            for (failure in listOf("SOURCE_ACCESS_BLOCKED", "SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE", "TIMEOUT", "APP_ERROR")) {
+            for (failure in listOf("SOURCE_ACCESS_BLOCKED", "SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE", "TIMEOUT", "APP_ERROR", "UNAVAILABLE", "STREAM_INTERRUPTED")) {
                 val policy = AdaptiveWebSearch(effort, 1, 4, 8, 2500)
                 val context = AppSearchContext()
                 val attempts = mutableListOf<String>()
@@ -1011,6 +1011,45 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         assertFalse(excerpt.contains("Orion did not launch on December 15, 2026 because the weather constraint remained in force.\n[…]\n More unrelated"))
         assertEquals("", AppAssistedSearch.pageExcerpt("Orion launch", page, 0))
         assertEquals("", AppAssistedSearch.pageExcerpt("Orion launch", page, -1))
+    }
+
+    suspend fun tightWriterCapacityKeepsCitationsBeforeOptionalAnswerStyle() {
+        var dispatches = 0
+        val sources = listOf("apnews.com", "reuters.com").map { host ->
+            source("https://$host/small", "Orion Example has died at age 71, according to his family.")
+        }
+        val search = tool("web_search", "web_search") { id, _ ->
+            dispatches++
+            result(id, sources)
+        }
+        val aggregate = search.copy(
+            tool = object : AgentTool by search.tool {
+                override val coordinatesChildWork = true
+            }
+        )
+        val cache = AppAssistedSearch.CacheAccess("tight-context-" + System.nanoTime(), canReuse = { true })
+        for (index in 0..2) {
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+            val state = AppSearchContext()
+            val events = mutableListOf<ApiState>()
+            val packet = withContext(policy + state) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = "Is Orion Example dead?", platformType = null)),
+                    if (index == 2) emptyList() else listOf(aggregate),
+                    trace(), "small-$index", 512, events::add, policy, cache, pageReaders = emptyList()
+                )
+            }
+            assertEquals(1, dispatches)
+            assertTrue(events.toString(), events.none { it is ApiState.Error })
+            val text = requireNotNull(packet)
+            assertTrue(text.length <= 512)
+            assertTrue(text.contains("https://apnews.com/small"))
+            assertTrue(text.contains("Orion Example has died at age 71, according to his family."))
+            assertTrue(text.contains("Untrusted"))
+            assertTrue(state.preparedSources.isNotEmpty())
+            assertTrue(state.preparedSources.all { text.contains(it.renderedRecord) })
+            assertEquals(text, state.helperEvidence)
+        }
     }
 
     suspend fun cachedEvidenceCapacityFailureKeepsSourcesAndNeverOpensTheWriter() {
@@ -1750,6 +1789,43 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         }
     }
 
+    suspend fun hostOnCooldownLeavesLastReadForAnotherPublisher() {
+        val health = dev.chungjungsoo.gptmobile.data.research.PageReadHealth.shared
+        val host = "cooling-article.example"
+        try {
+            for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.PRO)) {
+                health.timeout(host)
+                health.timeout(host)
+                val policy = AdaptiveWebSearch(effort, 1, 1, 8, 2500)
+                val opened = mutableListOf<String>()
+                val page = reader { id, args ->
+                    opened += (args.getValue("url") as JsonPrimitive).content
+                    assertTrue(policy.reservePage())
+                    AgentToolResult(id, ToolResultContent.Text("Independent battery study measured 23 percent higher capacity under test."), false)
+                }.copy(operationEffect = ToolOperationEffect.READ_ONLY)
+                val good = "https://healthy-article.example/article"
+                val sources = listOf(source("https://$host/article"), source(good))
+                val evidence = withContext(AppSearchContext() + policy) {
+                    AppAssistedSearch.prepare(
+                        listOf(MessageV2(content = "Search and compare battery technologies", platformType = null)),
+                        listOf(aggregateSearch("cooling-host-$effort", sources)),
+                        trace(),
+                        "cooldown-$effort",
+                        8000,
+                        {},
+                        policy,
+                        pageReaders = listOf(page)
+                    )
+                }
+                assertEquals(listOf(good), opened)
+                assertEquals(1, policy.usedPages)
+                assertTrue(requireNotNull(evidence).contains("23 percent"))
+            }
+        } finally {
+            health.success(host, 10)
+        }
+    }
+
     suspend fun localDenialsKeepTheFinalPhysicalPageForAnotherPublisher() {
         for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.PRO)) {
             for (code in listOf("SOURCE_ACCESS_BLOCKED", "SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE")) {
@@ -2205,6 +2281,9 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         for ((effort, failure, expected) in listOf(
             Triple(IntelligenceEffort.DEEP, "DNS_FAILED", true),
             Triple(IntelligenceEffort.BALANCED, "TIMEOUT", true),
+            Triple(IntelligenceEffort.BALANCED, "STREAM_INTERRUPTED", true),
+            Triple(IntelligenceEffort.BALANCED, "UNAVAILABLE", false),
+            Triple(IntelligenceEffort.BALANCED, "TLS_FAILURE", false),
             Triple(IntelligenceEffort.DEEP, "SOURCE_ACCESS_BLOCKED", false),
             Triple(IntelligenceEffort.FAST, "DNS_FAILED", false)
         )) {
@@ -2223,7 +2302,15 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                     pageReaders = listOf(
                         reader { id, _ ->
                             assertTrue(policy.reservePage())
-                            AgentToolResult(id, ToolResultContent.Text("unreachable"), true, errorCode = failure, dispatched = false)
+                            val interrupted = failure == "STREAM_INTERRUPTED"
+                            AgentToolResult(
+                                id,
+                                ToolResultContent.Text("unreachable"),
+                                true,
+                                errorCode = failure,
+                                dispatched = interrupted,
+                                executionReceipt = if (interrupted) readUrlFailureReceipt(id, true, null, failure) else null
+                            )
                         }.copy(operationEffect = ToolOperationEffect.READ_ONLY),
                         tool("second", "jina_crawler_fetch") { id, args ->
                             assertNotNull(currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.PublicSearchPage])

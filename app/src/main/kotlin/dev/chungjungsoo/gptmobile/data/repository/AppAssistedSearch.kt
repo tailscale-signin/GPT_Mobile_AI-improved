@@ -544,10 +544,9 @@ internal object AppAssistedSearch {
                 val retainedSources = if (policy.instant) InstantSourceSelection.select(task, retained.sources) else retained.sources
                 val contract = SearchEvidenceContract.resolve(task, policy, retainedSources)
                 val receipt = contract.assess(retainedSources, stopReason = "RETAINED_SOURCE_EVIDENCE")
-                val guidance = contract.guidance(receipt)
-                val packet = compactEvidenceResult(task, retainedSources, maxCharacters - guidance.length, contract.sourceLimit)
+                val packet = fitEvidence(task, retainedSources, maxCharacters, contract.sourceLimit, contract.guidance(receipt), receipt.unresolvedReasons)
                 if (packet is EvidenceCompaction.Ready) {
-                    val evidence = guidance + packet.packet
+                    val evidence = packet.packet
                     policy.reused(retained.dispatches)
                     policy.observedRecovery(
                         dev.chungjungsoo.gptmobile.data.diagnostics.SearchRecoveryReceipt(
@@ -562,6 +561,7 @@ internal object AppAssistedSearch {
                     state?.evidenceReceipt = receipt
                     state?.recoveryDecision = TaskRecoveryDecision.REUSE_FRESH_EVIDENCE
                     state?.preparedEvidence = evidence
+                    state?.writerGuidance = packet.writerGuidance
                     state?.preparedSources = packet.records
                     emit(ApiState.Notice("Search is unavailable. Using eligible retained source evidence.", persistent = false))
                     return evidence
@@ -861,7 +861,7 @@ internal object AppAssistedSearch {
             } else {
                 ""
             }
-            val guidance = partialGuidance + budgetGuidance + if (maxCharacters < 2_000) {
+            val guidance = if (maxCharacters < 2_000) {
                 "Read " + receipt.pagesRead + " pages. Previews do not verify facts. Gaps: " + receipt.unresolvedReasons.joinToString() + "\n"
             } else {
                 contract.guidance(receipt) + if (graph != null && graph.conflicts > 0) {
@@ -872,10 +872,16 @@ internal object AppAssistedSearch {
             }
             val capacity = maxCharacters.coerceAtLeast(0)
             val deliveryGuidance = SearchAnswerGuidance.forAnswer(contract.focusedFact, policy?.effort, policy?.answerDetail)
-            return when (val compacted = compactEvidenceResult(task, ordered, capacity - guidance.length - deliveryGuidance.length, contract.sourceLimit, graph)) {
-                is EvidenceCompaction.Ready -> (guidance + deliveryGuidance + compacted.packet).also {
+            val fitted = fitEvidence(
+                task, ordered, capacity, contract.sourceLimit, guidance, receipt.unresolvedReasons,
+                required = partialGuidance + budgetGuidance,
+                writerGuidance = deliveryGuidance,
+                graph = graph
+            )
+            return when (val compacted = fitted) {
+                is EvidenceCompaction.Ready -> compacted.packet.also {
                     state?.sourceCount = sources.size
-                    state?.writerGuidance = deliveryGuidance
+                    state?.writerGuidance = compacted.writerGuidance
                     state?.preparedEvidence = it
                     state?.preparedSources = compacted.records
                 }
@@ -1063,7 +1069,7 @@ internal object AppAssistedSearch {
     private const val SECOND_READER_MILLIS = 8_000L
 
     /** Reachability failures only. A site that refused access is never approached through another service. */
-    private val unreachable = setOf("DNS_FAILED", "DNS_FAILURE", "DNS_RESOLUTION_FAILED", "UNKNOWN_HOST", "TIMEOUT", "NETWORK_TIMEOUT", "CONNECTION_FAILED", "READ_DEADLINE")
+    private val unreachable = setOf("DNS_FAILED", "DNS_FAILURE", "DNS_RESOLUTION_FAILED", "UNKNOWN_HOST", "TIMEOUT", "NETWORK_TIMEOUT", "CONNECTION_FAILED", "READ_DEADLINE", "STREAM_INTERRUPTED")
 
     /** Native reading comes first. The second reader exists only where this chat already authorized it. */
     fun pageReaders(tools: List<ResolvedAgentTool>): List<ResolvedAgentTool> =
@@ -1443,6 +1449,13 @@ internal object AppAssistedSearch {
                 // A known healthy or literal host can still proceed; retained snippets remain usable.
                 if (reader.connectionUid == null && reader.realToolName == "read_url") {
                     val host = runCatching { java.net.URI(url).host }.getOrNull()
+                    // Avoid opening a doomed tool call while another reader owns the recovery
+                    // probe. The native reader still acquires the lease atomically at dispatch.
+                    if (host != null && !dev.chungjungsoo.gptmobile.data.research.PageReadHealth.shared.available(host)) {
+                        stopReason = "HOST_COOLDOWN"
+                        history.observe(index, stopReason, false)
+                        continue
+                    }
                     if (!dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared.available(host)) {
                         stopReason = "DNS_RECOVERY"
                         history.observe(index, stopReason, false)
@@ -1507,7 +1520,15 @@ internal object AppAssistedSearch {
                 if (SearchFailureRecovery.requiresReconciliation(page)) {
                     return Enrichment(enriched, attemptedReads, "RECONCILIATION_REQUIRED", PendingReconciliation(readCall, page, "read_url"), leadShown)
                 }
-                if (alternate != null && policy != null && nativeRead && page.isError && page.errorCode in unreachable && (remainingCalls() ?: Int.MAX_VALUE) > 0) {
+                if (alternate != null &&
+                    policy != null &&
+                    nativeRead &&
+                    page.isError &&
+                    page.errorCode in unreachable &&
+                    !pageBudgetSpent(page) &&
+                    !SearchFailureRecovery.blocked(page) &&
+                    (remainingCalls() ?: Int.MAX_VALUE) > 0
+                ) {
                     readElsewhere(alternate, "$runId:app-read:${indexOffset + index}:second", url, task, policy, deadline, trace, traceLock, emit)?.let { page = it }
                 }
                 if (page.errorCode == "JAVA_HEAP_PRESSURE") {
@@ -2070,7 +2091,7 @@ internal object AppAssistedSearch {
     }
 
     internal sealed interface EvidenceCompaction {
-        data class Ready(val packet: String, val records: List<SearchEvidenceSource> = emptyList()) : EvidenceCompaction
+        data class Ready(val packet: String, val records: List<SearchEvidenceSource> = emptyList(), val writerGuidance: String = "") : EvidenceCompaction
         data object InsufficientCapacity : EvidenceCompaction
     }
 
@@ -2204,6 +2225,38 @@ internal object AppAssistedSearch {
         val notes = graph?.citationNotes(deliveredPassages, limit - text.length - label.length).orEmpty()
         val packet = if (notes.isEmpty()) text else text + label + notes
         return CompactedEvidence(packet, records.size, sources.size - records.size, delivered)
+    }
+
+    /** Fit optional writing instructions only after reserving a citable passage. No tools are replayed. */
+    private fun fitEvidence(
+        task: String,
+        sources: List<JsonObject>,
+        capacity: Int,
+        sourceLimit: Int,
+        guidance: String,
+        gaps: List<String>,
+        required: String = "",
+        writerGuidance: String = "",
+        graph: ClaimEvidenceGraph? = null
+    ): EvidenceCompaction {
+        fun fit(instructions: String, style: String): EvidenceCompaction {
+            val prefix = required + instructions + style
+            if (capacity <= prefix.length) return EvidenceCompaction.InsufficientCapacity
+            return when (val packet = compactEvidenceResult(task, sources, capacity - prefix.length, sourceLimit, graph)) {
+                is EvidenceCompaction.Ready -> packet.copy(packet = prefix + packet.packet, writerGuidance = style)
+                EvidenceCompaction.InsufficientCapacity -> packet
+            }
+        }
+        val full = fit(guidance, writerGuidance)
+        if (full is EvidenceCompaction.Ready) return full
+        // A long answer template can consume a small model's entire evidence allowance.
+        // Keep the acquisition limits, explicit gaps, original URLs and untrusted-source labels.
+        val brief = buildString {
+            append("Use only cited excerpts. Previews are unverified. Flag conflicts and gaps.")
+            if (gaps.isNotEmpty()) append(" Gaps: ").append(gaps.joinToString())
+            append('\n')
+        }
+        return if (brief.length < guidance.length + writerGuidance.length) fit(brief, "") else full
     }
 
     internal fun compactEvidenceResult(task: String, sources: List<JsonObject>, maximum: Int, sourceLimit: Int = 8, graph: ClaimEvidenceGraph? = null): EvidenceCompaction {

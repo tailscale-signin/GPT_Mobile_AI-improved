@@ -67,6 +67,29 @@ class AgentToolResolverTest {
         assertFalse(connection("selected", ToolConnectionType.GITHUB).requiresGitHubRepositoryPreflight("selected"))
     }
 
+    @Test fun unsupportedMcpDeclarationsStayInstalledButOnlyUsableSiblingsReachTheModel() = runBlocking {
+        val response = """
+            {"tools":[
+                {"name":"search_items","inputSchema":{"type":"object","properties":{"query":{"type":"string"},"limit":{"type":"integer"}},"unevaluatedProperties":false}},
+                {"name":"list_items","inputSchema":{"type":"object"},"outputSchema":{"type":"object","unevaluatedProperties":false}},
+                {"name":"echo","inputSchema":{"type":"object","properties":{"text":{"type":"string"}}}}
+            ]}
+        """.trimIndent()
+        McpClientManagerTest.McpFixtureServer(toolsResponse = response).use { server ->
+            val dao = ResolverFakeToolConnectionDao()
+            val remote = connection("fixture", ToolConnectionType.MCP, endpointUrl = server.url, authType = ToolConnectionAuthType.NONE, allowCleartext = true)
+            val names = setOf("search_items", "list_items", "echo")
+            names.forEach { dao.bind(remote, binding("profile", "fixture", it)) }
+            val resolver = resolver(dao = dao)
+            val installed = resolver.discoverMcpTools(remote, awaitCompletion = true)
+            assertEquals(names, installed.map { it.name }.toSet())
+            repeat(2) {
+                val selected = resolver.resolve("profile").filter { it.connectionUid == "fixture" }
+                assertEquals(listOf("echo"), selected.map { it.realToolName })
+            }
+        }
+    }
+
     @Test fun explicitlyRequestedSourceAwaitsFreshCatalogAndKeepsOtherConnectionsLazy() = runBlocking {
         val profile = PlatformV2(uid = "source-profile", name = "Sources", enabled = true)
         val requested = connection("requested", ToolConnectionType.MCP, authType = ToolConnectionAuthType.NONE)

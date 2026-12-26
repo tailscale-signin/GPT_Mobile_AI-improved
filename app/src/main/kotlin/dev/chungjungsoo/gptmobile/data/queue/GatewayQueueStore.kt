@@ -184,7 +184,9 @@ class GatewayQueueStore @Inject constructor(
         if (room.conversationMode != ConversationMode.GATEWAY || room.isTemporary || room.activePlatform != listOf(selected.profileUid)) return "Restore the original Gateway chat participant before resuming."
         val profile = settings.fetchPlatformV2s().singleOrNull { it.uid == selected.profileUid } ?: return "The original Gateway profile is unavailable."
         selected.validate(profile)?.let { return it }
-        if (settings.getFeatureSettings().conversationGateway[lease.chatId] != selected || dao.selectedModel(lease.chatId, selected.profileUid) != selected.model) return "The Gateway chat selection changed. Restore the original model and profile to resume its saved queue."
+        val live = settings.getFeatureSettings()
+        selected.exclusiveRouteBlocker(live.gatewayExclusiveChats[lease.chatId])?.let { return it }
+        if (live.conversationGateway[lease.chatId] != selected || dao.selectedModel(lease.chatId, selected.profileUid) != selected.model) return "The Gateway chat selection changed. Restore the original model and profile to resume its saved queue."
         return null
     }
 

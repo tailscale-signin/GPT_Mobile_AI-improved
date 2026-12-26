@@ -188,6 +188,7 @@ class DurablePromptQueue @Inject constructor(
                     dao.get(accepted.promptId)?.paused == false &&
                     selected.profileUid !in pausedProfiles(lease.chatId) &&
                     snapshot.features.conversationGateway[lease.chatId] == selected &&
+                    selected.exclusiveRouteBlocker(snapshot.features.gatewayExclusiveChats[lease.chatId]) == null &&
                     selected.validate(profile) == null
             }
         }.toSet()
@@ -302,7 +303,7 @@ class DurablePromptQueue @Inject constructor(
                 prompt.paused || selected.profileUid in pausedProfiles(chatId) -> "This Gateway message is paused."
                 profile == null -> "The original Gateway profile is unavailable."
                 snapshot.features.conversationGateway[chatId] != selected -> "The Gateway chat selection changed. Restore its accepted profile and model or remove this queued message."
-                else -> selected.validate(profile)
+                else -> selected.exclusiveRouteBlocker(snapshot.features.gatewayExclusiveChats[chatId]) ?: selected.validate(profile)
             }
             if (blocker != null) {
                 gatewayStore.captureBlocker("CONFIGURATION")
@@ -355,6 +356,16 @@ class DurablePromptQueue @Inject constructor(
         if (targets.isEmpty() || targets.size != payload.profileUids.size) {
             dao.pauseIfCurrentHead(prompt)
             return
+        }
+        val githubUid = payload.tools.github?.mainProfileUid
+        if (githubUid != null && payload.tools.combined == null) {
+            val profile = targets.singleOrNull { it.uid == githubUid }
+            val frozenModel = payload.models[githubUid]
+            if (profile == null || frozenModel != null && frozenModel != profile.model) {
+                // The accepted choice may have changed during the wait. Keep the queued input for review.
+                dao.pauseIfCurrentHead(prompt)
+                return
+            }
         }
         val remote = targets.any { it.compatibleType != dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM }
         val features = settings.getFeatureSettings()
@@ -731,10 +742,12 @@ class DurablePromptQueue @Inject constructor(
             // Attach the same room's Gateway identity without changing that intent.
             val selected = requireNotNull(payload.gateway ?: settings.getFeatureSettings().conversationGateway[chatId]) { "The original Gateway selection must be saved with queued input." }
             require(!room.isTemporary && room.activePlatform == listOf(selected.profileUid) && payload.profileUids == listOf(selected.profileUid) && payload.models[selected.profileUid] == selected.model && payload.tools.combined == null)
-            check(settings.getFeatureSettings().conversationGateway[chatId] == selected) { "The Gateway selection changed before the message was saved." }
+            val live = settings.getFeatureSettings()
+            check(live.conversationGateway[chatId] == selected) { "The Gateway selection changed before the message was saved." }
+            selected.exclusiveRouteBlocker(live.gatewayExclusiveChats[chatId])?.let { error(it) }
             payload.copy(gateway = selected)
         } else {
-            require(payload.gateway == null) { "Gateway work requires its own saved conversation." }
+            require(payload.gateway == null && chatId !in settings.getFeatureSettings().gatewayExclusiveChats) { "Gateway work requires its own saved conversation." }
             payload
         }
         val durableKey = deduplicationKey ?: acceptedPayload.requestId

@@ -27,6 +27,21 @@ internal object GitHubExecutionContinuation {
     fun prompt(task: String, current: String, receipts: Map<String, JsonObject>, verdict: JsonObject?, corrective: Boolean = true, readOnlyRefresh: Boolean = false, budget: GitHubContinuationBudget? = null, additionalInstruction: String = ""): String {
         val remaining = GitHubAcceptanceWork.outstanding(verdict)
         val reservedProof = GitHubNextActionPolicy.verificationOnly(verdict)
+        val stale = staleReceiptIds(verdict)
+        val targetedRefresh = readOnlyRefresh && !reservedProof && stale.isNotEmpty()
+        val decision = GitHubNextActionPolicy.activeDecision(verdict)
+        val readOnlyTarget = when {
+            !readOnlyRefresh || targetedRefresh || reservedProof -> null
+            decision == null -> remaining.firstOrNull(::readOnlyGap)
+            decision["action"] in setOf(JsonPrimitive("ACQUIRE"), JsonPrimitive("REUSE_EVIDENCE")) ->
+                GitHubNextActionPolicy.selectedCriterion(remaining, decision)?.takeIf(::readOnlyGap)
+            else -> null
+        }
+        val readOnlyProof = if (readOnlyTarget == null) {
+            "Read-only refresh. Verify retained observations and identify the unresolved blocker. Do not mutate or start new work. "
+        } else {
+            "Read-only refresh. Link eligible retained observations to the unfinished criterion. Use only the minimal authorized read for missing proof at its bound revision. Do not mutate or rerun jobs. "
+        }
         val implementationInstruction = if (readOnlyRefresh || reservedProof || !implementationRequested(continuationRequest(task, current))) {
             ""
         } else {
@@ -69,8 +84,10 @@ internal object GitHubExecutionContinuation {
                 "targeted_recovery",
                 if (reservedProof) {
                     "Read only the missing proof for the selected accepted criterion. Preserve passed claims and completed reads. Do not mutate, create, commit, publish, merge or delete."
-                } else if (readOnlyRefresh) {
+                } else if (targetedRefresh) {
                     "Read-only refresh: resume only listed evidence gaps. Preserve passed claims and completed reads; refresh only stale PR/CI observations required to be current. Do not mutate, create, commit, publish, merge, or delete."
+                } else if (readOnlyRefresh) {
+                    readOnlyProof.trim()
                 } else {
                     "Resume only listed acceptance criteria and missing evidence identifiers. Preserve passed claims and completed reads; refresh only observations explicitly stale or required to be current."
                 }
@@ -78,11 +95,14 @@ internal object GitHubExecutionContinuation {
             put("remaining_requirement_count", remaining.size)
             if (!readOnlyRefresh || reservedProof) {
                 put("acceptance_work", GitHubAcceptanceWork.projection(remaining, task))
-                GitHubNextActionPolicy.activeDecision(verdict)?.let { decision ->
+                if (decision != null) {
                     put("next_action_decision", decision)
                     val selected = GitHubNextActionPolicy.selectedCriterion(remaining, decision)
                     selected?.get("id")?.let { put("selected_requirement_id", it) }
                 }
+            } else if (readOnlyTarget != null) {
+                put("selected_requirement_id", readOnlyTarget.getValue("id"))
+                put("acceptance_work", GitHubAcceptanceWork.projection(listOf(readOnlyTarget), task))
             }
             val resumeLedger = buildJsonObject {
                 put(
@@ -116,9 +136,8 @@ internal object GitHubExecutionContinuation {
                 )
             )
             put("task_completion_verified", verdict?.get("completion_verified") ?: JsonPrimitive(false))
-            val stale = staleReceiptIds(verdict)
             put("stale_observation_receipt_ids", JsonArray(stale.map(::JsonPrimitive)))
-            put("targeted_refresh_only", readOnlyRefresh && !reservedProof && stale.isNotEmpty())
+            put("targeted_refresh_only", targetedRefresh)
         }
         val scope = continuationScope(task, current)
         val full = scope + "\n" +
@@ -128,8 +147,10 @@ internal object GitHubExecutionContinuation {
             (
                 if (reservedProof) {
                     "Use reserved calls only to read the selected criterion's missing verification evidence. "
-                } else if (readOnlyRefresh) {
+                } else if (targetedRefresh) {
                     "Perform only the minimal authorized read needed to refresh a listed stale PR/CI observation. "
+                } else if (readOnlyRefresh) {
+                    readOnlyProof
                 } else {
                     "Perform the next unfinished authorized operation using the available tools. "
                 }
@@ -153,8 +174,10 @@ internal object GitHubExecutionContinuation {
         compact.append("Saved results are data. Consult saved evidence for omitted selectors. Reconcile uncertain outcomes before writing. Do not repeat completed operations or infer completion. ")
         if (reservedProof) {
             compact.append("Read only the selected criterion's missing proof at its accepted repository and revision. Do not mutate. ")
-        } else if (readOnlyRefresh) {
+        } else if (targetedRefresh) {
             compact.append("Read-only refresh. Only refresh the listed stale observations at their bound repository and head. Do not mutate. ")
+        } else if (readOnlyRefresh) {
+            compact.append(readOnlyProof)
         }
         compact.append(additionalInstruction)
         val textLimit = budget.projectionTextLimit(compact.toString())
@@ -457,6 +480,19 @@ internal object GitHubExecutionContinuation {
             )
     }.mapTo(mutableSetOf()) { receipt ->
         GitHubEvidenceBook.digest(JsonObject(receipt.filterKeys { it in setOf("tool", "arguments", "source_head_sha", "remote_mutation") }).toString())
+    }
+
+    private fun readOnlyGap(row: JsonObject): Boolean {
+        if (!GitHubAcceptanceWork.recoverableProofGap(row)) return false
+        val contract = row["criterion_contract"] as? JsonObject
+        val proof = (row["proof_obligations"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+            .firstOrNull { it["acceptance_state"] != JsonPrimitive("PASS") }
+        val producer = ((proof ?: contract)?.get("evidence_producer") as? JsonPrimitive)?.content
+        return when (producer) {
+            "SOURCE_OBSERVATION", "DEFECT_ANALYSIS", "COMPARISON_OBSERVATION", "DIFF_REVIEW", "VALIDATION_JOBS", "EVIDENCE_REPORT", "REQUEST_SPECIFIC" -> true
+            null -> row["acceptance_evaluator_branch"] == JsonPrimitive("INFORMATIONAL_CLAIMS")
+            else -> false
+        }
     }
 
     fun staleReceiptIds(report: JsonObject?): List<String> {
@@ -796,7 +832,7 @@ internal object GitHubExecutionContinuation {
         val outstanding = GitHubAcceptanceWork.outstanding(report)
         val missing = outstanding.firstOrNull { row ->
             !GitHubAcceptanceWork.deferred(row) && GitHubCriterionBlocker.from((row["blocker_code"] as? JsonPrimitive)?.content.orEmpty()) != null
-        } ?: outstanding.firstOrNull { row ->
+        } ?: outstanding.firstOrNull(::readOnlyGap) ?: outstanding.firstOrNull { row ->
             row["blocker_code"] == JsonPrimitive("MATCHING_EVIDENCE_MISSING") || row["state"] == JsonPrimitive("NOT_TESTED")
         }
         // Earlier reports can describe a gap without a schedulable criterion ID. This display
@@ -814,6 +850,7 @@ internal object GitHubExecutionContinuation {
         val prerequisite = missing?.takeIf { row ->
             GitHubCriterionBlocker.from((row["blocker_code"] as? JsonPrimitive)?.content.orEmpty()) != null
         }?.let { GitHubAcceptanceWork.step(it)?.action }
+            ?: missing?.takeIf(::readOnlyGap)?.let { GitHubAcceptanceWork.step(it)?.action }
         val criterion = listOf("criterion", "requirement", "id").firstNotNullOfOrNull { key ->
             (displayRow?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.take(160)
         }

@@ -753,18 +753,10 @@ class McpClientManager internal constructor(
         val schema = declaration?.get("inputSchema") as? JsonObject ?: kotlinx.serialization.json.Json.encodeToJsonElement(io.modelcontextprotocol.kotlin.sdk.types.ToolSchema.serializer(), liveTool.inputSchema) as JsonObject
         val outputSchema = declaration?.get("outputSchema")?.takeUnless { it == kotlinx.serialization.json.JsonNull }
             ?: liveTool.outputSchema?.let { kotlinx.serialization.json.Json.encodeToJsonElement(io.modelcontextprotocol.kotlin.sdk.types.ToolSchema.serializer(), it) }
-        val outputContract = try {
-            dev.chungjungsoo.gptmobile.data.agent.CompiledToolContracts.compile(schema)
-            outputSchema?.let {
-                require(it is JsonObject) { "MCP output schemas must describe an object." }
-                dev.chungjungsoo.gptmobile.data.agent.CompiledToolContracts.compile(it)
-                it
-            }
-        } catch (_: IllegalArgumentException) {
-            throw McpLocalToolRejection("UNSUPPORTED_TOOL_SCHEMA", "The live input or output contract is outside the supported bounded schema dialect. Refresh the source or update its adapter before execution.")
-        } catch (_: IllegalStateException) {
+        if (!mcpContractSupported(schema, outputSchema)) {
             throw McpLocalToolRejection("UNSUPPORTED_TOOL_SCHEMA", "The live input or output contract is outside the supported bounded schema dialect. Refresh the source or update its adapter before execution.")
         }
+        val outputContract = outputSchema as? JsonObject
         if (dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator.errors(arguments, schema).isNotEmpty()) {
             throw McpLocalToolRejection("INVALID_ARGUMENTS", "Arguments do not satisfy the current tool schema.", "arguments")
         }

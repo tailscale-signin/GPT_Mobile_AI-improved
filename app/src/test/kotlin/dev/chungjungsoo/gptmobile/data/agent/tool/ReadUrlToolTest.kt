@@ -913,6 +913,39 @@ class ReadUrlToolTest {
         assertFalse(payload.getValue("truncationReasons").jsonArray.any { it.jsonPrimitive.content.startsWith("SOURCE_BYTE_LIMIT") })
     }
 
+    @Test fun localPageConversionFailureIsNotRetriedAsANetworkOutage() = runBlocking {
+        val page = server { exchange -> exchange.respond(200, "text/html", "<article>private article</article>") }
+        val reader = ReadUrlTool(
+            dns = dns("fixture.test", "127.0.0.1"),
+            allowAddress = { it.isLoopbackAddress },
+            htmlToText = { error("private parser detail") }
+        )
+        val result = reader.execute("conversion", args(page.url("fixture.test", "/convert")))
+        assertTrue(result.dispatched)
+        assertEquals("READER_FAILED", result.errorCode)
+        assertEquals(JsonPrimitive(true), result.executionReceipt?.get("requestSent"))
+        assertEquals(JsonPrimitive(false), result.executionReceipt?.get("retryable"))
+        assertFalse(result.text().contains("private"))
+        assertFalse(result.executionReceipt.toString().contains("private"))
+    }
+
+    @Test fun unpinnedDocumentOffsetExplainsHowToResumeWithoutTreatingTheUrlAsInvalid() = runBlocking {
+        val reader = tool()
+        val argument = buildJsonObject {
+            put("url", "https://example.org/private-path.pdf")
+            put("documentTextOffset", 512)
+        }
+        val result = reader.execute("unpinned", argument)
+        assertFalse(result.dispatched)
+        assertEquals("INVALID_ARGUMENTS", result.errorCode)
+        assertEquals(JsonPrimitive(false), result.executionReceipt?.get("requestSent"))
+        assertTrue(result.text().contains("nextReadArguments"))
+        assertTrue(result.text().contains("expectedDocumentSha256"))
+        assertFalse(result.text().contains("private-path"))
+        assertFalse(result.text().contains("url must be"))
+        assertTrue(reader.definition.inputSchema["properties"]!!.jsonObject["documentTextOffset"]!!.jsonObject["description"].toString().contains("expectedDocumentSha256"))
+    }
+
     @Test fun `invalid PDF continuation arguments are rejected without dispatch`() = runBlocking {
         for ((name, value) in listOf("documentPageStart" to 0, "documentPageLimit" to 101, "documentTextOffset" to -1, "documentTextOffset" to 80001, "documentTextOffset" to 1)) {
             val result = tool().execute(

@@ -85,6 +85,19 @@ class GatewayExclusivePolicyTest {
     }
 
     @Test
+    fun savedConnectionIsCheckedBeforeAcceptingAnotherQueuedTurn() {
+        val selection = dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection("profile", "model", config.apiUrl, "LLAMA", "revision")
+        val pinned = gatewayExclusiveConnectionKey(selection.profileUid, selection.endpoint + "/")
+        assertEquals(null, selection.exclusiveRouteBlocker(null))
+        assertEquals(null, selection.exclusiveRouteBlocker(pinned))
+        for (changed in listOf(selection.copy(profileUid = "other"), selection.copy(endpoint = "https://different.example/v1"))) {
+            val blocker = requireNotNull(changed.exclusiveRouteBlocker(pinned))
+            assertTrue(blocker.contains("original Gateway"))
+            assertTrue(!blocker.contains(changed.endpoint))
+        }
+    }
+
+    @Test
     fun effortAndConnectionIdentityAreStable() {
         assertEquals(listOf("instant", "medium", "high", "extra_high", "pro", "pro"), IntelligenceEffort.entries.map { it.gatewayExclusiveLevel() })
         assertEquals(gatewayExclusiveConnectionKey("p", "https://host/"), gatewayExclusiveConnectionKey("p", "https://host"))

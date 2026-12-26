@@ -314,7 +314,7 @@ private fun ChatScreenContent(
         val origin = githubLinkOrigin
         if (github == null || origin == null) null else GitHubAssistantReferenceContext(github.owner, github.repo, origin, github.ref)
     }
-    val snackbarHost = remember { androidx.compose.material3.SnackbarHostState() }
+    val snackbarHost = rememberChatSnackbarHost(chatRoom)
     ChatScreenLifecycleEffects(chatViewModel, snackbarHost, onOpenConversation)
     val allInputRequests by observations.decisions.allInputRequests
     val allApprovals by observations.decisions.allApprovals

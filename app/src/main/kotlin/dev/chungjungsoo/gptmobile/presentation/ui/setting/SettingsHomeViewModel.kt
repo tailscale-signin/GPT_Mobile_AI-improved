@@ -9,6 +9,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
 import dev.chungjungsoo.gptmobile.data.model.SettingsHomeConfiguration
 import dev.chungjungsoo.gptmobile.data.openrouter.account.SettingsHomeWalletState
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.data.workspace.AssistStore
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -27,8 +28,11 @@ class SettingsHomeViewModel @Inject constructor(
     runDao: AgentRunDao,
     private val toolConnections: ToolConnectionDao,
     private val walletLocal: dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterWalletLocalStore,
-    homeTools: dev.chungjungsoo.gptmobile.data.home.HomeToolStatusRepository
+    homeTools: dev.chungjungsoo.gptmobile.data.home.HomeToolStatusRepository,
+    assist: AssistStore
 ) : ViewModel() {
+    val assistOptions = assist.options
+
     val activity = runDao.observeHomeActivity(250)
         .map { SettingsHomeActivityState(it, loaded = true) }
         .catch { emit(SettingsHomeActivityState(loaded = true, unavailable = true)) }

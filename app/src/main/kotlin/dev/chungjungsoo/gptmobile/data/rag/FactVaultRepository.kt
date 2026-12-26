@@ -34,7 +34,8 @@ class FactVaultRepository @Inject constructor(
     private val semantic: LocalSemanticMemory? = null,
     private val scopes: dev.chungjungsoo.gptmobile.data.knowledge.MemoryScopeResolver? = null,
     private val durable: dev.chungjungsoo.gptmobile.data.memory.v2.MemoryRepository? = null,
-    private val searchEvidence: dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore? = null
+    private val searchEvidence: dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore? = null,
+    private val assistant: dagger.Lazy<dev.chungjungsoo.gptmobile.data.workspace.AssistFeedStore>? = null
 ) {
     private val mutex = Mutex()
     private val enrichmentMutex = Mutex()
@@ -279,6 +280,20 @@ class FactVaultRepository @Inject constructor(
             }
             if (current != original) persist(current)
             if (captureThisTurn && acceptedKey != null) {
+                if (assistant != null &&
+                    scope == "personal" &&
+                    boundary.key == scope &&
+                    !boundary.privacyLocked &&
+                    settings.learnRecurringTopics &&
+                    !settings.sameChatOnly &&
+                    chatId > 0 &&
+                    messageId > 0 &&
+                    "$scope:$chatId:$messageId" !in current.suppressedMessages &&
+                    chatId !in boundary.privateChatIds &&
+                    !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()
+                ) {
+                    assistant.get().learn(query, chatId, messageId, now)
+                }
                 capturedAcceptedMessages.add(acceptedKey)
                 while (capturedAcceptedMessages.size > 2048) capturedAcceptedMessages.remove(capturedAcceptedMessages.first())
             }

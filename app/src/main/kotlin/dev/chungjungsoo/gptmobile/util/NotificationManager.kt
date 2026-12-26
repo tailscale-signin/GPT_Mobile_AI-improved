@@ -32,6 +32,23 @@ class NotificationManager @Inject constructor(
         createNotificationChannel(context)
     }
 
+    /** No topic, score, location or synthetic conversation ID is exposed on the lock screen. */
+    fun showAssistHighlights() {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val target = PendingIntent.getActivity(context, 881042, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_ai_notification)
+            .setContentTitle("Virtual Assist")
+            .setContentText("New highlights are available on Home.")
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setContentIntent(target)
+            .setAutoCancel(true)
+            .build()
+        notificationManager.notify("virtual-assist", 1, notification)
+    }
+
     /**
      * Shows a notification for AI assistant response with deep-linking support.
      */

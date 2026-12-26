@@ -1,0 +1,338 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.home
+
+import android.widget.Toast
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SportsBasketball
+import androidx.compose.material.icons.rounded.SportsHockey
+import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.workspace.AssistFollow
+import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import java.net.URI
+import java.time.Instant
+import java.time.format.DateTimeFormatter
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AssistHighlights(state: AssistHomeState, compact: Boolean, open: (Int) -> Unit) {
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showAll by rememberSaveable { mutableStateOf(false) }
+    val selected = state.cards.firstOrNull { it.item.id == selectedId }
+    val close = {
+        selectedId = null
+        showAll = false
+    }
+    val settings = {
+        close()
+        state.settings()
+    }
+    val cards = remember(state.cards) { assistShelfCards(state.cards) }
+    val list = rememberLazyListState()
+
+    Column(Modifier.fillMaxWidth().testTag("assist_home_highlights")) {
+        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            Text(
+                "Highlights",
+                Modifier.padding(start = 8.dp).weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            TextButton(onClick = { showAll = true }) { Text("See all", maxLines = 1) }
+            IconButton(onClick = settings) { Icon(Icons.Rounded.Tune, "Virtual Assist settings") }
+        }
+        if (!compact) {
+            LazyRow(
+                state = list,
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                flingBehavior = rememberSnapFlingBehavior(lazyListState = list)
+            ) {
+                items(cards, key = { it.key }) { card ->
+                    HighlightCard(
+                        card,
+                        state,
+                        modifier = Modifier.fillParentMaxWidth(if (cards.size == 1) 1f else 0.91f),
+                        onClick = { selectedId = card.item.id }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showAll || selected != null) {
+        ModalBottomSheet(
+            onDismissRequest = close,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            if (selected == null) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Highlights", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                    IconButton(onClick = state.vm::refreshFeed) { Icon(Icons.Rounded.Refresh, "Check for new updates") }
+                    IconButton(onClick = settings) { Icon(Icons.Rounded.Tune, "Virtual Assist settings") }
+                    IconButton(onClick = close) { Icon(Icons.Rounded.Close, "Close highlights") }
+                }
+                LazyColumn(
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    items(state.cards, key = { it.key }) { card ->
+                        HighlightCard(card, state, Modifier.fillMaxWidth()) { selectedId = card.item.id }
+                    }
+                }
+            } else {
+                HighlightDetails(
+                    selected,
+                    state,
+                    onClose = { selectedId = null },
+                    onSettings = settings,
+                    open = { id ->
+                        close()
+                        open(id)
+                    }
+                )
+            }
+        }
+    }
+}
+
+private data class HighlightStyle(val caption: String, val color: Color, val icon: ImageVector)
+
+private fun style(card: AssistHomeCard): HighlightStyle = when (card.item.kind) {
+    "opening" -> HighlightStyle("New nearby", Color(0xFF12665D), Icons.Rounded.Storefront)
+    "deal" -> HighlightStyle("Local deal", Color(0xFF9C414F), Icons.Rounded.LocalOffer)
+    "calendar" -> HighlightStyle("Important dates", Color(0xFF67459D), Icons.Rounded.CalendarMonth)
+    "reminder" -> HighlightStyle("Reminder", Color(0xFF85531B), Icons.Rounded.Notifications)
+    "briefing" -> HighlightStyle("Briefing", Color(0xFF305F83), Icons.Rounded.AutoAwesome)
+    "score", "news" -> HighlightStyle(
+        if (card.item.kind == "score") "Final score" else "Team news",
+        Color(0xFF315899),
+        when {
+            card.follow?.id?.contains("nhl", true) == true -> Icons.Rounded.SportsHockey
+            card.follow?.id?.contains("nba", true) == true -> Icons.Rounded.SportsBasketball
+            else -> Icons.Rounded.AutoAwesome
+        }
+    )
+    else -> HighlightStyle("Following", Color(0xFF356284), Icons.Rounded.AutoAwesome)
+}
+
+@Composable
+private fun HighlightCard(card: AssistHomeCard, state: AssistHomeState, modifier: Modifier, onClick: () -> Unit) {
+    val item = card.display(state.preferences.hideScores)
+    val style = style(card)
+    val color = lerp(style.color, MaterialTheme.colorScheme.primary, 0.11f)
+    val source = if (item.kind != "calendar" && item.at > 0) {
+        val stamp = Instant.ofEpochMilli(item.at).atZone(state.now.zone)
+        val format = if (stamp.toLocalDate() == state.now.toLocalDate()) "HH:mm" else "MMM d"
+        "${item.source} · ${stamp.format(DateTimeFormatter.ofPattern(format))}"
+    } else {
+        item.source
+    }
+    Surface(modifier = modifier, shape = RoundedCornerShape(22.dp), contentColor = Color.White, onClick = onClick) {
+        Box(Modifier.background(Brush.linearGradient(listOf(lerp(Color(0xFF10192D), color, 0.33f), color)))) {
+            Canvas(Modifier.matchParentSize()) {
+                val step = size.height / 13
+                repeat(15) {
+                    val x = size.width - step * it
+                    drawLine(Color.White.copy(alpha = 0.075f), Offset(x, size.height), Offset(x + size.height * 0.88f, 0f), step / 4)
+                }
+            }
+            AssistArtwork(card, item !== card.item, style.icon, Modifier.align(Alignment.CenterEnd).padding(end = 8.dp))
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 90.dp, top = 13.dp, bottom = 13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(style.caption, style = MaterialTheme.typography.labelMedium, maxLines = 1, color = Color.White.copy(alpha = 0.88f))
+                Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(item.detail, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(source, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White.copy(alpha = 0.87f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun HighlightDetails(
+    card: AssistHomeCard,
+    state: AssistHomeState,
+    onClose: () -> Unit,
+    onSettings: () -> Unit,
+    open: (Int) -> Unit
+) {
+    var revealed by remember(card.item, state.preferences.hideScores) { mutableStateOf(false) }
+    var managing by rememberSaveable(card.key) { mutableStateOf(false) }
+    val vm = state.vm
+    val item = card.display(state.preferences.hideScores && !revealed)
+    val hidden = item !== card.item
+    val reminder = card.reminder
+    val follow = card.follow
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(follow?.name ?: style(card).caption, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close highlight") }
+        }
+        if (hidden) {
+            Button(onClick = { revealed = true }, modifier = Modifier.fillMaxWidth()) { Text("Reveal update") }
+        } else {
+            Text(item.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(item.detail, style = MaterialTheme.typography.bodyLarge)
+            if (item.url.isNotBlank()) ViewSource(item.url)
+            if (item.news.isNotBlank() && state.preferences.news) {
+                Text("Team news", style = MaterialTheme.typography.titleMedium)
+                Text(item.news)
+                ViewSource(item.newsUrl)
+            }
+        }
+        if (follow != null && follow.team) FollowProgress(follow)
+        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Why this?", style = MaterialTheme.typography.titleMedium)
+                Text(item.why, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        if (vm.error.isNotBlank()) Text(vm.error, color = MaterialTheme.colorScheme.error)
+        if (!hidden) {
+            Button(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                enabled = !vm.adding,
+                onClick = {
+                    if (reminder == null) {
+                        vm.ask(card.item, open)
+                    } else {
+                        reminder.task.chat?.let(open)
+                        vm.dismiss(reminder)
+                    }
+                }
+            ) { Text(if (reminder == null) "Ask in chat" else "Open in chat") }
+        }
+        if (follow != null) {
+            OutlinedButton(onClick = { managing = !managing }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (managing) "Hide controls" else "Manage follow")
+            }
+            if (managing) {
+                if (follow.team && !follow.pinned) {
+                    TextButton(onClick = {
+                        vm.keepFollowing(follow.id)
+                        managing = false
+                    }) { Text("Keep following") }
+                }
+                if (!follow.finished) {
+                    TextButton(onClick = {
+                        vm.pauseFollow(follow.id)
+                        onClose()
+                    }) { Text("Pause updates") }
+                }
+                TextButton(onClick = {
+                    vm.removeFollow(follow.id)
+                    onClose()
+                }) { Text("Remove follow") }
+                TextButton(onClick = {
+                    vm.muteFollow(follow.id)
+                    onClose()
+                }) { Text("Not interested · mute this topic") }
+            }
+        }
+        TextButton(onClick = onSettings) { Text("Virtual Assist settings") }
+        TextButton(onClick = {
+            if (reminder == null) vm.dismissHighlight(card.item.id) else vm.dismiss(reminder)
+            onClose()
+        }) { Text("Dismiss this card") }
+    }
+}
+
+@Composable
+private fun FollowProgress(follow: AssistFollow) {
+    if (follow.pinned) {
+        Text("Following until you stop", color = MaterialTheme.colorScheme.primary)
+        return
+    }
+    val limit = follow.limit.coerceIn(1, 5)
+    val count = follow.finals.size.coerceAtMost(limit)
+    val left = limit - count
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        repeat(limit) { index ->
+            val color = if (index < count) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+            Box(Modifier.weight(1f).heightIn(min = 5.dp).background(color, RoundedCornerShape(5.dp)))
+        }
+    }
+    Text(if (left == 0) "Follow finished · $count of $limit finals" else "$count of $limit finals · $left ${if (left == 1) "game" else "games"} left")
+}
+
+@Composable
+private fun ViewSource(url: String) {
+    val uri = remember(url) { runCatching { URI(url) }.getOrNull() } ?: return
+    if (uri.scheme != "https" || uri.host.isNullOrEmpty() || uri.userInfo != null) return
+    val context = LocalContext.current
+    val handler = LocalUriHandler.current
+    TextButton(onClick = {
+        try {
+            handler.openUri(url)
+        } catch (_: IllegalArgumentException) {
+            Toast.makeText(context, "Could not open this source", Toast.LENGTH_SHORT).show()
+        } catch (_: SecurityException) {
+            Toast.makeText(context, "This source was blocked", Toast.LENGTH_SHORT).show()
+        }
+    }) {
+        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(18.dp))
+        Text("View source · ${uri.host}", Modifier.padding(start = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}

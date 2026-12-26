@@ -1,0 +1,169 @@
+package dev.chungjungsoo.gptmobile.data.workspace
+
+import dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot
+import dev.chungjungsoo.gptmobile.data.rag.MemoryLearning
+import dev.chungjungsoo.gptmobile.data.research.researchHash
+import java.net.URI
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.ResolverStyle
+import java.util.Locale
+
+internal const val ASSIST_DAY = 86_400_000L
+
+internal fun FactVaultSnapshot.permitsAssist() =
+    enabled && settings.learningEnabled && settings.learnRecurringTopics && !settings.sameChatOnly
+
+internal fun AssistFollow.expired(now: Long) = !pinned && now - maxOf(lastGame, started) >= 30 * ASSIST_DAY
+
+internal fun AssistFollow.eligible(p: AssistPreferences, now: Long): Boolean =
+    !paused &&
+        !finished &&
+        (!learned || (p.learning && p.autoTeams)) &&
+        !expired(now)
+
+internal fun AssistFeedState.withPreferences(value: AssistPreferences): AssistFeedState {
+    val p = value.copy(
+        games = value.games.takeIf { it in setOf(1, 3, 5) } ?: 3,
+        name = value.name.take(64),
+        region = value.region.take(2).uppercase(Locale.ROOT),
+        area = if (value.nearby) value.area.take(100) else "",
+        autoTeams = value.autoTeams && value.learning,
+        mutedDates = value.mutedDates.distinct().take(64)
+    )
+    val changeArea = preferences.area.trim() != p.area.trim()
+    val resetLocal = changeArea || preferences.stores != p.stores || preferences.deals != p.deals || preferences.nearby != p.nearby
+    return copy(
+        configured = true,
+        preferences = p,
+        lastLocal = if (resetLocal) 0 else lastLocal,
+        highlights = highlights.filter {
+            when (it.kind) {
+                "opening" -> !changeArea && p.nearby && p.stores
+                "deal" -> !changeArea && p.nearby && p.deals
+                "news" -> p.news
+                else -> true
+            }
+        }.map { if (p.news) it else it.copy(news = "", newsUrl = "") }
+    )
+}
+
+internal fun AssistFeedState.visible(now: Long, memoryReady: Boolean = true): AssistFeedState {
+    val permitted = follows.filter { f ->
+        !f.paused && (!f.learned || (memoryReady && preferences.learning && preferences.autoTeams))
+    }.map { it.id }.toSet()
+    return copy(
+        highlights = highlights.filter {
+            it.expires > now && it.id !in dismissed && (it.followId.isEmpty() || it.followId in permitted)
+        }.sortedWith(compareBy<AssistHighlight> { it.kind == "deal" }.thenByDescending { it.at })
+    )
+}
+
+internal fun AssistFeedState.addTeam(team: AssistTeam, now: Long, chat: Int = 0, message: Int = 0): AssistFeedState {
+    val existing = follows.firstOrNull { it.id == team.id }
+    if (chat > 0 && (existing != null || !preferences.learning || !preferences.autoTeams || team.name in muted || now <= clearedAt)) return this
+    if (existing != null && !existing.finished && !existing.expired(now)) return this
+    val next = AssistFollow(team.id, team.name, now, chat, message, limit = preferences.games)
+    return copy(follows = follows.filterNot { it.id == team.id } + next, muted = muted - team.name, highlights = highlights.filterNot { it.followId == team.id })
+}
+
+internal object AssistFeedRules {
+    fun candidate(query: String): AssistTeam? {
+        if (query.length !in 3..300 || query.any { it == '\n' || it == '\r' } || "://" in query) return null
+        if (MemoryLearning.statements(query.replace('?', '.')).size != 1) return null
+        return AssistSports.detect(query)
+    }
+
+    /** Corrections edit the latest card. Only new final IDs consume the finite follow. */
+    fun games(
+        follow: AssistFollow,
+        events: List<AssistFinal>,
+        prior: AssistHighlight?,
+        now: Long
+    ): Pair<AssistFollow, AssistHighlight?> {
+        var f = follow
+        var card = prior?.takeIf { it.expires > now }
+        for (event in events.sortedBy { it.at }) {
+            if (f.finished || f.paused || event.at !in f.started..now || event.id.isBlank()) continue
+            val id = "game-${f.id}-${event.id}"
+            val correction = event.id in f.finals
+            if (correction && (card?.id != id || card.title == event.title && card.detail == event.detail)) continue
+            if (!correction) f = f.copy(finals = (f.finals + event.id).takeLast(32), lastGame = maxOf(event.at, f.lastGame))
+            if (event.at < f.lastGame || now - event.at >= ASSIST_DAY * 2) continue
+            card = AssistHighlight(
+                id, "score", event.title, event.detail, "ESPN", event.url, event.at, event.at + ASSIST_DAY * 2,
+                why(f), f.id
+            )
+        }
+        return f to card
+    }
+
+    fun why(f: AssistFollow) = when {
+        f.pinned -> "You chose to keep following ${f.name}."
+        f.learned -> "You asked about ${f.name} and allowed automatic updates for ${f.limit} games."
+        else -> "You chose to follow ${f.name}."
+    }
+
+    fun story(f: AssistFollow, sources: List<AssistSource>, now: Long): AssistHighlight? {
+        val key = f.name.substringAfterLast(' ').takeIf { it.length > 3 } ?: f.name.substringBefore(' ')
+        return sources.firstNotNullOfOrNull { item ->
+            val words = item.title + " " + item.summary
+            if (item.summary.isBlank() || !words.contains(key, ignoreCase = true)) return@firstNotNullOfOrNull null
+            val id = "story-" + researchHash(f.id + item.identity).take(24)
+            // A repeated lead is not a new story. Do not rotate older results back into Home.
+            if (id == f.lastNews) return null
+            AssistHighlight(
+                id, if (f.team) "news" else "topic", item.title, item.summary,
+                URI(item.url).host, item.url, now, now + if (f.team) 2 * ASSIST_DAY else 7 * ASSIST_DAY, why(f), f.id
+            )
+        }
+    }
+}
+
+/** Accept explicit, dated announcements only. Never turn an undated map result into an opening. */
+internal object AssistNearby {
+    private val dateToken = Regex("""(?i)\b(?:\d{4}-\d{2}-\d{2}|(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2},?\s+\d{4})\b""")
+    private val opening = Regex("""(?i)\b(?:grand opening|opens?|opening(?: day)?|opened)\s+(?:its doors\s+)?(?:on\s+)?$""")
+    private val expiry = Regex("""(?i)\b(?:valid (?:through|until)|ends?|expires?|through|until)\s+(?:on\s+)?$""")
+    private val saving = Regex("""(?i)\b(?:\d{1,2}%\s*off|save \$?\d+|buy one get one)\b""")
+    private val incompatible = Regex("""(?i)\b(?:cancelled|canceled|postponed|sold out|expired|rumou?red|permanently closed)\b""")
+    private val formats = listOf("MMMM d uuuu", "MMM d uuuu").map {
+        DateTimeFormatter.ofPattern(it, Locale.ENGLISH).withResolverStyle(ResolverStyle.STRICT)
+    }
+
+    private fun date(value: String): LocalDate? {
+        val normalized = value.replace(",", "").lowercase(Locale.ROOT).replaceFirstChar { it.uppercase() }
+        return (listOf(DateTimeFormatter.ISO_LOCAL_DATE) + formats).firstNotNullOfOrNull {
+            runCatching { LocalDate.parse(normalized, it) }.getOrNull()
+        }
+    }
+
+    fun card(source: AssistSource, area: String, deal: Boolean, now: Long, zone: ZoneId = ZoneId.systemDefault()): AssistHighlight? {
+        val text = "${source.title} ${source.summary}"
+        val place = area.substringBefore(',').trim()
+        if (place.length < 2 || !text.contains(place, ignoreCase = true) || source.summary.isBlank() || incompatible.containsMatchIn(text)) return null
+        val host = URI(source.url).host ?: return null
+        if (deal) {
+            val domain = host.lowercase(Locale.ROOT).split('.').dropLast(1).lastOrNull { it.length > 2 } ?: return null
+            if (domain in setOf("reddit", "facebook", "groupon", "redflagdeals", "instagram")) return null
+            val merchant = source.title.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
+            if (!saving.containsMatchIn(text) || domain.replace("-", "") !in merchant) return null
+        }
+        val token = dateToken.findAll(text).firstOrNull {
+            (if (deal) expiry else opening).containsMatchIn(text.substring(0, it.range.first))
+        } ?: return null
+        val day = date(token.value) ?: return null
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        if (day.isBefore(today.minusDays(if (deal) 0L else 7L)) || day.isAfter(today.plusDays(30))) return null
+        val end = day.plusDays(if (deal) 1L else 8L).atStartOfDay(zone).toInstant().toEpochMilli()
+        // Do not assume end-of-day if the offer names a time or time zone.
+        if (deal && Regex("""(?i)^[ ,.]*((at|by)\b|\d{1,2}(?::|\.)|\d{1,2}\s*[ap]m)""").containsMatchIn(text.substring(token.range.last + 1))) return null
+        val kind = if (deal) "deal" else "opening"
+        return AssistHighlight(
+            "$kind-" + researchHash(area + source.identity + day).take(24), kind, source.title, source.summary, host, source.url, now, end,
+            "You enabled ${if (deal) "local offers" else "new openings"} in $area."
+        )
+    }
+}

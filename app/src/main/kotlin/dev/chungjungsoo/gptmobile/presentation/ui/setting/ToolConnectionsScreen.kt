@@ -273,6 +273,10 @@ fun ToolConnectionsScreen(
         toolkitFilter = ToolkitFilter.ALL
     }
     LaunchedEffect(page) { scrollState.scrollTo(0) }
+    if (page == PluginPage.ASSIST) {
+        VirtualAssistPanel(onBack = { navigate(PluginPage.ALL) })
+        return
+    }
     androidx.activity.compose.BackHandler(enabled = page != PluginPage.ALL) { navigate(PluginPage.ALL) }
     fun serviceEnabled(service: ToolServiceItem): Boolean = (service.id != ToolPluginId.LOCAL_MEMORY || vault.enabled) &&
         features.isToolPluginEnabled(service.id) &&
@@ -356,10 +360,6 @@ fun ToolConnectionsScreen(
             Modifier.padding(innerPadding).verticalScroll(scrollState).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (page == PluginPage.ASSIST) {
-                VirtualAssistPanel()
-                return@Column
-            }
             if (page == PluginPage.SEARCH) {
                 Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                     Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -434,13 +434,13 @@ fun ToolConnectionsScreen(
                 if (matched.any { it.pluginPage() == PluginPage.AMAZON } || "amazon".contains(search, true)) {
                     PluginPageEntry(PluginPage.AMAZON, "Shopping, price history and optional SerpApi") { navigate(PluginPage.AMAZON) }
                 }
-                if ("virtual assist reminders follow-up updates".contains(search.trim(), true)) {
-                    PluginPageEntry(PluginPage.ASSIST, "Reminders and briefings on topics you follow") { navigate(PluginPage.ASSIST) }
+                if (matchesAssistSearch(search)) {
+                    PluginPageEntry(PluginPage.ASSIST, "Home highlights, local updates and reminders") { navigate(PluginPage.ASSIST) }
                 }
             }
             val visible = matched.filter { it.pluginPage() == page }
                 .filterNot { page == PluginPage.SEARCH && it.id in setOf(ToolPluginId.WEB_SEARCH, ToolPluginId.READ_URL, ToolPluginId.CRAWLERS) && it.connections.isEmpty() && it.packages.isEmpty() }
-            if (matched.isEmpty() && search.isNotBlank() && !"virtual assist reminders follow-up updates".contains(search, true)) Text("No services match your selection.", style = MaterialTheme.typography.bodyMedium)
+            if (matched.isEmpty() && search.isNotBlank() && !matchesAssistSearch(search)) Text("No services match your selection.", style = MaterialTheme.typography.bodyMedium)
             visible.forEach { service ->
                 key(service.id) {
                     val required = service.requiredFields(installations)

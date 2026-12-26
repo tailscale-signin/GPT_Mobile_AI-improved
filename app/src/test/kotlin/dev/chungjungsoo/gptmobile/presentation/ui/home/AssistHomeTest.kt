@@ -1,0 +1,121 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.home
+
+import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedState
+import dev.chungjungsoo.gptmobile.data.workspace.AssistFollow
+import dev.chungjungsoo.gptmobile.data.workspace.AssistHighlight
+import dev.chungjungsoo.gptmobile.data.workspace.AssistItem
+import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
+import dev.chungjungsoo.gptmobile.data.workspace.AssistTask
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AssistHomeTest {
+    private val zone = ZoneId.of("America/Toronto")
+    private val now = LocalDate.of(2026, 7, 1).atStartOfDay(zone)
+    private val epoch = now.toInstant().toEpochMilli()
+    private val team = AssistFollow("nhl:tor", "Toronto", 1)
+    private val result = AssistHighlight(
+        id = "result",
+        kind = "score",
+        title = "Toronto win",
+        detail = "4–2",
+        source = "Favourite comeback",
+        url = "https://example.com/score",
+        at = epoch - 60_000,
+        expires = epoch + 1,
+        why = "Following Toronto",
+        followId = team.id,
+        news = "Champions at last",
+        newsUrl = "https://example.com/win"
+    )
+
+    @Test fun changesAtTheLocalHourEvenWithoutANameOrLocation() {
+        val p = AssistPreferences()
+        fun greeting(hour: Int) = AssistCalendar.greeting(p, now.withHour(hour).toLocalDateTime())
+        assertEquals("Good evening", greeting(4))
+        assertEquals("Good morning", greeting(5))
+        assertEquals("Good morning", greeting(11))
+        assertEquals("Good afternoon", greeting(12))
+        assertEquals("Good afternoon", greeting(16))
+        assertEquals("Good evening", greeting(17))
+        assertEquals("Good evening", greeting(23))
+    }
+
+    @Test fun optedInGreetingUsesSelectedRegionAndIndividualMute() {
+        val p = AssistPreferences(name = "Melo", holidays = true, regional = true, region = "CA")
+        val july = now.withHour(7).toLocalDateTime()
+        assertEquals("Happy Canada Day, Melo", AssistCalendar.greeting(p, july))
+        assertEquals("Good morning, Melo", AssistCalendar.greeting(p.copy(mutedDates = listOf("07-01")), july))
+        assertEquals("Good morning, Melo", AssistCalendar.greeting(p.copy(region = "PT"), july))
+        assertEquals("Good morning, Melo", AssistCalendar.greeting(p.copy(region = "XX"), july))
+        assertEquals("Happy Portugal Day, Melo", AssistCalendar.greeting(p.copy(region = "PT"), LocalDateTime.parse("2026-06-10T16:10")))
+        assertEquals("Merry Christmas, Melo", AssistCalendar.greeting(p, LocalDateTime.parse("2026-12-25T20:01")))
+        assertEquals("Happy New Year, Melo", AssistCalendar.greeting(p, LocalDateTime.parse("2027-01-01T01:02")))
+        assertEquals("Good evening, Melo", AssistCalendar.greeting(p.copy(holidays = false), LocalDateTime.parse("2026-12-25T20:01")))
+    }
+
+    @Test fun calendarHonoursDismissalAndLocalMidnightAcrossYearBoundary() {
+        val today = LocalDate.parse("2026-12-25")
+        val p = AssistPreferences(holidays = true)
+        val next = requireNotNull(AssistCalendar.next(p, today, zone, listOf("calendar:2026-12-25")))
+        assertEquals("calendar:2027-01-01", next.id)
+        assertEquals(LocalDate.parse("2027-01-02").atStartOfDay(zone).toInstant().toEpochMilli(), next.expires)
+        assertNull(AssistCalendar.next(p.copy(holidays = false), today, zone, emptyList()))
+        assertNull(AssistCalendar.next(p.copy(mutedDates = listOf("01-01")), today, zone, listOf("calendar:2026-12-25")))
+        assertNull(AssistCalendar.next(p, now.toLocalDate(), zone, emptyList()))
+    }
+
+    @Test fun hiddenScoreHasNoVisibleOrSpokenSpoilersAndRevealIsPerCard() {
+        for (kind in listOf("news", "score")) {
+            val card = AssistHomeCard(result.copy(kind = kind), team)
+            val hidden = card.display(true)
+            assertEquals("Toronto", hidden.title)
+            assertTrue(hidden.url.isEmpty() && hidden.news.isEmpty() && hidden.newsUrl.isEmpty())
+            assertFalse(hidden.source.contains("comeback"))
+            assertFalse(hidden.detail.contains("4"))
+            assertEquals(result.title, card.display(false).title)
+            assertEquals(hidden, card.display(true))
+        }
+    }
+
+    @Test fun removeExpiredPausedOrStaleItemsAndCollapseStoriesPerTeam() {
+        val state = AssistFeedState(
+            follows = listOf(team),
+            highlights = listOf(
+                result.copy(id = "prior", kind = "news", at = epoch - 100_000),
+                result,
+                result.copy(id = "stale", expires = epoch),
+                result.copy(id = "orphan", followId = "gone")
+            )
+        )
+        assertEquals(listOf(result), assistHomeCards(state, emptyList(), now).map { it.item })
+        assertTrue(assistHomeCards(state, emptyList(), now.plusSeconds(1)).isEmpty())
+        assertTrue(assistHomeCards(state.copy(follows = listOf(team.copy(paused = true))), emptyList(), now).isEmpty())
+        assertTrue(assistHomeCards(state.copy(dismissed = listOf("prior", result.id)), emptyList(), now).isEmpty())
+        assertTrue(assistHomeCards(state.copy(preferences = AssistPreferences(showHighlights = false)), emptyList(), now).isEmpty())
+    }
+
+    @Test fun manualRemindersStayAccessibleAndOnlyOneOfferFitsTheShelf() {
+        val item = AssistItem("reminder", AssistTask("profile", epoch, chat = 42, unread = true), "Review notes")
+        val state = AssistFeedState(
+            preferences = AssistPreferences(nearby = true, deals = true),
+            follows = listOf(team),
+            highlights = listOf(result) + (1..6).map { result.copy(kind = if (it < 4) "deal" else "opening", id = "local$it", followId = "") }
+        )
+        val all = assistHomeCards(state, listOf(item, item.copy(task = item.task.copy(unread = false))), now)
+        assertEquals(8, all.size)
+        val shelf = assistShelfCards(all)
+        assertEquals(4, shelf.size)
+        assertEquals(item, shelf.first().reminder)
+        assertEquals("score", shelf[1].item.kind)
+        assertEquals(1, shelf.count { it.item.kind == "deal" })
+        val optedOut = state.copy(preferences = state.preferences.copy(nearby = false))
+        assertEquals(listOf(result), assistHomeCards(optedOut, emptyList(), now).map { it.item })
+    }
+}

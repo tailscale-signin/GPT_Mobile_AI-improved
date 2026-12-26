@@ -1,252 +1,322 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
-import android.Manifest
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
-import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
-import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
-import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
-import dev.chungjungsoo.gptmobile.data.workspace.AssistItem
+import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedState
 import dev.chungjungsoo.gptmobile.data.workspace.AssistOptions
-import dev.chungjungsoo.gptmobile.data.workspace.AssistStore
-import dev.chungjungsoo.gptmobile.data.workspace.AssistTask
-import java.text.DateFormat
-import java.util.Date
-import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
+import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
+import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.presentation.ui.home.AssistCalendar
 
-@HiltViewModel
-class VirtualAssistViewModel @Inject constructor(
-    private val store: AssistStore,
-    private val privacy: PrivacyModeStore,
-    settings: SettingRepository,
-    memory: FactVaultRepository
-) : ViewModel() {
-    val options = store.options
-    val items = store.items.combine(privacy.state) { tasks, policy -> if (policy.enabled) emptyList() else tasks }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val profiles = settings.observePlatformV2s().map { list -> list.filter { it.enabled }.map { it.uid to it.name } }
-    val topics = memory.state.combine(privacy.state) { snapshot, policy ->
-        if (!snapshot.enabled || !snapshot.settings.learnRecurringTopics || snapshot.settings.sameChatOnly || policy.enabled) {
-            emptyList()
-        } else {
-            snapshot.topics.filter { it.scope == "personal" && it.messageKeys.size >= snapshot.settings.topicRepetitions }.sortedByDescending { it.lastSeenMillis }.map { it.label }.distinct().take(4)
-        }
-    }
-    var adding by mutableStateOf(false)
-        private set
-    var error by mutableStateOf("")
-        private set
-
-    private fun perform(action: suspend () -> Unit) {
-        viewModelScope.launch {
-            error = ""
-            try {
-                action()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                error = "Could not save this change. Check storage and remove old tasks if you have 40."
-            }
-        }
-    }
-
-    init {
-        if (options.value.enabled) perform { store.reconcile() }
-    }
-
-    fun configure(value: AssistOptions) = perform { store.configure(value) }
-    fun add(text: String, task: AssistTask, saved: () -> Unit) {
-        if (adding) return
-        adding = true
-        perform {
-            try {
-                if (privacy.snapshot().enabled) {
-                    error = "Turn off Privacy Mode to schedule Virtual Assist."
-                } else {
-                    store.add(text, task)
-                    saved()
-                }
-            } finally {
-                adding = false
-            }
-        }
-    }
-    fun dismiss(item: AssistItem) = perform { store.change(item.id) { if (it.chat == item.task.chat) it.copy(unread = false) else it } }
-    fun remove(item: AssistItem) = perform { store.change(item.id) { null } }
-    fun pause(item: AssistItem) = perform { store.change(item.id) { it.copy(paused = !it.paused, status = if (it.paused) "Scheduled" else "Paused") } }
-    fun check(item: AssistItem) = perform { store.checkNow(item.id) }
-    fun snooze(item: AssistItem) = perform { store.change(item.id) { it.copy(completed = false, paused = false, unread = false, due = System.currentTimeMillis() + 3600000L, status = "Snoozed") } }
+private enum class AssistPage(val title: String) {
+    MAIN("Virtual Assist"),
+    TOPICS("Topics you follow"),
+    DATES("Greetings & dates"),
+    NEARBY("Around you"),
+    HOME("Home highlights"),
+    TASKS("Reminders & follow-ups"),
+    DELIVERY("Delivery & alerts"),
+    PRIVACY("Memory & privacy")
 }
 
+/** The shortcut, plugin list and Home all use the same saved preferences and navigation. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AssistSwitch(title: String, value: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-        Switch(value, onChange, Modifier.semantics { contentDescription = title })
-    }
-}
-
-@Composable
-private fun <T> AssistChoices(options: List<Pair<T, String>>, selected: T, select: (T) -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { (value, label) -> FilterChip(selected == value, { select(value) }, label = { Text(label) }) }
-    }
-}
-
-@Composable
-internal fun VirtualAssistPanel(vm: VirtualAssistViewModel = hiltViewModel()) {
-    val settings by vm.options.collectAsStateWithLifecycle()
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.configure(vm.options.value.copy(notifications = it)) }
-    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            AssistSwitch("Virtual Assist", settings.enabled) { vm.configure(settings.copy(enabled = it)) }
-            Text("Get reminders and short updates in Home. Only topics you choose are sent to public search. Your profile takes over when you reply.", style = MaterialTheme.typography.bodyMedium)
-        }
-    }
-    if (vm.error.isNotBlank()) Text(vm.error, color = MaterialTheme.colorScheme.error)
-    if (!settings.enabled) return
-    val items by vm.items.collectAsStateWithLifecycle()
-    val profiles by vm.profiles.collectAsStateWithLifecycle(emptyList())
-    val suggestions by vm.topics.collectAsStateWithLifecycle(emptyList())
-    var profile by remember { mutableStateOf("") }
-    val current = profiles.firstOrNull { it.first == profile } ?: profiles.firstOrNull()
-    var kind by remember { mutableStateOf("Reminder") }
-    val search = kind != "Reminder"
-    var draft by remember(kind) { mutableStateOf("") }
-    var minutes by remember(kind) { mutableStateOf(if (kind == "Follow topic") "0" else "60") }
-    var cadence by remember { mutableStateOf(24L) }
-    AssistSwitch("Android notifications", settings.notifications) { checked ->
-        if (checked && Build.VERSION.SDK_INT >= 33) {
-            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            vm.configure(settings.copy(notifications = checked))
-        }
-    }
-    if (settings.notifications) AssistSwitch("Quiet from 10 PM to 8 AM", settings.quiet) { vm.configure(settings.copy(quiet = it)) }
-    AssistSwitch("Search on unmetered networks only", settings.unmetered) { vm.configure(settings.copy(unmetered = it)) }
-    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Add a task", style = MaterialTheme.typography.titleLarge)
-            AssistChoices(listOf("Reminder", "Follow-up", "Follow topic").map { it to it }, kind) { kind = it }
-            if (search && suggestions.isNotEmpty()) {
-                Text("Suggested from Memory · Review before adding", style = MaterialTheme.typography.labelMedium)
-                AssistChoices(suggestions.map { it to it }, draft) { draft = it.take(240) }
-            }
-            OutlinedTextField(draft, { draft = it.take(240) }, Modifier.fillMaxWidth(), label = { Text(if (search) "Public search topic" else "Remind me to…") })
-            if (kind == "Follow topic") {
-                Text("Check now and repeat", style = MaterialTheme.typography.labelLarge)
-                AssistChoices(listOf(6L to "6 hours", 24L to "Daily", 168L to "Weekly"), cadence) { cadence = it }
-            } else {
-                OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit).take(6) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("In how many minutes?") })
-                AssistChoices(listOf("15" to "15 min", "60" to "1 hour", "1440" to "Tomorrow"), minutes) { minutes = it }
-            }
-            Text("Android may delay delivery to save battery. Privacy Mode pauses tasks.", style = MaterialTheme.typography.bodySmall)
-            if (current == null) {
-                Text("Enable an AI profile first.")
-            } else {
-                Text("Continue the chat with", style = MaterialTheme.typography.labelMedium)
-                AssistChoices(profiles, current.first) { profile = it }
-                Button(onClick = {
-                    val submitted = draft
-                    vm.add(submitted, AssistTask(current.first, System.currentTimeMillis() + minutes.toLong() * 60000L, if (kind == "Follow topic") cadence else 0L, search)) {
-                        if (draft == submitted) draft = ""
-                    }
-                }, enabled = !vm.adding && draft.isNotBlank() && (minutes.toLongOrNull() ?: -1) in 0L..525600L) {
-                    Text(if (search) "Allow search and schedule" else "Set reminder")
-                }
-            }
-        }
-    }
-    if (items.isNotEmpty()) Text("Your tasks", style = MaterialTheme.typography.titleLarge)
-    items.forEach { item ->
-        val task = item.task
-        Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-            Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Text(item.text, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    if (task.paused) {
-                        task.status
-                    } else if (task.completed) {
-                        task.status
-                    } else {
-                        task.status + " · " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(task.due))
-                    },
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    if (!task.completed) TextButton(onClick = { vm.pause(item) }) { Text(if (task.paused) "Resume" else "Pause") }
-                    if (task.search && !task.paused && !task.completed) TextButton(onClick = { vm.check(item) }) { Text("Check now") }
-                    if (!task.search) TextButton(onClick = { vm.snooze(item) }) { Text("Snooze 1h") }
-                    TextButton(onClick = { vm.remove(item) }) { Text("Remove") }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun AssistBubble(open: (Int) -> Unit, vm: VirtualAssistViewModel = hiltViewModel()) {
+internal fun VirtualAssistPanel(onBack: () -> Unit, vm: VirtualAssistViewModel = hiltViewModel()) {
     val options by vm.options.collectAsStateWithLifecycle()
-    if (!options.enabled) return
-    val items by vm.items.collectAsStateWithLifecycle()
-    val item = items.firstOrNull { it.task.unread && it.task.chat != null }
-    AnimatedVisibility(visible = item != null, enter = slideInVertically { it } + fadeIn()) {
-        if (item != null) {
-            Surface(Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.primaryContainer, shadowElevation = 6.dp) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(
-                        Modifier.weight(1f).clickable {
-                            item.task.chat?.let(open)
-                            vm.dismiss(item)
-                        }.padding(8.dp)
-                    ) {
-                        Text("Virtual Assist", style = MaterialTheme.typography.labelLarge)
-                        Text(if (item.task.search) "Your briefing is ready  ›" else "Open your reminder  ›", style = MaterialTheme.typography.titleMedium)
+    val privateMode by vm.privateMode.collectAsStateWithLifecycle()
+    LaunchedEffect(vm, options.enabled, privateMode) {
+        if (!options.enabled && !privateMode) vm.prepareSetup()
+    }
+    val ready by vm.feedReady.collectAsStateWithLifecycle()
+    val feed by vm.feed.collectAsStateWithLifecycle()
+    var page by rememberSaveable(options.enabled, privateMode) { mutableStateOf(AssistPage.MAIN) }
+    val accessible = options.enabled && !privateMode && ready
+    val active = if (accessible) page else AssistPage.MAIN
+    val setup = ready && !options.enabled && !feed.configured && !privateMode
+    fun back() {
+        if (active == AssistPage.MAIN) onBack() else page = AssistPage.MAIN
+    }
+    BackHandler { back() }
+    Scaffold(
+        modifier = Modifier.fillMaxSize().testTag("virtual_assist"),
+        topBar = {
+            TopAppBar(
+                title = { Text(if (setup) "Set up Virtual Assist" else active.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                }
+            )
+        }
+    ) { padding ->
+        key(active, options.enabled, privateMode) {
+            Column(
+                Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (vm.error.isNotBlank()) {
+                    Text(vm.error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
+                }
+                when {
+                    privateMode -> {
+                        if (options.enabled) {
+                            AssistBanner("Paused", "Privacy Mode is on", true) { vm.configure(options.copy(enabled = false)) }
+                        } else {
+                            AssistBanner("Assist is off", "Privacy Mode is on")
+                        }
+                        AssistNote("Learning, public checks and reminders are paused. Your topics and highlights stay hidden.")
+                        AssistPrivacyControl()
                     }
-                    TextButton(onClick = { vm.dismiss(item) }) { Text("Dismiss") }
+                    !ready -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    setup -> AssistSetup(vm, onBack)
+                    !options.enabled -> {
+                        AssistBanner("Assist is off", "Resume saved preferences", false) { vm.configure(options.copy(enabled = it)) }
+                        AssistNote("Your topics and tasks are paused. Enabling Virtual Assist will resume your saved choices and restore its Settings shortcut.")
+                    }
+                    else -> when (active) {
+                        AssistPage.MAIN -> AssistOverview(vm, options, feed) { page = it }
+                        AssistPage.TOPICS -> AssistTopics(vm, feed)
+                        AssistPage.DATES -> AssistGreetingSettings(vm, feed.preferences)
+                        AssistPage.NEARBY -> AssistNearby(vm, feed.preferences)
+                        AssistPage.HOME -> AssistHomeOptions(vm, feed)
+                        AssistPage.TASKS -> AssistTasks(vm, feed.preferences.profile)
+                        AssistPage.DELIVERY -> AssistDelivery(vm, options, feed.preferences)
+                        AssistPage.PRIVACY -> AssistMemory(vm, feed)
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AssistSetup(vm: VirtualAssistViewModel, cancel: () -> Unit) {
+    val memoryReady by vm.memoryReady.collectAsStateWithLifecycle()
+    var draft by remember { mutableStateOf(AssistPreferences()) }
+    AssistBanner("Make Home yours", "Start with a greeting. Add just the updates you want.")
+    AssistGroup("On your device") {
+        AssistToggle("Time of day", "Follow the device clock", draft.greeting) { draft = draft.copy(greeting = it) }
+        AssistToggle("Holiday greetings", "Christmas and New Year", draft.holidays) { draft = draft.copy(holidays = it) }
+        AssistToggle("Learn from chats", "Only eligible questions and searches", draft.learning) { draft = draft.withLearning(it) }
+    }
+    AssistGroup("Optional public updates") {
+        AssistToggle(
+            "Follow teams automatically",
+            if (!draft.learning) {
+                "Turn on Learn from chats first"
+            } else if (!memoryReady) {
+                ASSIST_MEMORY_HINT
+            } else {
+                "Check team names and leagues for the next three games and news"
+            },
+            draft.autoTeams && memoryReady,
+            enabled = draft.learning && memoryReady
+        ) { draft = draft.copy(autoTeams = it) }
+        AssistToggle("Nearby openings", "Use the area you enter in public searches", draft.nearby) { draft = draft.copy(nearby = it, area = "") }
+    }
+    if (draft.learning && !memoryReady) AssistMemoryLink()
+    if (draft.nearby) AssistAreaField(draft.area) { draft = draft.copy(area = it) }
+    AssistNote("Private and temporary chats are excluded. Deals and notifications start off. You can change all of this later.")
+    Button(
+        onClick = { vm.enable(draft.forSetup(memoryReady)) },
+        enabled = !draft.nearby || validAssistArea(draft.area),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("assist_enable")
+    ) { Text("Enable Virtual Assist") }
+    TextButton(onClick = cancel, modifier = Modifier.fillMaxWidth()) { Text("Leave off") }
+}
+
+@Composable
+private fun AssistOverview(vm: VirtualAssistViewModel, options: AssistOptions, feed: AssistFeedState, navigate: (AssistPage) -> Unit) {
+    val items by vm.items.collectAsStateWithLifecycle()
+    val p = feed.preferences
+    val activeCount = feed.follows.count { !it.paused && !it.finished }
+    AssistBanner("Assist is on", if (p.showHighlights) "Highlights on Home" else "Highlights hidden", true) { vm.configure(options.copy(enabled = it)) }
+    AssistGroup("Personalisation") {
+        AssistLink(Icons.Rounded.AutoAwesome, AssistPage.TOPICS.title, if (activeCount == 0) "Choose interests and teams" else "$activeCount active") { navigate(AssistPage.TOPICS) }
+        AssistLink(Icons.Rounded.WbSunny, AssistPage.DATES.title, if (p.greeting) AssistCalendar.greeting(p) else "Greeting off") { navigate(AssistPage.DATES) }
+        AssistLink(Icons.Rounded.LocationOn, AssistPage.NEARBY.title, if (p.nearby) p.area else "Neighbourhood off") { navigate(AssistPage.NEARBY) }
+    }
+    AssistGroup("Activity") {
+        AssistLink(
+            Icons.Rounded.Tune,
+            AssistPage.HOME.title,
+            if (!p.showHighlights) {
+                "Hidden"
+            } else if (p.compact) {
+                "Compact"
+            } else {
+                "Cards"
+            }
+        ) { navigate(AssistPage.HOME) }
+        AssistLink(Icons.Rounded.Schedule, AssistPage.TASKS.title, "${items.count { !it.task.completed && !it.task.paused }} scheduled") { navigate(AssistPage.TASKS) }
+        AssistLink(Icons.Rounded.Notifications, AssistPage.DELIVERY.title, if (options.notifications) "Notifications on" else "Home only") { navigate(AssistPage.DELIVERY) }
+        AssistLink(Icons.Rounded.Security, AssistPage.PRIVACY.title, if (p.learning) "Learn from eligible chats" else "Learning off") { navigate(AssistPage.PRIVACY) }
+    }
+    AssistNote("Private and temporary chats are always excluded.")
+    if (feed.status.isNotBlank()) AssistNote(feed.status)
+}
+
+@Composable
+private fun AssistBanner(title: String, detail: String, checked: Boolean? = null, change: (Boolean) -> Unit = {}) {
+    val colors = MaterialTheme.colorScheme
+    val interaction = if (checked == null) Modifier else Modifier.toggleable(checked, role = Role.Switch, onValueChange = change)
+    Surface(shape = RoundedCornerShape(26.dp), color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
+        Row(
+            Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(colors.primary.copy(alpha = .18f), Color.Transparent)))
+                .then(interaction).padding(horizontal = 16.dp, vertical = 22.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val r = size.minDimension * .43f
+                    drawCircle(Brush.radialGradient(listOf(Color.White, colors.tertiary, colors.primary), center - Offset(r * .1f, r * .6f), r * 1.6f), radius = r)
+                    rotate(-35f) {
+                        for (scale in listOf(1.35f, 1.6f)) {
+                            drawOval(
+                                colors.onPrimaryContainer.copy(alpha = .42f),
+                                topLeft = center - Offset(r * scale, r * .39f * scale),
+                                size = Size(2f * r * scale, .78f * r * scale),
+                                style = Stroke(1.dp.toPx())
+                            )
+                        }
+                    }
+                }
+                Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(26.dp), tint = colors.onPrimary)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(detail, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (checked != null) Switch(checked, null)
+        }
+    }
+}
+
+@Composable
+internal fun AssistNote(message: String) {
+    Text(message, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+internal fun AssistGroup(label: String, content: @Composable () -> Unit) {
+    Text(label, Modifier.padding(start = 4.dp, top = 6.dp).semantics { heading() }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(vertical = 4.dp)) { content() }
+    }
+}
+
+@Composable
+private fun AssistLink(icon: ImageVector, title: String, subtitle: String, open: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 66.dp).clickable(role = Role.Button, onClick = open).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        val colors = MaterialTheme.colorScheme
+        val tint = when (icon) {
+            Icons.Rounded.WbSunny, Icons.Rounded.Schedule -> colors.tertiary
+            Icons.Rounded.LocationOn, Icons.Rounded.Security -> colors.secondary
+            else -> colors.primary
+        }
+        Box(Modifier.size(38.dp).background(tint.copy(alpha = .12f), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(21.dp), tint)
+        }
+        AssistRowText(title, subtitle, Modifier.weight(1f))
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = colors.onSurfaceVariant)
+    }
+}
+
+@Composable
+internal fun AssistToggle(title: String, detail: String, checked: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 60.dp).toggleable(checked, enabled, Role.Switch, onValueChange = change).padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AssistRowText(title, detail, Modifier.weight(1f))
+        Switch(checked, null, enabled = enabled)
+    }
+}
+
+@Composable
+private fun AssistRowText(title: String, detail: String, modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun <T> AssistChoices(choices: List<Pair<T, String>>, selected: T, select: (T) -> Unit) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        choices.forEach { (value, label) -> FilterChip(selected == value, { select(value) }, label = { Text(label) }) }
     }
 }

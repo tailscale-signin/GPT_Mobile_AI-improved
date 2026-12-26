@@ -100,6 +100,7 @@ fun SettingScreen(
     val dialogState by settingViewModel.dialogState.collectAsStateWithLifecycle()
     val debugMode by settingViewModel.debugMode.collectAsStateWithLifecycle()
     val featureSettings by settingViewModel.featureSettings.collectAsStateWithLifecycle()
+    val assistOptions by homeViewModel.assistOptions.collectAsStateWithLifecycle()
     var showResearch by rememberSaveable { mutableStateOf(false) }
     var showReading by rememberSaveable { mutableStateOf(false) }
     var showUltra by rememberSaveable { mutableStateOf(false) }
@@ -243,8 +244,13 @@ fun SettingScreen(
                             }
                         }
                         item {
-                            SettingsCategory("Behavior", "Tools, memory and recommended service options") {
+                            SettingsCategory("Behavior", "Tools, memory and recommended service options", initiallyExpanded = assistOptions.enabled) {
                                 SettingsDestination(Icons.Rounded.Build, "Plugins & Tools", onNavigateToToolConnections)
+                                if (assistOptions.enabled) {
+                                    SettingsDestination(Icons.Rounded.AutoAwesome, virtualAssistEntry.title) {
+                                        onSearchDestination(virtualAssistEntry.destination.name, virtualAssistEntry.focus)
+                                    }
+                                }
                                 SettingsDestination(Icons.Rounded.AccountTree, "Memory", onNavigateToFactVault)
                                 if (featureSettings.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH)) {
                                     SettingsDestination(Icons.Rounded.Psychology, "Research", { showResearch = true })

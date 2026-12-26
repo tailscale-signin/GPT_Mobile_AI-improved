@@ -157,7 +157,13 @@ class AssistRoundTripTest {
             require(attempts > 1) { "Remove an older reminder or topic first." }
             ready.await()
         }
-        val vm = VirtualAssistViewModel(store, privacy, settings, memory)
+        val updates = mockk<AssistFeedStore>()
+        every { updates.loaded } returns MutableStateFlow(true)
+        every { updates.state } returns MutableStateFlow(AssistFeedState())
+        every { settings.observeFeatureSettings() } returns flowOf(AppFeatureSettings())
+        coEvery { updates.restore() } returns Unit
+        coEvery { memory.load() } returns Unit
+        val vm = VirtualAssistViewModel(store, privacy, settings, memory, updates)
         val main = shadowOf(Looper.getMainLooper())
         main.idle()
         fun submit() {

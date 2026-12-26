@@ -72,6 +72,8 @@ import dev.chungjungsoo.gptmobile.presentation.ui.setting.SettingsTypographyScop
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.ToolConnectionEditorScreen
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.ToolConnectionsScreen
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.ToolConnectionsViewModel
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.VirtualAssistPanel
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.toolSettingsRoute
 import dev.chungjungsoo.gptmobile.presentation.ui.setup.SetupCompleteScreen
 import dev.chungjungsoo.gptmobile.presentation.ui.setup.SetupPlatformListScreen
 import dev.chungjungsoo.gptmobile.presentation.ui.setup.SetupPlatformTypeScreen
@@ -643,7 +645,7 @@ fun NavGraphBuilder.settingNavigation(
                             val parts = focus.split('|', limit = 3)
                             Route.PLATFORM_SETTINGS.replace("{platformUid}", android.net.Uri.encode(parts[0])) + "?tab=${parts.getOrNull(1) ?: "0"}&focus=${android.net.Uri.encode(parts.getOrNull(2).orEmpty())}"
                         }
-                        "TOOLS" -> Route.TOOL_CONNECTIONS
+                        "TOOLS" -> toolSettingsRoute(focus)
                         "DEBUG" -> Route.DEBUG_DIAGNOSTICS + "?focus=$encoded"
                         "STATISTICS" -> Route.USAGE_STATISTICS
                         "BENCHMARKS" -> Route.PROFILE_BENCHMARKS.replace("{profileUid}", "")
@@ -902,6 +904,9 @@ fun NavGraphBuilder.settingNavigation(
                 onUseProfile = { uid -> navController.navigate("chat_room/0?enabled=$uid&mode=STANDARD") },
                 onNavigationClick = { navController.navigateUp() }
             )
+        }
+        composable(Route.VIRTUAL_ASSIST) {
+            VirtualAssistPanel(onBack = { navController.navigateUp() })
         }
         composable(Route.TOOL_CONNECTIONS) {
             ToolConnectionsScreen(

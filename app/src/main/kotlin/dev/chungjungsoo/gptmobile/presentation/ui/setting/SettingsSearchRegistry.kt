@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
 import dev.chungjungsoo.gptmobile.data.model.AppFeature
 import dev.chungjungsoo.gptmobile.data.model.DebugMetric
+import dev.chungjungsoo.gptmobile.presentation.common.Route
 import java.util.Locale
 
 internal enum class SettingsSearchDestination {
@@ -29,6 +30,13 @@ internal data class SettingsSearchEntry(
     val keywords: String = ""
 )
 
+internal val virtualAssistEntry = SettingsSearchEntry("virtual-assist", "Virtual Assist", "Plugins & Tools › Virtual Assist", SettingsSearchDestination.TOOLS, "virtual-assist", "assistant reminders follow-up updates highlights greetings holiday calendar interests teams scores spoilers nearby neighbourhood stores local deals")
+
+internal fun toolSettingsRoute(focus: String) = if (focus == virtualAssistEntry.focus) Route.VIRTUAL_ASSIST else Route.TOOL_CONNECTIONS
+
+internal fun matchesAssistSearch(query: String): Boolean = query.isBlank() ||
+    SettingsSearchRegistry.search(query, listOf(virtualAssistEntry)).isNotEmpty()
+
 /** Stable keys and concrete route/tab targets. Dynamic profiles are supplied by the owner. */
 internal object SettingsSearchRegistry {
     fun group(feature: AppFeature): String = when (feature) {
@@ -49,6 +57,7 @@ internal object SettingsSearchRegistry {
     } + listOf(SettingsSearchEntry("local-assist", "Local Assist", "AI › Local Models", SettingsSearchDestination.LOCAL_MODELS, "assist", "helper local research sources")) + DebugMetric.entries.map {
         SettingsSearchEntry("debug.${it.name}", it.title, "Debug › Display", SettingsSearchDestination.DEBUG, it.name, it.description)
     } + listOf(
+        virtualAssistEntry,
         SettingsSearchEntry("research", "Research", "Plugins & Tools › Research", SettingsSearchDestination.TOOLS, "research", "archive article examine evidence appraisal papers study statistics"),
         SettingsSearchEntry("appearance.reading", "Reading Comfort", "Appearance › Reading Comfort", SettingsSearchDestination.APPEARANCE, keywords = "font size spacing reader contrast animations"),
         SettingsSearchEntry("appearance.presets", "Theme Styles", "Appearance › Style", SettingsSearchDestination.APPEARANCE, "0", "theme colours colors graphite cyan midnight"),

@@ -409,6 +409,7 @@ class ControlStore:
                        PHONE_FIELDS.intersection(json.loads(grant['fields'])) if grant['role'] == 'owner' else ())
         if 'update_mode' in writable and (account or grant and grant['role'] == 'owner'):
             capabilities['marketplace.v1'] = True
+            capabilities['marketplace.plugins.v1'] = True
         if 'llama_startup' in writable and startup_limit(self.root, desired['backend']) is not None:
             # Legacy journals have no preference. Never project the local profile or its paths.
             desired.setdefault('llama_startup', {})
@@ -702,7 +703,11 @@ class ControlStore:
                    (prefix + uuid.uuid4().hex, self.digest(code), name, expires, 'awaiting_confirmation',
                     uuid.uuid4().hex, public_key, fields, repos, 'owner'))
 
-    def pairing_claim(self, code, payload, *, approval_expiry=None, peer=''):
+    def pairing_claim(self, code, payload, *, approval_expiry=None, peer='', challenge=None):
+        supplied = None
+        if isinstance(payload, dict) and approval_expiry is not None:
+            payload = dict(payload)
+            supplied = payload.pop('pairing_code', None)
         if not isinstance(payload, dict) or set(payload) != {'installation_id', 'device_name', 'public_key'}:
             raise ControlError('invalid_pairing_claim')
         name = payload['device_name']
@@ -713,6 +718,11 @@ class ControlStore:
                 raise ControlError('installation_changed', 409)
             row = db.execute('SELECT * FROM gateway_control_pairing WHERE code_hash=? AND expires>?', (self.digest(code), self.now())).fetchone()
             if not row and approval_expiry is not None:
+                # An existing, signed same-device claim can recover a lost response.
+                # Only a new request spends the code, inside the serialized transaction.
+                if challenge is None:
+                    raise ControlError('pairing_code_required', 401)
+                challenge.consume(supplied)
                 self._request_approval(db, code, name, payload['public_key'], approval_expiry, peer)
                 row = db.execute('SELECT * FROM gateway_control_pairing WHERE code_hash=?', (self.digest(code),)).fetchone()
             if not row or row['state'] == 'denied':
@@ -724,7 +734,7 @@ class ControlStore:
                 state = 'connect_approved' if state == 'connect_ready' else 'awaiting_confirmation'
                 db.execute("UPDATE gateway_control_pairing SET name=?,state=?,device_id=?,public_key=? WHERE id=?",
                            (name, state, uuid.uuid4().hex, payload['public_key'], row['id']))
-            return {'pairing_id': row['id'], 'state': 'approved' if state == 'connect_approved' else state, 'expires_at': row['expires']}
+            return {'pairing_id': row['id'], 'state': 'approved' if state == 'connect_approved' else state, 'expires_at': int(row['expires'])}
 
     def pairing_key_allowed(self, code, public_key):
         # Refuse unknown invitations before consuming replay-cache entries for
@@ -742,6 +752,7 @@ class ControlStore:
             rows = db.execute('SELECT * FROM gateway_control_pairing WHERE expires>? ORDER BY expires', (self.now(),)).fetchall()
             return [{'pairing_id': x['id'], 'device_name': x['name'], 'state': x['state'], 'expires_at': x['expires'],
                      'key_fingerprint': self.digest(x['public_key']) if x['public_key'] else None,
+                     'code_claimed': x['id'].startswith('ask_'),
                      'approval_match': match_text(installation, fingerprint, x['code_hash'], x['public_key'])
                      if fingerprint and x['id'].startswith('ask_') else None,
                      'fields': json.loads(x['fields']), 'repositories': json.loads(x['repositories']), 'role': x['role']} for x in rows]

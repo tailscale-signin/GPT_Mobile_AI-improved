@@ -225,6 +225,7 @@ fun SettingScreen(
                                         when (entry.destination) {
                                             SettingsSearchDestination.BACKUP -> settingViewModel.openBackupRestoreDialog()
                                             SettingsSearchDestination.DELEGATION -> showUltra = true
+                                            SettingsSearchDestination.GATEWAY -> showGateway = true
                                             else -> onSearchDestination(entry.destination.name, entry.focus)
                                         }
                                     }

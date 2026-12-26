@@ -168,7 +168,10 @@ class PairedControlTlsTests(unittest.TestCase):
                 return client.get('/v1/gateway/identity' + query, headers=headers or {}).json()
 
         def offer():
-            link = identity()['approve_connection']
+            info = identity()
+            self.assertEqual(4, info['pairing_code_length'])
+            self.assertNotIn('pairing_code', info)
+            link = info['approve_connection']
             self.assertNotIn(supervisor.token, link)
             fields = parse_qs(urlsplit(link).query)
             self.assertEqual(['8090'], fields['gateway_port'])
@@ -191,7 +194,23 @@ class PairedControlTlsTests(unittest.TestCase):
         tampered = ticket[:-1] + ('0' if ticket[-1] != '0' else '1')
         self.assertEqual(403, post(tampered, 'claim', claim).status_code)
         self.assertEqual([], self.control.store.pairings())
+        self.assertEqual('pairing_code_required', post(ticket, 'claim', claim).json()['error']['code'])
+        shown = self.control.local('control-pairing-code', {})
+        self.assertRegex(shown['code'], '^[A-HJ-NP-Z2-9]{4}$')
+        self.assertEqual('http://192.168.1.8:8090/v1', shown['endpoint'])
+        self.assertEqual(shown['code'], self.control.local('control-pairing-code', {})['code'])
+        wrong = dict(claim, pairing_code='0000')
+        for _ in range(4):
+            self.assertEqual(401, post(offer(), 'claim', wrong).status_code)
+        self.assertEqual(429, post(ticket, 'claim', wrong).status_code)
+        self.assertEqual(429, post(ticket, 'claim', dict(claim, pairing_code=shown['code'])).status_code)
+        self.assertEqual([], self.control.store.pairings())
+        new = self.control.local('control-pairing-code', {'rotate': True})
+        self.assertNotEqual(shown['code'], new['code'])
+        self.assertEqual(401, post(ticket, 'claim', dict(claim, pairing_code=shown['code'])).status_code)
+        claim['pairing_code'] = new['code'].lower()
         reply = post(ticket, 'claim', claim)
+        self.assertEqual(401, post(offer(), 'claim', claim).status_code)
         self.assertEqual(200, reply.status_code, reply.text)
         pairing_id = reply.json()['pairing_id']
         self.assertEqual(pairing_id, post(ticket, 'claim', claim).json()['pairing_id'])
@@ -203,12 +222,16 @@ class PairedControlTlsTests(unittest.TestCase):
                           hashlib.sha256(ticket.encode()).hexdigest(), self.public))
         expected = hashlib.sha256(data.encode()).hexdigest()[:12].upper()
         self.assertEqual(expected, item['approval_match'].replace(' ', ''))
+        self.assertTrue(item['code_claimed'])
+        self.assertNotIn('pairing_code', item)
         self.control.local('control-pairing-confirm', dict(pairing_id=pairing_id, approved=False))
         self.assertEqual(401, post(ticket, 'finish', finish).status_code)
         self.assertEqual([], self.control.store.devices())
 
         ticket = offer()
+        claim['pairing_code'] = self.control.local('control-pairing-code', {})['code']
         finish['pairing_id'] = post(ticket, 'claim', claim).json()['pairing_id']
+        claim['pairing_code'] = self.control.local('control-pairing-code', {})['code']
         self.assertEqual(429, post(offer(), 'claim', claim).status_code)
         self.control.local('control-pairing-confirm', dict(pairing_id=finish['pairing_id'], approved=True))
         grant = post(ticket, 'finish', finish).json()

@@ -21,6 +21,12 @@ class SettingsSearchRegistryTest {
         }
     }
 
+    @Test fun pairingAndMarketplaceSearchOpenTheGatewayOwner() {
+        for (query in listOf("pairing code", "Gateway plugins", "Windows PC", "starter packs", "Gateway marketplace")) {
+            assertTrue(query, SettingsSearchRegistry.search(query).any { it.destination == SettingsSearchDestination.GATEWAY })
+        }
+    }
+
     @Test fun githubWorkspaceIsNoLongerAnAppSettingsDestination() {
         assertTrue(SettingsSearchRegistry.entries.none { it.destination == SettingsSearchDestination.WORKSPACE })
         assertTrue(SettingsSearchRegistry.search("GitHub Workspace").none { it.destination == SettingsSearchDestination.WORKSPACE })

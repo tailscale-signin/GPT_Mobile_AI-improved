@@ -15,6 +15,52 @@ void Reject(string line)
     throw new Exception("Malformed bridge frame was accepted");
 }
 string Frame(string kind, JsonNode? value) => new JsonObject { ["protocol"] = "gptmobile.desktop.v1", ["event"] = kind, ["value"] = value }.ToJsonString();
+void CheckPhoneAndMarketplace()
+{
+    void MustReject(Action action, string description)
+    {
+        try { action(); }
+        catch (InvalidOperationException) { count++; return; }
+        throw new Exception(description);
+    }
+    var pairing = new JsonObject { ["code"] = "6QNA", ["seconds_left"] = 180, ["expires_at"] = 1180 };
+    Check(PairingCodePresentation.Remaining(pairing, 1000) == 180 &&
+          PairingCodePresentation.Remaining(pairing, 1179) == 1 &&
+          PairingCodePresentation.Remaining(pairing, 1180) == 0, "Pairing code expires without reissuing");
+    foreach (string invalid in new[] { "", "CODE", "ABC1", "AAAAA", "AAAA\n" })
+    {
+        pairing["code"] = invalid;
+        Check(PairingCodePresentation.Remaining(pairing, 1000) == 0, "Invalid code stays hidden");
+    }
+    pairing["code"] = "6QNA";
+    pairing["seconds_left"] = 181;
+    Check(PairingCodePresentation.Remaining(pairing, 1000) == 0, "Overlong code lifetime stays hidden");
+    var listing = JsonNode.Parse("""
+        {"version":1,
+         "plugins":[{"id":"word-count","title":"Word counter","description":"Count words","category":"Writing","state":"enabled"},
+                    {"id":"contrast","title":"Contrast ratio","description":"Check colour","category":"Colour","state":"disabled"},
+                    {"id":"gradient","title":"Gradient","description":"Mix colour","category":"Colour","state":"available"}],
+         "packs":[{"id":"starter","title":"Quick start","plugins":["word-count","contrast"]}]}
+        """)!.AsObject();
+    var plugins = new PluginCatalog(listing);
+    Check(plugins.Installed == 2 && plugins.Filter(false, true, "Colour", "").Single().Text("id") == "contrast",
+        "Installed list includes disabled tools and honors categories");
+    Check(plugins.Filter(false, false, "", "COLOUR mix").Single().Text("id") == "gradient",
+        "Plugin search combines multiple terms case-insensitively");
+    Check(plugins.Filter(true, false, "", "contrast").Single().Text("id") == "starter",
+        "Packs can be found by member name");
+    var wordCount = plugins.Filter(false, false, "Writing", "").Single();
+    Check(PluginCatalog.RunRequest(wordCount, "Nexus AI").Text("input") == "Nexus AI", "Run preserves text");
+    MustReject(() => PluginCatalog.RunRequest(plugins.Filter(false, true, "Colour", "").Single(), "text"),
+        "Disabled plugin ran");
+    MustReject(() => PluginCatalog.RunRequest(wordCount, new string('é', 8193)), "UTF-8 byte budget ignored");
+    var reply = new JsonObject { ["version"] = 1, ["id"] = "word-count", ["output"] = "Words: 2" };
+    Check(PluginCatalog.ReadOutput(reply, "word-count") == "Words: 2", "Run result stays bound to the selected tool");
+    MustReject(() => PluginCatalog.ReadOutput(reply, "contrast"), "Mismatched run displayed");
+    listing.Array("packs")[0]!.Array("plugins").Add("missing");
+    MustReject(() => new PluginCatalog(listing), "Unknown pack member accepted");
+}
+CheckPhoneAndMarketplace();
 var homeSnapshot = new JsonObject
 {
     ["managerFresh"] = true, ["fresh"] = true,

@@ -9,6 +9,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GatewayDiscoveryPolicyTest {
+    @Test fun codeAndTicketStayBoundToOneSelectedPc() {
+        assertEquals("Z5G8", gatewayPairingCode(" z5g8 "))
+        for (invalid in listOf("AB2", "ABCD9", "AB C", "ABCI", "OABC", "ABC0", "ABC1", "ßAB", "ＡBCD")) {
+            assertNull(gatewayPairingCode(invalid))
+        }
+        val ticket = "ask_2000000000_${"a".repeat(24)}_${"b".repeat(64)}"
+        val link = "gptmobile://gateway-control?endpoint=https%3A%2F%2F192.168.1.9%3A29444&gateway_port=8090&installation_id=pc&fingerprint=${"a".repeat(64)}&code=$ticket&expires=2000000000"
+        val endpoint = "http://192.168.1.9:8090/v1"
+        assertEquals(ticket, gatewayCodeOffer(link, "pc", endpoint, 1999999999).code)
+        assertTrue(runCatching { gatewayCodeOffer(link, "other", endpoint, 1999999999) }.isFailure)
+        assertTrue(runCatching { gatewayCodeOffer(link, "pc", endpoint.replace("8090", "8080"), 1999999999) }.isFailure)
+        assertTrue(runCatching { gatewayCodeOffer(link, "pc", endpoint, 2000000000) }.isFailure)
+        assertTrue(runCatching { gatewayCodeOffer(link.replace("ask_", "lan_"), "pc", endpoint, 1999999999) }.isFailure)
+    }
+
     @Test fun suggestionsOnlyUsePrivateIpv4ServiceAndPort() {
         val address = InetAddress.getByName("192.168.1.12")
         val pc = requireNotNull(NearbyGateway.from("Studio", "_gptmobile._tcp.local.", address, 8090))

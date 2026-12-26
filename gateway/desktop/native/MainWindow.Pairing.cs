@@ -1,0 +1,130 @@
+using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Gateway.Desktop.Core;
+
+namespace Gateway.Desktop;
+
+public partial class MainWindow
+{
+    private readonly bool captureMode;
+    private Action<bool>? approvalVisibility;
+
+    private void AddPairingCode(StackPanel parent, bool reveal)
+    {
+        int viewEpoch = epoch;
+        var title = Ui.Text("Pair a new phone", 20, bold: true);
+        var guide = Ui.Text("In Nexus AI, open Settings → Gateway. Under Nearby PCs, choose " +
+            Environment.MachineName + " and enter the four characters. Tap Pair.", 15, "MutedBrush");
+        var code = Ui.Text("", 42, "PrimaryBrush", true);
+        code.FontFamily = new FontFamily("Consolas");
+        code.Visibility = Visibility.Collapsed;
+        var countdown = Ui.Text("Use the same private Wi-Fi. Trusted phones reconnect automatically.", 14, "MutedBrush");
+        var endpoint = Ui.Text("", 13, "MutedBrush");
+        endpoint.Visibility = Visibility.Collapsed;
+        var troubleshooting = Ui.Actions(
+            Ui.Button("Set up network", () => { setupStep = 0; Navigate("Setup"); }),
+            Ui.Button("Automatic settings", () => Navigate("AI center")),
+            Ui.Button("Phone controls", () => Navigate("Settings/Devices")));
+        troubleshooting.Visibility = Visibility.Collapsed;
+
+        var clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        long expires = 0;
+        bool displaying = false, pending = false, loading = false;
+        int requestId = 0;
+        var show = new Button { Content = "Show pairing code" };
+        show.SetResourceReference(FrameworkElement.StyleProperty, "PrimaryButton");
+        AutomationProperties.SetName(show, "Show pairing code");
+        show.Click += (_, _) => Run(Load);
+        var body = Ui.Column(title, guide, code, countdown, Ui.Actions(show), endpoint, troubleshooting);
+        parent.Children.Add(body);
+
+        void ClearCode(string hint)
+        {
+            clock.Stop();
+            code.Text = "";
+            code.Visibility = endpoint.Visibility = Visibility.Collapsed;
+            countdown.Text = hint;
+            displaying = false;
+            show.Content = "Show pairing code";
+            AutomationProperties.SetName(show, "Show pairing code");
+        }
+
+        void Tick()
+        {
+            long seconds = expires - DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (seconds is <= 0 or > 180)
+            {
+                ClearCode("The code expired. Show another when your phone is ready.");
+                return;
+            }
+            countdown.Text = $"Expires in {seconds / 60}:{seconds % 60:00}  ·  Single use";
+        }
+
+        async Task Load()
+        {
+            // Smoke captures are retained as CI artifacts. Never issue a real code there.
+            if (captureMode || pending || loading || closed || epoch != viewEpoch) return;
+            int request = ++requestId;
+            if (phoneStatus is not null) phoneStatus.Text = "";
+            bool rotate = displaying;
+            loading = true;
+            show.IsEnabled = false;
+            troubleshooting.Visibility = Visibility.Collapsed;
+            ClearCode("Preparing a private code…");
+            try
+            {
+                var reply = await Call("control-pairing-code", rotate ? new JsonObject { ["rotate"] = true } : null);
+                if (epoch != viewEpoch || closed || request != requestId || pending) return;
+                long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                int seconds = PairingCodePresentation.Remaining(reply, now);
+                if (seconds == 0) throw new InvalidOperationException("This code is unavailable. Try again.");
+                expires = now + seconds;
+                code.Text = string.Join(" ", reply.Text("code").ToCharArray());
+                code.Visibility = Visibility.Visible;
+                string address = reply.Text("endpoint", "");
+                if (Uri.TryCreate(address, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttp &&
+                    url.UserInfo.Length == 0 && url.Query.Length == 0 && url.Fragment.Length == 0)
+                {
+                    endpoint.Text = "PC address if needed  ·  " + url.AbsoluteUri;
+                    endpoint.Visibility = Visibility.Visible;
+                }
+                displaying = true;
+                show.Content = "New code";
+                AutomationProperties.SetName(show, "Replace pairing code");
+                Tick();
+                if (displaying) clock.Start();
+            }
+            catch (Exception error)
+            {
+                if (epoch != viewEpoch || closed || request != requestId) return;
+                ClearCode(error.Message);
+                troubleshooting.Visibility = Visibility.Visible;
+            }
+            finally
+            {
+                loading = false;
+                show.IsEnabled = true;
+            }
+        }
+
+        approvalVisibility = visible =>
+        {
+            if (pending == visible) return;
+            pending = visible;
+            if (pending)
+            {
+                requestId++;
+                ClearCode("");
+            }
+            body.Visibility = pending ? Visibility.Collapsed : Visibility.Visible;
+            if (!pending) countdown.Text = "Show a new code to pair another phone.";
+        };
+        clock.Tick += (_, _) => Tick();
+        body.Unloaded += (_, _) => { requestId++; ClearCode(""); };
+        if (reveal && !captureMode) Run(Load);
+    }
+}

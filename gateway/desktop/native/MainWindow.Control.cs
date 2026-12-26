@@ -183,9 +183,8 @@ public partial class MainWindow
     {
         int viewEpoch = epoch;
         var form = Ui.Column(Ui.Text("Connect your phone", 26, bold: true),
-            Ui.Text("Open GPT Mobile AI on the same private Wi-Fi. Choose this PC and tap Connect.", 15),
-            Ui.Text("If this PC already recognizes your phone or account, it connects automatically.", 15));
-        AddNearbyRequests(form);
+            Ui.Text("Use the same private Wi-Fi. Trusted phones reconnect automatically.", 15, "MutedBrush"));
+        AddNearbyRequests(form, reveal: true);
         var hint = Ui.Text("Checking this PC's private connection…", 15, "MutedBrush");
         form.Children.Add(hint);
         if (setupStep == 1)

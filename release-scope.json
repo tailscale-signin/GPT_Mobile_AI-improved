@@ -698,7 +698,8 @@
     "Size the working window of an adaptive GitHub task from the published model size and the chosen level, answer from full reading notes, read a moving check list to its end, return the answer of a refused repeat, and name the cause of failed searches and custom addresses.",
     "Name the steps that only the account owner can take after a GitHub tool test, and check both Python versions of the Gateway contracts on one macOS machine.",
     "Decide in one place who may run a Gateway tool that changes something, keep Gateway tokens from add-on servers, repair app wiring, MCP sign-in return, long runs and upgrades from conversation database versions 1 to 9, and remove sources that nothing can reach.",
-    "Add review and implementation rules for coding agents, one file per component, and check that they are present."
+    "Add review and implementation rules for coding agents, one file per component, and check that they are present.",
+    "Add four-character Gateway pairing and 101 local tools in 14 marketplace packs for Windows and Android. Physical pairing and Windows installer checks remain pending."
   ],
   "limitations": [
     "Host tests covered the twelve chat interaction scenarios. Physical keyboard and touch behaviour, live voice downloads, microphone input, audio playback and device performance still need on-device verification.",
@@ -10084,7 +10085,23 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistSportsTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistFollowFeedbackTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/AssistHomeTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/AssistSettingsTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/AssistSettingsTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayPluginCatalog.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayPairingCodeDialog.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayPluginMarket.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayPluginCatalogTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/SettingsSearchRegistryTest.kt",
+    "gateway/desktop/gateway_plugins.py",
+    "gateway/desktop/native/Core/PairingCodePresentation.cs",
+    "gateway/desktop/native/Core/PluginCatalog.cs",
+    "gateway/desktop/native/MainWindow.Marketplace.cs",
+    "gateway/desktop/native/MainWindow.Pairing.cs",
+    "gateway/desktop/plugin_catalog.py",
+    "gateway/desktop/plugin_creative.py",
+    "gateway/desktop/plugin_data.py",
+    "gateway/desktop/plugin_utilities.py",
+    "gateway/tests/test_gateway_pairing_code.py",
+    "gateway/tests/test_gateway_plugins.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.20",

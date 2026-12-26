@@ -64,6 +64,7 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlField
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlPhase
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlState
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPairingLink
+import dev.chungjungsoo.gptmobile.data.network.gateway.offersPlugins
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as DropdownMenu
 import dev.chungjungsoo.gptmobile.util.PERMISSION_ACCESS_LOCAL_NETWORK
 import dev.chungjungsoo.gptmobile.util.requiresLocalNetworkAccess
@@ -105,7 +106,9 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
     val exclusiveConnections by model.exclusiveConnections.collectAsStateWithLifecycle()
     val busy by model.busy.collectAsStateWithLifecycle()
     val error by model.error.collectAsStateWithLifecycle()
+    val codePrompt by model.codePrompt.collectAsStateWithLifecycle()
     var selected by rememberSaveable(initialProfileUid, initialPairingLink) { mutableStateOf(initialProfileUid) }
+    var addConnection by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val linkedAddress = remember(initialPairingLink) {
         initialPairingLink?.let { runCatching { GatewayPairingLink.parse(it, System.currentTimeMillis() / 1000).profileEndpoint }.getOrNull() }
@@ -116,12 +119,20 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
         else -> profiles.singleOrNull()
     }
     val lifecycle = LocalLifecycleOwner.current
-    LaunchedEffect(profile, lifecycle) {
+    val pairing = profile?.let { states[it.uid]?.phase } == GatewayControlPhase.PAIRING
+    LaunchedEffect(profile, lifecycle, pairing, codePrompt) {
+        if (codePrompt != null) return@LaunchedEffect
         if (profile != null) {
             lifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (isActive) {
                     model.refresh(profile)
-                    delay(if (model.states.value[profile.uid]?.phase in setOf(GatewayControlPhase.RECONCILING, GatewayControlPhase.PAIRING)) 5_000 else 30_000)
+                    delay(
+                        when (model.states.value[profile.uid]?.phase) {
+                            GatewayControlPhase.PAIRING -> 2_000L
+                            GatewayControlPhase.RECONCILING -> 5_000L
+                            else -> 30_000L
+                        }
+                    )
                 }
             }
         }
@@ -160,7 +171,6 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                             }
                         }
                     }
-                    var addConnection by remember { mutableStateOf(false) }
                     if (linkedAddress != null && profile == null) {
                         Text(linkedAddress)
                         OutlinedButton(onClick = {
@@ -210,6 +220,10 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                         }
                     }
                     profile?.let {
+                        if (pairing) {
+                            GatewayControlSettingsContent(it, states.getValue(it.uid), busy, model, initialPairingLink)
+                            return@let
+                        }
                         GatewayExclusiveModeRow(it, exclusiveConnections, busy, model::setExclusive)
                         val choices by model.modelChoices.collectAsStateWithLifecycle()
                         if (it.model.isBlank()) {
@@ -231,9 +245,10 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                         val overview = overviews[it.uid to it.apiUrl]?.takeIf { _ -> initialPairingLink == null && states[it.uid]?.phase == GatewayControlPhase.UNPAIRED }
                         val admission = direct[it.uid to it.apiUrl]?.takeIf { _ -> states[it.uid]?.phase == GatewayControlPhase.UNPAIRED && initialPairingLink == null }
                         if (overview != null) {
+                            states[it.uid]?.message?.let { message -> Text(message, style = MaterialTheme.typography.bodyMedium) }
                             GatewayNetworkOverview(overview)
-                            Text("View only. Ask the PC owner for access or connect using the PC’s Tailscale address.", style = MaterialTheme.typography.bodyMedium)
-                            OutlinedButton(onClick = { model.connectAddress(it.apiUrl) { selected = it } }, enabled = !busy) { Text("Request access on PC") }
+                            Text("View only. Pair with this PC to use its owner controls.", style = MaterialTheme.typography.bodyMedium)
+                            OutlinedButton(onClick = { model.connectAddress(it.apiUrl) { selected = it } }, enabled = !busy) { Text("Pair with this PC") }
                             TextButton(onClick = { model.refresh(it, forceNetwork = true) }, enabled = !busy) { Text("Refresh settings") }
                         } else if (admission != null) {
                             Text("Gateway engineering", style = MaterialTheme.typography.titleMedium)
@@ -246,8 +261,16 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                             GatewayControlSettingsContent(it, states[it.uid] ?: GatewayControlState(targetName = it.name), busy, model, initialPairingLink)
                         }
                     }
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    if (codePrompt == null) error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 }
+            }
+        }
+    }
+    codePrompt?.let { prompt ->
+        GatewayPairingCodeDialog(prompt, busy, error, model::dismissPairingCode) { code ->
+            model.submitPairingCode(prompt, code) {
+                selected = it
+                addConnection = false
             }
         }
     }
@@ -333,14 +356,14 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
         OutlinedCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
                 val match = fingerprint.length == 14
-                Text(if (match) "Match these numbers on your PC" else "This phone’s key fingerprint", style = MaterialTheme.typography.titleSmall)
+                Text(if (match) "Compare these groups with your PC" else "This phone’s key fingerprint", style = MaterialTheme.typography.titleSmall)
                 Text(if (match) fingerprint else fingerprint.chunked(8).joinToString(" "), style = if (match) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("gateway_phone_key_fingerprint"))
-                Text("Open Devices in Windows Gateway. Choose Allow only if both screens match. No typing required.", style = MaterialTheme.typography.bodySmall)
+                Text("Open Devices in Windows Gateway. Choose Allow only if both screens match.", style = MaterialTheme.typography.bodySmall)
             }
         }
     }
     if (!showPairing && state.phase in setOf(GatewayControlPhase.UNPAIRED, GatewayControlPhase.REVOKED)) {
-        Text("Connect using the same account or approve this phone once on your PC.", style = MaterialTheme.typography.bodyMedium)
+        Text("For first-time pairing, open Devices on the PC to get a four-character code.", style = MaterialTheme.typography.bodyMedium)
         OutlinedButton(onClick = { model.connectAddress(profile.apiUrl) {} }, enabled = !busy) { Text("Connect to this PC") }
         TextButton(onClick = { showPairing = true }, enabled = !busy) { Text("Advanced · Use invitation") }
     }
@@ -387,11 +410,19 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
             OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Gateway Marketplace", style = MaterialTheme.typography.titleLarge)
-                    Text("Install Web Search tools on this PC. Docker downloads and tests each selection.", style = MaterialTheme.typography.bodySmall)
+                    if (snapshot.offersPlugins) {
+                        key(target, profile.apiUrl) {
+                            var browsing by remember { mutableStateOf(false) }
+                            Text("Try individual tools or add a whole pack. Built-in plugins run on your PC without downloads.", style = MaterialTheme.typography.bodyMedium)
+                            OutlinedButton({ browsing = true }, enabled = live, modifier = Modifier.testTag("gateway_browse_plugins")) { Text("Browse plugins and packs") }
+                            if (browsing) GatewayPluginMarket(profile, snapshot, model, state.writable) { browsing = false }
+                        }
+                    }
+                    Text("Web search add-ons use Docker. Your PC downloads and tests each selection.", style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = {
                         expanded = !expanded
                         if (expanded && live) model.marketplace(profile, null) { catalog = it }
-                    }, enabled = live || expanded) { Text(if (expanded) "Close marketplace" else "Browse add-ons") }
+                    }, enabled = live || expanded) { Text(if (expanded) "Hide Docker add-ons" else "Browse Docker add-ons") }
                     if (expanded) {
                         val states = catalog?.get("packages") as? JsonObject
                         listOf("core" to "Web pages · 400 MB", "browser" to "Offline browser · 600 MB", "documents" to "PDF and OCR · 250 MB").forEach { (id, title) ->

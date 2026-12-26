@@ -192,7 +192,7 @@ def create_app(controller):
         payload = await request.json()
         return await execute(request, lambda: store.pairing_claim(
             request.state.control_token, payload, approval_expiry=request.state.approval_expiry,
-            peer=request.client.host if request.client else ''))
+            peer=request.client.host if request.client else '', challenge=getattr(controller, 'pairing_code', None)))
 
     @app.post('/gateway/pairing/finish')
     async def finish(request: Request):
@@ -224,6 +224,12 @@ def create_app(controller):
         if request.method == 'POST' and command is None:
             raise ControlError('invalid_marketplace_package')
         return await execute(request, lambda: handle(store, principal(request), command))
+
+    @app.api_route('/gateway/marketplace/plugins', methods=['GET', 'POST'])
+    async def plugin_marketplace(request: Request):
+        from desktop.marketplace import plugin_marketplace as handle
+        raw = await request.body() if request.method == 'POST' else None
+        return await execute(request, lambda: handle(store, principal(request), raw))
 
     @app.post('/gateway/updates')
     async def update(request: Request):

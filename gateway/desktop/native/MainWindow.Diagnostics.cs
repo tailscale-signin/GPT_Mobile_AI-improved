@@ -95,9 +95,11 @@ public partial class MainWindow
         } : running ? "Your personal AI workspace is available on this PC." : "Check the connection settings or start the Gateway supervisor.";
         var hero = Ui.Column(Ui.Text("This PC · " + Environment.MachineName, 14, "PrimaryBrush", true),
             Ui.Text(title, 32, bold: true), Ui.Text(guidance, 16, "MutedBrush"));
-        hero.Children.Add(Ui.Actions(Ui.Button("Connect phone", () => Navigate("Connect phone"), true),
-            Ui.Button("Open chat", () => Navigate("Chat")),
-            Ui.Button("Marketplace", () => Navigate("Marketplace")),
+        bool hasDevice = GatewayHomePresentation.From(snapshot).RecentDevices > 0;
+        hero.Children.Add(Ui.Actions(Ui.Button("Pair phone", () => Navigate("Connect phone"), !hasDevice),
+            Ui.Button("Open chat", () => Navigate("Chat"), hasDevice),
+            Ui.Button("Starter packs", () => Navigate("Marketplace/Starter packs")),
+            Ui.Button("My plugins", () => Navigate("Marketplace/Installed")),
             Ui.Button(running ? "Pause Gateway" : "Start Gateway", () => Run(async () =>
             {
                 if (running)
@@ -133,7 +135,7 @@ public partial class MainWindow
                 Ui.Text("Devices observed recently on this Gateway.", 14, "MutedBrush"),
                 Ui.Button("Manage devices", () => Navigate("Devices"))),
             Card("AI engine", Ui.Text(home.AiStatus, 22, "PrimaryBrush", true),
-                Ui.Text("Model preparation runs in the background.", 14, "MutedBrush"),
+                Ui.Text(GatewayHomePresentation.WorkerSummary(snapshot), 14, "MutedBrush"),
                 Ui.Button("Open AI", () => Navigate("AI center"))));
         var observed = snapshot.Flag("fresh");
         var metrics = observed
@@ -176,7 +178,9 @@ public partial class MainWindow
         }
         if (work.Children.Count == 1)
             work.Children.Add(Ui.Text("No running or pending jobs in the loaded catalog.", 14, "MutedBrush"));
-        work.Children.Add(Ui.Button("View all jobs", () => Navigate("Jobs")));
+        work.Children.Add(Ui.Actions(Ui.Button("View all jobs", () => Navigate("Jobs/Tasks")),
+            Ui.Button("Approvals", () => Navigate("Jobs/Approvals")),
+            Ui.Button("Schedules", () => Navigate("Jobs/Schedules"))));
         page.Children.Add(Ui.Card(work));
         page.Children.Add(Ui.Card(details));
         page.Children.Add(Ui.Actions(Ui.Button("Devices", () => Navigate("Devices")),

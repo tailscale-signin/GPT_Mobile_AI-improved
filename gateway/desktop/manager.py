@@ -418,6 +418,9 @@ def _request(root, action, deadline, payload, settings):
             if result.get('id') == ident:
                 if not result.get('accepted'):
                     raise ManagerRequestError(result)
+                if action == 'control-pairing-code':
+                    # Consume the local IPC reply before releasing the single-client lock.
+                    (root / 'response.json').unlink(missing_ok=True)
                 if action == 'stop':
                     stop_lock = StateDirectoryLock(root / 'manager.sqlite3')
                     try:
@@ -451,6 +454,8 @@ def _request(root, action, deadline, payload, settings):
                 if final.get('id') == ident:
                     if not final.get('accepted'):
                         raise ManagerRequestError(final)
+                    if action == 'control-pairing-code':
+                        (root / 'response.json').unlink(missing_ok=True)
                     return final
                 try:
                     pending = root / 'request.json'

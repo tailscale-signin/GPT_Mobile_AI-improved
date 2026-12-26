@@ -26,7 +26,7 @@ MAX_INPUT = 512 * 1024
 PROTOCOL = 'gptmobile.desktop.v1'
 CONTROL_ACTIONS = {
     'control-settings-read', 'control-settings-patch', 'control-settings-command', 'control-settings-retry',
-    'control-connect-address', 'control-connect-create', 'control-pairing-create', 'control-pairing-list', 'control-pairing-confirm',
+    'control-connect-address', 'control-connect-create', 'control-pairing-create', 'control-pairing-code', 'control-pairing-list', 'control-pairing-confirm',
     'control-devices', 'control-device-revoke', 'control-enable',
     'control-validation-approve', 'control-host-requests', 'control-host-request-review',
     'control-backend-approve',
@@ -277,6 +277,14 @@ def _reconcile_chat(root):
 
 
 def control(root, action, args):
+    # Read-only discovery and this short-lived invitation use the supervisor's
+    # own synchronization. They must not compete with the settings receipt
+    # journal while the same page is loading connection details.
+    if action in {'control-pairing-code', 'control-pairing-list', 'control-devices'}:
+        if args and not (action == 'control-pairing-code' and set(args) == {'rotate'} and args['rotate'] is True):
+            raise ValueError('Use the phone controls on this PC.')
+        value = request(root, action, payload=args)
+        return value.get('result', value)
     pending_path = root / 'data' / 'native-settings-pending.json'
     lock = StateDirectoryLock(root / 'native-control-action' / 'owner')
     lock.acquire()
@@ -392,6 +400,14 @@ def retry_settings(root, args, pending):
 
 
 def dispatch(root, action, args, output):
+    if action == 'gateway-plugins':
+        from desktop.gateway_plugins import plugins
+        from desktop.control_store import ControlError
+        try:
+            return plugins(root, args)
+        except ControlError as error:
+            # Plugin failures use fixed, safe guidance. Keep the input private.
+            raise ValueError(str(error)) from None
     if action == 'gateway-automation-read':
         from desktop.configuration import gateway_automation
         from v14.crawler_worker import readiness
@@ -748,5 +764,11 @@ def serve(root, incoming=sys.stdin, output=sys.stdout):
         safe = str(error)[:700] if isinstance(error, (ValueError, ClientError)) else 'Gateway could not confirm this action. Read its original receipt or inspect Diagnostics.'
         if isinstance(error, ManagerRequestError) and error.code == 'command_not_found' and error.status == 404:
             safe = 'Gateway has no receipt for the original settings command. Review the saved change and use Retry original change to recover it explicitly.'
+        if isinstance(error, ManagerRequestError):
+            safe = {
+                'automatic_gateway_disabled': 'Turn on Automatic in AI settings, then try again.',
+                'private_network_required': 'Enable a private connection on this PC, then try again.',
+                'control_listener_unavailable': 'Start Gateway and enable Android controls on this PC.'
+            }.get(error.code, safe)
         emit('error', {'message': safe, 'code': getattr(error, 'code', 'desktop_action_failed')}, output)
         return 1

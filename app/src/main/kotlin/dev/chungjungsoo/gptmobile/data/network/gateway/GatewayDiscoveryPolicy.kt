@@ -6,6 +6,21 @@ import java.net.URI
 
 internal const val GATEWAY_SERVICE_TYPE = "_gptmobile._tcp"
 
+/** The short code is used once inside a signed claim, never as the TLS credential. */
+internal fun gatewayPairingCode(raw: String): String? = raw.trim().takeIf { value ->
+    value.length == 4 && value.all { it in 'A'..'Z' || it in 'a'..'z' || it in '2'..'9' }
+}?.uppercase()?.takeIf { 'I' !in it && 'O' !in it }
+
+internal fun gatewayCodeOffer(raw: String, installationId: String, profileEndpoint: String, nowSeconds: Long): GatewayPairingLink =
+    GatewayPairingLink.parse(raw, nowSeconds).also {
+        require(it.installationId == installationId && it.profileEndpoint == profileEndpoint)
+        require(it.code.matches(Regex("ask_${it.expiresAt}_[a-f0-9]{24}_[a-f0-9]{64}")))
+    }
+
+internal class GatewayPairingCodeRejected(val reason: Reason) : IllegalStateException() {
+    enum class Reason { INVALID, LOCKED, REVOKED, PENDING_LIMIT }
+}
+
 /** A suggestion for the address field only. No service data is an identity, credential or grant. */
 internal class NearbyGateway private constructor(val label: String, val address: String) {
     companion object {

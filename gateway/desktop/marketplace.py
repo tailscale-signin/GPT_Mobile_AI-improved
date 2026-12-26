@@ -12,10 +12,10 @@ from v14.state_lock import StateDirectoryAlreadyOwned, StateDirectoryLock
 PACKAGES = ('core', 'browser', 'documents')
 
 
-def _authorize(store, principal):
+def _authorize(store, principal, capability='marketplace.v1'):
     snapshot = store.snapshot(principal)
     if (snapshot['role'] != 'owner' or 'update_mode' not in snapshot['writable_fields'] or
-            not snapshot['capabilities'].get('marketplace.v1')):
+            not snapshot['capabilities'].get(capability)):
         raise ControlError('marketplace_owner_required', 403)
 
 
@@ -86,3 +86,24 @@ def marketplace(store, principal, command=None):
     finally:
         if lock is not None and not busy:
             lock.release()
+
+
+def plugin_marketplace(store, principal, raw=None):
+    """Separate versioned owner surface. GET is the only list operation."""
+    from desktop.gateway_plugins import plugins
+    _authorize(store, principal, 'marketplace.plugins.v1')
+    if raw is None:
+        return plugins(store.root, {})
+
+    def unique(pairs):
+        if len(pairs) != len(dict(pairs)):
+            raise ValueError
+        return dict(pairs)
+
+    try:
+        command = json.loads(raw, object_pairs_hook=unique)
+    except (ValueError, RecursionError):
+        raise ControlError('invalid_plugin_command') from None
+    if not command:
+        raise ControlError('invalid_plugin_command')
+    return plugins(store.root, command)

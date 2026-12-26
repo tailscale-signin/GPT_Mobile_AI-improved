@@ -12,6 +12,7 @@ import requests
 
 from desktop.configuration import atomic_json, authority, control_host, load, public_repository_maps, save_public_repository_maps, settings_write_lock
 from desktop.control_store import ControlStore, ControlError, FIELDS, RUNTIME_FIELDS
+from desktop.phone_approval import PairingCode
 
 
 class Controller:
@@ -25,6 +26,7 @@ class Controller:
         self.endpoint = self.fingerprint = ''
         self.allowed_hosts = set()
         self.lan_window = None
+        self.pairing_code = PairingCode()
         self.secret = None
         self.last_prerequisites = []
         self.restart_requested = False
@@ -96,6 +98,7 @@ class Controller:
     def close(self):
         (self.supervisor.root / 'data' / 'account-address-listener.json').unlink(missing_ok=True)
         self.lan_window = None
+        self.pairing_code.clear()
         if self.server:
             self.server.close()
 
@@ -283,6 +286,24 @@ class Controller:
                 return self.store.receipt(owner, payload['command_id'], local=True)
             if action == 'control-enable':
                 return self.enable(payload)
+            if action == 'control-pairing-code':
+                from desktop.configuration import gateway_automation, private_lan_ip
+                if set(payload) - {'rotate'} or type(payload.get('rotate', False)) is not bool:
+                    raise ControlError('invalid_pairing_request')
+                if not gateway_automation(self.store.root)['automatic']:
+                    raise ControlError('automatic_gateway_disabled', 409, 'Turn on Automatic in AI center to pair by code.')
+                if self.supervisor.cfg['access'] != 'network':
+                    raise ControlError('private_network_required', 409, 'Enable private network access in Setup first.')
+                if not self.description()['enabled']:
+                    raise ControlError('control_listener_unavailable', 409, 'Start the phone listener in Devices first.')
+                host = private_lan_ip(urlsplit(self.endpoint).hostname)
+                port = self.connection_port()
+                if not host or not port:
+                    raise ControlError('private_network_required', 409, 'Choose the private network shared with your phone.')
+                with self.store.tx() as db:
+                    self.store.installation(db)
+                return dict(self.pairing_code.show(payload.get('rotate', False)),
+                            endpoint='http://' + authority(host, port) + '/v1')
             if action == 'control-connect-address':
                 from desktop.control_server import pairing_link
                 from desktop.validation_policy import load_policy_snapshot

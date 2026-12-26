@@ -1,5 +1,13 @@
 # Nexus AI for Android 0.9.66.20 (154) and Windows Gateway 18.1.7
 
+## Gateway inference and GitHub checks
+
+- New integration checks default to AI assistance when the selected profile is a recognized Gateway. GitHub API checks still run in the app. The selected model analyzes the available results, and missed checks stay visible. Existing tasks retain their accepted mode.
+- Review the model for new messages when a saved chat and profile disagree. Tap the execution label to inspect the provider, model and request. A completed report can contain only application output.
+- Enable **Local-only inference** on a compatible Gateway profile to block other model routes. The updated Gateway must verify the local backend and the selected model. GitHub and other authorized online tools can still connect.
+- Inspect measured token counts and rates when the backend supplies them. Windows and authenticated connections can show NVIDIA host measurements when available. Shared LAN connections omit host readings. These readings do not establish which model layers ran on the GPU.
+- Recover abandoned queue work and report stalled indexing. Requests that may have started stay protected from automatic replay.
+
 ## Modular Lite and task recovery
 
 - Start with Modular Lite and add Local AI, Image Studio, Voice, Offline Memory, Document Studio or Maps from Plugin Marketplace. Pause and resume downloads, inspect storage and keep models when removing a companion.

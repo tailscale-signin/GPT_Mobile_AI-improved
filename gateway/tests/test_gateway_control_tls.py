@@ -90,6 +90,53 @@ class PairedControlTlsTests(unittest.TestCase):
         self.assertEqual(invitation['fingerprint'], grant['fingerprint'])
         return grant
 
+    def test_owner_execution_observation_and_strict_route_survive_signed_proxy(self):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from threading import Thread
+        calls = []
+        class Backend(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                self.rfile.read(int(self.headers.get('Content-Length', '0')))
+                calls.append((self.path, self.headers))
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('X-Nexus-Gateway-ID', 'tls-integration-pc')
+                self.end_headers()
+                self.wfile.write(b'{}')
+
+            do_POST = do_GET
+
+        grant = self.pair()
+        self.assertEqual('owner', grant['role'])
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Backend)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        Thread(target=server.serve_forever, daemon=True).start()
+        self.control.supervisor.token = uuid.uuid4().hex
+        self.control.supervisor.cfg.update(bind_host='127.0.0.1', port=server.server_port)
+        execution = uuid.uuid4().hex
+        exclusive = {'gateway': {'exclusive_execution': {'version': 3}, 'store_conversation': True}}
+        for method, path, data in [('GET', '/gateway/telemetry', None), ('POST', '/chat/completions', exclusive)]:
+            raw = json.dumps(data, separators=(',', ':')).encode() if data else b''
+            headers = self.headers(grant['token'], method, path, raw)
+            headers['X-Nexus-Execution-ID'] = execution
+            if data:
+                headers['X-Nexus-Local-Only'] = '1'
+            result = self.call(grant['token'], method, path, data, headers)
+            self.assertEqual(200, result.status_code, result.text)
+            self.assertEqual('tls-integration-pc', result.headers['X-Nexus-Gateway-ID'])
+            self.assertEqual(path, calls[-1][0])
+            forwarded = calls[-1][1]
+            self.assertEqual(execution, forwarded['X-Nexus-Execution-ID'])
+            self.assertEqual('paired:' + grant['device_id'], forwarded['X-Gateway-Control-Principal'])
+            self.assertNotIn('Authorization', forwarded)
+            if data:
+                self.assertEqual('1', forwarded['X-Nexus-Local-Only'])
+        self.assertEqual(2, len(calls))
+
     def test_normal_owner_receipt_reports_same_interface_port_without_confirming_profile_binding(self):
         with patch.object(self.control, 'connection_port', return_value=8090):
             owner = self.pair()

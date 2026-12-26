@@ -9,6 +9,17 @@ import kotlinx.serialization.json.longOrNull
 
 /** Closed presentation receipt. It cannot become operation evidence or renew an execution budget. */
 internal object GitHubFinalExplanationCheckpoint {
+    private val gatewayFields = setOf("gateway_id", "gateway_execution_id", "gateway_provider", "gateway_local_backend")
+
+    /** A negotiated execution is one atomic tuple. Historical and direct provider receipts omit it entirely. */
+    fun validGatewayBinding(proof: JsonObject): Boolean {
+        if (gatewayFields.none(proof::containsKey)) return true
+        return proof.text("gateway_id")?.matches(Regex("(?:gw_)?[0-9a-f]{32}")) == true &&
+            proof.text("gateway_execution_id")?.matches(Regex("[0-9a-f]{32}|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")) == true &&
+            proof.text("gateway_provider")?.matches(Regex("[a-zA-Z0-9_. -]{1,64}")) == true &&
+            proof["gateway_local_backend"] in setOf(JsonPrimitive(true), JsonPrimitive(false))
+    }
+
     fun validate(result: JsonObject, ownerRunId: String?, profileDigest: String?, modelDigest: String?) {
         require(result.keys.all { it in setOf("status", "stage_budget", "provider_execution", "failure_code", "raw", "raw_sha256", "invocation_id", "reported_model_id") })
         require(result.toString().encodeToByteArray().size <= GitHubFinalExplanation.MAXIMUM_OUTPUT_BYTES * 2 + 1024)
@@ -34,7 +45,8 @@ internal object GitHubFinalExplanationCheckpoint {
         result["provider_execution"]?.let { value ->
             val proof = requireNotNull(value as? JsonObject)
             val fields = setOf("schema", "invocation_id", "owner_run_id", "same_profile_verified", "inference_observed", "generation_completed", "profile_digest", "route_digest", "requested_model_digest", "model_selection", "reported_model_id", "reported_runtime")
-            require(proof.keys.all { it in fields })
+            require(proof.keys.all { it in fields || it in gatewayFields })
+            require(validGatewayBinding(proof))
             require(proof["schema"] == JsonPrimitive("github.selected-ai-participation.v1"))
             require(identifier(ownerRunId) && proof["owner_run_id"] == JsonPrimitive(ownerRunId))
             require(identifier(result.text("invocation_id")) && proof["invocation_id"] == result["invocation_id"])

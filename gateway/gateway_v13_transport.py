@@ -400,6 +400,8 @@ def _post_once(session, url, request, connect_timeout, idle_timeout, deadline_at
     def observed(state):
         nonlocal last_progress, last_size, last_state, terminal_seen_at, backend_first_output_ms
         nonlocal backend_first_visible_output_ms, backend_first_reasoning_output_ms, backend_first_event_ms
+        from v14.execution_telemetry import observe
+        observe(dict(state.meta, remote_model=True) if state.remote_model else state.meta)
         last_state = state
         now = time.monotonic()
         if backend_first_event_ms is None:

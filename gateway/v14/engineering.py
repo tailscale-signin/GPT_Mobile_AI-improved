@@ -2654,6 +2654,15 @@ class EngineeringService:
             workers = max(1, min(4, int(configured))) if configured.isdigit() else 2
             with ThreadPoolExecutor(max_workers=workers, thread_name_prefix='engineering-stage') as pool:
                 while not self.stop.is_set():
+                    for graph in (self.graph, self.public_graph):
+                        indexer = getattr(graph, '_index_jobs', None)
+                        if indexer is not None:
+                            try:
+                                indexer.supervise()
+                            except Exception as error:
+                                # Index availability cannot invalidate a live
+                                # publication lease or block unrelated stages.
+                                logging.getLogger(__name__).warning('Index worker unavailable: %s', type(error).__name__)
                     for job_id, (future, _) in list(pending.items()):
                         if future.done():
                             del pending[job_id]

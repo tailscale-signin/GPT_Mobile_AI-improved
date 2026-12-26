@@ -1338,11 +1338,23 @@ internal class GitHubVerifiedSession(
         val remaining = GitHubChecklistBudget.remaining(receipts, remainingToolCalls())
         if (remaining == null || remaining > GitHubChecklistBudget.cleanupReserve(receipts)) {
             GitHubSelfTestGraph.statusForSavedIndex(tools, receipts.values.toList(), "$resumeRequestKey:after-independent-reads")?.let { call ->
-                validatePublication()
-                progress("Checking whether saved indexing finished during the GitHub audit")
-                emit(call)
-                emit(ProviderEvent.Completed)
-                return
+                val worker = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.WorkerRequestBudget]
+                val budget = listOfNotNull(evidence.remainingTaskMillis(), worker?.remainingMillis()).minOrNull()
+                val wait = GitHubSelfTestGraph.finalStatusDelay(receipts.values.toList(), now(), budget)
+                if (wait != null) {
+                    progress("Checking the saved repository index. This checks file processing only.")
+                    if (wait > 0) delay(wait)
+                    validatePublication()
+                    val current = evidence.snapshot().first
+                    val available = GitHubChecklistBudget.remaining(current, remainingToolCalls())
+                    if (current.keys == receipts.keys && (available == null || available > GitHubChecklistBudget.cleanupReserve(current)) &&
+                        evidence.taskAdmissionFailure() == null
+                    ) {
+                        emit(call)
+                        emit(ProviderEvent.Completed)
+                        return
+                    }
+                }
             }
         }
         // Coverage fields come exclusively from the cumulative ledger. No model draft
@@ -3230,7 +3242,13 @@ internal class GitHubVerifiedSession(
         var analysisBudget = availableBudget()
         fun unavailable(status: String, invocationId: String? = null, failureCode: String? = null) = ExplanationPublication(
             heading = "\n\n",
-            body = GitHubFinalExplanation.unavailable(status) + failureCode?.let { " Selected-profile stage: $it." }.orEmpty(),
+            body = GitHubFinalExplanation.unavailable(status) + when (failureCode) {
+                "GITHUB_PROFILE_LOCKED" -> " The chat and saved profile must use the same model. Review the model selection before retrying."
+                "GITHUB_ANALYSIS_TIMEOUT" -> " The selected model exceeded the analysis time limit. Retry writing to keep the saved checks."
+                "GITHUB_ANALYSIS_UNAVAILABLE" -> " Check the selected model connection and retry writing."
+                null -> ""
+                else -> " Selected-profile stage: $failureCode."
+            },
             diagnostic = JsonObject(
                 GitHubFinalExplanation.diagnostic(input, status, invocationId = invocationId) + buildJsonObject {
                     failureCode?.let { put("failure_code", it) }
@@ -3264,7 +3282,10 @@ internal class GitHubVerifiedSession(
                     JsonObject(GitHubFinalExplanation.diagnostic(prepared, "REUSED", saved, (reservation["invocation_id"] as? JsonPrimitive)?.contentOrNull, reservation["provider_execution"] as? JsonObject) + ("stage_budget" to (reservation["stage_budget"] ?: analysisBudget.json())))
                 )
             }
-            return unavailable(if (status == "STARTED") "INTERRUPTED" else status ?: "INVALID_RESPONSE")
+            return unavailable(
+                if (status == "STARTED") "INTERRUPTED" else status ?: "INVALID_RESPONSE",
+                failureCode = (reservation["failure_code"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.matches(Regex("[A-Z0-9_]{1,100}")) }
+            )
         }
         analysisBudget = availableBudget()
         if (!analysisBudget.admitted) {
@@ -3279,7 +3300,8 @@ internal class GitHubVerifiedSession(
             )
             return unavailable("INSUFFICIENT_BUDGET")
         }
-        progress("Explaining the verified result with the selected AI profile")
+        progress(if (prepared.complete) "Requesting an analysis of the GitHub checks from the selected AI" else "Requesting an analysis of the partial GitHub results from the selected AI")
+        var analysisFailure = "GITHUB_ANALYSIS_TIMEOUT"
         val generation = try {
             withTimeoutOrNull(analysisBudget.timeoutMillis) {
                 GitHubExplanationGeneration.collect(opener(prepared.prompt), GitHubFinalExplanation.MAXIMUM_OUTPUT_BYTES)
@@ -3292,6 +3314,11 @@ internal class GitHubVerifiedSession(
                     it is dev.chungjungsoo.gptmobile.data.context.ProviderWaitAuthorityChanged ||
                     it is dev.chungjungsoo.gptmobile.data.agent.SavedEvidenceAccessDenied
             }?.let { throw it }
+            analysisFailure = when {
+                error is dev.chungjungsoo.gptmobile.data.context.GitHubProfileSelectionRejected || error.message?.startsWith("GITHUB_PROFILE_LOCKED:") == true -> "GITHUB_PROFILE_LOCKED"
+                error is dev.chungjungsoo.gptmobile.data.context.RequestCapacityException -> "GITHUB_FINAL_EXPLANATION_CAPACITY"
+                else -> "GITHUB_ANALYSIS_UNAVAILABLE"
+            }
             null
         }
         // Downstream publication/collector exceptions must propagate unchanged.
@@ -3300,11 +3327,12 @@ internal class GitHubVerifiedSession(
         val result = if (generation?.completed == true) withContext(computationDispatcher) { GitHubFinalExplanation.validate(generation.raw, prepared) } else null
         val lineage = generation?.lineage ?: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT)
         val execution = lineage.invocationId?.let { finalExplanationExecution(it) }
+        val selectedFailure = if (generation == null) analysisFailure else generation.failureCode
         val state = buildJsonObject {
             put("status", if (result != null) "COMPLETE" else "INVALID_RESPONSE")
             put("stage_budget", analysisBudget.json())
             execution?.let { put("provider_execution", it) }
-            generation?.failureCode?.let { put("failure_code", it) }
+            selectedFailure?.let { put("failure_code", it) }
             if (result != null) {
                 put("raw", generation!!.raw)
                 put("raw_sha256", GitHubEvidenceBook.digest(generation.raw))
@@ -3313,7 +3341,7 @@ internal class GitHubVerifiedSession(
             lineage.reportedModelId?.let { put("reported_model_id", it) }
         }
         if (!evidence.finishFinalExplanation(reservation, state, publication.epoch, publication.receiptIds)) return unavailable("EVIDENCE_CHANGED")
-        if (result == null) return unavailable(if (generation == null) "UNAVAILABLE" else "INVALID_RESPONSE", lineage.invocationId, generation?.failureCode)
+        if (result == null) return unavailable(if (generation == null) "UNAVAILABLE" else "INVALID_RESPONSE", lineage.invocationId, selectedFailure)
         return ExplanationPublication(
             "\n\n### AI explanation\n\nInterpretation of the verified report:\n\n",
             result.text,

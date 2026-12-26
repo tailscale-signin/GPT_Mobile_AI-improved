@@ -441,6 +441,12 @@ class OpenAIAPIImpl internal constructor(
             var diagnosticHeaders = emptyMap<String, String>()
             try {
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                val monitor = dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExecutionMonitor.prepare(
+                    config,
+                    preparedRequest.model,
+                    networkClient.gatewayReadClient(),
+                    pairedRequests
+                )
                 gatewayRequest.beforeDispatch(config)
                 currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityResumeContext]?.beforeDispatch(config)
                 val paired = if (config.gatewayExclusiveLevel != null && config.requiresPairedGateway) {
@@ -448,7 +454,7 @@ class OpenAIAPIImpl internal constructor(
                 } else {
                     null
                 }
-                paired.withConnection {
+                suspend fun transmit() = paired.withConnection {
                     gatewayRequest.armDispatch(config)
                     config.freeDiagnostics?.stage = "dispatch"
                     config.freeDiagnostics?.attempted()
@@ -466,12 +472,15 @@ class OpenAIAPIImpl internal constructor(
                         accept(if (preparedRequest.stream) ContentType.Text.EventStream else ContentType.Application.Json)
                         (paired?.token ?: config.token)?.takeIf { it.isNotBlank() && (free == null || free.acceptsUserToken) }?.let { bearerAuth(it) }
                         (paired?.requestHeaders(diagnosticHeaders) ?: diagnosticHeaders).forEach { (key, value) -> header(key, value) }
+                        monitor?.headers?.forEach { (key, value) -> header(key, value) }
                         if (LocalEndpointConnectionPolicy.freshConnection(paired?.endpoint ?: endpoint)) header(HttpHeaders.Connection, "close")
                     }.execute { response ->
                         dev.chungjungsoo.gptmobile.data.network.gateway.requireGatewayExclusiveReceipt(config, response.status.value) { response.headers[it] }
+                        if (response.status.isSuccess()) monitor?.acknowledge(response.headers["X-Nexus-Gateway-ID"])
                         readChatResponse(response, admittedPayload, reasoningControlReceipt, responseObserver, usageReceipt, gatewayRequest.commandId)
                     }
                 }
+                if (monitor == null) transmit() else monitor.observe { transmit() }
             } catch (error: Exception) {
                 GatewayClientDiagnostics.failed(config, diagnosticHeaders, error, "chat")
                 definitelyNotTransmitted = !dispatchStarted || error is java.net.UnknownHostException || error is java.nio.channels.UnresolvedAddressException

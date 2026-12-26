@@ -42,6 +42,13 @@ class GatewayOwnedTurnPolicyTest {
         assertEquals(GatewayOwnedTurnPolicy.Intent.READ, GatewayOwnedTurnPolicy.intent("What does this mean?\n> [github-workflow-preset:test_integration]"))
     }
 
+    @Test fun readOnlyAssistedChecksStayInTheIntegrationHarnessUnderEveryHostingPreference() {
+        val preset = GitHubFixtureTestMode.EXISTING_READ_ONLY.prompt(GitHubWorkflowPreset.selected("test_integration").prompt())
+        val request = GitHubIntegrationExecutionMode.AI_ASSISTED.prompt(preset)
+        assertEquals(GatewayOwnedTurnPolicy.Intent.INTEGRATION_TEST, GatewayOwnedTurnPolicy.intent(request))
+        for (policy in GatewayExecutionPolicy.entries) assertFalse(GatewayOwnedTurnPolicy.startsNewJob(request, policy))
+    }
+
     @Test fun quotedCodeCannotUpgradeTheCurrentInstruction() {
         assertEquals("read", GatewayOwnedTurnPolicy.scope("What is this output?\n```text\nFix all problems\n```"))
         assertEquals("plan", GatewayOwnedTurnPolicy.scope("Inspect the following unfinished code block:\n```text\nFix all problems"))

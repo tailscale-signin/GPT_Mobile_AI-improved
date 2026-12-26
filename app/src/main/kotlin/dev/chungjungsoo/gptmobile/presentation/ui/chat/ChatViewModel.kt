@@ -860,6 +860,22 @@ class ChatViewModel @Inject constructor(
                 dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings()
             )
 
+    fun setGatewayLocalOnly(uid: String, enabled: Boolean) {
+        val profile = _platformsInApp.value.singleOrNull { it.uid == uid } ?: return
+        viewModelScope.launch {
+            try {
+                val key = dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(uid, profile.apiUrl)
+                settingRepository.mutateFeatureSettings { current ->
+                    current.copy(localOnlyGatewayProfiles = if (enabled) current.localOnlyGatewayProfiles + (uid to key) else current.localOnlyGatewayProfiles - uid)
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _attachmentNotice.value = "Could not save local-only inference. Check the profile before sending."
+            }
+        }
+    }
+
     val nextMessageProfileUid = savedStateHandle.getStateFlow<String?>("nextMessageProfileUid", null)
 
     fun selectNextMessageProfile(uid: String?) {
@@ -1833,6 +1849,7 @@ class ChatViewModel @Inject constructor(
                 live.llamaReasoningModes == settings.llamaReasoningModes &&
                 live.profileReasoningPreferences == settings.profileReasoningPreferences &&
                 live.gatewayAutomatic == settings.gatewayAutomatic &&
+                live.localOnlyGatewayProfiles == settings.localOnlyGatewayProfiles &&
                 live.gatewayVerifiedConnections == settings.gatewayVerifiedConnections &&
                 live.gatewayExclusiveConnections == settings.gatewayExclusiveConnections &&
                 live.gatewayExclusiveChats[room.id] == settings.gatewayExclusiveChats[room.id]

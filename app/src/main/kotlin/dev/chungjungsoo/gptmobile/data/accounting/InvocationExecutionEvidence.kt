@@ -18,10 +18,24 @@ internal object InvocationExecutionEvidence {
         it["schema"] == JsonPrimitive("gptmobile.provider-receipt.v1") && it["invocationId"] == JsonPrimitive(record.id)
     }
 
+    fun gateway(record: ModelInvocation): dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExecution? {
+        val value = evidence(record) ?: return null
+        if (value["invocation_id"] != JsonPrimitive(record.id)) return null
+        val sample = value["gateway_execution"] as? JsonObject ?: return null
+        return dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExecution.parse(sample.toString())
+    }
+
+    fun destination(record: ModelInvocation) = (evidence(record)?.get("prepared_route") as? JsonObject)?.get("destination")
+
     fun participation(record: ModelInvocation, runId: String, profileUid: String, model: String): JsonObject? {
         if (record.parentRunId != runId || record.profileUid != profileUid || record.model != model || record.kind != "github-final-explanation" || record.status != "COMPLETED") return null
         val proof = receipt(record) ?: return null
-        val route = evidence(record)?.get("prepared_route") as? JsonObject ?: return null
+        val retained = evidence(record) ?: return null
+        val route = retained["prepared_route"] as? JsonObject ?: return null
+        val gateway = gateway(record)
+        val reported = (proof["reportedModelId"] as? JsonPrimitive)?.contentOrNull
+        if (gateway != null && reported != null && reported != gateway.model) return null
+        if ((retained["gateway_receipt_expected"] == JsonPrimitive(true) || gateway != null) && gateway?.confirms(model) != true) return null
         if (route["schema"] != JsonPrimitive("provider.prepared-route.v1") ||
             route["profile_digest"] != JsonPrimitive(researchHash(profileUid)) ||
             route["requested_model_digest"] != JsonPrimitive(researchHash(model)) ||
@@ -37,6 +51,12 @@ internal object InvocationExecutionEvidence {
             put("invocation_id", record.id)
             put("owner_run_id", runId)
             put("same_profile_verified", true)
+            gateway?.let {
+                put("gateway_id", it.gatewayId)
+                put("gateway_execution_id", it.executionId)
+                put("gateway_provider", it.provider)
+                put("gateway_local_backend", it.localBackend)
+            }
             put("inference_observed", true)
             put("generation_completed", true)
             put("profile_digest", route.getValue("profile_digest"))
@@ -62,6 +82,14 @@ internal object InvocationExecutionEvidence {
             add("Requested model" to record.model.ifBlank { if (record.provider in setOf("LLAMA", "OLLAMA")) "Gateway default (runtime unresolved until observed)" else "Unspecified" })
             add("Profile" to (record.profileUid ?: "Not retained"))
             add("Purpose" to record.kind)
+            gateway(record)?.let { sample ->
+                add("Gateway installation" to sample.gatewayId)
+                add("Gateway request" to sample.executionId.orEmpty())
+                add("Gateway inference" to "${sample.provider} · ${sample.state}")
+                add("Gateway model" to (sample.model ?: "Unconfirmed"))
+                sample.promptTps?.let { add("Prompt tokens/s" to it.toString()) }
+                sample.generationTps?.let { add("Generated tokens/s" to it.toString()) }
+            }
             value(route, "route_digest")?.let { add("Prepared route digest" to it) }
             add("Inference dispatch" to state("upstreamInferenceDispatched"))
             add("HTTP dispatch" to state("httpRequestDispatched"))

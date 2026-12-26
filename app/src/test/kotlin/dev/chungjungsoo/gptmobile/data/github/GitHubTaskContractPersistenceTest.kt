@@ -33,6 +33,54 @@ class GitHubTaskContractPersistenceTest {
         }
     )
 
+    @Test fun savedSampleSurvivesFinalVerificationAndExecutionMarkersNeverCountAsUserCriteria() = runBlocking {
+        val preset = GitHubFixtureTestMode.EXISTING_READ_ONLY.prompt(GitHubWorkflowPreset.selected("test_integration").prompt(), 64)
+        val task = GitHubIntegrationExecutionMode.AI_ASSISTED.prompt(preset) + "\nAcceptance criteria\n- Check my additional requirement"
+        book().retainTaskContract(task, 2, emptyList(), 64, 64, "a".repeat(40))
+        val restored = book()
+        val contract = requireNotNull(restored.acceptedPromptContract())
+        val selected = requireNotNull(GitHubRepresentativeScope.operations(task))
+        assertEquals(10, selected.size)
+        assertEquals(JsonPrimitive("READ_ONLY"), contract["integration_test_mode"])
+        assertEquals(JsonPrimitive(GitHubChecklistScope.BOUNDED_CONFORMANCE), contract["integration_pagination_mode"])
+        val effective = restored.effectiveIntegrationTask(task)
+        val scoped = GitHubRepresentativeScope.effectiveTask(effective, contract)
+        assertEquals(selected, GitHubRepresentativeScope.operations(scoped))
+        assertEquals(GitHubIntegrationExecutionMode.AI_ASSISTED, GitHubIntegrationExecutionMode.from(scoped))
+        val criteria = GitHubRequestCompletion.requirements(scoped)
+        assertEquals(6, criteria.size)
+        assertTrue("Check my additional requirement" in criteria)
+        assertTrue(criteria.none { "github-integration-" in it || "GitHub integration execution" in it })
+        assertEquals(JsonArray(criteria.map(::JsonPrimitive)), contract["acceptance_criteria"])
+        val checkpoint = GitHubTestChecklist.checkpoint(effective, emptyMap(), acceptedContract = contract)
+        assertEquals(JsonPrimitive("REPRESENTATIVE_SAMPLE_WITH_FULL_CATALOG_INVENTORY"), checkpoint["coverage_scope"])
+        assertEquals(JsonArray(selected.map(::JsonPrimitive)), checkpoint["selected_sample_operations"])
+    }
+
+    @Test fun legacySampleRefinesOnlyMetadataAndPreservesTheFrozenTask() = runBlocking {
+        val sample = GitHubFixtureTestMode.EXISTING_READ_ONLY.prompt(GitHubWorkflowPreset.selected("test_integration").prompt(), 64)
+        val task = GitHubIntegrationExecutionMode.APPLICATION_CHECKS.prompt(sample)
+        book().retainTaskContract(task, 2, emptyList(), 64)
+        val expected = durable.getValue("task_contract")
+        val original = GitHubRequestCompletion.requirements(task)
+        assertEquals(5, original.size)
+        val old = original + listOf(GitHubRepresentativeScope.marker(64), GitHubIntegrationExecutionMode.APPLICATION_CHECKS.marker)
+        val legacy = JsonObject(
+            expected + mapOf(
+                "acceptance_contract" to GitHubAcceptanceContract.json(task, old),
+                "acceptance_criteria" to JsonArray(old.map(::JsonPrimitive))
+            )
+        )
+        durable["task_contract"] = legacy
+        val restored = book()
+        restored.retainTaskContract(task, 2, emptyList(), 999)
+        val current = requireNotNull(restored.acceptedPromptContract())
+        assertEquals(expected["acceptance_criteria"], current["acceptance_criteria"])
+        assertEquals(expected["integration_sample_scope"], current["integration_sample_scope"])
+        assertEquals(expected["effective_tool_call_limit"], current["effective_tool_call_limit"])
+        assertEquals(legacy, durable.getValue("task_contract"))
+    }
+
     @Test fun legacyCompilationAppendsDerivedStateWithoutMigratingTaskPermissionsOrLimits() = runBlocking {
         val task = "Inspect the source and implement the repair"
         book().retainTaskContract(task, 2, emptyList(), 17, 13, "a".repeat(40))

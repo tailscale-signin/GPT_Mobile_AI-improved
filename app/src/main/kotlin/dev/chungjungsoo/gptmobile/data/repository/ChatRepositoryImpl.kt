@@ -2455,7 +2455,24 @@ class ChatRepositoryImpl @Inject constructor(
         }
         val owner = dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext(chatId, room?.privacyModeLocked == true, policyRevision = privacyMode?.snapshot()?.protectionRevision, taskBinding = runId)
         owner.requireKnownAuthority()
-        val privacy = if (room == null) {
+        val localOnly = gatewaySettings.localOnlyGatewayProfiles[platform.uid]
+        if (localOnly != null &&
+            (
+                localOnly != exclusiveKey ||
+                    !dev.chungjungsoo.gptmobile.data.network.gateway.LocalGatewayTurn.eligible(platform) ||
+                    room?.privacyModeLocked == true
+                )
+        ) {
+            emit(ApiState.Error("Local-only inference requires the original private Gateway endpoint, a specific model and a compatible conversation. No substitute was sent.", errorCode = "GATEWAY_ISOLATION_UNAVAILABLE", taskOutcome = "BLOCKED"))
+            emit(ApiState.Done)
+            return@flow
+        }
+        val inferenceLock = if (localOnly == null) {
+            kotlin.coroutines.EmptyCoroutineContext
+        } else {
+            dev.chungjungsoo.gptmobile.data.network.gateway.LocalGatewayTurn(platform.uid, platform.apiUrl, platform.model)
+        }
+        val privacy = inferenceLock + if (room == null) {
             owner
         } else {
             val parent = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]
@@ -8565,13 +8582,15 @@ class ChatRepositoryImpl @Inject constructor(
             }
             val guarded = if (platform.compatibleType == ClientType.LLAMA) authorized.withProgressWatchdog(settings = progressSettings) else authorized
             val retainGithubAccounting = chatToolConfig?.github != null && latestUser?.chatId?.let { agentPersistenceDao.getChatRoom(it)?.isTemporary == false } == true
+            val retainGatewayAccounting = !privateTurn && dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.configured(platform) &&
+                latestUser?.chatId?.let { agentPersistenceDao.getChatRoom(it)?.isTemporary == false } == true
             val ledger = if (passCombined != null || retainGithubAccounting) requireNotNull(invocationLedger) { "Invocation accounting is unavailable; no request was dispatched." } else invocationLedger
             val metered = ledger?.wrap(
                 guarded, runId, turnKey, platform.compatibleType.name, platform.model, kind,
                 preparedPromptTokens,
                 constraints.outputLimit(platform.maxTokens) ?: 0, budgetSettings.totalRunTokens,
                 profileUid = platform.uid,
-                forceAccounting = retainGithubAccounting || ordinaryIntelligenceAccounting || kind.startsWith("ultra-advisor-"),
+                forceAccounting = retainGithubAccounting || retainGatewayAccounting || ordinaryIntelligenceAccounting || kind.startsWith("ultra-advisor-"),
                 preparedAssistEvidence = preparedAssistEvidence,
                 combined = passCombined,
                 taskObjective = dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage.accepted(turnKey, acceptanceRequest, runId, kind),

@@ -497,6 +497,9 @@ fun OpponentChatBubble(
                         }
                     )
                 ) {
+                    if (agentRun != null && revisionIndexLabel == null && privacyProtectedValues.isEmpty()) {
+                        InferenceOrigin(agentRun, timeline, invocations, isLoading)
+                    }
                     val hasUnavailableOrder = remember(contentTimeline, text, visibleThoughts, processToolEvents) {
                         hasUnavailableAssistantOrder(contentTimeline, text, visibleThoughts, processToolEvents.isNotEmpty())
                     }

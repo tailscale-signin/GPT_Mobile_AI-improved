@@ -259,6 +259,7 @@ internal object GitHubIntegrationReport {
         }
         val budget = checkpoint["stage_budget"] as JsonObject
         val stop = stopReason(task, receipts, tools, budget.number("remaining_calls"), checkpoint)
+        appendIndexStatus(checkpoint)
         if (concise && !complete) {
             appendCompact(checkpoint, receipts, stop, statuses, detailsConsistent)
             return@buildString
@@ -472,6 +473,23 @@ internal object GitHubIntegrationReport {
                     ?: "Revalidate the saved pending operation's authorization, executable tool schema and required inputs, then resume from the first unverified criterion."
             }
         }
+    }
+
+    private fun StringBuilder.appendIndexStatus(checkpoint: JsonObject) {
+        val graph = checkpoint["graph_qualification"] as? JsonObject ?: return
+        if (graph.text("map_source") != "gateway") return
+        val state = graph.text("index_state")
+        val action = when (state) {
+            "QUEUED", "RUNNING" -> "Continue to check this saved job without starting another index."
+            "PAUSED", "INTERRUPTED" -> "Resume the saved index on the Gateway, then continue the checks."
+            "FAILED", "CANCELLED" -> "Review the saved indexing job on the Gateway before retrying."
+            "COMPLETED" -> if (graph["graph_complete"] == JsonPrimitive(true)) "Full graph coverage was confirmed." else "Full graph coverage remains unverified."
+            else -> return
+        }
+        val processed = graph.number("completed_files")
+        val total = graph.number("total_files")
+        val files = if (processed != null && total != null && processed in 0..total) " ($processed/$total files)" else ""
+        append("**Gateway repository index** · " + state.lowercase() + "$files. $action This job processes files independently of AI generation.\n\n")
     }
 
     private const val MAX_LISTED_CHECKS = 10

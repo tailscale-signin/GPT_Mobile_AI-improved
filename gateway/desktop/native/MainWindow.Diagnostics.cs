@@ -40,6 +40,32 @@ public partial class MainWindow
         var manifest=await JsonNode.ParseAsync(stream);
         if(manifest!=null)ShowDetails("Exported report · "+System.IO.Path.GetFileName(path),manifest);
     }
+    private static string AdapterMetrics(JsonNode? adapter)
+    {
+        var fields = new List<string> { adapter.Text("name", "GPU") };
+        if (adapter.Number("gpuPercent") is double load) fields.Add($"{load:0.#}% GPU");
+        if (adapter.Number("vramMiB") is double used)
+            fields.Add(adapter.Number("vramTotalMiB") is double total
+                ? $"{used:N0} / {total:N0} MiB VRAM" : $"{used:N0} MiB VRAM");
+        if (adapter.Number("temperatureC") is double temp) fields.Add($"{temp:0.#} °C");
+        if (adapter.Number("powerW") is double watts) fields.Add($"{watts:0.#} W");
+        return string.Join(" · ", fields);
+    }
+
+    private static string? RecentInference(JsonObject observation)
+    {
+        if (!observation.Flag("fresh")) return null;
+        var sample = observation.Object("recentInference");
+        var state = sample.Text("state");
+        if (state is not ("DISPATCHED" or "VERIFIED")) return null;
+        var fields = new List<string> { state == "DISPATCHED" ? "Model processing" : "Recent model response" };
+        if (sample.Number("inputTokens") is double input) fields.Add($"{input:N0} input tokens");
+        if (sample.Number("promptTps") is double prefill) fields.Add($"Prefill {prefill:N1} tokens/s");
+        if (sample.Number("outputTokens") is double output) fields.Add($"{output:N0} output tokens");
+        if (sample.Number("generationTps") is double generation) fields.Add($"Generation {generation:N1} tokens/s");
+        return string.Join(" · ", fields);
+    }
+
     private static string Age(JsonNode? obj,string key) => LocalTime(obj.Number(key));
     private static string TimeOf(double? stamp) => stamp is >0 ? DateTimeOffset.FromUnixTimeSeconds((long)stamp.Value).ToLocalTime().ToString("T") : "unobserved";
     private void RefreshReadinessIfDue()
@@ -150,12 +176,15 @@ public partial class MainWindow
         resources.Children.Add(Trend(memory, "Memory usage history"));
         if (adapters.Length > 0)
         {
-            resources.Children.Add(Ui.Text(string.Join(" · ", adapters.Select(g => g.Text("name") + " " + g.Text("gpuPercent") + "%")), 14, "MutedBrush"));
+            foreach (var graphics in adapters)
+                resources.Children.Add(Ui.Text(AdapterMetrics(graphics), 14, "MutedBrush"));
             string adapter = adapters[0].Text("name", "");
             var gpu = metrics.Select(m => m.Array("adapters").OfType<JsonObject>()
                 .FirstOrDefault(a => a.Text("name", "") == adapter)?.Number("gpuPercent")).ToArray();
             resources.Children.Add(Trend(gpu, adapter + " utilization history"));
         }
+        if (RecentInference(snapshot) is string inference)
+            resources.Children.Add(Ui.Text(inference, 14, "PrimaryBrush"));
         var details = new Expander { Header = "CPU, memory and graphics", Content = resources,
             IsExpanded = preferences.Flag("homeHardware") };
         details.Expanded += (_, _) => { preferences["homeHardware"] = true; SavePreferences(); };
@@ -262,7 +291,9 @@ public partial class MainWindow
                 Pair(data,Series("Model output rate · all timed rounds","tokensPerSecond","tokens/s"),UsageCard());
                 Pair(data,Series("Host CPU","cpuPercent","%"),Series("Host memory used","memoryGiB","GiB"));
                 var gpu=new StackPanel();foreach(var adapter in history.LastOrDefault().Array("adapters"))
-                    gpu.Children.Add(Ui.Text($"{adapter.Text("name")} · {adapter.Text("gpuPercent")}% GPU · {adapter.Text("vramMiB")} MiB VRAM"));
+                    gpu.Children.Add(Ui.Text(AdapterMetrics(adapter)));
+                if (RecentInference(snapshot) is string inference)
+                    data.Children.Add(Ui.Text(inference, 14, "PrimaryBrush"));
                 if(gpu.Children.Count==0)gpu.Children.Add(Ui.Text("GPU and VRAM measurements unavailable for this adapter.",13,"MutedBrush"));
                 var latency=new StackPanel();
                 void Percentiles(string title, IEnumerable<double?> values){

@@ -101,6 +101,8 @@ data class AppFeatureSettings(
     val gatewayVerifiedConnections: Map<String, String> = emptyMap(),
     /** Opt-in exclusive execution, scoped to the saved Gateway connection. */
     val gatewayExclusiveConnections: Set<String> = emptySet(),
+    /** Profile to original endpoint digest. An edited endpoint cannot silently turn this protection off. */
+    val localOnlyGatewayProfiles: Map<String, String> = emptyMap(),
     /** A saved exclusive conversation retains its original connection after settings change. */
     val gatewayExclusiveChats: Map<Int, String> = emptyMap(),
     val githubMainProfiles: Map<String, String> = emptyMap(),

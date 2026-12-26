@@ -1,0 +1,15 @@
+{
+  "parent_sha": "2fc6a41e6266f2cbbf87a01beda75dfdc32f213e",
+  "scope": "Host JVM regression of the production GitHub diagnosis ledger, ReplayUtf8 and the exact digest method from GitHubEvidenceBook.",
+  "limitations": "Scoped Kotlin compilation includes the production digest method used by the ledger. Other EvidenceBook methods, Android storage, device execution and live providers are outside these seven tests.",
+  "source_binding": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "631ef1d4b0868adadfa0025db9d5b44702a98ca7e7db83fc9c369611208375bc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputContinuationDiagnosis.kt": "cb9a40dc90edd658156603d5241a7df8f39eda40ea873d6fb1e67799448b5038"
+  },
+  "compiler": "Kotlin 2.4.20, JVM target 17 on JDK 21 with Compose and serialization plugins",
+  "runner": "org.junit.runner.JUnitCore dev.chungjungsoo.gptmobile.data.github.GitHubDiagnosisLedgerTest",
+  "output": "JUnit version 4.13.2\n.......\nTime: 0.203\n\nOK (7 tests)"
+}

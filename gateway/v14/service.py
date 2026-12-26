@@ -20,6 +20,9 @@ _retained_state_locks = set()
 
 
 class ServiceState:
+    QUEUE_MONITOR_INTERVAL = 5
+    ORPHAN_GRACE = 15
+
     def __init__(self, max_workers=2, max_queued=64):
         self.max_workers = max_workers
         self.max_queued = max_queued
@@ -30,6 +33,9 @@ class ServiceState:
         self.preparing_models = {}
         self.recovery_tasks = set()
         self.recovering_jobs = set()
+        self.queue_recoveries = 0
+        self.queue_expirations = 0
+        self.monitor_healthy = None
         self._startup_recovery = None
         self._retiring = False
         self.recovery_lane = ExecutionLane(max_workers, 'gateway-recovery')
@@ -143,6 +149,9 @@ class ServiceState:
     def snapshot(self):
         with self.lock:
             result = {'draining': self.draining, 'activeWorkers': len(self.workers),
+                      'queueMonitorHealthy': self.monitor_healthy,
+                      'orphanedWorkersRescheduled': self.queue_recoveries,
+                      'undispatchedJobsExpired': self.queue_expirations,
                       'preparingModels': len(self.preparing_models),
                       'queuedWorkers': len(self.pending), 'activeRequests': self.active_requests,
                       'maxWorkers': self.max_workers, 'maximumQueuedWorkers': self.max_queued, 'rejectedWorkers': self.rejected,
@@ -193,7 +202,18 @@ class ServiceState:
                 except GenerationCheckpointChanged as error:
                     return rejected_checkpoint(error)
                 with runtime.job_registry_lock:
-                    admitted_generation = (runtime.job_registry.get(job_id) or {}).get('generation')
+                    current = runtime.job_registry.get(job_id) or {}
+                    admitted_generation = current.get('generation')
+                    if (current.get('_queue_recovered') is not None
+                            and current['_queue_recovered'] is current.get('_hard_cancel_event')
+                            and hard_cancel_event is not current['_queue_recovered']):
+                        # A delayed original submitter cannot finish the job on
+                        # behalf of a recovery worker that now owns this turn.
+                        return 409, {'_gateway_deferred': True, 'error': {
+                            'code': 'queued_worker_replaced', 'message': 'Follow the original accepted job for its result.'}}
+                    # Retain physical entry independently of the asyncio observer.
+                    # A later segment has its own hard-cancel signal.
+                    current['_queue_worker_entered'] = current.get('_hard_cancel_event')
             try:
                 deadline = request_deadline(payload)
                 if durable:
@@ -226,6 +246,10 @@ class ServiceState:
                     except ValueError as error:
                         return 409, {'error': {'code': 'exclusive_contract_invalid', 'message': str(error)}}
                 payload.pop('gateway', None)
+                # These server-owned fields already crossed the durable
+                # binding check. They must not reach a model or tool.
+                payload.pop('_gateway_observation_id', None)
+                payload.pop('_gateway_local_only', None)
             expires = time.monotonic() + remaining
             with self.capacity:
                 if durable and durable['dispatch_state'] == 'queued':
@@ -435,7 +459,100 @@ class ServiceState:
                     self.capacity.notify_all()
         runtime.process_chat_payload = bounded
 
-    async def recover_queued(self, runtime):
+    @staticmethod
+    def _worker_retained(runtime, job_id, signal):
+        with runtime.singleflight_lock:
+            worker = runtime.singleflight_workers.get(job_id)
+            return worker is not None and not (
+                worker.get('abandoned_before_submission') is True
+                and worker.get('hard_cancel_event') is signal
+                and not worker.get('physical_submitted')
+                and worker.get('persistence_error') is None)
+
+    def _monitor_admissions(self, runtime, journal):
+        """Inspect live queue metadata off-loop. Never infer a lost worker from age alone."""
+        if self.draining or not runtime.durable_job_initialized:
+            return []
+        now = time.time()
+        with runtime.job_registry_lock:
+            waiting = {key: (job.get('generation'), job.get('_hard_cancel_event'))
+                       for key, job in runtime.job_registry.items()
+                       if job.get('status') == 'queued' and job.get('generation') and job.get('principal_id')}
+        if not waiting:
+            return []
+        # Avoid loading potentially large prompts on every tick. Only a proved
+        # orphan is eligible to read its original payload for rescheduling.
+        rows = journal.read(lambda db: db.execute(
+            "SELECT job_id,principal,deadline FROM gateway_generation_admissions "
+            "WHERE dispatch_state='queued' AND payload_json IS NOT NULL ORDER BY accepted_at,job_id").fetchall())
+        candidates = []
+        for job_id, principal, deadline in rows:
+            if job_id not in waiting or self.draining:
+                continue
+            generation, hard = waiting[job_id]
+            if deadline > now and self._worker_retained(runtime, job_id, hard):
+                continue
+            if not runtime.device_store.owns(job_id, principal):
+                continue
+            with runtime.job_registry_lock:
+                job = runtime.job_registry.get(job_id) or {}
+                if (job.get('status') != 'queued' or job.get('generation') != generation
+                        or job.get('principal_id') != principal or job.get('_hard_cancel_event') is not hard
+                        or self.draining or job.get('cancellation_requested')):
+                    continue
+                if deadline > now and (not getattr(runtime, 'SINGLEFLIGHT_ENABLED', False)
+                        or hard is None or hard.is_set() or job.get('_queue_worker_entered') is hard
+                        or job.get('_queue_recovered') is hard or job.get('model_invocations')
+                        or now - (job.get('queued_at') or now) < self.ORPHAN_GRACE):
+                    continue
+                # Both journal records must still identify this generation.
+                # Dispatch and cancellation acquire this same registry lock.
+                saved = journal.read(lambda db: db.execute(
+                    "SELECT j.public_json FROM gateway_generation_admissions a JOIN gateway_jobs j ON j.job_id=a.job_id "
+                    "WHERE a.job_id=? AND a.principal=? AND a.deadline=? AND a.dispatch_state='queued' "
+                    "AND a.payload_json IS NOT NULL AND j.status='queued'", (job_id, principal, deadline)).fetchone())
+                try:
+                    public = json.loads(saved[0]) if saved else {}
+                except (TypeError, ValueError):
+                    continue
+                if (not isinstance(public, dict) or public.get('status') != 'queued'
+                        or public.get('generation') != generation or public.get('principal_id') != principal
+                        or public.get('job_id') != job_id or public.get('cancellation_requested')
+                        or public.get('model_invocations')):
+                    continue
+                if deadline <= now:
+                    # A saturated recovery lane must not keep later admissions alive forever.
+                    runtime.finish_gateway_job(job_id, 504, {'error': {
+                        'code': 'queue_deadline_exceeded', 'dispatch_state': 'not_dispatched',
+                        'message': 'The queued request expired before generation. Check model readiness and worker capacity.'}},
+                        expected_generation=generation)
+                    if hard is not None:
+                        hard.set()
+                    self.queue_expirations += 1
+                    continue
+            row = journal.pending_generation(job_id)
+            if (row and row['dispatch_state'] == 'queued' and row['principal'] == principal
+                    and row['payload_json'] and row['deadline'] == deadline):
+                candidates.append(dict(row, expected_generation=generation, expected_signal=hard))
+        return candidates
+
+    async def _monitor_queues(self, runtime):
+        while True:
+            await asyncio.sleep(self.QUEUE_MONITOR_INTERVAL)
+            if self.draining or not getattr(runtime, 'durable_job_initialized', False):
+                self.monitor_healthy = None
+                continue
+            try:
+                await self.recover_queued(runtime, monitor=True)
+                self.monitor_healthy = True
+            except Exception as error:
+                # A failed observation never permits a dispatch. Try again on
+                # the next pass without disclosing request or credential data.
+                if self.monitor_healthy is not False:
+                    runtime.logger.warning('Queue observation unavailable: %s', type(error).__name__)
+                self.monitor_healthy = False
+
+    async def recover_queued(self, runtime, *, monitor=False):
         """Resume only committed admissions with proof no worker dispatched."""
         journal = getattr(runtime, 'gateway_conversations', None)
         if not journal or not runtime.GATEWAY_DURABLE_JOBS:
@@ -443,6 +560,8 @@ class ServiceState:
         # A saturated HTTP control pool must not delay journal recovery. Keep
         # both SQLite reads off the event loop and fence the physical call.
         def owned_rows():
+            if monitor:
+                return self._monitor_admissions(runtime, journal)
             return [row for row in journal.pending_generation()
                     if runtime.device_store.owns(row['job_id'], row['principal'])]
         rows = await self.recovery_controls.call_state(self, owned_rows)
@@ -451,10 +570,18 @@ class ServiceState:
         for row in rows:
             job_id = row['job_id']
             cancel, hard = threading.Event(), threading.Event()
+            if monitor and (self.draining or self._worker_retained(runtime, job_id, row['expected_signal'])):
+                continue
             with runtime.job_registry_lock:
                 job = runtime.job_registry.get(job_id)
                 if job is None or job.get('status') != 'queued':
                     continue
+                if monitor:
+                    expected = row['expected_signal']
+                    if (job.get('generation') != row['expected_generation'] or job.get('principal_id') != row['principal']
+                            or job.get('_hard_cancel_event') is not expected or expected.is_set()
+                            or job.get('_queue_worker_entered') is expected or job.get('cancellation_requested')):
+                        continue
                 with self.lock:
                     if job_id in self.recovering_jobs:
                         continue
@@ -462,6 +589,9 @@ class ServiceState:
                 if job.get('cancellation_requested'):
                     hard.set()
                 job.update(_cancel_event=cancel, _hard_cancel_event=hard, _durable_background_admitted=True)
+                if monitor:
+                    job['_queue_recovered'] = hard
+                    self.queue_recoveries += 1
             def run(job_id=job_id, raw=row['payload_json'], cancel=cancel, hard=hard, principal=row['principal'], generation=job['generation']):
                 token = current_device.set(principal)
                 context_token = admission_context.set(None)
@@ -505,6 +635,11 @@ class ServiceState:
                     # admitted worker. Retain a failed final commit so a later
                     # observer cannot replace this execution after cache expiry.
                     worker_entry['persistence_error'] = task.exception()
+                elif not worker_entry.get('physical_submitted') and not physical_call.started:
+                    # abandon() fenced the unstarted callable. A cancelled
+                    # observer alone never proves the physical work stopped.
+                    with runtime.singleflight_lock:
+                        worker_entry['abandoned_before_submission'] = True
                 runtime.mark_singleflight_worker_finished(job_id, task)
                 if worker_entry.get('persistence_error') is not None:
                     runtime.logger.error('Retained queued job finalization failed: %s', job_id)
@@ -584,11 +719,16 @@ class ServiceState:
                 self._release_startup_recovery()
                 await state_to_thread(self, runtime.close_all_mcp_sessions)
                 raise
+            monitor = asyncio.create_task(self._monitor_queues(runtime)) if runtime.GATEWAY_DURABLE_JOBS else None
             try:
                 yield
             finally:
                 self.begin_drain()
                 self._release_startup_recovery()
+                if monitor is not None:
+                    monitor.cancel()
+                    await asyncio.gather(monitor, return_exceptions=True)
+                self.monitor_healthy = None
                 deadline = time.monotonic() + grace
                 while self.snapshot()['activeWorkers'] and time.monotonic() < deadline:
                     await asyncio.sleep(0.05)

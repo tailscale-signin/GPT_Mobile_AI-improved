@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Use the selected Gateway for new AI-assisted GitHub checks and inspect model execution receipts. Require local-only inference on supported profiles and recover stalled Gateway jobs safely.",
     "Start with Modular Lite and add Local AI, Image Studio, Voice, Offline Memory, Document Studio or Maps from Plugin Marketplace. Pause and resume downloads, inspect storage and keep models when removing a companion.",
     "Review multiple GitHub pull request branches against their own revisions, continue past skipped workflow pages and see verified requirement counts in exported conversations.",
     "Keep paused decisions separate from failures. Share duplicate Ultra advisory notes once and retain incomplete checks when a provider reaches its output limit.",
@@ -10149,7 +10150,18 @@
     "scripts/modular/companion_payload.py",
     "scripts/modular/companion_release.py",
     "scripts/modular/test_companion_payload.py",
-    "scripts/modular/test_companion_release.py"
+    "scripts/modular/test_companion_release.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayExecution.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayExecutionMonitor.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/InferenceOrigin.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayExecutionMonitorTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/InferenceOriginTest.kt",
+    "gateway/DIAGNOSTICS.md",
+    "gateway/desktop/host_metrics.py",
+    "gateway/tests/test_gateway_execution_telemetry.py",
+    "gateway/tests/test_gateway_v14_http.py",
+    "gateway/v14/execution_telemetry.py",
+    "docs/repairs/evidence/gateway-execution-154/public-diagnosis.json"
   ],
   "publicationRequest": {
     "android": "0.9.66.20",

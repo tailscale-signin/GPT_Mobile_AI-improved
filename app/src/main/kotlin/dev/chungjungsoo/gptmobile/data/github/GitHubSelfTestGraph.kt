@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 
@@ -18,9 +19,15 @@ internal object GitHubSelfTestGraph {
         val preparation = graph.lastOrNull { it.action() in setOf("status", "index") }
         val state = preparation?.takeIf { it["success"] == JsonPrimitive(true) }?.let(GitHubInventoryObservation::planningRoot)
         val job = state?.get("index_job") as? JsonObject
-        val indexed = state?.get("has_more") == JsonPrimitive(false) &&
+        val indexed = state != null && state["has_more"] == JsonPrimitive(false) &&
+            state.text("status") != "NOT_INDEXED" &&
+            state["stale"] != JsonPrimitive(true) &&
             (job == null || job.text("state") == "COMPLETED") &&
-            (state?.get("qualification_scope") != JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE) || state?.let { qualifiedSample(it, preparation) } == true)
+            if (state["qualification_scope"] == JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE)) {
+                qualifiedSample(state, preparation)
+            } else {
+                (state["graph"] as? JsonObject)?.get("processing_complete") != JsonPrimitive(false) && job?.get("processing_complete") != JsonPrimitive(false)
+            }
     }
 
     private val pendingJobStates = setOf("QUEUED", "RUNNING", "PAUSED", "INTERRUPTED")
@@ -118,6 +125,27 @@ internal object GitHubSelfTestGraph {
         return ProviderEvent.ToolCall(id, tool.name, args)
     }
 
+    /** A saved host retry time is in Unix seconds. Defer long waits to Continue, preserving the AI window. */
+    fun finalStatusDelay(receipts: List<JsonObject>, nowMillis: Long, remainingMillis: Long?): Long? {
+        val job = evidence(receipts)?.job ?: return null
+        if (job.text("state") == "COMPLETED") return 0L.takeIf { remainingMillis == null || remainingMillis >= 8_000L }
+        if (job.text("state") !in setOf("QUEUED", "RUNNING")) return null
+        val next = listOf("next_attempt_at", "retry_at").mapNotNull { key ->
+            (job[key] as? JsonPrimitive)?.takeUnless { it.isString }?.doubleOrNull?.takeIf { it.isFinite() && it >= 0.0 }
+        }.maxOrNull()
+        // A new job's next_attempt_at usually equals its admission time. Give the worker time to start.
+        val delay = if (next == null) 1_000L else (kotlin.math.ceil(next * 1000).toLong() - nowMillis).coerceAtLeast(1_000L)
+        return delay.takeIf { it <= 2_500L && (remainingMillis == null || remainingMillis >= it + 8_000L) }
+    }
+
+    private fun JsonObject.explicitlyIncomplete(): Boolean {
+        val graph = this["graph"] as? JsonObject
+        val job = this["index_job"] as? JsonObject
+        return this["stale"] == JsonPrimitive(true) || graph?.get("processing_complete") == JsonPrimitive(false) ||
+            graph?.get("coverage_complete") == JsonPrimitive(false) || job?.get("processing_complete") == JsonPrimitive(false) ||
+            job?.get("coverage_complete") == JsonPrimitive(false)
+    }
+
     /** Bounded source reads do not require completion of a repository-wide graph. */
     private fun targetedSourceReads(tools: List<AgentToolDefinition>, evidence: Evidence): List<ProviderEvent.ToolCall> {
         val state = evidence.state ?: return emptyList()
@@ -162,7 +190,21 @@ internal object GitHubSelfTestGraph {
         val state = observed?.state
         put("schema", "github.graph-qualification.v1")
         observed?.sha?.let { put("source_sha", it) }
-        put("graph_complete", observed?.indexed == true && state?.get("qualification_scope") != JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE))
+        val graph = state?.get("graph") as? JsonObject
+        val complete = observed?.indexed == true && state != null && !state.explicitlyIncomplete() &&
+            state["qualification_scope"] != JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE) &&
+            graph != null && graph["processing_complete"] == JsonPrimitive(true) && graph["coverage_complete"] == JsonPrimitive(true)
+        put("graph_complete", complete)
+        observed?.preparation?.mapSource()?.let { put("map_source", it) }
+        observed?.job?.let { job ->
+            job.text("state").takeIf { it in pendingJobStates || it in setOf("COMPLETED", "FAILED", "CANCELLED") }?.let { put("index_state", it) }
+            listOf("queue_reason", "recovery_action", "error_code").forEach { key ->
+                job.text(key).takeIf { it.matches(Regex("[A-Z][A-Z0-9_]{0,79}")) }?.let { put(key, it) }
+            }
+            listOf("completed_files", "total_files", "generation").forEach { key ->
+                (job[key] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it >= 0 }?.let { put(key, it) }
+            }
+        }
         put("bounded_graph_sample_complete", observed?.indexed == true && state?.get("qualification_scope") == JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE))
         put("targeted_source_requires_full_index", state?.get("index_required_for_targeted_read") != JsonPrimitive(false))
         put("compiler_execution_inferred_from_graph", false)
@@ -446,9 +488,10 @@ internal object GitHubSelfTestGraph {
         }
         val job = root["index_job"] as? JsonObject
         val bounded = root["qualification_scope"] == JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE)
+        val incompleteScope = if (bounded) !qualifiedSample(root, receipt) else root.explicitlyIncomplete()
+        val unfinishedJob = job != null && job.text("state") != "COMPLETED"
         val incomplete = root.text("status") == "NOT_INDEXED" ||
-            action == "index" &&
-            (root["has_more"] != JsonPrimitive(false) || bounded && !qualifiedSample(root, receipt) || job != null && job.text("state") != "COMPLETED")
+            (action == "index" && (root["has_more"] != JsonPrimitive(false) || incompleteScope || unfinishedJob))
         if (!incomplete || action != "index" || job == null || job.text("id").isBlank()) return incomplete
         val generation = (job["generation"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it > 0 } ?: return true
         val graph = evidence(receipts, receipt)?.graph ?: return true
@@ -459,7 +502,8 @@ internal object GitHubSelfTestGraph {
         return completed["id"] != job["id"] ||
             completed["generation"] != JsonPrimitive(generation) ||
             completed["state"] != JsonPrimitive("COMPLETED") ||
-            observed["has_more"] != JsonPrimitive(false)
+            observed["has_more"] != JsonPrimitive(false) ||
+            observed.explicitlyIncomplete()
     }
 
     /** A selected repository is already known; distinguish graph preparation from missing source selectors. */

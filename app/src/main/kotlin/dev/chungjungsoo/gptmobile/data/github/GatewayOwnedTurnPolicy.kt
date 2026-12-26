@@ -53,6 +53,9 @@ internal object GatewayOwnedTurnPolicy {
     }
 
     private fun classify(instruction: String): String {
+        // The generated read-only preset belongs to the native checklist too. Sending it as a generic
+        // hosted READ would lose its frozen operation sample and selected-profile analysis requirement.
+        if (instruction.lineSequence().any { it.startsWith("[github-workflow-preset:test_integration]") }) return "integration_test"
         if (Regex("\\b(?:(?:read|review|audit|inspect)[- ]only|plan(?:ning)? only|no (?:code )?(?:changes|writes))\\b").containsMatchIn(instruction) ||
             Regex("\\b(?:do not|don't|never)\\s+(?:(?:edit|modify|change|write|implement)\\b|make\\s+(?:any\\s+)?(?:code\\s+)?changes\\b)").containsMatchIn(instruction) ||
             Regex("\\bwithout\\s+(?:editing|modifying|changing|writing|implementing)\\b").containsMatchIn(instruction)

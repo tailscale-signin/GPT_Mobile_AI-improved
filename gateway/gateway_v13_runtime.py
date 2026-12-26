@@ -529,6 +529,7 @@ class CompletionStream:
         self.message = {"role": "assistant", "content": ""}
         self.calls = {}
         self.meta = {}
+        self.remote_model = False
         self.finish = None
         self.received = False
         self.visible_characters = 0
@@ -553,6 +554,8 @@ class CompletionStream:
                 raise rejection
             raise GatewayContractError("Backend reported an error before completing the stream.", "upstream_stream_error", 502,
                                        details=backend_error_details(data["error"]))
+        if data.get("remote_host") or data.get("remote_model"):
+            self.remote_model = True
         for key in ("id", "model", "created", "usage", "timings"):
             if key in data:
                 if key in {"usage", "timings"} and isinstance(data[key], dict):

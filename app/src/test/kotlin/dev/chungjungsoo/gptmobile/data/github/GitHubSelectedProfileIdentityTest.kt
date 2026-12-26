@@ -2,6 +2,8 @@ package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ClientType
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -10,6 +12,18 @@ class GitHubSelectedProfileIdentityTest {
 
     @Test fun promptAndSamplingPreparationPreserveTheSelectedRoute() {
         GitHubSelectedProfileIdentity.requireSelected(selected, selected.copy(temperature = 0.2f, systemPrompt = "bounded analysis"), selected.uid)
+    }
+
+    @Test fun staleConversationModelRequiresAnExplicitRebindWithoutChangingAcceptedWork() {
+        val configured = selected.copy(model = "qwen-48k")
+        val original = mapOf(selected.uid to "previous-model")
+        assertEquals("previous-model", GitHubSelectedProfileIdentity.conflictingChatModel(configured, original))
+        val next = original + (configured.uid to configured.model)
+        assertNull(GitHubSelectedProfileIdentity.conflictingChatModel(configured, next))
+        assertNull(GitHubSelectedProfileIdentity.conflictingChatModel(configured, mapOf("other" to "previous-model")))
+        assertThrows(IllegalStateException::class.java) {
+            GitHubSelectedProfileIdentity.requireSelected(configured, configured.copy(model = original.getValue(configured.uid)), configured.uid)
+        }
     }
 
     @Test fun everyPreparedIdentityChangeFailsClosedBeforeAnyFactory() {

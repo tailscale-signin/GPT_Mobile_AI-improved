@@ -23,6 +23,7 @@ internal object ProviderInvocationIdentity {
         put("schema", "provider.prepared-route.v1")
         put("profile_digest", researchHash(config.profileUid.orEmpty()))
         put("route_digest", GatewayClientDiagnostics.routeIdentity(config))
+        put("destination", dev.chungjungsoo.gptmobile.data.model.endpointLocality(config.apiUrl).name)
         put("requested_model_digest", researchHash(config.lockedModel ?: config.selectedModel.orEmpty()))
         put("model_selection", if ((config.lockedModel ?: config.selectedModel).isNullOrBlank() && config.providerType in setOf("LLAMA", "OLLAMA")) "GATEWAY_DEFAULT" else "EXPLICIT")
         put("purpose", config.requestRole.takeIf { it.matches(Regex("[a-zA-Z0-9_-]{1,100}")) } ?: "unspecified")

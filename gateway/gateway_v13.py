@@ -328,6 +328,7 @@ def canonical_chat_request_fingerprint(
         )
 
     canonical = {
+        **({"local_only": True} if payload.get("_gateway_local_only") is True else {}),
         "device": current_device.get(),
         # Same transport attempt may reconnect; a model retry must run fresh inference.
         "attempt_id": attempt_id,
@@ -3723,7 +3724,9 @@ def get_http_session():
     each thread still benefits from urllib3 keep-alive/connection pools.
     """
     from v14.retrieval_local import local_http_session
-    local = local_http_session()
+    from v14.execution_telemetry import strict_http_session
+    # Include token counting and template preparation in the pinned local route.
+    local = local_http_session() or strict_http_session()
     if local is not None:
         return local
 
@@ -3780,10 +3783,14 @@ def reset_http_session():
         llama_model_dispatch_metrics["session_resets"] += 1
 
 
+def _llama_root():
+    return str(LLAMA_BASE).rstrip("/").removesuffix("/v1")
+
+
 def _is_llama_model_endpoint(url):
     value = str(url or "").rstrip("/")
     return (
-        value.startswith(str(LLAMA_BASE).rstrip("/") + "/")
+        value.startswith(_llama_root() + "/")
         and value.endswith(("/chat/completions", "/completion", "/completions"))
     )
 
@@ -3928,9 +3935,10 @@ def _post_llama_model_http(url, *, cancel_event=None, hard_cancel_event=None, jo
                 payload['messages'] = normalize_backend_messages(payload['messages'])
                 validate_tool_message_pairs(payload['messages'])
             kwargs['json'] = payload
+        from v14.execution_telemetry import model_session
         if V13_BACKEND_STREAMING and url.rstrip('/').endswith('/chat/completions'):
             return v13_post_chat(
-                get_http_session(), url, payload,
+                model_session(get_http_session), url, payload,
                 connect_timeout=LLAMA_MODEL_CONNECT_TIMEOUT_SECONDS,
                 idle_timeout=timeout_seconds,
                 deadline_seconds=V13_DELEGATE_DEADLINE_SECONDS if job_mode == 'delegate' else V13_MODEL_DEADLINE_SECONDS,
@@ -3946,7 +3954,7 @@ def _post_llama_model_http(url, *, cancel_event=None, hard_cancel_event=None, jo
         before_physical_dispatch(url, payload)
         kwargs['headers'] = {**(kwargs.get('headers') or {}), **diagnostic_trace_headers(), **selected_dispatch_headers()}
         kwargs['allow_redirects'] = False
-        response = get_http_session().post(url, **kwargs)
+        response = model_session(get_http_session).post(url, **kwargs)
         rejection = backend_template_failure(response, payload)
         if rejection is not None:
             response.close()
@@ -6418,7 +6426,7 @@ def get_llama_native_tools():
 
     try:
         response = http_get(
-            f"{LLAMA_BASE}/tools",
+            f"{_llama_root()}/tools",
             timeout=30,
         )
 
@@ -6499,7 +6507,7 @@ def execute_llama_native_tool(
     )
 
     response = http_post(
-        f"{LLAMA_BASE}/tools",
+        f"{_llama_root()}/tools",
         json={
             "tool": tool_name,
             "params": arguments or {},
@@ -7774,7 +7782,7 @@ def automatically_store_memories(
         }
 
         response = http_post(
-            f"{LLAMA_BASE}/v1/chat/completions",
+            f"{_llama_root()}/v1/chat/completions",
             json=curator_payload,
             timeout=HTTP_TIMEOUT,
         )
@@ -8463,7 +8471,7 @@ def persist_tool_learnings(
 
     try:
         response = http_post(
-            f"{LLAMA_BASE}/v1/chat/completions",
+            f"{_llama_root()}/v1/chat/completions",
             json=curator_payload,
             timeout=HTTP_TIMEOUT,
         )
@@ -12229,7 +12237,7 @@ def _raw_synthesis_prompt(clean_payload):
     messages = clean_payload.get("messages", [])
     try:
         response = http_post(
-            f"{LLAMA_BASE}/apply-template",
+            f"{_llama_root()}/apply-template",
             json={"messages": messages},
             timeout=min(HTTP_TIMEOUT, 120),
         )
@@ -12313,7 +12321,7 @@ def run_clean_terminal_synthesis(
         )
         try:
             response = http_post(
-                f"{LLAMA_BASE}/v1/chat/completions",
+                f"{_llama_root()}/v1/chat/completions",
                 json=request_payload,
                 timeout=HTTP_TIMEOUT,
             )
@@ -12351,7 +12359,7 @@ def run_clean_terminal_synthesis(
     for attempt in range(HARD_SYNTHESIS_RAW_COMPLETION_ATTEMPTS):
         try:
             response = http_post(
-                f"{LLAMA_BASE}/completion",
+                f"{_llama_root()}/completion",
                 json={
                     "prompt": prompt,
                     "n_predict": clean_payload["max_tokens"],
@@ -12849,7 +12857,7 @@ def get_llama_context_limit(
 
     try:
         response = http_get(
-            f"{LLAMA_BASE}/props",
+            f"{_llama_root()}/props",
             params={
                 "model":
                     model,
@@ -12973,8 +12981,7 @@ def count_chat_input_tokens(
         try:
             response = http_post(
                 (
-                    f"{LLAMA_BASE}"
-                    "/v1/chat/completions/input_tokens"
+                    f"{_llama_root()}/v1/chat/completions/input_tokens"
                 ),
                 json=count_payload,
                 timeout=(2, 3),
@@ -13894,7 +13901,7 @@ def post_llama_model_round(
 
             try:
                 response = http_post(
-                    f"{LLAMA_BASE}/v1/chat/completions",
+                    f"{_llama_root()}/v1/chat/completions",
                     json=payload,
                     _gateway_cancel_event=cancel_event,
                     _gateway_hard_cancel_event=hard_cancel_event,
@@ -18676,7 +18683,7 @@ def llama_native_tools():
 
     try:
         response = http_get(
-            f"{LLAMA_BASE}/tools",
+            f"{_llama_root()}/tools",
             timeout=30,
         )
 
@@ -19446,6 +19453,7 @@ async def chat_completions(
             raise HTTPException(status_code=503, detail="Durable request admission is unavailable")
         canonical_payload = dict(incoming_payload)
         canonical_payload.pop("gateway_job_id", None)
+        canonical_payload.pop("_gateway_observation_id", None)
         if retention == 'full' and (incoming_payload.get('gateway') or {}).get('store_conversation') is not True:
             # Canonical payloads already bind retention in their durable digest.
             # Keep those existing receipts replayable across this header upgrade.
@@ -19729,7 +19737,7 @@ async def models():
     try:
         response = await state_to_thread(globals().get('gateway_service'),
             http_get,
-            f"{LLAMA_BASE}/v1/models",
+            f"{_llama_root()}/v1/models",
             timeout=30,
         )
 
@@ -19771,7 +19779,7 @@ async def _llama_models_snapshot():
     try:
         response = await state_to_thread(globals().get('gateway_service'),
             http_get,
-            f"{LLAMA_BASE}/v1/models",
+            f"{_llama_root()}/v1/models",
             timeout=15,
         )
         if response.ok:
@@ -20013,7 +20021,7 @@ def v13_contract():
 def v13_ready():
     # A short, authenticated backend probe; does not call memory or discover MCP.
     try:
-        response = http_get(f"{LLAMA_BASE}/health", timeout=(2, 3))
+        response = http_get(f"{_llama_root()}/health", timeout=(2, 3))
         ready = response.status_code == 200
     except requests.RequestException:
         ready = False

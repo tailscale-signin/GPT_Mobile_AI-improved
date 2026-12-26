@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -38,6 +40,25 @@ class GitHubIntegrationExecutionModeTest {
         assertTrue(unavailable!!.contains("Application checks remain available"))
         assertNull(GitHubIntegrationExecutionMode.APPLICATION_CHECKS.unavailableReason(ClientType.LITERT_LM))
         assertNull(GitHubIntegrationExecutionMode.AI_ASSISTED.unavailableReason(ClientType.LLAMA))
+    }
+
+    @Test fun onlyAPinnedGatewayInferenceProfileDefaultsToAssistedChecks() {
+        val selected = PlatformV2(name = "Local", uid = "local", compatibleType = ClientType.LLAMA, model = "qwen-48k", apiUrl = "http://10.0.0.2:8090/")
+        val bound = AppFeatureSettings(githubProfileOverrides = mapOf(selected.uid to GitHubChatProfileOverride(engineeringGatewayProfileUid = selected.uid)))
+        assertEquals(GitHubIntegrationExecutionMode.AI_ASSISTED, GitHubIntegrationExecutionMode.forNewWorkflow(selected, bound))
+        assertEquals(GitHubIntegrationExecutionMode.APPLICATION_CHECKS, GitHubIntegrationExecutionMode.forNewWorkflow(selected, AppFeatureSettings()))
+        for (other in listOf(null, selected.copy(uid = "other"), selected.copy(model = ""), selected.copy(enabled = false), selected.copy(compatibleType = ClientType.OPENROUTER))) {
+            assertEquals(GitHubIntegrationExecutionMode.APPLICATION_CHECKS, GitHubIntegrationExecutionMode.forNewWorkflow(other, bound))
+        }
+    }
+
+    @Test fun missingInvocationIdsCannotBeVerifiedAndReusedAnalysisDoesNotClaimFreshGeneration() {
+        val execution = analysis.getValue("provider_execution") as JsonObject
+        val missing = JsonObject(analysis - "invocation_id" + ("provider_execution" to JsonObject(execution - "invocation_id")))
+        assertFalse(GitHubIntegrationParticipation.verified(missing))
+        val reused = JsonObject(analysis + ("status" to JsonPrimitive("REUSED")))
+        assertTrue(GitHubIntegrationParticipation.verified(reused))
+        assertTrue(GitHubIntegrationParticipation.notice(GitHubIntegrationExecutionMode.AI_ASSISTED, reused).contains("reused"))
     }
 
     @Test fun unresolvedSelectionCannotAdvertiseAiAssistedAvailability() {

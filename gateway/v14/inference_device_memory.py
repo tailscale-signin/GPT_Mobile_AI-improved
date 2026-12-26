@@ -47,7 +47,7 @@ def observation_identity(runtime):
     return None if profile is None else profile['profile_digest']
 
 
-def nvidia_memory(device_uuid, *, include_utilization=False, include_temperature=False):
+def _gpu_fields(device_uuid, fields):
     """One bounded native query, no shell, mutation, model input or secret env."""
     found = shutil.which('nvidia-smi')
     if found is None and os.name == 'nt':
@@ -59,9 +59,8 @@ def nvidia_memory(device_uuid, *, include_utilization=False, include_temperature
     environment = {'PATH': os.defpath, 'LANG': 'C', 'LC_ALL': 'C'}
     if os.name == 'nt' and os.environ.get('SystemRoot'):
         environment['SystemRoot'] = os.environ['SystemRoot']
-    fields = ('uuid,memory.total,memory.free' + (',utilization.gpu' if include_utilization else '')
-              + (',temperature.gpu' if include_temperature else ''))
-    raw = run([str(Path(found).resolve()), '--id=' + device_uuid,
+    selector = ['--id=' + device_uuid] if device_uuid else []
+    raw = run([str(Path(found).resolve()), *selector,
                '--query-gpu=' + fields, '--format=csv,noheader,nounits'],
               env=environment, timeout=2, maximum=4096, raw_output=True, label='Observe GPU memory')
     if not isinstance(raw, bytes) or len(raw) > 4096:
@@ -69,7 +68,33 @@ def nvidia_memory(device_uuid, *, include_utilization=False, include_temperature
     rows = raw.decode('ascii').strip().splitlines()
     if len(rows) != 1:
         raise ValueError('Device memory response is ambiguous')
-    columns = [part.strip() for part in rows[0].split(',')]
+    return [part.strip() for part in rows[0].split(',')]
+
+
+def nvidia_host_sample(runtime):
+    """Host metrics only. No guessed GPU selection or model attribution."""
+    profile = qualified_device(runtime)
+    device = profile['device_uuid'] if profile else None
+    columns = _gpu_fields(device, 'uuid,memory.total,memory.used,utilization.gpu,temperature.gpu,power.draw')
+    if len(columns) != 6 or not GPU_UUID.fullmatch(columns[0]) or device and device != columns[0]:
+        return {}
+    _, total, used, utilization, temperature, power = columns
+    sample = {'gpuScope': 'HOST_DEVICE'}
+    if re.fullmatch('[0-9]{1,8}', total) and re.fullmatch('[0-9]{1,8}', used) and int(used) <= int(total) > 0:
+        sample.update(vramUsedMiB=int(used), vramTotalMiB=int(total))
+    if re.fullmatch('[0-9]{1,3}', utilization) and int(utilization) <= 100:
+        sample['gpuPercent'] = int(utilization)
+    if re.fullmatch('[0-9]{1,3}', temperature) and int(temperature) <= 150:
+        sample['temperatureC'] = int(temperature)
+    if re.fullmatch(r'[0-9]{1,4}(?:\.[0-9]{1,6})?', power):
+        sample['powerW'] = float(power)
+    return sample
+
+
+def nvidia_memory(device_uuid, *, include_utilization=False, include_temperature=False):
+    fields = ('uuid,memory.total,memory.free' + (',utilization.gpu' if include_utilization else '')
+              + (',temperature.gpu' if include_temperature else ''))
+    columns = _gpu_fields(device_uuid, fields)
     if (len(columns) != 3 + int(include_utilization) + int(include_temperature) or columns[0] != device_uuid
             or any(re.fullmatch(r'[0-9]{1,12}', field) is None for field in columns[1:3])):
         raise ValueError('Device memory identity or dimensions unavailable')

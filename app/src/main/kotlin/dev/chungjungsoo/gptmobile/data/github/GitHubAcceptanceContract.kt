@@ -270,7 +270,12 @@ internal object GitHubAcceptanceContract {
                 .flatMap { line -> listOf(line, GitHubRequestMaterial.item(line)) + split(GitHubRequestMaterial.item(line)) }.toSet()
             // A bullet can name an actual deliverable with the same text as a
             // heading. Only remove a legacy heading that has no substantive use.
-            val retained = old.filterNot { (it in standaloneHeadings || it in sourceOnly) && it !in requested }
+            val executionMetadata = if (GitHubTestChecklist.integration(request)) {
+                GitHubRequestMaterial.project(request).lines.filter(GitHubIntegrationTestMode::metadataLine).toSet()
+            } else {
+                emptySet()
+            }
+            val retained = old.filterNot { (it in standaloneHeadings || it in sourceOnly || it in executionMetadata) && it !in requested }
             if (retained.isNotEmpty() && retained.size < old.size && (compiled == null || sameSourceCriteria(compiled as? JsonObject, json(request, old)))) {
                 return JsonObject(contract + mapOf("acceptance_criteria" to JsonArray(retained.map(::JsonPrimitive)), "acceptance_contract" to json(request, retained)))
             }

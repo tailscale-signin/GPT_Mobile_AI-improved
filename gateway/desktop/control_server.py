@@ -47,7 +47,7 @@ def proxy_permission(route, method, payload, grant):
         admitted = bool(re.fullmatch(r'/gateway/conversations/' + SAFE_ID + '/metadata', route))
     elif method == 'PUT':
         admitted = bool(re.fullmatch(r'/gateway/conversations/' + SAFE_ID + '/bookmarks/' + SAFE_ID, route))
-    if crawler_path(route, method):
+    if crawler_path(route, method) or method == 'GET' and route == '/gateway/telemetry':
         if grant['role'] != 'owner':
             raise ControlError('owner_role_required', 403)
         admitted = True
@@ -96,6 +96,8 @@ def create_app(controller):
             pairs = [(key.decode().lower(), value) for key, value in request.scope.get('headers', [])]
             if any(sum(key == name for key, _ in pairs) != 1 for name in sensitive):
                 raise ControlError('required_control_header_missing_or_duplicated', 400)
+            if any(len(headers.getlist(key)) > 1 for key in ('x-nexus-local-only', 'x-nexus-execution-id', 'x-nexus-observation-key')):
+                raise ControlError('duplicate_execution_header', 400)
             if request.url.scheme != 'https' or headers.get('origin') or headers.get('cookie') or headers.get('sec-fetch-site'):
                 raise ControlError('paired_tls_channel_required', 403)
             if any(key.startswith('x-forwarded-') or key.startswith('tailscale-') or key in {'forwarded', 'x-gateway-management', 'x-gateway-control-principal'} for key, _ in pairs):
@@ -285,7 +287,8 @@ def create_app(controller):
                      'X-Gateway-Principal-ID': principal(request), 'Content-Type': 'application/json'}
         # Observed profile identity remains attached to the same request; no auth
         # or forwarded identity from Android is relayed to the engine.
-        for key in ('x-gateway-profile-id', 'x-gateway-profile-name-base64', 'idempotency-key', 'x-gateway-user-action'):
+        for key in ('x-gateway-profile-id', 'x-gateway-profile-name-base64', 'idempotency-key', 'x-gateway-user-action',
+                    'x-nexus-execution-id', 'x-nexus-local-only'):
             if key in request.headers:
                 forwarded[key] = request.headers[key]
         client = httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=60)
@@ -312,7 +315,7 @@ def create_app(controller):
                 await result.aclose()
                 await client.aclose()
         response_headers = {name: result.headers[name] for name in ('content-type', 'retry-after', 'x-gateway-instance-id',
-                            'x-gateway-id', 'x-gateway-principal-id', 'x-gateway-admission-error', 'x-gateway-command-id',
+                            'x-gateway-id', 'x-nexus-gateway-id', 'x-gateway-principal-id', 'x-gateway-admission-error', 'x-gateway-command-id',
                             'x-gateway-conversation-id', 'x-gateway-detach-safe', 'x-gateway-job-id',
                             'x-gateway-execution-mode', 'x-gateway-policy-hash') if name in result.headers}
         return StreamingResponse(stream(), status_code=result.status_code, headers=response_headers)

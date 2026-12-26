@@ -53,6 +53,8 @@ def _check_reasoning(binding, payload):
 def before_physical_dispatch(url, payload):
     from v14.retrieval_local import verify_local_dispatch
     verify_local_dispatch(url, payload)
+    from v14.execution_telemetry import before_dispatch
+    before_dispatch(url, payload)
     from v14.exclusive_contract import before_dispatch as exclusive_before_dispatch
     exclusive_before_dispatch(url, payload)
     invocation = bound_invocation.get()
@@ -67,6 +69,8 @@ def before_physical_dispatch(url, payload):
 
 
 def observe_physical_response(data, response):
+    from v14.execution_telemetry import observe
+    observe(data, final=True)
     from v14.exclusive_contract import observe_response
     observe_response(data, response)
     invocation = bound_invocation.get()

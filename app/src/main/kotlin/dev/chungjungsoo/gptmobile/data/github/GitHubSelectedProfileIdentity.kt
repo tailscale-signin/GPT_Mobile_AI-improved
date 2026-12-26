@@ -4,6 +4,12 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 
 /** Sampling and prompt preparation may change; selected inference identity may not. */
 internal object GitHubSelectedProfileIdentity {
+    /** Only an explicit UI choice may replace the chat override. Previously accepted runs stay bound. */
+    fun conflictingChatModel(profile: PlatformV2?, models: Map<String, String>): String? {
+        if (profile == null || !profile.enabled) return null
+        return models[profile.uid]?.trim()?.takeIf { it.isNotEmpty() && it != profile.model }
+    }
+
     fun requireSelected(selected: PlatformV2, prepared: PlatformV2, mainProfileUid: String) {
         check(
             mainProfileUid == selected.uid &&

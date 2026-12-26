@@ -41,6 +41,10 @@ class CommandIdentityConflict(ConversationConflict):
 def generation_command_request(request):
     """Use the same identity at initial admission, tool continuation and rejection."""
     metadata = request.get('gateway') or {}
+    # Correlation may change across a retry. Local-only policy remains
+    # bound to the command, and the full marker remains in the queue guard.
+    if '_gateway_observation_id' in request:
+        request = {k: v for k, v in request.items() if k != '_gateway_observation_id'}
     return dict(request, **{key: metadata[key] for key in (
         'conversation_id', 'client_conversation_id', 'expected_revision') if key in metadata})
 

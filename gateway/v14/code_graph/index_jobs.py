@@ -218,8 +218,29 @@ class GraphIndexJobs:
         fields = ('id', 'state', 'generation', 'request_id', 'accepted_request_ids', 'created_at', 'updated_at',
                   'completed_files', 'total_files', 'failed_files', 'unsupported_files', 'partial_files',
                   'coverage_complete', 'processing_complete', 'batches', 'error_code', 'retry_at',
-                  'failure', 'cursor_reconciliations')
-        return {name: job.get(name) for name in fields}
+                  'failure', 'cursor_reconciliations', 'deadline')
+        result = {name: job.get(name) for name in fields}
+        state, code = job['state'], job.get('error_code')
+        next_at = reason = action = None
+        if state in {'QUEUED', 'INTERRUPTED'}:
+            # Both the scheduler and clients use the same Unix-second deadlines.
+            # A slot is still required after this time, so this is not an ETA.
+            next_at = min(max(job['next_at'], job.get('retry_at') or 0), job['deadline'])
+            reason = job.get('rate_wait_code') or code or ('INDEX_INTERRUPTED' if state == 'INTERRUPTED' else 'INDEX_WORKER')
+            action = {
+                'INDEX_CURSOR_CHANGED': 'REFRESH_SAME_REVISION_CURSOR',
+                'INDEX_BATCH_STALLED': 'REFRESH_SAME_REVISION_CURSOR',
+                'INDEX_MEMORY_PRESSURE': 'WAIT_FOR_HOST_MEMORY',
+                'INDEX_CONNECTION_UNAVAILABLE': 'WAIT_FOR_CONNECTION',
+                'INDEX_RATE_LIMIT_WAIT': 'WAIT_FOR_RATE_RESET',
+                'INDEX_CAPACITY_RESERVED': 'WAIT_FOR_RATE_RESET'
+            }.get(reason, 'WAIT_FOR_INDEX')
+        elif state == 'FAILED':
+            action = ('RETRY_INDEX' if code == 'INDEX_CONNECTION_UNAVAILABLE' else
+                      (job.get('failure') or {}).get('recovery_action') or 'INSPECT_INDEX_CHECKPOINT')
+        elif state == 'PAUSED':
+            action = 'RESUME_INDEX'
+        return dict(result, next_attempt_at=next_at, queue_reason=reason, recovery_action=action)
 
     def status(self, principal, request):
         namespace, _ = self._scope(principal, request)
@@ -334,6 +355,18 @@ class GraphIndexJobs:
             self.stop.clear()
             self.thread = threading.Thread(target=self._run, name='repository-index-' + self.kind, daemon=True)
             self.thread.start()
+
+    def supervise(self):
+        """Replace a lost coordinator, never a slow batch or a stopped service."""
+        if self.thread is None or self.thread.is_alive():
+            return False
+        with self._admission_lock():
+            if self._draining() or self.active_batches or self.thread is None or self.thread.is_alive():
+                return False
+            # The replacement must still pass the durable lease, retry and
+            # authorization checks in _take and _step. It cannot reset a job.
+            self.start()
+            return True
 
     def close(self):
         with self._admission_lock():
@@ -475,11 +508,14 @@ class GraphIndexJobs:
             # An unchanged old complete snapshot cannot establish whether the
             # requested retry reset or read any source. Do not silently replay it
             # or promote the old completion to this new generation's outcome.
-            self._finish(job, state='FAILED', error_code='INDEX_RETRY_OUTCOME_UNKNOWN', processing_complete=False)
+            self._finish(job, state='FAILED', error_code='INDEX_RETRY_OUTCOME_UNKNOWN', processing_complete=False,
+                         failure={'schema_version': 1, 'code': 'INDEX_RETRY_OUTCOME_UNKNOWN', 'stage': 'index_checkpoint',
+                                  'commit_sha': request['commit_sha'], 'retryable': False,
+                                  'recovery_action': 'INSPECT_INDEX_CHECKPOINT'})
             return
         if status.get('has_more') is False and not job['retry_pending']:
             self._finish(job, state='COMPLETED', error_code=None, retry_at=None, rate_wait_code=None,
-                         retry_outcome_unknown=False, **self._progress(status))
+                         retry_outcome_unknown=False, failure=None, cursor_reconciliations=0, **self._progress(status))
             return
         if job.get('error_code') == 'INDEX_MEMORY_PRESSURE' and job.get('memory_needed_bytes'):
             from v14.inference_resources import host_memory
@@ -571,12 +607,14 @@ class GraphIndexJobs:
                              memory_needed_bytes=error.needed_bytes, next_at=min(self.now() + 60, job['deadline']))
                 return
             reconciliations = job.get('cursor_reconciliations', 0) + 1
-            retry = error.code == 'INDEX_CURSOR_CHANGED' and reconciliations <= 3
-            # This exception is raised before a source batch starts. Another
-            # authorized reader may have advanced the same immutable snapshot.
-            # Reconcile its cursor on the next turn; never reset failed sources.
+            retry = error.code in {'INDEX_CURSOR_CHANGED', 'INDEX_BATCH_STALLED'} and reconciliations <= 3
+            # Reconcile a stalled source read through the pinned status endpoint
+            # before another batch. An uncertain reset retains its durable
+            # retry_baseline, so the next step can never repeat the reset.
+            if retry:
+                receipt['recovery_action'] = 'REFRESH_SAME_REVISION_CURSOR'
             self._finish(job, state='QUEUED' if retry else 'FAILED', error_code=error.code,
-                         next_at=self.now() + min(5, reconciliations), failure=dict(receipt, retryable=retry),
+                         next_at=min(self.now() + min(5, reconciliations), job['deadline']), failure=dict(receipt, retryable=retry),
                          cursor_reconciliations=reconciliations)
             return
         transient = isinstance(error, (requests.RequestException, TimeoutError, OSError))
@@ -587,17 +625,18 @@ class GraphIndexJobs:
         attempt = job.get('attempts', 0) + 1
         code = 'INDEX_ACCESS_REVOKED' if isinstance(error, PermissionError) else 'INDEX_CONNECTION_UNAVAILABLE' if transient else 'INDEX_REQUEST_REJECTED' if isinstance(error, ValueError) else 'INDEX_FAILED'
         self._finish(job, state='QUEUED' if transient and attempt <= 5 else 'FAILED', attempts=attempt,
-                     next_at=self.now() + min(30, 2 ** attempt), error_code=code,
+                     next_at=min(self.now() + min(30, 2 ** attempt), job['deadline']), error_code=code,
                      failure={'schema_version': 1, 'code': code, 'stage': 'index_batch',
                               'commit_sha': job['request']['commit_sha'],
                               'recovery_action': 'WAIT_FOR_CONNECTION' if transient else 'INSPECT_INDEX_REQUEST',
                               'retryable': transient and attempt <= 5})
 
     def _run(self):
+        maintenance_retry = 0
         while not self.stop.is_set():
             try:
                 maintenance = getattr(self.service, '_maintenance', None)
-                if maintenance is not None:
+                if maintenance is not None and self.now() >= maintenance_retry:
                     with self._admission_lock():
                         maintain = not self._draining()
                         if maintain:
@@ -605,6 +644,11 @@ class GraphIndexJobs:
                     if maintain:
                         try:
                             maintenance.tick()
+                        except Exception as error:
+                            # A broken optional branch watch must not starve
+                            # explicitly accepted, revision-pinned index jobs.
+                            maintenance_retry = self.now() + 60
+                            logging.getLogger(__name__).warning('Repository watch unavailable: %s', type(error).__name__)
                         finally:
                             with self._admission_lock():
                                 self.active_batches -= 1

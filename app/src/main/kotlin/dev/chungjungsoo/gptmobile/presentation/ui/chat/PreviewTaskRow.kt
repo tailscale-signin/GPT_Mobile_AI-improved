@@ -1,10 +1,5 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,10 +25,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -62,13 +57,14 @@ internal fun PreviewTaskRow(
     clock: PreviewClock,
     modifier: Modifier = Modifier,
     identity: Any = text,
+    motion: Boolean = rememberPreviewMotionAllowed(),
+    opacity: State<Float> = rememberPreviewOpacity(live, motion),
     onOpen: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = remember(colors.primary, colors.onBackground, colors.background) { previewAccent(colors.primary, colors.onBackground, colors.background) }
     val highlight = remember(accent, colors.onBackground, colors.background) { previewHighlight(accent, colors.onBackground, colors.background) }
-    val motion = rememberGitHubActivityAnimationsEnabled()
-    val strength = animateFloatAsState(if (live) 1f else 0f, if (motion) tween(PREVIEW_SETTLE_MILLIS, easing = FastOutSlowInEasing) else snap(), label = "preview_settle")
+    val ink = if (live) accent else previewSettled(colors.onBackground, accent)
     val displayed by rememberCoalescedText(text, PREVIEW_MINIMUM_READ_MILLIS, live && motion)
     val announced by rememberCoalescedText(text, PREVIEW_ANNOUNCEMENT_MILLIS, live)
     val interaction = if (onOpen == null) {
@@ -84,30 +80,25 @@ internal fun PreviewTaskRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val sweep = if (live || strength.value > 0f) Modifier.previewGradient(clock, accent, highlight) { strength.value } else Modifier
-            Row(Modifier.weight(1f, fill = false).then(sweep), verticalAlignment = Alignment.CenterVertically) {
+            val line = if (live) Modifier.previewGradient(clock, accent, highlight) else Modifier.graphicsLayer { alpha = opacity.value }
+            // One text node even as the active words change. A crossfade would dim both copies.
+            Row(Modifier.weight(1f, fill = false).then(line), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(PREVIEW_ICON_SIZE), contentAlignment = Alignment.Center) {
-                    Crossfade(live, animationSpec = if (motion) tween(PREVIEW_SETTLE_MILLIS) else snap(), label = "preview_icon") { active ->
-                        if (active) {
-                            PreviewSquares(clock, accent, Modifier.testTag("preview_active_icon"))
-                        } else {
-                            Icon(previewIcon(operation), contentDescription = null, tint = accent, modifier = Modifier.size(PREVIEW_ICON_SIZE).testTag("preview_icon_${operation.name.lowercase()}"))
-                        }
+                    if (live) {
+                        PreviewSquares(clock, accent, Modifier.testTag("preview_active_icon"))
+                    } else {
+                        Icon(previewIcon(operation), contentDescription = null, tint = ink, modifier = Modifier.size(PREVIEW_ICON_SIZE).testTag("preview_icon_${operation.name.lowercase()}"))
                     }
                 }
-                Box(Modifier.weight(1f, fill = false).padding(start = 10.dp)) {
-                    PreviewTextCrossfade(displayed, motion) { shown, current ->
-                        Text(
-                            shown,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = accent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            onTextLayout = { if (current) reportLayout(it) },
-                            modifier = if (current) Modifier.testTag("preview_task_text") else Modifier
-                        )
-                    }
-                }
+                Text(
+                    displayed,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    onTextLayout = reportLayout,
+                    modifier = Modifier.weight(1f, fill = false).padding(start = 10.dp).testTag("preview_task_text")
+                )
                 if (live) PreviewDots(clock, accent, Modifier.testTag("preview_dots"))
             }
             if (onOpen != null) {
@@ -123,19 +114,6 @@ internal fun PreviewTaskRow(
                 }
             )
         }
-    }
-}
-
-/** Fades between words in place. Only the newest text is exposed to accessibility services. */
-@Composable
-internal fun PreviewTextCrossfade(text: String, animate: Boolean, content: @Composable (String, Boolean) -> Unit) {
-    if (!animate) {
-        Box { content(text, true) }
-        return
-    }
-    Crossfade(text, animationSpec = tween(PREVIEW_TEXT_MILLIS), label = "preview_text") { shown ->
-        val current = shown == text
-        Box(if (current) Modifier else Modifier.clearAndSetSemantics { }) { content(shown, current) }
     }
 }
 

@@ -59,8 +59,6 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardColors
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -83,8 +81,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -105,7 +105,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -120,6 +119,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.hasUnavailableAssistantOrder
 import dev.chungjungsoo.gptmobile.data.localruntime.DiagnosticsTelemetryProvider
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskFeed
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
@@ -159,37 +159,56 @@ fun UserChatBubble(
     onCopyClick: () -> Unit = {},
     onGenerateClick: () -> Unit = {}
 ) {
-    val cardColor = CardColors(
-        containerColor = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        disabledContentColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f),
-        disabledContainerColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.38f)
-    )
     val formattedTime = remember(timestamp) { formatMessageTimestamp(timestamp) }
-    val protectedText = rememberPrivacyProtectedText(
-        text = remember(text) { AnnotatedString(text) },
-        surface = cardColor.containerColor,
-        values = privacyProtectedValues,
-        sourceText = text
-    )
-
+    val colors = MaterialTheme.colorScheme
+    val backing = promptBackingColor(colors.background, colors.primaryContainer)
     val actions = listOf(
         BubbleAction(stringResource(R.string.regenerate), Icons.Rounded.Refresh, canGenerate, onGenerateClick),
         BubbleAction(stringResource(R.string.copy_text), ImageVector.vectorResource(R.drawable.ic_copy), invoke = onCopyClick)
     )
     val senderLabel = stringResource(R.string.user_message)
-    ResponseActionHost(identity = timestamp ?: "user", actions = actions, persistentChatId = null, allowHighlight = false) {
-        Column(horizontalAlignment = Alignment.End) {
-            Card(
-                modifier = modifier.semantics { stateDescription = senderLabel },
-                shape = RoundedCornerShape(32.dp),
-                colors = cardColor
+    ResponseActionHost(
+        identity = timestamp ?: text,
+        actions = actions,
+        persistentChatId = null,
+        allowHighlight = false,
+        reserveToolbar = true,
+        prompt = true,
+        timestamp = formattedTime
+    ) {
+        val pulse = LocalChatTapPulse.current.value
+        val face = lerp(colors.primaryContainer, colors.primary, pulse)
+        val protectedText = rememberPrivacyProtectedText(
+            text = remember(text) { AnnotatedString(text) },
+            surface = face,
+            values = privacyProtectedValues,
+            sourceText = text
+        )
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+            val outline = RoundedCornerShape(35.dp)
+            Box(
+                modifier = modifier
+                    .testTag("user_prompt_backing")
+                    .shadow((16 * pulse).dp, outline, clip = false, ambientColor = colors.primary, spotColor = colors.primary)
+                    .background(lerp(backing, colors.primary, pulse * .36f), outline)
+                    .padding(start = 3.dp, end = 3.dp, top = 1.dp, bottom = 7.dp)
             ) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                Box(
+                    Modifier.testTag("user_prompt_face")
+                        .semantics { stateDescription = senderLabel }
+                        .background(face, RoundedCornerShape(32.dp))
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
                     androidx.compose.foundation.text.selection.SelectionContainer {
                         Text(
                             text = protectedText,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = if (pulse == 0f) {
+                                colors.onPrimaryContainer
+                            } else if (face.luminance() > 0.179f) {
+                                Color.Black
+                            } else {
+                                Color.White
+                            },
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontSize = 16.sp,
                                 lineHeight = 24.sp,
@@ -198,16 +217,6 @@ fun UserChatBubble(
                             )
                         )
                     }
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                if (formattedTime.isNotBlank()) {
-                    Text(
-                        text = formattedTime,
-                        modifier = Modifier.padding(end = 8.dp),
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Light),
-                        color = MaterialTheme.colorScheme.primary
-                    )
                 }
             }
             if (hasDetails) {
@@ -256,7 +265,9 @@ fun OpponentChatBubble(
     isFavorite: Boolean = false,
     debugMode: Boolean = false,
     showExecutionTrace: Boolean = true,
-    showActivityFeed: Boolean = true,
+    combinedPreview: PreviewTaskFeed? = null,
+    previewIdentity: Any? = null,
+    previewEvents: List<ToolEvent> = toolEvents,
     responseIcon: (@Composable () -> Unit)? = null,
     githubTask: String? = null,
     githubChoicePreview: @Composable () -> Unit = {},
@@ -440,6 +451,7 @@ fun OpponentChatBubble(
         (noAnswer || githubTask != null && agentRun?.status in AgentRunStatus.terminal && !ResponseStatusPolicy.paused(agentRun?.status))
     val shouldShowBubble =
         hasGitHubChoices ||
+            combinedPreview != null ||
             isLoading ||
             holdGitHubAnswer ||
             contentTimeline.isNotEmpty() ||
@@ -481,10 +493,7 @@ fun OpponentChatBubble(
         reserveToolbar = showAnswerTools || recoverRevision,
         pinRevisions = recoverRevision,
         timestamp = formattedTime.takeIf { showAnswerTools }.orEmpty(),
-        elapsed = generationTiming?.takeIf { showAnswerTools }?.let { timing ->
-            timing.completedAt?.let { workedTimeText(it - timing.startedAt) }
-        }.orEmpty(),
-        revision = revisionIndexLabel?.takeIf { showAnswerTools || recoverRevision }?.let { label ->
+        revision = revisionIndexLabel?.takeIf { (showAnswerTools || recoverRevision) && (canShowPreviousRevision || canShowNextRevision) }?.let { label ->
             @Composable {
                 RevisionNavigation(label, canShowPreviousRevision, canShowNextRevision, onShowPreviousRevision, onShowNextRevision)
             }
@@ -510,95 +519,107 @@ fun OpponentChatBubble(
                         }
                     )
                 ) {
-                    if (agentRun != null && privacyProtectedValues.isEmpty() && isLoading) {
-                        InferenceOrigin(agentRun, timeline, invocations, isLoading)
-                    }
                     val hasUnavailableOrder = remember(contentTimeline, text, visibleThoughts, processToolEvents) {
                         hasUnavailableAssistantOrder(contentTimeline, text, visibleThoughts, processToolEvents.isNotEmpty())
                     }
 
-                    dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceAnswerPresentation(
-                        text = displayedText,
-                        richText = voiceRichText,
-                        identity = contentIdentity,
-                        isLoading = isLoading,
-                        privacyProtectedValues = privacyProtectedValues,
-                        enabled = !holdGitHubAnswer,
-                        hasAdditionalDetails = combinedManifest != null || originalSource != null || effectiveExecutionTrace && hasDetails,
-                        color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                    val previews = PreviewTaskInput(
+                        runId = agentRun?.runId ?: contentIdentity.toString(),
+                        timeline = timeline,
+                        toolEvents = toolEvents,
+                        runStatus = agentRun?.status,
+                        active = isLoading,
+                        answerVisible = !holdGitHubAnswer && displayedText.isNotBlank(),
+                        answer = displayedText.takeIf { !isLoading },
+                        wait = LocalPreviewWait.current ?: PreviewTaskProjector.wait(agentRun?.status, LocalTaskWaitKind.current),
+                        privateValues = privacyProtectedValues,
+                        privateChat = LocalPrivateChat.current,
+                        stepNotices = githubTask != null
+                    )
+                    val pending = isLoading || holdGitHubAnswer || ResponseStatusPolicy.paused(agentRun?.status)
+                    ChatReplyPresentation(
+                        identity = previewIdentity ?: contentIdentity,
+                        input = previews,
+                        combined = combinedPreview,
+                        events = previewEvents,
+                        timing = generationTiming,
+                        delivered = replyDelivered(
+                            agentRun?.status,
+                            showAnswerTools && hasVisibleText && githubPresentation?.progressOnly != true,
+                            pending || recoveryPanelVisible,
+                            isError
+                        ),
+                        pending = pending,
+                        running = isLoading,
+                        animate = debugSettings.responseAnimation,
+                        hasError = isError,
+                        showOutcome = terminalFallback == null && !recoveryPanelVisible && !standaloneOutcome,
+                        diagnostics = effectiveExecutionTrace && (contentTimeline.any { it.type != AssistantTimelineItemType.TEXT } || visibleThoughts.isNotBlank() || processToolEvents.isNotEmpty()),
+                        debugExpanded = activityExpanded,
+                        onDebugChange = { activityExpanded = it },
+                        icon = responseIcon ?: { GPTMobileIcon(loading = false) },
+                        origin = {
+                            if (agentRun != null && privacyProtectedValues.isEmpty() && isLoading) {
+                                InferenceOrigin(agentRun, timeline, invocations, isLoading)
+                            }
+                        }
                     ) {
-                        AssistantChronologicalContent(
-                            privacyProtectedValues = privacyProtectedValues.takeIf { voiceRichText == displayedText }.orEmpty(),
-                            selectedModel = agentRun?.modelSnapshot,
-                            outputTrace = agentRun?.let { dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner(it.runId, it.ownershipFence, "0", it.assistantMessageId, it.profileUid) },
-                            animateResponse = debugSettings.responseAnimation && !hasFinalGitHubAnswer,
-                            timeline = if (voicePresentation) contentTimeline.filter { it.type != AssistantTimelineItemType.TEXT && it.type != AssistantTimelineItemType.THINKING } else contentTimeline,
-                            proseColor = if (hasFinalGitHubAnswer) {
-                                finalGitHubColor
-                            } else {
-                                profileColorIdentity?.let {
-                                    ProfileAttributionPalette.foreground(
-                                        it,
-                                        bubbleColor.compositeOver(MaterialTheme.colorScheme.background)
-                                    )
-                                }
-                            },
-                            responseSurface = bubbleColor.compositeOver(MaterialTheme.colorScheme.background),
-                            toolEvents = processToolEvents,
-                            fallbackText = voiceRichText,
-                            fallbackThoughts = if (voicePresentation) "" else visibleThoughts,
-                            contentIdentity = contentIdentity,
+                        dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceAnswerPresentation(
+                            text = displayedText,
+                            richText = voiceRichText,
+                            identity = contentIdentity,
                             isLoading = isLoading,
-                            debugMode = debugMode,
-                            showExecutionTrace = effectiveExecutionTrace,
-                            responseIcon = responseIcon ?: { GPTMobileIcon(loading = false) },
-                            activityToggleTag = "chat_diagnostics_toggle",
-                            beforeAnswer = {
-                                val previews = PreviewTaskInput(
-                                    runId = agentRun?.runId ?: contentIdentity.toString(),
-                                    timeline = timeline,
-                                    toolEvents = toolEvents,
-                                    runStatus = agentRun?.status,
-                                    active = isLoading,
-                                    answerVisible = !holdGitHubAnswer && displayedText.isNotBlank(),
-                                    answer = displayedText.takeIf { !isLoading },
-                                    wait = LocalPreviewWait.current ?: PreviewTaskProjector.wait(agentRun?.status, LocalTaskWaitKind.current),
-                                    privateValues = privacyProtectedValues,
-                                    privateChat = LocalPrivateChat.current,
-                                    stepNotices = githubTask != null
-                                )
-                                if (!showActivityFeed) {
-                                    // Combined shows one task for each profile above this bubble.
-                                } else if (githubTask == null) {
-                                    UniversalChatActivityFeed(
-                                        input = previews,
-                                        animate = debugSettings.responseAnimation,
-                                        expanded = activityExpanded,
-                                        hasError = isError,
-                                        showOutcome = terminalFallback == null && !recoveryPanelVisible && !standaloneOutcome
-                                    )
+                            privacyProtectedValues = privacyProtectedValues,
+                            enabled = !holdGitHubAnswer,
+                            hasAdditionalDetails = combinedManifest != null || originalSource != null || effectiveExecutionTrace && hasDetails,
+                            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                        ) {
+                            AssistantChronologicalContent(
+                                privacyProtectedValues = privacyProtectedValues.takeIf { voiceRichText == displayedText }.orEmpty(),
+                                selectedModel = agentRun?.modelSnapshot,
+                                outputTrace = agentRun?.let { dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner(it.runId, it.ownershipFence, "0", it.assistantMessageId, it.profileUid) },
+                                animateResponse = debugSettings.responseAnimation && !hasFinalGitHubAnswer,
+                                timeline = if (voicePresentation) contentTimeline.filter { it.type != AssistantTimelineItemType.TEXT && it.type != AssistantTimelineItemType.THINKING } else contentTimeline,
+                                proseColor = if (hasFinalGitHubAnswer) {
+                                    finalGitHubColor
                                 } else {
-                                    PreviewTaskFeedView(previews, debugSettings.responseAnimation)
-                                }
-                                githubChoicePreview()
-                                if (githubPresentation?.progressOnly == true) {
-                                    Text(if (isLoading) "Progress update" else "Saved progress", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            },
-                            debugSettings = debugSettings,
-                            debugMemorySources = debugMemorySources,
-                            showReasoning = showReasoning && !voicePresentation,
-                            isError = isError,
-                            expanded = activityExpanded,
-                            onExpandedChange = { activityExpanded = it },
-                            articleCards = articleCards,
-                            combinedWording = combinedWording,
-                            splitForPassageIndicators = splitForPassageIndicators,
-                            passageIndicators = passageIndicators,
-                            combinedManifest = combinedManifest,
-                            originalSource = originalSource,
-                            loadCombinedBlocks = loadCombinedBlocks
-                        )
+                                    profileColorIdentity?.let {
+                                        ProfileAttributionPalette.foreground(
+                                            it,
+                                            bubbleColor.compositeOver(MaterialTheme.colorScheme.background)
+                                        )
+                                    }
+                                },
+                                responseSurface = bubbleColor.compositeOver(MaterialTheme.colorScheme.background),
+                                toolEvents = processToolEvents,
+                                fallbackText = voiceRichText,
+                                fallbackThoughts = if (voicePresentation) "" else visibleThoughts,
+                                contentIdentity = contentIdentity,
+                                isLoading = isLoading,
+                                debugMode = debugMode,
+                                showExecutionTrace = effectiveExecutionTrace,
+                                showHeader = false,
+                                beforeAnswer = {
+                                    githubChoicePreview()
+                                    if (githubPresentation?.progressOnly == true) {
+                                        Text(if (isLoading) "Progress update" else "Saved progress", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                },
+                                debugSettings = debugSettings,
+                                debugMemorySources = debugMemorySources,
+                                showReasoning = showReasoning && !voicePresentation,
+                                isError = isError,
+                                expanded = activityExpanded,
+                                onExpandedChange = { activityExpanded = it },
+                                articleCards = articleCards,
+                                combinedWording = combinedWording,
+                                splitForPassageIndicators = splitForPassageIndicators,
+                                passageIndicators = passageIndicators,
+                                combinedManifest = combinedManifest,
+                                originalSource = originalSource,
+                                loadCombinedBlocks = loadCombinedBlocks
+                            )
+                        }
                     }
                     if (standaloneOutcome) TaskProgressHeading(outcome, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
                     if (terminalFallback != null) {
@@ -852,18 +873,14 @@ internal fun RevisionNavigation(
     onNext: () -> Unit
 ) {
     val accent = MaterialTheme.colorScheme.primary
-    val multiple = previous || next
+    if (!previous && !next) return
     Row(Modifier.testTag("response_revisions"), verticalAlignment = Alignment.CenterVertically) {
-        if (multiple) {
-            IconButton(enabled = previous, onClick = onPrevious) {
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(R.string.previous_revision), tint = accent.copy(alpha = if (previous) 1f else 0.38f))
-            }
+        IconButton(enabled = previous, onClick = onPrevious) {
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(R.string.previous_revision), tint = accent.copy(alpha = if (previous) 1f else 0.38f))
         }
         Text(label, maxLines = 1, color = accent, style = MaterialTheme.typography.labelMedium)
-        if (multiple) {
-            IconButton(enabled = next, onClick = onNext) {
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.next_revision), tint = accent.copy(alpha = if (next) 1f else 0.38f))
-            }
+        IconButton(enabled = next, onClick = onNext) {
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.next_revision), tint = accent.copy(alpha = if (next) 1f else 0.38f))
         }
     }
 }

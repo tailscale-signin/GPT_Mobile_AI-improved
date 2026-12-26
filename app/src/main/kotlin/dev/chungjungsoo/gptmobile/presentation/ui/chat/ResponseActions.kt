@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -14,15 +16,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Highlight
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,10 +35,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -45,6 +53,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -52,7 +61,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore
@@ -61,6 +69,7 @@ import dev.chungjungsoo.gptmobile.data.conversation.editSelection
 import dev.chungjungsoo.gptmobile.data.conversation.highlightOwner
 import dev.chungjungsoo.gptmobile.data.conversation.paintSelection
 import dev.chungjungsoo.gptmobile.data.conversation.responsePageKey
+import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
 import kotlinx.coroutines.CancellationException
@@ -82,6 +91,11 @@ private class ResponseHighlights {
 private val LocalResponseHighlights = staticCompositionLocalOf<ResponseHighlights?> { null }
 private val LocalResponseDocument = staticCompositionLocalOf<String?> { null }
 
+internal const val CHAT_CONTROLS_REVEAL_MS = 1_500
+internal const val CHAT_CONTROLS_HIDE_MS = 240
+internal val LocalChatControlsVisible = compositionLocalOf { false }
+internal val LocalChatTapPulse = staticCompositionLocalOf<State<Float>> { mutableFloatStateOf(0f) }
+
 /** A short unclaimed tap toggles actions. Leave long presses, links, scrolling and selection handles to their owners. */
 @Composable
 internal fun ResponseActionHost(
@@ -93,7 +107,7 @@ internal fun ResponseActionHost(
     startHighlight: Boolean = false,
     pinnedTools: (@Composable () -> Unit)? = null,
     timestamp: String = "",
-    elapsed: String = "",
+    prompt: Boolean = false,
     toolbarIdentity: Any = identity,
     reserveToolbar: Boolean = false,
     pinRevisions: Boolean = false,
@@ -102,10 +116,10 @@ internal fun ResponseActionHost(
     content: @Composable () -> Unit
 ) {
     val reading = LocalReadingComfort.current
-    val motion = if (LocalReadingMotionEnabled.current) reading.motion.toolbarMillis else 0
-    val actionTint = MaterialTheme.colorScheme.primary
+    val motion = LocalReadingMotionEnabled.current && !reading.reduceDecorativeEffects
+    val pulse = remember(identity, motion) { Animatable(0f) }
     val highlightAction = allowHighlight && !readOnlyHighlights
-    val enabled = actions.any { it.enabled } || sources != null || revision != null || highlightAction || timestamp.isNotBlank() || elapsed.isNotBlank()
+    val enabled = actions.any { it.enabled } || sources != null || revision != null || highlightAction || timestamp.isNotBlank()
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var revealed by remember(toolbarIdentity, enabled, reserveToolbar) { mutableStateOf(false) }
@@ -167,24 +181,47 @@ internal fun ResponseActionHost(
             }
         }
     }
-    val visible = revealed || pinRevisions || reading.alwaysShowActions || pinnedTools != null
+    val pinned = pinRevisions || reading.alwaysShowActions || pinnedTools != null
+    val visible = revealed || pinned
     val label = stringResource(if (visible) R.string.response_hide_actions else R.string.message_actions)
-    val tap = if (pinnedTools != null || pinRevisions || reading.alwaysShowActions || !enabled || highlights.editing) {
+    // Keep the same gesture recognizer while preferences, callbacks or the selected revision change.
+    val tapMessage by rememberUpdatedState {
+        if (!pinned) revealed = !revealed
+        if (motion && reserveToolbar) {
+            scope.launch {
+                pulse.animateTo(
+                    0f,
+                    keyframes {
+                        durationMillis = 250
+                        1f at 90
+                    }
+                )
+            }
+        }
+    }
+    val tap = if (pinnedTools != null || pinRevisions || !enabled || highlights.editing) {
         Modifier
     } else {
         Modifier
             .semantics {
-                onClick(label) {
-                    revealed = !revealed
-                    true
+                if (!pinned) {
+                    onClick(label) {
+                        tapMessage()
+                        true
+                    }
                 }
             }
             .pointerInput(highlights, toolbarIdentity, reserveToolbar) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() }
-                    if (up != null && up.id == down.id && (up.position - down.position).getDistance() <= viewConfiguration.touchSlop) {
-                        revealed = !revealed
+                    if (
+                        up != null &&
+                        up.id == down.id &&
+                        up.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis &&
+                        (up.position - down.position).getDistance() <= viewConfiguration.touchSlop
+                    ) {
+                        tapMessage()
                     }
                 }
             }
@@ -192,41 +229,56 @@ internal fun ResponseActionHost(
 
     Column {
         Box(if (pinnedTools != null) Modifier.weight(1f) else tap) {
-            CompositionLocalProvider(LocalResponseHighlights provides highlights) {
+            CompositionLocalProvider(
+                LocalResponseHighlights provides highlights,
+                LocalChatControlsVisible provides (visible && !highlights.editing),
+                LocalChatTapPulse provides pulse.asState()
+            ) {
                 content()
             }
         }
         if (enabled || pinnedTools != null) {
-            ResponseToolbar(visible, reserveToolbar, motion, timestamp, elapsed, revision.takeUnless { highlights.editing }) {
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    Row(
-                        Modifier.weight(1f, fill = false).testTag("response_actions").horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (highlights.editing) {
-                            TextButton(onClick = { highlights.editing = false }) { Text(stringResource(R.string.done)) }
-                            if (highlights.marks.isNotEmpty()) {
-                                TextButton(enabled = !highlights.saving, onClick = { highlights.save(emptyList()) }) {
-                                    Text(stringResource(R.string.response_clear_highlights))
-                                }
-                            }
-                        } else {
-                            pinnedTools?.invoke()
-                            actions.filter { it.enabled }.forEach { action ->
-                                IconButton(enabled = visible, onClick = {
-                                    revealed = false
-                                    action.invoke()
-                                }) { Icon(action.icon, action.label, tint = actionTint) }
-                            }
-                            if (highlightAction) {
-                                IconButton(onClick = { highlights.editing = true }, enabled = visible && (persistentChatId == null || highlights.store != null)) {
-                                    Icon(Icons.Rounded.Highlight, stringResource(R.string.response_highlight), tint = actionTint)
-                                }
+            ResponseToolbar(
+                visible = visible,
+                reserveSpace = reserveToolbar,
+                duration = if (!motion) {
+                    0
+                } else if (reserveToolbar) {
+                    CHAT_CONTROLS_REVEAL_MS
+                } else {
+                    reading.motion.toolbarMillis
+                },
+                timestamp = timestamp,
+                prompt = prompt,
+                revision = revision.takeUnless { highlights.editing }
+            ) { slots ->
+                Row(Modifier.testTag("response_actions"), verticalAlignment = Alignment.CenterVertically) {
+                    if (highlights.editing) {
+                        TextButton(onClick = { highlights.editing = false }) { Text(stringResource(R.string.done)) }
+                        if (highlights.marks.isNotEmpty()) {
+                            TextButton(enabled = !highlights.saving, onClick = { highlights.save(emptyList()) }) {
+                                Text(stringResource(R.string.response_clear_highlights))
                             }
                         }
+                    } else {
+                        pinnedTools?.invoke()
+                        val buttons = actions.filter { it.enabled }.map { action ->
+                            action.copy(invoke = {
+                                revealed = false
+                                action.invoke()
+                            })
+                        }.toMutableList()
+                        if (highlightAction) {
+                            buttons += BubbleAction(
+                                stringResource(R.string.response_highlight),
+                                Icons.Rounded.Highlight,
+                                persistentChatId == null || highlights.store != null
+                            ) { highlights.editing = true }
+                        }
+                        val capacity = if (sources == null) slots else (slots - 1).coerceAtLeast(1)
+                        ResponseButtons(identity, visible, buttons, capacity)
+                        sources?.invoke()
                     }
-                    if (!highlights.editing) sources?.invoke()
                 }
             }
         }
@@ -241,47 +293,88 @@ internal fun ResponseActionHost(
     }
 }
 
-/** Only the controls animate. The message and the bottom scroll anchor keep the same bounds. */
+@Composable
+private fun ResponseButtons(identity: Any, visible: Boolean, buttons: List<BubbleAction>, capacity: Int) {
+    val tint = MaterialTheme.colorScheme.primary
+    val direct = if (buttons.size > capacity) capacity - 1 else buttons.size
+    buttons.take(direct).forEach { action ->
+        IconButton(enabled = visible && action.enabled, onClick = action.invoke) {
+            Icon(action.icon, action.label, tint = tint)
+        }
+    }
+    if (buttons.size > direct) {
+        var open by remember(identity, visible) { mutableStateOf(false) }
+        Box {
+            IconButton(enabled = visible, onClick = { open = true }, modifier = Modifier.testTag("response_action_overflow")) {
+                Icon(Icons.Rounded.MoreVert, stringResource(R.string.options), tint = tint)
+            }
+            FadingDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                buttons.drop(direct).forEach { action ->
+                    DropdownMenuItem(
+                        text = { Text(action.label) },
+                        leadingIcon = { Icon(action.icon, null, tint = tint) },
+                        enabled = action.enabled,
+                        onClick = {
+                            open = false
+                            action.invoke()
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Keep the reserved chat row stable. Extra actions go into More before the strip needs to scroll. */
 @Composable
 private fun ResponseToolbar(
     visible: Boolean,
     reserveSpace: Boolean,
     duration: Int,
     timestamp: String,
-    elapsed: String,
+    prompt: Boolean,
     revision: (@Composable () -> Unit)?,
-    actions: @Composable RowScope.() -> Unit
+    actions: @Composable (Int) -> Unit
 ) {
-    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val hasTime = timestamp.isNotBlank() || elapsed.isNotBlank()
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-        val stacked = reserveSpace && (hasTime || revision != null) && maxWidth < 344.dp * scale
-        val line = maxOf(48.dp, 38.dp * scale)
-        val bounds = if (reserveSpace) Modifier.height(if (stacked) line + 48.dp else line) else Modifier
-        Box(bounds, contentAlignment = Alignment.CenterStart) {
-            androidx.compose.animation.AnimatedVisibility(
-                visible = visible,
-                enter = fadeIn(tween(duration)) + slideInVertically(tween(duration)) { it / 10 },
-                exit = fadeOut(tween(duration)) + slideOutVertically(tween(duration)) { it / 10 }
+    val density = LocalDensity.current
+    val scale = density.fontScale.coerceAtLeast(1f)
+    val offset = with(density) { 12.dp.roundToPx() }
+    val exitDuration = if (reserveSpace && duration > 0) CHAT_CONTROLS_HIDE_MS else duration
+    val bounds = if (reserveSpace) Modifier.height(maxOf(48.dp, 32.dp * scale)) else Modifier
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp).then(bounds), contentAlignment = Alignment.CenterStart) {
+        val width = if (constraints.hasBoundedWidth) maxWidth else 0.dp
+        val clockWidth = if (timestamp.isNotBlank()) 64.dp * scale else 0.dp
+        val pickerWidth = if (revision != null) 96.dp + 44.dp * scale else 0.dp
+        val slots = if (reserveSpace) ((width - clockWidth - pickerWidth) / 48.dp).toInt().coerceAtLeast(1) else Int.MAX_VALUE
+        androidx.compose.animation.AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(duration)) + slideInVertically(tween(duration)) { if (reserveSpace) -offset else it / 10 },
+            exit = fadeOut(tween(exitDuration)) + slideOutVertically(tween(exitDuration)) { if (reserveSpace) -offset else it / 10 }
+        ) {
+            // The scroll fallback preserves full localized labels and 48 dp actions at large font scales.
+            Row(
+                Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .widthIn(min = width)
+                    .then(if (visible) Modifier else Modifier.clearAndSetSemantics { }),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (prompt || timestamp.isBlank() && revision == null) Arrangement.End else Arrangement.SpaceBetween
             ) {
-                Column(Modifier.fillMaxWidth()) {
-                    Row(
-                        Modifier.fillMaxWidth().then(if (stacked) Modifier.height(line).horizontalScroll(rememberScrollState()) else Modifier),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = if (stacked) Arrangement.SpaceBetween else Arrangement.Start
-                    ) {
-                        if (hasTime) {
-                            Column(Modifier.padding(start = 4.dp).testTag("response_time")) {
-                                listOf(timestamp, elapsed).filter { it.isNotBlank() }.forEach { text ->
-                                    Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
+                if (timestamp.isNotBlank() || revision != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (timestamp.isNotBlank()) {
+                            Text(
+                                timestamp,
+                                modifier = Modifier.padding(horizontal = 4.dp).testTag("response_time"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.40f),
+                                maxLines = 1
+                            )
                         }
                         revision?.invoke()
-                        if (!stacked) actions()
                     }
-                    if (stacked) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, content = actions)
                 }
+                actions(slots)
             }
         }
     }

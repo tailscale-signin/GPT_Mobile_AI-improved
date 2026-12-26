@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import dev.chungjungsoo.gptmobile.data.preview.PreviewOperation
 import dev.chungjungsoo.gptmobile.presentation.theme.contrastRatio
 import dev.chungjungsoo.gptmobile.presentation.theme.resolveThemeColorScheme
@@ -19,8 +20,8 @@ class PreviewTaskMotionTest {
         assertEquals(2400L, PREVIEW_PULSE_MILLIS)
         assertEquals(300L, PREVIEW_PULSE_OFFSET_MILLIS)
         assertEquals(1800L, PREVIEW_DOTS_MILLIS)
-        assertEquals(350, PREVIEW_SETTLE_MILLIS)
-        assertTrue(PREVIEW_TEXT_MILLIS in 200..250)
+        assertEquals(1000, PREVIEW_SETTLE_MILLIS)
+        assertEquals(0.40f, PREVIEW_SETTLED_ALPHA, 0f)
         assertEquals(450, PREVIEW_SHEET_OPEN_MILLIS)
         assertEquals(300, PREVIEW_SHEET_CLOSE_MILLIS)
         assertTrue(PREVIEW_SHEET_DEFAULT in 0.45f..0.48f)
@@ -88,7 +89,7 @@ class PreviewTaskMotionTest {
         }
     }
 
-    @Test fun everyBuiltInThemeHasAVisibleGradientAndADarkGreyFinish() {
+    @Test fun everyBuiltInThemeHasAnOpaqueGradientAndLightlyTintedFinish() {
         for (theme in dev.chungjungsoo.gptmobile.data.dto.NexusPalettes.dark + dev.chungjungsoo.gptmobile.data.dto.NexusPalettes.light) {
             val dark = theme in dev.chungjungsoo.gptmobile.data.dto.NexusPalettes.dark
             val scheme = resolveThemeColorScheme(dev.chungjungsoo.gptmobile.data.model.DynamicTheme.OFF, dark, null, theme.palette)
@@ -96,18 +97,21 @@ class PreviewTaskMotionTest {
             val highlight = previewHighlight(accent, scheme.onBackground, scheme.background)
             assertTrue("${theme.name}: ${previewColourDistance(accent, highlight)}", previewColourDistance(accent, highlight) >= 0.35f)
             assertTrue(theme.name, contrastRatio(highlight, scheme.background) >= 4.5)
-            val settled = previewSettled(scheme.onBackground, scheme.background)
-            assertTrue("${theme.name}: $settled", settled.red == settled.blue && settled.red <= 0.56f)
+            assertEquals(theme.name, 1f, accent.alpha, 0f)
+            assertEquals(theme.name, 1f, highlight.alpha, 0f)
+            val settled = previewSettled(scheme.onBackground, accent)
+            assertEquals(theme.name, lerp(scheme.onBackground, accent, 0.16f), settled)
+            assertTrue("Unfaded ink must stay readable", contrastRatio(settled, scheme.background) >= 4.5)
         }
     }
 
-    @Test fun finishedTextIsAReadableNeutralDarkGrey() {
-        for ((background, text) in listOf(Color.White to Color.Black, Color(0xFFF5FAFB) to Color.Black, Color(0xFF0E1415) to Color(0xFFDEE3E5), Color.Black to Color.White)) {
-            val grey = previewSettled(text, background)
-            assertEquals(grey.red, grey.green, 0f)
-            assertEquals(grey.green, grey.blue, 0f)
-            assertTrue("$grey on $background", grey.red <= 0.52f)
-            assertTrue("$grey on $background", contrastRatio(grey, background) >= 4.5)
+    @Test fun customTransparencyCannotDimTheActiveBrushOrCompoundTheSettledOpacity() {
+        for ((background, text) in listOf(Color.White to Color.Black, Color(0xFF040A0E) to Color.White)) {
+            val accent = previewAccent(Color(0x338EE8DD), text, background)
+            assertEquals(1f, accent.alpha, 0f)
+            assertEquals(1f, previewHighlight(accent, text, background).alpha, 0f)
+            assertEquals(1f, previewSettled(text, accent).alpha, 0f)
+            assertTrue(contrastRatio(accent, background) >= 4.5)
         }
     }
 

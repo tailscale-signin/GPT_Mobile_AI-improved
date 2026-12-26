@@ -1,0 +1,308 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.chat
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
+import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskFeed
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
+import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+
+internal fun promptBackingColor(background: Color, face: Color): Color {
+    val middle = lerp(background, face, .5f)
+    val a = background.luminance()
+    val b = face.luminance()
+    return if (middle.luminance() in minOf(a, b)..maxOf(a, b)) middle else background
+}
+
+/** Tint only the rendered answer, without re-parsing Markdown or changing attributed source spans. */
+@Composable
+internal fun Modifier.chatAnswerFeedback(): Modifier {
+    val pulse = LocalChatTapPulse.current
+    val accent = MaterialTheme.colorScheme.primary
+    return drawWithCache {
+        val paint = Paint()
+        val bounds = Rect(0f, 0f, size.width, size.height)
+        onDrawWithContent {
+            val strength = pulse.value.coerceIn(0f, 1f)
+            if (strength == 0f) {
+                drawContent()
+            } else {
+                paint.colorFilter = ColorFilter.tint(accent.copy(alpha = strength), BlendMode.SrcAtop)
+                val canvas = drawContext.canvas
+                canvas.saveLayer(bounds, paint)
+                try {
+                    drawContent()
+                } finally {
+                    canvas.restore()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReplyElapsed(timing: GenerationTiming?, running: Boolean) {
+    val seconds = when {
+        timing == null -> null
+        timing.completedAt != null -> timing.completedAt - timing.startedAt
+        running -> {
+            val now by produceState(System.currentTimeMillis() / 1000L, timing.startedAt) {
+                while (true) {
+                    value = System.currentTimeMillis() / 1000L
+                    delay(1000L)
+                }
+            }
+            now - timing.startedAt
+        }
+        else -> null
+    }
+    Text(
+        text = seconds?.let(::workedTimeText) ?: "Time unavailable",
+        modifier = Modifier.testTag("response_elapsed"),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = .4f)
+    )
+}
+
+@Composable
+internal fun ReplyIconRow(
+    icon: (@Composable () -> Unit)?,
+    progress: Boolean,
+    diagnostics: Boolean,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    activityToggleTag: String?,
+    trailing: @Composable () -> Unit = {}
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (diagnostics) {
+            IconButton(
+                onClick = { onExpandedChange(!expanded) },
+                modifier = Modifier.testTag(activityToggleTag ?: "chat_activity_history").semantics {
+                    contentDescription = if (expanded) "Hide diagnostics" else "Show diagnostics"
+                }
+            ) {
+                if (icon != null) icon() else GPTMobileIcon(loading = false)
+            }
+        } else {
+            icon?.invoke()
+        }
+        Box(Modifier.weight(1f)) {
+            if (progress) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+        }
+        trailing()
+    }
+}
+
+@Composable
+private fun ReplyHistoryButton(visible: Boolean, expanded: Boolean, motion: Boolean, onClick: () -> Unit) {
+    val enter = if (motion) CHAT_CONTROLS_REVEAL_MS else 0
+    val exit = if (motion) CHAT_CONTROLS_HIDE_MS else 0
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, tween(if (motion) 280 else 0), label = "preview disclosure")
+    // Always reserve the same height, including while controls are hidden.
+    Box(Modifier.size(48.dp)) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(enter)) + slideInVertically(tween(enter)) { it / 4 },
+            exit = fadeOut(tween(exit)) + slideOutVertically(tween(exit)) { it / 4 }
+        ) {
+            IconButton(enabled = visible, onClick = onClick, modifier = Modifier.testTag("reply_preview_toggle")) {
+                ThemeIcon(
+                    Icons.Rounded.KeyboardArrowUp,
+                    if (expanded) "Hide preview history" else "Show preview history",
+                    modifier = Modifier.rotate(rotation),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+}
+
+internal const val PREVIEW_MERGE_MS = 1_000
+
+/** Only a delivered answer ends the public preview. Never infer success from loading going idle. */
+internal fun replyDelivered(status: String?, available: Boolean, pending: Boolean, error: Boolean): Boolean =
+    available && !pending && !error && (status == null || status == AgentRunStatus.COMPLETED)
+
+/** Only holds a projected, redacted feed while the run is visible. No raw tool events are copied. */
+internal class ReplyPreviewSession {
+    var lastVisible: PreviewTaskFeed? = null
+        private set
+    var streamed = false
+        private set
+
+    fun observe(feed: PreviewTaskFeed, answerVisible: Boolean, pending: Boolean) {
+        if (!pending) {
+            lastVisible = null
+            streamed = false
+            return
+        }
+        if (feed.groups.isNotEmpty()) lastVisible = feed
+        if (answerVisible) streamed = true
+    }
+}
+
+internal fun previewExitAlpha(fraction: Float) = 1f - (fraction / .6f).coerceIn(0f, 1f)
+internal fun answerEntryAlpha(fraction: Float) = ((fraction - .2f) / .55f).coerceIn(0f, 1f)
+internal fun previewHeightFraction(fraction: Float): Float {
+    val t = ((fraction - .4f) / .6f).coerceIn(0f, 1f)
+    return 1f - t * t * (3f - 2f * t)
+}
+
+/** Collapse the measured slot without moving text upward during the downward fade. */
+private fun Modifier.mergePreview(progress: Animatable<Float, *>): Modifier =
+    clearAndSetSemantics { }.layout { measurable, constraints ->
+        val child = measurable.measure(constraints)
+        val height = (child.height * previewHeightFraction(progress.value)).roundToInt().coerceAtLeast(constraints.minHeight)
+        layout(child.width, height) {
+            child.placeWithLayer(0, 0) {
+                alpha = previewExitAlpha(progress.value)
+                translationY = (1f - alpha) * minOf(56.dp.toPx(), child.height * .65f)
+            }
+        }
+    }
+
+@Composable
+internal fun ChatReplyPresentation(
+    identity: Any,
+    input: PreviewTaskInput,
+    combined: PreviewTaskFeed?,
+    events: List<ToolEvent>,
+    timing: GenerationTiming?,
+    delivered: Boolean,
+    pending: Boolean,
+    running: Boolean,
+    animate: Boolean,
+    hasError: Boolean,
+    showOutcome: Boolean,
+    diagnostics: Boolean,
+    debugExpanded: Boolean,
+    onDebugChange: (Boolean) -> Unit,
+    icon: @Composable () -> Unit,
+    origin: @Composable () -> Unit = {},
+    answer: @Composable () -> Unit
+) {
+    val motion = LocalReadingMotionEnabled.current && !LocalReadingComfort.current.reduceDecorativeEffects
+    val controls = LocalChatControlsVisible.current
+    val session = remember(identity, input.privateChat, input.privateValues) { ReplyPreviewSession() }
+    val projected = combined ?: run {
+        val projector = remember(session) { PreviewTaskProjector() }
+        remember(input, projector) { projector.project(input) }
+    }
+    // Hold a disappearing preparation row through the first streamed token or a delivery hold.
+    // The run and its final text may be emitted by separate database flows.
+    val awaitingText = !delivered && !hasError && input.runStatus == AgentRunStatus.COMPLETED && !input.answerVisible
+    val feed = if (awaitingText || pending && projected.groups.isEmpty()) session.lastVisible ?: projected else projected
+    val outgoing = remember(session, delivered) { if (delivered) session.lastVisible else null }
+    val streamed = remember(session, delivered) { session.streamed }
+    SideEffect { session.observe(feed, input.answerVisible, pending || awaitingText) }
+    val merge = remember(session, delivered) { Animatable(if (outgoing != null && motion && animate) 0f else 1f) }
+    var merging by remember(merge) { mutableStateOf(merge.value < 1f) }
+    LaunchedEffect(merge, motion, animate) {
+        if (merging) {
+            if (motion && animate) merge.animateTo(1f, tween(PREVIEW_MERGE_MS, easing = LinearEasing)) else merge.snapTo(1f)
+            merging = false
+        }
+    }
+    var expanded by remember(session, delivered, controls) { mutableStateOf(false) }
+    val history = if (projected.groups.isNotEmpty()) projected else outgoing
+    val hasHistory = delivered && history != null && history.groups.isNotEmpty()
+    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
+        ReplyElapsed(timing, running)
+        ReplyIconRow(
+            icon,
+            running && !LocalChatProgressInHeader.current && !LocalUniversalProgressInHeader.current,
+            diagnostics,
+            debugExpanded,
+            onDebugChange,
+            "chat_diagnostics_toggle"
+        ) {
+            ReplyHistoryButton(controls && hasHistory, expanded, motion) { expanded = !expanded }
+        }
+        origin()
+        val rows: @Composable () -> Unit = {
+            if (merging || !delivered) {
+                val visible = if (merging && outgoing != null) outgoing else feed
+                PreviewTaskGroups(
+                    visible.groups,
+                    events,
+                    animate,
+                    if (merging) Modifier.mergePreview(merge) else Modifier,
+                    visible.opening
+                )
+            } else if (hasHistory) {
+                val duration = if (motion) 300 else 0
+                AnimatedVisibility(
+                    visible = expanded,
+                    enter = expandVertically(tween(duration), expandFrom = Alignment.Top) + fadeIn(tween(duration)),
+                    exit = shrinkVertically(tween(duration), shrinkTowards = Alignment.Top) + fadeOut(tween(duration))
+                ) {
+                    PreviewTaskGroups(history.groups, events, false, opening = history.opening, history = true)
+                }
+            }
+        }
+        if (input.stepNotices || combined != null) {
+            rows()
+        } else {
+            UniversalChatActivityFeed(input, animate, debugExpanded, hasError, showOutcome, rows)
+        }
+    }
+    // Keep the answer mounted throughout the transition, including any existing selection.
+    val entry = if (merging && !streamed) Modifier.graphicsLayer { alpha = answerEntryAlpha(merge.value) } else Modifier
+    Box(Modifier.fillMaxWidth().then(entry)) {
+        answer()
+    }
+}

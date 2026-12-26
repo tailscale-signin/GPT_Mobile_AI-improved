@@ -54,7 +54,8 @@ internal fun UniversalChatActivityFeed(
     animate: Boolean,
     expanded: Boolean,
     hasError: Boolean = false,
-    showOutcome: Boolean = true
+    showOutcome: Boolean = true,
+    previews: @Composable () -> Unit = { PreviewTaskFeedView(input, animate, Modifier.padding(vertical = 4.dp)) }
 ) {
     val presentation = taskProgressPresentation(input.runStatus, input.active, hasError, LocalTaskWaitKind.current)
     // This is a source-backed execution visualization, not model-generated facts.
@@ -62,7 +63,7 @@ internal fun UniversalChatActivityFeed(
     val receiptSummary = if (expanded) remember(input.toolEvents) { observedToolReceiptSummary(input.toolEvents) } else null
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (showOutcome && (expanded || presentation.showCollapsed)) TaskProgressHeading(presentation)
-        PreviewTaskFeedView(input, animate, Modifier.padding(vertical = 4.dp))
+        previews()
         if (expanded && receiptSummary != null) {
             ObservedToolReceiptChart(receiptSummary)
         }

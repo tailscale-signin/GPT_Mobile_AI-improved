@@ -1,7 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -15,11 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.displayResult
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
@@ -78,6 +73,7 @@ internal fun AssistantChronologicalContent(
     showExecutionTrace: Boolean = true,
     responseIcon: (@Composable () -> Unit)? = null,
     activityToggleTag: String? = null,
+    showHeader: Boolean = true,
     beforeAnswer: @Composable () -> Unit = {},
     debugMemorySources: Map<String, DebugMemorySource> = emptyMap(),
     debugSettings: AppFeatureSettings = AppFeatureSettings(),
@@ -146,30 +142,9 @@ internal fun AssistantChronologicalContent(
     val documentSource = originalSource?.source?.responseSource ?: timeline.uniformResponseSource()
     CompositionLocalProvider(LocalAnswerSurface provides responseSurface, LocalCompleteMarkdownContent provides true) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
-            if (responseIcon != null || effectiveExecutionTrace || isLoading && !progressLivesInHeader) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val hasTrace = effectiveExecutionTrace && (timeline.any { it.type != AssistantTimelineItemType.TEXT } || fallbackThoughts.isNotBlank() || toolEvents.isNotEmpty())
-                    // Public progress is always readable. Only explicit debug mode has a diagnostic disclosure.
-                    if (hasTrace) {
-                        androidx.compose.material3.IconButton(
-                            onClick = { onExpandedChange(!expanded) },
-                            modifier = Modifier.testTag(activityToggleTag ?: "chat_activity_history").semantics {
-                                contentDescription = if (expanded) "Hide diagnostics" else "Show diagnostics"
-                            }
-                        ) {
-                            if (responseIcon != null) responseIcon() else GPTMobileIcon(loading = false)
-                        }
-                    } else {
-                        responseIcon?.invoke()
-                    }
-                    Column(Modifier.weight(1f)) {
-                        if (isLoading && !progressLivesInHeader) {
-                            androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp))
-                        } else {
-                            androidx.compose.foundation.layout.Spacer(Modifier.fillMaxWidth())
-                        }
-                    }
-                }
+            if (showHeader && (responseIcon != null || effectiveExecutionTrace || isLoading && !progressLivesInHeader)) {
+                val hasTrace = effectiveExecutionTrace && (timeline.any { it.type != AssistantTimelineItemType.TEXT } || fallbackThoughts.isNotBlank() || toolEvents.isNotEmpty())
+                ReplyIconRow(responseIcon, isLoading && !progressLivesInHeader, hasTrace, expanded, onExpandedChange, activityToggleTag)
             }
             if (effectiveExecutionTrace && expanded) {
                 sourceItems.responseAuthorshipLabel()?.let { label ->

@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -58,7 +59,14 @@ internal fun PreviewTaskFeedView(input: PreviewTaskInput, animate: Boolean, modi
 }
 
 @Composable
-internal fun PreviewTaskGroups(groups: List<PreviewTaskGroup>, toolEvents: List<ToolEvent>, animate: Boolean, modifier: Modifier = Modifier, opening: PreviewSummary? = null) {
+internal fun PreviewTaskGroups(
+    groups: List<PreviewTaskGroup>,
+    toolEvents: List<ToolEvent>,
+    animate: Boolean,
+    modifier: Modifier = Modifier,
+    opening: PreviewSummary? = null,
+    history: Boolean = false
+) {
     if (groups.isEmpty()) return
     PreviewTimelineHost {
         val controller = LocalPreviewTimeline.current
@@ -66,12 +74,12 @@ internal fun PreviewTaskGroups(groups: List<PreviewTaskGroup>, toolEvents: List<
         PreviewSourcesEffect(controller, groups, toolEvents)
         // A long answer can push its rows off screen while the item stays composed.
         var visible by remember { mutableStateOf(true) }
-        val clock = rememberPreviewClock(live = animate && groups.any { it.live }, visible = visible)
+        val hasLiveRow = !history && groups.any { it.live }
+        val clock = rememberPreviewClock(live = animate && hasLiveRow, visible = visible)
+        val motion = animate && !history && visible && rememberPreviewMotionAllowed()
 
-        // Only new arrivals fade in. History that scrolls back into view is already settled.
-        fun identities() = listOfNotNull(opening?.id) + groups.flatMap { listOfNotNull(it.id, it.summary?.id) }
-        val seen = remember { identities().toMutableSet() }
-        SideEffect { seen.addAll(identities()) }
+        // The line ledger distinguishes incoming paragraphs from restored history.
+        val initialSummaries = remember { groups.mapNotNull { it.summary?.id }.toSet() }
         Column(
             modifier.fillMaxWidth().testTag("preview_task_feed").onGloballyPositioned {
                 val shown = !it.boundsInWindow().isEmpty
@@ -79,21 +87,30 @@ internal fun PreviewTaskGroups(groups: List<PreviewTaskGroup>, toolEvents: List<
             },
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            // Shown with the request, so there is nothing to wait for or fade in.
-            opening?.let { PreviewSummaryParagraph(it, animate = false) }
-            groups.forEach { group ->
+            groups.forEachIndexed { index, group ->
                 key(group.id) {
-                    val entry = rememberGitHubActivityEntry(remember { animate && group.id !in seen })
+                    val live = !history && group.live
+                    val opacity = rememberPreviewOpacity(
+                        live,
+                        motion,
+                        awaitNext = !history && !hasLiveRow && group.state == PreviewTaskState.COMPLETED
+                    )
+                    if (index == 0 && opening != null) {
+                        PreviewSummaryParagraph(opening, opacity, incoming = false, history = history)
+                    }
                     PreviewTaskRow(
-                        text = previewHeadline(group),
+                        text = if (history) group.headline else previewHeadline(group),
                         operation = group.operation,
-                        live = group.live,
+                        live = live,
                         clock = clock,
                         identity = group.id,
-                        onOpen = if (group.expandable && controller != null) ({ controller.open(group) }) else null,
-                        modifier = Modifier.graphicsLayer { alpha = entry.value }
+                        motion = motion,
+                        opacity = opacity,
+                        onOpen = if (group.expandable && controller != null) ({ controller.open(group) }) else null
                     )
-                    group.summary?.let { summary -> PreviewSummaryParagraph(summary, animate = remember(summary.id) { animate && summary.id !in seen }) }
+                    group.summary?.let { summary ->
+                        PreviewSummaryParagraph(summary, opacity, incoming = !history && summary.id !in initialSummaries, history = history)
+                    }
                 }
             }
         }
@@ -116,22 +133,22 @@ private fun previewHeadline(group: PreviewTaskGroup): String {
 
 /** Two to five lines after the task it belongs to. It is content, not a subtitle of the row. */
 @Composable
-internal fun PreviewSummaryParagraph(summary: PreviewSummary, animate: Boolean) {
-    val entry = rememberGitHubActivityEntry(animate)
-    val reportLayout = rememberGitHubTextLayout("summary" to summary.id, firstAppearanceAddsLines = animate)
+private fun PreviewSummaryParagraph(summary: PreviewSummary, opacity: State<Float>, incoming: Boolean, history: Boolean) {
+    val reportLayout = rememberGitHubTextLayout("summary" to summary.id, firstAppearanceAddsLines = incoming)
+    val colors = MaterialTheme.colorScheme
     Text(
         summary.text,
         style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 1.5.em),
-        color = MaterialTheme.colorScheme.onSurface,
+        color = previewSettled(colors.onBackground, colors.primary),
         minLines = 2,
         // Whole sentences already fit. Large text settings keep every word instead of a fixed height.
         maxLines = if (LocalDensity.current.fontScale <= 1.3f) 5 else Int.MAX_VALUE,
         overflow = TextOverflow.Ellipsis,
         onTextLayout = reportLayout,
         modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp)
-            .graphicsLayer { alpha = entry.value }
+            .graphicsLayer { alpha = opacity.value }
             .testTag("preview_task_summary")
-            .semantics { liveRegion = LiveRegionMode.Polite }
+            .semantics { if (!history) liveRegion = LiveRegionMode.Polite }
     )
 }
 

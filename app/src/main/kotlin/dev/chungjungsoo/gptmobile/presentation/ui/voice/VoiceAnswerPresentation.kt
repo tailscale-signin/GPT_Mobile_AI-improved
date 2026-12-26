@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechText
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.chatAnswerFeedback
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberPrivacyProtectedText
 
 /** The visible voice answer uses the exact speech projection; richer content stays explicitly available. */
@@ -57,7 +58,7 @@ internal fun VoiceAnswerPresentation(
                 sourceText = text
             )
             SelectionContainer {
-                Text(annotated, Modifier.testTag("voice_spoken_answer"), style = MaterialTheme.typography.bodyLarge, color = color)
+                Text(annotated, Modifier.testTag("voice_spoken_answer").chatAnswerFeedback(), style = MaterialTheme.typography.bodyLarge, color = color)
             }
         } else if (!isLoading && hasDetails) {
             Text("This response contains visual details. Open them below.", style = MaterialTheme.typography.bodyMedium)

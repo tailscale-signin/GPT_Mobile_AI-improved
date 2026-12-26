@@ -1,0 +1,171 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.chat
+
+import android.app.Application
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
+import dev.chungjungsoo.gptmobile.data.preview.PreviewOperation
+import dev.chungjungsoo.gptmobile.data.preview.PreviewSummary
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskFeed
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskGroup
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskState
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w412dp-h800dp-mdpi")
+class ChatReplyMotionTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test fun onlyRealDeliveryCanDismissWork() {
+        assertTrue(replyDelivered(AgentRunStatus.COMPLETED, true, false, false))
+        assertTrue(replyDelivered(null, true, false, false))
+        assertFalse(replyDelivered(AgentRunStatus.COMPLETED, false, false, false))
+        assertFalse(replyDelivered(AgentRunStatus.COMPLETED, true, true, false))
+        assertFalse(replyDelivered(AgentRunStatus.COMPLETED, true, false, true))
+        val pending = setOf(AgentRunStatus.RUNNING, AgentRunStatus.QUEUED, AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_REMOTE_JOB)
+        for (status in AgentRunStatus.terminal + pending - AgentRunStatus.COMPLETED) {
+            assertFalse(status, replyDelivered(status, true, false, false))
+        }
+    }
+
+    @Test fun previewFadesBeforeTheGapClosesAndTheAnswerIsOpaqueBeforeTheEnd() {
+        assertEquals(1000, PREVIEW_MERGE_MS)
+        assertEquals(1f, previewExitAlpha(0f), 0f)
+        assertEquals(.5f, previewExitAlpha(.3f), .001f)
+        assertEquals(0f, previewExitAlpha(.6f), 0f)
+        assertEquals(1f, previewHeightFraction(.4f), 0f)
+        assertEquals(.5f, previewHeightFraction(.7f), .001f)
+        assertEquals(0f, previewHeightFraction(1f), 0f)
+        assertEquals(0f, answerEntryAlpha(.2f), 0f)
+        assertEquals(1f, answerEntryAlpha(.75f), .001f)
+    }
+
+    @Test fun backingStaysBetweenSurfaceAndFaceInBothThemes() {
+        for ((surface, face) in listOf(Color(0xFF040A0E) to Color(0xFF1D3233), Color.White to Color(0xFFD7EFFA))) {
+            val backing = promptBackingColor(surface, face).luminance()
+            assertTrue(backing > minOf(surface.luminance(), face.luminance()))
+            assertTrue(backing < maxOf(surface.luminance(), face.luminance()))
+        }
+    }
+
+    private var completed by mutableStateOf(false)
+    private var delivered by mutableStateOf(false)
+    private var controls by mutableStateOf(false)
+
+    private fun showReply(motion: Boolean = true) {
+        val summary = PreviewSummary("summary", "step", "Checked the saved results.", emptyList(), "public")
+        val group = PreviewTaskGroup(
+            "step", "r", "Checking results", null, PreviewOperation.THINKING, null,
+            PreviewTaskState.COMPLETED, emptyList(), summary
+        )
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalChatControlsVisible provides controls, LocalReadingMotionEnabled provides motion) {
+                    Column {
+                        ChatReplyPresentation(
+                            identity = "r",
+                            input = PreviewTaskInput(
+                                "r",
+                                emptyList(),
+                                emptyList(),
+                                runStatus = if (completed) AgentRunStatus.COMPLETED else AgentRunStatus.RUNNING,
+                                active = !completed,
+                                answerVisible = delivered
+                            ),
+                            combined = if (completed && !delivered) PreviewTaskFeed.EMPTY else PreviewTaskFeed(listOf(group)),
+                            events = emptyList(),
+                            timing = GenerationTiming(100, 108),
+                            delivered = delivered,
+                            pending = !completed,
+                            running = !completed,
+                            animate = true,
+                            hasError = false,
+                            showOutcome = false,
+                            diagnostics = false,
+                            debugExpanded = false,
+                            onDebugChange = { error("Preview history must not open diagnostics") },
+                            icon = { Box(Modifier.size(40.dp).testTag("glyph")) }
+                        ) {
+                            if (delivered) Text("Final answer", Modifier.testTag("answer"))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun completionBeforeTextStillMergesThenHistoryOpensAboveTheAnswer() {
+        compose.mainClock.autoAdvance = false
+        showReply()
+        fun bounds(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithText("Worked for 8s").assertIsDisplayed()
+        assertTrue(bounds("response_elapsed").bottom <= bounds("glyph").top)
+        compose.onNodeWithTag("reply_preview_toggle").assertDoesNotExist()
+        completed = true
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithTag("preview_task_summary").assertIsDisplayed()
+        delivered = true
+        compose.mainClock.advanceTimeBy(200)
+        val before = bounds("answer").top
+        compose.mainClock.advanceTimeBy(900)
+        assertTrue(bounds("answer").top < before)
+        compose.onNodeWithTag("preview_task_feed").assertDoesNotExist()
+        compose.onNodeWithText("Final answer").assertIsDisplayed()
+        controls = true
+        repeat(5) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+        }
+        val entering = bounds("reply_preview_toggle")
+        compose.mainClock.advanceTimeBy(1550)
+        assertTrue(entering.top > bounds("reply_preview_toggle").top)
+        assertEquals(bounds("glyph").center.y, bounds("reply_preview_toggle").center.y, 1f)
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithTag("reply_preview_toggle").performClick()
+        compose.onNodeWithTag("preview_task_summary").assertIsDisplayed()
+        compose.onNodeWithText("Final answer").assertIsDisplayed()
+        controls = false
+        compose.onNodeWithTag("preview_task_feed").assertDoesNotExist()
+        compose.onNodeWithText("Worked for 8s").assertIsDisplayed()
+    }
+
+    @Test fun reducedMotionSkipsMergeAndDoesNotRemoveHistoryAccess() {
+        compose.mainClock.autoAdvance = false
+        showReply(motion = false)
+        compose.onNodeWithTag("preview_task_summary").assertIsDisplayed()
+        controls = true
+        completed = true
+        delivered = true
+        compose.mainClock.advanceTimeBy(80)
+        compose.onNodeWithTag("preview_task_feed").assertDoesNotExist()
+        compose.onNodeWithTag("reply_preview_toggle").performClick()
+        compose.mainClock.advanceTimeBy(80)
+        compose.onNodeWithTag("preview_task_summary").assertIsDisplayed()
+    }
+}

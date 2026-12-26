@@ -1,5 +1,9 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
@@ -7,11 +11,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
@@ -51,8 +57,8 @@ internal const val PREVIEW_PULSE_MILLIS = 2400L
 internal const val PREVIEW_PULSE_OFFSET_MILLIS = 300L
 internal const val PREVIEW_ARRANGEMENT_MILLIS = 14_400L
 internal const val PREVIEW_DOTS_MILLIS = 1800L
-internal const val PREVIEW_SETTLE_MILLIS = 350
-internal const val PREVIEW_TEXT_MILLIS = 220
+internal const val PREVIEW_SETTLE_MILLIS = 1000
+internal const val PREVIEW_SETTLED_ALPHA = 0.40f
 
 /** Redraw interval while the app is short of frames. The pan is slow enough to stay smooth. */
 internal const val PREVIEW_PRESSURE_FRAME_MILLIS = 50L
@@ -110,9 +116,12 @@ internal fun rememberPreviewClock(live: Boolean, visible: Boolean): PreviewClock
 
 /** A foreground app with system animations on. Unlike decorative effects, this ignores frame pressure. */
 @Composable
-private fun rememberPreviewMotionAllowed(): Boolean {
+internal fun rememberPreviewMotionAllowed(): Boolean {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.CREATED)
-    return lifecycle.isAtLeast(Lifecycle.State.STARTED) && !dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort.current.reduceDecorativeEffects
+    val durationScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+    return lifecycle.isAtLeast(Lifecycle.State.STARTED) &&
+        durationScale > 0f &&
+        !dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort.current.reduceDecorativeEffects
 }
 
 /** A wrap happens off the glyphs, when both ends of the brush show the base tint. */
@@ -143,20 +152,47 @@ internal fun previewDotAlpha(millis: Long, index: Int): Float {
     return 0.28f + 0.72f * (1f - cos(phase * 2f * PI.toFloat())) / 2f
 }
 
+/**
+ * Only a handoff fades a previously active row. A short gap between two tasks keeps its last
+ * brightness. An already settled row (including restored history) starts at the final opacity.
+ */
+@Composable
+internal fun rememberPreviewOpacity(live: Boolean, animate: Boolean, awaitNext: Boolean = false): State<Float> {
+    var wasBright by remember { mutableStateOf(live) }
+    val bright = live || (awaitNext && wasBright)
+    SideEffect { wasBright = bright }
+    val target = if (bright) 1f else PREVIEW_SETTLED_ALPHA
+    val fade = animateFloatAsState(
+        target,
+        if (animate && !bright) tween(PREVIEW_SETTLE_MILLIS, easing = LinearEasing) else snap(),
+        label = "preview_opacity"
+    )
+    // Snap on this very frame, including when a partially faded group resumes.
+    return if (bright || !animate) rememberUpdatedState(target) else fade
+}
+
+/** The layer above owns opacity. Colour mixing alone gives a slight theme tint to finished text. */
+internal fun previewSettled(text: Color, accent: Color): Color = lerp(text, accent, 0.16f).copy(alpha = 1f)
+
 /** Theme accent for text, moved toward the text colour only as far as readable contrast needs. */
 internal fun previewAccent(accent: Color, text: Color, background: Color): Color {
-    if (contrastRatio(accent, background) >= MINIMUM_CONTRAST) return accent
-    return (1..10).map { lerp(accent, text, it / 10f) }.firstOrNull { contrastRatio(it, background) >= MINIMUM_CONTRAST } ?: text
+    val opaque = accent.copy(alpha = 1f)
+    if (contrastRatio(opaque, background) >= MINIMUM_CONTRAST) return opaque
+    val ink = text.copy(alpha = 1f)
+    return (1..10).asSequence().map { lerp(opaque, ink, it / 10f) }.firstOrNull { contrastRatio(it, background) >= MINIMUM_CONTRAST } ?: ink
 }
 
 /**
- * The second stop of the pan. A lighter shade of a pale accent is almost the same colour, so this
- * takes whichever readable colour is furthest from the accent and the movement stays visible.
+ * Prefer a bright theme highlight. A pale or near-black accent may need a neutral contrast stop
+ * to keep the moving band visible on its background.
  */
 internal fun previewHighlight(accent: Color, text: Color, background: Color): Color {
     val target = if (background.luminance() < 0.5f) Color.White else Color.Black
-    return listOf(previewAccent(lerp(accent, target, 0.85f), text, background), previewSettled(text, background))
-        .maxBy { previewColourDistance(accent, it) }
+    val shine = previewAccent(lerp(accent, target, 0.85f), text, background)
+    if (previewColourDistance(accent, shine) >= 0.35f) return shine
+    val shades = if (background.luminance() < 0.18f) CONTRAST_GREY..255 else CONTRAST_GREY downTo 0
+    val neutral = shades.asSequence().map { Color(it, it, it) }.firstOrNull { contrastRatio(it, background) >= MINIMUM_CONTRAST } ?: return shine
+    return if (previewColourDistance(accent, neutral) > previewColourDistance(accent, shine)) neutral else shine
 }
 
 /** Straight-line distance in sRGB, from 0 for the same colour to about 1.7 for black and white. */
@@ -167,17 +203,11 @@ internal fun previewColourDistance(first: Color, second: Color): Float {
     return sqrt(red * red + green * green + blue * blue)
 }
 
-/** Finished rows: a neutral dark grey, only as light as a dark background needs to stay readable. */
-internal fun previewSettled(text: Color, background: Color): Color {
-    val shades = if (background.luminance() < 0.18f) SETTLED_GREY..255 else SETTLED_GREY downTo 0
-    return shades.asSequence().map { Color(it, it, it) }.firstOrNull { contrastRatio(it, background) >= MINIMUM_CONTRAST } ?: text
-}
-
 /**
  * One brush covers the icon, text and ellipsis together. The brush is built once per size and theme;
- * each frame only moves the canvas. [strength] fades the colour out when the task settles.
+ * each frame moves only the colour. All stops stay opaque.
  */
-internal fun Modifier.previewGradient(clock: PreviewClock, accent: Color, highlight: Color, strength: () -> Float): Modifier = this
+internal fun Modifier.previewGradient(clock: PreviewClock, accent: Color, highlight: Color): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithCache {
         val width = size.width * PREVIEW_GRADIENT_WIDTH
@@ -193,11 +223,10 @@ internal fun Modifier.previewGradient(clock: PreviewClock, accent: Color, highli
         val area = Size(width, size.height)
         onDrawWithContent {
             drawContent()
-            val amount = strength()
-            if (amount > 0f && clock.animated) {
+            if (clock.animated) {
                 val phase = previewGradientPhase(clock.millis)
                 translate(left = size.width * previewGradientOffset(phase, rtl)) {
-                    drawRect(brush, size = area, alpha = amount, blendMode = BlendMode.SrcAtop)
+                    drawRect(brush, size = area, blendMode = BlendMode.SrcAtop)
                 }
             }
         }
@@ -256,4 +285,4 @@ internal fun PreviewDots(clock: PreviewClock, color: Color, modifier: Modifier =
 }
 
 private const val MINIMUM_CONTRAST = 4.5
-private const val SETTLED_GREY = 0x5F
+private const val CONTRAST_GREY = 0x5F

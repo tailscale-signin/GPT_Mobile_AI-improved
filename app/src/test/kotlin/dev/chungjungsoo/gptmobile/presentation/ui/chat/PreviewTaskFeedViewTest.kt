@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -290,15 +291,65 @@ class PreviewTaskFeedViewTest {
         assertNotNull(state.getOrNull(SemanticsProperties.ContentDescription))
     }
 
+    @Test fun aHandoffFadesOnlyTheOldRowAndNeverDimsTheNewOne() {
+        compose.mainClock.autoAdvance = false
+        var phase by mutableStateOf(0)
+        lateinit var first: State<Float>
+        lateinit var second: State<Float>
+        compose.setContent {
+            first = rememberPreviewOpacity(live = phase == 0, animate = true, awaitNext = phase == 1)
+            second = rememberPreviewOpacity(live = phase == 2, animate = true)
+        }
+        compose.mainClock.advanceTimeBy(32)
+        compose.runOnIdle {
+            assertEquals(1f, first.value, 0f)
+            assertEquals(0.4f, second.value, 0f)
+            phase = 1
+        }
+        compose.mainClock.advanceTimeBy(1200)
+        compose.runOnIdle {
+            assertEquals("Wait for an actual successor", 1f, first.value, 0f)
+            phase = 2
+        }
+        compose.mainClock.advanceTimeByFrame()
+        compose.runOnIdle {
+            assertEquals(1f, first.value, 0.01f)
+            assertEquals(1f, second.value, 0f)
+        }
+        compose.mainClock.advanceTimeBy(500)
+        compose.runOnIdle {
+            assertEquals(0.70f, first.value, 0.03f)
+            assertEquals(1f, second.value, 0f)
+        }
+        compose.mainClock.advanceTimeBy(550)
+        compose.runOnIdle {
+            assertEquals(0.40f, first.value, 0f)
+            assertEquals(1f, second.value, 0f)
+            phase = 0
+        }
+        compose.mainClock.advanceTimeByFrame()
+        compose.runOnIdle { assertEquals("Reactivation cannot fade in", 1f, first.value, 0f) }
+    }
+
+    @Test fun historyNeverReplaysTheLastLiveGradient() {
+        val projected = dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector().project(input(listOf(search, reading), active = true))
+        assertTrue(projected.live)
+        compose.setContent { MaterialTheme { PreviewTaskGroups(projected.groups, emptyList(), animate = true, history = true) } }
+        compose.onNodeWithTag("preview_task_text", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("preview_dots", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("preview_active_icon", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("preview_task_state").assertDoesNotExist()
+    }
+
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun theGradientPansAndSettlesOnTheThemeAccent() {
+    fun theGradientPansAndSettlesAtFortyPercentOpacity() {
         compose.mainClock.autoAdvance = false
         var live by mutableStateOf(true)
         var accent by mutableStateOf(Color(0xFF0061A4))
         compose.setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = accent)) {
-                Surface(Modifier.width(320.dp)) {
+                Surface(Modifier.width(320.dp), color = Color.White) {
                     PreviewTaskRow("Checking the retained test results", PreviewOperation.CI_CHECKS, live, rememberPreviewClock(live, visible = true), identity = "row")
                 }
             }
@@ -332,9 +383,17 @@ class PreviewTaskFeedViewTest {
         compose.mainClock.advanceTimeBy(100)
         dominant(pixels()).let { (red, _, blue) -> assertTrue("Red accent: $red, $blue", red > blue + 30) }
         compose.runOnIdle { live = false }
-        compose.mainClock.advanceTimeBy(1000)
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(1100)
         val settled = pixels()
-        dominant(settled).let { (red, _, blue) -> assertTrue("The accent remains after completion", red > blue + 30) }
+        // A fully covered glyph on white contains 60% background and 40% lightly tinted ink.
+        val ink = previewSettled(lightColorScheme().onBackground, accent)
+        val expectedGreen = ((0.6f + ink.green * 0.4f) * 255).toInt()
+        val darkestGreen = (0 until settled.width).minOf { x ->
+            (0 until settled.height).minOf { y -> android.graphics.Color.green(settled.getPixel(x, y)) }
+        }
+        assertTrue("Expected green near $expectedGreen, got $darkestGreen", darkestGreen in (expectedGreen - 3)..(expectedGreen + 12))
         compose.mainClock.advanceTimeBy(700)
         assertTrue("A settled row is still", settled.sameAs(pixels()))
     }

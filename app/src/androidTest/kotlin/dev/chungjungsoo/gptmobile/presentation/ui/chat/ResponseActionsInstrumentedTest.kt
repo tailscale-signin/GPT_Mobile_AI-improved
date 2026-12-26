@@ -32,6 +32,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.presentation.ui.home.FavoriteCardPreview
 import dev.chungjungsoo.gptmobile.presentation.ui.home.FavoritePreview
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -74,6 +75,29 @@ class ResponseActionsInstrumentedTest {
         } finally {
             store.save(marks, emptyList())
         }
+    }
+
+    @Test fun promptTapShowsItsOwnTimeWithoutMovingEitherBubbleLayer() {
+        val sentAt = 1_700_000_000_000L
+        compose.setContent {
+            MaterialTheme {
+                UserChatBubble(text = "Choose a palette", timestamp = sentAt)
+            }
+        }
+        fun bounds(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val backing = bounds("user_prompt_backing")
+        val face = bounds("user_prompt_face")
+        assertTrue(backing.left < face.left && backing.right > face.right)
+        assertTrue(backing.bottom - face.bottom > face.top - backing.top)
+        val time = formatMessageTimestamp(sentAt)
+        compose.onNodeWithText(time).assertDoesNotExist()
+        compose.onNodeWithText("Choose a palette").performTouchInput { click() }
+        compose.onNodeWithText(time).assertIsDisplayed()
+        assertEquals(backing, bounds("user_prompt_backing"))
+        assertEquals(face, bounds("user_prompt_face"))
+        assertTrue(bounds("response_time").top >= backing.bottom)
+        compose.onNodeWithText("Choose a palette").performTouchInput { click() }
+        compose.onNodeWithText(time).assertDoesNotExist()
     }
 
     private fun showReply() {

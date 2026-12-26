@@ -1259,7 +1259,8 @@ private fun ChatScreenContent(
                     val rowReplies = remember(pairKey) { ChatReplyProjection() }.select(chatRoom.id, rowMessageIds, pendingReplies)
                     val rowReasoningRecoveries = remember(pairKey) { ChatRunProjection<ReasoningRecoveryUiState>() }.select(rowRunIds, reasoningRecoveries)
                     val reportRevisions = remember(rowMessages) { rowMessages.associate { item -> item.id to item.effectiveTimeline().lastOrNull { it.researchDeliveryReceipt != null }?.researchDeliveryReceipt?.revisionId } }
-                    androidx.compose.runtime.key(reportRevisions) {
+                    // A report receipt refreshes the matching draw observer without resetting live chat motion.
+                    CompositionLocalProvider(LocalResearchReportRevisions provides reportRevisions) {
                         androidx.compose.runtime.CompositionLocalProvider(
                             LocalResearchReportDrawObserver provides { drawn ->
                                 val shown = rowMessages.singleOrNull { item ->
@@ -3149,15 +3150,6 @@ internal fun ChatMessagePair(
                         }
                     )
             ) {
-                if (isCombinedConversation && (combinedStatus == CombinedResponseStatus.GENERATING || combinedStatus == CombinedResponseStatus.PAUSED) && combinedProfiles.isNotEmpty()) {
-                    CombinedGenerationPreview(
-                        profiles = combinedProfiles,
-                        synthesizing = combinedSynthesisIndex >= 0,
-                        toolEventsByRun = toolEventsByRun,
-                        animate = debugSettings.responseAnimation,
-                        modifier = Modifier.padding(bottom = 12.dp)
-                    )
-                }
                 if (isSourceResponse && selectedProfile.status == CombinedResponseStatus.FAILED) {
                     val failure = remember(selectedProfile, agentRunsById, message.content) {
                         combinedProfileFailures(
@@ -3264,6 +3256,16 @@ internal fun ChatMessagePair(
                     }
                 }
                 val combinedPreviewVisible = isCombinedConversation && (combinedStatus == CombinedResponseStatus.GENERATING || combinedStatus == CombinedResponseStatus.PAUSED) && combinedProfiles.isNotEmpty()
+                val hasCombinedHistory = synthesisStarted && combinedStatus == CombinedResponseStatus.COMPLETED && combinedProfiles.isNotEmpty()
+                val combinedPreview = if (combinedPreviewVisible || hasCombinedHistory) {
+                    rememberCombinedPreview(
+                        profiles = combinedProfiles,
+                        synthesizing = synthesisStarted && combinedStatus == CombinedResponseStatus.GENERATING,
+                        toolEventsByRun = toolEventsByRun
+                    )
+                } else {
+                    null
+                }
                 val previewWait = if (waitingForProvider) {
                     val formatter = android.text.format.DateFormat.getTimeFormat(androidx.compose.ui.platform.LocalContext.current)
                     PreviewTaskProjector.wait(agentRun?.status, visibleWait?.kind, providerRetryAt?.let { formatter.format(java.util.Date(it)) })
@@ -3333,7 +3335,14 @@ internal fun ChatMessagePair(
                         isFavorite = selectedAssistantMessage?.isFavorite ?: false,
                         debugMode = debugMode,
                         showExecutionTrace = !isCombinedConversation,
-                        showActivityFeed = !combinedPreviewVisible,
+                        combinedPreview = combinedPreview?.first,
+                        // The selected message changes from a worker to synthesis within the same turn.
+                        previewIdentity = if (combinedPreview != null) {
+                            Triple(message.id, combinedProfiles.map { it.uid to it.message?.effectiveRunId() }, synthesisMessage?.activeRevisionIndex ?: -1)
+                        } else {
+                            null
+                        },
+                        previewEvents = combinedPreview?.second ?: toolEvents,
                         githubTask = githubTask,
                         awaitingGitHubDelivery = awaitingGitHubDelivery,
                         recoveryPanelVisible = recoveryPanelVisible || generatedWait || waitingForProvider,
@@ -3391,7 +3400,7 @@ internal fun ChatMessagePair(
                             }
                         },
                         generationTiming = responseGenerationTiming(
-                            agentRun,
+                            agentRun.takeUnless { isCombinedConversation && !synthesisStarted },
                             if (isCombinedConversation) combinedProfiles.mapNotNull { it.message?.effectiveRunId()?.let(agentRunsById::get) } else emptyList()
                         ),
                         runNotices = selectedRunId?.let(runNoticesById::get).orEmpty(),
@@ -3401,7 +3410,7 @@ internal fun ChatMessagePair(
                         sourceProfilesByRun = remember(agentRunsById) { agentRunsById.mapValues { it.value.profileUid } },
                         contentIdentity = "${selectedAssistantMessage?.id ?: "turn:$messageIndex"}:$selectedPlatformUid:${selectedRunId.orEmpty()}:${selectedAssistantMessage?.activeRevisionIndex}:${selectedSource?.originalDocument?.digest.orEmpty()}",
                         toolbarIdentity = "${message.chatId}:${selectedAssistantMessage?.id ?: message.id}:$selectedPlatformUid",
-                        revisionIndexLabel = selectedAssistantMessage?.takeUnless { isSourceResponse }?.let { reply ->
+                        revisionIndexLabel = selectedAssistantMessage?.takeIf { !isSourceResponse && it.revisions.isNotEmpty() }?.let { reply ->
                             val count = reply.revisions.size + 1
                             val current = if (reply.hasHistoricalRevisionSelected()) count - 1 - reply.activeRevisionIndex else count
                             stringResource(R.string.revision_counter, current, count)

@@ -163,6 +163,8 @@ private data class PreparedChatMarkdown(
     val rendererMayBeShared: Boolean = false
 )
 
+internal val LocalResearchReportRevisions = androidx.compose.runtime.compositionLocalOf { emptyMap<Int, String?>() }
+
 @Composable
 private fun contentDrawCallback(
     owner: dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner?,
@@ -170,9 +172,12 @@ private fun contentDrawCallback(
     onContentDrawn: (() -> Unit)?
 ): AnswerDrawCallback {
     val researchDrawObserver = LocalResearchReportDrawObserver.current
-    return rememberAnswerDrawCallback(owner) {
-        onContentDrawn?.invoke()
-        if (owner != null && contentDigest != null) researchDrawObserver?.invoke(ResearchReportDrawObservation(owner, contentDigest))
+    val revision = owner?.messageId?.let { LocalResearchReportRevisions.current[it] }
+    return key(revision) {
+        rememberAnswerDrawCallback(owner) {
+            onContentDrawn?.invoke()
+            if (owner != null && contentDigest != null) researchDrawObserver?.invoke(ResearchReportDrawObservation(owner, contentDigest))
+        }
     }
 }
 
@@ -202,7 +207,7 @@ fun ChatMarkdown(
             val reading = LocalReadingComfort.current
             val readingWidth = if (reading.limitLineWidth) Modifier.widthIn(max = 720.dp) else Modifier
             val wasComplete = remember(contentIdentity) { !streaming }
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.fillMaxWidth().chatAnswerFeedback(), contentAlignment = Alignment.TopCenter) {
                 AdaptiveAnswerTypography(visible, adaptiveAnswerLength.takeIf { wasComplete && !streaming }) {
                     ChatMarkdownContent(content = visible, contentIdentity = contentIdentity, memoryValues = memoryValues, highlightSentence = highlightSentence, highlightProgress = highlightProgress, streaming = streaming, animateStreaming = animateStreaming && !reading.reduceDecorativeEffects && !(streaming && wording != null), proseColor = proseColor, provenance = provenance, wording = wording, outputTrace = outputTrace, modifier = readingWidth.then(modifier), minimumPendingHeight = minimumPendingHeight, onContentDrawn = onContentDrawn)
                 }

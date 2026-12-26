@@ -13,10 +13,16 @@ import kotlinx.serialization.json.put
 /** Exact verdict/checkpoint only. Missing counters stay absent, and no retained operation is replayed. */
 internal object GitHubAcceptanceReportDiagnostics {
     fun fields(verdict: JsonObject, retainedReport: Boolean): JsonObject = buildJsonObject {
-        val ledger = verdict["acceptance_ledger"] as? JsonObject ?: return@buildJsonObject
+        val ledger = verdict["acceptance_ledger"] as? JsonObject
+        val compact = if (ledger == null) GitHubAcceptanceRecoveryEvidence.compactPrerequisites(verdict) else null
+        if (compact != null && compact.isEmpty()) return@buildJsonObject
         put("diagnostic_area", "ACCEPTANCE")
         put("diagnostic_capture_mode", "INCIDENT")
         put("acceptance_evidence_scope", if (retainedReport) "RETAINED_VERDICT" else "CURRENT_VERDICT")
+        if (ledger == null) {
+            compact?.forEach { (key, value) -> put(key, value) }
+            return@buildJsonObject
+        }
         GitHubAcceptanceExplanation.fields(verdict).forEach { (key, value) -> put(key, value) }
         GitHubAcceptancePublicationEvidence.fields(verdict).forEach { (key, value) -> put(key, value) }
         GitHubAcceptanceRecoveryEvidence.fields(verdict).forEach { (key, value) -> put(key, value) }

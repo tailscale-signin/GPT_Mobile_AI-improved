@@ -56,8 +56,15 @@ internal object GitHubTaskLifecycle {
         errorCode = "DISPATCH_POLICY_CHANGED",
         taskOutcome = "CONFIGURATION_INVALIDATED",
         failureDetails = buildJsonObject {
-            put("failed_stage", "provider_admission")
-            put("dispatched", false)
+            if (policy.blockedStage == "delivery") {
+                // Only a tool receipt can say whether the underlying request was dispatched.
+                put("failed_stage", "delivery")
+            } else {
+                put("failed_stage", "provider_admission")
+                put("dispatched", false)
+            }
+            put("recovery_action", dev.chungjungsoo.gptmobile.data.agent.ToolFailureMetadata.POLICY_RECOVERY)
+            put("request_replay_allowed", false)
             put("changed_policy_fields", kotlinx.serialization.json.JsonArray(policy.fields.map(::JsonPrimitive)))
             put("resume_required", true)
             put("recovery", "Revalidate the selected profile, connection and grants, then resume from retained receipts. Reconcile uncertain writes before any mutation.")

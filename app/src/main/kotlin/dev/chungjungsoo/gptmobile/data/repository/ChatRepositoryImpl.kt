@@ -4147,7 +4147,7 @@ class ChatRepositoryImpl @Inject constructor(
                     put("authority_invalidation_code", "DISPATCH_POLICY_CHANGED")
                     put("resume_required", true)
                     put("request_replay_allowed", false)
-                    put("next_action", "REVALIDATE_SAVED_TASK")
+                    put("next_action", dev.chungjungsoo.gptmobile.data.agent.ToolFailureMetadata.POLICY_RECOVERY)
                     put("changed_policy_fields", kotlinx.serialization.json.JsonArray(policy.fields.map { kotlinx.serialization.json.JsonPrimitive(it) }))
                     policy.blockedStage?.let {
                         put("authority_failed_stage", it)

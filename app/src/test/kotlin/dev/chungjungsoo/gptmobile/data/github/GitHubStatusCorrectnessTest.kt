@@ -732,8 +732,9 @@ class GitHubStatusCorrectnessTest {
         val emptyReview = receipt("github_pr", next.arguments, JsonObject(emptyMap()))
         records["empty-review"] = emptyReview
         val retry = requireNotNull(GitHubStatusRequest.nextCall(tools, records, now, 0, health))
-        assertEquals(next.arguments, retry.arguments)
-        records["second-empty-review"] = emptyReview
+        // Keep the exact PR, both revisions and exclusions. Only the live-read flag may change.
+        assertEquals(JsonObject(next.arguments + ("verify_live" to JsonPrimitive(true))), retry.arguments)
+        records["second-empty-review"] = receipt("github_pr", retry.arguments, JsonObject(emptyMap()))
         assertNull(GitHubStatusRequest.nextCall(tools, records, now, 0, health))
         records.remove("empty-review")
         records.remove("second-empty-review")

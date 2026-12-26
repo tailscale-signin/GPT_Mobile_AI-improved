@@ -465,6 +465,34 @@ class GitHubStatusPlanningBudgetTest {
         }
     }
 
+    @Test fun unknownReviewGetsOneLiveReadAtTheSameRevisionsAndAReviewSpecificBlocker() {
+        val rows = initial(6, totalChecks = 1)
+        rows["review-13"] = receipt(review(13))
+        fun unknown(call: ProviderEvent.ToolCall): JsonObject {
+            val row = receipt(call)
+            val result = row.getValue("result").jsonObject
+            val health = JsonObject(result.getValue("merge_health").jsonObject + ("review" to JsonPrimitive("UNKNOWN")))
+            return JsonObject(row + ("result" to JsonObject(result + ("merge_health" to health))))
+        }
+        rows["review-12"] = unknown(review(12))
+        val live = requireNotNull(next(rows, 5))
+        assertEquals("github_pr", live.name)
+        assertEquals(JsonPrimitive(true), live.arguments["verify_live"])
+        review(12).arguments.forEach { (key, value) -> assertEquals(value, live.arguments[key]) }
+        rows[live.callId] = unknown(live)
+        assertEquals(null, next(rows, 4))
+        val report = requireNotNull(GitHubEvidencePolicy.status(rows, now, 0, task, acceptedRepository = "owner/repo", reportUnavailable = true)).second
+        val checkpoint = GitHubStatusRequest.checkpoint(tools, rows, now, 0, task, "owner/repo", report, buildJsonObject { put("remaining_calls", 4) })
+        val stop = checkpoint.getValue("stop_reason").jsonObject
+        assertEquals(JsonPrimitive("STATUS_OBSERVATION_UNAVAILABLE"), stop["code"])
+        assertEquals(JsonPrimitive(false), stop["automatic_retry_allowed"])
+        val detail = stop.getValue("detail").jsonPrimitive.content
+        assertTrue(detail, "#12" in detail && "#13" !in detail && "head and base" in detail)
+        assertFalse(GitHubStatusEvidence.reviews(rows, now, 0).complete)
+        rows[live.callId] = receipt(live)
+        assertTrue(GitHubStatusEvidence.reviews(rows, now, 0).complete)
+    }
+
     @Test fun changedReviewRevisionRefreshesTheOpenInventoryBeforeRepinningHealthReads() {
         for (code in listOf("GITHUB_PR_HEAD_CHANGED", "EVIDENCE_REVISION_MISMATCH")) {
             val rows = initial(6, totalChecks = 0)

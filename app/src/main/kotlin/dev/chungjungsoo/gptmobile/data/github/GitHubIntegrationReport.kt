@@ -79,6 +79,9 @@ internal object GitHubIntegrationReport {
             pending.isNotEmpty() && exhaustiveInventory -> "INVENTORY_CONTINUATION_BLOCKED" to "Requested inventory traversal has ${pending.size} unfinished exact recipes; no executable authorized continuation was selected."
             unmet.isNotEmpty() -> "CAPABILITY_PREREQUISITES_MISSING" to buildString {
                 append("Required capabilities remain unverified. ")
+                if ("CONTINUATION_REQUIRED" in blockers) append("For unfinished checks, restore the exact saved continuation and recheck access before proceeding. ")
+                if ("AUTHORIZATION_REQUIRED" in blockers) append("Check the selected account's access to the blocked operations. ")
+                if ("APPROVAL_REQUIRED" in blockers) append("Review the existing approval request before continuing those operations. ")
                 if ("FIXTURE_APPROVAL_STATE_UNKNOWN" in blockers) append("The effective fixture approval mode needs to be verified. ")
                 if ("FIXTURE_APPROVAL_MODE_REQUIRED" in blockers) append("${blockers.getValue("FIXTURE_APPROVAL_MODE_REQUIRED")} require the explicit fixture approval policy; no fixture mutation was started under the current policy. ")
                 if ("OWNED_FIXTURE_REQUIRED" in blockers) append("${blockers.getValue("OWNED_FIXTURE_REQUIRED")} require a separately authorized disposable resource and verified cleanup lifecycle. ")

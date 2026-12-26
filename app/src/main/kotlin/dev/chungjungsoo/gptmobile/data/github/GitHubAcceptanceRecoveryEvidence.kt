@@ -34,6 +34,21 @@ internal object GitHubAcceptanceRecoveryEvidence {
         "status_missing_observations", "status_policy_protection_http_status", "status_policy_rules_http_status", "status_branch_protected", "status_policy_complete", "status_policy_recovery_hint"
     )
 
+    /** A compact stop can outlive the preparation or the ledger. It grants no execution authority. */
+    fun compactPrerequisites(verdict: JsonObject): JsonObject = buildJsonObject {
+        val stop = verdict["stop_reason"] as? JsonObject ?: return@buildJsonObject
+        if (stop.text("code") != "CAPABILITY_PREREQUISITES_MISSING") return@buildJsonObject
+        val counts = stop["required_capability_blocker_counts"] as? JsonObject ?: return@buildJsonObject
+        val blockers = GitHubCriterionBlocker.entries.map { it.name }.filter { (counts.number(it) ?: 0) > 0 }
+        if (blockers.isEmpty()) return@buildJsonObject
+        put("acceptance_prerequisite_blockers", JsonArray(blockers.take(8).map(::JsonPrimitive)))
+        val families = (stop["blocking_capabilities"] as? JsonArray).orEmpty().take(12).filterIsInstance<JsonObject>()
+            .filter { it.text("blocker_code") in blockers }
+            .map { it.text("id").substringBefore(':').githubOperationFamily() }.filter { it in operationFamilies }.distinct()
+        // The stop contains a bounded sample, so the total omitted count is unknown.
+        if (families.isNotEmpty()) put("acceptance_blocked_operation_families", JsonArray(families.take(8).map(::JsonPrimitive)))
+    }
+
     fun fields(verdict: JsonObject): JsonObject = buildJsonObject {
         val failure = verdict["original_failure"] as? JsonObject
         if (failure?.text("stop_reason") == "ACCEPTED_TASK_DEADLINE_REACHED") {
@@ -72,6 +87,13 @@ internal object GitHubAcceptanceRecoveryEvidence {
             (preparation["owned_fixture_creation_admissible"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull?.let { put("acceptance_fixture_creation_admissible", it) }
         }
         val ledger = verdict["acceptance_ledger"] as? JsonObject
+        val compact = compactPrerequisites(verdict)
+        if (preparation?.get("blockers") == null) {
+            compact["acceptance_prerequisite_blockers"]?.let { put("acceptance_prerequisite_blockers", it) }
+        }
+        if (ledger?.get("capabilities") == null) {
+            compact["acceptance_blocked_operation_families"]?.let { put("acceptance_blocked_operation_families", it) }
+        }
         val families = (ledger?.get("capabilities") as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
             .filter { it["required"] == JsonPrimitive(true) && it.text("state") in setOf("BLOCKED", "NOT_TESTED", "FAIL") }
             .map { it.text("id").substringBefore(':').githubOperationFamily() }.filter { it in operationFamilies }.distinct()

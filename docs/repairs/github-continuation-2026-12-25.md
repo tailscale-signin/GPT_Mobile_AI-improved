@@ -39,10 +39,10 @@ not establish what changed in the implementation or prove a whole-PR review.
 
 ## Issue review
 
-The repository had no open issues at intake or during the pre-push review.
+The repository had no open issues at intake or immediately before the first push.
 The 75 most recent closed reports supplied comparison cases. Four report IDs
 in the bundle's history matched #4267, #4268, #4269 and #4271. None established
-the same failed run. No issue was reopened or closed.
+the same failed run. These historical issues were already closed.
 
 | Prior reports | Constraint on this change |
 | --- | --- |
@@ -50,6 +50,19 @@ the same failed run. No issue was reopened or closed.
 | #4254, #4255, #4256, #4257, #4260 | Keep tool pagination, tool result size and answer length separate. Preserve issued cursors. |
 | #4262, #4263, #4268, #4269 | Reject malformed or stale tool evidence. Never execute a truncated control message. |
 | #4250, #4252, #4258, #4259, #4267 | Require supported claims and keep incomplete criteria visible even when a useful partial answer is delivered. |
+
+## Additional reports on the reviewed branch
+
+PR #4273, `release/nexus-154-reviewed`, incorporated the original implementation
+as a parent of `b43ac8425c1c3fd81fd9d566e3897209dd58b074`. During testing, three
+new reports arrived from build 154 at `16818c68`, a test merge of the earlier
+release candidate. The following changes apply on the successor.
+
+| Issue | Observation and response | Regression |
+| --- | --- | --- |
+| #4274 | Four of seven criteria passed. The report omitted the specific prerequisites. When detailed preparation is missing, preserve only known blocker types with positive counts and matching operation families. Explain pending access, approval and continuation requirements without granting a retry. | `GitHubAcceptanceRecoveryEvidenceTest`, `GitHubIntegrationStopReasonTest` |
+| #4275 | A dispatched read and its chat recorded a tool settings change during delivery. Both paths now retain a recognized recovery action. Revalidate under current settings and reconcile uncertain outcomes first. A delivery error alone cannot prove that no request was sent. | `ToolFailureMetadataTest`, `PreparationReplayFenceTest` |
+| #4276 | Six of seven checks passed. Review decisions were missing while the policy observation was complete. When a compact result lacks a usable decision, allow one live read for the same PR, head and base if the schema and budget permit it. Identify unresolved reviews and retain unknown status. The original report does not prove a cache hit. | `GitHubStatusPlanningBudgetTest` |
 
 ## Host checks and limits
 

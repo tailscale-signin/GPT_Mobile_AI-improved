@@ -555,7 +555,7 @@ class ServiceState:
     async def recover_queued(self, runtime, *, monitor=False):
         """Resume only committed admissions with proof no worker dispatched."""
         journal = getattr(runtime, 'gateway_conversations', None)
-        if not journal or not runtime.GATEWAY_DURABLE_JOBS:
+        if not journal or not getattr(runtime, 'GATEWAY_DURABLE_JOBS', False):
             return
         # A saturated HTTP control pool must not delay journal recovery. Keep
         # both SQLite reads off the event loop and fence the physical call.
@@ -719,7 +719,7 @@ class ServiceState:
                 self._release_startup_recovery()
                 await state_to_thread(self, runtime.close_all_mcp_sessions)
                 raise
-            monitor = asyncio.create_task(self._monitor_queues(runtime)) if runtime.GATEWAY_DURABLE_JOBS else None
+            monitor = asyncio.create_task(self._monitor_queues(runtime)) if getattr(runtime, 'GATEWAY_DURABLE_JOBS', False) else None
             try:
                 yield
             finally:

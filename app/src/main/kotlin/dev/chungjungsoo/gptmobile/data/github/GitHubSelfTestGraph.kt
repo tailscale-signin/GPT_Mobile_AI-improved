@@ -19,7 +19,8 @@ internal object GitHubSelfTestGraph {
         val preparation = graph.lastOrNull { it.action() in setOf("status", "index") }
         val state = preparation?.takeIf { it["success"] == JsonPrimitive(true) }?.let(GitHubInventoryObservation::planningRoot)
         val job = state?.get("index_job") as? JsonObject
-        val indexed = state != null && state["has_more"] == JsonPrimitive(false) &&
+        val indexed = state != null &&
+            state["has_more"] == JsonPrimitive(false) &&
             state.text("status") != "NOT_INDEXED" &&
             state["stale"] != JsonPrimitive(true) &&
             (job == null || job.text("state") == "COMPLETED") &&
@@ -141,8 +142,10 @@ internal object GitHubSelfTestGraph {
     private fun JsonObject.explicitlyIncomplete(): Boolean {
         val graph = this["graph"] as? JsonObject
         val job = this["index_job"] as? JsonObject
-        return this["stale"] == JsonPrimitive(true) || graph?.get("processing_complete") == JsonPrimitive(false) ||
-            graph?.get("coverage_complete") == JsonPrimitive(false) || job?.get("processing_complete") == JsonPrimitive(false) ||
+        return this["stale"] == JsonPrimitive(true) ||
+            graph?.get("processing_complete") == JsonPrimitive(false) ||
+            graph?.get("coverage_complete") == JsonPrimitive(false) ||
+            job?.get("processing_complete") == JsonPrimitive(false) ||
             job?.get("coverage_complete") == JsonPrimitive(false)
     }
 
@@ -191,9 +194,13 @@ internal object GitHubSelfTestGraph {
         put("schema", "github.graph-qualification.v1")
         observed?.sha?.let { put("source_sha", it) }
         val graph = state?.get("graph") as? JsonObject
-        val complete = observed?.indexed == true && state != null && !state.explicitlyIncomplete() &&
+        val complete = observed?.indexed == true &&
+            state != null &&
+            !state.explicitlyIncomplete() &&
             state["qualification_scope"] != JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE) &&
-            graph != null && graph["processing_complete"] == JsonPrimitive(true) && graph["coverage_complete"] == JsonPrimitive(true)
+            graph != null &&
+            graph["processing_complete"] == JsonPrimitive(true) &&
+            graph["coverage_complete"] == JsonPrimitive(true)
         put("graph_complete", complete)
         observed?.preparation?.mapSource()?.let { put("map_source", it) }
         observed?.job?.let { job ->

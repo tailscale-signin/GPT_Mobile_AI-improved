@@ -30,6 +30,40 @@ from v14.execution_binding import ExecutionBindingError
 
 
 class ConversationJobStateTests(unittest.TestCase):
+    def test_queue_monitor_requires_durable_jobs_and_joins_on_shutdown(self):
+        async def scenario(enabled):
+            state = ServiceState(1)
+            started, stopped = asyncio.Event(), asyncio.Event()
+
+            async def monitor(runtime):
+                started.set()
+                try:
+                    await asyncio.Event().wait()
+                finally:
+                    stopped.set()
+
+            runtime = SimpleNamespace(process_chat_payload=Mock(), start_gateway_background_services=Mock(),
+                                      close_all_mcp_sessions=Mock(), startup_services_started=True)
+            if enabled is not None:
+                runtime.GATEWAY_DURABLE_JOBS = enabled
+            if not enabled:
+                runtime.gateway_conversations = Mock()
+            state.install(runtime)
+            with patch.object(state, '_monitor_queues', monitor):
+                async with state.lifespan(runtime, 1)(None):
+                    if enabled:
+                        await asyncio.wait_for(started.wait(), 1)
+                    else:
+                        await asyncio.sleep(0)
+                        runtime.gateway_conversations.pending_generation.assert_not_called()
+                    self.assertEqual(bool(enabled), started.is_set())
+            self.assertEqual(bool(enabled), stopped.is_set())
+            runtime.close_all_mcp_sessions.assert_called_once()
+
+        for enabled in (None, False, True):
+            with self.subTest(enabled=enabled):
+                asyncio.run(scenario(enabled))
+
     def test_saved_job_state_is_principal_scoped_and_distinguishes_terminal_work(self):
         with sqlite3.connect(':memory:') as db:
             db.row_factory = sqlite3.Row

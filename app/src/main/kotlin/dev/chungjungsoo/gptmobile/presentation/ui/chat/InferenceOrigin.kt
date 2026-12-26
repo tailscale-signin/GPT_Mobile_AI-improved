@@ -72,7 +72,9 @@ internal fun classifyExecution(
     val candidate = requests.filter {
         if (it.parentRunId != run.runId || it.profileUid != run.profileUid || it.provider != run.providerSnapshot || it.model != run.modelSnapshot) return@filter false
         val inProgress = running && it.status == "RUNNING" && it.kind in setOf("primary", "github-final-explanation")
-        val analysis = it.kind == "github-final-explanation" && report && owners.isEmpty() &&
+        val analysis = it.kind == "github-final-explanation" &&
+            report &&
+            owners.isEmpty() &&
             InvocationExecutionEvidence.participation(it, run.runId, run.profileUid, run.modelSnapshot) != null
         it.id in owners || inProgress || analysis
     }.maxByOrNull { it.startedAt }

@@ -17,7 +17,8 @@ import kotlinx.serialization.json.Json
 internal class LocalGatewayTurn(private val uid: String, private val endpoint: String, private val model: String) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<LocalGatewayTurn> {
         fun eligible(profile: PlatformV2): Boolean = profile.compatibleType in setOf(ClientType.LLAMA, ClientType.OLLAMA, ClientType.CUSTOM) &&
-            GatewayChatProfilePolicy.configured(profile) && reportedModelIdentifier(profile.model) != null &&
+            GatewayChatProfilePolicy.configured(profile) &&
+            reportedModelIdentifier(profile.model) != null &&
             profile.model.lowercase() !in setOf("auto", "automatic")
     }
 
@@ -29,8 +30,11 @@ internal class LocalGatewayTurn(private val uid: String, private val endpoint: S
 
     fun requireRoute(config: ProviderRequestConfig, requested: String) {
         check(
-            config.gatewayExecutionTelemetry && config.profileUid == uid && config.apiUrl == endpoint &&
-                requested == model && config.freeProvider == null
+            config.gatewayExecutionTelemetry &&
+                config.profileUid == uid &&
+                config.apiUrl == endpoint &&
+                requested == model &&
+                config.freeProvider == null
         ) { "Local-only inference requires a compatible Gateway at the original address and the exact selected model. Update the Gateway or check this profile." }
     }
 }

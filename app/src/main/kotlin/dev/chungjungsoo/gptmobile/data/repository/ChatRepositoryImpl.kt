@@ -8582,7 +8582,8 @@ class ChatRepositoryImpl @Inject constructor(
             }
             val guarded = if (platform.compatibleType == ClientType.LLAMA) authorized.withProgressWatchdog(settings = progressSettings) else authorized
             val retainGithubAccounting = chatToolConfig?.github != null && latestUser?.chatId?.let { agentPersistenceDao.getChatRoom(it)?.isTemporary == false } == true
-            val retainGatewayAccounting = !privateTurn && dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.configured(platform) &&
+            val retainGatewayAccounting = !privateTurn &&
+                dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.configured(platform) &&
                 latestUser?.chatId?.let { agentPersistenceDao.getChatRoom(it)?.isTemporary == false } == true
             val ledger = if (passCombined != null || retainGithubAccounting) requireNotNull(invocationLedger) { "Invocation accounting is unavailable; no request was dispatched." } else invocationLedger
             val metered = ledger?.wrap(

@@ -1347,7 +1347,8 @@ internal class GitHubVerifiedSession(
                     validatePublication()
                     val current = evidence.snapshot().first
                     val available = GitHubChecklistBudget.remaining(current, remainingToolCalls())
-                    if (current.keys == receipts.keys && (available == null || available > GitHubChecklistBudget.cleanupReserve(current)) &&
+                    if (current.keys == receipts.keys &&
+                        (available == null || available > GitHubChecklistBudget.cleanupReserve(current)) &&
                         evidence.taskAdmissionFailure() == null
                     ) {
                         emit(call)

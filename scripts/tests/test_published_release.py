@@ -393,6 +393,7 @@ elif args[:2] == ["attestation", "verify"]:
 elif args[:2] == ["release", "create"]:
     assert args[2] == release["tag_name"] and "--draft" in args
     assert args[args.index("--target") + 1] == "a" * 40
+    release["prerelease"] = "--prerelease" in args
     state["creates"] += 1
     save()
     if state.get("lost_create"):
@@ -400,7 +401,10 @@ elif args[:2] == ["release", "create"]:
     print("https://github.com/owner/repo/releases/tag/untagged-fixture")
 elif args[:3] == ["api", "--method", "PATCH"]:
     assert args[3] == prefix + "/releases/17"
-    assert args[4:] == ["--field", "draft=false", "--raw-field", "make_latest=false", "--silent"]
+    latest = "false" if release["prerelease"] else "true"
+    assert args[4:] == ["--field", "draft=false", "--raw-field", "make_latest=" + latest, "--silent"]
+    if latest == "true":
+        state["latest"] = release["id"]
     state["publications"] += 1
     release.update(draft=False, published_at="2026-11-07T00:00:00Z")
     save()
@@ -409,7 +413,12 @@ elif args[:3] == ["api", "--method", "PATCH"]:
 elif args[0] == "api":
     endpoint = args[1]
     save()
-    if endpoint == prefix + "/releases/tags/v1.2.3":
+    if endpoint == prefix + "/releases/latest":
+        assert args[2:] == ["--jq", ".id"]
+        state["latest_reads"] += 1
+        save()
+        print(16 if state["latest_reads"] <= state["stale_reads"] else state["latest"])
+    elif endpoint == prefix + "/releases/tags/v1.2.3":
         if release["draft"]:
             missing()
         print(json.dumps(release))
@@ -441,7 +450,8 @@ else:
 
 
 class ReleasePublicationWorkflowTest(unittest.TestCase):
-    def run_publication(self, *, lost_create=False, lost_publish=False, wrong_target=False, corrupt_bytes=False, invalid_attestation=False):
+    def run_publication(self, *, lost_create=False, lost_publish=False, wrong_target=False,
+                        corrupt_bytes=False, invalid_attestation=False, prerelease=False, stale_reads=0):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             artifacts = root / "release-artifacts"
@@ -465,6 +475,7 @@ class ReleasePublicationWorkflowTest(unittest.TestCase):
                 (root / "remote" / "app.apk").write_bytes(b"wrong data")
             (root / "state.json").write_text(json.dumps({
                 "release": release, "creates": 0, "publications": 0, "commands": [],
+                "latest": 16, "latest_reads": 0, "stale_reads": stale_reads,
                 "lost_create": lost_create, "lost_publish": lost_publish, "invalid_attestation": invalid_attestation
             }))
             scripts = root / "scripts"
@@ -476,6 +487,8 @@ class ReleasePublicationWorkflowTest(unittest.TestCase):
             binary.mkdir()
             (binary / "gh").write_text(FAKE_GH)
             (binary / "gh").chmod(0o755)
+            (binary / "sleep").write_text("#!/bin/sh\nexit 0\n")
+            (binary / "sleep").chmod(0o755)
             reports = root / "build/reports"
             reports.mkdir(parents=True)
             # An old receipt must not authorize PATCH after a new verification failure.
@@ -486,7 +499,7 @@ class ReleasePublicationWorkflowTest(unittest.TestCase):
             script = "\n".join(line[10:] for line in block.splitlines())
             environment = {**os.environ, "PATH": str(binary) + os.pathsep + os.environ.get("PATH", ""),
                            "RELEASE_FIXTURE": folder, "GITHUB_REPOSITORY": "owner/repo", "GITHUB_SHA": SHA,
-                           "TAG": TAG, "PRERELEASE": "false", "GH_TOKEN": "local-fixture-only"}
+                           "TAG": TAG, "PRERELEASE": str(prerelease).lower(), "GH_TOKEN": "local-fixture-only"}
             result = subprocess.run(["bash", "-c", script], cwd=root, env=environment,
                                     capture_output=True, text=True, timeout=30)
             state = json.loads((root / "state.json").read_text())
@@ -506,6 +519,8 @@ class ReleasePublicationWorkflowTest(unittest.TestCase):
                 self.assertEqual(0, result.returncode, result.stderr)
                 self.assertEqual(1, state["creates"])
                 self.assertEqual(1, state["publications"])
+                self.assertEqual(17, state["latest"])
+                self.assertEqual(1, state["latest_reads"])
                 self.assertEqual("PUBLISHED_VERIFIED", receipt["status"])
                 self.assertEqual(17, receipt["releaseId"])
                 self.assertEqual(SHA, receipt["sourceSha"])
@@ -514,6 +529,25 @@ class ReleasePublicationWorkflowTest(unittest.TestCase):
                 self.assertNotIn(["api", "repos/owner/repo/commits/v1.2.3"], state["commands"])
                 self.assertIn(["api", "repos/owner/repo/git/ref/tags/v1.2.3"], state["commands"])
                 self.assertIn(["api", "repos/owner/repo/commits/" + SHA], state["commands"])
+
+    def test_prerelease_leaves_previous_stable_release_as_latest(self):
+        result, state, _ = self.run_publication(prerelease=True)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertTrue(state["release"]["prerelease"])
+        self.assertEqual(16, state["latest"])
+        self.assertEqual(0, state["latest_reads"])
+
+    def test_latest_readback_can_lag_without_republishing(self):
+        result, state, _ = self.run_publication(stale_reads=1)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(2, state["latest_reads"])
+        self.assertEqual(1, state["publications"])
+
+    def test_wrong_latest_release_fails_without_republishing(self):
+        result, state, _ = self.run_publication(stale_reads=99)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("did not confirm it as Latest", result.stdout)
+        self.assertEqual(1, state["publications"])
 
     def test_wrong_target_or_asset_bytes_stop_before_publication_despite_old_receipt(self):
         for case in ({"wrong_target": True}, {"corrupt_bytes": True}, {"invalid_attestation": True}):

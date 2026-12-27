@@ -26,9 +26,9 @@ Windows **Home → Starter packs** opens collections. On an authorized phone, op
 
 The catalog includes 109 offline utilities and 26 public connections. On Windows or a compatible phone, choose **Install** for an offline tool. For a public connection choose **Install & enable** to activate it, or **Install only** to keep it off. A connected owner can run enabled tools in the Gateway Marketplace. Public lookups send inputs to the provider. The default example lists operations without a lookup.
 
-The first eligible automatic Nexus AI owner can link an enabled public connection when the corresponding phone plugin is active for that profile. Removing the linked phone plugin removes its managed PC entry too. Manual enable or disable on the PC ends that management. Chat still requires the relevant tool permissions. New Android builds keep the two-step flow for older Gateways.
+The first eligible automatic Nexus AI owner can link an enabled public connection when the corresponding phone plugin is active for that profile. Removing the linked phone plugin removes its managed PC entry too. Manual enable or disable on the PC ends that management. If you remove a public connection in Gateway Marketplace, reconnecting a phone will leave it removed. Choose **Install & enable** to restore it. Chat still requires the relevant tool permissions. New Android builds keep the two-step flow for older Gateways.
 
-Try **Installed → Word counter** with its example. Run it to see the word, character, line and byte counts. For game assets, search for **Texture memory**, install the tool and try `4096 4096 4`. The result includes each uncompressed mip level. To reuse output on Android, choose **Use in another tool** and pick the next tool. Review the input before running it.
+In Windows, press **Ctrl+K**, search for **Word counter** and press Enter. Install it if needed and try its example. Run it to see the word, character, line and byte counts. Choose **Add to chat draft** to append the result to your current Windows conversation. Check the text and model before sending. For game assets, search for **Texture memory**, install the tool and try `4096 4096 4`. The result includes each uncompressed mip level. To reuse output on Android, choose **Use in another tool** and pick the next tool. Review the input before running it.
 
 - Installation, disable, enable and removal apply across the PC and its authorized phones. Installing a pack preserves your disabled tools.
 - Inputs are sent to this Gateway only when you select Run. These tools operate on provided text. The installation file stores plugin IDs and enabled flags. Keep inputs within 16 KiB and results within 64 KiB.
@@ -48,10 +48,10 @@ Use **Test installed tools** on Windows or **Test** next to a tool on the phone 
 
 ### Find a page or start a render
 
-**Ctrl+K** opens page search. Enter a name such as *Models*, *Schedules*, *GitHub*, *Reports* or *Appearance*. Use the arrow keys and Enter to open a result. **Settings → Appearance → Reduce motion** turns off page transitions. Home reports model readiness separately from Gateway connectivity. An unavailable reading means the PC has no current measurement.
+**Ctrl+K** searches pages, plugins and packs on this PC. Enter a name such as *Models*, *Schedules*, *GitHub*, *Reports* or *Appearance*. Use the arrow keys and Enter to open a result. **Settings → Appearance → Reduce motion** turns off page transitions. Home reports model readiness separately from Gateway connectivity. An unavailable reading means the PC has no current measurement.
 
 - **Image Studio** checks the managed renderer or your local ComfyUI installation. Review the download and disk requirements before enabling the managed renderer. Once the PC reports a compatible model, open Nexus AI on your phone, choose Gateway in Image Studio and send the prompt.
-- **3D Studio** shows only the tools supported by the local engines. With Blender installed, select **Render**, choose a still or turntable and open a GLB. For PNG-to-GLB generation, start ComfyUI with TRELLIS.2 and run the sample GPU test first. Select a completed job and choose **Save result** within 24 hours. Copies in Documents / NexusAI-3D survive job removal.
+- **3D Studio** shows only the tools supported by the local engines. With Blender installed, select **Render**, choose a still or turntable and open a GLB. For PNG-to-GLB generation, start ComfyUI with TRELLIS.2 and run the sample GPU test first. Select a completed job and choose **Save result** within 24 hours. A saved PNG still includes a preview and you can copy the local file path. Copies in Documents / NexusAI-3D survive job removal.
 - **Marketplace → Starter packs → Rendering** adds eight local calculators and checks. Try *Missing frame finder* to find gaps and duplicates in a sequence, or *VR pixel budget* to compare per-eye resolutions.
 
 ## Use llama.cpp with Android and Windows

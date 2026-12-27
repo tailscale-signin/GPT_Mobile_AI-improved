@@ -181,21 +181,68 @@ class PairedPluginIntegrationTests(unittest.TestCase):
         self.assertFalse(self.network)
 
     def test_stale_install_cannot_reenable_or_take_over_manual_connections(self):
-        for starting_owner in [None, OWNER]:
-            self.command('install_enable', 'clockcrest', owner=starting_owner)
-            self.command('disable', 'clockcrest', owner=starting_owner)
+        for provider, starting_owner in [('clockcrest', None), ('nasa-images', OWNER)]:
+            self.command('install_enable', provider, owner=starting_owner)
+            self.command('disable', provider, owner=starting_owner)
             for owner in [None, OWNER]:
                 with self.assertRaises(ControlError) as error:
-                    self.command('install_enable', 'clockcrest', owner=owner)
+                    self.command('install_enable', provider, owner=owner)
                 self.assertEqual(409, error.exception.status)
-            self.assertFalse(paired_plugins.state(self.root)['clockcrest']['enabled'])
-            self.command('enable', 'clockcrest', owner=None)
+            self.assertFalse(paired_plugins.state(self.root)[provider]['enabled'])
+            self.command('enable', provider, owner=None)
             with self.assertRaises(ControlError):
-                self.command('install_enable', 'clockcrest')
-            self.command('remove', 'clockcrest', owner=None)
+                self.command('install_enable', provider)
+            self.command('remove', provider, owner=None)
         self.command('install', 'clockcrest', owner=None)
         with self.assertRaises(ControlError):
             self.command('install_enable', 'clockcrest')
+        self.assertFalse(self.network)
+
+    def test_pc_removal_survives_reconnect_and_stale_managed_install_until_explicit_reinstall(self):
+        other = paired_plugins.owner_key(INSTALLATION, 'paired:second-phone')
+        self.command('install_enable', 'clockcrest')
+        prepared = self.admit(CLOCK)
+        removed = self.command('remove', 'clockcrest', owner=None)
+        self.assertEqual('available', removed['state'])
+        self.assertTrue(removed['skip_auto_install'])
+        self.assertFalse({'can_link', 'managed_by', 'reviewed'} & removed.keys())
+        self.assertEqual(removed, self.command('remove', 'clockcrest', owner=None))
+        for owner in (OWNER, other):
+            for action in ('install', 'install_enable', 'enable', 'disable'):
+                with self.subTest(action=action, owner=owner):
+                    with self.assertRaises(ControlError) as error:
+                        self.command(action, 'clockcrest', owner=owner)
+                    self.assertEqual(('plugin_manually_removed', 409), (error.exception.code, error.exception.status))
+        # A delayed managed removal may be acknowledged but must never erase the PC choice.
+        self.assertEqual(removed, self.command('remove', 'clockcrest'))
+        reloaded = next(row for row in paired_plugins.listings(self.root) if row['id'] == 'paired.clockcrest')
+        self.assertEqual(removed, reloaded)
+        with self.assertRaises(ControlError):
+            self.command('run', 'clockcrest', owner=None, data={'action': 'list'})
+        with self.assertRaises(ExecutionBindingError):
+            self.admit(CLOCK)
+        offer = self.command('install_enable', 'clockcrest', owner=None)
+        self.assertTrue(offer['can_link'])
+        self.assertNotIn('skip_auto_install', offer)
+        self.assertEqual(OWNER, self.command('install_enable', 'clockcrest')['managed_by'])
+        with self.assertRaises(ExecutionBindingError):
+            self.execute(prepared, ('paired_clockcrest', LOOKUP))
+        self.assertFalse(self.network)
+
+    def test_manual_and_offered_removals_are_respected_but_auto_uninstall_is_reversible(self):
+        for action in ('install', 'install_enable', 'install'):
+            with self.subTest(action=action):
+                row = self.command(action, 'nasa-images', owner=None)
+                self.assertNotIn('skip_auto_install', row)
+                self.assertEqual('enabled' if action == 'install_enable' else 'disabled', row['state'])
+                self.assertTrue(self.command('remove', 'nasa-images', owner=None)['skip_auto_install'])
+                with self.assertRaises(ControlError):
+                    self.command('install_enable', 'nasa-images')
+        self.command('install_enable', 'clockcrest')
+        row = self.command('remove', 'clockcrest')
+        self.assertEqual('available', row['state'])
+        self.assertNotIn('skip_auto_install', row)
+        self.assertEqual(OWNER, self.command('install_enable', 'clockcrest')['managed_by'])
         self.assertFalse(self.network)
 
     def test_failed_write_or_owner_check_never_reports_ready(self):

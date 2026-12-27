@@ -399,6 +399,13 @@ def retry_settings(root, args, pending):
     return value.get('result', value)
 
 
+def _draft_context(root, identity, cid, state):
+    saved = PublicActivity(root, identity).draft(cid)
+    if saved is None and not cid and not state.get('contextual_drafts'):
+        saved = {'draft': state['draft'], 'model': state['model']}
+    return dict(saved or {'draft': '', 'model': ''}, pending=state.get('pending'))
+
+
 def dispatch(root, action, args, output):
     if action == 'gateway-3d-studio':
         from desktop.mesh_studio import native_request
@@ -452,11 +459,7 @@ def dispatch(root, action, args, output):
     if action == 'draft-context':
         connected(root, args.get('identity'))
         cid = bound_text(args.get('conversation_id', ''), 256, blank=True)
-        saved = PublicActivity(root, args['identity']).draft(cid)
-        state = ChatState(root).value
-        if saved is None and not cid and not state.get('contextual_drafts'):
-            saved = {'draft': state['draft'], 'model': state['model']}
-        return dict(saved or {'draft':'','model':''}, pending=state.get('pending'))
+        return _draft_context(root, args['identity'], cid, ChatState(root).value)
     if action == 'job-catalog':
         client = connected(root, args.get('identity'))
         params = {'limit': 100, 'include_copilot': 'true'}
@@ -568,18 +571,35 @@ def dispatch(root, action, args, output):
     if action.startswith(('schedule-', 'workspace-', 'report-')):
         from desktop.workspace_actions import dispatch as workspace
         return workspace(root, action, args)
-    if action == 'draft-save':
+    if action in ('draft-save', 'draft-append'):
         lock = StateDirectoryLock(root / 'native-chat-send' / 'owner')
         lock.acquire()
         try:
             state = ChatState(root)
+            if state.error:
+                raise ValueError(state.error)
             if state.value.get('pending'):
                 raise ValueError('The original send must be checked before replacing its saved draft.')
+            append = action == 'draft-append'
+            if append and set(args) != {'draft', 'identity', 'conversation_id'}:
+                raise ValueError('Choose the original chat before adding a result.')
             text = bound_text(args.get('draft'), 32000, blank=True)
-            model = bound_text(args.get('model'), 512, blank=True)
+            model = '' if append else bound_text(args.get('model'), 512, blank=True)
             if 'conversation_id' in args:
                 connected(root, args.get('identity'))
                 cid = bound_text(args['conversation_id'], 256, blank=True)
+                if append:
+                    # Read and extend the specific conversation under the same lock as
+                    # Save and Send. A lost acknowledgement must not duplicate the result.
+                    if not text.strip() or '\x00' in text:
+                        raise ValueError('Choose a non-empty text result.')
+                    current = _draft_context(root, args['identity'], cid, state.value)
+                    model, prior = current['model'], current['draft']
+                    if prior == text or prior.endswith('\n\n' + text):
+                        return {'saved': True, 'already_present': True}
+                    text = (prior + '\n\n' if prior else '') + text
+                    if len(text.encode('utf-16-le')) > 64000:
+                        raise ValueError('The result will not fit in this draft. Copy a shorter selection.')
                 PublicActivity(root, args['identity']).save_draft(cid, text, model)
                 state.save(contextual_drafts=True, draft='' if cid else text, model=model)
             else:

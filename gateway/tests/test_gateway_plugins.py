@@ -178,6 +178,19 @@ class GatewayPluginTests(unittest.TestCase):
             self.assertEqual(503, error.exception.status)
             self.assertEqual(invalid, path.read_text(encoding='utf-8'))
 
+    def test_unreadable_public_ledger_does_not_silently_commit_offline_install(self):
+        self.call('install', 'word-count')
+        path = self.root / 'data' / 'plugins' / 'installed.json'
+        initial = path.read_bytes()
+        public = self.root / 'data' / 'paired-plugins' / 'public-v1.json'
+        public.parent.mkdir(exist_ok=True)
+        public.write_bytes(b'{')
+        with self.assertRaises(ControlError) as error:
+            self.call('install_pack', 'rendering')
+        self.assertEqual(503, error.exception.status)
+        self.assertEqual(initial, path.read_bytes())
+        self.assertEqual(b'{', public.read_bytes())
+
     def test_redirected_installation_file_rejected_before_lock_creation(self):
         with patch.object(Path, 'is_symlink', lambda p: p.name == 'installed.json'):
             with self.assertRaises(ControlError) as error:
@@ -225,6 +238,13 @@ class GatewayPluginTests(unittest.TestCase):
         self.assertEqual(linked.json(), listing)
         self.assertEqual(key, next(item['managed_by'] for item in listing['plugins'] if item['id'] == claim['id']))
         self.assertEqual(200, client.call(token, 'POST', path, dict(claim, action='run', input='{"action":"list"}')).status_code)
+        removed = dispatch(client.root, 'gateway-plugins', {'action': 'remove', 'id': claim['id']}, None)
+        self.assertEqual(removed, client.call(token, 'GET', path).json())
+        self.assertTrue(next(item for item in removed['plugins'] if item['id'] == claim['id'])['skip_auto_install'])
+        self.assertEqual(409, client.call(token, 'POST', path, claim).status_code)
+        restored = client.call(token, 'POST', path, dict(one_tap, id=claim['id'])).json()
+        self.assertTrue(next(item for item in restored['plugins'] if item['id'] == claim['id'])['can_link'])
+        self.assertEqual(200, client.call(token, 'POST', path, claim).status_code)
         render = {'action': 'run', 'id': 'lens-fov', 'input': '18 36 24'}
         self.assertIn('90.00°', client.call(token, 'POST', path, render).json()['output'])
         response = client.call(token, 'GET', path)

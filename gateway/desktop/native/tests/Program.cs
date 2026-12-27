@@ -50,6 +50,15 @@ void CheckPhoneAndMarketplace()
     Check(plugins.Filter(true, false, "", "contrast").Single().Text("id") == "starter",
         "Packs can be found by member name");
     var wordCount = plugins.Filter(false, false, "Writing", "").Single();
+    var destination = plugins.Destinations("WORD counter").First();
+    Check(destination.Route == "Marketplace/Plugins" && destination.Id == "word-count" && destination.Status.Contains("Enabled"),
+        "Find an enabled plugin by name without running it");
+    Check(plugins.Destinations("  ").Count() == 0 && plugins.Destinations("contrast").Last().Route == "Marketplace/Starter packs",
+        "Global search omits idle catalog and includes packs by member name");
+    Check(PluginCatalog.ForDraft(wordCount, "Words: 2") == "Gateway result · Word counter\nWords: 2",
+        "Draft contains tool title and output only");
+    MustReject(() => PluginCatalog.ForDraft(wordCount, new string('X', 32000)), "Draft should include heading in its limit");
+    MustReject(() => PluginCatalog.ForDraft(wordCount, " "), "Empty plugin output offered for drafting");
     Check(PluginCatalog.RunRequest(wordCount, "Nexus AI").Text("input") == "Nexus AI", "Run preserves text");
     MustReject(() => PluginCatalog.RunRequest(plugins.Filter(false, true, "Colour", "").Single(), "text"),
         "Disabled plugin ran");
@@ -69,6 +78,12 @@ void CheckPhoneAndMarketplace()
     var before = listing.DeepClone().AsObject();
     before.Array("plugins").Add(shared);
     var previous = new PluginCatalog(before.DeepClone().AsObject());
+    shared["skip_auto_install"] = true;
+    Check(new PluginCatalog(before).Destinations("Earth").Single().Status.Contains("Removed"), "Explicit reinstall after removal");
+    shared["can_link"] = true;
+    MustReject(() => new PluginCatalog(before), "Removed provider cannot simultaneously offer linking");
+    shared.Remove("can_link");
+    shared.Remove("skip_auto_install");
     shared["state"] = "disabled";
     var disabled = new PluginCatalog(before.DeepClone().AsObject());
     Check(!disabled.Confirms("install_enable", "paired.earth", previous) &&

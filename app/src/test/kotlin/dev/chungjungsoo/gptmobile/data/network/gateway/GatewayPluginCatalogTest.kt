@@ -56,6 +56,19 @@ class GatewayPluginCatalogTest {
         assertTrue(runCatching { receipt(item.copy(managedBy = owner, canLink = false), managed) }.isSuccess)
     }
 
+    @Test fun onlyRemovedPublicEntriesCanPauseAutomaticInstall() {
+        val removed = words.copy(id = "paired.polyhaven", skipAutoInstall = true)
+        val command = GatewayPluginRequest("remove", removed.id)
+        fun read(item: GatewayPlugin) = GatewayControlResponse(200, Json.encodeToString(GatewayPluginCatalog(1, listOf(item), emptyList())))
+            .pluginResult(command, Json)
+        val catalog = read(removed) as GatewayPluginCatalog
+        assertTrue(catalog.plugins.single().skipAutoInstall)
+        assertFalse((read(removed.copy(skipAutoInstall = false)) as GatewayPluginCatalog).plugins.single().skipAutoInstall)
+        assertTrue(runCatching { catalog.copy(plugins = listOf(words.copy(skipAutoInstall = true))).validate() }.isFailure)
+        assertTrue(runCatching { catalog.copy(plugins = listOf(removed.copy(state = "enabled"))).validate() }.isFailure)
+        assertTrue(runCatching { catalog.copy(plugins = listOf(removed.copy(reviewed = listOf("assets")))).validate() }.isFailure)
+    }
+
     @Test fun packsPreserveDisabledToolsAndMustConfirmEveryMember() {
         val request = GatewayPluginRequest("install_pack", pack.id)
         fun reply(value: GatewayPluginCatalog) = GatewayControlResponse(200, Json.encodeToString(value)).pluginResult(request, Json)

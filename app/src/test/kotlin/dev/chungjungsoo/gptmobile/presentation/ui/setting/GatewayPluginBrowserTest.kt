@@ -4,7 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -14,6 +14,8 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPlugin
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginCatalog
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginOutput
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -82,6 +84,84 @@ class GatewayPluginBrowserTest {
             live.value = true
         }
         compose.onNodeWithText("Installed · Off").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf("install"), commands) }
+    }
+
+    @Test fun manualRemovalRemainsVisibleAndCanBeExplicitlyRestored() {
+        var plugin = public.copy(state = "enabled", managedBy = "b".repeat(64))
+        compose.setContent {
+            MaterialTheme {
+                GatewayPluginBrowser("Studio", true, true, {}) { request ->
+                    if (request != null) commands += request.action
+                    when (request?.action) {
+                        "remove" -> plugin = public.copy(skipAutoInstall = true)
+                        "install_enable" -> plugin = public.copy(state = "enabled", canLink = true)
+                    }
+                    GatewayPluginCatalog(1, listOf(plugin), emptyList())
+                }
+            }
+        }
+        compose.onNodeWithText("Open").performScrollTo().performClick()
+        compose.onNodeWithText("Remove").performScrollTo().performClick()
+        compose.onNodeWithText("Removed from this PC. Automatic sync won’t reinstall it.").assertIsDisplayed()
+        compose.onNodeWithText("Back to plugins").performClick()
+        compose.onNodeWithContentDescription("Refresh plugins").performClick()
+        compose.onNodeWithText("Removed · Auto-install off").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf("remove"), commands) }
+        compose.onNodeWithText("Install & enable").performScrollTo().performClick()
+        compose.onNodeWithText("Ready on PC").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf("remove", "install_enable"), commands) }
+    }
+
+    @Test fun aLateInstallReplyAfterReconnectCannotOverwriteChangesOnThePc() {
+        val live = mutableStateOf(true)
+        val delayed = CompletableDeferred<Unit>()
+        var plugin = offline
+        compose.setContent {
+            MaterialTheme {
+                GatewayPluginBrowser("Studio", true, live.value, {}) { request ->
+                    if (request != null) {
+                        commands += request.action
+                        delayed.await()
+                        GatewayPluginCatalog(1, listOf(offline.copy(state = "enabled")), emptyList())
+                    } else {
+                        GatewayPluginCatalog(1, listOf(plugin), emptyList())
+                    }
+                }
+            }
+        }
+        compose.onNodeWithTag("gateway_install_${offline.id}").performScrollTo().performClick()
+        compose.runOnIdle { live.value = false }
+        compose.onNodeWithText("Reconnect your Gateway to use these tools.").assertIsDisplayed()
+        compose.runOnIdle {
+            plugin = offline.copy(state = "disabled")
+            live.value = true
+        }
+        compose.runOnIdle { delayed.complete(Unit) }
+        compose.mainClock.advanceTimeBy(500L)
+        compose.onNodeWithText("Installed · Off").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf("install"), commands) }
+    }
+
+    @Test fun aTransportCancellationBlocksResubmissionUntilReadback() {
+        var plugin = offline
+        compose.setContent {
+            MaterialTheme {
+                GatewayPluginBrowser("Studio", true, true, {}) { request ->
+                    if (request != null) {
+                        commands += request.action
+                        plugin = offline.copy(state = "enabled")
+                        throw CancellationException("Transport stopped")
+                    }
+                    GatewayPluginCatalog(1, listOf(plugin), emptyList())
+                }
+            }
+        }
+        val install = compose.onNodeWithTag("gateway_install_${offline.id}")
+        install.performScrollTo().performClick()
+        install.assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Refresh plugins").performClick()
+        compose.onNodeWithText("Ready on PC").assertIsDisplayed()
         compose.runOnIdle { assertEquals(listOf("install"), commands) }
     }
 

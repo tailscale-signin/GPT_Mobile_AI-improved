@@ -176,6 +176,25 @@ class PairedMarketplaceSyncTest {
     }
 
     @Test
+    fun manualPcRemovalPersistsAcrossReconnectAndDoesNotBlockOtherInstalls() = runTest {
+        val removed = "paired.meteostat"
+        val fresh = "paired.artnap"
+        val desired = mapOf(removed to true, fresh to true)
+        val gateway = Pc(desired.keys)
+        gateway.rows[removed] = gateway.rows.getValue(removed).copy(skipAutoInstall = true)
+        repeat(2) {
+            assertTrue(reconcilePairedPlugins(desired, owner, desired.keys, gateway::exchange))
+            assertTrue(gateway.rows.getValue(removed).skipAutoInstall)
+        }
+        assertTrue(reconcilePairedPlugins(desired, owner, gateway::exchange))
+        assertEquals(listOf(fresh), gateway.commands.map { it.id })
+        gateway.rows[removed] = gateway.rows.getValue(removed).copy(skipAutoInstall = false, state = "enabled", canLink = true)
+        assertTrue(reconcilePairedPlugins(desired, owner, desired.keys, gateway::exchange))
+        assertEquals(listOf(fresh, removed), gateway.commands.map { it.id })
+        assertEquals(owner, gateway.rows.getValue(removed).managedBy)
+    }
+
+    @Test
     fun aDesktopInstallBetweenReadAndWriteCannotBeClaimedWithoutProfileAccess() = runTest {
         val id = "paired.meteostat"
         val gateway = Pc(setOf(id))

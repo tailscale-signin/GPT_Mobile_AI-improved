@@ -22,6 +22,9 @@ PREFIX = 'paired.'
 # treat this as a different owner, so they cannot claim it during auto-sync.
 # Real management keys are bound to an installation and principal with "|".
 _LINK_OFFER = hashlib.sha256(b'gateway-public-link-offer-v1').hexdigest()
+# Keep an explicit removal in the same transaction as revocation. Older PCs
+# read the marker as a disabled entry managed elsewhere, never an enabled grant.
+_MANUAL_REMOVAL = hashlib.sha256(b'gateway-public-manual-removal-v1').hexdigest()
 MAX_BYTES = 2_000_000
 _ALLOWED_HEADERS = frozenset(('accept', 'user-agent', 'content-type', 'mcp-protocol-version',
                               'mcp-method', 'mcp-name', 'mcp-session-id'))
@@ -59,6 +62,7 @@ def _read(path):
                 or not isinstance(item, dict) or set(item) != {'enabled', 'owner', 'revision'}
                 or type(item['enabled']) is not bool or not isinstance(item['owner'], str)
                 or item['owner'] and not re.fullmatch('[a-f0-9]{64}', item['owner'])
+                or item['owner'] == _MANUAL_REMOVAL and item['enabled']
                 or not isinstance(item['revision'], str) or not re.fullmatch('[a-f0-9]{32}', item['revision'])):
             raise ValueError
     return rows
@@ -87,6 +91,14 @@ def state(root, command=None, *, owner=None, authorize=None):
         if authorize:
             authorize()
         before = rows.get(provider)
+        if before and before['owner'] == _MANUAL_REMOVAL:
+            if action == 'remove':
+                return rows
+            if managed or action not in ('install', 'install_enable'):
+                raise ControlError('plugin_manually_removed', 409,
+                                   'This connection was removed. Install it again in Gateway Marketplace to restore it.')
+            # Explicit Install or Install & enable replaces the marker in one write.
+            before = None
         if action == 'install_enable':
             # One transaction, including the first authorized phone's claim.
             # A delayed install must never reverse a disable, transfer an
@@ -103,9 +115,12 @@ def state(root, command=None, *, owner=None, authorize=None):
         elif before and managed and managed != before['owner']:
             raise ControlError('plugin_managed_elsewhere', 409, 'Another owner manages this connection.')
         elif action == 'remove':
-            if not before:
-                return rows
-            del rows[provider]
+            if managed:
+                if not before:
+                    return rows
+                del rows[provider]
+            else:
+                rows[provider] = dict(enabled=False, owner=_MANUAL_REMOVAL, revision=uuid.uuid4().hex)
         elif action == 'install' and before:
             return rows
         else:
@@ -133,7 +148,8 @@ def state(root, command=None, *, owner=None, authorize=None):
 def _manager(command, owner):
     if 'managed_by' not in command:
         return ''
-    if not owner or owner == _LINK_OFFER or command['managed_by'] != owner:
+    if (not isinstance(owner, str) or not re.fullmatch('[a-f0-9]{64}', owner)
+            or owner in (_LINK_OFFER, _MANUAL_REMOVAL) or command['managed_by'] != owner):
         raise ControlError('plugin_owner_changed', 409)
     return owner
 
@@ -146,7 +162,9 @@ def listings(root):
                    description=entry['description'] + ' Public requests run on this Gateway. Use only public inputs.',
                    example='{"action":"list"}',
                    state='available' if not saved else ('enabled' if saved['enabled'] else 'disabled'))
-        if saved and saved['owner'] == _LINK_OFFER:
+        if saved and saved['owner'] == _MANUAL_REMOVAL:
+            row.update(state='available', skip_auto_install=True)
+        elif saved and saved['owner'] == _LINK_OFFER:
             row['can_link'] = saved['enabled']
         elif saved and saved['owner']:
             row['managed_by'] = saved['owner']

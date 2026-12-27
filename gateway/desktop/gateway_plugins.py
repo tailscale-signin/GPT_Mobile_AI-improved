@@ -132,11 +132,14 @@ def plugins(root, command, *, owner=None, authorize=None):
             installed[key] = action == 'enable'
         if len(installed) > 512:
             raise ValueError
+        # Validate the other half of the catalog under this same lock. A
+        # damaged public ledger must not turn a completed install into a 503.
+        listing = _listing(installed, root)
         if original != installed:
             atomic_json(path, {'version': 1, 'installed': installed}, retry_windows_sharing=True)
             if _read(path) != installed:
                 raise ValueError
-        return _listing(installed, root)
+        return listing
     except StateDirectoryAlreadyOwned:
         raise ControlError('plugins_busy', 409, 'Another plugin action is running. Refresh in a moment.') from None
     except (OSError, ValueError, RecursionError):

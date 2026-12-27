@@ -843,7 +843,9 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/SmartReplyTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceQuickReplyTest.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh/MeshTurntable.kt",
-    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/MeshFrames.kt"
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/MeshFrames.kt",
+    "gateway/desktop/smoke_windows.py",
+    "gateway/tests/test_gateway_desktop_native_bridge.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

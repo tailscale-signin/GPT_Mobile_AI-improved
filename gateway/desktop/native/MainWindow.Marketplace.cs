@@ -10,6 +10,7 @@ namespace Gateway.Desktop;
 public partial class MainWindow
 {
     private string? requestedPlugin;
+    private Func<string, bool>? selectMarketplaceItem;
     private Func<Task>? checkPluginChanges;
     private readonly SemaphoreSlim pluginOperations = new(1, 1);
 
@@ -53,9 +54,15 @@ public partial class MainWindow
         var find = new StackPanel { Margin = new Thickness(0, 0, 10, 0) };
         var query = Ui.Field(find, packs ? "Search packs or included tools" : "Search plugins");
         query.MaxLength = 120;
+        query.Padding = new Thickness(10, 4, 10, 4);
+        query.VerticalContentAlignment = VerticalAlignment.Center;
+        query.Margin = new Thickness(0, 0, 0, 8);
+        query.Height = 44;
         tools.Children.Add(find);
         var categories = new StackPanel { Width = 180, Margin = new Thickness(0, 0, 10, 0) };
         var category = Ui.Select(categories, "Category", ["All categories"]);
+        category.Margin = query.Margin;
+        category.Height = query.Height;
         Grid.SetColumn(categories, 1);
         if (!packs) tools.Children.Add(categories);
 
@@ -65,6 +72,8 @@ public partial class MainWindow
         var busy = new ProgressBar { Height = 3, Margin = new Thickness(0, 0, 0, 8),
             IsIndeterminate = !ReducedMotion && !captureMode, Visibility = Visibility.Hidden };
         AutomationProperties.SetName(busy, "Reading Gateway plugin state");
+        message.Margin = new Thickness(0, 0, 0, 4);
+        count.Margin = message.Margin;
         var header = Ui.Column(tools, count, message, busy);
         DockPanel.SetDock(header, Dock.Top);
         workspace.Children.Add(header);
@@ -163,6 +172,7 @@ public partial class MainWindow
             {
                 string access = state switch
                 {
+                    "available" when selected.Flag("skip_auto_install") => "Removed on this PC. Automatic sync will leave it off until you install it again.",
                     "available" => "Install & enable lets the first authorized Nexus AI owner link this connection. Removing it on that phone also removes it here. Install only keeps it off.",
                     "disabled" => "Off on this PC. Enable it here for manual use.",
                     _ when selected["managed_by"] is not null => "Linked to Nexus AI. Changing its state here ends automatic management.",
@@ -205,7 +215,14 @@ public partial class MainWindow
                 runStatus.Text = "Result copied.";
                 return Task.CompletedTask;
             }));
-            output.Children.Add(Ui.Actions(copy));
+            var toChat = Ui.Button("Add to chat draft", () => Run(async () =>
+            {
+                if (!Active() || writing) return;
+                try { await AppendDraft(PluginCatalog.ForDraft(selected, result.Text)); }
+                catch (Exception error) { runStatus.Text = error.Message; runStatus.BringIntoView(); }
+            }), true);
+            toChat.ToolTip = "Append to your current chat for review. Nothing is sent.";
+            output.Children.Add(Ui.Actions(toChat, copy));
             output.Visibility = Visibility.Collapsed;
             void Invalidate()
             {
@@ -237,8 +254,11 @@ public partial class MainWindow
                     output.Visibility = Visibility.Visible;
                     bool lookupFailed = publicConnection && JsonNode.Parse(result.Text) is JsonObject data &&
                         data["isError"] is JsonValue flag && flag.TryGetValue<bool>(out var failed) && failed;
+                    toChat.IsEnabled = !lookupFailed && !string.IsNullOrWhiteSpace(result.Text) && result.Text.Length <= 32000;
                     runStatus.Text = lookupFailed ? "Lookup failed. See the result below."
-                        : copy.IsEnabled ? "Finished." : "Finished with an empty result.";
+                        : !copy.IsEnabled ? "Finished with an empty result."
+                        : result.Text.Length > 32000 ? "Too long for a draft. Copy a shorter selection."
+                        : "Ready. Add the result to a draft to review it before sending.";
                     result.BringIntoView();
                 }
                 catch (Exception error)
@@ -257,7 +277,8 @@ public partial class MainWindow
 
         static string StateLabel(JsonObject item) => item.Text("state") switch
         {
-            "enabled" => "Enabled", "disabled" => "Disabled", _ => "Available"
+            "enabled" => "Enabled", "disabled" => "Disabled",
+            _ when item.Flag("skip_auto_install") => "Removed", _ => "Available"
         };
 
         void Filter()
@@ -270,7 +291,8 @@ public partial class MainWindow
             list.Items.Clear();
             foreach (var entry in rows)
             {
-                string summary = packs ? $"{catalog.Members(entry).Length} plugins" : entry.Text("category") + "  ·  " + StateLabel(entry);
+                string summary = packs ? $"{catalog.Members(entry).Count(p => p.Text("state") != "available")} of {catalog.Members(entry).Length} installed"
+                    : entry.Text("category") + "  ·  " + StateLabel(entry);
                 var item = new ListBoxItem { Tag = entry, Padding = new Thickness(10, 10, 8, 2),
                     Content = WithIcon(PluginGlyph(entry), Ui.Column(Ui.Text(entry.Text("title"), 15, bold: true),
                         Ui.Text(summary, 13, entry.Text("state") == "enabled" ? "PrimaryBrush" : "MutedBrush")),
@@ -281,7 +303,7 @@ public partial class MainWindow
             }
             if (list.SelectedIndex < 0 && rows.Length > 0) list.SelectedIndex = 0;
             if (list.SelectedItem is not null) list.ScrollIntoView(list.SelectedItem);
-            count.Text = $"{rows.Length} {(packs ? "packs" : "plugins")} shown   ·   {catalog.Installed} of {catalog.Plugins.Length} installed   ·   {catalog.Enabled} enabled";
+            count.Text = $"{rows.Length} {(packs ? "packs" : "plugins")}   ·   {catalog.Installed} installed   ·   {catalog.Enabled} enabled";
             rebuilding = false;
             ShowDetail();
         }
@@ -335,11 +357,12 @@ public partial class MainWindow
                 message.Text = action switch
                 {
                     "install_pack" => "Pack installed. Select an included plugin to run it.",
+                    "remove" when id!.StartsWith("paired.", StringComparison.Ordinal) => "Removed. Sync will leave it off until you install it again.",
                     "remove" => "Removed from this PC.",
                     "disable" => "Plugin disabled on this PC.",
                     "install" when id!.StartsWith("paired.", StringComparison.Ordinal) => "Installed and off. Choose Enable to run it manually.",
                     "install" or "install_enable" or "enable" => "Ready on this PC. Run the example or enter your own input.",
-                    _ => packs ? "Choose a collection to see its tools." : "Select a plugin to see its example and controls."
+                    _ => ""
                 };
             }
             catch (Exception error)
@@ -409,9 +432,21 @@ public partial class MainWindow
             }
             finally { observing = false; }
         };
+        selectMarketplaceItem = id =>
+        {
+            if (!Active() || writing || catalog == null) return false;
+            if (((list.SelectedItem as ListBoxItem)?.Tag as JsonObject).Text("id", "") == id) return true;
+            rebuilding = true;
+            category.SelectedIndex = 0;
+            query.Clear();
+            preferred = id;
+            rebuilding = false;
+            Filter();
+            return ((list.SelectedItem as ListBoxItem)?.Tag as JsonObject).Text("id", "") == id;
+        };
         var refresh = Ui.Button("Refresh", () => Run(() => Load()));
         refresh.VerticalAlignment = VerticalAlignment.Bottom;
-        refresh.Margin = new Thickness(0, 0, 0, 12);
+        refresh.Margin = query.Margin;
         Grid.SetColumn(refresh, 2);
         tools.Children.Add(refresh);
         list.SelectionChanged += (_, _) => { if (!rebuilding) ShowDetail(); };

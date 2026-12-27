@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using Gateway.Desktop.Core;
 
 namespace Gateway.Desktop;
@@ -13,7 +14,8 @@ public partial class MainWindow
 
     private void BuildImageStudio()
     {
-        int viewEpoch = epoch;
+        int viewEpoch = epoch, revision = 0, remaining = 0;
+        var watch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
         bool Active() => !closed && epoch == viewEpoch;
         var headline = Ui.Text("Checking this PC…", 24, bold: true);
         var details = Ui.Text("", 15, "MutedBrush");
@@ -47,6 +49,28 @@ public partial class MainWindow
         existing.Click += (_, _) => Run(() => Change("external"));
         choices.Visibility = Visibility.Collapsed;
         page.Children.Add(choices);
+        watch.Tick += (_, _) => Run(Observe);
+        controls.Unloaded += (_, _) => watch.Stop();
+
+        // Check readiness while the page is visible, including after navigating
+        // back to an in-flight install. Never repeat setup or block Turn off.
+        async Task Observe()
+        {
+            if (!Active()) { watch.Stop(); return; }
+            if (!IsVisible || WindowState == WindowState.Minimized) return;
+            watch.Stop();
+            int stamp = revision;
+            remaining--;
+            try
+            {
+                var status = await Call("gateway-image-studio", new JsonObject { ["operation"] = "status" });
+                if (Active() && stamp == revision) Show(status);
+            }
+            catch (Exception)
+            {
+                if (Active() && stamp == revision) details.Text = "Status checks paused. Refresh to reconnect.";
+            }
+        }
 
         void Show(JsonObject result)
         {
@@ -65,6 +89,15 @@ public partial class MainWindow
             details.Text = state == "off" ? "Create and edit images from Nexus AI on this PC. Photos stay on the local route."
                 : state == "ready" && names.Length == 0 ? "Refresh to check for compatible models."
                 : result.Text("message", "Check the renderer and refresh.");
+            if (RenderStudio.WatchRenderer(result))
+            {
+                if (remaining > 0)
+                {
+                    details.Text += " Checking automatically…";
+                    watch.Start();
+                }
+                else details.Text += " Refresh status to check again.";
+            }
             hardware.Text = RenderStudio.Hardware(result);
             hardware.Visibility = hardware.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             off.Visibility = state == "off" ? Visibility.Collapsed : Visibility.Visible;
@@ -96,6 +129,9 @@ public partial class MainWindow
                 "Download and verify ComfyUI from GitHub and FLUX.2 Klein model files from Hugging Face? This needs up to 14 GB of downloads and 26 GB of free space. Gateway will start the renderer on this PC.",
                 "Install Image Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
             if (!Active()) return;
+            watch.Stop();
+            revision++;
+            remaining = 30;
             choices.IsEnabled = controls.IsEnabled = false;
             models.Visibility = off.Visibility = hardware.Visibility = Visibility.Collapsed;
             headline.Text = operation switch
@@ -121,16 +157,6 @@ public partial class MainWindow
                         if (Active() && note is JsonObject update) details.Text = update.Text("message");
                     });
                 var result = await work;
-                // Retry only the status check, never the download or activation.
-                if (imageSetupWork == work) imageSetupWork = null;
-                for (int i = 0; Active() && (operation is "install" or "managed") && result.Text("state") == "waiting" && i < 30; i++)
-                {
-                    headline.Text = "Starting the managed renderer…";
-                    details.Text = result.Text("message");
-                    await Task.Delay(2000);
-                    if (!Active()) return;
-                    result = await Call("gateway-image-studio", new JsonObject { ["operation"] = "status" });
-                }
                 if (Active()) Show(result);
             }
             catch (Exception error)

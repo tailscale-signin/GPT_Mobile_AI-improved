@@ -1,8 +1,10 @@
+using System.IO;
 using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Gateway.Desktop.Core;
 using Microsoft.Win32;
@@ -15,7 +17,8 @@ public partial class MainWindow
     {
         int view = epoch, revision = 0;
         bool Active() => !closed && view == epoch;
-        bool busy = false, observing = false, smokePending = false;
+        bool busy = false, observing = false, smokePending = false, currentJobs = false;
+        DateTimeOffset? nextExpiry = null;
         var poll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
         var headline = Ui.Text("Checking local engines…", 24, bold: true);
         var engines = Ui.Text("", 15, "MutedBrush");
@@ -57,30 +60,41 @@ public partial class MainWindow
         var save = StudioButton("Save result", true);
         var cancel = StudioButton("Cancel job");
         var forget = StudioButton("Remove");
+        settings.Children.Add(fields);
+        settings.Children.Add(hint);
+        settings.Children.Add(Ui.Actions(submit));
+        var savedPath = Ui.Text("", 14, "MutedBrush");
+        var preview = new Image { MaxHeight = 220, Visibility = Visibility.Collapsed };
+        AutomationProperties.SetName(preview, "Preview of the last saved still on this PC");
+        var copy = Ui.Button("Copy file path", () =>
+        {
+            try { Clipboard.SetText(savedPath.Text); statusLine.Text = "Saved path copied."; }
+            catch (System.Runtime.InteropServices.ExternalException) { statusLine.Text = "Clipboard busy. Try again."; }
+        });
+        var saved = Ui.Column(Ui.Text("Last saved on this PC", 15, bold: true), preview, savedPath, Ui.Actions(copy));
+        saved.Visibility = Visibility.Collapsed;
+        var jobPanel = Ui.Column(Ui.Text("Local jobs", 19, bold: true), statusLine, jobs, progress, detail,
+            Ui.Actions(save, cancel, forget), saved,
+            Ui.Text("Results expire after 24 hours. Saved copies stay in Documents / NexusAI-3D.", 14, "MutedBrush"));
+        page.Children.Add(StudioColumns(Ui.Card(settings), Ui.Card(jobPanel)));
+
         refresh.Click += (_, _) => Run(Refresh);
         submit.Click += (_, _) => Run(Submit);
         save.Click += (_, _) => Run(() => Selected("save"));
         cancel.Click += (_, _) => Run(() => Selected("cancel"));
         forget.Click += (_, _) => Run(() => Selected("forget"));
-        settings.Children.Add(fields);
-        settings.Children.Add(hint);
-        settings.Children.Add(Ui.Actions(submit));
-        var jobPanel = Ui.Column(Ui.Text("Local jobs", 19, bold: true), statusLine, jobs, progress, detail,
-            Ui.Actions(save, cancel, forget),
-            Ui.Text("Results expire after 24 hours. Saved copies stay in Documents / NexusAI-3D.", 14, "MutedBrush"));
-        page.Children.Add(StudioColumns(Ui.Card(settings), Ui.Card(jobPanel)));
 
         RenderStudio.Tool? Current() => operation.SelectedItem as RenderStudio.Tool;
         void Controls()
         {
             var tool = Current();
-            bool ready = tool != null && !(smokePending && tool.Group == "Create");
+            bool ready = currentJobs && tool != null && !(smokePending && tool.Group == "Create");
             refresh.IsEnabled = settings.IsEnabled = !busy;
             submit.IsEnabled = ready && !busy;
             var row = Ui.Selected(jobs);
-            save.IsEnabled = !busy && RenderStudio.CanSave(row);
-            cancel.IsEnabled = !busy && RenderStudio.Pending(row);
-            forget.IsEnabled = !busy && RenderStudio.CanForget(row);
+            save.IsEnabled = currentJobs && !busy && RenderStudio.CanSave(row);
+            cancel.IsEnabled = currentJobs && !busy && RenderStudio.Pending(row);
+            forget.IsEnabled = currentJobs && !busy && RenderStudio.CanForget(row) && RenderStudio.Expiry(row) > DateTimeOffset.UtcNow;
         }
         void Adjust()
         {
@@ -167,6 +181,8 @@ public partial class MainWindow
                 if (file.Number("bytes") is double bytes)
                     message += $"   ·   {file.Text("name")}   ·   {bytes / 1048576:N2} MiB";
             }
+            if (RenderStudio.Expiry(row) is DateTimeOffset expires)
+                message += expires <= DateTimeOffset.UtcNow ? "   ·   Expired" : $"   ·   Expires {expires.LocalDateTime:g}";
             if (RenderStudio.Progress(row) is double amount && RenderStudio.Pending(row))
             {
                 var previous = progress.Value;
@@ -187,15 +203,33 @@ public partial class MainWindow
         async Task LoadJobs(string? focus = null)
         {
             int stamp = revision;
-            var data = await Call("gateway-3d-studio", new JsonObject { ["action"] = "jobs" });
-            if (!Active() || stamp != revision) return;
-            if (data["jobs"] is not JsonArray result)
-                throw new InvalidOperationException("Job status unavailable. Check engines and jobs to reconnect.");
-            var rows = result.OfType<JsonObject>().ToArray();
+            JsonObject[] rows;
+            try
+            {
+                var data = await Call("gateway-3d-studio", new JsonObject { ["action"] = "jobs" });
+                if (!Active() || stamp != revision) return;
+                rows = RenderStudio.ReadJobs(data);
+            }
+            catch
+            {
+                if (Active() && stamp == revision)
+                {
+                    currentJobs = false;
+                    poll.Stop();
+                    progress.Visibility = Visibility.Collapsed;
+                    detail.Text = "Last known state. Check engines and jobs before another action.";
+                    Controls();
+                }
+                throw;
+            }
+            currentJobs = true;
             bool checkTest = smokePending;
             smokePending = rows.Any(item => item.Text("operation") == "smoke" && RenderStudio.Pending(item));
-            if (rows.Any(RenderStudio.Pending)) poll.Start(); else poll.Stop();
-            focus ??= Ui.Selected(jobs)?.Text("id");
+            var pending = rows.Count(RenderStudio.Pending);
+            nextExpiry = pending > 0 ? null : rows.Select(RenderStudio.Expiry).Min();
+            if (pending > 0 || nextExpiry != null) poll.Start(); else poll.Stop();
+            bool submitted = focus != null;
+            focus = RenderStudio.Selection(rows, focus ?? Ui.Selected(jobs)?.Text("id"), initial: jobs.Items.Count == 0);
             // Update in place so a progress tick preserves focus and scrolling.
             var existing = jobs.Items.OfType<ListBoxItem>().ToDictionary(item => ((JsonObject)item.Tag).Text("id"));
             foreach (var item in existing.Values.Where(old => !rows.Any(row => row.Text("id") == ((JsonObject)old.Tag).Text("id"))))
@@ -216,8 +250,9 @@ public partial class MainWindow
                 AutomationProperties.SetName(entry, summary);
                 if (focus == id) jobs.SelectedItem = entry;
             }
-            if (jobs.SelectedIndex < 0 && rows.Length > 0) jobs.SelectedIndex = 0;
-            if (rows.Length == 0) statusLine.Text = "Your first render will appear here.";
+            if (focus == null) jobs.SelectedIndex = -1;
+            if (submitted && focus == null) statusLine.Text = "New job not listed. Check engines and jobs before trying again.";
+            else if (rows.Length == 0) statusLine.Text = "Your first render will appear here.";
             else if (smokePending) statusLine.Text = "Waiting for the GPU test to finish…";
             else if (checkTest || statusLine.Text == "Your first render will appear here.") statusLine.Text = "";
             PresentSelection();
@@ -231,6 +266,8 @@ public partial class MainWindow
         {
             if (!Active()) { poll.Stop(); return; }
             if (busy || observing || !IsVisible || WindowState == WindowState.Minimized) return;
+            // No bridge traffic for a finished job until its actual retention deadline.
+            if (nextExpiry > DateTimeOffset.UtcNow) return;
             observing = true;
             int stamp = revision;
             try { await LoadJobs(); }
@@ -280,7 +317,7 @@ public partial class MainWindow
         Task Submit() => Execute(async () =>
         {
             var tool = Current();
-            if (tool == null || !available.Contains(tool) || (tool.Group == "Create" && smokePending)) return;
+            if (!currentJobs || tool == null || !available.Contains(tool) || (tool.Group == "Create" && smokePending)) return;
             string? path = null;
             if (tool.Id == "smoke")
             {
@@ -333,16 +370,46 @@ public partial class MainWindow
         Task Selected(string action) => Execute(async () =>
         {
             var row = Ui.Selected(jobs);
-            if (row == null || (action == "cancel" && !RenderStudio.Pending(row))
+            if (!currentJobs || row == null || RenderStudio.Expiry(row) <= DateTimeOffset.UtcNow || (action == "cancel" && !RenderStudio.Pending(row))
                 || (action == "save" && !RenderStudio.CanSave(row)) || (action == "forget" && !RenderStudio.CanForget(row))) return;
             if (action == "forget" && (MessageBox.Show(this,
                 "Remove this job and its result from Gateway? Saved copies in Documents will stay on this PC.",
                 "Remove job", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes || !Active())) return;
-            var response = await Call("gateway-3d-studio", new JsonObject { ["action"] = action, ["id"] = row.Text("id") });
+            JsonObject response;
+            try { response = await Call("gateway-3d-studio", new JsonObject { ["action"] = action, ["id"] = row.Text("id") }); }
+            catch
+            {
+                if (Active()) await LoadJobs();
+                throw;
+            }
             if (!Active()) return;
+            if (action == "save" && response.Text("path", "") is { Length: > 0 } path)
+            {
+                savedPath.Text = path;
+                saved.Visibility = Visibility.Visible;
+                preview.Source = null;
+                preview.Visibility = Visibility.Collapsed;
+                if (row.Text("operation") == "render")
+                {
+                    try
+                    {
+                        var bitmap = await Task.Run(() => SavedStill(row, path));
+                        if (!Active()) return;
+                        preview.Source = bitmap;
+                        if (bitmap != null) preview.Visibility = Visibility.Visible;
+                    }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException
+                        or FormatException or System.Runtime.InteropServices.COMException)
+                    {
+                        // Preview availability never changes the confirmed save.
+                    }
+                }
+                if (!Active()) return;
+                saved.BringIntoView();
+            }
             statusLine.Text = action switch
             {
-                "save" when response.Text("path", "").Length > 0 => "Saved to " + response.Text("path"),
+                "save" when response.Text("path", "").Length > 0 => $"Saved a copy of job {row.Text("id")[..8]}.",
                 "forget" when response.Flag("forgotten") => "Job removed.",
                 "cancel" when response.Text("id") == row.Text("id") => response.Text("message"),
                 _ => "Could not confirm this action. Check the job before trying again."
@@ -351,5 +418,28 @@ public partial class MainWindow
         });
         Controls();
         Run(Refresh);
+    }
+
+    private static BitmapImage? SavedStill(JsonObject job, string path)
+    {
+        // Read only the named local copy. Never open a URL or decode arbitrary content.
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents", "NexusAI-3D");
+        if (!string.Equals(Path.GetDirectoryName(path), folder, StringComparison.OrdinalIgnoreCase) ||
+            !Path.GetFileName(path).StartsWith(job.Text("id")[..8] + "-", StringComparison.OrdinalIgnoreCase) ||
+            !path.EndsWith("-preview.png", StringComparison.OrdinalIgnoreCase)) return null;
+        using var input = File.OpenRead(path);
+        if (input.Length is <= 0 or > 32 * 1048576 || input.Length != job.Array("artifacts")[0].Number("bytes")) return null;
+        var bytes = new byte[(int)input.Length];
+        input.ReadExactly(bytes);
+        if (!RenderStudio.MatchesPreview(job, bytes)) return null;
+        using var source = new MemoryStream(bytes, writable: false);
+        var bitmap = new BitmapImage();
+        bitmap.BeginInit();
+        bitmap.CacheOption = BitmapCacheOption.OnLoad;
+        bitmap.DecodePixelWidth = 512;
+        bitmap.StreamSource = source;
+        bitmap.EndInit();
+        bitmap.Freeze();
+        return bitmap;
     }
 }

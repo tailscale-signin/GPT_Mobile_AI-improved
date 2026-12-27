@@ -65,8 +65,9 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginRequest
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginResponse
 import dev.chungjungsoo.gptmobile.data.network.gateway.PLUGIN_INPUT_BYTES
 import dev.chungjungsoo.gptmobile.data.network.gateway.offersInstallAndEnable
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -121,12 +122,15 @@ internal fun GatewayPluginBrowser(
     fun submit(request: GatewayPluginRequest?) {
         if (!live || busy || request != null && needsRead) return
         revision++
+        val started = revision
         busy = true
         notice = null
         result = null
         scope.launch {
             try {
-                when (val reply = latestExchange(request)) {
+                val reply = latestExchange(request)
+                if (started != revision) return@launch
+                when (reply) {
                     is GatewayPluginOutput -> result = reply.output
                     is GatewayPluginCatalog -> {
                         accept(reply)
@@ -137,6 +141,8 @@ internal fun GatewayPluginBrowser(
                                 item.publicConnection -> "Installed. Open the plugin and choose Enable to use it."
                                 else -> "Already installed. Your previous choice to keep it off was preserved."
                             }
+                        } else if (request?.action == "remove" && reply.plugins.any { it.id == request.id && it.skipAutoInstall }) {
+                            notice = "Removed from this PC. Automatic sync won’t reinstall it."
                         } else if (request?.action == "install_pack") {
                             tab = "Installed"
                             category = null
@@ -145,14 +151,13 @@ internal fun GatewayPluginBrowser(
                         }
                     }
                 }
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (failure: GatewayPluginFailure) {
-                needsRead = failure.requiresRefresh
-                notice = failure.guidance
-            } catch (_: Exception) {
-                needsRead = true
-                notice = "Couldn’t confirm the result. Refresh to check the PC before trying again."
+            } catch (error: Exception) {
+                // A transport timeout can cancel its child while the screen itself remains active.
+                currentCoroutineContext().ensureActive()
+                if (started != revision) return@launch
+                val failure = error as? GatewayPluginFailure
+                needsRead = failure?.requiresRefresh ?: true
+                notice = failure?.guidance ?: "Couldn’t confirm the result. Refresh to check the PC before trying again."
             } finally {
                 busy = false
             }
@@ -162,25 +167,31 @@ internal fun GatewayPluginBrowser(
     // cannot overwrite a newer action. Keep workbench input and output private and in memory.
     LaunchedEffect(live, lifecycle) {
         needsRead = true
-        if (!live) return@LaunchedEffect
+        if (!live) {
+            revision++
+            return@LaunchedEffect
+        }
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            if (!busy) needsRead = true
+            // A reply started before reconnect may describe an earlier state of the PC.
+            revision++
+            needsRead = true
             while (isActive) {
-                if (!busy) {
-                    val before = revision
-                    try {
-                        val latest = latestExchange(null) as GatewayPluginCatalog
-                        if (before == revision) {
-                            if (needsRead || latest != catalog) notice = null
-                            accept(latest)
-                        }
-                    } catch (cancel: CancellationException) {
-                        throw cancel
-                    } catch (error: Exception) {
-                        if (before == revision) {
-                            needsRead = true
-                            notice = (error as? GatewayPluginFailure)?.guidance ?: "Couldn’t check this PC. Reconnect or refresh."
-                        }
+                if (busy) {
+                    delay(250L)
+                    continue
+                }
+                val before = revision
+                try {
+                    val latest = latestExchange(null) as GatewayPluginCatalog
+                    if (before == revision) {
+                        if (needsRead || latest != catalog) notice = null
+                        accept(latest)
+                    }
+                } catch (error: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    if (before == revision) {
+                        needsRead = true
+                        notice = (error as? GatewayPluginFailure)?.guidance ?: "Couldn’t check this PC. Reconnect or refresh."
                     }
                 }
                 delay(20_000L)
@@ -347,6 +358,7 @@ private fun PluginCard(
                         !current -> "Last seen · ${item.state}"
                         enabled -> "Ready on PC"
                         item.state == "disabled" -> "Installed · Off"
+                        item.skipAutoInstall -> "Removed · Auto-install off"
                         item.publicConnection -> "Online service"
                         else -> "Works offline"
                     },
@@ -395,10 +407,12 @@ private fun PluginWorkbench(
             )
         }
         val guidance = when {
+            plugin.skipAutoInstall && instant -> "Automatic sync won’t reinstall this plugin. Choose Install & enable to reconnect an approved phone plugin, or Install only to keep it off."
             plugin.managedBy != null -> "Android manages this plugin. Removing it on the phone removes it here too. A manual change here ends automatic management."
             plugin.canLink || publicConnection && !installed && instant ->
                 "Paired owners can run this plugin. Chat needs profile access. If automatic sync links it, removing the phone plugin also removes it from the PC."
             publicConnection && !installed -> "This Gateway supports install only. Choose Enable after installation to use this plugin."
+            publicConnection && instant -> "This connection is managed on the PC. To link an approved phone plugin, remove this connection and choose Install & enable."
             else -> "Changes apply to this Gateway and its paired devices."
         }
         Text(guidance, style = MaterialTheme.typography.bodySmall)

@@ -38,6 +38,45 @@ class NativeBridgeTest(unittest.TestCase):
         self.assertEqual('error' if expected else 'result', frame['event'])
         return frame['value']
 
+    def test_installed_plugin_result_can_extend_one_existing_draft_without_sending(self):
+        chosen = {'identity': IDENTITY, 'conversation_id': 'studio'}
+        other = dict(chosen, conversation_id='other')
+        self.native_frame('gateway-plugins', {'action': 'install', 'id': 'frame-gaps'})
+        output = self.native_frame('gateway-plugins', {
+            'action': 'run', 'id': 'frame-gaps', 'input': '1 5\n1 3 4 5'})['output']
+        self.assertIn('Missing: 2', output)
+        with patch.object(native_bridge, 'Client') as client, patch.object(native_bridge, 'chat_send') as send:
+            client.return_value.identity.return_value = IDENTITY
+            self.native_frame('draft-save', dict(chosen, draft='Which frames need a re-render? ', model='original'))
+            self.native_frame('draft-save', dict(other, draft='Leave alone', model='different'))
+            selection = dict(chosen, draft=output)
+            self.assertTrue(self.native_frame('draft-append', selection)['saved'])
+            self.assertTrue(self.native_frame('draft-append', selection)['already_present'])
+            actual = self.native_frame('draft-context', chosen)
+            self.assertEqual('Which frames need a re-render? \n\n' + output, actual['draft'])
+            self.assertEqual('original', actual['model'])
+            self.assertEqual('Leave alone', self.native_frame('draft-context', other)['draft'])
+            self.native_frame('draft-append', dict(chosen, draft='😀' * 16000), 1)
+            self.native_frame('draft-append', dict(chosen, draft='  '), 1)
+            self.native_frame('draft-append', dict(chosen, draft='text', model='replacement'), 1)
+            client.return_value.identity.return_value = dict(IDENTITY, principal_id='different')
+            self.native_frame('draft-append', dict(chosen, draft='wrong owner'), 1)
+            client.return_value.identity.return_value = IDENTITY
+            self.assertEqual(actual, self.native_frame('draft-context', chosen))
+            send.assert_not_called()
+
+    def test_append_preserves_legacy_draft_and_never_overwrites_an_unresolved_send(self):
+        fields = {'identity': IDENTITY, 'conversation_id': ''}
+        ChatState(self.root).save(draft='Legacy', model='local-model')
+        with patch.object(native_bridge, 'connected'):
+            self.native_frame('draft-append', dict(fields, draft='Result'))
+            original = self.native_frame('draft-context', fields)
+            self.assertEqual('Legacy\n\nResult', original['draft'])
+            self.assertEqual('local-model', original['model'])
+            ChatState(self.root).save(pending={'command_id': 'test', 'identity': IDENTITY})
+            self.native_frame('draft-append', dict(fields, draft='New result'), 1)
+            self.assertEqual(original['draft'], self.native_frame('draft-context', fields)['draft'])
+
     def test_pairing_code_uses_supervisor_only_and_does_not_write_a_settings_receipt(self):
         response = {'code': 'K4V9', 'seconds_left': 180, 'expires_at': 1800000000,
                     'endpoint': 'http://192.168.1.4:8090/v1'}

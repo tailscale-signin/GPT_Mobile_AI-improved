@@ -156,6 +156,7 @@ public partial class MainWindow : Window
         route = next; epoch++; selectedPage = destination;
         updateHome = null;
         checkPluginChanges = null;
+        selectMarketplaceItem = null;
         UpdateShell(destination, section, options);
         updateInfo = null; checkUpdate = installUpdate = null;
         if (!repeat && views.Remove(route, out var saved))
@@ -356,9 +357,49 @@ public partial class MainWindow : Window
         Check("translated rectangle remains clipped", new RectangleGeometry(bounds, 0, 0, new TranslateTransform(1, 0)), bounds, false);
     }
 
+    // Only the packaging job opts its temporary installation into this round trip.
+    // No network plugin or inference command is involved.
+    private async Task ExerciseMarketplaceDraft()
+    {
+        async Task ActivateButton(string name)
+        {
+            UpdateLayout();
+            var button = Ui.Descendants<Button>(pageScroll).SingleOrDefault(item =>
+                System.Windows.Automation.AutomationProperties.GetName(item) == name && item.IsEnabled && item.IsVisible)
+                ?? throw new InvalidOperationException("Unavailable Marketplace action: " + name);
+            button.BringIntoView();
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await SettleSmokeReads();
+            UpdateLayout();
+        }
+        TextBox Field(string name) => Ui.Descendants<TextBox>(pageScroll).Single(box =>
+            System.Windows.Automation.AutomationProperties.GetName(box) == name);
+        await ActivateButton("Install · Word counter");
+        Field("Plugin input").Text = "Nexus AI";
+        await ActivateButton("Run");
+        if (!Field("Plugin result").Text.StartsWith("Words: 2", StringComparison.Ordinal))
+            throw new InvalidOperationException("Word counter did not run on the disposable installation.");
+        Ui.Capture(this, System.IO.Path.Combine(root, "native-plugin-result.png"));
+        await ActivateButton("Add to chat draft");
+        await SettleSmokeReads();
+        UpdateLayout();
+        if (route != "Chat" || !Field("Your message").Text.Contains("Words: 2", StringComparison.Ordinal) || sending)
+            throw new InvalidOperationException("The result did not reach the unsent draft.");
+        Ui.Capture(this, System.IO.Path.Combine(root, "native-plugin-draft.png"));
+        Navigate("Marketplace/Plugins");
+        await SettleSmokeReads();
+        if (selectMarketplaceItem?.Invoke("word-count") != true)
+            throw new InvalidOperationException("Reopened catalog lost the installed tool.");
+        await ActivateButton("Remove · Word counter");
+        var catalog = new PluginCatalog(await Call("gateway-plugins"));
+        if (catalog.Plugins.Single(p => p.Text("id") == "word-count").Text("state") != "available")
+            throw new InvalidOperationException("Plugin removal was not persisted.");
+    }
+
     private async Task Smoke()
     {
         var layout = (FrameworkElement)Content;
+        bool marketplaceDraftExercised = false;
         string phase = "minimum-size pages";
         try
         {
@@ -377,7 +418,7 @@ public partial class MainWindow : Window
                 Ui.Capture(this, System.IO.Path.Combine(root, "native-" + name.ToLowerInvariant().Replace(' ', '-') + ".png"));
                 if (name == "Marketplace")
                 {
-                    // Read the shipped catalog and exercise actual filtering without installing anything.
+                    // Read-only unless the packaging harness provided its own disposable root.
                     var plugins = Ui.Descendants<ListBox>(pageScroll).Single(list =>
                         System.Windows.Automation.AutomationProperties.GetName(list) == "Gateway plugins");
                     var search = Ui.Descendants<TextBox>(pageScroll).Single(box =>
@@ -391,6 +432,18 @@ public partial class MainWindow : Window
                     UpdateLayout();
                     if ((plugins.SelectedItem as ListBoxItem)?.Tag is not JsonObject rendering || rendering.Text("id") != "frame-gaps")
                         throw new InvalidOperationException("Rendering pack is missing from this build.");
+                    if (selectMarketplaceItem?.Invoke("word-count") != true || search.Text.Length != 0 ||
+                        (plugins.SelectedItem as ListBoxItem)?.Tag is not JsonObject found || found.Text("id") != "word-count")
+                        throw new InvalidOperationException("Opening a plugin did not clear a conflicting search.");
+                    Ui.Capture(this, System.IO.Path.Combine(root, "native-plugin-detail.png"));
+                    if (string.Equals(Environment.GetEnvironmentVariable("NEXUS_DISPOSABLE_MARKETPLACE_ROOT"),
+                            root, StringComparison.OrdinalIgnoreCase))
+                    {
+                        phase = "plugin installation, run, draft and removal";
+                        await ExerciseMarketplaceDraft();
+                        marketplaceDraftExercised = true;
+                        phase = "studio navigation";
+                    }
                     navigation["Marketplace/Image Studio"].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     await SettleSmokeReads(); UpdateLayout();
                     if (route != "Marketplace/Image Studio" || heading.Text != "Image Studio")
@@ -530,7 +583,8 @@ public partial class MainWindow : Window
                 visibleCompactRows = visible.Length, catalogReceipts = receiptCount, selectionAndPinsPreserved = observed,
                 referenceCapture = new { width = (int)referenceSize.Width, height = (int)referenceSize.Height, dpi = 96, mode = "offscreenWpf" },
                 simulatedScales = scales, highContrastPaletteExercised = true, simulatedLayoutScale = 1.5, reducedMotionExercised = true,
-                focusAndScrollPreserved = true, nativeProductCampaignsExercised = true, runtime = "WPF", passed = true }));
+                focusAndScrollPreserved = true, nativeProductCampaignsExercised = true, marketplaceDraftExercised,
+                runtime = "WPF", passed = true }));
             allowWindowExit=true;Close();
         }
         catch (Exception error) { File.WriteAllText(System.IO.Path.Combine(root, "native-ui-failure.txt"), $"Phase: {phase}{Environment.NewLine}{error}"); Application.Current.Shutdown(1); }

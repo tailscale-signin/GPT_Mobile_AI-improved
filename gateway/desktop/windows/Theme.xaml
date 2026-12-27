@@ -128,6 +128,50 @@
       <Setter Property="Margin" Value="0,4,0,8" />
       <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}" />
     </Style>
+    <!-- Keep the full Windows hit area and page commands around a quieter thumb. -->
+    <ControlTemplate x:Key="ScrollPage" TargetType="RepeatButton">
+      <Border Background="Transparent" />
+    </ControlTemplate>
+    <Style TargetType="ScrollBar">
+      <Style.Triggers>
+        <Trigger Property="Orientation" Value="Vertical">
+          <Setter Property="Template"><Setter.Value>
+            <ControlTemplate TargetType="ScrollBar">
+              <Grid Background="Transparent" SnapsToDevicePixels="True">
+                <Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True">
+                  <Track.DecreaseRepeatButton>
+                    <RepeatButton Command="{x:Static ScrollBar.PageUpCommand}" Focusable="False" Template="{StaticResource ScrollPage}" />
+                  </Track.DecreaseRepeatButton>
+                  <Track.Thumb>
+                    <Thumb MinHeight="18">
+                      <Thumb.Template>
+                        <ControlTemplate TargetType="Thumb">
+                          <Grid Background="Transparent">
+                            <Border x:Name="Handle" Margin="5,1" CornerRadius="5" Background="{DynamicResource MutedBrush}" />
+                          </Grid>
+                          <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                              <Setter TargetName="Handle" Property="Margin" Value="3,1" />
+                              <Setter TargetName="Handle" Property="Background" Value="{DynamicResource PrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsDragging" Value="True">
+                              <Setter TargetName="Handle" Property="Background" Value="{DynamicResource PrimaryBrush}" />
+                            </Trigger>
+                          </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                      </Thumb.Template>
+                    </Thumb>
+                  </Track.Thumb>
+                  <Track.IncreaseRepeatButton>
+                    <RepeatButton Command="{x:Static ScrollBar.PageDownCommand}" Focusable="False" Template="{StaticResource ScrollPage}" />
+                  </Track.IncreaseRepeatButton>
+                </Track>
+              </Grid>
+            </ControlTemplate>
+          </Setter.Value></Setter>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
     <Style TargetType="ListBox">
       <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />

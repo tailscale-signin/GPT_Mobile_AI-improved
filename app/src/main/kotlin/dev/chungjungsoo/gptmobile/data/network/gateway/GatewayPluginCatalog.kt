@@ -28,7 +28,8 @@ internal data class GatewayPlugin(
     val state: String,
     @SerialName("managed_by") val managedBy: String? = null,
     val reviewed: List<String> = emptyList(),
-    @SerialName("can_link") val canLink: Boolean = false
+    @SerialName("can_link") val canLink: Boolean = false,
+    @SerialName("skip_auto_install") val skipAutoInstall: Boolean = false
 ) {
     val publicConnection: Boolean get() = id.startsWith("paired.")
 
@@ -63,6 +64,7 @@ internal data class GatewayPluginCatalog(val version: Int, val plugins: List<Gat
                 pluginId.matches(it.id) &&
                     (it.managedBy == null || it.id.startsWith("paired.") && it.state != "available" && managementKey.matches(it.managedBy)) &&
                     (!it.canLink || it.publicConnection && it.state == "enabled" && it.managedBy == null) &&
+                    (!it.skipAutoInstall || it.publicConnection && it.state == "available" && it.reviewed.isEmpty()) &&
                     it.reviewed.size <= 128 &&
                     it.reviewed.all { name -> name.length in 1..128 } &&
                     it.title.length in 1..128 &&

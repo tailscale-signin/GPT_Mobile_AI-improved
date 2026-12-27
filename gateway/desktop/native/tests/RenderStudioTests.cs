@@ -55,11 +55,49 @@ internal static class RenderStudioTests
         check(!RenderStudio.Pending(job) && !RenderStudio.CanSave(job) && RenderStudio.CanForget(job), "Failed job cannot be saved");
         job["status"] = "completed";
         check(!RenderStudio.CanSave(job), "Missing artifact prevents save");
-        job["artifacts"] = new JsonArray(new JsonObject { ["name"] = "preview.png" });
+        job["operation"] = "render";
+        job["id"] = Guid.NewGuid().ToString("D");
+        job["expires"] = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds();
+        job["artifacts"] = new JsonArray((JsonNode?)null);
+        check(!RenderStudio.CanSave(job), "A null artifact is not a result");
+        byte[] png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+        var receipt = new JsonObject { ["name"] = "preview.png", ["mime"] = "image/png", ["bytes"] = png.Length,
+            ["sha256"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(png)).ToLowerInvariant() };
+        job["artifacts"] = new JsonArray(receipt);
         check(RenderStudio.CanSave(job), "Completed result is available to the verified save operation");
+        check(RenderStudio.MatchesPreview(job, png), "Saved preview must match the selected job receipt");
+        receipt["sha256"] = new string('0', 64);
+        check(!RenderStudio.MatchesPreview(job, png), "Never display a changed or swapped saved file");
+        png[16] = 1;
+        receipt["sha256"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(png));
+        check(!RenderStudio.MatchesPreview(job, png), "Reject out-of-range PNG dimensions even when the receipt matches");
+        receipt["bytes"] = 0;
+        check(!RenderStudio.CanSave(job), "A zero length artifact is not a result");
+        receipt["bytes"] = png.Length;
+        job["expires"] = DateTimeOffset.UtcNow.AddSeconds(-1).ToUnixTimeSeconds();
+        check(!RenderStudio.CanSave(job), "Expired receipts do not enable Save while the page is idle");
+        job["expires"] = double.PositiveInfinity;
+        check(!RenderStudio.CanSave(job), "Malformed expiry cannot enable a stale action");
+        job["expires"] = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds();
+        var list = new JsonObject { ["jobs"] = new JsonArray(job) };
+        var rows = RenderStudio.ReadJobs(list);
+        check(RenderStudio.Selection(rows, null, initial: true) == job.Text("id"), "First open selects the newest job");
+        check(RenderStudio.Selection(rows, Guid.NewGuid().ToString("D"), initial: false) == null,
+            "A missing submit receipt never selects another job");
+        check(RenderStudio.Selection(rows, null, initial: false) == null, "A later poll preserves a cleared selection");
+        check(RenderStudio.ReadJobs(new JsonObject { ["jobs"] = new JsonArray() }).Length == 0, "Empty lists are valid");
+        list.Array("jobs").Add(job.DeepClone());
+        rejected = false;
+        try { RenderStudio.ReadJobs(list); }
+        catch (InvalidOperationException) { rejected = true; }
+        check(rejected, "Duplicate identities must not replace the current list");
         var image = new JsonObject { ["state"] = "waiting", ["mode"] = "managed", ["models"] = new JsonArray("FLUX", "FLUX", "", 42) };
         check(RenderStudio.ImageModels(image).Length == 0, "A waiting renderer does not advertise stale models");
+        check(RenderStudio.WatchRenderer(image), "Reopening Image Studio continues watching a managed startup");
+        image["mode"] = "external";
+        check(RenderStudio.WatchRenderer(image), "External ComfyUI can be started after the dashboard opens");
         image["state"] = "ready";
+        check(!RenderStudio.WatchRenderer(image), "A ready engine needs no startup checks");
         check(RenderStudio.ImageModels(image).SequenceEqual(["FLUX"]), "List only distinct, named models");
         check(RenderStudio.Hardware(image) == "", "No guessed GPU or memory details");
         image["freeVramMiB"] = 0;

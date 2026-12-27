@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 
 namespace Gateway.Desktop.Core;
@@ -83,8 +85,54 @@ internal static class RenderStudio
         return string.Join("  ·  ", details);
     }
 
+    internal static bool WatchRenderer(JsonObject status) =>
+        status.Text("state") == "waiting" && status.Text("mode") is "managed" or "external";
+
+    internal static DateTimeOffset? Expiry(JsonObject? job) =>
+        job.Number("expires") is >= 0 and < 253402300800 and double seconds
+            ? DateTimeOffset.FromUnixTimeSeconds((long)seconds) : null;
+
+    internal static JsonObject[] ReadJobs(JsonObject response)
+    {
+        if (response["jobs"] is not JsonArray list)
+            throw new InvalidOperationException("Job status unavailable. Check engines and jobs to reconnect.");
+        var ids = new HashSet<string>();
+        var rows = new List<JsonObject>();
+        foreach (var item in list)
+        {
+            if (item is not JsonObject row || !Guid.TryParseExact(row.Text("id"), "D", out _) ||
+                !ids.Add(row.Text("id")) || (!Pending(row) && !CanForget(row)))
+                throw new InvalidOperationException("Incomplete job list. Check engines and jobs to reconnect.");
+            rows.Add(row);
+        }
+        return rows.ToArray();
+    }
+
+    internal static string? Selection(JsonObject[] rows, string? focus, bool initial)
+    {
+        if (focus == null && initial) return rows.FirstOrDefault()?.Text("id");
+        return rows.Any(row => row.Text("id") == focus) ? focus : null;
+    }
+
+    // Preview only an explicitly saved PNG from the selected job. A second read
+    // of a replaced file must not change the pixels displayed for that receipt.
+    internal static bool MatchesPreview(JsonObject? job, byte[] data)
+    {
+        if (!CanSave(job) || job.Text("operation") != "render") return false;
+        var file = job.Array("artifacts")[0];
+        return file.Text("name") == "preview.png" && file.Text("mime") == "image/png" &&
+            file.Number("bytes") == data.Length && data.Length >= 24 &&
+            data.AsSpan().StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82 }) &&
+            BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(16)) is > 0 and <= 2048 &&
+            BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(20)) is > 0 and <= 2048 &&
+            string.Equals(Convert.ToHexString(SHA256.HashData(data)), file.Text("sha256"), StringComparison.OrdinalIgnoreCase);
+    }
+
     internal static bool Pending(JsonObject? job) => job.Text("status") is "queued" or "running";
-    internal static bool CanSave(JsonObject? job) => job.Text("status") == "completed" && job.Array("artifacts").Count == 1;
+    internal static bool CanSave(JsonObject? job) => job.Text("status") == "completed" &&
+        job.Array("artifacts") is [JsonObject file] && file.Text("name", "").Length > 0 &&
+        file.Number("bytes") is > 0 and <= 96 * 1048576 && file.Text("sha256") is { Length: 64 } hash &&
+        hash.All(char.IsAsciiHexDigit) && Expiry(job) > DateTimeOffset.UtcNow;
     internal static bool CanForget(JsonObject? job) => job.Text("status") is "completed" or "cancelled" or "failed";
     internal static double? Progress(JsonObject? job) => job.Number("progress") is >= 0 and <= 100 and double value
         && (value < 100 || job.Text("status") == "completed") ? value : null;

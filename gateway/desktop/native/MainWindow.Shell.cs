@@ -107,7 +107,7 @@ public partial class MainWindow
         workspace.RowDefinitions.Add(new RowDefinition());
         workspace.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var title = new DockPanel { Margin = new Thickness(0, 0, 12, 4) };
-        var find = Ui.Button("Find a page    Ctrl+K", ShowDestinationPicker);
+        var find = Ui.Button("Find tools    Ctrl+K", ShowDestinationPicker);
         find.MinHeight = 36;
         find.FontSize = 13;
         find.Padding = new Thickness(12, 6, 12, 6);
@@ -123,7 +123,7 @@ public partial class MainWindow
         title.Children.Add(heading);
         title.SizeChanged += (_, _) =>
         {
-            find.Content = title.ActualWidth < 630 ? "Find" : "Find a page    Ctrl+K";
+            find.Content = title.ActualWidth < 630 ? "Find" : "Find tools    Ctrl+K";
             connection.Visibility = title.ActualWidth < 440 ? Visibility.Collapsed : Visibility.Visible;
         };
         workspace.Children.Add(Ui.Column(title, sections));
@@ -197,44 +197,75 @@ public partial class MainWindow
             { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
     }
 
+    private sealed record Destination(string Label, string Route, string? Plugin, string Detail);
+
     private void ShowDestinationPicker()
     {
-        var dialog = new Window { Owner = this, Title = "Find a page", WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Width = Math.Min(540, ActualWidth - 30), Height = Math.Min(472, ActualHeight - 30) };
+        var dialog = new Window { Owner = this, Title = "Find a page or plugin",
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Width = Math.Min(560, ActualWidth - 30), Height = Math.Min(512, ActualHeight - 30) };
         var body = new DockPanel { Margin = new Thickness(18) };
-        var search = new TextBox { MaxLength = 120 };
-        AutomationProperties.SetName(search, "Find a page or setting");
-        DockPanel.SetDock(search, Dock.Top);
-        body.Children.Add(search);
+        var search = new TextBox { MaxLength = 120, VerticalContentAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(search, "Find a page, setting or plugin");
+        var guidance = Ui.Text("Reading plugins on this PC…", 13, "MutedBrush");
+        AutomationProperties.SetLiveSetting(guidance, AutomationLiveSetting.Polite);
+        var top = Ui.Column(Ui.Text("Pages and plugins", 19, bold: true), search, guidance);
+        DockPanel.SetDock(top, Dock.Top);
+        body.Children.Add(top);
         var listing = new ListBox();
-        AutomationProperties.SetName(listing, "Matching pages");
+        AutomationProperties.SetName(listing, "Matching pages and plugins");
         body.Children.Add(listing);
         dialog.Content = body;
-        var entries = Pages.Where(p => !Sections.ContainsKey(p) && p is not ("Advanced settings" or "Android controls" or "Benchmarks"))
-            .Select(p => (Title: PageTitle(p), Target: p))
+        var pages = Pages.Where(p => !Sections.ContainsKey(p) && p is not ("Advanced settings" or "Android controls" or "Benchmarks"))
+            .Select(p => new Destination(PageTitle(p), p, null, "Page"))
             .Concat(Sections.SelectMany(pair => pair.Value.Select(tab =>
-                (Title: PageTitle(pair.Key) + "   /   " + tab, Target: pair.Key + "/" + tab)))).ToList();
-        void Search()
+                new Destination(tab, pair.Key + "/" + tab, null, PageTitle(pair.Key))))).ToArray();
+        PluginCatalog? plugins = null;
+        bool searching = true;
+        void Search(bool keepSelection = false)
         {
+            var prior = keepSelection ? (listing.SelectedItem as ListBoxItem)?.Tag as Destination : null;
             var terms = search.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var matches = pages.Where(entry => terms.All(term =>
+                (entry.Label + " " + entry.Detail + " " + entry.Route).Contains(term, StringComparison.OrdinalIgnoreCase)));
+            if (plugins != null)
+                matches = matches.Concat(plugins.Destinations(search.Text).Select(tool =>
+                    new Destination(tool.Label, tool.Route, tool.Id, tool.Status)));
             listing.Items.Clear();
-            foreach (var (title, target) in entries.Where(entry => terms.All(term =>
-                (entry.Title + " " + entry.Target).Contains(term, StringComparison.OrdinalIgnoreCase))))
-                listing.Items.Add(new ListBoxItem { Content = title, Tag = target });
-            if (listing.Items.Count > 0) listing.SelectedIndex = 0;
+            foreach (var target in matches)
+            {
+                var name = Ui.Text(target.Label, 15, bold: true);
+                var detail = Ui.Text(target.Detail, 13, target.Plugin == null ? "MutedBrush" : "PrimaryBrush");
+                name.Margin = new Thickness(0, 0, 0, 2);
+                detail.Margin = new Thickness(0);
+                var row = new ListBoxItem { Content = Ui.Column(name, detail), Tag = target, Padding = new Thickness(12, 6, 12, 6) };
+                AutomationProperties.SetName(row, target.Label + ", " + target.Detail);
+                row.MouseDoubleClick += (_, e) => { e.Handled = true; Open(target); };
+                listing.Items.Add(row);
+                if (prior == target) listing.SelectedItem = row;
+            }
+            if (listing.SelectedIndex < 0 && listing.Items.Count > 0) listing.SelectedIndex = 0;
+            if (listing.SelectedItem != null) listing.ScrollIntoView(listing.SelectedItem);
+            guidance.Text = searching ? "Reading plugins on this PC…"
+                : plugins == null ? "Pages only. Open Marketplace to retry loading plugins."
+                : listing.Items.Count == 0 ? "No matches. Try a page, plugin name or category."
+                : terms.Length == 0 ? $"Find a page, {plugins.Plugins.Length} plugins or {plugins.Packs.Length} packs."
+                : $"{listing.Items.Count} matches   ·   Enter to open   ·   Esc to close";
         }
-        void Open()
+        void Open(Destination target)
         {
-            if (listing.SelectedItem is not ListBoxItem { Tag: string target }) return;
             dialog.Close();
-            Navigate(target);
+            if (closed) return;
+            if (target.Plugin != null && route == target.Route && selectMarketplaceItem?.Invoke(target.Plugin) == true) return;
+            requestedPlugin = target.Plugin;
+            Navigate(target.Route);
         }
         search.TextChanged += (_, _) => Search();
-        listing.MouseDoubleClick += (_, _) => Open();
         dialog.PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape) { e.Handled = true; dialog.Close(); }
-            else if (e.Key == Key.Enter) { e.Handled = true; Open(); }
+            else if (e.Key == Key.Enter && listing.SelectedItem is ListBoxItem { Tag: Destination target })
+            { e.Handled = true; Open(target); }
             else if (search.IsKeyboardFocused && e.Key is Key.Down or Key.Up && listing.Items.Count > 0)
             {
                 e.Handled = true;
@@ -243,7 +274,24 @@ public partial class MainWindow
             }
         };
         Search();
-        dialog.Loaded += (_, _) => search.Focus();
+        dialog.Loaded += (_, _) =>
+        {
+            search.Focus();
+            Run(async () =>
+            {
+                // No search text leaves this dialog. A listing can never dispatch a plugin.
+                await pluginOperations.WaitAsync();
+                try
+                {
+                    if (!dialog.IsVisible) return;
+                    plugins = new PluginCatalog(await Call("gateway-plugins"));
+                }
+                catch (Exception) { plugins = null; }
+                finally { pluginOperations.Release(); }
+                searching = false;
+                if (dialog.IsVisible) Search(true);
+            });
+        };
         dialog.ShowDialog();
     }
 }

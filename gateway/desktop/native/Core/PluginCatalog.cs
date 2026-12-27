@@ -21,7 +21,9 @@ public sealed class PluginCatalog
         {
             if (plugin is not JsonObject entry || string.IsNullOrWhiteSpace(entry.Text("id", "")) ||
                 string.IsNullOrWhiteSpace(entry.Text("title", "")) || string.IsNullOrWhiteSpace(entry.Text("category", "")) ||
-                entry.Text("state") is not ("available" or "enabled" or "disabled") || !byId.TryAdd(entry.Text("id"), entry))
+                entry.Text("state") is not ("available" or "enabled" or "disabled") || !byId.TryAdd(entry.Text("id"), entry) ||
+                entry.Flag("skip_auto_install") && (!entry.Text("id").StartsWith("paired.", StringComparison.Ordinal) ||
+                    entry.Text("state") != "available" || entry.Flag("can_link") || entry["managed_by"] != null))
                 throw new InvalidOperationException(invalid);
         }
         var packIds = new HashSet<string>();
@@ -38,6 +40,39 @@ public sealed class PluginCatalog
     }
 
     public int Enabled => Plugins.Count(plugin => plugin.Text("state") == "enabled");
+
+    // Lookup only returns navigation destinations. Never infer a command from search text.
+    public IEnumerable<(string Label, string Route, string Id, string Status)> Destinations(string query)
+    {
+        string key = query.Trim();
+        if (key.Length == 0) yield break;
+        foreach (var entry in Filter(false, false, "", key)
+            .OrderByDescending(item => item.Text("id").Equals(key, StringComparison.OrdinalIgnoreCase) ||
+                item.Text("title").Equals(key, StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(item => item.Text("title").Contains(key, StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(item => item.Text("state") == "enabled"))
+        {
+            string status = entry.Text("state") switch
+            {
+                "enabled" => "Enabled", "disabled" => "Off",
+                _ when entry.Flag("skip_auto_install") => "Removed",
+                _ => "Available"
+            };
+            yield return (entry.Text("title"), "Marketplace/Plugins", entry.Text("id"),
+                entry.Text("category") + "  ·  " + status);
+        }
+        foreach (var pack in Filter(true, false, "", key))
+            yield return (pack.Text("title"), "Marketplace/Starter packs", pack.Text("id"), "Starter pack");
+    }
+
+    public static string ForDraft(JsonObject plugin, string output)
+    {
+        if (plugin.Text("state") != "enabled" || string.IsNullOrWhiteSpace(output) || output.Contains('\0'))
+            throw new InvalidOperationException("Run an enabled plugin first.");
+        string value = "Gateway result · " + plugin.Text("title") + "\n" + output;
+        if (value.Length > 32000) throw new InvalidOperationException("Copy a shorter selection to your chat.");
+        return value;
+    }
 
     public static string InstallAction(JsonObject entry) =>
         entry.Text("id").StartsWith("paired.", StringComparison.Ordinal) ? "install_enable" : "install";

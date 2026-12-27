@@ -165,6 +165,8 @@ internal suspend fun reconcilePairedPlugins(
     }
     for ((id, active) in desired) {
         val existing = item(id) ?: continue
+        // A deliberate PC-side removal must survive reconnect, even when the phone keeps its copy.
+        if (existing.skipAutoInstall) continue
         val mayLink = active && linkable != null && id in linkable
         if (existing.state == "available") {
             // Use the same grant check for fresh installs in case a PC offer appears after this read.
@@ -177,7 +179,7 @@ internal suspend fun reconcilePairedPlugins(
     }
     return desired.all { (id, active) ->
         val plugin = item(id)
-        plugin?.managedBy == owner && plugin.state == if (active) "enabled" else "disabled"
+        plugin?.skipAutoInstall == true || plugin?.managedBy == owner && plugin.state == if (active) "enabled" else "disabled"
     } &&
         catalog.plugins.none { it.id in pairedIds && it.managedBy == owner && it.id !in desired }
 }
@@ -260,7 +262,7 @@ class PairedMarketplaceSync @Inject internal constructor(
         mutableStatus.value = PairedMarketplaceStatus("Checking paired Gateway plugins…")
         val completed = profiles.count { synchronize(it) }
         mutableStatus.value = when {
-            completed == profiles.size -> PairedMarketplaceStatus("Gateway plugins synced · Profile access is separate")
+            completed == profiles.size -> PairedMarketplaceStatus("Eligible plugins synced · PC removals and profile permissions respected")
             completed > 0 -> PairedMarketplaceStatus("Gateway sync incomplete · $completed of ${profiles.size} connected", true)
             else -> waiting
         }
@@ -312,6 +314,7 @@ class PairedMarketplaceSync @Inject internal constructor(
         requireCurrent(current, owner, automatic = false)
         suspend fun registration() = (controls.plugins(current, owner, null) as GatewayPluginCatalog).plugins.single { it.id == id }
         var item = registration()
+        check(!item.skipAutoInstall)
         if (item.canLink || item.state == "available" || item.state == "disabled" && item.managedBy == owner.managementKey()) {
             // An approved call can race the automatic setup worker or follow an offline save.
             // Reconcile the installation only; never submit the actual tool call more than once.

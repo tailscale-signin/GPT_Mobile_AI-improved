@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 import json
+import math
 import re
 import threading
 import time
@@ -298,13 +299,25 @@ _lock = threading.Lock()
 _next_allowed = {}
 
 
-def _reserve(provider, interval):
-    with _lock:
-        now = time.monotonic()
-        if _next_allowed.get(provider, 0) > now:
-            return False
-        _next_allowed[provider] = now + interval
-        return True
+_MAX_WAIT = 8
+
+
+def _reserve(provider, interval, check):
+    """Wait for one ordinary cooldown, without holding up unrelated providers."""
+    deadline = time.monotonic() + _MAX_WAIT
+    while True:
+        if check:
+            check()
+        with _lock:
+            now = time.monotonic()
+            remaining = _next_allowed.get(provider, 0) - now
+            if remaining <= 0:
+                _next_allowed[provider] = now + interval
+                return 0
+            if remaining > deadline - now:
+                return math.ceil(min(86400, remaining))
+        # Recheck grants, cancellation and any longer Retry-After while waiting.
+        time.sleep(min(remaining, .25))
 
 
 def _retry_after(header):
@@ -326,7 +339,7 @@ def _message(text, error=True):
     return {"content": [{"type": "text", "text": text}], "isError": error}
 
 
-def call(provider, name, arguments, exchange):
+def call(provider, name, arguments, exchange, *, check=None):
     """Process one admitted MCP read, using only the dispatcher's bounded public transport."""
     source = _SOURCES.get(provider) if isinstance(provider, str) else None
     if not source or source.operation != name:
@@ -335,8 +348,9 @@ def call(provider, name, arguments, exchange):
         url = source.endpoint + "?" + urlencode(_parameters(provider, arguments), quote_via=quote)
     except ValueError:
         return _message("Invalid catalogue arguments. Check the tool schema and coordinate ranges.")
-    if not _reserve(provider, source.interval):
-        return _message("Provider cooldown active. Wait before retrying.")
+    wait = _reserve(provider, source.interval, check)
+    if wait:
+        return _message(f"Provider cooldown active. Retry in {wait} seconds.")
     try:
         status, headers, body = exchange("GET", url, headers={"Accept": "application/json", "User-Agent": _USER_AGENT})
     except InterruptedError:
@@ -347,7 +361,7 @@ def call(provider, name, arguments, exchange):
         delay = max(source.interval, _retry_after(headers.get("retry-after")))
         with _lock:
             _next_allowed[provider] = max(_next_allowed[provider], time.monotonic() + delay)
-        return _message("Provider rate limit reached. Wait before retrying.")
+        return _message(f"Provider rate limit reached. Retry in {math.ceil(delay)} seconds.")
     if status not in (200, 204) or (status == 204 and provider != "usgs"):
         return _message("The public catalogue declined this request or is unavailable.")
     if not isinstance(body, bytes) or len(body) > _MAX_BODY:

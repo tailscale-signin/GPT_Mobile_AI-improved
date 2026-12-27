@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import threading
 import time
 import uuid
 
@@ -121,6 +122,11 @@ _MAX_SCHEMA = 65_536
 _MAX_ARGUMENTS = 65_536
 _MAX_PAGES = 4
 _DEADLINE_SECONDS = 60
+# At most one admitted declaration set per fixed provider. Only public schemas
+# are retained. Session IDs, arguments, responses and grants never enter it.
+_CACHE_TTL = 180
+_catalogues = {}
+_catalogue_lock = threading.Lock()
 
 
 class PairedMcpError(ValueError):
@@ -219,7 +225,7 @@ def sse_response_complete(payload: bytes, data: bytes) -> bool:
 
 
 class _Session:
-    def __init__(self, provider, exchange):
+    def __init__(self, provider, exchange, revision):
         _require(isinstance(provider, str) and provider in OPERATIONS, 'Unknown public MCP provider')
         self.provider = provider
         self.url = _ENDPOINTS[provider]
@@ -227,6 +233,18 @@ class _Session:
         self.deadline = time.monotonic() + _DEADLINE_SECONDS
         self.version = mcp_protocol.MODERN_VERSION
         self.session_id = None
+        self.revision = revision
+        self.cached = None
+        if revision:
+            with _catalogue_lock:
+                entry = _catalogues.get(provider)
+                if entry and entry[0] == revision and entry[1] > time.monotonic():
+                    self.cached = entry
+
+    def _invalidate(self):
+        with _catalogue_lock:
+            if self.cached and _catalogues.get(self.provider) is self.cached:
+                del _catalogues[self.provider]
 
     def _post(self, method, params):
         notification = method == 'notifications/initialized'
@@ -277,7 +295,11 @@ class _Session:
         return result
 
     def _negotiate(self):
-        info = self._post('server/discover', {})
+        # Legacy sessions are never reused across requests or callers. A previous
+        # negotiation lets us go directly to initialize, or tools/list on modern MCP.
+        if self.cached and self.cached[2] == mcp_protocol.MODERN_VERSION:
+            return
+        info = None if self.cached else self._post('server/discover', {})
         if info is None:
             self.version = _LEGACY[0]
             info = self._post('initialize', {
@@ -294,7 +316,21 @@ class _Session:
         caps = info.get('capabilities')
         _require(isinstance(caps, dict) and isinstance(caps.get('tools'), dict), 'Provider does not support MCP tools')
 
-    def catalogue(self):
+    def catalogue(self, *, inspect_only=False):
+        if inspect_only and self.cached:
+            return json.loads(self.cached[3])
+        try:
+            tools = self._live_catalogue()
+        except PairedMcpError:
+            self._invalidate()
+            raise  # Never replay. The next call will negotiate again.
+        if self.revision:
+            data = _encode(tools, 512_000)
+            with _catalogue_lock:
+                _catalogues[self.provider] = (self.revision, time.monotonic() + _CACHE_TTL, self.version, data)
+        return tools
+
+    def _live_catalogue(self):
         self._negotiate()
         cursors, seen, tools = set(), set(), []
         params = {}
@@ -350,9 +386,9 @@ def _admit(row):
     return tool
 
 
-def discover(provider, exchange):
+def discover(provider, exchange, *, revision=None):
     """List supported declarations for one fixed provider, without granting any tools."""
-    return _Session(provider, exchange).catalogue()
+    return _Session(provider, exchange, revision).catalogue(inspect_only=True)
 
 
 def _contract(tool):
@@ -401,9 +437,9 @@ def _checked_result(tool, response):
     return result
 
 
-def call(provider, name, arguments, exchange, *, expected_tool=None):
+def call(provider, name, arguments, exchange, *, expected_tool=None, revision=None):
     """Re-discover and validate the full remote contract immediately before a single call."""
-    session = _Session(provider, exchange)
+    session = _Session(provider, exchange, revision)
     _require(isinstance(name, str) and name in OPERATIONS[provider], 'Unknown public MCP operation')
     _require(isinstance(arguments, dict), 'Public MCP arguments must be an object')
     # Own the exact argument values across discovery, validation and dispatch.
@@ -418,6 +454,10 @@ def call(provider, name, arguments, exchange, *, expected_tool=None):
     elif expected_tool is not None:
         _require(isinstance(expected_tool, dict) and expected_tool.get('name') == name, 'Public MCP operation changed')
         expected = contract_id(expected_tool)
+    elif session.cached:
+        prior = next((item for item in json.loads(session.cached[3]) if item['name'] == name), None)
+        if prior is not None:
+            expected = contract_id(prior)
     tool = next((item for item in session.catalogue() if item['name'] == name), None)
     _require(tool is not None and (expected is None or expected == contract_id(tool)),
              'Public MCP declaration changed or unavailable. Refresh the provider.')

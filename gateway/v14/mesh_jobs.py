@@ -15,7 +15,7 @@ import httpx
 from v14.engineering_crypto import EngineeringCipher
 from v14.execution_binding import ExecutionBindingError
 from v14.image_comfy import ImageError, MIB, png_pixels, require
-from v14.image_jobs import TERMINAL, fingerprint
+from v14.image_jobs import JournalQueue, TERMINAL, fingerprint
 from v14.inference_scheduler import install_scheduler
 from v14.mesh_blender import BlenderError, process_glb, validate_glb, validate_options
 from v14.mesh_comfy import FILENAME, MAX_INPUT, MAX_OUTPUT, OFFLINE, UUID, MeshComfy, capabilities, local_port
@@ -65,7 +65,7 @@ def parse_job(body):
     return operation, opts, data
 
 
-class MeshJobs:
+class MeshJobs(JournalQueue):
     def __init__(self, runtime, authorized, adapter=MeshComfy, renderer=process_glb):
         self.authorized = authorized
         self.adapter = adapter
@@ -255,22 +255,6 @@ class MeshJobs:
                 state.update(progress=100, metadata=info, artifacts=[receipt])
             self._save(state, data)
             job.update(state)
-
-    def _journal_or_wait(self, write):
-        """Worker holds the condition. Retry only cleanup and state writes, never a renderer or its output."""
-        delay = 1
-        while True:
-            try:
-                write()
-                self.storage_paused = False
-                return True
-            except sqlite3.Error:
-                self.storage_paused = True
-            # Release the lock for reads, cancellation and shutdown. Only shutdown
-            # may cut the wait short, even when clients repeatedly reconnect.
-            if self.lock.wait_for(lambda: self.closing, timeout=delay):
-                return False
-            delay = min(30, delay * 2)
 
     def _worker(self):
         while True:

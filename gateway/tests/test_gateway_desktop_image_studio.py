@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import sqlite3
 import struct
 import sys
 import tempfile
@@ -181,6 +182,60 @@ class StudioTests(unittest.TestCase):
             self.assertEqual(c.get(PATH).status_code, 404)
         self.assertEqual(len(self.host.posts), 1)
 
+    def test_disk_full_preserves_result_releases_gpu_and_resumes_without_resubmission(self):
+        blocked, restored = threading.Event(), threading.Event()
+        save = ImageJobs._save
+
+        def disk_full(queue, state, *args, **kwargs):
+            if state['status'] == 'completed' and not restored.is_set():
+                blocked.set()
+                raise sqlite3.OperationalError('private journal path')
+            save(queue, state, *args, **kwargs)
+
+        with patch.object(ImageJobs, '_save', disk_full), self.client() as c:
+            c.post(BASE + '/jobs', json=RAW).raise_for_status()
+            self.assertTrue(blocked.wait(4))
+            paused = c.get(PATH).json()
+            self.assertIn('queue paused', paused['message'])
+            self.assertEqual('running', paused['status'])
+            self.assertEqual(paused, c.post(BASE + '/jobs', json=RAW).json())
+            self.assertEqual(404, c.get(PATH + '/results/0').status_code)
+            self.assertEqual(0, self.runtime.selected_model_scheduler.snapshot()['active'])
+            other = dict(RAW, id=ID + '-next')
+            denied = c.post(BASE + '/jobs', json=other)
+            self.assertEqual(503, denied.status_code)
+            self.assertEqual('IMAGE_STORAGE_UNAVAILABLE', denied.json()['error']['code'])
+            self.assertNotIn('private journal path', denied.text)
+            restored.set()
+            self.wait(c)
+            self.assertEqual(png(), c.get(PATH + '/results/0').content)
+            c.post(BASE + '/jobs', json=other).raise_for_status()
+            for _ in range(120):
+                if c.get(PATH + '-next').json()['status'] == 'completed':
+                    break
+                time.sleep(.025)
+            self.assertEqual(png(), c.get(PATH + '-next/results/0').content)
+        self.assertEqual(2, len(self.host.posts))
+
+    def test_cancel_during_storage_pause_cannot_publish_late_pixels(self):
+        blocked, restored = threading.Event(), threading.Event()
+        save = ImageJobs._save
+
+        def disk_full(queue, state, *args, **kwargs):
+            if state['status'] in ('completed', 'cancelled') and not restored.is_set():
+                blocked.set()
+                raise sqlite3.OperationalError('full')
+            save(queue, state, *args, **kwargs)
+
+        with patch.object(ImageJobs, '_save', disk_full), self.client() as c:
+            c.post(BASE + '/jobs', json=RAW).raise_for_status()
+            self.assertTrue(blocked.wait(4))
+            c.post(PATH + '/cancel').raise_for_status()
+            restored.set()
+            self.wait(c, 'cancelled')
+            self.assertEqual(404, c.get(PATH + '/results/0').status_code)
+        self.assertEqual(1, len(self.host.posts))
+
     def test_mid_render_restart_only_observes_the_original_prompt(self):
         self.host.hold = True
         with self.client() as c:
@@ -312,6 +367,88 @@ class StudioTests(unittest.TestCase):
             configure(self.root, dict(operation='off', confirmed=True), print)
             supervisor.update()
             run.return_value.terminate.assert_called_once()
+
+    def test_renderer_resets_crash_budget_after_ten_minutes_and_ignores_port_collision(self):
+        supervisor = ImageWorker(self.root, None)
+        with (patch('desktop.image_setup.sys.platform', 'win32'),
+              patch('desktop.image_setup.subprocess.CREATE_NO_WINDOW', 0, create=True),
+              patch('desktop.image_setup.subprocess.Popen') as run,
+              patch('desktop.image_setup.settings', return_value=(8198, self.root)),
+              patch('desktop.image_setup.socket.socket') as socket,
+              patch('desktop.image_setup.time.monotonic', return_value=10) as clock):
+            bind = socket.return_value.__enter__.return_value.bind
+            bind.side_effect = OSError('busy')
+            supervisor.update()
+            self.assertEqual(0, supervisor.attempts)
+            run.assert_not_called()
+            bind.side_effect = None
+            run.return_value.poll.return_value = 1
+            for step in (40, 70, 100):
+                clock.return_value = step
+                supervisor.update()
+            self.assertEqual(3, supervisor.attempts)
+            run.return_value.poll.return_value = None
+            clock.return_value = 699
+            supervisor.update()
+            self.assertEqual(3, supervisor.attempts)
+            clock.return_value = 700
+            supervisor.update()
+            self.assertEqual(0, supervisor.attempts)
+            run.return_value.poll.return_value = 1
+            supervisor.update()
+            self.assertEqual(4, run.call_count)
+
+    def test_interrupted_download_resumes_and_rechecks_the_entire_file(self):
+        target = self.root / 'renderer.7z'
+        partial = target.with_suffix('.partial')
+        prefix = b'a' * MIB
+        digest = hashlib.sha256(prefix + b'b').hexdigest()
+        url = 'https://example.org/runtime'
+        calls = []
+
+        def interrupted():
+            yield prefix
+            raise httpx.ReadError('connection dropped')
+
+        def fetch(request):
+            calls.append(request.headers.get('range'))
+            if len(calls) == 1:
+                return httpx.Response(200, content=interrupted())
+            return httpx.Response(206, content=b'b', headers={'Content-Range': f'bytes {MIB}-{MIB}/{MIB + 1}'})
+
+        client = httpx.Client(transport=httpx.MockTransport(fetch))
+        with patch('desktop.image_setup.httpx.Client', return_value=client), self.assertRaisesRegex(ValueError, 'resume'):
+            verified_download(url, digest, target, lambda _: None)
+        self.assertEqual(prefix, partial.read_bytes())
+        self.assertFalse(target.exists())
+        client = httpx.Client(transport=httpx.MockTransport(fetch))
+        with patch('desktop.image_setup.httpx.Client', return_value=client):
+            verified_download(url, digest, target, lambda _: None)
+        self.assertEqual([None, f'bytes={MIB}-'], calls)
+        self.assertEqual(prefix + b'b', target.read_bytes())
+        self.assertFalse(partial.exists())
+
+    def test_invalid_range_wrong_checksum_and_full_response_to_resume(self):
+        target = self.root / 'renderer.7z'
+        partial = target.with_suffix('.partial')
+        digest = hashlib.sha256(b'package').hexdigest()
+        partial.write_bytes(b'pack')
+
+        def fetch(response):
+            client = httpx.Client(transport=httpx.MockTransport(lambda req: response))
+            with patch('desktop.image_setup.httpx.Client', return_value=client):
+                verified_download('https://example.org/runtime', digest, target, lambda _: None)
+
+        with self.assertRaisesRegex(ValueError, 'Invalid range'):
+            fetch(httpx.Response(206, headers={'Content-Range': 'bytes 3-6/7'}, content=b'kage'))
+        self.assertEqual(b'pack', partial.read_bytes())
+        with self.assertRaisesRegex(ValueError, 'verification failed'):
+            fetch(httpx.Response(206, headers={'Content-Range': 'bytes 4-6/7'}, content=b'bad'))
+        self.assertFalse(target.exists())
+        self.assertFalse(partial.exists())
+        partial.write_bytes(b'obsolete')
+        fetch(httpx.Response(200, content=b'package'))
+        self.assertEqual(b'package', target.read_bytes())
 
     def test_setup_requires_local_confirmation_and_digest(self):
         self.assertIsNone(settings(self.root))

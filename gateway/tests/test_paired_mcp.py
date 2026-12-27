@@ -135,6 +135,28 @@ class PairedMcpTests(unittest.TestCase):
                     handshake += ['initialize', 'notifications/initialized']
                 self.assertEqual((handshake + ['tools/list']) * 2 + ['tools/call'], fixture.methods)
 
+    def test_cache_scopes_inspection_to_revision_but_revalidates_live_tools_for_every_call(self):
+        fixture = Fixture(self, 'artnap')
+        tool = {'name': 'list_museums', 'inputSchema': OBJECT}
+        fixture.pages = [{'tools': [tool]}]
+        with patch.object(mcp, '_catalogues', {}), patch.object(mcp.time, 'monotonic', return_value=100) as clock:
+            first = mcp.discover('artnap', fixture, revision='a')
+            first[0]['name'] = 'untrusted'
+            self.assertEqual('list_museums', mcp.discover('artnap', fixture, revision='a')[0]['name'])
+            self.assertNotIn(fixture.session_id, repr(mcp._catalogues))
+            self.assertEqual(4, len(fixture.methods))
+            fixture.session_id = 'new-session'
+            mcp.call('artnap', tool['name'], {}, fixture, revision='a')
+            self.assertEqual(['initialize', 'notifications/initialized', 'tools/list', 'tools/call'], fixture.methods[4:])
+            fixture.pages = [{'tools': [dict(tool, outputSchema=OBJECT)]}]
+            with self.assertRaisesRegex(mcp.PairedMcpError, 'changed'):
+                mcp.call('artnap', tool['name'], {}, fixture, revision='a')
+            self.assertEqual(1, len(fixture.calls))
+            mcp.discover('artnap', fixture, revision='b')
+            clock.return_value += mcp._CACHE_TTL + 1
+            mcp.discover('artnap', fixture, revision='b')
+            self.assertEqual(3, fixture.methods.count('server/discover'))
+
     def test_provider_cannot_expand_the_allowlist_or_install_unsafe_contracts(self):
         fixture = Fixture(self)
         fixture.pages = [

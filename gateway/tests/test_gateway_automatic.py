@@ -246,6 +246,28 @@ class AutomaticTests(unittest.TestCase):
             search(runtime, 'private', stop)
         self.assertEqual(1, runtime._execute_mcp_tool_single.call_count)
 
+    def test_local_searxng_works_under_a_zero_cap_without_unpricing_remote_search(self):
+        from v14 import web_filters
+        from v14.web_discovery import filter_routes
+        runtime, _ = self._provider()
+        os.environ['WEB_INTELLIGENCE_SEARXNG'] = 'http://127.0.0.1:8080'
+        os.environ.pop('WEB_INTELLIGENCE_SEARCH_LIMITS', None)
+        self.assertEqual(0, filter_routes(runtime)[0]['maxCostMicrousd'])
+
+        def stop():
+            return False
+
+        with patch('v14.web_discovery.searxng', return_value=[{'url': 'https://example.org'}]) as local:
+            for cap in (0, 5000000):
+                stop.web_filters = {'maxCostMicrousd': cap}
+                self.assertEqual('https://example.org', search(runtime, 'topic', stop)[0]['url'])
+            self.assertEqual(2, local.call_count)
+            runtime._execute_mcp_tool_single.assert_not_called()
+            os.environ['WEB_INTELLIGENCE_SEARCH_LIMITS'] = '{"local.searxng":10}'
+            self.assertFalse(web_filters.reserve_provider(stop, 'local.searxng', {'maxCostMicrousd': 0}))
+            os.environ['WEB_INTELLIGENCE_SEARCH_LIMITS'] = '{"local.searxng":false}'
+            self.assertIsNone(web_filters.price('local.searxng'))
+
     def test_restricted_provider_failures_never_call_a_less_restrictive_engine(self):
         runtime, _ = self._provider()
         os.environ.pop('WEB_INTELLIGENCE_SEARCH_LIMITS', None)

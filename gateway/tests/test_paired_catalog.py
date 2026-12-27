@@ -224,6 +224,25 @@ class PairedCatalogTest(unittest.TestCase):
             with self.assertRaises(type(error)):
                 _call("gbif", Mock(side_effect=error))
 
+    def test_short_cooldowns_wait_and_recheck_grants_while_long_delays_are_reported(self):
+        exchange = Mock(return_value=_reply("ror"))
+        with patch.object(catalog.time, "monotonic", return_value=50) as clock:
+            def advance(seconds):
+                self.assertLessEqual(seconds, .25)
+                clock.return_value += seconds
+
+            with patch.object(catalog.time, "sleep", side_effect=advance):
+                for _ in range(3):
+                    self.assertFalse(_call("ror", exchange)["isError"])
+                self.assertEqual(64, clock.return_value)
+                revoked = Mock(side_effect=[None, InterruptedError()])
+                with self.assertRaises(InterruptedError):
+                    catalog.call("ror", "organizations", _args("ror"), exchange, check=revoked)
+                self.cooldowns["ror"] = clock.return_value + 31
+                self.assertIn("31 seconds", _call("ror", exchange)["content"][0]["text"])
+                self.assertEqual(3, exchange.call_count)
+
+    @patch.object(catalog, "_MAX_WAIT", 0)
     def test_provider_cooldowns_and_retry_after_are_independent_and_bounded(self):
         with patch.object(catalog.time, "monotonic", return_value=50) as clock, patch.object(catalog.time, "time", return_value=1000):
             for provider, delay in (("ror", 7), ("wikisource", 4), ("polyhaven", 1)):
@@ -247,6 +266,7 @@ class PairedCatalogTest(unittest.TestCase):
                 self.assertTrue(_call("ror", exchange)["isError"])
                 self.assertEqual(1, exchange.call_count)
 
+    @patch.object(catalog, "_MAX_WAIT", 0)
     def test_concurrent_dispatch_reserves_the_provider_before_io(self):
         start = threading.Barrier(4)
         exchange = Mock(return_value=_reply("ror"))

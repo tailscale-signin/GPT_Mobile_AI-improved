@@ -390,7 +390,7 @@ class PairedPluginIntegrationTests(unittest.TestCase):
         tool, = self.model.requests[0]['tools']
         self.assertEqual(['get_current_time'], tool['function']['parameters']['properties']['operation']['enum'])
         self.assertEqual('12:00 UTC', result['content'][0]['text'])
-        self.assertEqual(['server/discover', 'tools/list', 'server/discover', 'tools/list', 'tools/call'], self.network)
+        self.assertEqual(['server/discover', 'tools/list', 'tools/list', 'tools/call'], self.network)
         self.assertEqual(['tool_begin', 'tool_result'] * 2, [kind for kind, _ in self.receipts])
         self.assertEqual('GATEWAY', self.receipts[-1][1]['execution_owner'])
         self.assertFalse(self.receipts[-1][1]['plugin_error'])
@@ -440,6 +440,49 @@ class PairedPluginIntegrationTests(unittest.TestCase):
         usage = (self.root / 'data' / 'paired-plugins' / 'usage.json').read_text(encoding='utf-8')
         self.assertNotIn('Apollo', usage)
         self.assertNotIn(OWNER, usage)
+
+    def test_mcp_charge_is_per_lookup_and_shared_by_owner_and_exclusive_chat(self):
+        self.enable('clockcrest')
+        prepared = self.admit(CLOCK)
+        lookup = {'name': 'get_current_time', 'arguments': {'tz': 'UTC'}}
+        with patch.object(paired_plugins, 'DEFAULT_DAILY_LIMIT', 1):
+            self.assertFalse(self.command('run', 'clockcrest', data=lookup)['isError'])
+            row = next(item for item in paired_plugins.listings(self.root) if item['id'] == 'paired.clockcrest')
+            self.assertIn('Used 1 of 1 lookups today (UTC)', row['description'])
+            with self.assertRaises(ExecutionBindingError) as limit:
+                self.execute(prepared, ('paired_clockcrest', LOOKUP))
+            self.assertEqual(('PLUGIN_DAILY_LIMIT', 429), (limit.exception.code, limit.exception.status))
+            self.command('remove', 'clockcrest')
+            self.enable('clockcrest')
+            with self.assertRaises(ControlError) as quota:
+                self.command('run', 'clockcrest', data={'action': 'discover', 'names': ['get_current_time']})
+            self.assertEqual(('plugin_daily_limit', 429), (quota.exception.code, quota.exception.status))
+        self.assertEqual(['server/discover', 'tools/list', 'tools/call'], self.network)
+        contents = (self.root / 'data' / 'paired-plugins' / 'usage.json').read_text(encoding='utf-8')
+        self.assertEqual(1, json.loads(contents)['clockcrest'][1])
+        self.assertNotIn('UTC', contents)
+
+    def test_mcp_reuses_drained_connection_only_inside_one_lookup(self):
+        self.enable('clockcrest')
+        lookup = {'name': 'get_current_time', 'arguments': {'tz': 'UTC'}}
+
+        def keepalive(host, address):
+            client = self.http(host, address)
+            send = client.request.side_effect
+
+            def request(*args, **kwargs):
+                send(*args, **kwargs)
+                client.getresponse.return_value.will_close = False
+                client.getresponse.return_value.isclosed.return_value = True
+
+            client.request.side_effect = request
+            return client
+
+        with patch.object(paired_plugins, '_PinnedHTTPS', side_effect=keepalive) as connections:
+            for _ in range(2):
+                self.assertFalse(self.command('run', 'clockcrest', data=lookup)['isError'])
+            self.assertEqual(2, connections.call_count)
+        self.assertEqual(['server/discover', 'tools/list', 'tools/call', 'tools/list', 'tools/call'], self.network)
 
     def test_owner_discovery_filters_to_requested_names_and_never_calls_the_tool(self):
         self.enable('clockcrest')

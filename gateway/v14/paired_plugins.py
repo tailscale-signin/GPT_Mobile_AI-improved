@@ -1,4 +1,7 @@
 """Reviewed public integrations. No install or chat request can provide a server, URL or executable."""
+from contextlib import contextmanager
+from contextvars import ContextVar
+from datetime import datetime, timezone
 import hashlib
 import http.client
 import ipaddress
@@ -27,6 +30,8 @@ _LINK_OFFER = hashlib.sha256(b'gateway-public-link-offer-v1').hexdigest()
 # read the marker as a disabled entry managed elsewhere, never an enabled grant.
 _MANUAL_REMOVAL = hashlib.sha256(b'gateway-public-manual-removal-v1').hexdigest()
 MAX_BYTES = 2_000_000
+DEFAULT_DAILY_LIMIT = 50
+_connections = ContextVar('paired_public_connections', default=None)
 _ALLOWED_HEADERS = frozenset(('accept', 'user-agent', 'content-type', 'mcp-protocol-version',
                               'mcp-method', 'mcp-name', 'mcp-session-id'))
 
@@ -154,9 +159,32 @@ def _manager(command, owner):
     return owner
 
 
+def _usage(path):
+    if any(p.is_symlink() for p in (path.parent.parent, path.parent, path)):
+        raise ValueError
+    try:
+        with path.open('rb') as data:
+            raw = data.read(16385)
+    except FileNotFoundError:
+        return {}
+    if len(raw) > 16384:
+        raise ValueError
+    used = json.loads(raw, object_pairs_hook=_unique)
+    if not isinstance(used, dict) or any(
+            not isinstance(row, list) or len(row) != 2 or not isinstance(row[0], str)
+            or type(row[1]) is not int or not 0 <= row[1] <= 1000 for row in used.values()):
+        raise ValueError
+    return used
+
+
 def listings(root, *, rows=None):
     if rows is None:
         rows = state(root)
+    try:
+        usage = _usage(Path(root) / 'data' / 'paired-plugins' / 'usage.json')
+    except (OSError, ValueError, RecursionError):
+        usage = None
+    today = datetime.now(timezone.utc).date().isoformat()
     for provider, entry in PROVIDERS.items():
         saved = rows.get(provider)
         row = dict(id=PREFIX + provider, title=entry['title'], category='Public connections',
@@ -179,7 +207,36 @@ def listings(root, *, rows=None):
                 row['quick_search'] = dict(operation=tool['name'], mode='query', limit=fields['query']['maxLength'])
             elif fields.keys() == {'latitude', 'longitude'}:
                 row['quick_search'] = dict(operation=tool['name'], mode='coordinates', limit=0)
+        if row['state'] == 'enabled':
+            if usage is None:
+                row['description'] += ' Check Gateway storage for daily usage.'
+            else:
+                day, count = usage.get(provider, [today, 0])
+                maximum = f' of {DEFAULT_DAILY_LIMIT}' if provider in paired_mcp.PROVIDERS else ''
+                row['description'] += f' Used {count if day == today else 0}{maximum} lookups today (UTC).'
         yield row
+
+
+@contextmanager
+def _lookup(provider, check, quota):
+    """One reservation per logical lookup. Reuse only fully drained, pinned TLS connections."""
+    reserved = False
+    connections = {}
+    token = _connections.set(connections)
+
+    def send(*args, **kwargs):
+        nonlocal reserved
+        if not reserved:
+            _reserve(quota[0], provider, quota[1], check)
+            reserved = True
+        return exchange(*args, **kwargs, provider=provider, check=check)
+
+    try:
+        yield send
+    finally:
+        _connections.reset(token)
+        for connection in connections.values():
+            connection.close()
 
 
 def exchange(method, url, headers=None, body=None, *, check, provider):
@@ -198,7 +255,11 @@ def exchange(method, url, headers=None, body=None, *, check, provider):
     if not addresses or any(not ipaddress.ip_address(a).is_global or ipaddress.ip_address(a).is_multicast
                             for a in addresses):
         raise OSError('Public address required')
-    connection = _PinnedHTTPS(parsed.hostname, sorted(addresses, key=lambda a: (':' in a, a))[0])
+    key = (parsed.hostname, sorted(addresses, key=lambda a: (':' in a, a))[0])
+    pool = _connections.get()
+    idle = pool.pop(key, None) if pool is not None else None
+    connection = idle or _PinnedHTTPS(*key)
+    reusable = False
     try:
         target = urlunsplit(('', '', parsed.path or '/', parsed.query, ''))
         check()
@@ -214,6 +275,7 @@ def exchange(method, url, headers=None, body=None, *, check, provider):
             chunk = response.read1(min(65536, MAX_BYTES + 1 - len(data)))
             if not chunk:
                 check()
+                reusable = pool is not None and response.will_close is False and response.isclosed()
                 return response.status, metadata, bytes(data)
             start = max(0, len(data) - 3)
             data.extend(chunk)
@@ -226,29 +288,29 @@ def exchange(method, url, headers=None, body=None, *, check, provider):
     except http.client.HTTPException:
         raise OSError('Invalid public response') from None
     finally:
-        connection.close()
+        if reusable:
+            pool[key] = connection
+        else:
+            connection.close()
 
 
-def _invoke(provider, name, arguments, check, *, describe=False, expected=None, quota=None):
-    def send(*args, **kwargs):
-        if quota:
-            _reserve(quota[0], provider, quota[1], check)
-        return exchange(*args, **kwargs, provider=provider, check=check)
+def _invoke(provider, name, arguments, check, *, quota, describe=False, expected=None, revision=None):
     check()
     try:
         if name not in operations(provider):
             raise ValueError
-        if describe:
-            tools = (paired_catalog.PROVIDERS[provider]['tools'] if provider in paired_catalog.PROVIDERS
-                     else paired_mcp.discover(provider, send))
-            tool = next((t for t in tools if t['name'] == name), None)
-            if not tool:
-                raise ValueError
-            result = {'content': [{'type': 'text', 'text': json.dumps(tool['inputSchema'])}], 'isError': False}
-        elif provider in paired_catalog.PROVIDERS:
-            result = paired_catalog.call(provider, name, arguments, send)
-        else:
-            result = paired_mcp.call(provider, name, arguments, send, expected_tool=expected)
+        with _lookup(provider, check, quota) as send:
+            if describe:
+                tools = (paired_catalog.PROVIDERS[provider]['tools'] if provider in paired_catalog.PROVIDERS
+                         else paired_mcp.discover(provider, send, revision=revision))
+                tool = next((t for t in tools if t['name'] == name), None)
+                if not tool:
+                    raise ValueError
+                result = {'content': [{'type': 'text', 'text': json.dumps(tool['inputSchema'])}], 'isError': False}
+            elif provider in paired_catalog.PROVIDERS:
+                result = paired_catalog.call(provider, name, arguments, send, check=check)
+            else:
+                result = paired_mcp.call(provider, name, arguments, send, expected_tool=expected, revision=revision)
     except (ExecutionBindingError, InterruptedError):
         raise
     except (OSError, ValueError, RecursionError):
@@ -297,10 +359,9 @@ def run_owner(root, command, owner, authorize):
             names = operations(provider).intersection(data['names'])
             if not names:
                 raise ValueError
-            def send(*args, **kwargs):
-                return exchange(*args, **kwargs, provider=provider, check=check)
-            result = [dict(tool, pairedContract=paired_mcp.contract_id(tool))
-                      for tool in paired_mcp.discover(provider, send) if tool['name'] in names]
+            with _lookup(provider, check, (root, DEFAULT_DAILY_LIMIT)) as send:
+                tools = paired_mcp.discover(provider, send, revision=initial['revision'])
+            result = [dict(tool, pairedContract=paired_mcp.contract_id(tool)) for tool in tools if tool['name'] in names]
         elif (isinstance(data, dict) and set(data) == {'name', 'arguments', 'maxResults', 'dailyLimit'}
               and provider in paired_catalog.PROVIDERS and isinstance(data['name'], str)
               and data['name'] in operations(provider) and isinstance(data['arguments'], dict)
@@ -312,7 +373,8 @@ def run_owner(root, command, owner, authorize):
               and isinstance(data.get('name'), str) and data['name'] in operations(provider)
               and isinstance(data.get('arguments', {}), dict)):
             result = _invoke(provider, data['name'], data.get('arguments'), check,
-                             describe='arguments' not in data, expected=data.get('expected'))
+                             describe='arguments' not in data, expected=data.get('expected'),
+                             quota=(root, DEFAULT_DAILY_LIMIT), revision=initial['revision'])
         else:
             raise ValueError
         check()
@@ -400,7 +462,6 @@ def paired_definitions(runtime, principal, installation, grants):
 
 def _reserve(root, provider, limit, check):
     """Each PC keeps a local daily ceiling. No prompts, result content or credentials go on disk."""
-    from datetime import datetime, timezone
     folder = Path(root) / 'data' / 'paired-plugins'
     path = folder / 'usage.json'
     lock = None
@@ -408,18 +469,11 @@ def _reserve(root, provider, limit, check):
         lock = acquire_plugin_lock(path)
         # A removal or revocation could have landed while waiting for this ledger.
         check()
-        used = {}
-        if path.exists():
-            if path.stat().st_size > 16384:
-                _denied()
-            used = json.loads(path.read_bytes(), object_pairs_hook=_unique)
-            if not isinstance(used, dict):
-                _denied()
+        used = _usage(path)
         today = datetime.now(timezone.utc).date().isoformat()
-        old = used.get(provider, [today, 0])
-        if not isinstance(old, list) or len(old) != 2 or type(old[1]) is not int or old[1] < 0:
-            _denied()
-        count = old[1] if old[0] == today else 0
+        day, count = used.get(provider, [today, 0])
+        if day != today:
+            count = 0
         if count >= limit:
             raise ExecutionBindingError('PLUGIN_DAILY_LIMIT', 'This Gateway plugin has reached its daily limit.', 429)
         used[provider] = [today, count + 1]
@@ -465,4 +519,6 @@ def execute(runtime, contract, name, arguments, authorized):
     op = arguments.get('operation')
     if op not in grant['tools']:
         _denied()
-    return _invoke(provider, op, arguments.get('arguments'), check, describe='arguments' not in arguments)
+    return _invoke(provider, op, arguments.get('arguments'), check, describe='arguments' not in arguments,
+                   quota=(runtime.gateway_marketplace_root, DEFAULT_DAILY_LIMIT),
+                   revision=contract['permissions']['tools'][name])

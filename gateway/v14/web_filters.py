@@ -126,10 +126,12 @@ def accept(row, filters):
 
 
 def price(name):
-    """Only administrator-reviewed per-call upper bounds support a hard cap."""
+    """Only the built-in loopback adapter has a default cost. Respect explicit overrides."""
     try:
         prices = json.loads(os.getenv('WEB_INTELLIGENCE_SEARCH_LIMITS', '{}'))
-        amount = prices.get(name) if isinstance(prices, dict) else None
+        if not isinstance(prices, dict):
+            return None
+        amount = prices.get(name, 0 if name == 'local.searxng' else None)
         return amount if type(amount) is int and 0 <= amount <= 500000 else None
     except (ValueError, RecursionError):
         return None

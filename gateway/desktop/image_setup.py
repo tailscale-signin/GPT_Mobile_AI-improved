@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import socket
 import sqlite3
@@ -34,45 +35,105 @@ ASSETS = (
 )
 
 
+_MAX_DOWNLOAD = 9_000_000_000
+
+
+def _saved_bytes(path):
+    if path.is_symlink() or path.exists() and (not path.is_file() or path.stat().st_nlink != 1):
+        raise ValueError('Move the unexpected download entry out before retrying.')
+    return path.stat().st_size if path.exists() else 0
+
+
+def _resume_size(response, offset):
+    if response.headers.get('content-encoding', 'identity').lower() != 'identity':
+        raise ValueError('Unexpected download encoding.')
+    if response.status_code == 206 and offset:
+        match = re.fullmatch(r'bytes ([0-9]+)-([0-9]+)/([0-9]+)', response.headers.get('content-range', ''))
+        if match:
+            start, end, size = map(int, match.groups())
+            if start == offset and start <= end and end + 1 == size <= _MAX_DOWNLOAD:
+                return size
+        raise ValueError('Invalid range for the saved download.')
+    if response.status_code != 200:
+        raise ValueError('Unexpected download response.')
+    length = response.headers.get('content-length')
+    if length is None:
+        return None
+    if not length.isdigit() or not 0 < int(length) <= _MAX_DOWNLOAD:
+        raise ValueError('Unexpected download size.')
+    return int(length)
+
+
 def verified_download(url, digest, target, report):
     target.parent.mkdir(parents=True, exist_ok=True)
-    if target.is_file() and not target.is_symlink():
+    if target.is_symlink():
+        raise ValueError('Download targets cannot be symbolic links.')
+    if target.is_file():
         with target.open('rb') as stream:
             if hashlib.file_digest(stream, 'sha256').hexdigest() == digest:
                 return
         raise ValueError('An installed file differs from the verified package. Move it out before retrying.')
     partial = target.with_suffix('.partial')
-    partial.unlink(missing_ok=True)
+    offset = _saved_bytes(partial)
+    if offset > _MAX_DOWNLOAD:
+        raise ValueError('Unexpected saved download size.')
+    if offset:
+        with partial.open('rb') as stream:
+            already_verified = hashlib.file_digest(stream, 'sha256').hexdigest() == digest
+        if already_verified:
+            os.replace(partial, target)
+            return
     try:
         with httpx.Client(follow_redirects=False, timeout=90, trust_env=False) as client:
             for _ in range(8):
                 if httpx.URL(url).scheme != 'https':
                     raise ValueError('A download did not use HTTPS.')
-                with client.stream('GET', url) as response:
+                headers = {'Accept-Encoding': 'identity'}
+                if offset:
+                    headers['Range'] = f'bytes={offset}-'
+                with client.stream('GET', url, headers=headers) as response:
                     if response.is_redirect:
                         url = response.url.join(response.headers['location'])
                         continue
+                    if response.status_code == 416 and offset:
+                        # An obsolete prefix cannot be resumed. Require a fresh full response.
+                        offset = 0
+                        continue
                     response.raise_for_status()
-                    checksum, size, last = hashlib.sha256(), 0, 0
-                    with partial.open('xb') as file:
-                        for chunk in response.iter_bytes(1024 * 1024):
+                    total = _resume_size(response, offset)
+                    if response.status_code == 200:
+                        # Range ignored, or the artifact changed. Never append a full response.
+                        partial.unlink(missing_ok=True)
+                        offset = 0
+                    size, last, start = offset, 0, time.monotonic()
+                    with partial.open('ab' if offset else 'xb') as file:
+                        if file.tell() != offset:
+                            raise ValueError('The partial download changed. Retry setup.')
+                        for chunk in response.iter_bytes():
                             size += len(chunk)
-                            if size > 9_000_000_000:
+                            if size > (total or _MAX_DOWNLOAD):
                                 raise ValueError('Unexpected download size.')
-                            checksum.update(chunk)
                             file.write(chunk)
-                            if time.monotonic() - last > 1:
-                                report(f'Downloading {target.name} · {size / 1e9:.2f} GB')
-                                last = time.monotonic()
+                            now = time.monotonic()
+                            if now - last > 1:
+                                eta = ''
+                                if total and now - start > 1 and size > offset:
+                                    remaining = (total - size) * (now - start) / (size - offset)
+                                    eta = f' · about {remaining:.0f} s left'
+                                report(f'Downloading {target.name} · {size / 1e9:.2f} GB{eta}')
+                                last = now
+                    if total is not None and size != total:
+                        raise ValueError('Download incomplete. Retry setup to resume.')
+                    with partial.open('rb') as stream:
+                        checksum = hashlib.file_digest(stream, 'sha256')
                     if checksum.hexdigest() != digest:
+                        partial.unlink(missing_ok=True)
                         raise ValueError('Package verification failed. No component was activated.')
                     os.replace(partial, target)
                     return
         raise ValueError('Download redirected too many times.')
     except httpx.HTTPError:
-        raise ValueError('Could not download the package. Check access to GitHub and Hugging Face.') from None
-    finally:
-        partial.unlink(missing_ok=True)
+        raise ValueError('Download interrupted. Check access to GitHub and Hugging Face and retry setup to resume.') from None
 
 
 def install(folder, report):
@@ -80,12 +141,14 @@ def install(folder, report):
         raise ValueError('Automatic setup requires Windows x64 with an NVIDIA GPU.')
     runtime = folder / 'ComfyUI_windows_portable'
     if not runtime.exists():
-        if shutil.disk_usage(folder).free < 26_000_000_000:
+        archive = folder.resolve() / 'ComfyUI.7z'
+        retained = _saved_bytes(archive if archive.exists() else archive.with_suffix('.partial'))
+        if shutil.disk_usage(folder).free + min(retained, _MAX_DOWNLOAD) < 26_000_000_000:
             raise ValueError('Free at least 26 GB for the renderer, local model and working files.')
+        # Keep the verified archive and partial outside the disposable extraction tree.
+        verified_download(PORTABLE, ARCHIVE_DIGEST, archive, report)
         with tempfile.TemporaryDirectory(dir=folder) as temporary:
             staging = Path(temporary)
-            archive = staging / 'ComfyUI.7z'
-            verified_download(PORTABLE, ARCHIVE_DIGEST, archive, report)
             report('Extracting the verified Windows runtime…')
             seven = Path(os.environ['ProgramFiles']) / '7-Zip' / '7z.exe'
             tar = Path(os.environ['SystemRoot']) / 'System32' / 'tar.exe'
@@ -97,6 +160,7 @@ def install(folder, report):
             if result.returncode or not (source / 'python_embeded' / 'python.exe').is_file() or not (source / 'ComfyUI' / 'main.py').is_file():
                 raise ValueError('Windows could not extract the portable package. Install 7-Zip and retry.')
             source.rename(runtime)
+            archive.unlink()
     for name, digest in ASSETS:
         verified_download(WEIGHTS + name, digest, runtime / 'ComfyUI' / 'models' / name, report)
 
@@ -172,7 +236,7 @@ class ImageWorker:
     """The local supervisor owns the process. No phone operation can configure or launch software."""
     def __init__(self, root, job):
         self.root, self.job = root, job
-        self.child, self.attempts, self.next_start = None, 0, 0
+        self.child, self.attempts, self.next_start, self.started = None, 0, 0, None
 
     def update(self):
         if sys.platform != 'win32':
@@ -181,19 +245,24 @@ class ImageWorker:
         if not selected or not selected[1]:
             if self.child is not None and self.child.poll() is None:
                 self.child.terminate()
-            self.child, self.attempts, self.next_start = None, 0, 0
-            return
-        if self.child is not None and self.child.poll() is None:
+            self.child, self.attempts, self.next_start, self.started = None, 0, 0, None
             return
         now = time.monotonic()
+        if self.child is not None and self.child.poll() is None:
+            if self.started is not None and now - self.started >= 600:
+                self.attempts = 0
+            return
         if self.attempts >= 3 or now < self.next_start:
             return
-        self.attempts += 1
         self.next_start = now + 30
         port, scratch = selected
         runtime = self.root / 'image-studio' / 'ComfyUI_windows_portable'
         with socket.socket() as probe_socket:
-            probe_socket.bind(('127.0.0.1', port))
+            try:
+                probe_socket.bind(('127.0.0.1', port))
+            except OSError:
+                # Another process owns the port. Back off without counting a crash.
+                return
         inputs = scratch / 'input'
         inputs.mkdir(parents=True, exist_ok=True)
         for item in inputs.glob('nexus_*.png'):
@@ -206,6 +275,8 @@ class ImageWorker:
                    '--listen', '127.0.0.1', '--port', str(port), '--disable-auto-launch', '--offline',
                    '--disable-assets', '--disable-all-custom-nodes', '--disable-metadata', '--cache-none',
                    '--input-directory', str(inputs), '--temp-directory', str(scratch), '--preview-method', 'auto']
+        self.attempts += 1
         self.child = subprocess.Popen(command, cwd=runtime, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                       stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+        self.started = time.monotonic()
         windows_job.attach(self.job, self.child)

@@ -2,13 +2,16 @@
 import errno
 from io import BytesIO
 import json
+import logging
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
 import tempfile
+import threading
 import time
 from zipfile import BadZipFile, ZipFile, ZIP_STORED
 import zlib
@@ -264,6 +267,42 @@ def _frame_monitor(root, total, on_frame):
     return poll
 
 
+def _drain_output(stream, tail):
+    # Blender can write more than a pipe buffer before it exits. Keep only the
+    # last 4 KiB in memory and never persist the raw text (paths and mesh names).
+    try:
+        while True:
+            chunk = stream.read(4096)
+            if not isinstance(chunk, bytes) or not chunk:
+                break
+            tail.extend(chunk)
+            del tail[:-4096]
+    except (OSError, ValueError):
+        pass
+
+
+def _diagnose(code, tail):
+    # Log only a projection of known failure categories and worker source lines.
+    # Provider-supplied geometry names and paths can appear anywhere in a traceback.
+    text = tail.decode('utf-8', errors='replace')
+    frames = re.findall(r'mesh_blender_worker[.]py", line ([0-9]{1,5})\b', text)[-12:]
+    frames = list(map(int, frames))
+    errors = re.findall(r'^(RuntimeError|AttributeError|ValueError|TypeError|MemoryError|OSError|ImportError):',
+                        text, re.MULTILINE)[-4:]
+    lower = text.lower()
+    kind, advice = 'unknown', None
+    if 'out of memory' in lower or 'memoryerror:' in lower or 'bad_alloc' in lower:
+        kind, advice = 'memory', 'Blender ran out of memory. Try lower detail or a smaller render.'
+    elif 'no space left on device' in lower or 'not enough space on the disk' in lower:
+        kind, advice = 'storage', 'Free disk space on the Gateway PC before retrying this 3D job.'
+    elif ('export' in lower and ('could not be found' in lower or 'unsupported' in lower or
+                                'not available' in lower or 'unrecognized' in lower)):
+        kind, advice = 'exporter', 'Check the Blender exporter for this format. Update Blender or try another format.'
+    logging.getLogger(__name__).warning('Blender exit=%s category=%s worker_lines=%s exceptions=%s',
+                                        code, kind, frames, errors)
+    return advice
+
+
 def _run(executable, directory, cancelled, timeout=600, *, poll_progress=None):
     # No client-provided path, shell text, code, or environment reaches the process.
     command = [executable, '--background', '--factory-startup', '--disable-autoexec', '--threads', '4',
@@ -279,9 +318,12 @@ def _run(executable, directory, cancelled, timeout=600, *, poll_progress=None):
                                                 'LOCALAPPDATA', 'BLENDER_USER_CONFIG', 'BLENDER_USER_SCRIPTS')})
     with external_dll_search():
         child = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.DEVNULL,
-                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                  creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     with child as process:
+        tail = bytearray()
+        drain = threading.Thread(target=_drain_output, args=(process.stdout, tail), daemon=True)
+        drain.start()
         end = time.monotonic() + timeout
         try:
             while process.poll() is None:
@@ -297,6 +339,11 @@ def _run(executable, directory, cancelled, timeout=600, *, poll_progress=None):
             if process.poll() is None:
                 process.kill()
                 process.wait()
+            drain.join(timeout=1)
+        if isinstance(process.returncode, int) and process.returncode not in (0, -9) and not (cancelled and cancelled()):
+            advice = _diagnose(process.returncode, bytes(tail))
+            if advice and not (directory / 'receipt.json').exists():
+                raise BlenderError(advice)
         if poll_progress and process.returncode == 0 and not (cancelled and cancelled()):
             poll_progress()  # The last frame can land between polls and process exit.
         return process.returncode

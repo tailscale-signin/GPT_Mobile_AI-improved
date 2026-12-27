@@ -18,6 +18,7 @@ from v14.inference_scheduler import install_scheduler
 from v14.state_lock import PhysicalStateCall
 
 TERMINAL = {'completed', 'cancelled', 'failed'}
+STORAGE_PAUSED = 'Image queue paused. Check free space and Gateway storage on the PC. Updates will resume automatically.'
 STOPPED = 'Image Studio is disabled. Open Marketplace → Image Studio on the PC.'
 UNAVAILABLE = 'Start ComfyUI on the PC and check Image Studio in Gateway Marketplace.'
 
@@ -48,7 +49,26 @@ def fingerprint(raw):
     return hashlib.sha256(json.dumps(raw, sort_keys=True, allow_nan=False, separators=(',', ':')).encode()).hexdigest()
 
 
-class ImageJobs:
+class JournalQueue:
+    """Shared worker recovery. Replay only local transactions, never GPU requests."""
+    def _journal_or_wait(self, write):
+        """Worker holds the condition. Retry only cleanup and state writes, never a renderer or its output."""
+        delay = 1
+        while True:
+            try:
+                write()
+                self.storage_paused = False
+                return True
+            except sqlite3.Error:
+                self.storage_paused = True
+            # Release the lock for reads, cancellation and shutdown. Only shutdown
+            # may cut the wait short, even when clients repeatedly reconnect.
+            if self.lock.wait_for(lambda: self.closing, timeout=delay):
+                return False
+            delay = min(30, delay * 2)
+
+
+class ImageJobs(JournalQueue):
     """One worker per Gateway installation. No network calls while the journal lock is held."""
     def __init__(self, runtime, authorized, *, configuration=None, adapter=Comfy):
         self.authorized, self.adapter = authorized, adapter
@@ -57,6 +77,7 @@ class ImageJobs:
         self.state = getattr(runtime, 'gateway_service', None)
         self.lock = threading.Condition(threading.RLock())
         self.closing = False
+        self.storage_paused = False
         self.preview, self.jobs = {}, {}
         path = self.path(runtime)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -105,12 +126,19 @@ class ImageJobs:
         self.thread.join()
         self.db.close()
 
-    def _save(self, job, request=None):
-        if job['private']:
-            return
+    def _save(self, job, request=None, *, results=()):
+        # The final state and all outputs become visible in a single transaction.
         key = job['key']
-        state = self.cipher.encrypt('image-state:' + key, json.dumps(job))
         with self.db:
+            for idx, image in enumerate(results):
+                if job['private']:
+                    self.db.execute('INSERT INTO volatile.results VALUES(?,?,?)', (key, idx, image))
+                else:
+                    payload = self.cipher.encrypt(f'image:{key}:{idx}', base64.b64encode(image).decode('ascii'))
+                    self.db.execute('INSERT OR REPLACE INTO results VALUES(?,?,?)', (key, idx, payload))
+            if job['private']:
+                return
+            state = self.cipher.encrypt('image-state:' + key, json.dumps(job))
             if request is not None:
                 payload = self.cipher.encrypt('image-request:' + key, json.dumps(request))
                 self.db.execute('INSERT INTO images VALUES(?,?,?)', (key, state, payload))
@@ -132,10 +160,12 @@ class ImageJobs:
             if job['status'] in TERMINAL and time.time() >= job['expires']:
                 self._drop(key)
 
-    @staticmethod
-    def _report(job):
-        return {name: job[name] for name in ('id', 'status', 'message', 'progress', 'count', 'model', 'width', 'height',
+    def _report(self, job):
+        report = {name: job[name] for name in ('id', 'status', 'message', 'progress', 'count', 'model', 'width', 'height',
                  'seed', 'device', 'durationMs', 'vramUsedMiB', 'expires', 'previewVersion', 'etaSeconds') if name in job}
+        if self.storage_paused and job['status'] not in TERMINAL:
+            report['message'] = STORAGE_PAUSED
+        return report
 
     def submit(self, owner, raw):
         require(isinstance(raw, dict) and isinstance(raw.get('id'), str), 'Supply an image job ID.')
@@ -143,15 +173,17 @@ class ImageJobs:
 
         def duplicate():
             prior = self.jobs.get(key)
-            if prior:
+            if prior and (prior['status'] not in TERMINAL or prior['expires'] > time.time()):
                 require(prior['digest'] == digest, 'This ID belongs to a different image request.', 409, 'IMAGE_JOB_CONFLICT')
                 return self._report(prior)
 
         with self.lock:
-            self._purge()
+            if not self.storage_paused:
+                self._purge()
             existing = duplicate()
             if existing:
                 return existing
+            require(not self.storage_paused, STORAGE_PAUSED, 503, 'IMAGE_STORAGE_UNAVAILABLE')
         with self.renderer() as client:
             model = next((x for x in client.models() if x['id'] == raw.get('model')), None)
             request = parse_job(raw, model)
@@ -161,6 +193,7 @@ class ImageJobs:
             existing = duplicate()
             if existing:
                 return existing
+            require(not self.storage_paused, STORAGE_PAUSED, 503, 'IMAGE_STORAGE_UNAVAILABLE')
             active = [item for item in self.jobs.values() if item['status'] not in TERMINAL]
             require(not self.closing and self.thread.is_alive() and self.authorized(owner), 'Check Gateway and reconnect.', 403)
             require(len(active) < 8 and sum(item['owner'] == owner for item in active) < 4,
@@ -179,9 +212,10 @@ class ImageJobs:
             return self._report(job)
 
     def _get(self, owner, uid):
-        self._purge()
+        if not self.storage_paused:
+            self._purge()
         job = self.jobs.get(fingerprint([owner, uid]))
-        require(job and job['owner'] == owner, 'This image job is unavailable or expired.', 404, 'IMAGE_JOB_UNKNOWN')
+        require(job and job['owner'] == owner and (job['status'] not in TERMINAL or job['expires'] > time.time()), 'This image job is unavailable or expired.', 404, 'IMAGE_JOB_UNKNOWN')
         return job
 
     def read(self, owner, uid, command=None):
@@ -216,48 +250,51 @@ class ImageJobs:
         with self.lock:
             if job['cancelled']:
                 status, message, results = 'cancelled', 'Image generation cancelled', ()
+            state = dict(job, status=status, message=message, expires=time.time() + (600 if job['private'] else 86400))
             if results:
-                with self.db:
-                    for idx, image in enumerate(results):
-                        if job['private']:
-                            self.db.execute('INSERT INTO volatile.results VALUES(?,?,?)', (key, idx, image))
-                        else:
-                            payload = self.cipher.encrypt(f'image:{key}:{idx}', base64.b64encode(image).decode('ascii'))
-                            self.db.execute('INSERT OR REPLACE INTO results VALUES(?,?,?)', (key, idx, payload))
-                job.update(progress=100, bytes=sum(map(len, results)))
-            job.update(status=status, message=message, expires=time.time() + (600 if job['private'] else 86400))
+                state.update(progress=100, bytes=sum(map(len, results)))
             if 'started' in job:
-                job['durationMs'] = max(0, int((time.time() - job['started']) * 1000))
+                state['durationMs'] = max(0, int((time.time() - job['started']) * 1000))
+            state.pop('request', None)
+            state.pop('etaSeconds', None)
+            self._save(state, results=results)
             self.preview.pop(key, None)
-            job.pop('request', None)
-            job.pop('etaSeconds', None)
-            self._save(job)
+            job.clear()
+            job.update(state)
 
     def _worker(self):
         while True:
             with self.lock:
-                if self.closing:
+                if self.closing or not self._journal_or_wait(self._purge):
                     return
-                self._purge()
                 job = next((v for v in self.jobs.values() if v['status'] not in TERMINAL), None)
                 if job is None:
                     self.lock.wait(30)
                     continue
                 job['leased'] = True
+            state = 'failed'
             try:
                 self._process(job)
+                continue
             except InterruptedError:
                 if self.closing and not job['private'] and not job['cancelled']:
                     return  # Recover by exact prompt ID. Never resubmit an uncertain mutation.
-                self._finish(job, 'cancelled', 'Image generation cancelled')
+                state, message = 'cancelled', 'Image generation cancelled'
             except ImageError as error:
-                self._finish(job, 'failed', str(error))
+                message = str(error)
             except TimeoutError:
-                self._finish(job, 'failed', 'Local GPU busy. Wait for the active model to finish and try a new render.')
+                message = 'Local GPU busy. Wait for the active model to finish and try a new render.'
             except httpx.HTTPError:
-                self._finish(job, 'failed', UNAVAILABLE)
+                message = UNAVAILABLE
+            except sqlite3.Error:
+                message = 'Could not save the image job. Check free space and Gateway storage on the PC.'
             except Exception:
-                self._finish(job, 'failed', 'Could not finish this render. Check ComfyUI, memory and the selected model on your PC.')
+                message = 'Could not finish this render. Check ComfyUI, memory and the selected model on your PC.'
+            with self.lock:
+                if job['status'] in TERMINAL:
+                    continue  # A late cleanup error must not overwrite a committed result.
+                if not self._journal_or_wait(lambda: self._finish(job, state, message)):
+                    return
 
     def _process(self, job):
         key = job['key']
@@ -285,10 +322,20 @@ class ImageJobs:
                                         job_id=key, job_kind='image', byte_length=len(json.dumps(request)))
         try:
             with self.renderer(job['port']) as client:
-                self._render(job, request, client, verify)
+                with self._render(job, request, client, verify) as result:
+                    self.scheduler.release(ticket)
+                    ticket = None
+                    with self.lock:
+                        def save():
+                            verify()  # A paused write can outlive this device's grant.
+                            self._finish(job, 'completed', 'Rendered on this PC', result)
+                        if not self._journal_or_wait(save):
+                            raise InterruptedError()
         finally:
-            self.scheduler.release(ticket)
+            if ticket is not None:
+                self.scheduler.release(ticket)
 
+    @contextmanager
     def _render(self, job, request, client, verify):
         uid = job['promptId']
         sources = request['references'] + ([request['mask']] if 'mask' in request else [])
@@ -296,7 +343,7 @@ class ImageJobs:
         graph, output = workflow(job['weights'], request, inputs)
         outputs = []
         submitted = job['status'] == 'running'
-        completed = False
+        completed = committed = False
         try:
             with client.observe(job['clientId']) as read:
                 if not submitted:
@@ -308,10 +355,11 @@ class ImageJobs:
                     for data, name in zip(sources, inputs):
                         verify()
                         client.upload(data, name)
-                    verify()
                     with self.lock:
-                        job.update(status='running', started=time.time(), message='Rendering on this PC')
-                        self._save(job)
+                        verify()
+                        running = dict(job, status='running', started=time.time(), message='Rendering on this PC')
+                        self._save(running)
+                        job.update(running)
                     submitted = True
                     try:
                         receipt = client.call('/prompt', json={'prompt': graph, 'client_id': job['clientId'], 'prompt_id': uid})
@@ -334,8 +382,12 @@ class ImageJobs:
                             with suppress(httpx.HTTPError, ImageError):
                                 self._stats(client, job)
                             verify()
-                            self._finish(job, 'completed', 'Rendered on this PC', result)
-                            completed = True
+                            completed = True  # Never cancel a prompt that has already returned pixels.
+                            if client.managed_root:
+                                with suppress(Exception):
+                                    client.call('/free', json={'unload_models': True, 'free_memory': True})
+                            yield result
+                            committed = True
                             return
                         if time.monotonic() >= next_sample:
                             self._stats(client, job)
@@ -362,13 +414,13 @@ class ImageJobs:
                                 job.update(update)
                 raise ImageError('Rendering timed out. Check the PC queue before retrying.', 504)
         finally:
-            if not (self.closing and not job['private'] and submitted and not completed and not job['cancelled']):
+            if not (self.closing and not job['private'] and submitted and not committed and not job['cancelled']):
                 if submitted and not completed:
                     with suppress(Exception):
                         client.call('/api/jobs/' + uid + '/cancel', json={})
                 with suppress(Exception):
                     client.cleanup(uid, inputs, outputs)
-                if client.managed_root:
+                if client.managed_root and not completed:
                     with suppress(Exception):
                         client.call('/free', json={'unload_models': True, 'free_memory': True})
 

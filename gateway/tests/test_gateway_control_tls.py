@@ -2,6 +2,7 @@
 
 This verifies transport integration, not a physical Android/Windows pairing.
 """
+import asyncio
 import base64
 import gc
 import hashlib
@@ -23,6 +24,45 @@ from cryptography.hazmat.primitives.asymmetric import ec
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from desktop.configuration import DEFAULTS, atomic_json
 from desktop.control_settings import Controller
+from desktop import control_server as control
+from starlette.requests import Request
+
+
+class UploadBudgetTests(unittest.IsolatedAsyncioTestCase):
+    @staticmethod
+    def request(headers, chunks):
+        data = iter(chunks)
+
+        async def receive():
+            chunk, more = next(data)
+            if chunk is None:
+                await asyncio.sleep(1)
+            return dict(type='http.request', body=chunk, more_body=more)
+
+        return Request(dict(type='http', headers=headers), receive)
+
+    async def test_upload_budget_scales_with_size_and_stays_inside_signature_window(self):
+        self.assertEqual(15, control._body_deadline(512, control.MESH_REQUEST))
+        self.assertLess(15, control._body_deadline(control.MAX_REQUEST, control.MAX_REQUEST))
+        self.assertLess(control._body_deadline(control.MAX_REQUEST, control.MAX_REQUEST),
+                        control._body_deadline(control.MESH_REQUEST, control.MESH_REQUEST))
+        self.assertLess(control._body_deadline(control.MESH_REQUEST, control.MESH_REQUEST), 90)
+        request = self.request([(b'content-length', b'6')], [(b'abc', True), (b'def', False)])
+        self.assertEqual(b'abcdef', await control._read_body(request, control.MAX_REQUEST))
+        chunked = self.request([], [(b'abc', True), (b'def', False)])
+        self.assertEqual(b'abcdef', await control._read_body(chunked, control.MAX_REQUEST))
+
+    async def test_stalled_or_misdeclared_body_does_not_reach_dispatch(self):
+        length = (b'content-length', b'3')
+        for headers, chunks, status in [
+            ([length, length], [], 400), ([length, (b'transfer-encoding', b'chunked')], [], 400),
+            ([(b'content-length', b'100000000')], [], 413), ([length], [(b'ab', False)], 400),
+            ([length], [(b'abcd', False)], 413), ([], [(b'abc', True), (None, False)], 408)
+        ]:
+            with self.subTest(headers=headers), patch.object(control, '_BODY_IDLE', .01):
+                with self.assertRaises(control.ControlError) as failure:
+                    await control._read_body(self.request(headers, chunks), control.MESH_REQUEST)
+                self.assertEqual(status, failure.exception.status)
 
 
 class PairedControlTlsTests(unittest.TestCase):

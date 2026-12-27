@@ -85,6 +85,43 @@ def proxy_permission(route, method, payload, grant):
             queue.extend(value for value in node if isinstance(value, (dict, list)))
 
 
+_BODY_IDLE = 15
+_CONTROL_LIMIT = 512 * 1024
+
+
+def _body_deadline(size, limit):
+    # The signature is still verified after reading the body. Leave headroom
+    # under its 90 second freshness limit and retain the original small-body cap.
+    if limit <= _CONTROL_LIMIT or size <= _CONTROL_LIMIT:
+        return _BODY_IDLE
+    return min(75, _BODY_IDLE + size / (256 * 1024))
+
+
+async def _read_body(request, limit):
+    lengths = request.headers.getlist('content-length')
+    if lengths and (len(lengths) != 1 or 'transfer-encoding' in request.headers
+                    or not re.fullmatch('[0-9]{1,12}', lengths[0])):
+        raise ControlError('invalid_content_length', 400)
+    size = int(lengths[0]) if lengths else limit
+    if size > limit:
+        raise ControlError('control_request_too_large', 413)
+    body = bytearray()
+    try:
+        async with asyncio.timeout(_body_deadline(size, limit)):
+            async with asyncio.timeout(_BODY_IDLE) as idle:
+                async for part in request.stream():
+                    if len(body) + len(part) > size:
+                        raise ControlError('control_request_too_large', 413)
+                    if part:
+                        body.extend(part)
+                        idle.reschedule(asyncio.get_running_loop().time() + _BODY_IDLE)
+    except TimeoutError:
+        raise ControlError('control_request_timeout', 408) from None
+    if lengths and len(body) != size:
+        raise ControlError('invalid_content_length', 400)
+    return bytes(body)
+
+
 def create_app(controller):
     store = controller.store
     app = FastAPI(docs_url=None, openapi_url=None)
@@ -106,7 +143,7 @@ def create_app(controller):
                 raise ControlError('forwarded_identity_refused', 403)
             if headers['host'] not in controller.allowed_hosts:
                 raise ControlError('invalid_host', 403)
-            limit = 512 * 1024
+            limit = _CONTROL_LIMIT
             if request.method == 'POST' and request.url.path in {'/gateway/images/jobs', '/gateway/3d/jobs', '/chat/completions'}:
                 # Authenticate an owner before accepting a larger, still signature-bound reference payload.
                 value = headers['authorization']
@@ -116,16 +153,7 @@ def create_app(controller):
                 if early_grant['role'] != 'owner':
                     raise ControlError('owner_role_required', 403)
                 limit = MESH_REQUEST if request.url.path == '/gateway/3d/jobs' else MAX_REQUEST
-            body = bytearray()
-            try:
-                async with asyncio.timeout(15):
-                    async for part in request.stream():
-                        body.extend(part)
-                        if len(body) > limit:
-                            raise ControlError('control_request_too_large', 413)
-            except TimeoutError:
-                raise ControlError('control_request_timeout', 408) from None
-            raw = bytes(body)
+            raw = await _read_body(request, limit)
             request._body = raw
             token = headers['authorization'][7:] if headers['authorization'].startswith('Bearer ') else ''
             if not token or len(token) > 256:

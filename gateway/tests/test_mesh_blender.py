@@ -164,6 +164,23 @@ class AdmissionTests(unittest.TestCase):
                     for key in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS'):
                         self.assertEqual(env[key], '1')
 
+    def test_failure_tail_is_bounded_projected_and_only_safe_advice_is_released(self):
+        data = (b'PRIVATE' * 10000 + b'File "/private/name/mesh_blender_worker.py", line 42, in wavefront\n'
+                b'AttributeError: Calling operator obj_export could not be found C:\\private\\file.fbx')
+        tail = bytearray()
+        worker._drain_output(BytesIO(data), tail)
+        self.assertEqual(data[-4096:], bytes(tail))
+        with tempfile.TemporaryDirectory() as folder, patch.object(worker.subprocess, 'Popen') as create:
+            process = create.return_value.__enter__.return_value
+            process.stdout = BytesIO(data)
+            process.returncode = process.poll.return_value = 17
+            with self.assertLogs(worker.__name__, 'WARNING') as log, self.assertRaisesRegex(worker.BlenderError, 'exporter') as failure:
+                worker._run('blender', Path(folder), None)
+            self.assertIn('worker_lines=[42]', log.output[0])
+            self.assertIn('AttributeError', log.output[0])
+            self.assertNotIn('private', (log.output[0] + str(failure.exception)).lower())
+            self.assertNotIn('file.fbx', log.output[0])
+
     def test_frozen_blender_launch_restores_dll_search_before_waiting(self):
         states = []
 

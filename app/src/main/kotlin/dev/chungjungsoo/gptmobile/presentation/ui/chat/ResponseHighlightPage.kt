@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -186,7 +187,9 @@ private fun SelectionEditor(
 ) {
     val block = LocalHighlightBlock.current
     var selection by remember(pageKey) { mutableStateOf(TextRange.Zero) }
-    var focused by remember(pageKey) { mutableStateOf(false) }
+    val owner = remember(pageKey) { Any() }
+    var focused by remember(owner) { mutableStateOf(false) }
+    var lastRange by remember(owner) { mutableStateOf(TextRange.Zero) }
     val foreground = if (style.color == Color.Unspecified) LocalContentColor.current else style.color
     Column {
         BasicTextField(
@@ -194,13 +197,20 @@ private fun SelectionEditor(
             onValueChange = { if (it.text == marked.text) selection = it.selection },
             readOnly = true,
             textStyle = style.copy(color = foreground),
-            modifier = Modifier.fillMaxWidth().testTag("response_highlight_editor").onFocusChanged { focused = it.isFocused }
+            modifier = Modifier.fillMaxWidth().testTag("response_highlight_editor").onFocusChanged {
+                focused = it.isFocused
+                if (focused) state.selectionOwner = owner
+            }
         )
-        if (focused && !selection.collapsed) {
-            val range = HighlightSelection(pageKey, legacy, marked.text, selection.min, selection.max, block)
+        // Moving focus to an action can collapse the field selection on pointer
+        // down. Keep its range through the click, until another page owns selection.
+        val active = if (focused) selection else lastRange
+        if (focused) SideEffect { lastRange = active }
+        if (state.selectionOwner === owner && !active.collapsed) {
+            val range = HighlightSelection(pageKey, legacy, marked.text, active.min, active.max, block)
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 TextButton(enabled = !state.saving, onClick = { state.create(range) }) { Text(stringResource(R.string.response_highlight)) }
-                if (marks.any { it.start < selection.max && it.end > selection.min }) {
+                if (marks.any { it.start < active.max && it.end > active.min }) {
                     TextButton(enabled = !state.saving, onClick = { state.commit(range.replace(state.marks, null), 1) }) {
                         Text(stringResource(R.string.response_erase_highlight))
                     }

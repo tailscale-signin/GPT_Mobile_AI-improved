@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -146,7 +147,8 @@ class ResponseActionsInstrumentedTest {
         compose.onNodeWithContentDescription("Highlight").performClick()
         compose.onNodeWithTag("response_highlight_editor").performClick()
             .performSemanticsAction(SemanticsActions.SetSelection) { it(5, 9, false) }
-        compose.onNodeWithText("Highlight").performClick()
+        // Exercise focus transfer through pointer down/up, not just the semantics callback.
+        compose.onNodeWithText("Highlight").performTouchInput { click() }
         compose.onNodeWithTag("highlighter_sheet").assertIsDisplayed()
         compose.onNodeWithTag("highlighter_done").performClick()
         val marked = compose.onNodeWithTag("body").fetchSemanticsNode().config[SemanticsProperties.Text].single()
@@ -157,5 +159,35 @@ class ResponseActionsInstrumentedTest {
         compose.onNodeWithTag("response_actions").assertDoesNotExist()
         val clean = compose.onNodeWithTag("body").fetchSemanticsNode().config[SemanticsProperties.Text].single()
         assertEquals(0, clean.spanStyles.size)
+    }
+
+    @Test fun movingBetweenParagraphsKeepsOnlyTheLatestSelectionAction() {
+        compose.setContent {
+            MaterialTheme {
+                ResponseActionHost("reply", emptyList(), persistentChatId = null, allowHighlight = true, startHighlight = true) {
+                    Column {
+                        ResponseDocument("reply") {
+                            listOf("First passage", "Next passage").forEach { body ->
+                                ResponsePage(body, AnnotatedString(body), MaterialTheme.typography.bodyLarge) { text, ink, report ->
+                                    Text(text, ink, onTextLayout = report)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val fields = compose.onAllNodesWithTag("response_highlight_editor")
+        repeat(2) { index ->
+            fields[index].performClick().performSemanticsAction(SemanticsActions.SetSelection) { it(0, 4, false) }
+            compose.onNodeWithText("Highlight").assertIsDisplayed()
+        }
+        compose.onNodeWithText("Highlight").performTouchInput { click() }
+        compose.onNodeWithTag("highlighter_done").performClick()
+        val first = compose.onNodeWithText("First passage").fetchSemanticsNode().config[SemanticsProperties.Text].single()
+        val next = compose.onNodeWithText("Next passage").fetchSemanticsNode().config[SemanticsProperties.Text].single()
+        assertTrue(first.spanStyles.isEmpty())
+        assertEquals(0, next.spanStyles.single().start)
+        assertEquals(4, next.spanStyles.single().end)
     }
 }

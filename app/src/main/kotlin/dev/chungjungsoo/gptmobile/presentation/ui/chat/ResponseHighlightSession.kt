@@ -54,6 +54,7 @@ internal data class HighlightRequest(
 }
 
 internal class ResponseHighlights(val readOnly: Boolean) {
+    var selectionOwner by mutableStateOf<Any?>(null)
     var requestedBlock by mutableStateOf<Int?>(null)
     var otherPassage: (ResponseMark) -> String = { it.label }
     var previewTap: ((Int) -> Unit)? = null

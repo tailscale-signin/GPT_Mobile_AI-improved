@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "8b06d85716853b709efae9c99e1d2d77e650c16ffe11c245eea680de962ad988",
+  "source_digest": "68da9df635f5fbbd92d0bde1b9608f3f9ca87774b5cb37ae2973fed11becc987",
   "file_count": 4503,
-  "indexed_line_count": 796279,
+  "indexed_line_count": 796298,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 449,
-      "indexed_line_count": 134294
+      "indexed_line_count": 134313
     },
     {
       "id": "authentication_service",
@@ -28717,8 +28717,8 @@
       "path": "gateway/desktop/native/MainWindow.Conversation.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "94adbc4068051e07ac7a8f16922bf7474b3fa1d4928f57119a381d5f811edecf",
-      "indexed_lines": 411
+      "sha256": "6f911ff6e15326b381d395c64268dc8fb207b57f558fdec5319b37583ee92a03",
+      "indexed_lines": 413
     },
     {
       "path": "gateway/desktop/native/MainWindow.Diagnostics.cs",
@@ -28766,8 +28766,8 @@
       "path": "gateway/desktop/native/MainWindow.Marketplace.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "a2b8c5ce880aab0206cd610d326b6d2aaa6fbe5d15e4685dd1755005f44c573e",
-      "indexed_lines": 487
+      "sha256": "a94bc0b97a3bf4754ac1a7ba36b229e31fa76976a82fd6a87e30c7323701f38d",
+      "indexed_lines": 500
     },
     {
       "path": "gateway/desktop/native/MainWindow.MeshStudio.cs",
@@ -28857,8 +28857,8 @@
       "path": "gateway/desktop/native/MainWindow.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "bd341669194f98148c708551e6ebbb3b2f0d09bd4ab5ac378a66681c0e1a5040",
-      "indexed_lines": 622
+      "sha256": "4308800dd9601465f50094444fb403ac89659e4efdb47ce613a0453cbf786f4c",
+      "indexed_lines": 626
     },
     {
       "path": "gateway/desktop/native/Ui.cs",

@@ -165,6 +165,23 @@ class VoiceListeningEntryTest {
         session.close()
     }
 
+    @Test fun missingSpeechModelCanResumeTheActiveConversationButExplicitSilenceCannot() {
+        for (mode in listOf("missing", "silent", "blocked", "stopped")) {
+            val audio = Audio()
+            val session = VoiceSession(audio, { true }, {}, awaitsAdmission = true, submittedRequestId = { "local" })
+            session.access(true, true, true)
+            session.listenForConversation()
+            audio.listeners.single().final("Remind me in 30 minutes to turn off the oven")
+            val admission = VoiceTurnAdmission("local", 1, "assistant", VoiceAdmissionStage.ACCEPTED)
+            if (mode == "blocked") session.automaticListeningAvailable = { false }
+            if (mode == "stopped") session.stopAutomaticListening()
+            session.deliverAssistantAnswer(admission, "local", "Reminder saved.", true, readAloud = false, continueListeningAfterTextOnly = mode != "silent")
+            assertEquals(mode, if (mode == "missing") 2 else 1, audio.listeners.size)
+            assertTrue(audio.spoken.isEmpty())
+            session.close()
+        }
+    }
+
     @Test fun stoppedRevokedAndMutedCommandsCannotStartAudioOrBlockTheNextTurn() {
         for (mode in listOf("stopped", "revoked", "silent", "translation", "background")) {
             val audio = Audio()

@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
+    "Voice Chat handles more reminder phrases and asks you to clarify conflicting times. Edited questions replace earlier interest signals. Home and voice now use the same priorities for your follows.",
     "In Ultra → Team and limits, check how many calls your custom plan needs for required review. If the limits are too low, Ultra explains what to change before the first specialist runs.",
     "In Virtual Assistant → Personalization, turn on Predict my next reply and Learn my wording. Press Space to insert a suggestion, edit it and tap Send when ready. Private and temporary chats stay excluded.",
     "GitHub chat opens with the header collapsed. Tap a reply to see how long it took.",

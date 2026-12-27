@@ -21,6 +21,24 @@ internal fun AssistFollow.withoutForgottenInterest(memory: FactVaultSnapshot, no
     return if (interest == remaining) this else copy(interest = remaining)
 }
 
+/** Editing a saved question retracts its old vote and any automatic follow it originally authorized. */
+internal fun AssistFeedState.correctedInterest(chat: Int, message: Int, teamId: String?, topic: String?): AssistFeedState {
+    if (chat <= 0 || message <= 0) return this
+    val removed = mutableSetOf<String>()
+    val updated = follows.mapNotNull { follow ->
+        val matches = if (follow.team) follow.id == teamId else follow.name.equals(topic, true)
+        if (matches) return@mapNotNull follow
+        if (follow.learned && follow.sourceChat == chat && follow.sourceMessage == message) {
+            removed += follow.id
+            return@mapNotNull null
+        }
+        val votes = follow.interest.filterNot { it.chat == chat && it.message == message }
+        if (votes == follow.interest) follow else follow.copy(interest = votes)
+    }
+    if (updated == follows) return this
+    return copy(follows = updated, highlights = highlights.filterNot { it.followId in removed })
+}
+
 /** Keep the follow's original permission, game limit and expiry independent of recent activity. */
 internal fun AssistFollow.recordInterest(event: AssistInterest, preferences: AssistPreferences): AssistFollow {
     if (!preferences.learning || event.at < started || !eligible(preferences, event.at)) return this
@@ -50,6 +68,14 @@ internal fun AssistFollow.priority(now: Long): Int {
         }
         weight * relevance(now - event.at)
     }
+}
+
+/** Apply the same explicit choices to Home cards, bubbles, the follow list and voice. */
+internal fun AssistFollow.feedPriority(now: Long, learning: Boolean, preferredInterest: String): Int {
+    val explicit = if (boosted) 100 else 0
+    if (!learning) return explicit
+    val preferred = if (preferredInterest.isNotBlank() && name.equals(preferredInterest, true)) 200 else 0
+    return priority(now) + explicit + preferred
 }
 
 /** Opening Assist only reinforces the latest recent question, once. Loading Home never counts. */

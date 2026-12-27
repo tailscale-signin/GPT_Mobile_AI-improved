@@ -61,9 +61,18 @@ internal object RecurringTopicLearning {
         // only as topic evidence, with no attempt to store the claim in the question.
         val safe = MemoryLearning.statements(normalizeAcronyms(text).replace('?', '.')).joinToString(" ")
         val terms = topics(safe)
-        if (terms.isEmpty()) return previous
         val key = "$chatId:$messageId"
-        val map = previous.associateBy { "${it.scope}:${it.label}" }.toMutableMap()
+        // Replace this message's votes on edit. Empty or excluded text retracts the old votes too.
+        val map = linkedMapOf<String, MemoryTopicEvidence>()
+        for (topic in previous) {
+            val id = "${topic.scope}:${topic.label}"
+            if (topic.scope != scope || key !in topic.messageKeys || topic.label in terms) {
+                map[id] = topic
+            } else {
+                val otherSources = topic.messageKeys - key
+                if (otherSources.isNotEmpty()) map[id] = topic.copy(messageKeys = otherSources)
+            }
+        }
         for (term in terms) {
             val id = "$scope:$term"
             val old = map[id]

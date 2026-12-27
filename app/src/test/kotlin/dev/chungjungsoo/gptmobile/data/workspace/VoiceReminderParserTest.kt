@@ -15,7 +15,9 @@ class VoiceReminderParserTest {
             "Remind me in 30 minutes, to turn off the oven.",
             "Please remind me, in half an hour, to turn off the oven!",
             "Could you please remind me to turn off the oven in thirty minutes?",
-            "Hey Nexus, set a reminder to turn off the oven in 30min."
+            "Hey Nexus, set a reminder to turn off the oven in 30min.",
+            "Set a reminder for thirty minutes to turn off the oven, please.",
+            "Remind me to turn off the oven, in 30 mins, please!"
         ).forEach { command ->
             assertTrue(command, VoiceReminderParser.isCommand(command))
             assertEquals(command, VoiceReminder("turn off the oven", 30), VoiceReminderParser.parse(command))
@@ -28,6 +30,7 @@ class VoiceReminderParserTest {
             "twenty-five minutes" to 25L,
             "an hour" to 60L,
             "an hour and a half" to 90L,
+            "one and a half hours" to 90L,
             "2 hrs and 15 mins" to 135L,
             "two hours forty five minutes" to 165L,
             "three days" to 4320L,
@@ -57,6 +60,9 @@ class VoiceReminderParserTest {
             "remind me to do something",
             "Remind me in 30 minutes",
             "Remind me tomorrow at noon to leave",
+            "Remind me in 30 minutes to turn off the oven in 15 minutes",
+            "Remind me to check in five minutes in twenty minutes",
+            "Remind me in 30 minutes to check after half an hour",
             "Please remind me in ninety ten minutes to leave",
             "Remind me in 0 minutes to leave",
             "Remind me in -5 minutes to leave",

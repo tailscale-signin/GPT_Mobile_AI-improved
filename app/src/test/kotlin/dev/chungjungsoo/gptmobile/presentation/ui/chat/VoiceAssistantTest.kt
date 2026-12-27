@@ -12,6 +12,7 @@ import dev.chungjungsoo.gptmobile.data.workspace.AssistFollow
 import dev.chungjungsoo.gptmobile.data.workspace.AssistInterest
 import dev.chungjungsoo.gptmobile.data.workspace.AssistOptions
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
+import dev.chungjungsoo.gptmobile.data.workspace.AssistSports
 import dev.chungjungsoo.gptmobile.data.workspace.AssistStore
 import dev.chungjungsoo.gptmobile.data.workspace.VoiceReminders
 import io.mockk.coEvery
@@ -59,13 +60,21 @@ class VoiceAssistantTest {
         coEvery { reminders.confirmHome("open the material file", any(), "voice", any()) } returns "Saved on Home"
         val assistant = VoiceAssistant(tasks, mockk(), privacy, mockk(), reminders)
         suspend fun speak(text: String, chat: Int = 4) =
-            assistant.respond(requireNotNull(VoiceAssistantCommand.detect(text)), text, "voice", chat, { false }, { true })
+            assistant.respond(requireNotNull(assistant.commandFor(text)), text, "voice", chat, { false }, { true })
         val phrase = "Remind me to open the material file before class."
         assertTrue(speak(phrase).contains("8:45 AM"))
         assertNull(VoiceAssistantCommand.detect("Yes"))
         assertFalse(speak("Confirm reminder", 5).contains("Saved"))
         speak(phrase)
         speak("Cancel reminder")
+        assertFalse(speak("Confirm reminder").contains("Saved"))
+        speak(phrase)
+        assertEquals(VoiceAssistantCommand.CANCEL_REMINDER, assistant.commandFor("Never mind."))
+        speak("Never mind.")
+        assertNull(assistant.commandFor("Never mind."))
+        assertFalse(speak("Confirm reminder").contains("Saved"))
+        speak(phrase)
+        assistant.discardProposal()
         assertFalse(speak("Confirm reminder").contains("Saved"))
         speak(phrase)
         protection.value = PrivacyModeState(revision = 2L)
@@ -89,6 +98,14 @@ class VoiceAssistantTest {
         assertFalse("artificial intelligence" in RecurringTopicLearning.topics("a nice day in Canada"))
         assertTrue("3d modelling" in RecurringTopicLearning.topics("How do I start three D modeling?"))
         assertTrue("unreal engine" in RecurringTopicLearning.topics("How do I install UE5?"))
+    }
+
+    @Test fun removingAVoiceQuestionRetractsOnlyTheMatchingScope() {
+        val personal = RecurringTopicLearning.observe(emptyList(), "Machine learning?", 7, 5, "personal", 100L)
+        val both = RecurringTopicLearning.observe(personal, "Machine learning?", 7, 5, "project:one", 101L)
+        val result = RecurringTopicLearning.observe(both, "", 7, 5, "personal", 102L)
+        assertTrue(result.none { it.scope == "personal" })
+        assertTrue(result.any { it.scope == "project:one" && it.label == "machine learning" })
     }
 
     @Test fun spokenFollowsUseOnlyCurrentApprovedPublicLabelsAndRecheckPrivacy() = runBlocking {
@@ -118,14 +135,24 @@ class VoiceAssistantTest {
         coEvery { feed.validSource(any(), memory) } returns true
         coEvery { feed.current(7L, 0L) } returns true
         val assistant = VoiceAssistant(tasks, feed, privacy, memory, mockk())
-        suspend fun ask(canRecall: Boolean = true) = assistant.respond(VoiceAssistantCommand.FOLLOWING, "What am I following?", "voice", 4, { canRecall }, { true })
+        suspend fun ask(canRecall: Boolean = true, question: String = "What am I following?") =
+            assistant.respond(requireNotNull(VoiceAssistantCommand.detect(question)), question, "voice", 4, { canRecall }, { true })
         assertEquals("Your top public follows include machine learning, blender.", ask())
+        val team = requireNotNull(AssistSports.byName("Toronto Raptors"))
+        val all = subscribed + listOf(
+            AssistFollow(team.id, team.name, now, team = true),
+            topic.copy(id = "five", name = "game development", boosted = true),
+            topic.copy(id = "six", name = "unreal engine", boosted = true, snoozedUntil = now + 60_000L)
+        )
+        coEvery { feed.read() } returns (7L to AssistFeedState(preferences = p, follows = all, preferredInterest = "Blender"))
+        assertEquals("Your top public topics include blender, game development, machine learning.", ask(question = "What topics am I following?"))
+        assertEquals("Your top public teams include Toronto Raptors.", ask(question = "Read my followed teams."))
         assertFalse(ask(false).contains("blender"))
         coEvery { feed.current(7L, 0L) } returns false
         assertFalse(ask().contains("blender"))
         protection.value = PrivacyModeState(enabled = true)
         assertNull(assistant.greeting())
         assertFalse(ask().contains("blender"))
-        coVerify(exactly = 2) { feed.read() }
+        coVerify(exactly = 4) { feed.read() }
     }
 }

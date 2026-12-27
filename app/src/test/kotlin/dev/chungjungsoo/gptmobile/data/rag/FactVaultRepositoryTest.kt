@@ -11,6 +11,30 @@ import org.junit.Test
 
 class FactVaultRepositoryTest {
     @Test
+    fun editedQuestionContributesOnlyItsCurrentTopicAndCanBeReverted() = runBlocking {
+        val repository = FactVaultRepository(MemoryVault(), KnowledgeGraphEngine())
+        repository.setEnabled(true)
+        repository.updateSettings(FactVaultSettings(topicRepetitions = 3))
+        suspend fun capture(id: Int, text: String) {
+            repository.prepareTurn(text, 7, id, isLocal = true, recall = false)
+        }
+        val question = "How does machine learning work?"
+        capture(1, question)
+        capture(1, "What is new in astrophotography?")
+        capture(2, question)
+        capture(3, question)
+        val edited = repository.state.value
+        assertEquals(setOf("7:2", "7:3"), edited.topics.single { it.label == "machine learning" }.messageKeys)
+        assertTrue(edited.facts.none { it.source == "recurring_topic" })
+        capture(1, question)
+        capture(1, question)
+        val reverted = repository.state.value
+        assertTrue(reverted.topics.none { it.label == "astrophotography" })
+        assertEquals(setOf("7:1", "7:2", "7:3"), reverted.topics.single { it.label == "machine learning" }.messageKeys)
+        assertEquals(1, reverted.facts.count { it.source == "recurring_topic" && it.fact.target.name.endsWith("machine learning") })
+    }
+
+    @Test
     fun deletedSourceCannotReinforceOtherVoiceTopicsAfterRestart() = runBlocking {
         val storage = MemoryVault()
         val repository = FactVaultRepository(storage, KnowledgeGraphEngine())

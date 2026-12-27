@@ -161,6 +161,14 @@ class AssistRoundTripTest {
             suspend fun runWorker() = AssistWorker(
                 app, params, store, repo, settings, network, privacy, alerts, mockk(), javax.inject.Provider { feed }
             ).doWork()
+            if (!search && failure == null) {
+                val waiting = spec.copy(due = System.currentTimeMillis() + 60_000L)
+                repo.dao.save(WorkspaceRecord(id, AssistStore.KIND, "Virtual Assist", repo.json.encodeToString(waiting)))
+                assertTrue(runWorker() is ListenableWorker.Result.Retry)
+                assertEquals(waiting, store.decode(repo.dao.get(id)!!))
+                assertTrue(db.chatRoomDao().getChatRooms().isEmpty())
+                repo.dao.save(WorkspaceRecord(id, AssistStore.KIND, "Virtual Assist", repo.json.encodeToString(spec)))
+            }
             assertTrue(runWorker() is ListenableWorker.Result.Retry)
             assertEquals(0, calls.get())
             every { privacy.snapshot() } returns PrivacyModeState()

@@ -68,7 +68,7 @@ class FactVaultRepository @Inject constructor(
         }
     }
     private val enrichedMessages = linkedSetOf<String>()
-    private val capturedAcceptedMessages = linkedSetOf<String>()
+    private val capturedAcceptedMessages = linkedMapOf<String, String>()
 
     @Volatile private var hasLoaded = false
     private var indexedFacts: List<VaultFact>? = null
@@ -332,12 +332,13 @@ class FactVaultRepository @Inject constructor(
             val now = System.currentTimeMillis()
             val cutoff = if (settings.retentionDays > 0) now - settings.retentionDays * 86_400_000L else 0L
             var current = original.copy(facts = original.facts.filter { it.source == "manual" || it.pinned || it.savedAtMillis == 0L || maxOf(it.savedAtMillis, it.lastSeenMillis) >= cutoff })
-            val acceptedKey = sourceKey(chatId, messageId)?.let { "$it:${dev.chungjungsoo.gptmobile.data.research.researchHash(query)}" }
+            val acceptedKey = sourceKey(chatId, messageId)?.let { "$scope:$it" }
+            val acceptedHash = if (capture && acceptedKey != null) dev.chungjungsoo.gptmobile.data.research.researchHash(query) else null
             val captureThisTurn = capture &&
                 settings.learningEnabled &&
                 chatId !in current.suppressedChats &&
                 "$scope:$chatId:$messageId" !in current.suppressedMessages &&
-                (acceptedKey == null || acceptedKey !in capturedAcceptedMessages)
+                (acceptedKey == null || capturedAcceptedMessages[acceptedKey] != acceptedHash)
             if (captureThisTurn) {
                 val automatic = MemoryLearning.extract(query.take(MAX_QUERY_CHARS), settings.captureSensitivity, settings.meaningAwareMemory)
                 if (settings.learnRecurringTopics) {
@@ -364,7 +365,7 @@ class FactVaultRepository @Inject constructor(
                 current = mergeAutomatic(current, automatic, chatId, messageId, scope, "user_message", now, effort)
             }
             if (current != original) persist(current)
-            if (captureThisTurn && acceptedKey != null) {
+            if (captureThisTurn && acceptedKey != null && acceptedHash != null) {
                 if (assistant != null &&
                     settings.useInAssistant &&
                     scope == "personal" &&
@@ -380,8 +381,10 @@ class FactVaultRepository @Inject constructor(
                 ) {
                     assistant.get().learn(query, chatId, messageId, now, current)
                 }
-                capturedAcceptedMessages.add(acceptedKey)
-                while (capturedAcceptedMessages.size > 2048) capturedAcceptedMessages.remove(capturedAcceptedMessages.first())
+                // Only the latest version is a duplicate. Reverting an edit must restore the original vote.
+                capturedAcceptedMessages.remove(acceptedKey)
+                capturedAcceptedMessages[acceptedKey] = acceptedHash
+                while (capturedAcceptedMessages.size > 2048) capturedAcceptedMessages.remove(capturedAcceptedMessages.keys.first())
             }
             if (!recall || !settings.recallEnabled || (!isLocal && !settings.allowCloudRecall)) return@withLock FactRecall()
             val history = MemoryRecallPolicy.requestsHistory(query)

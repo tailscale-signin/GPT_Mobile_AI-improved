@@ -169,6 +169,8 @@ internal fun VirtualAssistPanel(onBack: () -> Unit, vm: VirtualAssistViewModel =
 @Composable
 private fun AssistSetup(vm: VirtualAssistViewModel, cancel: () -> Unit) {
     val memoryReady by vm.memoryReady.collectAsStateWithLifecycle()
+    val vault by vm.vault.collectAsStateWithLifecycle()
+    val interestsReady = memoryReady && vault.settings.learnInterests
     var draft by remember { mutableStateOf(AssistPreferences(holidays = true)) }
     AssistBanner("Personalize Virtual Assist", "In voice chat, try “Remind me in 30 minutes to turn off the oven” or “What am I following?”")
     AssistGroup("On your device") {
@@ -177,7 +179,7 @@ private fun AssistSetup(vm: VirtualAssistViewModel, cancel: () -> Unit) {
         AssistToggle("Learn from chats", "Rank interests from voice and text questions, searches and updates you open", draft.learning) { draft = draft.withLearning(it) }
     }
     AssistGroup("Optional public updates") {
-        RecurringInterestSwitch(draft, memoryReady) { draft = draft.copy(autoTopics = it, expandedTopics = it) }
+        RecurringInterestSwitch(draft, interestsReady) { draft = draft.copy(autoTopics = it, expandedTopics = it) }
         AssistToggle(
             "Follow teams automatically",
             if (!draft.learning) {
@@ -192,11 +194,11 @@ private fun AssistSetup(vm: VirtualAssistViewModel, cancel: () -> Unit) {
         ) { draft = draft.copy(autoTeams = it) }
         AssistToggle("Nearby openings", "Use the area you enter in public searches", draft.nearby) { draft = draft.copy(nearby = it, area = "") }
     }
-    if (draft.learning && !memoryReady) AssistMemoryLink()
+    if (draft.learning && !interestsReady) AssistMemoryLink()
     if (draft.nearby) AssistAreaField(draft.area) { draft = draft.copy(area = it) }
     AssistNote("Private and temporary chats are excluded. Deals and notifications start off. You can change all of this later.")
     Button(
-        onClick = { vm.enable(draft.forSetup(memoryReady)) },
+        onClick = { vm.enable(draft.forSetup(memoryReady, interestsReady)) },
         enabled = !draft.nearby || validAssistArea(draft.area),
         modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("assist_enable")
     ) { Text("Enable Virtual Assist") }
@@ -208,8 +210,10 @@ private fun AssistOverview(vm: VirtualAssistViewModel, options: AssistOptions, f
     val items by vm.items.collectAsStateWithLifecycle()
     val p = feed.preferences
     val memoryReady by vm.memoryReady.collectAsStateWithLifecycle()
+    val vault by vm.vault.collectAsStateWithLifecycle()
     val activeCount = feed.follows.count {
-        it.eligible(p, System.currentTimeMillis()) && (!it.learned || memoryReady)
+        val ready = memoryReady && (it.team || vault.settings.learnInterests)
+        it.eligible(p, System.currentTimeMillis()) && (!it.learned || ready)
     }
     val navigation = dev.chungjungsoo.gptmobile.presentation.common.LocalMemoryNavigation.current
     AssistMemoryHeader(vm, p)

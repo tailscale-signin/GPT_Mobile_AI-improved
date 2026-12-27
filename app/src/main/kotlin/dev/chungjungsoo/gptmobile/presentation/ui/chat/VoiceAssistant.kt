@@ -11,8 +11,8 @@ import dev.chungjungsoo.gptmobile.data.workspace.AssistStore
 import dev.chungjungsoo.gptmobile.data.workspace.VoiceReminderParser
 import dev.chungjungsoo.gptmobile.data.workspace.VoiceReminders
 import dev.chungjungsoo.gptmobile.data.workspace.eligible
+import dev.chungjungsoo.gptmobile.data.workspace.feedPriority
 import dev.chungjungsoo.gptmobile.data.workspace.permitsAssist
-import dev.chungjungsoo.gptmobile.data.workspace.priority
 import dev.chungjungsoo.gptmobile.data.workspace.withoutForgottenSources
 import dev.chungjungsoo.gptmobile.presentation.ui.home.AssistCalendar
 import java.time.LocalDateTime
@@ -69,6 +69,18 @@ class VoiceAssistant @Inject constructor(
     internal val options = store.options
     internal val protection = privacy.state
 
+    internal fun discardProposal() {
+        pending.set(null)
+    }
+
+    internal fun commandFor(text: String): VoiceAssistantCommand? {
+        if (pending.get() != null && text.length <= 40) {
+            val reply = text.trim().trimEnd('.', '!', '?').lowercase()
+            if (reply in setOf("never mind", "nevermind", "no thanks", "cancel that reminder")) return VoiceAssistantCommand.CANCEL_REMINDER
+        }
+        return VoiceAssistantCommand.detect(text)
+    }
+
     internal suspend fun greeting(): String? {
         val policy = privacy.snapshot()
         if (!options.value.enabled || policy.enabled) return null
@@ -121,12 +133,12 @@ class VoiceAssistant @Inject constructor(
                 }
             }
             VoiceAssistantCommand.FOLLOWING -> withTimeoutOrNull(2500) {
-                withContext(Dispatchers.IO) { following(chatId) { stillAllowed() && canRecall() } }
+                withContext(Dispatchers.IO) { following(chatId, transcript) { stillAllowed() && canRecall() } }
             } ?: "Open Virtual Assist to check your follows."
         }
     }
 
-    private suspend fun following(chatId: Int, allowed: () -> Boolean): String {
+    private suspend fun following(chatId: Int, transcript: String, allowed: () -> Boolean): String {
         val policy = privacy.snapshot()
         val unavailable = "Open Virtual Assist to check your follows."
         if (policy.enabled || !options.value.enabled || !allowed()) return unavailable
@@ -138,9 +150,18 @@ class VoiceAssistant @Inject constructor(
         val facts = memory.state.value
         if (!facts.permitsAssist() || !facts.settings.recallEnabled || chatId in facts.suppressedChats) return unavailable
         val now = System.currentTimeMillis()
-        val names = mutableListOf<String>()
-        for (follow in state.withoutForgottenSources(facts).follows.sortedByDescending { it.priority(now) }) {
-            if (!follow.eligible(state.preferences, now) || follow.name in state.muted) continue
+        val category = when {
+            transcript.contains("teams", ignoreCase = true) -> "teams"
+            transcript.contains("topics", ignoreCase = true) -> "topics"
+            else -> "follows"
+        }
+        val names = linkedSetOf<String>()
+        val ranked = state.withoutForgottenSources(facts, now).follows.sortedByDescending {
+            it.feedPriority(now, state.preferences.learning, state.preferredInterest)
+        }
+        for (follow in ranked) {
+            if (category == "teams" && !follow.team || category == "topics" && follow.team) continue
+            if (!follow.eligible(state.preferences, now) || state.muted.any { it.equals(follow.name, true) }) continue
             val label = follow.publicVoiceLabel() ?: continue
             if (!feed.validSource(follow, memory)) continue
             names.add(label)
@@ -148,9 +169,9 @@ class VoiceAssistant @Inject constructor(
         }
         if (!feed.current(token, policy.revision) || memory.state.value != facts || !allowed()) return unavailable
         return if (names.isEmpty()) {
-            "I have no active public topics or teams to read out. You can check all your follows in Virtual Assist."
+            "I have no active public $category to read out. You can check all your follows in Virtual Assist."
         } else {
-            "Your top public follows include " + names.joinToString(", ") + "."
+            "Your top public $category include " + names.joinToString(", ") + "."
         }
     }
 }

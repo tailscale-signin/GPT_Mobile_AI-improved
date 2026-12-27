@@ -37,7 +37,7 @@ import dev.chungjungsoo.gptmobile.data.workspace.learningAllowed
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.LocalMemoryNavigation
 
-internal const val ASSIST_MEMORY_HINT = "In Memory, enable learning and recurring topics, then allow suggestions across chats."
+internal const val ASSIST_MEMORY_HINT = "In Memory, turn on Use in Virtual Assistant and Learn recurring interests. Allow learning across chats."
 
 internal fun AssistPreferences.withLearning(value: Boolean) = copy(
     learning = value,
@@ -46,10 +46,10 @@ internal fun AssistPreferences.withLearning(value: Boolean) = copy(
     expandedTopics = value && autoTopics && expandedTopics
 )
 
-internal fun AssistPreferences.forSetup(memoryReady: Boolean) = copy(
+internal fun AssistPreferences.forSetup(memoryReady: Boolean, interestsReady: Boolean = memoryReady) = copy(
     autoTeams = learning && autoTeams && memoryReady,
-    autoTopics = learning && autoTopics && memoryReady,
-    expandedTopics = learning && autoTopics && expandedTopics && memoryReady,
+    autoTopics = learning && autoTopics && memoryReady && interestsReady,
+    expandedTopics = learning && autoTopics && expandedTopics && memoryReady && interestsReady,
     nearby = nearby && validAssistArea(area),
     area = if (nearby && validAssistArea(area)) area.trim() else "",
     deals = false
@@ -88,7 +88,11 @@ internal fun RecurringInterestSwitch(p: AssistPreferences, memoryReady: Boolean,
     var askTopics by rememberSaveable { mutableStateOf(false) }
     AssistToggle(
         "Follow recurring interests",
-        "Check approved public topics weekly after repeated voice or text questions",
+        when {
+            !p.learning -> "Turn on Learn from chats first"
+            !memoryReady -> "In Memory, allow both stated and recurring interests."
+            else -> "Check approved public topics weekly after repeated voice or text questions"
+        },
         p.autoTopics && p.learning && memoryReady,
         enabled = p.learning && memoryReady
     ) { enabled ->
@@ -123,6 +127,8 @@ internal fun RecurringInterestSwitch(p: AssistPreferences, memoryReady: Boolean,
 @Composable
 internal fun AssistTopics(vm: VirtualAssistViewModel, feed: AssistFeedState) {
     val memoryReady by vm.memoryReady.collectAsStateWithLifecycle()
+    val vault by vm.vault.collectAsStateWithLifecycle()
+    val interestsReady = memoryReady && vault.settings.learnInterests
     val p = feed.preferences
     val now = System.currentTimeMillis()
     val suggestions by vm.topics.collectAsStateWithLifecycle(emptyList())
@@ -130,7 +136,7 @@ internal fun AssistTopics(vm: VirtualAssistViewModel, feed: AssistFeedState) {
     if (!p.publicChecks) AssistNote("Public checks are off. Turn them on in Virtual Assistant to start or resume searches.")
     AssistGroup("Interest settings") {
         LearningSwitch(vm, p)
-        RecurringInterestSwitch(p, memoryReady) { enabled ->
+        RecurringInterestSwitch(p, interestsReady) { enabled ->
             vm.preferences { it.copy(autoTopics = enabled && it.learning, expandedTopics = enabled && it.learning) }
         }
         AssistToggle(
@@ -148,7 +154,7 @@ internal fun AssistTopics(vm: VirtualAssistViewModel, feed: AssistFeedState) {
             if (enabled) askTeams = true else vm.preferences { it.copy(autoTeams = false) }
         }
     }
-    if (p.learning && !memoryReady) AssistMemoryLink()
+    if (p.learning && !interestsReady) AssistMemoryLink()
     if (p.learning && memoryReady) {
         AssistNote("Repeated questions and opening a highlight move that topic up. Opening Virtual Assist within an hour also boosts the last topic you asked about. These signals fade over 30 days.")
     }
@@ -230,7 +236,7 @@ internal fun AssistTopics(vm: VirtualAssistViewModel, feed: AssistFeedState) {
                     if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(follow.name, style = MaterialTheme.typography.titleMedium)
-                        Text(follow.statusLabel(p, memoryReady, now), style = MaterialTheme.typography.bodySmall)
+                        Text(follow.statusLabel(p, if (follow.team) memoryReady else interestsReady, now), style = MaterialTheme.typography.bodySmall)
                         if (!follow.finished && !follow.expired(now)) {
                             AssistNote(AssistPublicChecks.preview(follow, p, now))
                             if (follow.lastCheck > 0) AssistNote("Last checked ${AssistPublicChecks.date(follow.lastCheck)}")

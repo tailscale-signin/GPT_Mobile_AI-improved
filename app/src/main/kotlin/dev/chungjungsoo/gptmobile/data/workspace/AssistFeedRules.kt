@@ -103,10 +103,8 @@ internal fun AssistFeedState.visible(now: Long, memory: FactVaultSnapshot): Assi
     }.map { it.id }.toSet()
     val ranked = current.follows.map {
         if (learning && it.id in permitted) it else it.copy(interest = emptyList())
-    }.sortedByDescending { it.priority(now) }
-    val scores = ranked.associate { follow ->
-        follow.id to (follow.priority(now) + (if (follow.boosted) 100 else 0) + (if (learning && follow.name.equals(current.preferredInterest, true)) 200 else 0))
-    }
+    }.sortedByDescending { it.feedPriority(now, learning, current.preferredInterest) }
+    val scores = ranked.associate { it.id to it.feedPriority(now, learning, current.preferredInterest) }
     return current.copy(
         follows = ranked,
         highlights = current.highlights.mapNotNull(AssistStories::cleanCached).filter {

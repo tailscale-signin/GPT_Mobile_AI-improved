@@ -74,7 +74,8 @@ internal fun VoiceSession.deliverAssistantAnswer(
     requestId: String,
     text: String,
     allowed: Boolean,
-    readAloud: Boolean
+    readAloud: Boolean,
+    continueListeningAfterTextOnly: Boolean = false
 ): Boolean {
     if (!admission.isLocalAssistantAnswer || admission.requestId != requestId || state.submittedDraftRequestId != requestId) return false
     this.admission(admission.stage, admission.reason, requestId)
@@ -84,7 +85,9 @@ internal fun VoiceSession.deliverAssistantAnswer(
         return false
     }
     val key = ASSISTANT_SPEECH_PREFIX + requestId
-    if (!beginMessage(key, readAloud = readAloud && state.phase == VoicePhase.THINKING)) {
+    val active = state.phase == VoicePhase.THINKING
+    val resume = active && !readAloud && state.speaker && continueListeningAfterTextOnly
+    if (!beginMessage(key, readAloud = readAloud && active, continueListeningAfterTextOnly = resume)) {
         stopTurn()
         return false
     }

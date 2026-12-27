@@ -252,16 +252,19 @@ class AssistFeedStore @Inject constructor(
                 null
             }
             val priorPattern = snapshot.patterns.any { it.chat == chat && it.message == message }
-            if (team == null && topic == null && pattern == null && !priorPattern) return
+            val priorVote = snapshot.follows.any { follow ->
+                (follow.sourceChat == chat && follow.sourceMessage == message) ||
+                    follow.interest.any { it.chat == chat && it.message == message }
+            }
+            if (team == null && topic == null && pattern == null && !priorPattern && !priorVote) return
             if (originalQuestion(chat, message) != query) return
             mutex.withLock {
                 if (!valid(token, policy)) return@withLock
                 var current = memory?.let { data.value.withoutForgottenSources(it) } ?: data.value
                 val votes = AssistPersonalizationPolicy.replacePattern(current.patterns, chat, message, pattern)
-                if (votes != data.value.patterns) {
-                    current = current.copy(patterns = votes)
-                    saveLocked(current, activityOnly = true)
-                }
+                if (priorVote) current = current.correctedInterest(chat, message, team?.id, topic)
+                if (votes != current.patterns) current = current.copy(patterns = votes)
+                if (current != data.value) saveLocked(current, activityOnly = true)
                 val name = team?.name ?: topic ?: return@withLock
                 if (current.muted.any { it.equals(name, true) }) return@withLock
                 val existing = current.follows.firstOrNull { if (team != null) it.id == team.id else it.name.equals(name, true) }

@@ -194,6 +194,20 @@ class AssistFeedRulesTest {
         assertTrue(visited.visible(now + 6, facts.copy(enabled = false)).follows.single().interest.isEmpty())
     }
 
+    @Test fun editedSearchRemovesOnlyItsOwnVoteAndPreservesPinnedChoices() {
+        val initial = follow.recordInterest(AssistInterest(now - 10, 23, 12), auto)
+        val again = initial.recordInterest(AssistInterest(now - 5, 23, 13), auto)
+        val item = AssistHighlight("story", "news", "Title", "Text", "Source", "", now, now + 1000, "Reason", followId = follow.id)
+        val saved = state.copy(follows = listOf(again), highlights = listOf(item))
+        assertEquals(saved, saved.correctedInterest(23, 13, team.id, null))
+        assertEquals(initial, saved.correctedInterest(23, 13, null, null).follows.single())
+        val changed = saved.correctedInterest(23, 12, null, "blender")
+        assertTrue(changed.follows.isEmpty() && changed.highlights.isEmpty())
+        val pinned = saved.copy(follows = listOf(again.copy(pinned = true))).correctedInterest(23, 12, null, "blender")
+        assertEquals(13, pinned.follows.single().interest.single().message)
+        assertEquals(listOf(item), pinned.highlights)
+    }
+
     @Test fun visitsOnlyCountForTheMostRecentlyDiscussedActiveFollow() {
         val first = follow.recordInterest(AssistInterest(now - 10, 23, 12), auto)
         val other = follow.copy(id = "other", sourceChat = 44).recordInterest(AssistInterest(now - 5, 44, 12), auto)

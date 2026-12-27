@@ -155,6 +155,20 @@ class AssistHomeTest {
         assertTrue(card.display(prefs.hideScores).briefing.isEmpty())
     }
 
+    @Test fun bubbleAndCardsAgreeOnExplicitInterestsAndShowMore() {
+        val boosted = team.copy(id = "boost", name = "Basketball", boosted = true)
+        val other = team.copy(id = "second", name = "Blender")
+        val a = result.copy(id = "a", followId = boosted.id, deliveryId = "one", at = epoch - 10)
+        val b = result.copy(id = "b", followId = other.id, deliveryId = "two", at = epoch - 5)
+        val state = AssistFeedState(preferences = AssistPreferences(learning = true), follows = listOf(boosted, other), highlights = listOf(a, b))
+        for (preferred in listOf("", other.name)) {
+            val cards = assistHomeCards(state.copy(preferredInterest = preferred), emptyList(), now)
+            val expected = if (preferred.isBlank()) a else b
+            assertEquals(expected, cards.first().item)
+            assertEquals(expected, assistBubble(cards, state.preferences, emptyList(), epoch, preferred)?.item)
+        }
+    }
+
     @Test fun repeatedVoiceTopicsRiseAboveNewerStoriesButNeverAboveReminders() {
         val followed = team.copy(started = epoch - 5000, interest = listOf(AssistInterest(epoch - 2000, 8, 3), AssistInterest(epoch - 1000, 8, 4)))
         val other = team.copy(id = "other", started = epoch - 5000, interest = listOf(AssistInterest(epoch - 500, 9, 1)))

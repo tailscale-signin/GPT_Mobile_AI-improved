@@ -455,6 +455,9 @@ class AssistWorker @AssistedInject constructor(
                 return Result.success()
             }
             if (!task.eligible(now, manual)) {
+                // A clock change can wake one-time work before its wall-clock deadline.
+                // Success would retire the only job while the reminder still appears scheduled.
+                if (!manual && !task.paused && !task.completed && task.hours == 0L && now < task.due) return Result.retry()
                 // Periodic jobs use the OS schedule. A late prior run must not skip the next interval.
                 if (!task.search || task.paused || task.completed || task.hours == 0L || manual) return Result.success()
                 if (now + TimeUnit.MINUTES.toMillis(15) < task.due) return Result.retry()

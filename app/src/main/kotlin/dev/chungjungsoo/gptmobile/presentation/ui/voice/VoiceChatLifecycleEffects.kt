@@ -85,6 +85,7 @@ internal fun VoiceChatForegroundEffects(
                     session.access(currentEnabled, permission, true, readyForNewWork = currentReadyForNewWork)
                 }
                 Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                    model.discardVoiceProposal()
                     session.stopAutomaticListening()
                     if (!permissionRequestInFlight) cancelListeningIntent()
                     if (event == Lifecycle.Event.ON_STOP) benchmarkOwner.cancel()
@@ -122,6 +123,10 @@ internal fun VoiceChatForegroundEffects(
     val spokenReplies by savedState.spokenReplies
     val assistantAllowed = assistantEnabled && !translationMode && !room.isTemporary && !room.privacyModeEnabled && !room.privacyModeLocked
     val activeProfiles by observations.activeProfiles
+    // A proposal belongs only to the uninterrupted voice conversation that offered it.
+    DisposableEffect(model, room.id, activeProfiles, assistantAllowed, currentEnabled, chatView) {
+        onDispose { model.discardVoiceProposal() }
+    }
     val assistantOutputReady = spokenReplies && observations.backend.value.speechModelReady(runtimeObservations.kokoroModel.value)
     fun anotherTurnOwnsAudio() = runtime.manualMessage.value ||
         runtime.playback.active != null ||
@@ -201,7 +206,15 @@ internal fun VoiceChatForegroundEffects(
             model.assistantAllowed(accepted.chatId, accepted.profileUid) &&
             accepted.chatId == room.id &&
             !runtime.manualMessage.value
-        if (session.deliverAssistantAnswer(accepted, local.requestId, local.text, allowed, assistantOutputReady && !chatView)) markLocalReply()
+        val delivered = session.deliverAssistantAnswer(
+            accepted,
+            local.requestId,
+            local.text,
+            allowed,
+            readAloud = assistantOutputReady && !chatView,
+            continueListeningAfterTextOnly = spokenReplies && !assistantOutputReady && !chatView
+        )
+        if (delivered) markLocalReply() else model.discardVoiceProposal()
         model.consumeVoiceAssistantReply(local.requestId)
     }
 }

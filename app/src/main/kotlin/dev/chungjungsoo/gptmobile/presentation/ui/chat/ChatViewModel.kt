@@ -823,6 +823,10 @@ class ChatViewModel @Inject constructor(
         return voiceAssistant?.greeting()?.takeIf { assistantAllowed(chatId, uid) }
     }
 
+    internal fun discardVoiceProposal() {
+        voiceAssistant?.discardProposal()
+    }
+
     internal fun consumeVoiceAssistantReply(requestId: String) {
         _voiceAssistantReply.update { it?.takeUnless { reply -> reply.requestId == requestId } }
     }
@@ -858,6 +862,7 @@ class ChatViewModel @Inject constructor(
     }
 
     internal fun stopVoiceTurn(playingRunId: String?) {
+        discardVoiceProposal()
         val request = _voiceAdmission.value?.takeIf { it.chatId == _chatRoom.value.id }
         val playingRun = playingRunId?.let { _agentRunsById.value[it] }
         val ownsPlayback = request != null &&
@@ -3446,7 +3451,7 @@ class ChatViewModel @Inject constructor(
         private set
 
     private fun localVoiceCommand(text: String): VoiceAssistantCommand? =
-        if (voiceAssistant?.options?.value?.enabled == true && !voiceReplyPolicy.translationOnly) VoiceAssistantCommand.detect(text) else null
+        if (voiceAssistant?.options?.value?.enabled == true && !voiceReplyPolicy.translationOnly) voiceAssistant.commandFor(text) else null
 
     fun submitVoiceTranscript(text: String): Boolean {
         val profileUid = _activePlatformUids.value.singleOrNull()?.takeIf { uid -> _platformsInApp.value.any { it.uid == uid && it.enabled } }
@@ -3463,6 +3468,7 @@ class ChatViewModel @Inject constructor(
         val assistant = voiceAssistant
         val command = localVoiceCommand(text)
         if (assistant != null && command != null && !assistantAllowed(request.chatId, profileUid)) {
+            discardVoiceProposal()
             voiceSubmissionRejection = "VOICE_ASSISTANT_UNAVAILABLE"
             return false
         }
@@ -3473,6 +3479,7 @@ class ChatViewModel @Inject constructor(
             submitAssistantCommand(assistant, request, command, text.trim())
             return true
         }
+        discardVoiceProposal()
         checkpointVoiceDraft(text.trim())
         val attempt = voiceTrace(request, text.trim(), voiceLearningReceipt(request))
         voiceAttempt = attempt

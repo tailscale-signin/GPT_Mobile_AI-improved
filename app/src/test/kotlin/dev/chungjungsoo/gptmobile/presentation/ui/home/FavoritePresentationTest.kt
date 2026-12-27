@@ -144,6 +144,14 @@ class FavoritePresentationTest {
         assertTrue(answer.timeline.isEmpty())
     }
 
+    @Test fun restoredTimelineOffersTheMarkerForReadableTextOnly() {
+        val part = AssistantTimelineItem(AssistantTimelineItemType.TEXT, "Saved answer")
+        val restored = saved.copy(content = "", timeline = listOf(part))
+        assertTrue(restored.favoritePresentation(false).hasHighlightableContent)
+        val status = restored.copy(timeline = listOf(part.copy(statusSummary = true)))
+        assertFalse(status.favoritePresentation(false).hasHighlightableContent)
+    }
+
     @Test fun aReaderOrPendingOpenMustStillOwnTheVisibleSavedVersion() {
         val room = ChatRoomV2(id = saved.chatId, title = "Attached")
         val snippet = saved.copy(content = "First")

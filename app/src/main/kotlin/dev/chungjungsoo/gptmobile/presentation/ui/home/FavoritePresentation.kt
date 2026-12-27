@@ -17,6 +17,7 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechText
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedOriginalSourceReader
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.INLINE_RESPONSE_RENDER_CHARACTERS
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseStatusPolicy
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.combinedVisibleAnswer
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.combinedVisibleTimeline
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.gitHubResponsePresentation
@@ -68,7 +69,7 @@ internal data class FavoritePresentation(
     val manifest: CombinedManifestReference?
 ) {
     val hasHighlightableContent: Boolean
-        get() = text.isNotBlank() || timeline.any { it.content.isNotBlank() } || manifest != null
+        get() = text.isNotBlank() || manifest != null || ResponseStatusPolicy.hasTimelineAnswer(timeline)
 }
 
 /** Mirror the saved answer shown by ChatScreen and ChatBubble before Markdown offsets are computed. */

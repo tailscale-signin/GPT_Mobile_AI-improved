@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
@@ -35,6 +36,20 @@ internal object ResponseStatusPolicy {
 
     fun hasQueuedJob(run: AgentRun) = run.status == AgentRunStatus.WAITING_REMOTE_JOB ||
         run.terminalError?.contains("QUEUE_JOB_PENDING") == true
+
+    /** Some restored replies only have chronological text. Legacy order renders the aggregate instead. */
+    fun hasTimelineAnswer(parts: List<AssistantTimelineItem>): Boolean =
+        parts.none { it.type == AssistantTimelineItemType.LEGACY_ORDER } &&
+            parts.any { part ->
+                part.type == AssistantTimelineItemType.TEXT &&
+                    !part.delegatedTool &&
+                    !part.progressCheckpoint &&
+                    !part.statusSummary &&
+                    when (part.authorshipOrigin()) {
+                        OutputOrigin.SYSTEM_ERROR, OutputOrigin.PROGRESS_NOTICE -> false
+                        else -> AnswerProjection.hasAnswer(part.content)
+                    }
+            }
 
     /** Require byte-for-byte correspondence before treating an entire answer as a status.
      * A stale timeline or mixed answer must never hide the user's partial response.

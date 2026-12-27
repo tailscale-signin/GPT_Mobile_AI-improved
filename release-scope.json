@@ -1019,7 +1019,9 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubChatConversation.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubChatNavigation.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/FavoriteVoiceDetailsTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubChatNavigationTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubChatNavigationTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResponseStatusPolicy.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResponseStatusPolicyTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

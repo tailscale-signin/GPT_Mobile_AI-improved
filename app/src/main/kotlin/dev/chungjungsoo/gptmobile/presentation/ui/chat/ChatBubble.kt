@@ -364,8 +364,17 @@ fun OpponentChatBubble(
     val showAnswerStreamingIndicator = isLoading
     val showProcessStreamingIndicator = showAnswerStreamingIndicator && text.isBlank()
 
+    // A restored timeline can render text without an aggregate copy buffer.
+    val timelineOnlyAnswer = !isLoading &&
+        !voicePresentation &&
+        combinedManifest == null &&
+        originalSource == null &&
+        githubPresentation?.progressOnly != true &&
+        displayedText.isBlank() &&
+        remember(contentTimeline) { ResponseStatusPolicy.hasTimelineAnswer(contentTimeline) }
     val hasVisibleText = combinedManifest != null ||
         originalSource != null ||
+        timelineOnlyAnswer ||
         displayedText.isNotBlank() ||
         (debugMode && showAnswerStreamingIndicator && (!hasDetails || areDetailsVisible))
     val hasVisibleProcess = hasDetails && areDetailsVisible
@@ -378,6 +387,7 @@ fun OpponentChatBubble(
         combinedManifest == null &&
         originalSource == null &&
         attachments.isEmpty() &&
+        !timelineOnlyAnswer &&
         !dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection.hasAnswer(displayedText)
     val terminalFallback = if (noAnswer) ResponseStatusPolicy.emptyNotice(agentRun?.status, isLastMessage, isError, recoveryPanelVisible) else null
     val outcome = taskProgressPresentation(agentRun?.status, isLoading, isError, LocalTaskWaitKind.current)
@@ -406,7 +416,9 @@ fun OpponentChatBubble(
     }
     val actions = buildList {
         if (!isError && !holdGitHubAnswer && !statusOnly && !noAnswer) {
-            add(BubbleAction(stringResource(R.string.copy_text), ImageVector.vectorResource(R.drawable.ic_copy), !isLoading, onCopyClick))
+            if (!timelineOnlyAnswer) {
+                add(BubbleAction(stringResource(R.string.copy_text), ImageVector.vectorResource(R.drawable.ic_copy), !isLoading, onCopyClick))
+            }
             onFavoriteClick?.let { favorite ->
                 add(BubbleAction(stringResource(if (isFavorite) R.string.unfavorite else R.string.favorite), if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, !isLoading, favorite))
             }
@@ -424,7 +436,7 @@ fun OpponentChatBubble(
     // An observed wait belongs to the turn, even if synthesis replaces a worker
     // row or the response controls remount when the final revision is published.
     val pending = isLoading || holdGitHubAnswer || ResponseStatusPolicy.paused(agentRun?.status)
-    val hasAnswer = !isError && !statusOnly && (combinedManifest != null || displayedText.isNotBlank())
+    val hasAnswer = !isError && !statusOnly && (combinedManifest != null || displayedText.isNotBlank() || timelineOnlyAnswer)
     val delivery = rememberGhostDelivery(combinedTurnId ?: contentIdentity, pending && combinedManifest == null, hasAnswer)
     // A generated wait notice must never be reused as the first answer snapshot.
     val bodyIdentity = if (generatedStatus) contentIdentity to "waiting" else contentIdentity
@@ -478,7 +490,7 @@ fun OpponentChatBubble(
                         active = isLoading,
                         // GitHub's projection already withholds unverified text. A
                         // visible primary stream must not get a second entry fade.
-                        answerVisible = displayedText.isNotBlank(),
+                        answerVisible = displayedText.isNotBlank() || timelineOnlyAnswer,
                         answer = displayedText.takeIf { !isLoading },
                         wait = LocalPreviewWait.current ?: PreviewTaskProjector.wait(agentRun?.status, LocalTaskWaitKind.current),
                         privateValues = privacyProtectedValues,

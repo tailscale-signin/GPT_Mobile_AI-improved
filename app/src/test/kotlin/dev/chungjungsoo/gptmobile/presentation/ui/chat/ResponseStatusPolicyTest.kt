@@ -15,6 +15,20 @@ import org.junit.Test
 
 class ResponseStatusPolicyTest {
     @Test
+    fun onlyReadableRestoredTextOffersHighlighting() {
+        val answer = AssistantTimelineItem(AssistantTimelineItemType.TEXT, "Saved passage")
+        val notice = answer.copy(outputLineage = OutputLineage(OutputOrigin.PROGRESS_NOTICE))
+        val error = answer.copy(outputLineage = OutputLineage(OutputOrigin.SYSTEM_ERROR))
+        val replay = error.copy(outputLineage = OutputLineage(OutputOrigin.RETAINED_CONTENT), retainedOutputLineage = error.outputLineage)
+        val tools = AssistantTimelineItem(AssistantTimelineItemType.TOOL, toolSequence = 1)
+        val controls = listOf(notice, error, replay, tools, answer.copy(delegatedTool = true), answer.copy(progressCheckpoint = true), answer.copy(statusSummary = true))
+        assertFalse(ResponseStatusPolicy.hasTimelineAnswer(controls))
+        assertFalse(ResponseStatusPolicy.hasTimelineAnswer(listOf(answer.copy(content = "<think>Hidden</think>"))))
+        assertFalse(ResponseStatusPolicy.hasTimelineAnswer(listOf(answer, AssistantTimelineItem(AssistantTimelineItemType.LEGACY_ORDER))))
+        assertTrue(ResponseStatusPolicy.hasTimelineAnswer(controls + answer))
+    }
+
+    @Test
     fun aWaitOrOwnedFailureHasOnePresentationAndCompletionDoesNotInventAnAnswer() {
         for (status in listOf(AgentRunStatus.WAITING_FOR_APPROVAL, AgentRunStatus.WAITING_MEMORY, AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_REMOTE_JOB)) {
             assertTrue(ResponseStatusPolicy.paused(status))

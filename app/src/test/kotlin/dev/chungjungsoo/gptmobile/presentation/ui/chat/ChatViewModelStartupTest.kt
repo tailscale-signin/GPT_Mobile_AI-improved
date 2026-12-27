@@ -419,6 +419,28 @@ class ChatViewModelStartupTest {
         verify(exactly = 0) { coordinator.start(any()) }
     }
 
+    @Test fun researchInheritsTheProfileSelectedInNewChatForProcessingAndWriting() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val plugin = dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH
+        val enabled = features.withToolPluginEnabled(plugin, true).withProfileToolPluginEnabled("profile-2", plugin, true)
+        val model = createViewModel(chatId = 0, startup = true, testFeatures = enabled)
+        withTimeout(5_000) {
+            model.isLoaded.first { it }
+            model.startupSelection.first { it.ready }
+        }
+        model.selectStartupProfile("profile-2")
+        model.chooseStartupMode(dev.chungjungsoo.gptmobile.data.model.NewChatType.RESEARCH)
+        assertEquals(listOf("profile-2"), model.startupSelection.value.profileUids)
+        assertEquals(listOf("profile-2"), model.activePlatformUids.value)
+        val active = profiles.single { it.uid == model.activePlatformUids.value.single() }
+        val options = dev.chungjungsoo.gptmobile.data.research.feature.ResearchIntelligenceResolver.resolve(enabled, 0, model.chatToolConfig.value)
+        val accepted = dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy.freeze(options.settings, active, profiles, emptySet(), 1000)
+        assertEquals(active.uid, accepted.worker.profileUid)
+        assertEquals(active.uid, accepted.writer.profileUid)
+        coVerify(exactly = 0) { repository.persistAgentTurn(any()) }
+        verify(exactly = 0) { coordinator.start(any()) }
+    }
+
     @Test fun researchStartupLinksDepthAndSourcesWithoutDispatchingOrChangingTheClock() = runTest(dispatcher) {
         StartupRecoveryGate.start(backgroundScope) {}
         val plugin = dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH

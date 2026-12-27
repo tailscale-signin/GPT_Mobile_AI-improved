@@ -21,6 +21,27 @@ class ResearchFrozenRouteFactoryTest {
     private val cloud = PlatformV2(uid = "accepted-cloud", name = "Explicit cloud", model = "gpt-4.1-mini", apiUrl = "https://api.openai.com/v1")
     private fun selected(uid: String) = RetrievalProfileSelection(RetrievalProfileMode.SAVED_PROFILE, uid)
 
+    @Test fun selectedChatCanPlanExtractAndWriteWhenCloudHelpersAreDisabled() = runBlocking {
+        val active = chat.copy(compatibleType = ClientType.OPENROUTER, model = "example/text", apiUrl = "https://openrouter.ai/api/v1")
+        val profiles = listOf(cloud, active)
+        val features = AppFeatureSettings()
+        val settings = ResearchIntelligenceSettings(defaultProfile = RetrievalProfileSelection(RetrievalProfileMode.ACTIVE_CHAT))
+        val policy = ResearchIntelligencePolicy.freeze(settings, active, profiles, emptySet(), 1000)
+        assertFalse(policy.cloudProcessingAllowed)
+        val calls = mutableListOf<Pair<String, ResearchModelStage>>()
+        val factory = DirectResearchModelFactory.create(active, profiles, features, features.delegation, "active-chat", { profiles }, { features }, { true }, { _, _ -> false }, { target, stage, _, _ ->
+            calls += target.uid to stage
+            ResearchModelReply("""{"questions":[],"queries":[],"packetComplete":true,"claims":[]}""", target.model, "invocation")
+        }, frozenPolicy = policy)
+        assertNotNull(factory.generate(ResearchModelStage.PLAN, "task", 256))
+        assertNotNull(factory.generate(ResearchModelStage.EXTRACT, "passage", 256))
+        assertEquals(listOf(active.uid to ResearchModelStage.PLAN, active.uid to ResearchModelStage.EXTRACT), calls)
+        assertTrue(policy.permitsCloudRoute(policy.writer, active.uid, false))
+        assertFalse(policy.permitsCloudRoute(policy.worker, null, false))
+        assertFalse(policy.permitsCloudRoute(policy.worker, cloud.uid, false))
+        assertFalse(policy.copy(privateSourcesOnly = true).permitsCloudRoute(policy.worker, active.uid, true))
+    }
+
     @Test fun onlyTheExplicitCloudFallbackRunsAfterGatewayFailure() = runBlocking {
         val profiles = listOf(chat, gateway, cloud)
         val features = AppFeatureSettings(delegation = ModelDelegationSettings(allowRemoteWorkers = true, localPlatformsOnly = false))

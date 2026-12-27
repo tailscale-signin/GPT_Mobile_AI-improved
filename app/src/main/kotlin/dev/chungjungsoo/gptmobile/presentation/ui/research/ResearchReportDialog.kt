@@ -57,7 +57,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -88,7 +87,6 @@ import dev.chungjungsoo.gptmobile.data.research.reading
 import dev.chungjungsoo.gptmobile.data.research.writePdf
 import dev.chungjungsoo.gptmobile.data.research.writeWord
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
-import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.InteractiveAnswerChart
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.LocalChartQuestion
@@ -198,7 +196,7 @@ internal fun ResearchReportDialog(
                     }
                 }
                 if (follow && revision != null && onRecheck != null && onNewQuestion != null) {
-                    FadingModalBottomSheet(onDismissRequest = { follow = false }) {
+                    ResearchSheet(onDismissRequest = { follow = false }) {
                         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Continue research", style = MaterialTheme.typography.headlineSmall)
                             Text("Review the draft and its new deadline before sending. The current report stays unchanged.")
@@ -377,7 +375,7 @@ private fun ReportBody(reader: ResearchReading, report: SavedResearchReport, all
                 Box(Modifier.width(350.dp)) { key(source.id) { selected(source) } }
             }
         }
-        if (source != null && !wide) FadingModalBottomSheet(onDismissRequest = { sourceId = null }) { selected(source) }
+        if (source != null && !wide) ResearchSheet(onDismissRequest = { sourceId = null }) { selected(source) }
     }
 }
 
@@ -507,7 +505,7 @@ private fun ComparisonCard(table: ReportBlock.Table, references: ResearchReferen
                 }
             } else {
                 val track = MaterialTheme.colorScheme.outlineVariant
-                val colors = listOf(Color(0xFF38CFB3), Color(0xFF9482FF), Color(0xFFFF9E68), Color(0xFF5BADF4), Color(0xFFFF77AD), Color(0xFFDEBA40))
+                val colors = with(MaterialTheme.colorScheme) { listOf(primary, tertiary, secondary) }
                 if (mode == "Diagram") Text("Circle area represents the value.", style = MaterialTheme.typography.bodySmall)
                 table.rows.forEachIndexed { index, row ->
                     val color = colors[index % colors.size]
@@ -568,7 +566,7 @@ private fun ReportDownloads(document: ResearchReportDocument, reportId: String) 
     val word = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.wordprocessingml.document")) { save(it, "docx") }
     Box {
         IconButton(onClick = { expanded = true }, enabled = pending == null && !writing, modifier = Modifier.testTag("research_report_download")) { Icon(Icons.Rounded.Download, "Download") }
-        androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        ResearchMenu("Download report", expanded = expanded, onDismissRequest = { expanded = false }) {
             for ((label, format) in listOf("PDF" to "pdf", "Word (.docx)" to "docx")) {
                 androidx.compose.material3.DropdownMenuItem(text = { Text(label) }, onClick = {
                     expanded = false

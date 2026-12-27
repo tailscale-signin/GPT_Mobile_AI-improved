@@ -55,8 +55,8 @@ import dev.chungjungsoo.gptmobile.data.research.ResearchSession
 import dev.chungjungsoo.gptmobile.data.research.ResearchSource
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
-import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet
 import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchAction
+import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchSheet
 import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchTheme
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -192,7 +192,7 @@ internal fun ResearchRunMonitor(
                                         Text("Recent sources", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                                         if (sessions.isNotEmpty()) TextButton(onClick = { sheet = RunSheet.ALL_SOURCES }) { Text("Search all") }
                                     }
-                                    if (data?.sources.isNullOrEmpty()) RunNotice("Sources will appear after discovery.")
+                                    if (data?.sources.isNullOrEmpty()) RunNotice(if (live) "Sources will appear after discovery." else "No sources are available for this attempt.")
                                 }
                                 items(data?.sources.orEmpty()) { capture -> RunSource(capture) { source = capture } }
                             }
@@ -235,7 +235,7 @@ internal fun ResearchRunMonitor(
                 }
             }
             when (sheet) {
-                RunSheet.CONTROLS -> FadingModalBottomSheet(onDismissRequest = { sheet = null }) {
+                RunSheet.CONTROLS -> ResearchSheet(onDismissRequest = { sheet = null }) {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                         Text("Run controls", style = MaterialTheme.typography.titleLarge)
                         if (live && !paused && actions.background != null) {
@@ -254,7 +254,7 @@ internal fun ResearchRunMonitor(
                         TextButton(onClick = { sheet = RunSheet.HISTORY }) { Text("Full activity") }
                     }
                 }
-                RunSheet.DETAILS -> FadingModalBottomSheet(onDismissRequest = { sheet = null }) {
+                RunSheet.DETAILS -> ResearchSheet(onDismissRequest = { sheet = null }) {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Processing details", style = MaterialTheme.typography.titleLarge)
                         Text("Answer profiles · " + accepted.participantUids.joinToString { profileNames[it] ?: "Unavailable" })
@@ -279,7 +279,7 @@ internal fun ResearchRunMonitor(
                         TextButton(onClick = { sheet = RunSheet.HISTORY }) { Text("Full activity") }
                     }
                 }
-                RunSheet.HISTORY -> FadingModalBottomSheet(onDismissRequest = { sheet = null }) {
+                RunSheet.HISTORY -> ResearchSheet(onDismissRequest = { sheet = null }) {
                     LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         item { Text("Full activity", style = MaterialTheme.typography.titleLarge) }
                         if (sessions.isNotEmpty()) item { TextButton(onClick = { sheet = RunSheet.ALL_SOURCES }) { Text("Evidence and model activity") } }

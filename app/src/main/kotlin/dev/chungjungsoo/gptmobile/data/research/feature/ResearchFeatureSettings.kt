@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.research.feature
 
+import dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
@@ -37,7 +38,7 @@ data class ResearchFeatureSettings(
     val unexaminedStudyLimit: Int = 1000,
     val consentReceipts: List<ResearchConsentReceipt> = emptyList(),
     /** Null identifies an existing installation whose prior routing has not been replaced. */
-    @EncodeDefault val intelligence: dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings? = dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings()
+    @EncodeDefault val intelligence: ResearchIntelligenceSettings? = ResearchIntelligenceSettings.forNewResearch()
 ) {
     fun validated() = copy(archiveEnabled = true, consentReceipts = consentReceipts.takeLast(32)).apply {
         require(schemaVersion == 1 && comparisonLimit in 2..12 && rubricVersion == 1 && unexaminedStudyLimit in 1..50000)

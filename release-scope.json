@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
+    "Research uses the New Chat profile for processing and writing by default. Research menus follow the app theme, and a blocked start explains how to continue.",
     "3D Studio offers a separate Tripo remote profile with encrypted key storage, explicit paid review and text or multi-view photo generation. Private chats stay local.",
     "Research and Batch Mode appear in Plugins & Tools and New Chat. Follow-ups can redirect an active reply while queued messages wait their turn.",
     "Ultra shows adjusted limits and previews each reset. Custom plans check the actual helpers, reviewers, step budgets and permissions before and during preparation.",
@@ -1392,7 +1393,24 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/queue/FollowUpStreamingTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/BatchLauncherTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchPluginDiscoveryTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ResearchPluginDiscoveryTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ResearchPluginDiscoveryTest.kt",
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchWindowsInstrumentedTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ResearchIntelligenceSettings.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/DirectResearchModelFactory.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchIntelligencePolicy.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchOpenRouterLimit.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchRuntimeFactory.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchDeliverySession.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchStatusReport.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/feature/ResearchFeatureSettings.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/feature/ResearchIntelligenceResolver.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/NewChatProfileScreen.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/research/ResearchComparisonDialog.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ResearchIntelligenceSettingsPanel.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/ResearchPresetPolicyTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchFrozenRouteFactoryTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchOpenRouterLimitTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchDeliveryPublicationTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

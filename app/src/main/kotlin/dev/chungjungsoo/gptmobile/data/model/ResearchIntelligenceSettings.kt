@@ -51,7 +51,31 @@ data class ResearchIntelligenceSettings(
 
     fun cloudBudgetUsd(): String = RetrievalIntelligenceSettings(cloudBudgetMicros = cloudBudgetMicros).cloudBudgetUsd()
 
+    /** Only registered Gateway candidates used by an accepted role need a capability probe. */
+    internal fun needsGatewayProbe(candidateUid: String, activeUid: String): Boolean =
+        listOfNotNull(defaultProfile, fallbackProfile, examinerProfile, reviewerProfile, writerProfile).any {
+            when (it.mode) {
+                RetrievalProfileMode.ACTIVE_CHAT -> candidateUid == activeUid
+                RetrievalProfileMode.SAVED_PROFILE -> candidateUid == it.profileUid
+                RetrievalProfileMode.GATEWAY -> true
+                RetrievalProfileMode.DEVICE_LOCAL -> false
+            }
+        }
+
     companion object {
         const val CURRENT_SCHEMA = 1
+
+        /** Fresh launches follow New Chat. Keep explicit choices and old serialized routes intact. */
+        fun forNewResearch(defaults: ResearchIntelligenceSettings? = null): ResearchIntelligenceSettings {
+            val settings = defaults ?: ResearchIntelligenceSettings()
+            if (!settings.supported ||
+                settings.provenance != ResearchPolicyProvenance.VERSIONED_DEFAULT ||
+                settings.defaultProfile != RetrievalProfileSelection() ||
+                settings.fallbackProfile != null
+            ) {
+                return settings
+            }
+            return settings.copy(defaultProfile = RetrievalProfileSelection(RetrievalProfileMode.ACTIVE_CHAT))
+        }
     }
 }

@@ -4861,6 +4861,7 @@ class ChatRepositoryImpl @Inject constructor(
         }
         val frozenTask = researchSessions?.acceptedTask(turnKey, admission.researchPersistent)
         val frozenPolicy = frozenTask?.researchIntelligencePolicyJson?.let(dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy::decode)
+        val acceptedPrimary = frozenTask?.primaryUid?.takeIf { it in frozenTask.participantUids }
         val selectedResearchUids = listOfNotNull(frozenPolicy?.worker?.profileUid, frozenPolicy?.fallback?.profileUid, frozenPolicy?.reviewer?.profileUid, frozenPolicy?.writer?.profileUid).toSet()
         val researchCapacities = admittedProfiles.filter { it.uid in selectedResearchUids }.mapNotNull { target -> researchContextCapacity(target)?.let { target.uid to it } }.toMap()
         var completionBlocker: String? = null
@@ -4871,7 +4872,7 @@ class ChatRepositoryImpl @Inject constructor(
             } else {
                 val liveFeatures = settingRepository.getFeatureSettings()
                 val liveProfiles = settingRepository.fetchPlatformV2s()
-                suspend fun completionRoute(bound: dev.chungjungsoo.gptmobile.data.research.ResearchAcceptedRoute?, role: dev.chungjungsoo.gptmobile.data.research.ResearchModelRole): dev.chungjungsoo.gptmobile.data.research.ResearchCompletionRoute? {
+                suspend fun completionRoute(bound: dev.chungjungsoo.gptmobile.data.research.ResearchAcceptedRoute?): dev.chungjungsoo.gptmobile.data.research.ResearchCompletionRoute? {
                     val target = bound?.currentProfile(liveProfiles) ?: return null
                     val device = target.compatibleType == ClientType.LITERT_LM
                     val verifiedGateway = if (bound.localOnlyRequired) researchRuntimeFactory?.verifyGateway(target, bound.capabilityRevision) == true else false
@@ -4879,16 +4880,15 @@ class ChatRepositoryImpl @Inject constructor(
                     val local = device || verifiedGateway
                     if (device && (!runFeatures.assistEnabled() || !liveFeatures.assistEnabled() || runFeatures.effectiveAssistPolicy() != liveFeatures.effectiveAssistPolicy() || !liveFeatures.effectiveAssistPolicy().shareDerivedEvidence || !liveFeatures.effectiveAssistPolicy().allowsProcessing(target))) return null
                     if (frozenPolicy.privateSourcesOnly && !local) return null
-                    val acceptedPrimaryWriter = role == dev.chungjungsoo.gptmobile.data.research.ResearchModelRole.WRITER && target.uid == frozenTask?.primaryUid && target.uid in frozenTask?.participantUids.orEmpty()
-                    val owner = frozenTask?.primaryUid ?: platform.uid
-                    if (!local && !acceptedPrimaryWriter && (!frozenPolicy.cloudProcessingAllowed || !liveFeatures.delegationFor(owner).remoteWorkersAllowed())) return null
+                    val owner = acceptedPrimary ?: platform.uid
+                    if (!local && !frozenPolicy.permitsCloudRoute(bound, acceptedPrimary, liveFeatures.delegationFor(owner).remoteWorkersAllowed())) return null
                     val price = researchRuntimeFactory?.completionQuote(target, local, 2048)
                     return dev.chungjungsoo.gptmobile.data.research.ResearchCompletionRoute(target, local, price, researchCapacities[target.uid])
                 }
-                val worker = completionRoute(frozenPolicy.worker, dev.chungjungsoo.gptmobile.data.research.ResearchModelRole.WORKER)
-                    ?: completionRoute(frozenPolicy.fallback, dev.chungjungsoo.gptmobile.data.research.ResearchModelRole.WORKER)
-                val writer = completionRoute(frozenPolicy.writer, dev.chungjungsoo.gptmobile.data.research.ResearchModelRole.WRITER)
-                val reviewer = if (frozenPolicy.reviewRequirement == dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement.REQUIRED_INDEPENDENT) completionRoute(frozenPolicy.reviewer, dev.chungjungsoo.gptmobile.data.research.ResearchModelRole.REVIEWER) else null
+                val worker = completionRoute(frozenPolicy.worker)
+                    ?: completionRoute(frozenPolicy.fallback)
+                val writer = completionRoute(frozenPolicy.writer)
+                val reviewer = if (frozenPolicy.reviewRequirement == dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement.REQUIRED_INDEPENDENT) completionRoute(frozenPolicy.reviewer) else null
                 val preflight = dev.chungjungsoo.gptmobile.data.research.ResearchCompletionPlanner.assess(
                     frozenPolicy, researchTask, worker?.profile, writer, reviewer, runFeatures.tokenBudget,
                     directConfig.deepResearch.reportDetail.packetTokens, runtime.budget.snapshot().remainingCloudMicros, System.currentTimeMillis()
@@ -4903,7 +4903,7 @@ class ChatRepositoryImpl @Inject constructor(
             completionBlocker?.let { reason ->
                 researchJournal?.let { journal ->
                     val retained = journal.load(researchTask) ?: dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot(researchTask, targetSources = frozenPolicy.sourceGoal)
-                    journal.save(retained.copy(phase = "Completion needs attention", complete = false, notes = (retained.notes + reason + "Optional acquisition stopped because a mandatory completion stage is unavailable. Retained evidence remains available for an application-generated partial report.").distinct()))
+                    journal.save(retained.copy(phase = "Completion needs attention", complete = false, notes = (retained.notes + reason).distinct()))
                 }
             }
         }
@@ -4914,7 +4914,7 @@ class ChatRepositoryImpl @Inject constructor(
             stillEnabled = { researchAllowed() },
             prepareLocal = { target, policy -> runtimeEligibleForAssist(target, policy) },
             generate = { target, stage, prompt, cap ->
-                val rootContext = researchRuntimeFactory?.context(turnKey, admission.researchPersistent)
+                val rootContext = researchRuntimeFactory?.stageContext(turnKey, admission.researchPersistent, target, cap)
                 withContext(rootContext ?: kotlin.coroutines.EmptyCoroutineContext) { generate(target, stage, prompt, cap) }
             },
             onAssistStatus = {
@@ -4923,6 +4923,7 @@ class ChatRepositoryImpl @Inject constructor(
             },
             retainPartial = if (admission.researchPersistent && researchJournal != null) { stage, profileUid, text -> researchJournal.retainPartial(stage, profileUid, text) } else null,
             frozenPolicy = frozenPolicy,
+            acceptedPrimaryUid = acceptedPrimary,
             contextCapacities = researchCapacities,
             verifyGateway = { target -> researchRuntimeFactory?.verifyGateway(target) == true },
             cacheAdmission = { stage ->
@@ -7528,7 +7529,7 @@ class ChatRepositoryImpl @Inject constructor(
             researchSessions?.acceptTask(
                 chatId, turnKey, stage?.acceptedTask?.originatingUserMessageId ?: taskRecovery?.sourceMessageId ?: savedUserTurns.lastOrNull()?.id ?: 0,
                 acceptedTaskText, chatToolConfig?.combined?.requested?.participantUids ?: admittedProfiles.filter { it.enabled }.map { it.uid }.ifEmpty { listOf(profileUid) },
-                chatToolConfig?.combined?.requested?.preferredOwnerUid, settingsRevision, authorityRevision, persistent,
+                chatToolConfig?.combined?.requested?.preferredOwnerUid ?: profileUid, settingsRevision, authorityRevision, persistent,
                 acceptedPolicyJson = policy,
                 sourceScope = chatToolConfig?.combined?.requested?.acceptedResearch?.contentScope ?: chatToolConfig?.research?.scope?.name ?: research.contentScope.name,
                 targetSources = sourceGoal,
@@ -9764,7 +9765,7 @@ class ChatRepositoryImpl @Inject constructor(
                             override fun streamRound(tools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition>, exchanges: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange>) = kotlinx.coroutines.flow.flow {
                                 dispatchAuthority.validate()
                                 if (!validateSavedEvidence()) throw dev.chungjungsoo.gptmobile.data.agent.SavedEvidenceAccessDenied()
-                                val rootContext = requireNotNull(researchRuntimeFactory?.context(turnKey, researchPersistentForDelivery)) { "RESEARCH_ROOT_UNAVAILABLE" }
+                                val rootContext = requireNotNull(researchRuntimeFactory?.stageContext(turnKey, researchPersistentForDelivery, target, envelope.outputTokens)) { "RESEARCH_ROOT_UNAVAILABLE" }
                                 val text = withContext(rootContext + dev.chungjungsoo.gptmobile.data.research.ResearchEnvelopeScope(envelope)) {
                                     delegateToProfile(
                                         target, envelope.prompt, envelope.outputTokens, runId, turnKey,

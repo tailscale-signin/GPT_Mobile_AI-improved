@@ -261,6 +261,7 @@ internal class ModelRequestPreparation(client: NetworkClient) {
         val bounded = outputPreparation.root
         requireExplicitGeminiThinkingBudget(bounded, config.providerType, config.reasoningMode, config.geminiAdaptiveBudget, minimumOutput)
         val finalAllowance = outputPreparation.allowance
+        requestContext[dev.chungjungsoo.gptmobile.data.research.ResearchOpenRouterLimit]?.requireWire(config.profileUid, bounded)
         val finalPayload = bounded.toString()
         if (config.freeProvider == dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.POLLINATIONS) PollinationsClassic.requireOutputAllowance(finalAllowance.tokens)
         dev.chungjungsoo.gptmobile.data.research.feature.ExaminationOutputBudget.requireCapacity(config.requestRole, finalAllowance.tokens)

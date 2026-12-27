@@ -60,7 +60,6 @@ import dev.chungjungsoo.gptmobile.data.research.ResearchReportSummary
 import dev.chungjungsoo.gptmobile.data.research.SavedResearchReport
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
-import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.DeepResearchSettingsViewModel
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.ResearchFeatureScreen
 import kotlinx.coroutines.CancellationException
@@ -97,6 +96,8 @@ fun ResearchLibraryDialog(
     var articleId by rememberSaveable { mutableStateOf<String?>(null) }
     var versionId by rememberSaveable { mutableStateOf<String?>(null) }
     var index by remember { mutableStateOf<ResearchLibraryIndex?>(null) }
+    var indexFailed by remember { mutableStateOf(false) }
+    var reload by remember { mutableIntStateOf(0) }
     var report by remember { mutableStateOf<SavedResearchReport?>(null) }
     var reportId by rememberSaveable { mutableStateOf<String?>(null) }
     var moving by remember { mutableStateOf<ResearchReportSummary?>(null) }
@@ -119,15 +120,16 @@ fun ResearchLibraryDialog(
             }
         }
     }
-    LaunchedEffect(library) {
+    LaunchedEffect(library, reload) {
         library.revisions.collect {
+            indexFailed = false
             try {
                 index = library.index()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 index = null
-                failure = "Your library couldn’t be opened. Return to Research and try again."
+                indexFailed = true
             }
         }
     }
@@ -187,6 +189,7 @@ fun ResearchLibraryDialog(
                 Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                if (reportId != null && report == null) Text("Opening report…")
                 LazyColumn(
                     modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth().weight(1f),
                     state = list,
@@ -254,7 +257,11 @@ fun ResearchLibraryDialog(
                                     Text("Recent reports", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                                     TextButton(onClick = { creating = true }, enabled = !busy && index != null) { Text("New topic") }
                                 }
-                                if (busy || index == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                if (busy || index == null && !indexFailed) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                if (indexFailed) {
+                                    Text("Your library couldn’t be opened. Check device storage.", color = MaterialTheme.colorScheme.error)
+                                    TextButton(onClick = { reload++ }) { Text("Retry") }
+                                }
                             }
                             if (index?.topics.orEmpty().size > 1 || topic != null) {
                                 item {
@@ -450,6 +457,7 @@ fun ResearchLibraryDialog(
                 title = { Text("Move to topic") },
                 text = {
                     LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        if (index?.topics.isNullOrEmpty()) item { Text("Create a topic to move this report.") }
                         items(index?.topics.orEmpty(), key = { it }) { destination ->
                             TextButton(
                                 onClick = {
@@ -524,7 +532,7 @@ private fun ResearchLibraryRow(
         }
         Column {
             IconButton(onClick = { expanded = true }, enabled = enabled) { Icon(Icons.Rounded.MoreVert, "Options for ${row.question}") }
-            FadingDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            ResearchMenu("Report options", expanded = expanded, onDismissRequest = { expanded = false }) {
                 DropdownMenuItem(text = { Text("Move to topic") }, onClick = {
                     expanded = false
                     onMove()

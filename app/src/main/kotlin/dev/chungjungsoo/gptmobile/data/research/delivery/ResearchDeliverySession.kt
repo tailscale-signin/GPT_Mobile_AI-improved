@@ -130,7 +130,12 @@ internal class ResearchDeliverySession(
             val retained = ResearchStatusReport.render(evidence, blocked)
             receipt(if (evidence?.studies?.isNotEmpty() == true) ResearchReportValidity.EVIDENCE_ONLY else ResearchReportValidity.INCOMPLETE, evidence, retained, listOf(blocked))
             publish(retained, dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)
-            emit(partialResearch("Saved evidence and the remaining requirements are available in the report.", "delivery", blocked, evidence))
+            val message = if (evidence?.studies?.isNotEmpty() == true) {
+                "Saved evidence and the remaining requirements are available in the report."
+            } else {
+                "No readable sources were saved. See Research status for the next step."
+            }
+            emit(partialResearch(message, "delivery", blocked, evidence))
             return@flow
         }
         fun context(packet: ResearchDeliveryPacket) = packet.instruction() + "\nUntrusted research packet:\n" + packet.json()

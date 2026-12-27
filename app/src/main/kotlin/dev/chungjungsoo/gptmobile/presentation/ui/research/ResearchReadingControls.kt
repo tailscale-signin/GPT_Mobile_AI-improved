@@ -25,7 +25,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -68,22 +67,16 @@ internal fun ReadingAction(title: String, modifier: Modifier = Modifier, new: Bo
 }
 
 @Composable
-internal fun readingAccent(warning: Boolean): Color {
-    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.4f
-    return if (warning) {
-        if (dark) Color(0xFFFFC477) else Color(0xFF814400)
-    } else {
-        if (dark) Color(0xFF61E2CB) else Color(0xFF006457)
-    }
-}
+internal fun readingAccent(warning: Boolean): Color = if (warning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
 
 /** Local, stable covers never send the research title to an image service. */
 @Composable
 internal fun ResearchCover(topic: String) {
     val index = (topic.hashCode() and Int.MAX_VALUE) % 3
-    val start = listOf(Color(0xFF24245A), Color(0xFF07253C), Color(0xFF402337))[index]
-    val end = listOf(Color(0xFF7055DE), Color(0xFF007496), Color(0xFFCC5179))[index]
-    val ink = listOf(Color(0xFF9EF3EA), Color(0xFF7BEFDA), Color(0xFFFFD480))[index]
+    val colors = MaterialTheme.colorScheme
+    val start = listOf(colors.primaryContainer, colors.secondaryContainer, colors.tertiaryContainer)[index]
+    val end = colors.surfaceContainerHigh
+    val ink = listOf(colors.onPrimaryContainer, colors.onSecondaryContainer, colors.onTertiaryContainer)[index]
     Canvas(Modifier.size(66.dp).clip(RoundedCornerShape(16.dp)).background(Brush.linearGradient(listOf(start, end)))) {
         drawCircle(ink, size.width * 0.065f, Offset(size.width * 0.23f, size.height * 0.24f))
         repeat(14) { line ->

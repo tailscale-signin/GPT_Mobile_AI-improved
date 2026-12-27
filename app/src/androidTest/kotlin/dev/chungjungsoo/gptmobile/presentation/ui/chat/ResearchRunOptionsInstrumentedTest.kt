@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -149,5 +151,44 @@ class ResearchRunOptionsInstrumentedTest {
         compose.onNodeWithTag("research_permission").performClick()
         compose.onNodeWithText("Allow").performClick()
         compose.runOnIdle { assertEquals(listOf("one" to true), grants) }
+    }
+
+    @Test fun processingFollowsWhoAnswersUntilTheUserChoosesAnOverride() {
+        var name by mutableStateOf("One")
+        selection = selection.copy(intelligence = null)
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ResearchRunOptions(
+                        selection,
+                        defaults = null,
+                        profiles = listOf(profile, profile.copy(uid = "two", name = "Two")),
+                        onChange = { selection = it },
+                        participantLabel = name,
+                        participants = { close ->
+                            TextButton(onClick = {
+                                name = "Two"
+                                close()
+                            }) { Text("Select Two") }
+                        }
+                    )
+                }
+            }
+        }
+        fun checkLabels(answerer: String, processor: String) {
+            compose.onNodeWithTag("research_participants").performScrollTo().assertTextEquals("Who answers", answerer)
+            compose.onNodeWithTag("research_profile").performScrollTo().assertTextEquals("Processing", processor)
+        }
+        checkLabels("One", "One")
+        click("research_participants")
+        compose.onNodeWithText("Select Two").performClick()
+        checkLabels("Two", "Two")
+        click("research_profile")
+        click("research_route_0")
+        checkLabels("Two", "Gateway")
+        click("research_profile")
+        click("research_route_1")
+        checkLabels("Two", "Two")
+        compose.runOnIdle { assertEquals(RetrievalProfileMode.ACTIVE_CHAT, selection.intelligence?.defaultProfile?.mode) }
     }
 }

@@ -43,7 +43,8 @@ internal object DirectResearchModelFactory {
         frozenPolicy: ResearchIntelligencePolicy? = null,
         verifyGateway: suspend (PlatformV2) -> Boolean = { false },
         contextCapacities: Map<String, ResearchContextCapacity> = emptyMap(),
-        cacheAdmission: (suspend (ResearchModelStage) -> Unit)? = null
+        cacheAdmission: (suspend (ResearchModelStage) -> Unit)? = null,
+        acceptedPrimaryUid: String? = primary.uid
     ): ResearchModelCoordinator {
         val policy = features.effectiveAssistPolicy()
         val acceptedPolicy = frozenPolicy?.takeUnless { it.provenance == dev.chungjungsoo.gptmobile.data.model.ResearchPolicyProvenance.LEGACY_UNKNOWN }
@@ -93,7 +94,9 @@ internal object DirectResearchModelFactory {
                     if (route.localOnlyRequired && !verifyGateway(current)) return ResearchAdmission.MODEL_CAPABILITY_UNAVAILABLE
                     val privateRoute = local || route.localOnlyRequired && current.isPrivateDestination()
                     if (acceptedPolicy.privateSourcesOnly && !privateRoute) return ResearchAdmission.PERMISSION_REVOKED
-                    if (!privateRoute && (!acceptedPolicy.cloudProcessingAllowed || !features.delegationFor(primary.uid).remoteWorkersAllowed() || !live.delegationFor(primary.uid).remoteWorkersAllowed())) return ResearchAdmission.PERMISSION_REVOKED
+                    val owner = acceptedPrimaryUid ?: primary.uid
+                    val helpersAllowed = features.delegationFor(owner).remoteWorkersAllowed() && live.delegationFor(owner).remoteWorkersAllowed()
+                    if (!privateRoute && !acceptedPolicy.permitsCloudRoute(route, acceptedPrimaryUid, helpersAllowed)) return ResearchAdmission.PERMISSION_REVOKED
                 }
                 if (local && (!live.assistEnabled() || !policy.shareDerivedEvidence || live.effectiveAssistPolicy() != policy || !policy.allowsProcessing(target))) return ResearchAdmission.PERMISSION_REVOKED
                 val selectedResearchReviewer = features.researchFeature.reviewerProfileUid == target.uid && live.researchFeature.enabled && live.researchFeature.reviewerProfileUid == target.uid

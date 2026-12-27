@@ -8,12 +8,26 @@ internal object ResearchStatusReport {
             "RESEARCH_FINISH_REQUESTED" -> "Collection ended at your request."
             "RESEARCH_DEADLINE_REACHED", "RESEARCH_COMPLETION_RESERVE_REACHED" -> "The accepted research time limit was reached."
             "RESEARCH_INTELLIGENCE_DISABLED" -> "Research intelligence is disabled for this accepted task."
-            "RESEARCH_WRITER_UNAVAILABLE", "RESEARCH_ROLE_ROUTE_UNAVAILABLE" -> "The accepted report writer is unavailable. No substitute model was selected."
+            "RESEARCH_WORKER_UNAVAILABLE" -> "The processing profile is unavailable. Open Processing and choose Active chat or another available profile, then start a new research run."
+            "RESEARCH_WRITER_UNAVAILABLE", "RESEARCH_ROLE_ROUTE_UNAVAILABLE" -> "The report writer is unavailable. Check Who answers and the writer profile before starting a new run."
+            "RESEARCH_INDEPENDENT_REVIEWER_UNAVAILABLE" -> "This run requires independent review. Select an available reviewer with a different model."
+            "RESEARCH_COMPLETION_BUDGET_UNFUNDED" -> "The budget cannot cover the final report. Check the research budget or choose a less expensive profile."
+            "RESEARCH_COMPLETION_DEADLINE_UNFUNDED" -> "There is too little time left to write the report. Start a new run with a longer time limit."
+            "RESEARCH_COMPLETION_CONTEXT_UNFUNDED" -> "The selected model cannot fit the task and the evidence. Choose a larger context window or narrow the question."
             "RESEARCH_PAGE_ATTEMPT_LIMIT" -> "The accepted page request limit was reached."
-            "RESEARCH_CLOUD_PRICE_UNKNOWN" -> "A reliable cloud price was unavailable, so the request could not be admitted."
+            "RESEARCH_CLOUD_PRICE_UNKNOWN", "RESEARCH_WORKER_PRICE_UNKNOWN", "RESEARCH_COMPLETION_PRICE_UNKNOWN", "RESEARCH_PRICE_CEILING_MISSING" ->
+                "The app could not verify a price within the research budget. Refresh the model prices or set a current price for this profile."
             else -> "Research could not produce a verified answer from the evidence retained for this task."
         }
-        val retained = packet?.let(ResearchDeliveryValidator::fallback).orEmpty()
+        if (packet == null || packet.unread.isEmpty() && packet.snapshot.sources.isEmpty()) {
+            val progress = if (packet != null && packet.snapshot.searches == 0 && packet.snapshot.attempts == 0) {
+                "No searches ran."
+            } else {
+                "No readable sources were saved."
+            }
+            return "# Research status\n\n$explanation\n\n$progress No verified conclusion is available."
+        }
+        val retained = ResearchDeliveryValidator.fallback(packet)
         return buildString {
             append("# Research status\n\n")
             append(explanation)

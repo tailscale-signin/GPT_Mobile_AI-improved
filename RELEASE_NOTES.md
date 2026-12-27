@@ -4,6 +4,8 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- Research starts with the AI profile selected in New Chat. You can change Processing separately from Who answers. Menus use your theme, and a blocked start shows what to check before retrying.
+
 - Choose Tripo in the 3D Studio popup or workspace. Save a separate API key on this device and review the charge before sending text or up to four photos. Private chats keep local viewing only.
 
 - Choose an AI profile and model in Virtual Assistant. Review what Memory recalls, tailor replies to different questions, resume projects, approve routines and control public updates.

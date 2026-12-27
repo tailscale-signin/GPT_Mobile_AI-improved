@@ -30,7 +30,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.research.ResearchSession
 import dev.chungjungsoo.gptmobile.data.research.readableWorkCount
-import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet as ModalBottomSheet
+import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchSheet
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -168,7 +168,7 @@ internal fun ResearchEvidenceDetails(sessions: List<ResearchSession>, debugMode:
     var detailTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 3)) }
     var filter by remember { mutableStateOf("") }
     val uri = LocalUriHandler.current
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ResearchSheet(onDismissRequest = onDismiss) {
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 600.dp), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { Text("Research", style = MaterialTheme.typography.titleLarge) }
             item {
@@ -179,6 +179,7 @@ internal fun ResearchEvidenceDetails(sessions: List<ResearchSession>, debugMode:
                 }
             }
             if (detailTab in 1..2) item { OutlinedTextField(filter, { filter = it.take(200) }, label = { Text("Search sources and captured evidence") }, modifier = Modifier.fillMaxWidth()) }
+            if (sessions.isEmpty()) item { Text("No research activity is available for this attempt.") }
             sessions.sortedByDescending { it.snapshot.updatedAt }.forEach { session ->
                 item(key = session.runId) {
                     Text(if (detailTab == 0) session.snapshot.task else session.snapshot.task.take(200), style = MaterialTheme.typography.titleMedium)
@@ -218,11 +219,23 @@ internal fun ResearchEvidenceDetails(sessions: List<ResearchSession>, debugMode:
                     }
                 }
                 if (detailTab in 1..2) {
+                    val matches = session.snapshot.sources.filter { source ->
+                        (filter.isBlank() || (source.title + " " + source.passage + " " + source.url).contains(filter, ignoreCase = true)) &&
+                            (detailTab == 1 || session.snapshot.claims.any { dev.chungjungsoo.gptmobile.data.research.researchClaimMatchesCapture(it, source) })
+                    }
+                    if (matches.isEmpty()) {
+                        item {
+                            Text(
+                                when {
+                                    filter.isNotBlank() -> "No matches for this search."
+                                    detailTab == 1 -> "No sources were captured for this attempt."
+                                    else -> "No findings are linked to the captured sources."
+                                }
+                            )
+                        }
+                    }
                     items(
-                        session.snapshot.sources.filter { source ->
-                            (filter.isBlank() || (source.title + " " + source.passage + " " + source.url).contains(filter, ignoreCase = true)) &&
-                                (detailTab == 1 || session.snapshot.claims.any { dev.chungjungsoo.gptmobile.data.research.researchClaimMatchesCapture(it, source) })
-                        },
+                        matches,
                         key = { session.runId + it.id + dev.chungjungsoo.gptmobile.data.research.capturedResearchVersion(it) }
                     ) { source ->
                         OutlinedCard {

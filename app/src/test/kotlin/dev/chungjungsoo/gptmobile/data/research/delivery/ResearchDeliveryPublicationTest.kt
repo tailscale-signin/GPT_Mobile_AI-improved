@@ -61,6 +61,26 @@ class ResearchDeliveryPublicationTest {
         assertFalse(events.any { it is ProviderEvent.Completed })
     }
 
+    @Test fun blockedBeforeFirstSearchShowsRecoveryWithoutAnEmptyReportOrSavedEvidenceClaim() = runBlocking {
+        val packet = ResearchDeliveryPacket.build(ResearchSnapshot("Unresolved question", phase = "Completion needs attention"), ResearchReportDetail.BRIEF)
+        val writer = ForbiddenWriter()
+        for ((reason, step) in listOf("RESEARCH_WORKER_UNAVAILABLE" to "Processing", "RESEARCH_WORKER_PRICE_UNKNOWN" to "prices", "RESEARCH_WRITER_UNAVAILABLE" to "Who answers")) {
+            val session = ResearchDeliverySession(writer, { packet }, expectResearch = true, inferenceBlocker = { reason }) { _, _ -> error("No writer") }
+            val events = session.streamRound(emptyList(), emptyList()).toList()
+            val text = events.filterIsInstance<ProviderEvent.TextDelta>().single().text
+            assertTrue(text.contains("No searches ran."))
+            assertTrue(text.contains(step))
+            assertFalse(text.contains("Executive findings"))
+            assertFalse(text.contains("Saved sources"))
+            val failed = events.filterIsInstance<ProviderEvent.Failed>().single()
+            assertEquals("RESEARCH_PARTIAL", failed.errorCode)
+            assertFalse(failed.message.contains("Saved evidence"))
+            assertEquals(reason, (failed.failureDetails?.get("research_delivery_criterion") as kotlinx.serialization.json.JsonPrimitive).content)
+            assertFalse(events.any { it is ProviderEvent.Completed })
+        }
+        assertEquals(0, writer.streams)
+    }
+
     @Test fun finishNowRetainsExactEvidenceAndSavesBeforeAnyVisibleBytes() = runBlocking {
         val packet = evidence()
         val writer = ForbiddenWriter()

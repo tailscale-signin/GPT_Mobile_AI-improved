@@ -2,7 +2,6 @@ package dev.chungjungsoo.gptmobile.data.research
 
 import dev.chungjungsoo.gptmobile.data.accounting.ModelPrice
 import dev.chungjungsoo.gptmobile.data.context.PhysicalAttemptRejected
-import dev.chungjungsoo.gptmobile.data.context.RequestAdmissionReceipt
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy
 import dev.chungjungsoo.gptmobile.data.github.GatewayKnownProfileStore
@@ -49,22 +48,18 @@ class ResearchRuntimeFactory @Inject constructor(
         verified
     }
     internal suspend fun freeze(active: PlatformV2, features: AppFeatureSettings, profiles: List<PlatformV2>, chatId: Int, tools: ChatMcpToolConfig, sourceGoal: Int, permissionRevision: String, acceptedAtMillis: Long = System.currentTimeMillis()): ResearchIntelligencePolicy {
-        val resolved = dev.chungjungsoo.gptmobile.data.research.feature.ResearchIntelligenceResolver.resolve(features, chatId, tools)
-        val selected = resolved.settings?.let { preferences ->
-            // Combined already accepts an explicit primary and a framed finalization
-            // protocol. Preserve that user-selected writer when no Research override exists.
-            val writer = tools.combined?.requested?.preferredOwnerUid
-            if (preferences.enabled && preferences.writerProfile == null && !writer.isNullOrBlank()) {
-                preferences.copy(
-                    writerProfile = dev.chungjungsoo.gptmobile.data.model.RetrievalProfileSelection(dev.chungjungsoo.gptmobile.data.model.RetrievalProfileMode.SAVED_PROFILE, writer)
-                )
-            } else {
-                preferences
-            }
-        }
+        val resolved = dev.chungjungsoo.gptmobile.data.research.feature.ResearchIntelligenceResolver.resolve(
+            features,
+            chatId,
+            tools,
+            combinedWriterUid = tools.combined?.requested?.preferredOwnerUid
+        )
+        val selected = resolved.settings
         val verified = linkedMapOf<String, String>()
         if (selected?.enabled == true) {
-            for (profile in profiles.filter { it.enabled && it.compatibleType == ClientType.LLAMA && GatewayChatProfilePolicy.configured(it) && knownGateways.remembered(it) }) {
+            for (profile in profiles) {
+                if (!profile.enabled || profile.compatibleType != ClientType.LLAMA || !selected.needsGatewayProbe(profile.uid, active.uid)) continue
+                if (!GatewayChatProfilePolicy.configured(profile) || !knownGateways.remembered(profile)) continue
                 acceptanceCapability(profile)?.let { verified[profile.uid] = it }
             }
         }
@@ -127,9 +122,15 @@ class ResearchRuntimeFactory @Inject constructor(
             val local = target.compatibleType == ClientType.LITERT_LM || capability != null
             if (policy.privateSourcesOnly && !local) throw PhysicalAttemptRejected("RESEARCH_PRIVATE_SOURCE_DESTINATION_DENIED")
             val owner = accepted.primaryUid ?: accepted.participantUids.first()
-            val acceptedPrimaryWriter = role == ResearchModelRole.WRITER && target.uid == accepted.primaryUid && target.uid in accepted.participantUids
-            if (!local && !acceptedPrimaryWriter && (!policy.cloudProcessingAllowed || !live.delegationFor(owner).remoteWorkersAllowed())) throw PhysicalAttemptRejected("RESEARCH_CLOUD_NOT_AUTHORIZED")
-            val price = quote(target, local, receipt)
+            val primary = accepted.primaryUid?.takeIf { it in accepted.participantUids }
+            if (!local && !policy.permitsCloudRoute(bound, primary, live.delegationFor(owner).remoteWorkersAllowed())) throw PhysicalAttemptRejected("RESEARCH_CLOUD_NOT_AUTHORIZED")
+            val limit = kotlinx.coroutines.currentCoroutineContext()[ResearchOpenRouterLimit]
+            val price = if (limit != null) {
+                if (!limit.matches(target, System.currentTimeMillis()) || (receipt.outputTokens ?: 0L) <= 0) throw PhysicalAttemptRejected("RESEARCH_CLOUD_PRICE_UNKNOWN")
+                limit.price
+            } else {
+                quote(target, local, receipt.outputTokens)
+            }
             if (!local && price == null) throw PhysicalAttemptRejected("RESEARCH_CLOUD_PRICE_UNKNOWN")
             // The live profile is re-read by the second call at physical admission;
             // source-specific destination grants remain enforced by the provider guard.
@@ -137,9 +138,31 @@ class ResearchRuntimeFactory @Inject constructor(
         }
     }
 
-    internal suspend fun completionQuote(target: PlatformV2, local: Boolean, outputTokens: Int): ModelPrice? = quote(target, local, outputTokens.toLong())
+    internal suspend fun completionQuote(target: PlatformV2, local: Boolean, outputTokens: Int): ModelPrice? {
+        if (outputTokens <= 0) return null
+        return quote(target, local, outputTokens.toLong()) ?: routerLimit(target, refresh = true)?.price
+    }
 
-    private suspend fun quote(target: PlatformV2, local: Boolean, receipt: RequestAdmissionReceipt): ModelPrice? = quote(target, local, receipt.outputTokens)
+    internal suspend fun stageContext(root: String, persistent: Boolean, target: PlatformV2, outputTokens: Int): kotlin.coroutines.CoroutineContext? {
+        val context = context(root, persistent) ?: return null
+        if (target.compatibleType != ClientType.OPENROUTER || quote(target, false, outputTokens.toLong()) != null) return context
+        val limit = routerLimit(target, refresh = false) ?: throw PhysicalAttemptRejected("RESEARCH_CLOUD_PRICE_UNKNOWN")
+        return context + limit
+    }
+
+    private suspend fun routerLimit(target: PlatformV2, refresh: Boolean): ResearchOpenRouterLimit? {
+        if (dev.chungjungsoo.gptmobile.data.pricing.billingProvider(target) != "OPENROUTER") return null
+        val features = settings.getFeatureSettings()
+        fun reference(now: Long) = resolveProfilePrice(target, features.manualPrices, prices.state.value.entries, now)
+        var now = System.currentTimeMillis()
+        var current = reference(now)
+        if (current == null && refresh && features.providerModelDiscovery) {
+            prices.refresh(listOf(target))
+            now = System.currentTimeMillis()
+            current = reference(now)
+        }
+        return current?.let { ResearchOpenRouterLimit.from(target, it, now) }
+    }
 
     private suspend fun quote(target: PlatformV2, local: Boolean, outputTokens: Long?): ModelPrice? {
         val now = System.currentTimeMillis()

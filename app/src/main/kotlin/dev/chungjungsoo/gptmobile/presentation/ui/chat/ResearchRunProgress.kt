@@ -45,7 +45,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -69,7 +68,7 @@ import dev.chungjungsoo.gptmobile.data.research.ResearchQuestion
 import dev.chungjungsoo.gptmobile.data.research.ResearchSource
 import dev.chungjungsoo.gptmobile.data.research.ResearchWorkerRole
 import dev.chungjungsoo.gptmobile.data.research.researchDisplayHost
-import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet
+import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchSheet
 
 @Composable
 internal fun RunMetrics(
@@ -107,7 +106,7 @@ internal fun RunMetrics(
                     drawCircle(colors.outlineVariant, radius, style = Stroke(width))
                     if (progress > 0) {
                         drawArc(
-                            Brush.verticalGradient(listOf(Color(0xFF9D83FF), Color(0xFF6B94FF), Color(0xFF55D4E0))),
+                            Brush.verticalGradient(listOf(colors.primary, colors.secondary, colors.tertiary)),
                             -90f,
                             progress * 360f,
                             false,
@@ -183,7 +182,7 @@ internal fun RunTabs(selected: Int, change: (Int) -> Unit) {
                     .heightIn(min = 48.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(name, style = MaterialTheme.typography.labelLarge, color = if (active) colors.primary else colors.onSurfaceVariant)
+                Text(name, style = MaterialTheme.typography.labelLarge, color = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant)
             }
         }
     }
@@ -321,7 +320,7 @@ internal fun RunSource(source: ResearchSource, open: () -> Unit) {
 internal fun RunCapture(source: ResearchSource, finding: ResearchClaim?, close: () -> Unit) {
     val uri = LocalUriHandler.current
     val host = researchDisplayHost(source.url)
-    FadingModalBottomSheet(onDismissRequest = close) {
+    ResearchSheet(onDismissRequest = close) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(source.title.ifBlank { "Source details" }, style = MaterialTheme.typography.titleMedium)
             if (host.isNotBlank()) Text(host, style = MaterialTheme.typography.labelLarge)

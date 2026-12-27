@@ -66,16 +66,17 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.ResearchContentScope
+import dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings
 import dev.chungjungsoo.gptmobile.data.model.RetrievalProfileMode
 import dev.chungjungsoo.gptmobile.data.model.minimumResearchMinutes
 import dev.chungjungsoo.gptmobile.data.model.researchReadinessReason
 import dev.chungjungsoo.gptmobile.data.research.ResearchOutputFormat
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
-import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchAction
+import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchSheet
 import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchTheme
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.ResearchIntelligenceSettingsPanel
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.retrievalProfileLabel
@@ -85,7 +86,7 @@ import dev.chungjungsoo.gptmobile.util.PERMISSION_ACCESS_LOCAL_NETWORK
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ResearchTemplates(onDismiss: () -> Unit, onChoose: (String) -> Unit) {
-    FadingModalBottomSheet(onDismissRequest = onDismiss) {
+    ResearchSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(20.dp).verticalScroll(rememberScrollState())) {
             Text("Start with a template", style = MaterialTheme.typography.headlineSmall)
             listOf(
@@ -116,10 +117,10 @@ internal fun ResearchAdvancedOptions(
     close: () -> Unit,
     extra: @Composable () -> Unit = {}
 ) {
-    val current = selection.intelligence ?: features.researchFeature.intelligence
+    val current = selection.intelligence ?: ResearchIntelligenceSettings.forNewResearch(features.researchFeature.intelligence)
     var policy by remember(current) { mutableStateOf(current) }
     var valid by remember { mutableStateOf(false) }
-    FadingModalBottomSheet(onDismissRequest = close) {
+    ResearchSheet(onDismissRequest = close) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -131,12 +132,12 @@ internal fun ResearchAdvancedOptions(
                 profiles,
                 enabled,
                 onChange = { next ->
-                    policy = if (next.defaultProfile != policy?.defaultProfile) next.copy(fallbackProfile = null) else next
+                    policy = if (next.defaultProfile != policy.defaultProfile) next.copy(fallbackProfile = null) else next
                 },
                 onValidityChange = { valid = it }
             )
             val chosen = policy
-            if (chosen != null && chosen.supported) {
+            if (chosen.supported) {
                 val durationValid = chosen.wallDeadlineSeconds in chosen.minimumResearchMinutes * 60..7200
                 if (!durationValid) Text("Choose ${chosen.minimumResearchMinutes}–120 minutes for this review setting.", color = MaterialTheme.colorScheme.error)
                 ResearchAction(
@@ -262,16 +263,18 @@ internal fun ResearchPlanReview(
 ) = ResearchTheme {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    val policy = selection.intelligence ?: features.researchFeature.intelligence
+    val policy = selection.intelligence ?: ResearchIntelligenceSettings.forNewResearch(features.researchFeature.intelligence)
     val choices = remember(profiles) { researchProfileChoices(profiles) }
     val active = profiles.filter { it.enabled && it.uid in participants }
     val reasons = participants.distinct().mapNotNull { uid ->
         val p = active.singleOrNull { it.uid == uid } ?: return@mapNotNull "Choose an available profile."
         researchReadinessReason(selection, features, uid, !p.disableAllTools && !p.disableRemoteTools)?.let { "${p.name} · $it" }
     }
-    val routeProblem = policy?.researchRouteIssue(profiles)
-    val route = policy?.let { retrievalProfileLabel(it.defaultProfile, choices) } ?: "Existing chat"
-    val usesGateway = policy?.enabled == true && policy.defaultProfile.mode == RetrievalProfileMode.GATEWAY
+    val routeProblem = policy.researchRouteIssue(profiles)
+    val participantsLabel = active.joinToString { it.name }.ifBlank { "Choose a profile" }
+    val route = retrievalProfileLabel(policy.defaultProfile, choices)
+    val writer = policy.writerProfile?.takeUnless { it.mode == RetrievalProfileMode.ACTIVE_CHAT }?.let { retrievalProfileLabel(it, choices) } ?: participantsLabel
+    val usesGateway = policy.enabled && policy.defaultProfile.mode == RetrievalProfileMode.GATEWAY
     val context = LocalContext.current
     fun needsPermission() = usesGateway &&
         Build.VERSION.SDK_INT >= 37 &&
@@ -320,7 +323,7 @@ internal fun ResearchPlanReview(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Surface(shape = RoundedCornerShape(10.dp), color = colors.primaryContainer) {
-                        Text(draft.sourceRevision?.let { "Recheck of version $it · No searches yet" } ?: "Draft · No searches yet", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = colors.primary, style = type.labelMedium)
+                        Text(draft.sourceRevision?.let { "Recheck of version $it · No searches yet" } ?: "Draft · No searches yet", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = colors.onPrimaryContainer, style = type.labelMedium)
                     }
                     Text("Questions to answer", Modifier.semantics { heading() }, style = type.headlineMedium)
                     Text("Edit the plan or remove a question before starting.", style = type.bodyMedium, color = colors.onSurfaceVariant)
@@ -344,11 +347,11 @@ internal fun ResearchPlanReview(
                         TextButton(onClick = { sheet = "options" }) { Text("Change") }
                     }
                     val depth = selection.effortPreset?.composerTitle()
-                    val time = policy?.let { " · ${it.wallDeadlineSeconds / 60} min" }.orEmpty()
+                    val time = " · ${policy.wallDeadlineSeconds / 60} min"
                     Text("$depth · ${selection.presetSourceTarget} sources · ${selection.scope.displayName()}$time", style = type.bodyMedium)
-                    val fallback = policy?.fallbackProfile?.let { "Fallback to ${retrievalProfileLabel(it, choices)}" } ?: "No fallback"
-                    val cost = policy?.takeIf { it.enabled }?.let { " · US$${it.cloudBudgetUsd()} cloud limit" }.orEmpty()
-                    Text("${active.joinToString { it.name }} via $route$cost · $fallback", style = type.bodySmall, color = colors.onSurfaceVariant)
+                    val fallback = policy.fallbackProfile?.let { "Fallback to ${retrievalProfileLabel(it, choices)}" } ?: "No fallback"
+                    val cost = policy.takeIf { it.enabled }?.let { " · US$${it.cloudBudgetUsd()} cloud limit" }.orEmpty()
+                    Text("$writer via $route$cost · $fallback", style = type.bodySmall, color = colors.onSurfaceVariant)
                     if (attachmentCount > 0) Text("Attached items · $attachmentCount", style = type.bodySmall)
                     if (temporary) {
                         Text("Temporary chat. Keep it open. Saving and export are unavailable.", style = type.bodySmall)
@@ -384,13 +387,13 @@ internal fun ResearchPlanReview(
         }
         when (sheet) {
             "advanced" -> ResearchAdvancedOptions(model, selection, features, profiles, true, { sheet = null })
-            "options" -> FadingModalBottomSheet(onDismissRequest = { sheet = null }) {
+            "options" -> ResearchSheet(onDismissRequest = { sheet = null }) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)) {
-                    ResearchRunOptions(selection, features.researchFeature.intelligence, profiles, model::setConversationResearch)
+                    ResearchRunOptions(selection, features.researchFeature.intelligence, profiles, model::setConversationResearch, participantLabel = participantsLabel)
                     TextButton(onClick = { sheet = null }) { Text("Back to plan") }
                 }
             }
-            "output" -> FadingModalBottomSheet(onDismissRequest = { sheet = null }) {
+            "output" -> ResearchSheet(onDismissRequest = { sheet = null }) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)) {
                     Text("Report format", style = type.titleLarge)
                     ResearchOutputFormat.entries.forEach { choice ->
@@ -403,7 +406,7 @@ internal fun ResearchPlanReview(
                     }
                 }
             }
-            "setup" -> FadingModalBottomSheet(onDismissRequest = { sheet = null }) {
+            "setup" -> ResearchSheet(onDismissRequest = { sheet = null }) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Review setup", style = type.headlineSmall)
                     Text("Resolve these items before starting. Your question and plan stay in place.", style = type.bodyMedium)

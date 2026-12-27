@@ -49,6 +49,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -81,10 +83,10 @@ import dev.chungjungsoo.gptmobile.data.model.delegationFor
 import dev.chungjungsoo.gptmobile.data.model.researchReadinessReason
 import dev.chungjungsoo.gptmobile.data.model.researchStartBlockReason
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
-import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu
-import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchAction
+import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchMenu
+import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchSheet
 import dev.chungjungsoo.gptmobile.studio.mesh.meshHint
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -104,30 +106,9 @@ internal fun ResearchLaunchBar(
         },
         title = {
             if (startup.visible) {
-                Box {
-                    TextButton(onClick = { menu = true }, enabled = startup.interactive, modifier = Modifier.testTag("research_mode_menu")) {
-                        Text("Research", style = MaterialTheme.typography.titleMedium)
-                        Icon(Icons.Rounded.ExpandMore, "Switch mode", Modifier.size(18.dp))
-                    }
-                    FadingDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        startup.modes.filterNot { it == NewChatType.RESEARCH }.forEach { mode ->
-                            DropdownMenuItem(text = { Text(startupModeLabel(mode)) }, onClick = {
-                                menu = false
-                                onSelectMode(mode)
-                            })
-                        }
-                        startup.onOpenBatch?.let { openBatch ->
-                            DropdownMenuItem(
-                                text = { Text("Batch Mode") },
-                                modifier = Modifier.testTag("research_mode_BATCH"),
-                                enabled = startup.batchAllowed,
-                                onClick = {
-                                    menu = false
-                                    openBatch()
-                                }
-                            )
-                        }
-                    }
+                TextButton(onClick = { menu = true }, enabled = startup.interactive, modifier = Modifier.testTag("research_mode_menu")) {
+                    Text("Research", style = MaterialTheme.typography.titleMedium)
+                    Icon(Icons.Rounded.ExpandMore, "Switch mode", Modifier.size(18.dp))
                 }
             } else {
                 Text("Research", style = MaterialTheme.typography.titleMedium)
@@ -137,6 +118,34 @@ internal fun ResearchLaunchBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
         expandedHeight = 52.dp
     )
+    ResearchMenu("Switch chat mode", expanded = startup.visible && menu, onDismissRequest = { menu = false }) {
+        val alternatives = startup.modes.filterNot { it == NewChatType.RESEARCH }
+        if (alternatives.isEmpty() && startup.onOpenBatch == null) {
+            Text("No other chat modes are available.", Modifier.padding(16.dp))
+        }
+        alternatives.forEach { mode ->
+            DropdownMenuItem(
+                text = { Text(startupModeLabel(mode)) },
+                modifier = Modifier.testTag("research_mode_${mode.name}"),
+                enabled = startup.interactive,
+                onClick = {
+                    menu = false
+                    onSelectMode(mode)
+                }
+            )
+        }
+        startup.onOpenBatch?.let { openBatch ->
+            DropdownMenuItem(
+                text = { Text("Batch Mode") },
+                modifier = Modifier.testTag("research_mode_BATCH"),
+                enabled = startup.batchAllowed,
+                onClick = {
+                    menu = false
+                    openBatch()
+                }
+            )
+        }
+    }
 }
 
 @Composable
@@ -154,8 +163,24 @@ internal fun ResearchLibraryButton(onLibrary: () -> Unit) {
 @Composable
 private fun ResearchGlobe() {
     val primary = MaterialTheme.colorScheme.primary
+    val base = MaterialTheme.colorScheme.primaryContainer
+    // Recolour the illustration by luminance while retaining its shading and transparent edges.
+    val orbit = remember(primary, base) {
+        val matrix = ColorMatrix()
+        fun channel(row: Int, from: Float, to: Float) {
+            val delta = to - from
+            matrix[row, 0] = delta * 0.213f
+            matrix[row, 1] = delta * 0.715f
+            matrix[row, 2] = delta * 0.072f
+            matrix[row, 4] = from * 255f
+        }
+        channel(0, base.red, primary.red)
+        channel(1, base.green, primary.green)
+        channel(2, base.blue, primary.blue)
+        ColorFilter.colorMatrix(matrix)
+    }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-        Image(painterResource(R.drawable.research_orbit), null, Modifier.fillMaxWidth().aspectRatio(418f / 174))
+        Image(painterResource(R.drawable.research_orbit), null, Modifier.fillMaxWidth().aspectRatio(418f / 174), colorFilter = orbit)
         Text(
             buildAnnotatedString {
                 append("What should\nwe ")
@@ -246,7 +271,7 @@ private fun ResearchAttachButton(model: ChatViewModel, enabled: Boolean, onMeshe
         IconButton(onClick = { menu = true }, enabled = enabled, modifier = Modifier.testTag("chat_attach")) {
             Icon(Icons.Rounded.Add, "Attach")
         }
-        FadingDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        ResearchMenu("Attach to research", expanded = menu, onDismissRequest = { menu = false }) {
             if (onMeshes != null) {
                 DropdownMenuItem(text = { Text("3D Studio Alpha") }, onClick = {
                     menu = false
@@ -382,23 +407,24 @@ internal fun ResearchLauncher(
                 profiles = profiles,
                 onChange = model::setConversationResearch,
                 enabled = enabled && selection.researchToggle,
-                participantLabel = if (startup.visible) startup.profileLabel else selected,
-                participants = {
+                participantLabel = if (startup.visible && participants.isNotEmpty()) startup.profileLabel else selected,
+                participants = { close ->
                     if (startup.visible) {
-                        StartupProfileDropdown(
-                            NewChatType.RESEARCH,
-                            startup.profiles,
-                            participants,
-                            enabled,
-                            model::selectStartupProfile,
-                            onManageProfiles,
-                            startup.selection.updating,
-                            model::removeUnavailableStartupProfiles
+                        ResearchParticipants(
+                            profiles = startup.profiles,
+                            selectedUids = participants,
+                            enabled = enabled,
+                            onSelect = model::selectStartupProfile,
+                            removeUnavailable = model::removeUnavailableStartupProfiles,
+                            onManage = onManageProfiles,
+                            close = close
                         )
-                        Text("Select multiple profiles to combine their findings.", style = MaterialTheme.typography.bodySmall)
                     } else {
-                        Text(selected)
-                        TextButton(onClick = model::openChatModelDialog, enabled = enabled) { Text("Manage profiles") }
+                        Text(selected.ifBlank { "Choose an available AI profile." })
+                        TextButton(onClick = {
+                            close()
+                            model.openChatModelDialog()
+                        }, enabled = enabled) { Text("Manage profiles") }
                     }
                 }
             )
@@ -445,18 +471,24 @@ internal fun ResearchLauncher(
                 Text("Automatic · A verified Gateway can read public pages with your enabled tools.", style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { jobs = true }, modifier = Modifier.testTag("research_gateway_jobs")) { Text("View Gateway crawl jobs") }
                 if (jobs) {
-                    FadingModalBottomSheet(onDismissRequest = { jobs = false }) {
+                    ResearchSheet(onDismissRequest = { jobs = false }) {
                         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
                             dev.chungjungsoo.gptmobile.presentation.ui.setting.CrawlerJobsPanel(gatewayProfiles = participants.toSet())
                         }
                     }
                 }
             } else if (savedGateway && participants.isNotEmpty()) {
-                TextButton(enabled = enabled, onClick = { onProfileSettings(participants.first()) }) {
+                TextButton(enabled = enabled, onClick = {
+                    sheet = null
+                    onProfileSettings(participants.first())
+                }) {
                     Text("Review Crawlers permission for automatic Gateway reading")
                 }
             }
-            TextButton(onClick = model::openChatModelDialog, enabled = enabled && participants.isNotEmpty(), modifier = Modifier.testTag("chat_startup_configure_mode")) {
+            TextButton(onClick = {
+                sheet = null
+                model.openChatModelDialog()
+            }, enabled = enabled && participants.isNotEmpty(), modifier = Modifier.testTag("chat_startup_configure_mode")) {
                 Text("Advanced options")
             }
         }
@@ -492,10 +524,17 @@ internal fun ResearchNextTurn(
         ResearchLibraryButton(onLibrary)
     }
     if (open) {
-        FadingModalBottomSheet(onDismissRequest = { open = false }) {
+        ResearchSheet(onDismissRequest = { open = false }) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Next research question", style = MaterialTheme.typography.titleLarge)
-                ResearchRunOptions(selection, features.researchFeature.intelligence, profiles, model::setConversationResearch, enabled)
+                ResearchRunOptions(
+                    selection,
+                    features.researchFeature.intelligence,
+                    profiles,
+                    model::setConversationResearch,
+                    enabled,
+                    participantLabel = profiles.filter { it.enabled && it.uid in participants }.joinToString { it.name }
+                )
                 ResearchPermissions(selection, features, profiles, participants, enabled, model::grantAcademicResearch, onProfileSettings)
                 Button(onClick = { open = false }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
             }

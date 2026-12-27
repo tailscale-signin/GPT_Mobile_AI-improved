@@ -547,9 +547,11 @@ class OpenAICompatibleAdapter @Inject constructor(
         } else {
             null to null
         }
+        val researchLimit = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.research.ResearchOpenRouterLimit]
         fun resolveRouting(routeConstraints: RequestConstraints) = if (isOpenRouter) {
+            val routing = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterPolicy.resolve(routerSettings.routing, profileRouting)
             OpenRouterTurnRouting.resolve(
-                dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterPolicy.resolve(routerSettings.routing, profileRouting),
+                researchLimit?.constrain(routing) ?: routing,
                 platform.model,
                 platform.apiUrl,
                 routeConstraints,

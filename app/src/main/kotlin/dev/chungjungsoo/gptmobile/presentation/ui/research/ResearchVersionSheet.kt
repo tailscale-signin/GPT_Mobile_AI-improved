@@ -30,7 +30,6 @@ import dev.chungjungsoo.gptmobile.data.research.ResearchReportLibrary
 import dev.chungjungsoo.gptmobile.data.research.ResearchReportSummary
 import dev.chungjungsoo.gptmobile.data.research.SavedResearchReport
 import dev.chungjungsoo.gptmobile.data.research.document
-import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.CancellationException
@@ -74,7 +73,7 @@ internal fun ResearchVersionSheet(current: SavedResearchReport, onClose: () -> U
             error = true
         }
     }
-    FadingModalBottomSheet(onDismissRequest = onClose) {
+    ResearchSheet(onDismissRequest = onClose) {
         LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Text("Report versions", style = MaterialTheme.typography.headlineSmall) }
             if (error) item { Text("This version is unavailable. The current report is unchanged.") }

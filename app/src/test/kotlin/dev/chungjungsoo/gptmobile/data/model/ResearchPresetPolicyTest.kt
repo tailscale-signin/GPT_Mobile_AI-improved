@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.model
 
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy
 import dev.chungjungsoo.gptmobile.data.research.feature.ResearchFeatureSettings
 import dev.chungjungsoo.gptmobile.data.research.feature.ResearchIntelligenceResolver
 import dev.chungjungsoo.gptmobile.data.research.feature.ResearchSettingsOrigin
@@ -22,6 +24,79 @@ class ResearchPresetPolicyTest {
         IntelligenceEffort.PRO to 100,
         IntelligenceEffort.ULTRA to 100
     )
+
+    @Test
+    fun newResearchFollowsTheSelectedChatProfileAcrossDepthsAndInstallationVersions() {
+        val first = PlatformV2(uid = "first", name = "Same name", model = "first-model")
+        val chosen = first.copy(uid = "chosen", model = "chosen-model")
+        val oldDefault = ResearchIntelligenceSettings(wallDeadlineSeconds = 1200)
+        val fresh = ResearchFeatureSettings()
+        assertEquals(RetrievalProfileMode.ACTIVE_CHAT, fresh.intelligence?.defaultProfile?.mode)
+        for (settings in listOf(fresh, fresh.copy(intelligence = null), fresh.copy(intelligence = oldDefault))) {
+            val features = AppFeatureSettings(researchFeature = settings)
+            for (effort in IntelligenceEffort.entries) {
+                val launch = MultiSearchResearchSelection().withEffortPreset(effort)
+                val resolved = ResearchIntelligenceResolver.resolve(features, 1, ChatMcpToolConfig(research = launch))
+                val policy = ResearchIntelligencePolicy.freeze(resolved.settings, chosen, listOf(first, chosen), emptySet(), 1000)
+                assertEquals(RetrievalProfileMode.ACTIVE_CHAT, policy.worker.selection.mode)
+                assertEquals(chosen.uid, policy.worker.profileUid)
+                assertEquals(policy.worker, policy.examiner)
+                assertEquals(policy.worker, policy.writer)
+                assertNull(policy.fallback)
+                assertFalse(policy.cloudProcessingAllowed)
+                assertEquals(settings.intelligence?.wallDeadlineSeconds ?: 900, resolved.settings?.wallDeadlineSeconds)
+            }
+        }
+        assertEquals(RetrievalProfileMode.GATEWAY, oldDefault.defaultProfile.mode)
+    }
+
+    @Test
+    fun explicitResearchProcessingWinsOverTheInheritedChatProfile() {
+        val launch = MultiSearchResearchSelection().withEffortPreset(IntelligenceEffort.PRO)
+        val gateway = ResearchIntelligenceSettings(defaultProfile = RetrievalProfileSelection(RetrievalProfileMode.GATEWAY)).explicit()
+        val chosen = gateway.copy(defaultProfile = RetrievalProfileSelection(RetrievalProfileMode.SAVED_PROFILE, "worker"))
+        val features = AppFeatureSettings(
+            researchFeature = ResearchFeatureSettings(intelligence = gateway),
+            conversationResearch = mapOf(4 to launch.copy(intelligence = chosen))
+        )
+        fun selected(id: Int, task: MultiSearchResearchSelection = launch) =
+            ResearchIntelligenceResolver.resolve(features, id, ChatMcpToolConfig(research = task)).settings?.defaultProfile
+        assertEquals(gateway.defaultProfile, selected(3))
+        assertEquals(chosen.defaultProfile, selected(4))
+        assertEquals(gateway.defaultProfile, selected(4, launch.copy(intelligence = gateway)))
+    }
+
+    @Test
+    fun changingProcessingKeepsTheSelectedAnswererUnlessAWriterWasChosen() {
+        val answerer = PlatformV2(uid = "chat", name = "Chat", model = "chat-model")
+        val worker = answerer.copy(uid = "processing", model = "reader")
+        val writer = answerer.copy(uid = "custom", model = "writer")
+        val profiles = listOf(worker, answerer, writer)
+        val settings = ResearchIntelligenceSettings(defaultProfile = RetrievalProfileSelection(RetrievalProfileMode.SAVED_PROFILE, worker.uid)).explicit()
+        fun freeze(preferences: ResearchIntelligenceSettings, combined: String? = null): ResearchIntelligencePolicy {
+            val launch = MultiSearchResearchSelection(intelligence = preferences).withEffortPreset(IntelligenceEffort.BALANCED)
+            val resolved = ResearchIntelligenceResolver.resolve(AppFeatureSettings(), 1, ChatMcpToolConfig(research = launch), combinedWriterUid = combined)
+            return ResearchIntelligencePolicy.freeze(resolved.settings, answerer, profiles, emptySet(), 1000)
+        }
+        val changedClock = freeze(settings.copy(wallDeadlineSeconds = 1200))
+        assertEquals(worker.uid, changedClock.worker.profileUid)
+        assertEquals(answerer.uid, changedClock.writer.profileUid)
+        assertEquals(writer.uid, freeze(settings, writer.uid).writer.profileUid)
+        val explicit = settings.copy(writerProfile = RetrievalProfileSelection(RetrievalProfileMode.SAVED_PROFILE, writer.uid))
+        assertEquals(writer.uid, freeze(explicit, answerer.uid).writer.profileUid)
+    }
+
+    @Test
+    fun gatewayProbesStayWithinTheSelectedRoutes() {
+        val current = ResearchIntelligenceSettings(defaultProfile = RetrievalProfileSelection(RetrievalProfileMode.ACTIVE_CHAT))
+        assertTrue(current.needsGatewayProbe("main", "main"))
+        assertFalse(current.needsGatewayProbe("other", "main"))
+        val saved = RetrievalProfileSelection(RetrievalProfileMode.SAVED_PROFILE, "other")
+        assertTrue(current.copy(writerProfile = saved).needsGatewayProbe("other", "main"))
+        assertFalse(current.copy(defaultProfile = saved).needsGatewayProbe("main", "main"))
+        assertTrue(current.copy(fallbackProfile = RetrievalProfileSelection()).needsGatewayProbe("other", "main"))
+        assertFalse(current.copy(defaultProfile = RetrievalProfileSelection(RetrievalProfileMode.DEVICE_LOCAL)).needsGatewayProbe("main", "main"))
+    }
 
     @Test
     fun everyScopeAndProfileSharesOneGoalIndependentOfTimeAndOldManualLimits() {

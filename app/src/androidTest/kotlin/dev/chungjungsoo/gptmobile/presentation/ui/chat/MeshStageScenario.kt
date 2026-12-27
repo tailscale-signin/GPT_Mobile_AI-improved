@@ -19,6 +19,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -333,9 +334,19 @@ internal class MeshStageScenario(
         onNodeWithTag("tripo.chat").assertExists()
         onNodeWithTag("tripo.viewer").assertExists()
         onNodeWithTag("mesh.save").assertExists()
-        click("tripo.preview")
+        // The inline viewer grows after decoding. Scroll its action row vertically
+        // before scrolling to an individual button in the horizontal strip.
+        val inlineReady = hasTestTag("mesh.spin") or hasText("3D preview requires OpenGL ES", substring = true)
+        waitUntil(10000) { onAllNodes(inlineReady).fetchSemanticsNodes().isNotEmpty() }
+        fun clickInlineAction(tag: String) {
+            val button = onNodeWithTag(tag)
+            button.onParent().performScrollTo()
+            button.performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+        }
+        clickInlineAction("tripo.preview")
+        runOnIdle { assertNull(session.inlineModel) }
         onNodeWithTag("tripo.viewer").assertDoesNotExist()
-        click("tripo.open")
+        clickInlineAction("tripo.open")
         onNodeWithTag("mesh.studio").assertIsDisplayed()
         assertEquals(direct.id, session.detail)
         assertEquals(1, tripoChecks)

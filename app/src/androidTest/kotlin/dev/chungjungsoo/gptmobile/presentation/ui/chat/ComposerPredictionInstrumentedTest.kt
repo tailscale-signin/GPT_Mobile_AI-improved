@@ -176,8 +176,15 @@ class ComposerPredictionInstrumentedTest {
         compose.onNodeWithTag("prediction_why").performClick()
         compose.onNodeWithText(item.explanation, substring = true).assertIsDisplayed()
         compose.onNodeWithText("Close").performClick()
-        compose.runOnIdle { assertTrue(input.text.isEmpty()) }
-        compose.onNodeWithTag("prediction_accept").performClick()
+        // Android can remove the dialog from semantics before the host regains
+        // window focus. The editor rejects touches until that handoff completes.
+        compose.onNodeWithText(item.explanation, substring = true).assertDoesNotExist()
+        compose.waitUntil(5_000) { compose.runOnIdle { compose.activity.hasWindowFocus() } }
+        compose.runOnIdle {
+            assertTrue(input.text.isEmpty())
+            assertTrue(accepted.isEmpty())
+        }
+        compose.onNodeWithTag("prediction_accept").assertIsDisplayed().assertIsEnabled().performClick()
         editor.assertIsFocused()
         compose.runOnIdle {
             assertEquals(listOf(item), accepted)

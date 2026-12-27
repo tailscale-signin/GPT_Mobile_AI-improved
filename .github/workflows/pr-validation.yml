@@ -924,10 +924,9 @@ jobs:
   android_lint:
     name: Android lint
     runs-on: ubuntu-latest
-    # Hosted run 44660315458 timed out during lintAnalyzeDebugUnitTest at 45m.
-    # Keep all production, unit-test, and Android-test lint analysis enabled;
-    # allow the cold lint graph sufficient bounded time to produce a verdict.
-    timeout-minutes: 105
+    # Budget 48 minutes for the bounded setup and compiler steps, 85 for
+    # full lint and 7 for checkout, reports and cleanup.
+    timeout-minutes: 140
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: ./.github/actions/setup-android
@@ -965,13 +964,13 @@ jobs:
 
       - name: Run Android Lint
         id: android_lint
-        # Hosted run 44660315458 reached lintAnalyzeDebugUnitTest but exhausted
-        # the 45-minute step; preserve the full task graph and give it headroom.
-        timeout-minutes: 75
+        # Run 52164534122 reached the 74-minute process limit during unit-test
+        # analysis. Match release lint and reserve one minute for shutdown.
+        timeout-minutes: 85
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/gradle_retry.py --timeout-seconds 4440 -- :app:lintDebug --no-daemon --max-workers=1 --info '-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8' 2>&1 | tee lint.log || (echo "=== LINT FAILURE LOG ===" && tail -n 100 lint.log && exit 1)
+          python3 scripts/gradle_retry.py --timeout-seconds 5040 -- :app:lintDebug --no-daemon --max-workers=1 --info '-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8' 2>&1 | tee lint.log || (echo "=== LINT FAILURE LOG ===" && tail -n 100 lint.log && exit 1)
 
       - name: Summarize unused Android resources for cleanup
         if: always() && hashFiles('app/build/reports/lint-results-debug.xml') != ''

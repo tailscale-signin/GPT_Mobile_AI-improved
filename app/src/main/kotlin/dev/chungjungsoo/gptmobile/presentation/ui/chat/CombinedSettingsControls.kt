@@ -55,7 +55,7 @@ fun CombinedSettingsControls(
             enabled = enabled && normalized.isSupported,
             onChange = { onChange(normalized.copy(collectionBias = it)) }
         )
-        Text("Response effort follows the chat's Instant to PRO setting. Profile defaults retain the saved Combined effort.", style = MaterialTheme.typography.bodySmall)
+        Text("Response effort follows the chat’s intelligence slider. Profile defaults retain the saved Combined effort.", style = MaterialTheme.typography.bodySmall)
         val preferences = dev.chungjungsoo.gptmobile.data.agent.CombinedSynthesisPreferences.from(normalized)
         Text("Synthesis preferences · your explicit instructions take precedence", style = MaterialTheme.typography.titleSmall)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

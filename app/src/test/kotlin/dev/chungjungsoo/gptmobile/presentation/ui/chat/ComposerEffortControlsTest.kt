@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
@@ -40,6 +41,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -197,7 +199,7 @@ class ComposerEffortControlsTest {
         lateinit var inputMode: InputModeManager
     }
 
-    private fun mount(text: String = "Saved draft", ultraEnabled: Boolean = false): Fixture {
+    private fun mount(text: String = "Saved draft", ultraEnabled: Boolean = false, inputMode: InputModeManager? = null): Fixture {
         val fixture = Fixture(text)
         compose.setContent {
             fixture.focus = LocalFocusManager.current
@@ -212,7 +214,10 @@ class ComposerEffortControlsTest {
                         modifier = Modifier.align(Alignment.BottomCenter),
                         inputState = fixture.input,
                         composerActions = { leading, trailing ->
-                            CompositionLocalProvider(LocalUltraEnabled provides ultraEnabled) {
+                            CompositionLocalProvider(
+                                LocalUltraEnabled provides ultraEnabled,
+                                LocalInputModeManager provides (inputMode ?: fixture.inputMode)
+                            ) {
                                 IntelligenceEffortControls(
                                     fixture.effort.value,
                                     onSelect = {
@@ -275,6 +280,44 @@ class ComposerEffortControlsTest {
         slider.performTouchInput { click(Offset(width * 0.75f, center.y)) }
         slider.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "PRO"))
         compose.runOnIdle { assertTrue(fixture.selections.isEmpty()) }
+    }
+
+    @Test fun touchPopupAcceptsHardwareKeysWithoutMovingTheEditorCursorOrCommittingEarly() {
+        val mode = object : InputModeManager {
+            private val current = mutableStateOf(InputMode.Touch)
+            override val inputMode get() = current.value
+            override fun requestInputMode(inputMode: InputMode): Boolean {
+                current.value = inputMode
+                return true
+            }
+        }
+        val fixture = mount(ultraEnabled = true, inputMode = mode)
+        val editor = compose.onNodeWithTag("chat_message_input")
+        editor.performClick().assertIsFocused()
+        val cursor = fixture.input.selection
+        compose.onNodeWithTag("chat_intelligence_effort").performTouchInput { click(center) }
+        val slider = compose.onNodeWithTag("chat_intelligence_slider").assertIsDisplayed()
+        compose.runOnIdle { mode.requestInputMode(InputMode.Keyboard) }
+        fun press(key: Key) {
+            editor.assertIsFocused().performKeyInput {
+                keyDown(key)
+                keyUp(key)
+            }
+        }
+        press(Key.DirectionRight)
+        slider.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, IntelligenceEffort.DEEP.title))
+        press(Key.MoveHome)
+        slider.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, IntelligenceEffort.INSTANT.title))
+        press(Key.MoveEnd)
+        slider.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, IntelligenceEffort.ULTRA.title))
+        compose.runOnIdle { assertTrue(fixture.selections.isEmpty()) }
+        press(Key.Enter)
+        compose.onNodeWithTag("chat_intelligence_panel").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(listOf(IntelligenceEffort.ULTRA), fixture.selections)
+            assertEquals("Saved draft", fixture.input.text.toString())
+            assertEquals(cursor, fixture.input.selection)
+        }
     }
 
     @Test fun clickingTheChipCoversTheActualMultilineComposerWithoutMovingIt() {

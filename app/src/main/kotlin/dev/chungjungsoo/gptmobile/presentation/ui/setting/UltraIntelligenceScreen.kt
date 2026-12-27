@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -47,9 +49,9 @@ import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.IntelligenceSliderLabels
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.IntelligenceSliderTrack
-import dev.chungjungsoo.gptmobile.presentation.ui.chat.ProNavy
-import dev.chungjungsoo.gptmobile.presentation.ui.chat.ProTint
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.LocalUltraEnabled
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ultraPurple
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.voiceMotionEnabled
 
@@ -148,10 +150,23 @@ private fun UltraModePreview(enabled: Boolean) {
         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
         motionEnabled = enabled && voiceMotionEnabled()
     )
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(stringResource(R.string.ultra_preview_instant), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
-        Text("PRO", Modifier.background(ProTint, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp), style = MaterialTheme.typography.labelMedium, color = ProNavy)
-        Text(stringResource(R.string.ultra_slider_title), style = MaterialTheme.typography.labelMedium, color = purple)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
+        if (enabled && LocalUltraEnabled.current && maxWidth >= (240f * LocalDensity.current.fontScale).dp) {
+            IntelligenceSliderLabels(
+                effort = IntelligenceEffort.ULTRA,
+                surface = scheme.surfaceContainerHigh,
+                enabled = false,
+                motionEnabled = false,
+                tagPrefix = "ultra_preview_",
+                onSelect = {},
+                compact = true
+            )
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(stringResource(R.string.ultra_preview_instant), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                Text(stringResource(R.string.ultra_slider_title), style = MaterialTheme.typography.labelMedium, color = purple)
+            }
+        }
     }
 }
 

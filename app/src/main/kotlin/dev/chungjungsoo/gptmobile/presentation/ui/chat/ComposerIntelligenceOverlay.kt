@@ -49,6 +49,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -59,6 +62,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -89,7 +93,7 @@ internal class ComposerOverlayAnchor {
     var radius by mutableStateOf(28.dp)
     var open by mutableStateOf(false)
     var restoreEditorFocus: () -> Unit = {}
-    var confirmSelection: (() -> Unit)? = null
+    var onEditorKey: ((KeyEvent) -> Unit)? = null
     var coordinates: LayoutCoordinates? = null
 
     fun refresh() {
@@ -164,6 +168,15 @@ internal fun ComposerIntelligenceOverlay(
     // after keyboard navigation. Choose it once per opening and preserve the IME.
     val inputMode = LocalInputModeManager.current
     val keyboardInput = remember { inputMode.inputMode == InputMode.Keyboard }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val haptic = rememberAppHaptic()
+    val select: (IntelligenceEffort) -> Unit = {
+        if (!closing && it != pending) {
+            haptic(AppHaptic.NAVIGATION)
+            pending = it
+            adjusted = true
+        }
+    }
     val title = stringResource(R.string.composer_intelligence_title)
     // The touch popup intentionally keeps IME focus in the activity window.
     val hostMotion = voiceMotionEnabled() && !LocalReadingComfort.current.reduceDecorativeEffects
@@ -180,8 +193,21 @@ internal fun ComposerIntelligenceOverlay(
             }
         }
     }
-    androidx.compose.runtime.SideEffect { anchor.confirmSelection = confirm }
-    androidx.compose.runtime.DisposableEffect(anchor) { onDispose { anchor.confirmSelection = null } }
+    fun confirmKey(event: KeyEvent): Boolean {
+        if (event.key != Key.Enter && event.key != Key.Escape) return false
+        if (event.type == KeyEventType.KeyUp) confirm()
+        return true
+    }
+    androidx.compose.runtime.SideEffect {
+        // A touch-opened popup leaves the editor focused, even when hardware keys follow.
+        anchor.onEditorKey = { event ->
+            if (!confirmKey(event) && !keyboardInput && event.type == KeyEventType.KeyDown) {
+                val levels = IntelligenceEffort.availableLevels(ultraEnabled)
+                event.key.intelligenceStop(levels.indexOf(pending), levels.lastIndex, rtl)?.let { select(levels[it]) }
+            }
+        }
+    }
+    DisposableEffect(anchor) { onDispose { anchor.onEditorKey = null } }
     LaunchedEffect(Unit) { opacity.animateTo(1f, tween(220)) }
     BackHandler(enabled = !closing, onBack = confirm)
     RefreshBeforeDraw(anchor::refresh)
@@ -208,14 +234,7 @@ internal fun ComposerIntelligenceOverlay(
         }
         Box(
             Modifier.fillMaxSize().onPlaced { popupCoordinates[0] = it }.trackScreenBounds { popupOrigin = it.topLeft }
-                .onPreviewKeyEvent {
-                    if (it.key == androidx.compose.ui.input.key.Key.Enter || it.key == androidx.compose.ui.input.key.Key.Escape) {
-                        if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) confirm()
-                        true
-                    } else {
-                        false
-                    }
-                },
+                .onPreviewKeyEvent(::confirmKey),
             contentAlignment = androidx.compose.ui.AbsoluteAlignment.TopLeft
         ) {
             Box(
@@ -249,10 +268,7 @@ internal fun ComposerIntelligenceOverlay(
                         colors = colors,
                         keyboardInput = keyboardInput,
                         motionEnabled = if (keyboardInput) voiceMotionEnabled() && !LocalReadingComfort.current.reduceDecorativeEffects else hostMotion,
-                        onChange = {
-                            pending = it
-                            adjusted = true
-                        }
+                        onChange = select
                     )
                 }
             }
@@ -269,11 +285,6 @@ private fun VisualIntelligenceSlider(
     motionEnabled: Boolean,
     onChange: (IntelligenceEffort) -> Unit
 ) {
-    val haptic = rememberAppHaptic()
-    val select: (IntelligenceEffort) -> Unit = {
-        if (it != effort) haptic(AppHaptic.NAVIGATION)
-        onChange(it)
-    }
     val sliderLabel = stringResource(R.string.composer_intelligence_title)
     val sliderFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
@@ -290,7 +301,7 @@ private fun VisualIntelligenceSlider(
             if (showTitle) IntelligenceSliderTitle(effort, colors.surface, motionEnabled)
             IntelligenceSlider(
                 effort = effort,
-                onSelect = select,
+                onSelect = onChange,
                 enabled = enabled,
                 motionEnabled = motionEnabled,
                 modifier = Modifier.heightIn(max = available.coerceAtLeast(48.dp)).focusRequester(sliderFocus)
@@ -304,7 +315,7 @@ private fun VisualIntelligenceSlider(
                 if (keyboardInput) sliderFocus.requestFocus()
             }
             if (showStops) {
-                IntelligenceSliderLabels(effort, colors.surface, enabled, motionEnabled, "chat_effort_setting_", select, compact)
+                IntelligenceSliderLabels(effort, colors.surface, enabled, motionEnabled, "chat_effort_setting_", onChange, compact)
             }
         }
     }

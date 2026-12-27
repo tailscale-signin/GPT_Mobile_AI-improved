@@ -425,10 +425,11 @@ internal fun ResearchNextTurn(
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     val effective = selection.forResearchEditor()
+    val displayedEffort = effective.effortPreset?.availableWhen(LocalUltraEnabled.current)
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.weight(1f).testTag("research_next_turn")) {
             Text(
-                "Research · ${effective.effortPreset?.composerTitle()} · ${effective.presetSourceTarget} sources",
+                "Research · ${displayedEffort?.composerTitle()} · ${effective.presetSourceTarget} sources",
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

@@ -4398,11 +4398,7 @@ fun ChatInputBox(
                                             modifier = Modifier.fillMaxWidth()
                                                 .testTag("chat_message_input").focusRequester(inputFocus).semantics { contentDescription = "Message input" }.onPreviewKeyEvent {
                                                     if (overlayAnchor.open) {
-                                                        if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyUp &&
-                                                            (it.key == androidx.compose.ui.input.key.Key.Enter || it.key == androidx.compose.ui.input.key.Key.Escape)
-                                                        ) {
-                                                            overlayAnchor.confirmSelection?.invoke()
-                                                        }
+                                                        overlayAnchor.onEditorKey?.invoke(it)
                                                         true
                                                     } else if (it.isCtrlPressed && it.key == androidx.compose.ui.input.key.Key.Enter) {
                                                         if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) sendComposer(ComposerInputDiagnostics.Release.SHORTCUT)

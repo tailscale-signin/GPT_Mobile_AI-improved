@@ -466,7 +466,7 @@ private fun GitHubProfileOverrides(value: GitHubChatProfileOverride, enabled: Bo
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Behavior", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             Text("Saved for this AI profile · ${engineeringLabel(value.engineeringMode)} budget", style = MaterialTheme.typography.bodySmall)
-            Text("Intelligence follows the chat's Instant to PRO setting. Profile defaults retain the saved GitHub strategy.", style = MaterialTheme.typography.bodySmall)
+            Text("GitHub uses the chat’s intelligence slider. Profile defaults retain the saved GitHub strategy.", style = MaterialTheme.typography.bodySmall)
             GitHubOverrideSwitch("Web search", "Search the web and read source pages.", value.webSearch, enabled) { onChange(value.copy(webSearch = it)) }
             GitHubProfileToolAccess(value, enabled, onChange)
             Column {

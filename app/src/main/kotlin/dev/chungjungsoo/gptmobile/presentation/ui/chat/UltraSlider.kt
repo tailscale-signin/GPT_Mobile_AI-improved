@@ -54,6 +54,16 @@ internal fun ultraSliderColor(effort: IntelligenceEffort, normal: Color, surface
     return animateColorAsState(target, tween(if (voiceMotionEnabled()) 240 else 0), label = "intelligence slider color").value
 }
 
+internal fun Key.intelligenceStop(index: Int, last: Int, rtl: Boolean): Int? = when (this) {
+    Key.DirectionLeft -> index + if (rtl) 1 else -1
+    Key.DirectionRight -> index + if (rtl) -1 else 1
+    Key.DirectionUp, Key.PageUp -> index + 1
+    Key.DirectionDown, Key.PageDown -> index - 1
+    Key.MoveHome -> 0
+    Key.MoveEnd -> last
+    else -> null
+}?.coerceIn(0, last)
+
 /** One selectable surface. The renderer has no independent focus target or selection state. */
 @Composable
 internal fun IntelligenceSlider(
@@ -90,15 +100,7 @@ internal fun IntelligenceSlider(
         }
     }.onKeyEvent { event ->
         if (!enabled || event.type != KeyEventType.KeyDown) return@onKeyEvent false
-        val next = when (event.key) {
-            Key.DirectionLeft -> index + if (rtl) 1 else -1
-            Key.DirectionRight -> index + if (rtl) -1 else 1
-            Key.DirectionUp, Key.PageUp -> index + 1
-            Key.DirectionDown, Key.PageDown -> index - 1
-            Key.MoveHome -> 0
-            Key.MoveEnd -> last
-            else -> return@onKeyEvent false
-        }
+        val next = event.key.intelligenceStop(index, last, rtl) ?: return@onKeyEvent false
         select(next)
         true
     }.focusable(enabled).pointerInput(ultra, enabled, rtl) {

@@ -184,6 +184,7 @@ private fun isSettingsDestination(route: String?): Boolean {
         baseRoute == Route.BACKUP_RESTORE ||
         route == Route.AI_PLATFORMS ||
         route == Route.ADD_PLATFORM ||
+        route == Route.BATCH_MODE ||
         (route == Route.OPENROUTER_SETTINGS || route == Route.OPENROUTER_CONNECTION) ||
         baseRoute == Route.FACT_VAULT ||
         baseRoute == Route.ADVANCED_SETTINGS ||
@@ -416,6 +417,7 @@ fun NavGraphBuilder.newChatNavigation(navController: NavHostController, revealOr
                 features = features,
                 revealOrigin = revealOrigin(),
                 onBack = { navController.navigateUp() },
+                onOpenBatch = { navController.navigate(Route.BATCH_MODE) },
                 onChoose = { selected ->
                     if (model.chooseType(selected)) navController.navigate(Route.NEW_CHAT_PROFILES)
                 }
@@ -605,6 +607,10 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
                             conversation.checkpointComposer()
                             navController.navigate(Route.STARTUP_PRIVATE_CHAT)
                         },
+                        onOpenBatch = {
+                            conversation.checkpointComposer()
+                            navController.navigate(Route.BATCH_MODE) { launchSingleTop = true }
+                        },
                         onNewResearch = {
                             conversation.leaveConversation {
                                 navController.navigate(Route.STARTUP_CHAT + "&startupChatMode=RESEARCH") {
@@ -770,6 +776,15 @@ fun NavGraphBuilder.settingNavigation(
                 onBack = { navController.navigateUp() },
                 onChat = { chatId -> navController.navigate("chat_room/$chatId") },
                 initialTab = "Tasks"
+            )
+        }
+        composable(Route.BATCH_MODE) {
+            OpenRouterSettingsScreen(
+                viewModel = hiltViewModel<OpenRouterSettingsViewModel>(),
+                batchMode = true,
+                onNavigationClick = { navController.navigateUp() },
+                onManageProfiles = { navController.navigate(Route.AI_PLATFORMS) },
+                onOpenProfile = { uid -> navController.navigate(Route.PLATFORM_SETTINGS.replace("{platformUid}", uid)) }
             )
         }
         composable(Route.OPENROUTER_SETTINGS) {
@@ -972,6 +987,7 @@ fun NavGraphBuilder.settingNavigation(
             ToolConnectionsScreen(
                 viewModel = toolConnectionsViewModel,
                 openPlugin = openPlugin,
+                onOpenBatch = { navController.navigate(Route.BATCH_MODE) },
                 onPluginOpened = { entry.savedStateHandle["openPlugin"] = "" },
                 onLaunchOAuth = onLaunchOAuth,
                 onOpenGitHubConversation = { id -> navController.navigate("chat_room/$id") },

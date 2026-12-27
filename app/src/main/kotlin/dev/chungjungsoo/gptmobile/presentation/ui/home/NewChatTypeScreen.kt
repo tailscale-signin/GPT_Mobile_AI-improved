@@ -15,10 +15,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,6 +51,7 @@ internal fun NewChatTypeScreen(
     features: dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings = dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(),
     revealOrigin: androidx.compose.ui.geometry.Offset = androidx.compose.ui.geometry.Offset.Unspecified,
     onBack: () -> Unit,
+    onOpenBatch: (() -> Unit)? = null,
     onChoose: (NewChatType) -> Unit
 ) {
     var privacyOptionsOpen by rememberSaveable { mutableStateOf(false) }
@@ -86,7 +89,7 @@ internal fun NewChatTypeScreen(
                 val options = dev.chungjungsoo.gptmobile.data.model.availableNewChatTypes(features)
                 items(options, key = { it.name }) { option ->
                     if (option == options.firstOrNull { it.requiredPluginId != null }) {
-                        Text("Plugins", Modifier.padding(top = 20.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        PluginChoicesHeading()
                     }
                     val icon = conversationTypeIcon(option)
                     val available = !privacySelected || dev.chungjungsoo.gptmobile.data.privacy.PrivateWorkflowPolicy.available(option)
@@ -148,8 +151,36 @@ internal fun NewChatTypeScreen(
                         }
                     }
                 }
+                if (features.openRouterBatchProcessing && onOpenBatch != null) {
+                    item(key = "BATCH") {
+                        if (options.none { it.requiredPluginId != null }) {
+                            PluginChoicesHeading()
+                        }
+                        OutlinedButton(
+                            onClick = onOpenBatch,
+                            enabled = !privacySelected,
+                            modifier = Modifier.fillMaxWidth().testTag("new_chat_type_BATCH"),
+                            shape = RoundedCornerShape(24.dp),
+                            contentPadding = PaddingValues(20.dp)
+                        ) {
+                            Icon(Icons.Rounded.Layers, null, Modifier.padding(14.dp).size(28.dp))
+                            Column(Modifier.weight(1f).padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("Batch Mode", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    if (privacySelected) "Not available in Privacy Mode." else "Send a group of prompts to OpenRouter.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
     if (privacyOptionsOpen) NewChatPrivacyOptions { privacyOptionsOpen = false }
+}
+
+@Composable
+private fun PluginChoicesHeading() {
+    Text("Plugins", Modifier.padding(top = 20.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
 }

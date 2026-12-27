@@ -25,7 +25,8 @@ internal fun VoiceOrTextChatScreen(
     onManageProfiles: () -> Unit = {},
     onNewChat: (() -> Unit)? = null,
     onNewPrivateChat: (() -> Unit)? = null,
-    onNewResearch: (() -> Unit)? = null
+    onNewResearch: (() -> Unit)? = null,
+    onOpenBatch: (() -> Unit)? = null
 ) {
     // A newly created text destination has no previous voice identity. Keep the decision
     // stable when autosave assigns its first room ID, so typing never remounts the composer.
@@ -58,6 +59,7 @@ internal fun VoiceOrTextChatScreen(
             onNewChat = onNewChat,
             onNewPrivateChat = onNewPrivateChat,
             onNewResearch = onNewResearch,
+            onOpenBatch = onOpenBatch,
             chatViewModel = chatViewModel,
             onBackAction = onBackAction,
             onNavigateToLocalModels = onNavigateToLocalModels,

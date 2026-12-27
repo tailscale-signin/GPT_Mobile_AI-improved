@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.domain.model.OpenRouterBatchSettings
 import dev.chungjungsoo.gptmobile.domain.model.PlatformType
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -91,6 +92,27 @@ class OpenRouterBatchClientTest {
 
         assertTrue(payload.contains("req-0001"))
         assertTrue(payload.contains("req-0002"))
+    }
+
+    @Test
+    fun malformedJobListsAndNullReceiptsCannotConfirmSubmission() {
+        val client = OpenRouterBatchClient(apiKey = "fixture")
+        assertTrue(client.parseBatchList("""{"data":[]}""").isEmpty())
+        assertTrue(runCatching { client.parseBatchList("""{"error":"upstream"}""") }.isFailure)
+        assertTrue(runCatching { client.parseBatchList("""{"data":[{"id":null,"status":"completed"}]}""") }.isFailure)
+        assertTrue(runCatching { client.parseBatchMeta("""{"id":"job","status":null}""") }.isFailure)
+    }
+
+    @Test
+    fun exportsWaitForAllResultsFromTheRequestedJob() {
+        val client = OpenRouterBatchClient(apiKey = "fixture")
+        val pending = client.parseBatchStatus("""{"id":"job","status":"completed","results":null}""")
+        assertFalse(pending.readyToExport("job"))
+        val ready = client.parseBatchStatus("""{"id":"job","status":"completed","results":[{"custom_id":"row-1","response":{"text":"ok"},"error":null}]}""")
+        assertNull(ready.results!!.single().error)
+        assertTrue(ready.readyToExport("job"))
+        assertFalse(ready.readyToExport("other"))
+        assertFalse(ready.copy(meta = ready.meta.copy(totalRequests = 2)).readyToExport("job"))
     }
 
     @Test

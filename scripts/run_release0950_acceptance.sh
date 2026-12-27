@@ -481,6 +481,7 @@ for test in (
 for test in (
     'privacySwitchIsAvailableDuringCreationAndAbsentFromComposer',
     'singleSelectionAndRestoredProfileHaveAccessibleIdentity',
+    'researchAndBatchPluginsControlNewChatLaunchers',
     'selectedProfilesAreNamesOnlyAndBetaLabelsAreOwnedByTheirModes',
     'modeSelectionRetainsProfilesAndMultiPickerStaysOpenUntilExplicitDismissal',
     'multiPickerSurvivesSavingAndCanRemoveAnUnavailableParticipant',

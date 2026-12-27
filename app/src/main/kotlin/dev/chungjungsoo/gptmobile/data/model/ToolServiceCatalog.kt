@@ -89,7 +89,7 @@ object ToolServiceCatalog {
     val integrated = listOf(
         ToolServiceDefinition(ToolPluginId.VOICE_CHAT, "Voice Chat", "Choose English or multilingual speech and download the selected voice packs. Speech recognition runs on this phone; your AI profile receives the transcript. Microphone access begins when you start speaking.", "voice", usesNetwork = true, supportsLocalTools = false),
         ToolServiceDefinition(ToolPluginId.HEALTH_CONNECT, "Smartwatch Health Connect", "Read synced wellness statistics on this phone. Separate Android permissions, profile opt-in and AI-sharing consent.", "health"),
-        ToolServiceDefinition(ToolPluginId.DEEP_RESEARCH, "Deep Research", "Opt-in academic discovery, open-access evidence and quote verification. Native keyless sources; optional private gateway for PDFs.", "search", true),
+        ToolServiceDefinition(ToolPluginId.DEEP_RESEARCH, "Deep Research", "Adds Research to New Chat. Search the web or academic papers with one or more AI profiles and verify sources.", "search", true),
         ToolServiceDefinition(ToolPluginId.MODEL_DELEGATION, "Ultra mode", "Assign specialist agents to AI profiles and manage shared limits.", "delegation"),
         ToolServiceDefinition(ToolPluginId.LOCAL_MEMORY, "Memory", "Recall relevant details across conversations. Review, pin or forget what Nexus remembers.", "memory"),
         ToolServiceDefinition(ToolPluginId.CURRENT_DATE, "Date & Time", "Current date and time, calculated on your device.", "schedule", supportsGenericSettings = true),

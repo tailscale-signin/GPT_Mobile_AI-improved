@@ -141,14 +141,13 @@ class OpenRouterBatchClient(
             throw BatchHttpException(response.code)
         }
 
-        val json = JSONObject(responseBody)
-        val dataArray = json.optJSONArray("data") ?: JSONArray()
-        val list = mutableListOf<BatchMeta>()
-        for (i in 0 until dataArray.length()) {
-            val item = dataArray.getJSONObject(i)
-            list.add(parseBatchMetaJson(item))
-        }
-        list
+        parseBatchList(responseBody)
+    }
+
+    internal fun parseBatchList(body: String): List<BatchMeta> {
+        // A malformed response must never clear a pending submission's uncertain status.
+        val rows = JSONObject(body).getJSONArray("data")
+        return List(rows.length()) { parseBatchMetaJson(rows.getJSONObject(it)) }
     }
 
     /**
@@ -180,8 +179,8 @@ class OpenRouterBatchClient(
     private fun parseBatchMetaJson(json: JSONObject): BatchMeta {
         val countsObj = json.optJSONObject("request_counts")
         return BatchMeta(
-            id = json.optString("id", ""),
-            status = json.optString("status", "unknown"),
+            id = requireNotNull(json.opt("id") as? String).also { require(it.isNotBlank() && it != "null") },
+            status = requireNotNull(json.opt("status") as? String).also { require(it.isNotBlank() && it != "unknown" && it != "null") },
             endpoint = json.optString("endpoint", null),
             model = json.optString("model", null),
             createdAt = json.optLong("created_at", 0L),
@@ -200,8 +199,8 @@ class OpenRouterBatchClient(
             for (i in 0 until resultsArray.length()) {
                 val resObj = resultsArray.getJSONObject(i)
                 val customId = resObj.optString("custom_id", "")
-                val resp = resObj.optJSONObject("response")?.toString() ?: resObj.optString("response", null)
-                val err = resObj.optJSONObject("error")?.toString() ?: resObj.optString("error", null)
+                val resp = if (resObj.isNull("response")) null else resObj.get("response").toString()
+                val err = if (resObj.isNull("error")) null else resObj.get("error").toString()
                 list.add(BatchResultEntry(customId = customId, response = resp, error = err))
             }
             list
@@ -278,7 +277,14 @@ data class BatchMeta(
 data class BatchStatusResponse(
     val meta: BatchMeta,
     val results: List<BatchResultEntry>? = null
-)
+) {
+    internal fun readyToExport(id: String): Boolean =
+        meta.id == id &&
+            meta.status == "completed" &&
+            !results.isNullOrEmpty() &&
+            (meta.totalRequests == 0 || results.size == meta.totalRequests) &&
+            results.all { it.customId.isNotBlank() && (it.response != null || it.error != null) }
+}
 
 data class BatchResultEntry(
     val customId: String,

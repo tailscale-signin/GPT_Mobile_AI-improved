@@ -116,6 +116,17 @@ internal fun ResearchLaunchBar(
                                 onSelectMode(mode)
                             })
                         }
+                        startup.onOpenBatch?.let { openBatch ->
+                            DropdownMenuItem(
+                                text = { Text("Batch Mode") },
+                                modifier = Modifier.testTag("research_mode_BATCH"),
+                                enabled = startup.batchAllowed,
+                                onClick = {
+                                    menu = false
+                                    openBatch()
+                                }
+                            )
+                        }
                     }
                 }
             } else {

@@ -92,6 +92,7 @@ import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionAuthType
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionType
+import dev.chungjungsoo.gptmobile.data.model.AppFeature
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog
 import dev.chungjungsoo.gptmobile.data.network.ApiCredentialRotator
@@ -113,6 +114,7 @@ fun ToolConnectionsScreen(
     onWebCatalogClick: () -> Unit = onMarketplaceClick,
     onOpenGitHubConversation: (Int) -> Unit = {},
     onOpenResearch: (String?) -> Unit = {},
+    onOpenBatch: () -> Unit = {},
     openPlugin: String = "",
     onPluginOpened: () -> Unit = {},
     onAddConnectionClick: () -> Unit,
@@ -268,7 +270,7 @@ fun ToolConnectionsScreen(
         }
     }
 
-    val services = remember(uiState.connections, installations) { toolServiceItems(uiState.connections, installations) }
+    val services = remember(uiState.connections, installations) { toolServiceItems(uiState.connections, installations) + batchModePlugin }
     val assist: VirtualAssistViewModel = hiltViewModel()
     val assistOptions by assist.options.collectAsStateWithLifecycle()
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(PluginPage.ALL) }
@@ -298,6 +300,14 @@ fun ToolConnectionsScreen(
     }
     LaunchedEffect(openPlugin) {
         when (openPlugin) {
+            batchEntry.focus -> {
+                navigate(PluginPage.ALL)
+                search = batchEntry.title
+            }
+            researchEntry.focus -> {
+                navigate(PluginPage.ALL)
+                search = services.firstOrNull { it.id == ToolPluginId.DEEP_RESEARCH }?.definition?.name ?: researchEntry.title
+            }
             "amazon" -> navigate(PluginPage.AMAZON)
             "web-search", "web-crawling" -> {
                 navigate(PluginPage.SEARCH)
@@ -323,9 +333,12 @@ fun ToolConnectionsScreen(
         return
     }
     BackHandler(enabled = page != PluginPage.ALL) { goBack() }
-    fun serviceEnabled(service: ToolServiceItem): Boolean = (service.id != ToolPluginId.LOCAL_MEMORY || vault.enabled) &&
-        features.isToolPluginEnabled(service.id) &&
-        (service.integrated || service.packages.any { installations[it.id]?.enabled == true } || service.connections.any { features.isToolPluginEnabled(ToolPluginId.connection(it.connectionUid)) })
+    fun serviceEnabled(service: ToolServiceItem): Boolean {
+        if (service.id == batchEntry.key) return features.openRouterBatchProcessing
+        return (service.id != ToolPluginId.LOCAL_MEMORY || vault.enabled) &&
+            features.isToolPluginEnabled(service.id) &&
+            (service.integrated || service.packages.any { installations[it.id]?.enabled == true } || service.connections.any { features.isToolPluginEnabled(ToolPluginId.connection(it.connectionUid)) })
+    }
     fun connectionReady(connection: ToolConnection): Boolean = !connection.endpointUrl.isNullOrBlank() &&
         (connection.authType == ToolConnectionAuthType.NONE || connection.secretRef != null)
     fun startOAuth(connection: ToolConnection) {
@@ -469,7 +482,7 @@ fun ToolConnectionsScreen(
                     PluginPageEntry(PluginPage.ASSIST, "$status · Home highlights, updates and reminders") { navigate(PluginPage.ASSIST) }
                 }
             }
-            val visible = matched.filter { it.pluginPage() == page }
+            val visible = matched.filter { it.visibleOn(page) }
                 .filterNot { page == PluginPage.SEARCH && it.id in setOf(ToolPluginId.WEB_SEARCH, ToolPluginId.READ_URL, ToolPluginId.CRAWLERS) && it.connections.isEmpty() && it.packages.isEmpty() }
                 .filterNot { page == PluginPage.AMAZON && it.integrated && it.connections.isEmpty() && it.packages.isEmpty() }
             if (page != PluginPage.AMAZON &&
@@ -481,6 +494,7 @@ fun ToolConnectionsScreen(
             visible.forEach { service ->
                 key(service.id) {
                     val required = service.requiredFields(installations)
+                    val webPaused = service.pausedByWebAccess(features)
                     val ready = (service.integrated && service.id !in setOf(ToolPluginId.AMAZON_SEARCH, ToolPluginId.GOOGLE_PLACES)) ||
                         service.connections.any(::connectionReady) ||
                         service.packages.any { installations[it.id]?.ready(it) == true }
@@ -488,7 +502,9 @@ fun ToolConnectionsScreen(
                         service,
                         checked = serviceEnabled(service),
                         onCheckedChange = { enabled ->
-                            if (service.id == ToolPluginId.LOCAL_MEMORY) {
+                            if (service.id == batchEntry.key) {
+                                viewModel.updateFeature(AppFeature.OPENROUTER_BATCH, enabled)
+                            } else if (service.id == ToolPluginId.LOCAL_MEMORY) {
                                 memory.setEnabled(enabled)
                             } else {
                                 // A service switch must not re-enable previously blocked connections.
@@ -498,32 +514,36 @@ fun ToolConnectionsScreen(
                                 if (!enabled || installations[entry.id]?.ready(entry) == true) marketplaceViewModel.setEnabled(entry, enabled)
                             }
                         },
-                        status = stringResource(
-                            when {
-                                service.hasMcp && !service.hasPlugin && !features.remoteMcpConnections -> R.string.audit_paused_globally
-                                !ready -> R.string.audit_needs_setup
-                                !serviceEnabled(service) -> R.string.audit_disabled
-                                else -> R.string.audit_ready
-                            }
-                        ),
+                        status = when {
+                            webPaused && service.id == ToolPluginId.DEEP_RESEARCH -> "Paused · Turn on Web Search first"
+                            service.hasMcp && !service.hasPlugin && !features.remoteMcpConnections -> stringResource(R.string.audit_paused_globally)
+                            !ready -> stringResource(R.string.audit_needs_setup)
+                            !serviceEnabled(service) -> stringResource(R.string.audit_disabled)
+                            service.id == batchEntry.key -> "Enabled · Choose an OpenRouter connection in Batch Mode"
+                            else -> stringResource(R.string.audit_ready)
+                        },
                         required = required,
                         showToggle = service.id != ToolPluginId.AMAZON_SEARCH,
                         toggleEnabled = (ready || serviceEnabled(service)) &&
-                            (page != PluginPage.SEARCH || features.isToolPluginEnabled(ToolPluginId.WEB_ACCESS)) &&
+                            !webPaused &&
                             (page != PluginPage.AMAZON || features.isToolPluginEnabled(ToolPluginId.AMAZON_SEARCH))
                     ) {
+                        if (webPaused && service.id == ToolPluginId.DEEP_RESEARCH && page == PluginPage.ALL) {
+                            TextButton(onClick = { navigate(PluginPage.SEARCH) }) { Text("Web Search settings") }
+                        }
                         if (service.integrated) {
                             val destination = pluginSettingsDestination(service.definition)
-                            OutlinedButton(onClick = {
+                            OutlinedButton(enabled = destination != PluginSettingsDestination.BATCH || features.openRouterBatchProcessing, onClick = {
                                 dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("PluginSettings", "route · plugin=${service.id} · destination=$destination")
                                 when (destination) {
                                     PluginSettingsDestination.HEALTH -> context.startActivity(Intent(context, dev.chungjungsoo.gptmobile.presentation.ui.health.HealthConnectActivity::class.java))
                                     PluginSettingsDestination.MEMORY -> memorySettingsOpen = true
+                                    PluginSettingsDestination.BATCH -> onOpenBatch()
                                     else -> pluginSettings = service.id
                                 }
                             }) {
                                 Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp))
-                                Text("Configure", Modifier.padding(start = 8.dp))
+                                Text(if (destination == PluginSettingsDestination.BATCH) "Open Batch Mode" else "Configure", Modifier.padding(start = 8.dp))
                             }
                         }
                         service.packages.forEach { entry ->

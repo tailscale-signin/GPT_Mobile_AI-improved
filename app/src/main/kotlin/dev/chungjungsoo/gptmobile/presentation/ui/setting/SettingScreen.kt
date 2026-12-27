@@ -153,7 +153,14 @@ fun SettingScreen(
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
-    val searchEntries = SettingsSearchRegistry.entries.filter { (githubWorkspaceEnabled || it.destination != SettingsSearchDestination.WORKSPACE) && (it.key != "research" || featureSettings.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH)) } +
+    val openResearch = {
+        if (featureSettings.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH)) {
+            showResearch = true
+        } else {
+            onSearchDestination(researchEntry.destination.name, researchEntry.focus)
+        }
+    }
+    val searchEntries = SettingsSearchRegistry.entries.filter { githubWorkspaceEnabled || it.destination != SettingsSearchDestination.WORKSPACE } +
         memoryControlSearchEntries + privacyControlSearchEntries +
         platforms.flatMap { profile -> profileControlSearchEntries(profile, providerConnections.any { it.uid == profile.providerConnectionUid }) + SettingsSearchEntry("profile.${profile.uid}", profile.name, "AI › Profiles › ${profile.name}", SettingsSearchDestination.PROFILES, profile.uid, "${profile.model} ${profile.compatibleType}") }
 
@@ -220,8 +227,8 @@ fun SettingScreen(
                                 onSelect = { entry ->
                                     if (entry.key == "appearance.reading") {
                                         showReading = true
-                                    } else if (entry.key == "research") {
-                                        showResearch = true
+                                    } else if (entry.key == researchEntry.key) {
+                                        openResearch()
                                     } else {
                                         when (entry.destination) {
                                             SettingsSearchDestination.BACKUP -> settingViewModel.openBackupRestoreDialog()
@@ -254,9 +261,7 @@ fun SettingScreen(
                                     }
                                 }
                                 SettingsDestination(Icons.Rounded.AccountTree, "Memory", onNavigateToFactVault)
-                                if (featureSettings.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH)) {
-                                    SettingsDestination(Icons.Rounded.Psychology, "Research", { showResearch = true })
-                                }
+                                SettingsDestination(Icons.Rounded.Psychology, researchEntry.title, openResearch)
                             }
                         }
                         item {

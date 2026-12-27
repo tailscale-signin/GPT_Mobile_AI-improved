@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Mic
@@ -61,6 +62,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionAuthType
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionType
 import dev.chungjungsoo.gptmobile.data.marketplace.NativePluginInstallation
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog
 import dev.chungjungsoo.gptmobile.data.model.ToolServiceDefinition
@@ -101,6 +103,14 @@ internal data class ToolServiceItem(
     }
 }
 
+// Batch is an explicit account action. It must never be advertised as a profile tool.
+internal val batchModePlugin = ToolServiceItem(
+    ToolServiceDefinition(batchEntry.key, batchEntry.title, "Add Batch Mode to New Chat to submit separate prompts together at OpenRouter batch prices.", "batch", usesNetwork = true),
+    integrated = true,
+    packages = emptyList(),
+    connections = emptyList()
+)
+
 /** Group by the same identity used by the resolver; connection IDs remain intact. */
 internal fun toolServiceItems(connections: List<ToolConnection>, installations: Map<String, NativePluginInstallation>): List<ToolServiceItem> {
     val installed = installations.keys.mapNotNull(GitHubMarketplaceCatalog::find)
@@ -128,6 +138,13 @@ internal fun ToolServiceItem.pluginPage(): PluginPage {
     if (ToolServiceCatalog.isWebSource(id) || connections.any(ToolServiceCatalog::isWebConnection) || packages.any { ToolServiceCatalog.isSearchPreset(it.preset) }) return PluginPage.SEARCH
     return PluginPage.ALL
 }
+
+/** The top-level Research shortcut shares its switch and web access gate with Sources. */
+internal fun ToolServiceItem.visibleOn(page: PluginPage): Boolean =
+    pluginPage() == page || (page == PluginPage.ALL && id == ToolPluginId.DEEP_RESEARCH)
+
+internal fun ToolServiceItem.pausedByWebAccess(features: AppFeatureSettings): Boolean =
+    !features.isToolPluginEnabled(ToolPluginId.WEB_ACCESS) && pluginPage() == PluginPage.SEARCH
 
 @Composable
 internal fun PluginPageEntry(page: PluginPage, detail: String, onClick: () -> Unit) {
@@ -165,7 +182,9 @@ internal fun sortedToolServices(
     val words = query.trim()
     val matching = services.filter { service ->
         val synonyms = when (service.id) {
+            batchEntry.key -> "OpenRouter Batch Mode plugin Batch processing Batch plugin Batches"
             ToolPluginId.WEB_SEARCH -> "Web Search"
+            ToolPluginId.DEEP_RESEARCH -> "Deep Research Mode plugin Research Chat Research plugin"
             ToolPluginId.CRAWLERS -> "Web Intelligence Crawl sites"
             ToolPluginId.READ_URL -> "Web Pages Read pages"
             ToolPluginId.AMAZON_FREE -> "Amazon Research Free"
@@ -240,6 +259,7 @@ internal fun ToolServiceIcon(definition: ToolServiceDefinition, modifier: Modifi
         "schedule" -> Icons.Rounded.Schedule
         "calculator" -> Icons.Rounded.Calculate
         "folder" -> Icons.Rounded.FolderOpen
+        "batch" -> Icons.Rounded.Layers
         "web" -> Icons.Rounded.Language
         "search", "perplexity" -> Icons.Rounded.Search
         "location", "refuge", "toronto", "tomtom", "arcgis", "foursquare", "openrouteservice" -> Icons.Rounded.LocationOn

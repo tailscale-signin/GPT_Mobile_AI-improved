@@ -1,0 +1,56 @@
+package dev.chungjungsoo.gptmobile.data.openrouter
+
+import dev.chungjungsoo.gptmobile.data.openrouter.account.perMillion
+import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal const val BATCH_MODE_MAX_CHARS = 65_536
+private val batchVariant = Regex("~?[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+:batch")
+
+/** Keep the exact variant for price display and selection. Only submission uses the base slug. */
+internal data class BatchModeModel(val id: String, val title: String, val inputPrice: String, val outputPrice: String)
+
+internal fun batchModeModels(catalog: List<OpenRouterModelItem>): List<BatchModeModel> =
+    catalog.mapNotNull { model ->
+        if (!batchVariant.matches(model.id)) return@mapNotNull null
+        val architecture = model.architecture ?: return@mapNotNull null
+        fun allowsText(key: String) = (architecture[key] as? JsonArray)?.contains(JsonPrimitive("text")) == true
+        if (!allowsText("input_modalities") || !allowsText("output_modalities")) return@mapNotNull null
+        BatchModeModel(
+            id = model.id,
+            title = model.name?.trim()?.takeIf { it.isNotEmpty() } ?: model.id.removeSuffix(":batch"),
+            inputPrice = perMillion(model.pricing?.prompt) ?: return@mapNotNull null,
+            outputPrice = perMillion(model.pricing?.completion) ?: return@mapNotNull null
+        )
+    }.distinctBy { it.id }
+
+/** Preserve line numbers for out-of-order provider results. Never submit a truncated subset. */
+internal fun batchModeRequests(text: String, limit: Int): List<NativeBatchRequest> {
+    require(limit in 1..1000) { "Check the batch size in OpenRouter settings." }
+    require(text.length <= BATCH_MODE_MAX_CHARS) { "Split the input into batches of up to 65,536 characters." }
+    val requests = mutableListOf<NativeBatchRequest>()
+    text.lineSequence().forEachIndexed { index, line ->
+        if (line.isBlank()) return@forEachIndexed
+        require(requests.size < limit) { "Use up to $limit prompts per batch." }
+        val message = JSONObject().put("role", "user").put("content", line)
+        requests += NativeBatchRequest("row-${index + 1}", JSONObject().put("messages", JSONArray().put(message)))
+    }
+    require(requests.isNotEmpty()) { "Enter at least one prompt." }
+    return requests
+}
+
+internal fun batchModeBlockReason(settings: OpenRouterSettings): String? {
+    if (!settings.batchingEnabled) return "Enable the background queue in OpenRouter routing settings first."
+    if (settings.baseUrl.trim().trimEnd('/') != "https://openrouter.ai/api/v1") {
+        return "Batch requires an OpenRouter connection on the global endpoint."
+    }
+    return try {
+        OpenRouterPolicy.batch(settings.routing ?: OpenRouterProviderRouting(), settings.noRemoteResponseStorage)
+        null
+    } catch (_: IllegalArgumentException) {
+        "Batch cannot honour this connection’s storage, privacy or routing restrictions. Use a regular chat."
+    }
+}

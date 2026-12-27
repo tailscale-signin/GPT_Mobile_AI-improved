@@ -221,7 +221,8 @@ fun ChatScreen(
     onManageProfiles: () -> Unit = {},
     onNewChat: (() -> Unit)? = null,
     onNewPrivateChat: (() -> Unit)? = null,
-    onNewResearch: (() -> Unit)? = null
+    onNewResearch: (() -> Unit)? = null,
+    onOpenBatch: (() -> Unit)? = null
 ) {
     val mediaPreview = rememberChatMediaPreview(chatViewModel.chatRoom, chatViewModel::addSelectedFile, chatViewModel::notifyAttachmentCopyFailed)
     val chartDraft: (String) -> Unit = chatViewModel.question::appendChartQuestion
@@ -273,6 +274,7 @@ fun ChatScreen(
                     onNewChat = onNewChat,
                     onNewPrivateChat = onNewPrivateChat,
                     onNewResearch = onNewResearch,
+                    onOpenBatch = onOpenBatch,
                     viewportWidth = viewportWidth,
                     viewportHeight = viewportHeight
                 )
@@ -308,10 +310,11 @@ private fun ChatScreenContent(
     onNewChat: (() -> Unit)?,
     onNewPrivateChat: (() -> Unit)?,
     onNewResearch: (() -> Unit)?,
+    onOpenBatch: (() -> Unit)?,
     viewportWidth: Dp,
     viewportHeight: Dp
 ) {
-    val startup = rememberChatStartupExperience(chatViewModel)
+    val startup = rememberChatStartupExperience(chatViewModel, onOpenBatch)
     val observations = rememberChatScreenObservations(chatViewModel)
     val voiceControls = dev.chungjungsoo.gptmobile.presentation.ui.voice.LocalVoiceMessageControls.current
     fun submitQuestion() {
@@ -514,7 +517,12 @@ private fun ChatScreenContent(
     val context = LocalContext.current
     val researchLandingCandidate = when {
         !showTopBar || !allowResearchPanels || chatToolConfig.github != null -> false
-        startup.visible -> startup.selection.ready && startup.selection.mode == dev.chungjungsoo.gptmobile.data.model.NewChatType.RESEARCH
+        chatRoom.privacyModeEnabled || chatRoom.privacyModeLocked -> false
+        startup.visible ->
+            startup.selection.ready &&
+                !startup.selection.privacySelected &&
+                startup.selection.mode == dev.chungjungsoo.gptmobile.data.model.NewChatType.RESEARCH &&
+                startup.selection.mode in startup.modes
         startup.destination || !isLoaded || !showResearchPanels || chatRoom.id !in featureSettings.researchChatIds -> false
         groupedMessages.userMessages.isNotEmpty() || hasOlderHistory || hasNewerHistory || pendingPrompts.isNotEmpty() -> false
         else -> loadingStates.all { it == ChatViewModel.LoadingState.Idle }

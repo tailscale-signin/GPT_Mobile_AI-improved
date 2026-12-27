@@ -31,6 +31,9 @@ internal data class SettingsSearchEntry(
     val keywords: String = ""
 )
 
+internal val batchEntry = SettingsSearchEntry("batch-mode", "Batch Mode", "Plugins & Tools › Batch Mode", SettingsSearchDestination.TOOLS, "batch-mode", "OpenRouter batch processing batches plugin new chat queue jobs prompts pricing")
+internal val researchEntry = SettingsSearchEntry("research", "Research", "Plugins & Tools › Deep Research", SettingsSearchDestination.TOOLS, "research", "research mode plugin new chat archive article examine evidence appraisal papers study statistics")
+
 internal val virtualAssistEntry = SettingsSearchEntry("virtual-assist", "Virtual Assist", "Plugins & Tools › Virtual Assist", SettingsSearchDestination.TOOLS, "virtual-assist", "assistant reminders follow-up updates highlights greetings holiday calendar interests teams scores spoilers nearby neighbourhood stores local deals")
 
 internal fun toolSettingsRoute(focus: String) = if (focus == virtualAssistEntry.focus) Route.VIRTUAL_ASSIST else Route.TOOL_CONNECTIONS
@@ -62,7 +65,8 @@ internal object SettingsSearchRegistry {
         SettingsSearchEntry("web-search", "Web Search", "Plugins & Tools › Web Search", SettingsSearchDestination.TOOLS, "web-search", "Web Intelligence Web Pages page reading engines SafeSearch"),
         SettingsSearchEntry("web-crawling", "Crawling", "Plugins & Tools › Web Search › Crawling", SettingsSearchDestination.TOOLS, "web-crawling", "crawlers scrape pages readers depth jobs"),
         SettingsSearchEntry("amazon", "Amazon", "Plugins & Tools › Web Search › Amazon", SettingsSearchDestination.TOOLS, "amazon", "Amazon Research Free Amazon Search shopping deals prices history products SerpApi"),
-        SettingsSearchEntry("research", "Research", "Plugins & Tools › Research", SettingsSearchDestination.TOOLS, "research", "archive article examine evidence appraisal papers study statistics"),
+        researchEntry,
+        batchEntry,
         SettingsSearchEntry("appearance.reading", "Reading Comfort", "Appearance › Reading Comfort", SettingsSearchDestination.APPEARANCE, keywords = "font size spacing reader contrast animations"),
         SettingsSearchEntry("appearance.presets", "Theme Styles", "Appearance › Style", SettingsSearchDestination.APPEARANCE, "0", "theme colours colors graphite cyan midnight"),
         SettingsSearchEntry("appearance.custom", "Custom Colours", "Appearance › Colours", SettingsSearchDestination.APPEARANCE, "1", "palette contrast accent secondary background cards hex save theme"),

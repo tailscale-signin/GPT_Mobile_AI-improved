@@ -1,0 +1,65 @@
+package dev.chungjungsoo.gptmobile.data.openrouter
+
+import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [34])
+class BatchModeSubmissionTest {
+    private val offer = OpenRouterModelItem(
+        "example/text:batch",
+        pricing = OpenRouterPricing("0.000001", "0.000002"),
+        architecture = Json.parseToJsonElement("""{"input_modalities":["text"],"output_modalities":["text"]}""").jsonObject
+    )
+    private val settings = OpenRouterSettings("", batchSize = 2, revision = 7)
+    private val review = BatchModeReview("account", settings.revision, batchModeModels(listOf(offer)).single())
+    private var calls = 0
+
+    private fun submit(
+        live: OpenRouterSettings = settings,
+        account: String? = "account",
+        catalog: List<OpenRouterModelItem> = listOf(offer),
+        enabled: Boolean = true,
+        limited: Boolean = false,
+        receipt: BatchMeta = BatchMeta("job", "validating")
+    ) = runBlocking {
+        submitReviewedBatch(review, "first\nsecond", live, account, catalog, enabled, limited) { model, rows ->
+            calls++
+            assertEquals("example/text", model)
+            assertEquals(listOf("row-1", "row-2"), rows.map { it.customId })
+            assertEquals("second", rows.last().body.getJSONArray("messages").getJSONObject(0).getString("content"))
+            receipt
+        }
+    }
+
+    @Test fun explicitSubmitSendsOneNativeJobWithBaseSlug() {
+        assertEquals("job", submit().id)
+        assertEquals(1, calls)
+    }
+
+    @Test fun staleRestrictedOrDisabledSubmissionsDoNotReachTransport() {
+        assertThrows(IllegalArgumentException::class.java) { submit(account = "other") }
+        assertThrows(IllegalArgumentException::class.java) { submit(account = null) }
+        assertThrows(IllegalArgumentException::class.java) { submit(live = settings.copy(revision = 8)) }
+        assertThrows(IllegalArgumentException::class.java) { submit(live = settings.copy(noRemoteResponseStorage = true)) }
+        assertThrows(IllegalArgumentException::class.java) { submit(live = settings.copy(batchSize = 1)) }
+        assertThrows(IllegalArgumentException::class.java) { submit(catalog = emptyList()) }
+        assertThrows(IllegalArgumentException::class.java) { submit(catalog = listOf(offer.copy(pricing = OpenRouterPricing("2", "2")))) }
+        assertThrows(IllegalArgumentException::class.java) { submit(enabled = false) }
+        assertThrows(IllegalArgumentException::class.java) { submit(limited = true) }
+        assertEquals(0, calls)
+    }
+
+    @Test fun noRetryOrFalseSuccessWhenAcknowledgementIsMissing() {
+        assertThrows(IllegalStateException::class.java) { submit(receipt = BatchMeta("", "unknown")) }
+        assertEquals(1, calls)
+    }
+}

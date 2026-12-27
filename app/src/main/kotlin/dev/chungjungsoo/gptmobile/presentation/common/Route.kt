@@ -40,6 +40,7 @@ object Route {
     const val AI_PLATFORMS = "ai_platforms"
     const val ADD_PLATFORM = "add_platform"
     const val LOCAL_MODELS = "local_models"
+    const val BATCH_MODE = "batch_mode"
     const val OPENROUTER_SETTINGS = "openrouter_settings"
     const val OPENROUTER_CONNECTION = "openrouter_settings/{connectionUid}?tab={tab}"
     const val BACKUP_RESTORE = "backup_restore"

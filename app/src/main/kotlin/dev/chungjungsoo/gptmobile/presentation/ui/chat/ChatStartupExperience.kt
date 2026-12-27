@@ -49,7 +49,9 @@ internal data class ChatStartupExperience(
     val github: GitHubConversationContext?,
     val profileLabel: String,
     val animate: Boolean,
-    val geometry: StartupProfileGeometry
+    val geometry: StartupProfileGeometry,
+    val onOpenBatch: (() -> Unit)?,
+    val batchAllowed: Boolean
 ) {
     val progress: Float
         get() = transition.value
@@ -68,7 +70,7 @@ internal data class ChatStartupExperience(
 
 /** Narrow subscriptions keep startup animation bookkeeping outside the transcript renderer. */
 @Composable
-internal fun rememberChatStartupExperience(model: ChatViewModel): ChatStartupExperience {
+internal fun rememberChatStartupExperience(model: ChatViewModel, onOpenBatch: (() -> Unit)?): ChatStartupExperience {
     val selection by model.startupSelection.collectAsStateWithLifecycle()
     val accepted by model.startupFirstTurnAccepted.collectAsStateWithLifecycle()
     val profiles by model.platformsInApp.collectAsStateWithLifecycle()
@@ -104,7 +106,9 @@ internal fun rememberChatStartupExperience(model: ChatViewModel): ChatStartupExp
         github = tools.github,
         profileLabel = (primary?.name ?: "AI profile") + if (displayedProfiles.size > 1) " +${displayedProfiles.size - 1}" else "",
         animate = features.responseAnimation,
-        geometry = remember(model) { StartupProfileGeometry() }
+        geometry = remember(model) { StartupProfileGeometry() },
+        onOpenBatch = onOpenBatch.takeIf { model.startupDestination && features.openRouterBatchProcessing },
+        batchAllowed = interactive && !selection.privacySelected && !room.privacyModeEnabled && !room.privacyModeLocked
     )
 }
 
@@ -176,6 +180,9 @@ internal fun ChatStartupOverlay(
                     profiles = state.profiles,
                     selectedProfileUids = state.selection.profileUids,
                     onModeSelected = model::chooseStartupMode,
+                    onOpenBatch = state.onOpenBatch,
+                    batchAllowed = state.batchAllowed,
+                    researchAllowed = !state.selection.privacySelected && !state.privacyLocked,
                     onProfileSelected = model::selectStartupProfile,
                     onManageProfiles = onManageProfiles,
                     modifier = Modifier.fillMaxSize(),

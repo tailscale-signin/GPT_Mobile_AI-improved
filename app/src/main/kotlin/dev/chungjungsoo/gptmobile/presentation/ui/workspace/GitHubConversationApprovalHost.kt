@@ -38,16 +38,17 @@ internal fun GitHubConversationApprovalHost(
     requestedTaskId: String?,
     onApprovalPendingChanged: (Boolean) -> Unit,
     onReviewEvidenceAccess: () -> Unit,
-    model: GitHubReviewViewModel = hiltViewModel(key = "conversation_approval"),
+    model: GitHubReviewViewModel? = if (chatId > 0) hiltViewModel<GitHubReviewViewModel>(key = "conversation_approval") else null,
     content: @Composable (@Composable () -> Unit) -> Unit
 ) {
-    val observed by model.conversationApproval.collectAsStateWithLifecycle()
-    val receipts by model.decisionReceipts.collectAsStateWithLifecycle()
-    val progress by model.nativeApprovalProgress.collectAsStateWithLifecycle()
-    val state = observed?.takeIf { it.chatId == chatId }
+    // No saved review can belong to an unallocated draft. Keep content at the
+    // same composition location when autosave assigns its ID, preserving the IME.
+    val state = model?.conversationApproval?.collectAsStateWithLifecycle()?.value?.takeIf { it.chatId == chatId }
+    val receipts = model?.decisionReceipts?.collectAsStateWithLifecycle()?.value.orEmpty()
+    val progress = model?.nativeApprovalProgress?.collectAsStateWithLifecycle()?.value
     val pending = state?.awaitingApproval == true
-    LaunchedEffect(chatId, availableConnectionUids, requestedTaskId) {
-        model.observeConversationApproval(chatId, availableConnectionUids, requestedTaskId)
+    LaunchedEffect(model, chatId, availableConnectionUids, requestedTaskId) {
+        model?.observeConversationApproval(chatId, availableConnectionUids, requestedTaskId)
     }
     DisposableEffect(chatId, pending) {
         onApprovalPendingChanged(pending)
@@ -57,7 +58,7 @@ internal fun GitHubConversationApprovalHost(
         LocalGitHubTurnApproval provides pendingGitHubTurnApproval(chatId, state?.taskId, pending, progress),
         LocalGitHubNativeDecisions provides receipts.filter { it.chatId == chatId }
     ) {
-        content { GitHubConversationApprovalContent(model, state, onReviewEvidenceAccess) }
+        content { if (model != null && state != null) GitHubConversationApprovalContent(model, state, onReviewEvidenceAccess) }
     }
 }
 

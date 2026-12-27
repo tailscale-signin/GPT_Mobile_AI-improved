@@ -243,6 +243,7 @@ class ToolConnectionsViewModel @Inject constructor(
                     _uiState.update { state ->
                         state.copy(
                             connections = connections,
+                            accountsLoaded = true,
                             gitHubAccounts = github.first,
                             gitHubPublicSignInUid = github.second,
                             gitHubAuthorizationResumable = github.third,
@@ -973,7 +974,8 @@ class ToolConnectionsViewModel @Inject constructor(
         val connectionHealth: Map<String, ToolConnectionHealth> = emptyMap(),
         val isOAuthBusy: Boolean = false,
         val gitHubSignIn: GitHubSignIn? = null,
-        val errorMessage: String? = null
+        val errorMessage: String? = null,
+        val accountsLoaded: Boolean = false
     )
 
     companion object {

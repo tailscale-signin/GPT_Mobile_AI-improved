@@ -72,6 +72,19 @@ class FreeAiProviderTest {
         assertNull(FreeAiProvider.fromApiUrl("http://api.kilo.ai/api/gateway"))
     }
 
+    @Test fun parsedRoutesKeepRetirementChecksSeparateFromActiveEndpointEligibility() {
+        FreeAiProvider.entries.forEach { provider ->
+            val route = java.net.URI(provider.apiUrl)
+            val host = route.host.uppercase()
+            assertEquals(provider, FreeAiProvider.fromApiUrl("https://$host:443${route.path}/?source=test"))
+            assertNull(FreeAiProvider.fromApiUrl("https://$host.example${route.path}"))
+            val imported = "http://user@$host:8080${route.path}/chat/completions/"
+            assertEquals(provider.takeIf { it.isRetired }, FreeAiProvider.fromApiUrl(imported))
+        }
+        assertNull(FreeAiProvider.fromApiUrl("not a url"))
+        assertNull(FreeAiProvider.fromApiUrl("opaque:untrusted"))
+    }
+
     @Test fun retiredManualAliasesAreRecognizedAndCannotConstructADispatchEndpoint() {
         listOf(FreeAiProvider.PORCHLM, FreeAiProvider.OPENCODE).forEach { retired ->
             val original = PlatformV2(uid = "historical", name = "Saved", apiUrl = retired.apiUrl, model = "historical-model", enabled = true)

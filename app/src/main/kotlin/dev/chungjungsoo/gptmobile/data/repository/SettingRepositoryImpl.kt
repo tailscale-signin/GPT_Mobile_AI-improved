@@ -155,9 +155,7 @@ class SettingRepositoryImpl @Inject constructor(
         if (cached != null) return cached
 
         val connections = providerConnectionDao.getConnections().associateBy { it.uid }
-        val resolved = platformV2Dao.getPlatforms().map { platform ->
-            resolvePlatformToken(platform, connections)
-        }
+        val resolved = resolvePlatformBatch(platformV2Dao.getPlatforms(), connections)
         platformV2Cache.set(resolved)
         return resolved
     }
@@ -166,8 +164,7 @@ class SettingRepositoryImpl @Inject constructor(
         platformV2Dao.observePlatforms(),
         providerConnectionDao.observeConnections()
     ) { platforms, connections ->
-        val byUid = connections.associateBy { it.uid }
-        platforms.map { resolvePlatformToken(it, byUid) }
+        resolvePlatformBatch(platforms, connections.associateBy { it.uid })
     }
 
     override fun observePlatformV2ByUid(uid: String): Flow<PlatformV2?> = combine(
@@ -303,9 +300,10 @@ class SettingRepositoryImpl @Inject constructor(
             emptyMap()
         }
         // Run independently of the version marker: restores must not revive retired routes.
+        val connectionTokens = mutableMapOf<ProviderConnection, String>()
         enabled.forEach { stored ->
             val resolved = try {
-                resolvePlatformToken(stored, byUid)
+                resolvePlatformToken(stored, byUid, connectionTokens)
             } catch (_: IllegalArgumentException) {
                 platformV2Dao.editPlatform(stored.copy(enabled = false))
                 return@forEach
@@ -809,9 +807,20 @@ class SettingRepositoryImpl @Inject constructor(
         return platform.copy(token = null, secretRef = secretRef)
     }
 
+    // Each read or observer emission owns its own snapshot. Profiles sharing a
+    // connection reuse a successful Keystore read only within that snapshot.
+    private suspend fun resolvePlatformBatch(
+        platforms: List<PlatformV2>,
+        connections: Map<String, ProviderConnection>
+    ): List<PlatformV2> {
+        val connectionTokens = mutableMapOf<ProviderConnection, String>()
+        return platforms.map { resolvePlatformToken(it, connections, connectionTokens) }
+    }
+
     private suspend fun resolvePlatformToken(
         platform: PlatformV2,
-        connections: Map<String, ProviderConnection>? = null
+        connections: Map<String, ProviderConnection>? = null,
+        connectionTokens: MutableMap<ProviderConnection, String>? = null
     ): PlatformV2 {
         val connectionUid = platform.providerConnectionUid
         if (connectionUid != null) {
@@ -823,11 +832,10 @@ class SettingRepositoryImpl @Inject constructor(
                     val normalized = FreeAiProvider.requireFor(resolved).applyTo(resolved)
                     return normalized.copy(token = normalized.token ?: normalized.secretRef?.let { readSecret(it) })
                 }
-                return platform.copy(
-                    apiUrl = connection.apiUrl,
-                    token = connection.secretRef?.let { readSecret(it) },
-                    secretRef = connection.secretRef
-                )
+                val token = connection.secretRef?.let { reference ->
+                    connectionTokens?.get(connection) ?: readSecret(reference)?.also { connectionTokens?.put(connection, it) }
+                }
+                return platform.copy(apiUrl = connection.apiUrl, token = token, secretRef = connection.secretRef)
             }
         }
 

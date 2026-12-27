@@ -467,7 +467,12 @@ class ChatViewModel @Inject constructor(
     private val routeChatRoomId: Int = checkNotNull(savedStateHandle["chatRoomId"])
     val startupDestination: Boolean = routeChatRoomId == 0 && savedStateHandle.get<Boolean>("startup") == true
     private val chatRoomId: Int = if (startupDestination) savedStateHandle.get<Int>("startupChatRoomId")?.takeIf { it > 0 } ?: 0 else routeChatRoomId
-    private val _startupSelection = MutableStateFlow(StartupChatSelection())
+
+    // The route can still be zero when a recreated destination owns a saved conversation.
+    internal val freshStartupDestination = startupDestination && chatRoomId == 0
+    private val initialStartupPrivacy = freshStartupDestination &&
+        (savedStateHandle.get<Boolean>("startupPrivacySelected") ?: (savedStateHandle.get<Boolean>("startupPrivate") == true))
+    private val _startupSelection = MutableStateFlow(StartupChatSelection(privacySelected = initialStartupPrivacy))
     val startupSelection = _startupSelection.asStateFlow()
     private val _startupFirstTurnAccepted = MutableStateFlow(startupDestination && chatRoomId > 0 && savedStateHandle.get<Boolean>("startupFirstTurnAccepted") == true)
     val startupFirstTurnAccepted = _startupFirstTurnAccepted.asStateFlow()
@@ -497,6 +502,7 @@ class ChatViewModel @Inject constructor(
             id = -1,
             title = "",
             enabledPlatform = enabledPlatformsInChat,
+            privacyModeLocked = initialStartupPrivacy,
             conversationMode = requestedConversationMode
         )
     )
@@ -3412,6 +3418,9 @@ class ChatViewModel @Inject constructor(
     }
 
     fun refreshLocalNetworkRequirement() {
+        // The first resume can race the initial profile read. Restoration checks the selected
+        // provider and tool bindings before initialChatLoad completes. Later refreshes stay live.
+        if (freshStartupDestination && initialChatLoad.isActive && !_startupSelection.value.ready) return
         fetchEnabledPlatformsInApp()
     }
 
@@ -6571,7 +6580,7 @@ class ChatViewModel @Inject constructor(
                     enabledPlatform = initialPlatformUids,
                     activePlatform = initialPlatformUids,
                     conversationMode = requestedConversationMode,
-                    privacyModeLocked = !startupDestination && savedStateHandle.get<Boolean>("emptyDraftPrivate") == true
+                    privacyModeLocked = if (startupDestination) initialStartupPrivacy else savedStateHandle.get<Boolean>("emptyDraftPrivate") == true
                 )
             } else {
                 chatRepository.fetchChatRoom(chatRoomId)

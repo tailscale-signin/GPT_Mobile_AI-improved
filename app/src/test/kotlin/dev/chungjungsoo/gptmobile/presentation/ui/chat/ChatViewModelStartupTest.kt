@@ -173,6 +173,7 @@ class ChatViewModelStartupTest {
     @Test fun freshStandardChatHandlesImmediateEmptyRunEmission() = runTest(dispatcher) {
         StartupRecoveryGate.start(backgroundScope) {}
         val model = createViewModel(chatId = 0, combined = false)
+        assertFalse(model.freshStartupDestination)
         assertEquals(0, model.chatRoom.value.id)
         assertTrue(model.combinedFailures.value.isEmpty())
         assertTrue(model.loadingStates.value.all { it == ChatViewModel.LoadingState.Idle })
@@ -190,6 +191,30 @@ class ChatViewModelStartupTest {
         assertEquals(ConversationMode.STANDARD, model.chatRoom.value.conversationMode)
         assertFalse(model.startupFirstTurnAccepted.value)
         coVerify(exactly = 0) { repository.createDraftChat(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test fun firstResumeSharesPendingStartupProfilesButLaterResumesRecheckNetworkBindings() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val settings = mockk<SettingRepository>(relaxed = true)
+        val connections = mockk<ToolConnectionRepository>(relaxed = true)
+        coEvery { connections.listBindingsWithConnections(any()) } returns emptyList()
+        val pending = CompletableDeferred<List<PlatformV2>>()
+        val model = createViewModel(chatId = 0, startup = true, settings = settings, profileLoad = pending, toolConnections = connections)
+        assertTrue(model.freshStartupDestination)
+        assertFalse(model.startupSelection.value.ready)
+        model.refreshLocalNetworkRequirement()
+        runCurrent()
+        coVerify(exactly = 1) { settings.fetchPlatformV2s() }
+        pending.complete(profiles)
+        withTimeout(5_000) { model.startupSelection.first { it.ready } }
+        runCurrent()
+        assertFalse(model.needsLocalNetworkAccess.value)
+        coVerify(exactly = 1) { connections.listBindingsWithConnections("profile-1") }
+        // An unreadable binding after returning from settings still requires permission.
+        coEvery { connections.listBindingsWithConnections("profile-1") } throws IllegalStateException("Unavailable")
+        model.refreshLocalNetworkRequirement()
+        withTimeout(5_000) { model.needsLocalNetworkAccess.first { it } }
+        coVerify(exactly = 2) { connections.listBindingsWithConnections("profile-1") }
     }
 
     @Test fun startupLoadsToolsOnceForTheRestoredProfileAndRefreshesOnChange() = runTest(dispatcher) {
@@ -299,7 +324,13 @@ class ChatViewModelStartupTest {
     @Test fun privateShortcutStartsWithAFreshProtectedDraftWithoutChangingTheDefault() = runTest(dispatcher) {
         StartupRecoveryGate.start(backgroundScope) {}
         val state = SavedStateHandle(mapOf("chatRoomId" to 0, "startup" to true, "startupPrivate" to true, "enabledPlatforms" to ""))
-        val model = createViewModel(chatId = 0, combined = false, startup = true, restoredState = state)
+        val pending = CompletableDeferred<List<PlatformV2>>()
+        val model = createViewModel(chatId = 0, combined = false, startup = true, restoredState = state, profileLoad = pending)
+        assertTrue(model.freshStartupDestination)
+        assertFalse(model.startupSelection.value.ready)
+        assertTrue(model.startupSelection.value.privacySelected)
+        assertTrue(model.chatRoom.value.privacyModeLocked)
+        pending.complete(profiles)
         withTimeout(5_000) { model.startupSelection.first { it.ready } }
         assertTrue(model.startupSelection.value.privacySelected)
         assertTrue(model.chatRoom.value.privacyModeLocked)
@@ -564,6 +595,7 @@ class ChatViewModelStartupTest {
             mapOf("chatRoomId" to 0, "enabledPlatforms" to "", "startup" to true, "startupChatRoomId" to 7, "startupChatMode" to "SINGLE", "startupProfileUids" to listOf("profile-1"))
         )
         val model = createViewModel(chatId = 7, combined = false, restoredState = state)
+        assertFalse(model.freshStartupDestination)
         withTimeout(5_000) {
             model.isLoaded.first { it }
             model.startupSelection.first { it.ready }

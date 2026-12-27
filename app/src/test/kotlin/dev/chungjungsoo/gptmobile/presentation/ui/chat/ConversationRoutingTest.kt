@@ -13,6 +13,16 @@ class ConversationRoutingTest {
     private val connection = ToolConnection("github", "GitHub", "github", "GITHUB", null, "OAUTH", "credential", null)
     private val features = AppFeatureSettings(conversationGitHub = mapOf(42 to context))
 
+    @Test fun onlyAnUnallocatedStartupComposerCanRenderBeforeRoutingArrives() {
+        assertEquals(false, requiresSavedChatRoute(0, startup = true))
+        assertEquals(true, requiresSavedChatRoute(0, startup = false))
+        assertEquals(true, requiresSavedChatRoute(42, startup = true))
+        assertEquals(true, requiresSavedChatRoute(42, startup = false))
+        assertEquals(true, requiresSavedChatRoute(-1, startup = true))
+        val invalid = features.copy(conversationGitHub = mapOf(0 to context))
+        assertNull(ConversationRoutingState(invalid, listOf(connection)).githubDestination(0))
+    }
+
     @Test fun onlyTheSavedConnectionAndChatSelectGitHub() {
         val state = ConversationRoutingState(features, listOf(connection))
         assertEquals(context to connection, state.githubDestination(42))

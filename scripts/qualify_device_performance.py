@@ -8,7 +8,7 @@ import shlex
 import subprocess
 import time
 from pathlib import Path
-from check_performance_results import check, identity
+from check_performance_results import check, identity, launcher_suite
 
 PACKAGE = 'dev.melo.gptmobile.improved'
 IDENTITY_FORMAT = 'gptmobile.device-performance-identity.v1'
@@ -242,6 +242,11 @@ def main():
                 raise ValueError('Ambiguous duplicate benchmark measurements')
             benchmarks[benchmark['name']] = benchmark
     current['benchmarks'] = list(benchmarks.values())
+    # The full device run selects both classes. Individual benchmark captures and
+    # historical comparisons need not contain the complete current launcher suite.
+    classes = {row.get('className', '').rsplit('.', 1)[-1] for row in current['benchmarks']}
+    if args.before_identity and {'AppPerformanceBenchmark', 'StartupChatPerformanceBenchmark'} <= classes:
+        current['launcherObservations'] = launcher_suite(current)
     current['candidateCommit'] = git('rev-parse', 'HEAD')
     try:
         after = capture_identity(source_commit=current['candidateCommit'])

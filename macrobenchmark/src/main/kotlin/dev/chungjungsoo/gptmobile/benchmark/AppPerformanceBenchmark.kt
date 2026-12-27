@@ -2,12 +2,14 @@ package dev.chungjungsoo.gptmobile.benchmark
 
 import android.content.ComponentName
 import android.content.Intent
+import android.os.Trace
 import androidx.benchmark.macro.BaselineProfileMode
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.ExperimentalMetricApi
 import androidx.benchmark.macro.FrameTimingMetric
 import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.StartupTimingMetric
+import androidx.benchmark.macro.TraceSectionMetric
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -23,6 +25,7 @@ private val PACKAGE get() = benchmarkTargetPackage()
 private fun fixture(stream: Boolean = false) = Intent().setComponent(ComponentName(PACKAGE, "dev.chungjungsoo.gptmobile.presentation.ui.benchmark.ChatBenchmarkActivity")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("stream", stream)
 
 /** Keep the trace open through the real launch controls, including on a fresh installation. */
+@OptIn(ExperimentalMetricApi::class)
 internal fun MacrobenchmarkRule.measureLauncherStart(start: StartupMode, compilation: CompilationMode) {
     val target = PACKAGE
     val ready = By.res(Pattern.compile("introduction_continue|chat_message_input")).pkg(target).enabled(true)
@@ -30,7 +33,12 @@ internal fun MacrobenchmarkRule.measureLauncherStart(start: StartupMode, compila
     var firstControl: String? = null
     measureRepeated(
         packageName = target,
-        metrics = listOf(StartupTimingMetric()),
+        // The runner observes the destination. Keep its label separate from Android's frame timings.
+        metrics = listOf(
+            StartupTimingMetric(),
+            TraceSectionMetric("NexusIntroReady", TraceSectionMetric.Mode.Count, targetPackageOnly = false),
+            TraceSectionMetric("NexusChatReady", TraceSectionMetric.Mode.Count, targetPackageOnly = false)
+        ),
         compilationMode = compilation,
         startupMode = start,
         iterations = 10,
@@ -45,6 +53,8 @@ internal fun MacrobenchmarkRule.measureLauncherStart(start: StartupMode, compila
         if (control == "chat_message_input") {
             check(device.wait(Until.hasObject(picker), 10_000)) { "Startup profile selection never became interactive." }
         }
+        Trace.beginSection(if (control == "chat_message_input") "NexusChatReady" else "NexusIntroReady")
+        Trace.endSection()
     }
 }
 

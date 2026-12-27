@@ -250,7 +250,12 @@ class GPTMobileApp :
             durablePromptQueue.get().start()
             Log.i(TAG, "Startup maintenance completed in ${SystemClock.elapsedRealtime() - gateStartTime}ms")
         }
-        FeaturePreparation.start()
+        // An explicit local model or download request starts its own preparation
+        // immediately via await(). Passive disk scans yield to the first screen.
+        applicationScope.launch {
+            awaitOptionalStartup()
+            FeaturePreparation.start()
+        }
 
         // Scheduling, provider inventory and hardware polling can contend for Room and
         // the credential vault. Keep them off the path to the first interactive screen.

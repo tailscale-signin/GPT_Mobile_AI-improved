@@ -15,8 +15,13 @@ import dev.chungjungsoo.gptmobile.data.model.DynamicTheme
 import dev.chungjungsoo.gptmobile.data.model.FreeAiProvider
 import dev.chungjungsoo.gptmobile.data.model.LocalRuntimeBackend
 import dev.chungjungsoo.gptmobile.data.model.ThemeMode
+import dev.chungjungsoo.gptmobile.data.permissions.ProviderActivationStore
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
+import dev.chungjungsoo.gptmobile.data.security.SecretVaultException
+import io.mockk.coEvery
+import io.mockk.mockk
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -88,6 +93,70 @@ class SettingRepositorySecretMigrationTest {
         val repository = SettingRepositoryImpl(source, profiles, connections, FakeChatPlatformModelV2Dao(), FakeSecretVault())
         repository.ensureFreeModels()
         assertEquals(1, reads)
+        assertTrue(profiles.platforms.none { it.enabled })
+    }
+
+    @Test fun sharedConnectionReadsOncePerSweepAndStillChecksEveryProfileAndLaterCredentialChange() = runBlocking {
+        val shared = ProviderConnection(name = "Shared", compatibleType = ClientType.OPENAI, apiUrl = FreeAiProvider.LLM7.apiUrl, secretRef = "shared")
+        val other = shared.copy(uid = "other", secretRef = "other")
+        val profiles = FakePlatformV2Dao(
+            (1..16).map { PlatformV2(id = it, uid = "p$it", name = "Restored $it", providerConnectionUid = if (it == 16) other.uid else shared.uid) }.toMutableList()
+        )
+        val source = FakeSettingDataSource()
+        source.updateFeatureSettings(source.getFeatureSettings().copy(freeCatalogVersion = FreeModelCatalog.VERSION))
+        var revision = 1
+        val reads = mutableListOf<String>()
+        val vault = object : SecretVault by FakeSecretVault() {
+            override suspend fun read(secretRef: String): ByteArray {
+                reads += secretRef
+                return "$secretRef-$revision".encodeToByteArray()
+            }
+        }
+        val checked = mutableMapOf<String, String?>()
+        val activation = mockk<ProviderActivationStore>()
+        coEvery { activation.required(any()) } answers {
+            val profile = firstArg<PlatformV2>()
+            checked[profile.uid] = profile.token
+            profile.uid == "p1"
+        }
+        val repository = SettingRepositoryImpl(source, profiles, FakeProviderConnectionDao(listOf(shared, other)), FakeChatPlatformModelV2Dao(), vault, providerActivation = activation)
+        repository.ensureFreeModels()
+        assertEquals(listOf("shared", "other"), reads)
+        assertEquals(16, checked.size)
+        assertEquals("shared-1", checked["p1"])
+        assertEquals("other-1", checked["p16"])
+        assertEquals(listOf("p1"), profiles.platforms.filterNot { it.enabled }.map { it.uid })
+        revision++
+        repository.ensureFreeModels()
+        assertEquals("shared-2", checked["p2"])
+        assertEquals(4, reads.size)
+        val observer = repository.observePlatformV2s()
+        assertEquals("shared-2", observer.first().first().token)
+        revision++
+        assertEquals("shared-3", observer.first().first().token)
+        assertEquals("other-3", repository.fetchPlatformV2s().last().token)
+        assertEquals(10, reads.size)
+    }
+
+    @Test fun malformedReferencesRemainQuarantinedAndVaultFailuresAreNeverReusedAsSuccess() = runBlocking {
+        val shared = ProviderConnection(name = "Shared", compatibleType = ClientType.OPENAI, secretRef = "shared")
+        val profiles = FakePlatformV2Dao(
+            (1..3).map { PlatformV2(id = it, name = "Restored $it", providerConnectionUid = shared.uid) }.toMutableList()
+        )
+        val source = FakeSettingDataSource()
+        source.updateFeatureSettings(source.getFeatureSettings().copy(freeCatalogVersion = FreeModelCatalog.VERSION))
+        var malformed = false
+        val vault = object : SecretVault by FakeSecretVault() {
+            override suspend fun read(secretRef: String): ByteArray? {
+                require(!malformed) { "Invalid credential reference" }
+                throw SecretVaultException("Unavailable vault")
+            }
+        }
+        val repository = SettingRepositoryImpl(source, profiles, FakeProviderConnectionDao(listOf(shared)), FakeChatPlatformModelV2Dao(), vault)
+        assertTrue(runCatching { repository.ensureFreeModels() }.exceptionOrNull() is SecretVaultException)
+        assertTrue(profiles.platforms.all { it.enabled })
+        malformed = true
+        repository.ensureFreeModels()
         assertTrue(profiles.platforms.none { it.enabled })
     }
 

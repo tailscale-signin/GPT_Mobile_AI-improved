@@ -21,10 +21,13 @@ class OptimizedPerformanceBenchmark {
     @get:Rule val benchmark = MacrobenchmarkRule()
     private fun mode(profile: Boolean): CompilationMode = if (profile) CompilationMode.Partial(BaselineProfileMode.Require, warmupIterations = 0) else CompilationMode.None()
 
-    @Test fun coldStartWithoutProfile() = coldStart(false)
+    @Test fun coldStartWithoutProfile() = benchmark.measureLauncherStart(StartupMode.COLD, mode(false))
 
-    @Test fun coldStartWithProfile() = coldStart(true)
-    private fun coldStart(profile: Boolean) = benchmark.measureLauncherStart(StartupMode.COLD, mode(profile))
+    @Test fun coldStartWithProfile() = benchmark.measureLauncherStart(StartupMode.COLD, mode(true))
+
+    @Test fun warmStartWithoutProfile() = benchmark.measureLauncherStart(StartupMode.WARM, mode(false))
+
+    @Test fun warmStartWithProfile() = benchmark.measureLauncherStart(StartupMode.WARM, mode(true))
 
     @Test fun longChatWithoutProfile() = longChat(false)
 

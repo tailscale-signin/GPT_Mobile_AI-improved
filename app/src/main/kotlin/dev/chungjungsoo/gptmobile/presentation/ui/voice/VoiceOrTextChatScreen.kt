@@ -25,14 +25,23 @@ internal fun VoiceOrTextChatScreen(
     onManageProfiles: () -> Unit = {},
     onNewChat: (() -> Unit)? = null,
     onNewPrivateChat: (() -> Unit)? = null,
-    onNewResearch: (() -> Unit)? = null,
-    presentation: VoiceRoomPresentationViewModel = hiltViewModel()
+    onNewResearch: (() -> Unit)? = null
 ) {
-    val rooms by presentation.rooms.collectAsStateWithLifecycle()
-    val room by chatViewModel.chatRoom.collectAsStateWithLifecycle()
-    if (rooms == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-    } else if (VoiceRoomIdentity.persistent(room.id, room.createdAt, room.isTemporary) in rooms.orEmpty()) {
+    // A newly created text destination has no previous voice identity. Keep the decision
+    // stable when autosave assigns its first room ID, so typing never remounts the composer.
+    val showVoice = if (chatViewModel.freshStartupDestination) {
+        false
+    } else {
+        val presentation: VoiceRoomPresentationViewModel = hiltViewModel()
+        val rooms by presentation.rooms.collectAsStateWithLifecycle()
+        val room by chatViewModel.chatRoom.collectAsStateWithLifecycle()
+        if (rooms == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            return
+        }
+        VoiceRoomIdentity.persistent(room.id, room.createdAt, room.isTemporary) in rooms.orEmpty()
+    }
+    if (showVoice) {
         VoiceChatScreen(
             onEnd = onBackAction,
             model = chatViewModel,

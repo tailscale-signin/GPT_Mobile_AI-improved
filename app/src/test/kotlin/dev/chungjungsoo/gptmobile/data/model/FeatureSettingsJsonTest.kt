@@ -7,6 +7,18 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class FeatureSettingsJsonTest {
+    @Test fun directMigrationPreservesOpaqueValuesAndRejectsUnsupportedPermissions() {
+        val raw = """{"localAssistPolicy":{"version":3,"sharePrivateQueries":true},"future":{"number":9007199254740993,"string":"🌐","array":[null,true,"false"]}}"""
+        val first = FeatureSettingsJson.normalizedFields(raw)
+        assertEquals(Json.parseToJsonElement(raw).jsonObject["future"], first["future"])
+        assertEquals("false", first.getValue("localAssistPolicy").jsonObject["sharePrivateQueries"].toString())
+        assertEquals(first, Json.parseToJsonElement(FeatureSettingsJson.normalize(raw)).jsonObject.toMap())
+        val unsupported = """{"localAssistPolicy":{"version":5}}"""
+        assertFalse(runCatching { FeatureSettingsJson.decode(unsupported) }.isSuccess)
+        val settings = AppFeatureSettings()
+        assertFalse(runCatching { FeatureSettingsJson.merge(unsupported, settings, settings) }.isSuccess)
+    }
+
     @Test fun unrelatedMutationRetainsFutureTopLevelNestedAndCombinedPayloads() {
         val raw = """{"edgeFades":true,"futureTop":{"preserve":true},"delegation":{"enabled":false,"futureField":[1,2]},"conversationCombined":{"4":{"schemaVersion":8,"effort":{"unknown":true},"futureNested":{"v":3}}}}"""
         val current = FeatureSettingsJson.decode(raw)

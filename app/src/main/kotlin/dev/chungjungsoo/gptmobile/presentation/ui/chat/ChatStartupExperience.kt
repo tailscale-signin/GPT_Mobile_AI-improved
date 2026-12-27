@@ -79,9 +79,8 @@ internal fun rememberChatStartupExperience(model: ChatViewModel): ChatStartupExp
     val activeProfiles by model.activePlatformUids.collectAsStateWithLifecycle()
     val modes = remember(features) { availableNewChatTypes(features) }
     val visible = model.startupDestination && !accepted
-    if (visible) {
-        androidx.activity.compose.ReportDrawnWhen { selection.ready && !selection.updating }
-    }
+    val interactive = visible && StartupChatSelectionPolicy.canEdit(selection.ready, accepted, preparing.isNotEmpty(), loading.any { it == ChatViewModel.LoadingState.Loading }, selection.updating)
+    if (visible) androidx.activity.compose.ReportDrawnWhen { interactive }
     val localAvailable = dev.chungjungsoo.gptmobile.presentation.ui.localmodel.rememberLocalEngineAvailable()
     val enabledProfiles = remember(profiles, localAvailable) {
         profiles.filter { it.enabled && (localAvailable || it.compatibleType != dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM) }
@@ -95,7 +94,7 @@ internal fun rememberChatStartupExperience(model: ChatViewModel): ChatStartupExp
     return ChatStartupExperience(
         destination = model.startupDestination,
         visible = visible,
-        interactive = visible && StartupChatSelectionPolicy.canEdit(selection.ready, accepted, preparing.isNotEmpty(), loading.any { it == ChatViewModel.LoadingState.Loading }, selection.updating),
+        interactive = interactive,
         canSubmit = StartupChatSelectionPolicy.canSubmit(selection, blocker),
         privacyLocked = room.id > 0 && (room.privacyModeLocked || room.privacyModeEnabled),
         transition = rememberStartupExitProgress(visible, features.responseAnimation),

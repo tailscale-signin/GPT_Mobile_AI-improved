@@ -90,7 +90,7 @@ import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterSettingsViewM
 @Composable
 fun SetupNavGraph(
     navController: NavHostController,
-    toolConnectionsViewModel: ToolConnectionsViewModel,
+    toolConnections: Lazy<ToolConnectionsViewModel>,
     onLaunchOAuth: (String) -> Unit = {},
     onReportIssue: () -> Unit,
     onReportVoiceDownload: () -> Unit = onReportIssue,
@@ -105,7 +105,7 @@ fun SetupNavGraph(
             Column(if (benchmark) root.semantics { testTagsAsResourceId = true } else root) {
                 Box(Modifier.weight(1f)) {
                     SettingsTypographyScope(enabled = isSettingsDestination(currentEntry?.destination?.route)) {
-                        AppNavHost(navController, toolConnectionsViewModel, onLaunchOAuth, onReportIssue, onReportVoiceDownload, startDestination, launcherPending)
+                        AppNavHost(navController, toolConnections, onLaunchOAuth, onReportIssue, onReportVoiceDownload, startDestination, launcherPending)
                     }
                 }
                 BenchmarkExecutionBanner(
@@ -122,7 +122,7 @@ fun SetupNavGraph(
 @Composable
 private fun AppNavHost(
     navController: NavHostController,
-    toolConnectionsViewModel: ToolConnectionsViewModel,
+    toolConnections: Lazy<ToolConnectionsViewModel>,
     onLaunchOAuth: (String) -> Unit,
     onReportIssue: () -> Unit,
     onReportVoiceDownload: () -> Unit,
@@ -166,9 +166,9 @@ private fun AppNavHost(
         migrationScreenNavigation(navController)
         startScreenNavigation(navController)
         setupNavigation(navController)
-        settingNavigation(navController, toolConnectionsViewModel, onLaunchOAuth, onReportIssue)
-        chatScreenNavigation(navController, toolConnectionsViewModel, conversationRouter)
-        githubChatNavigation(navController, toolConnectionsViewModel, onLaunchOAuth)
+        settingNavigation(navController, toolConnections, onLaunchOAuth, onReportIssue)
+        chatScreenNavigation(navController, toolConnections, conversationRouter)
+        githubChatNavigation(navController, toolConnections, onLaunchOAuth)
     }
 }
 
@@ -452,7 +452,7 @@ fun NavGraphBuilder.newChatNavigation(navController: NavHostController, revealOr
     }
 }
 
-internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostController, toolConnectionsViewModel: ToolConnectionsViewModel, router: dev.chungjungsoo.gptmobile.presentation.ui.chat.ConversationRoutingViewModel) {
+internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostController, toolConnections: Lazy<ToolConnectionsViewModel>, router: dev.chungjungsoo.gptmobile.presentation.ui.chat.ConversationRoutingViewModel) {
     composable(
         Route.CHAT_ROOM,
         arguments = listOf(
@@ -497,7 +497,9 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
         val githubDestination = routing?.githubDestination(chatId)
         val githubContext = githubDestination?.first
         val connection = githubDestination?.second
-        if (routing == null) {
+        // A new composer has no persisted workspace. Its tools can arrive while it
+        // renders. Saved destinations still wait before creating their only writer.
+        if (routing == null && dev.chungjungsoo.gptmobile.presentation.ui.chat.requiresSavedChatRoute(chatId, it.arguments?.getBoolean("startup") == true)) {
             androidx.activity.compose.BackHandler { navController.navigateUp() }
             Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
                 androidx.compose.material3.CircularProgressIndicator()
@@ -594,7 +596,7 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
                             dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatGitHubSignIn(
                                 conversation = conversation,
                                 connections = routing?.connections.orEmpty(),
-                                accounts = toolConnectionsViewModel,
+                                accounts = toolConnections,
                                 onSignIn = { navController.navigate(Route.GITHUB_SIGN_IN) }
                             )
                         }
@@ -619,10 +621,11 @@ private fun settingsGraphViewModel(navController: NavHostController, entry: andr
 
 fun NavGraphBuilder.settingNavigation(
     navController: NavHostController,
-    toolConnectionsViewModel: ToolConnectionsViewModel,
+    toolConnections: Lazy<ToolConnectionsViewModel>,
     onLaunchOAuth: (String) -> Unit,
     onReportIssue: () -> Unit
 ) {
+    val toolConnectionsViewModel by toolConnections
     navigation(startDestination = Route.SETTINGS, route = Route.SETTING_ROUTE) {
         composable(Route.ACTIVITY) {
             dev.chungjungsoo.gptmobile.presentation.ui.setting.ActivityScreen(
@@ -1084,7 +1087,8 @@ fun NavGraphBuilder.settingNavigation(
     }
 }
 
-fun NavGraphBuilder.githubChatNavigation(navController: NavHostController, toolConnectionsViewModel: ToolConnectionsViewModel, onLaunchOAuth: (String) -> Unit = {}) {
+fun NavGraphBuilder.githubChatNavigation(navController: NavHostController, toolConnections: Lazy<ToolConnectionsViewModel>, onLaunchOAuth: (String) -> Unit = {}) {
+    val toolConnectionsViewModel by toolConnections
     composable(
         "github_chat/{profileUid}?privacyLocked={privacyLocked}",
         arguments = listOf(

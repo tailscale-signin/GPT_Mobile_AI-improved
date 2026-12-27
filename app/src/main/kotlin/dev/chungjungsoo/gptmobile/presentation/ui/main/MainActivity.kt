@@ -51,7 +51,11 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
 
     private val mainViewModel: MainViewModel by viewModels()
     private val assistViewModel: dev.chungjungsoo.gptmobile.presentation.ui.setting.VirtualAssistViewModel by viewModels()
-    private val toolConnectionsViewModel: ToolConnectionsViewModel by viewModels()
+
+    // Navigation and OAuth callbacks share one Activity owner without starting its
+    // credential and MCP inventory when a chat or the introduction opens.
+    private val toolConnections = viewModels<ToolConnectionsViewModel>()
+    private val toolConnectionsViewModel by toolConnections
     private val issueReportViewModel: IssueReportViewModel by viewModels()
     private lateinit var authTabLauncher: ActivityResultLauncher<Intent>
     private var lastOAuthCallback: String? = null
@@ -129,7 +133,7 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
                                                 navController = navController,
                                                 startDestination = startup.startDestination,
                                                 launcherPending = { startupLauncherEntryPending },
-                                                toolConnectionsViewModel = toolConnectionsViewModel,
+                                                toolConnections = toolConnections,
                                                 onLaunchOAuth = ::launchOAuth,
                                                 onReportIssue = openReport,
                                                 onReportVoiceDownload = issueReportViewModel::openVoiceDownloadReport

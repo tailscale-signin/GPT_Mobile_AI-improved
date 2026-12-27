@@ -16,9 +16,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
+internal fun requiresSavedChatRoute(chatId: Int, startup: Boolean): Boolean = !startup || chatId != 0
+
 internal data class ConversationRoutingState(val features: AppFeatureSettings, val connections: List<ToolConnection>) {
     /** A missing usable connection must not turn a saved GitHub workspace into an ordinary chat. */
     fun githubDestination(chatId: Int): Pair<GitHubConversationContext, ToolConnection?>? {
+        if (chatId <= 0) return null
         val context = features.conversationGitHub[chatId] ?: return null
         if (!features.isToolPluginEnabled(ToolPluginId.GITHUB) || !features.isToolPluginEnabled(ToolPluginId.connection(context.connectionUid))) return context to null
         val connection = connections.firstOrNull { it.connectionUid == context.connectionUid && it.type == ToolConnectionType.GITHUB }
@@ -31,5 +34,5 @@ internal data class ConversationRoutingState(val features: AppFeatureSettings, v
 internal class ConversationRoutingViewModel @Inject constructor(settings: SettingRepository, connections: ToolConnectionDao) : ViewModel() {
     val state: StateFlow<ConversationRoutingState?> = combine(settings.observeFeatureSettings(), connections.observeConnections()) { features, current ->
         ConversationRoutingState(features, current)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    }.stateIn(viewModelScope, SharingStarted.Lazily, null)
 }

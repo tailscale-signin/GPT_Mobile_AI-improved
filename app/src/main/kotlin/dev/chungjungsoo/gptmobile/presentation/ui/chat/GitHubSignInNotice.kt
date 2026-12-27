@@ -62,14 +62,14 @@ internal fun gitHubSignInNeed(events: Collection<ToolEvent>, nowMillis: Long): G
 
 /** Reads only what the chat already holds. An account that is connected meanwhile removes the notice. */
 @Composable
-internal fun ChatGitHubSignIn(conversation: ChatViewModel, connections: List<ToolConnection>, accounts: ToolConnectionsViewModel, onSignIn: () -> Unit) {
+internal fun ChatGitHubSignIn(conversation: ChatViewModel, connections: List<ToolConnection>, accounts: Lazy<ToolConnectionsViewModel>, onSignIn: () -> Unit) {
     val events by conversation.toolEventsByRun.collectAsStateWithLifecycle()
-    val state by accounts.uiState.collectAsStateWithLifecycle()
-    GitHubSignInNotice(
-        events = remember(events) { events.values.flatten() },
-        connected = state.gitHubAccounts.isNotEmpty() || (connections + state.connections).any { it.type == ToolConnectionType.GITHUB && !it.secretRef.isNullOrBlank() },
-        onSignIn = onSignIn
-    )
+    val need = remember(events) { gitHubSignInNeed(events.values.flatten(), System.currentTimeMillis()) } ?: return
+    if (connections.any { it.type == ToolConnectionType.GITHUB && !it.secretRef.isNullOrBlank() }) return
+    // Resolve the activity-owned account manager only for an actionable anonymous read.
+    val state by accounts.value.uiState.collectAsStateWithLifecycle()
+    if (!state.accountsLoaded || state.gitHubAccounts.isNotEmpty() || state.connections.any { it.type == ToolConnectionType.GITHUB && !it.secretRef.isNullOrBlank() }) return
+    GitHubSignInNotice(need, onSignIn)
 }
 
 /** Offers the existing GitHub sign-in once per run. Nothing is shown while an account is connected. */
@@ -77,6 +77,11 @@ internal fun ChatGitHubSignIn(conversation: ChatViewModel, connections: List<Too
 internal fun GitHubSignInNotice(events: Collection<ToolEvent>, connected: Boolean, onSignIn: () -> Unit) {
     if (connected) return
     val need = remember(events) { gitHubSignInNeed(events, System.currentTimeMillis()) } ?: return
+    GitHubSignInNotice(need, onSignIn)
+}
+
+@Composable
+private fun GitHubSignInNotice(need: GitHubSignInNeed, onSignIn: () -> Unit) {
     var declinedRun by rememberSaveable { mutableStateOf<String?>(null) }
     if (declinedRun == need.runId) return
     AppGlassSurface(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("github_sign_in_notice")) {

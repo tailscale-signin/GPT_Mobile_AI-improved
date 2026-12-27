@@ -167,7 +167,7 @@ internal class GatewayControlNegotiation(
         }
         return permitted.copy(
             gatewayExclusiveLevel = level,
-            gatewayWebFilters = verifiedTurn?.webFilters?.negotiated(capability?.features.orEmpty()),
+            gatewayWebFilters = verifiedTurn?.webFilters?.negotiated(capability?.webFilterCapabilities.orEmpty()),
             gatewayPhotoCount = photoCount,
             gatewayMarketplace = marketplace,
             gatewayMarketplaceCallLimit = exclusive?.marketplaceCallLimit?.takeIf { marketplace != null },

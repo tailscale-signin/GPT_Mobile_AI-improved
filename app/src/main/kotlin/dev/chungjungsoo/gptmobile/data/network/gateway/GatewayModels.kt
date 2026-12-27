@@ -90,8 +90,13 @@ data class GatewayCapabilities(
     val acceptedRequestHeaders: List<String> = emptyList(),
     val build: kotlinx.serialization.json.JsonObject? = null,
     @SerialName("gateway_id") val gatewayId: String? = null,
-    @SerialName("principal_id") val principalId: String? = null
+    @SerialName("principal_id") val principalId: String? = null,
+    @SerialName("web_filter_routes_v1") val webFilterRoutes: kotlinx.serialization.json.JsonElement? = null
 ) {
+    // Read legacy mixed responses too. Route metadata never grants a feature.
+    internal val webFilterCapabilities: Map<String, kotlinx.serialization.json.JsonElement>
+        get() = webFilterRoutes?.let { features + ("web_filter_routes_v1" to it) } ?: features
+
     val supportsKeyFreeConnection: Boolean
         get() = contractVersion == 1 &&
             gatewayVersion?.matches(Regex("(14|15|16|17|18|19|20)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)")) == true &&

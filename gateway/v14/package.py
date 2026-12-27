@@ -16,7 +16,7 @@ REQUIRED.add('v14/llama_launch.py')
 REQUIRED.add('v14/exclusive_tools.py')
 REQUIRED.update({'v14/paired_plugins.py', 'v14/paired_catalog.py', 'v14/paired_mcp.py'})
 REQUIRED.add('v14/tool_gate.py')
-REQUIRED.update({'v14/web_local_adapters.py', 'v14/gateway_automatic.py', 'v14/web_discovery.py', 'v14/web_crawl_policy.py', 'v14/crawler_worker.py'})
+REQUIRED.update({'v14/web_local_adapters.py', 'v14/gateway_automatic.py', 'v14/web_discovery.py', 'v14/web_filters.py', 'v14/web_crawl_policy.py', 'v14/crawler_worker.py'})
 REQUIRED.update({'desktop/phone_approval.py', 'desktop/gateway_discovery.py', 'desktop/native/MainWindow.Automatic.cs'})
 REQUIRED.update('crawler_worker/' + name for name in (
     'Dockerfile', 'article.cjs', 'worker.py', 'core.in', 'browser.in', 'documents.in', 'package.json', 'NOTICE.md',

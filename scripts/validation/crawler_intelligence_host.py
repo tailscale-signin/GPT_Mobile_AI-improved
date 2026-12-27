@@ -98,10 +98,20 @@ def main():
         'agent/tool/SearchEvidenceContract.kt', 'agent/tool/ClaimEvidenceGraph.kt',
         'agent/tool/SearchServiceHealth.kt', 'agent/tool/ProResearchPresentation.kt',
         'agent/tool/SearchMergePolicy.kt', 'agent/tool/SnippetFingerprint.kt', 'model/SearchSafeSearch.kt', 'model/SearchResultOrder.kt',
-        'agent/ToolOperationEffect.kt', 'agent/IntelligenceEffort.kt', 'agent/CompiledToolContract.kt', 'agent/ReplayJsonBytes.kt',
+        'agent/ObservedExecutionOutcome.kt', 'agent/ToolOperationEffect.kt', 'agent/IntelligenceEffort.kt', 'agent/CompiledToolContract.kt', 'agent/ReplayJsonBytes.kt',
         'context/ProfileReasoningPreference.kt',
         'diagnostics/SearchEffortReceipt.kt', 'diagnostics/SearchEvidenceReceipt.kt',
     ]
+    # AdaptiveWebSearchTest exercises provider preflight, aggregation and recovery.
+    # Compile their production implementations alongside the actual crawler owners.
+    if args.suite in ('acquisition', 'all'):
+        owners += [
+            'agent/tool/MultiEngineSearchTool.kt',
+            'agent/tool/WebSearchEngineAdapter.kt', 'agent/tool/BraveSearchParameters.kt',
+            'agent/tool/SearchResultMerger.kt', 'agent/tool/SearchSelection.kt', 'agent/tool/SearchCandidate.kt',
+            'agent/tool/SearchAttemptWindow.kt', 'agent/tool/SearchEngineShare.kt', 'agent/tool/SearchRace.kt',
+            'agent/tool/SearchFailureNotice.kt', 'agent/tool/SearchFailureReceipt.kt', 'agent/tool/SearchFailureRecovery.kt',
+        ]
     for path in owners:
         whole(base + path)
     whole(testbase + 'crawl/CrawlerPolicyFixtures.kt')
@@ -135,7 +145,12 @@ def main():
         'ResearchHash.kt': header('research') + 'import java.security.MessageDigest\n' +
             selected('research/ResearchEvidence.kt', 'fun researchHash(text:', '\n'),
         'ToolResultEnvelope.kt': header('agent') + 'internal object ToolResultEnvelope {\n' +
-            selected('agent/ToolResultEnvelope.kt', '    fun error(callId:', '\n    fun encode(') + '}\n',
+            selected('agent/ToolResultEnvelope.kt', '    fun error(callId:', '\n    fun encode(') +
+            selected('agent/ToolResultEnvelope.kt', '    val unknownOutcomeCodes =', '\n    fun isAuthorizationRejection') + '}\n',
+        'ToolFailureMetadata.kt': header('agent') + 'internal object ToolFailureMetadata {\n' +
+            selected('agent/ToolFailureMetadata.kt', '    fun waitingForUserChoice(result:', '    private fun causes') +
+            '\nfun retryable(result: AgentToolResult): Boolean = error("Generic failure metadata outside this acquisition fixture")\n}\n',
+        'BudgetSnapshot.kt': header('agent') + 'class ToolExecutionBudget {\n' + selected('agent/ToolExecutionBudget.kt', '    data class Snapshot(', '\n    fun snapshot()') + '\n}\n',
         'ReaderHelpers.kt': header('agent.tool') + 'import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent\n' +
             selected('agent/tool/LocalResearchWorkflow.kt', 'internal fun looksLikeConsentOrScriptShell(', '\nprivate data class PageReadAttempt') +
             selected('agent/tool/LocalResearchWorkflow.kt', 'internal fun ToolResultContent.researchText()'),
@@ -181,6 +196,7 @@ class ToolRepeatAdmissionEvidence
 class ToolInventoryPaginationEvidence
 class GitHubSearchValidationEvidence { class Owner }
 interface ApprovedReadOnlyAgentTool { val approvedReadOnly: Boolean }
+object ToolExceptionEvidence { fun attach(result: AgentToolResult, error: Throwable, observedStage: String): AgentToolResult = result }
 ''',
         'PersonalDataPort.kt': header('permissions') + 'class PersonalDataProvenance\n',
         'CompanionMetadataPorts.kt': header('database.entity') + '''
@@ -204,7 +220,10 @@ object ToolPluginId { const val CRAWLERS = "crawlers" }
 object GeminiSafetySettings { const val BLOCK_NONE = "BLOCK_NONE" }
 ''',
         'DelegationEnumPort.kt': header('delegation') + 'enum class ScopedPermission { INHERIT, ALLOW, DENY }\n',
+        'PresetPort.kt': header('catalog') + 'object McpPresetCatalog { class Preset(val webSearchToolNames: List<String>); val presets = emptyList<Preset>() }\n',
         'NetworkPorts.kt': header('network') + '''
+enum class ConnectionHealth { TLS_FAILED, AUTHENTICATION_FAILED, DNS_FAILED, DNS_RECOVERY, CONNECTION_REFUSED, ROUTE_UNAVAILABLE, CONNECT_TIMEOUT, REQUEST_TIMEOUT, STREAM_IDLE_TIMEOUT, STREAM_INTERRUPTED, UNKNOWN }
+object LocalServiceHealth { fun classify(failure: Throwable): ConnectionHealth = ConnectionHealth.UNKNOWN }
 class NetworkClient
 data class ProviderRequestConfig(
     val apiUrl: String, val token: String?, val profileUid: String? = null,
@@ -224,12 +243,16 @@ internal class GatewayCrawlerClient(network: NetworkClient) : GatewayCrawlerTran
 ''',
         'ToolPorts.kt': header('agent.tool') + '''
 import dev.chungjungsoo.gptmobile.data.agent.*
-data class ResolvedAgentTool(
-    val tool: AgentTool, val connectionUid: String?, val connectionName: String?,
-    val realToolName: String, val modelToolName: String,
-    val canReuseResult: (suspend () -> Boolean)? = null,
-    val operationEffect: ToolOperationEffect = ToolOperationEffect.UNKNOWN
-)
+data class ResolvedAgentTool(val tool: AgentTool, val connectionUid: String?, val connectionName: String?, val realToolName: String, val modelToolName: String,
+    val searchPreflight: (() -> String?)? = null, val historicalReliability: Int = 50, val authorizationIdentity: String? = null,
+    val canReuseResult: (suspend () -> Boolean)? = null, val operationEffect: ToolOperationEffect = ToolOperationEffect.UNKNOWN,
+    val turnSearch: SharedTurnSearch? = null)
+class SharedTurnSearch {
+    fun scoped(policy: SearchMergePolicy, configurationRevision: suspend () -> String): SharedTurnSearch =
+        error("Cross-profile sharing is outside this acquisition fixture")
+}
+fun aggregateAmazonTools(tools: List<ResolvedAgentTool>): List<ResolvedAgentTool> = error("Amazon aggregation is outside this host scope")
+class MeasuredAgentTool(private val source: AgentTool, override val operationEffect: ToolOperationEffect = ToolOperationEffect.UNKNOWN): AgentTool by source, TrustedToolOperation
 class ReadUrlTool(private val preserveLineBreaks: Boolean = false) : AgentTool {
     override val definition: AgentToolDefinition get() = error("Android reader transport is outside the crawler host scope")
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = error("Android reader transport is outside the crawler host scope")

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "15879c2e9b91284ddaa0a46f295c77767e8e106cbedbe712dd8cbb1366c02f2b",
+  "source_digest": "0e0de5a207f564aa1441c88f78e500d8bb7770ca4153de036dad59c50ed1b0d8",
   "file_count": 4578,
-  "indexed_line_count": 814632,
+  "indexed_line_count": 814638,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -115,7 +115,7 @@
       "id": "gateway_client",
       "label": "Android gateway client",
       "file_count": 60,
-      "indexed_line_count": 11026
+      "indexed_line_count": 11031
     },
     {
       "id": "network",
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 451,
-      "indexed_line_count": 135745
+      "indexed_line_count": 135746
     },
     {
       "id": "authentication_service",
@@ -15109,7 +15109,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlNegotiation.kt",
       "area_id": "gateway_client",
       "kind": "source",
-      "sha256": "3d51a7d5862f875d64f933bb3d50812e93eca8afe209dbf2f7a0b14348a76560",
+      "sha256": "08a2f50a928b6111775a4b2b590d268fb68b074a7b4f936e5612111907db8829",
       "indexed_lines": 233
     },
     {
@@ -15291,8 +15291,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayModels.kt",
       "area_id": "gateway_client",
       "kind": "source",
-      "sha256": "980d7c63cacc304189b65f0dc0f048587d2991bd5d9aba3a340d65e65a2fac45",
-      "indexed_lines": 191
+      "sha256": "8a97e0a0a0042e149a1591e692c118fd572195d39fb6fad67c2a900ed5b6c7db",
+      "indexed_lines": 196
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayNetworkRecoveryMonitor.kt",
@@ -30579,8 +30579,8 @@
       "path": "gateway/v14/gateway_automatic.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "914b7d280fc16ba44f3a7e7dde6d9455b16e9155e6c0c29b62b39d370e4d0a68",
-      "indexed_lines": 62
+      "sha256": "3248b8671bfb16bd0d6d9e75e7481788ec441d0cc9117a869214ccabcdcda34e",
+      "indexed_lines": 63
     },
     {
       "path": "gateway/v14/generation_outcomes.py",
@@ -30845,7 +30845,7 @@
       "path": "gateway/v14/package.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "8a90cbaf61c24ab808cfb9e7a82e2c6a46a0f15488c6d0d0e56337bb9afc0edd",
+      "sha256": "852f0410b3b926f29bde30e6b6d30ae2ea7c5e370da3cc4bdff645814ad96161",
       "indexed_lines": 216
     },
     {

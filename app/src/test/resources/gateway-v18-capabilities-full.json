@@ -233,7 +233,6 @@
     "unavailable_tool_repair": true,
     "validatedToolArguments": true,
     "versionedJournal": true,
-    "web_filter_routes_v1": [],
     "web_filters_v1": true,
     "web_ultra_v1": true,
     "workflow_tool_profiles": true
@@ -306,5 +305,6 @@
     "hide_server_text_field": "gateway_progress.ui.show_server_text",
     "title_field": "gateway_progress.ui.title"
   },
-  "version": "18.1.8"
+  "version": "18.1.8",
+  "web_filter_routes_v1": []
 }

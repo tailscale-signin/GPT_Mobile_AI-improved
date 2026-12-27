@@ -215,8 +215,9 @@ library creates a separate copy under the user's control.
 
 ### Web filters, budgets and measurements
 
-The authenticated capabilities response advertises `web_filters_v1` and a list of
-`web_filter_routes_v1`. Each entry describes one compatible combination of SafeSearch,
+The authenticated Gateway advertises the boolean `features.web_filters_v1`. Both the
+Gateway and web intelligence responses list supported combinations in the top-level
+`web_filter_routes_v1` array. Each entry describes one compatible combination of SafeSearch,
 language, region and optional per-call cost ceiling. Discovery reads the current approved
 catalog without running a search. Refresh a stale catalog before retrying a filtered
 search. Strict searches require a compatible provider. A missing SafeSearch control

@@ -19,6 +19,28 @@ class GatewayWebFiltersTest {
     ) as JsonObject
 
     @Test
+    fun routeMetadataIsSeparateFromFeatureFlagsAndCannotGrantPermission() {
+        val routes = features.getValue("web_filter_routes_v1")
+        fun decode(flags: String, metadata: String) = Json.decodeFromString<GatewayCapabilities>(
+            """{"features":$flags,"web_filter_routes_v1":$metadata}"""
+        )
+        val current = decode("""{"web_filters_v1":true}""", routes.toString())
+        val strict = GatewayWebFilters(safeSearch = "STRICT")
+        assertFalse("web_filter_routes_v1" in current.features)
+        assertFalse(current.supportsFeature("web_filter_routes_v1"))
+        val selected = strict.negotiated(current.webFilterCapabilities)
+        assertEquals(JsonPrimitive("STRICT"), selected?.get("safeSearch"))
+        assertEquals(selected, strict.negotiated(GatewayCapabilities(features = features).webFilterCapabilities))
+        assertThrows(GatewayCapabilityDiscoveryException::class.java) {
+            strict.negotiated(decode("{}", routes.toString()).webFilterCapabilities)
+        }
+        // The current host has removed this route, even if a stale nested copy exists.
+        assertThrows(GatewayCapabilityDiscoveryException::class.java) {
+            strict.negotiated(decode(features.toString(), "[]").webFilterCapabilities)
+        }
+    }
+
+    @Test
     fun oldHostsKeepPlainSearchButNeverReceiveRestrictedSearches() {
         assertNull(GatewayWebFilters().negotiated(emptyMap()))
         for (filter in listOf(

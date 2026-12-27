@@ -49,9 +49,10 @@ def scoped_capabilities(base, principal, runtime=None):
     from v14.web_discovery import filter_routes
     features = dict(base['features'], execution_telemetry_v1=telemetry_caller(principal), automatic_gateway_v1=eligible and automatic_enabled(),
                     integrated_crawler_v1=eligible and web_enabled(),
-                    web_ultra_v1=eligible and web_enabled(), web_filters_v1=eligible,
-                    web_filter_routes_v1=filter_routes(runtime) if eligible and web_enabled() else [])
-    result = dict(base, principal_id=principal.id, contracts=contracts, features=features)
+                    web_ultra_v1=eligible and web_enabled(), web_filters_v1=eligible)
+    # Features are strictly boolean. Never inherit another caller's route metadata.
+    result = dict(base, principal_id=principal.id, contracts=contracts, features=features,
+                  web_filter_routes_v1=filter_routes(runtime) if eligible and web_enabled() else [])
     if trusted and base.get('identityScope') == 'shared-network':
         result['identityScope'] = 'paired-device' if principal.id.startswith('paired:') else 'user'
     if 'controlSettings' in base:

@@ -63,6 +63,7 @@ class RuntimePackageTests(unittest.TestCase):
         manifest = validate_package(root)
         required = startup_imports(root)
         self.assertIn('v14/prefix_cache.py', required)
+        self.assertIn('v14/web_filters.py', required)
         self.assertIn('v14/code_graph/fragments.py', required)
         self.assertIn('desktop/phone_policies.py', required)
         self.assertIn('v14/retained_work_control.py', required)

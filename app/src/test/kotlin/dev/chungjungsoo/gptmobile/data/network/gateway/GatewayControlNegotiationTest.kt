@@ -58,9 +58,9 @@ class GatewayControlNegotiationTest {
             contracts = mapOf("exclusiveTools" to listOf(GATEWAY_EXCLUSIVE_TOOLS_CONTRACT)),
             features = mapOf(
                 "conversation_sync_v1" to JsonPrimitive(true),
-                "web_filters_v1" to JsonPrimitive(true),
-                "web_filter_routes_v1" to Json.parseToJsonElement("""[{"safeSearch":["STRICT"]}]""")
-            )
+                "web_filters_v1" to JsonPrimitive(true)
+            ),
+            webFilterRoutes = Json.parseToJsonElement("""[{"safeSearch":["STRICT"]}]""")
         )
         val api = Fake(capabilities)
         val negotiation = GatewayControlNegotiation(api, diagnostic = {})

@@ -15,7 +15,7 @@ class TripoPluginDiscoveryTest {
         assertEquals(PluginSettingsDestination.TRIPO, pluginSettingsDestination(tripoPlugin.definition))
         assertTrue(tripoPlugin.visibleOn(PluginPage.ALL))
         assertFalse(tripoPlugin.hasMcp)
-        for (query in listOf("Tripo", "3D Studio", "Image Studio", "GLB")) {
+        for (query in listOf("Tripo", "3D Studio", "Image Studio", "GLB", "Tripo plugin", "Image Studio Tripo")) {
             val entry = SettingsSearchRegistry.search(query).single { it.key == ToolPluginId.TRIPO }
             assertEquals(Route.TOOL_CONNECTIONS, toolSettingsRoute(entry.focus))
             assertEquals(ToolPluginId.TRIPO, entry.focus)

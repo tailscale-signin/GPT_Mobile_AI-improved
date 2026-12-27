@@ -100,6 +100,8 @@ class OpenRouterBatchClientTest {
         assertTrue(client.parseBatchList("""{"data":[]}""").isEmpty())
         assertTrue(runCatching { client.parseBatchList("""{"error":"upstream"}""") }.isFailure)
         assertTrue(runCatching { client.parseBatchList("""{"data":[{"id":null,"status":"completed"}]}""") }.isFailure)
+        val duplicate = """{"id":"job","status":"completed"}"""
+        assertTrue(runCatching { client.parseBatchList("""{"data":[$duplicate,$duplicate]}""") }.isFailure)
         assertTrue(runCatching { client.parseBatchMeta("""{"id":"job","status":null}""") }.isFailure)
     }
 
@@ -131,6 +133,28 @@ class OpenRouterBatchClientTest {
                 """{"id":"job","status":"completed","request_counts":{"total":2},"results":[$first,$invalid]}"""
             )
             assertFalse(invalid, status.readyToExport("job"))
+        }
+    }
+
+    @Test
+    fun exportsRespectReportedOutcomesEvenWithoutATotal() {
+        val client = OpenRouterBatchClient(apiKey = "fixture")
+        val job = BatchMeta("job", "completed")
+        val rows = """[{"custom_id":"first","response":{}},{"custom_id":"second","error":"failed"}]"""
+        fun status(counts: String) = client.parseBatchStatus(
+            """{"id":"job","status":"completed","request_counts":$counts,"results":$rows}"""
+        )
+        val uncounted = status("null")
+        assertNotNull(uncounted.exportJson(job))
+        assertNotNull(status("""{"completed":1,"failed":1}""").exportJson(job))
+        assertNotNull(uncounted.exportJson(job.copy(failedRequests = 1)))
+        for (counts in listOf("""{"completed":2,"failed":1}""", """{"total":2,"completed":2}""", """{"failed":0}""", """{"completed":0}""", """{"total":0}""")) {
+            val inconsistent = status(counts)
+            assertNull(counts, inconsistent.exportJson(job))
+            assertNull(counts, uncounted.exportJson(inconsistent.meta))
+        }
+        for (invalid in listOf("-1", "1.5", "4294967297", "true")) {
+            assertTrue(invalid, runCatching { status("""{"failed":$invalid}""") }.isFailure)
         }
     }
 

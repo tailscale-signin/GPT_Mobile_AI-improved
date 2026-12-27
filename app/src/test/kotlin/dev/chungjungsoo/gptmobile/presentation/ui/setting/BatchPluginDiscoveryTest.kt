@@ -18,7 +18,7 @@ class BatchPluginDiscoveryTest {
         assertTrue(batchModePlugin.visibleOn(PluginPage.ALL))
         assertFalse(batchModePlugin.visibleOn(PluginPage.SEARCH))
         assertEquals(PluginSettingsDestination.BATCH, pluginSettingsDestination(batchModePlugin.definition))
-        for (query in listOf("batch mode", "OpenRouter batch", "batches", "batch mode plugin")) {
+        for (query in listOf("batch mode", "OpenRouter batch", "batches", "batch mode plugin", "OpenRouter Batch Processing", "batch jobs")) {
             val entry = SettingsSearchRegistry.search(query).single { it.key == batchEntry.key }
             assertEquals(Route.TOOL_CONNECTIONS, toolSettingsRoute(entry.focus))
             assertEquals(SettingsSearchDestination.TOOLS, entry.destination)

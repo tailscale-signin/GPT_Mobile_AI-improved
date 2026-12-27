@@ -17,7 +17,7 @@ class ResearchPluginDiscoveryTest {
     @Test
     fun disabledResearchIsDiscoverableInSettingsAndBothPluginLists() {
         val defaults = AppFeatureSettings()
-        for (query in listOf("Research Mode", "Deep Research", "research mode plugin", "Research Chat")) {
+        for (query in listOf("Research Mode", "Deep Research", "research mode plugin", "Research Chat", "Research archive", "papers research")) {
             val target = SettingsSearchRegistry.search(query).single { it.key == "research" }
             assertEquals(SettingsSearchDestination.TOOLS, target.destination)
             assertEquals("research", target.focus)

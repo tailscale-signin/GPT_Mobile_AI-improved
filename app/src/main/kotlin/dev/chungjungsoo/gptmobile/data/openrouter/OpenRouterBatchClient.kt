@@ -151,7 +151,12 @@ class OpenRouterBatchClient(
     internal fun parseBatchList(body: String): List<BatchMeta> {
         // A malformed response must never clear a pending submission's uncertain status.
         val rows = JSONObject(body).getJSONArray("data")
-        return List(rows.length()) { parseBatchMetaJson(rows.getJSONObject(it)) }
+        val ids = HashSet<String>()
+        return List(rows.length()) { index ->
+            val job = parseBatchMetaJson(rows.getJSONObject(index))
+            require(ids.add(job.id)) { "Duplicate batch ID." }
+            job
+        }
     }
 
     /**
@@ -181,16 +186,25 @@ class OpenRouterBatchClient(
     }
 
     private fun parseBatchMetaJson(json: JSONObject): BatchMeta {
-        val countsObj = json.optJSONObject("request_counts")
+        val counts = if (json.isNull("request_counts")) null else json.getJSONObject("request_counts")
+        val reported = mutableSetOf<String>()
+        fun count(key: String): Int {
+            if (counts == null || counts.isNull(key)) return 0
+            reported += key
+            val value = counts.get(key).toString().toIntOrNull()
+            require(value != null && value >= 0) { "Invalid batch request count." }
+            return value
+        }
         return BatchMeta(
             id = requireNotNull(json.opt("id") as? String).also { require(it.isNotBlank() && it != "null") },
             status = requireNotNull(json.opt("status") as? String).also { require(it.isNotBlank() && it != "unknown" && it != "null") },
             endpoint = json.opt("endpoint") as? String,
             model = json.opt("model") as? String,
             createdAt = json.optLong("created_at", 0L),
-            totalRequests = countsObj?.optInt("total", 0) ?: 0,
-            completedRequests = countsObj?.optInt("completed", 0) ?: 0,
-            failedRequests = countsObj?.optInt("failed", 0) ?: 0
+            totalRequests = count("total"),
+            completedRequests = count("completed"),
+            failedRequests = count("failed"),
+            reportedCounts = reported
         )
     }
 
@@ -280,18 +294,28 @@ data class BatchMeta(
     val createdAt: Long = 0L,
     val totalRequests: Int = 0,
     val completedRequests: Int = 0,
-    val failedRequests: Int = 0
-)
+    val failedRequests: Int = 0,
+    private val reportedCounts: Set<String> = emptySet()
+) {
+    // An explicit zero rules out that outcome. An omitted count makes no claim.
+    internal fun matchesResults(total: Int, completed: Int): Boolean {
+        fun matches(key: String, expected: Int, actual: Int) = expected == actual || (expected == 0 && key !in reportedCounts)
+        return matches("total", totalRequests, total) &&
+            matches("completed", completedRequests, completed) &&
+            matches("failed", failedRequests, total - completed)
+    }
+}
 
 data class BatchStatusResponse(
     val meta: BatchMeta,
     val results: List<BatchResultEntry>? = null
 ) {
-    internal fun readyToExport(id: String, expectedTotal: Int = 0): Boolean {
+    internal fun readyToExport(id: String, listed: BatchMeta = meta): Boolean {
         if (meta.id != id || meta.status != "completed" || results.isNullOrEmpty()) return false
         // Some status responses omit counts that were available in the job list.
-        if (expectedTotal != 0 && results.size != expectedTotal) return false
-        if (meta.totalRequests != 0 && results.size != meta.totalRequests) return false
+        if (listed.id != id || listed.status != "completed") return false
+        val completed = results.count { it.response != null }
+        if (!meta.matchesResults(results.size, completed) || !listed.matchesResults(results.size, completed)) return false
         val ids = HashSet<String>()
         return results.all { row ->
             row.customId.isNotBlank() && ids.add(row.customId) && ((row.response != null) xor (row.error != null))
@@ -299,7 +323,7 @@ data class BatchStatusResponse(
     }
 
     internal fun exportJson(job: BatchMeta): String? {
-        if (job.status != "completed" || !readyToExport(job.id, job.totalRequests)) return null
+        if (!readyToExport(job.id, job)) return null
         return buildJsonObject {
             put("id", JsonPrimitive(meta.id))
             put("status", JsonPrimitive(meta.status))

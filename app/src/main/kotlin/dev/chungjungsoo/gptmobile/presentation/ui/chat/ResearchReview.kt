@@ -274,7 +274,7 @@ internal fun ResearchPlanReview(
     val participantsLabel = active.joinToString { it.name }.ifBlank { "Choose a profile" }
     val route = retrievalProfileLabel(policy.defaultProfile, choices)
     val writer = policy.writerProfile?.takeUnless { it.mode == RetrievalProfileMode.ACTIVE_CHAT }?.let { retrievalProfileLabel(it, choices) } ?: participantsLabel
-    val usesGateway = policy.enabled && policy.defaultProfile.mode == RetrievalProfileMode.GATEWAY
+    val usesGateway = policy.enabled && policy.researchGatewayRoute() != null
     val context = LocalContext.current
     fun needsPermission() = usesGateway &&
         Build.VERSION.SDK_INT >= 37 &&
@@ -289,14 +289,14 @@ internal fun ResearchPlanReview(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { permissionMissing = needsPermission() }
     val checkGateway = usesGateway && !permissionMissing && reasons.isEmpty() && active.isNotEmpty() && gatewayBlocker == null && routeProblem == null
     var retry by remember { mutableIntStateOf(0) }
-    var gatewayReady by remember(checkGateway, policy, active, retry) { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(checkGateway, policy, active, retry) {
+    var gatewayReady by remember(checkGateway, policy, active, profiles, retry) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(checkGateway, policy, active, profiles, retry) {
         if (checkGateway) gatewayReady = model.checkResearchGateway()
     }
     val gatewayIssue = when {
         permissionMissing -> "Allow local network access to check Windows Gateway. Your question stays on this device."
         gatewayBlocker != null -> gatewayBlocker
-        checkGateway && gatewayReady == false -> "Windows Gateway could not be verified. Reconnect it or choose another processing route."
+        checkGateway && gatewayReady == false -> "Windows Gateway could not be verified. Reconnect it or change the processing or writer profile."
         else -> null
     }
     val checking = checkGateway && gatewayReady == null

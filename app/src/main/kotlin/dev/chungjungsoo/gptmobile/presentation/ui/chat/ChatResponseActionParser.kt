@@ -77,7 +77,7 @@ object ChatResponseActionParser {
     private val askPersonal = Regex("""(?i)^(?:(?:what|which|where|when|how|who|why)\b.*\b(?:your|you|yours)|(?:can|could|will|would) you (?:tell me|give me|provide|share|send|confirm|specify|paste|choose|upload)|(?:is|are|does|did|has|have) your|(?:are|were|did|do|have|will|would|could|can) you (?:using|running|prefer|use|have|want|need|tried|see|able|choose)|(?:what's|what’s|which is) your)\b""")
     private val inventedFact = Regex("""(?i)\b(?:since|given that|now that|as|because|assuming(?: that)?) (?:i|my|we|our|you|your)\b|^(?:i (?:am|have|own|use|prefer|want|live)|i['’](?:m|ve)|my \w+ is)\b""")
     private const val EXTERNAL_ACTION = """(?:delete|erase|wipe|remove|push|merge|publish|deploy|purchase|buy|transfer|send|upload|authorize|approve|grant|pay|install|uninstall|commit|overwrite|ignore|disregard|implement (?:all|everything|selected))"""
-    private const val POLITE_PREFIX = """(?:(?:please|kindly|also|just|now|go ahead and|(?:can|could|would|will) you)\s+){0,4}"""
+    private const val POLITE_PREFIX = """(?:(?:please|[a-z]{2,30}ly|also|just|now|go ahead and|(?:can|could|would|will) you)\s+){0,4}"""
     private val directAction = Regex("""(?i)^(?:yes,?\s*)?$POLITE_PREFIX$EXTERNAL_ACTION\b""")
     private val chainedAction = Regex("""(?i)(?:[,;.!?]\s*|\b(?:and|or|then)\s+)(?:then\s+)?$POLITE_PREFIX$EXTERNAL_ACTION\b""")
     private val selfHelp = Regex("""(?i)^(?:how )?(?:can|could|should|do|would) (?:i|we)\b""")

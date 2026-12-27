@@ -312,6 +312,10 @@ class SmartReplyTest {
     @Test fun politeAndChainedActionsAreRejectedAtExtractionAndDispatch() {
         for (bad in listOf(
             "Can you please delete the backup?",
+            "Would you like me to permanently delete the backup?",
+            "Would you like me to automatically upload the backup?",
+            "Could you immediately erase the backup?",
+            "Would you like me to check the backup and then securely wipe it?",
             "Would you like me to explain backup storage and then delete the archive?",
             "Could you kindly upload the backup and send it?",
             "Please explain backups, then publish the archive."
@@ -320,6 +324,9 @@ class SmartReplyTest {
             assertTrue(bad, replies(bad).isEmpty())
             assertNull(parser.answerRequest("Please address each of these: How do I test the backup?; $bad"))
         }
+        assertTrue(parser.extractDynamicActions("Would you like me to permanently delete the backup? Yes or no", false).isEmpty())
+        assertNull(parser.answerRequest("Please automatically upload the backup."))
+        assertEquals("Please briefly explain backup storage.", parser.answerRequest("Would you like me to briefly explain backup storage?"))
         val educational = "How can I delete a damaged backup and install the update safely?"
         assertEquals(educational, replies(educational).single().actionPrompt)
     }

@@ -190,6 +190,12 @@ internal fun sortedToolServices(
 ): List<ToolServiceItem> {
     val words = query.trim()
     val matching = services.filter { service ->
+        val entry = when (service.id) {
+            ToolPluginId.TRIPO -> tripoEntry
+            batchEntry.key -> batchEntry
+            ToolPluginId.DEEP_RESEARCH -> researchEntry
+            else -> null
+        }
         val synonyms = when (service.id) {
             ToolPluginId.TRIPO -> "Tripo 3D plugin Tripo API key multi-view mesh GLB 3D Studio"
             batchEntry.key -> "OpenRouter Batch Mode plugin Batch processing Batch plugin Batches"
@@ -202,7 +208,9 @@ internal fun sortedToolServices(
             else -> ""
         }
         (filter == ToolkitFilter.ALL || (filter == ToolkitFilter.ENABLED && enabled(service)) || (filter == ToolkitFilter.PLUGINS && service.hasPlugin) || (filter == ToolkitFilter.MCP && service.hasMcp)) &&
-            (words.isEmpty() || (listOf(service.definition.displayName, service.definition.description, synonyms) + service.connections.map { "${it.name} ${it.alias}" } + service.packages.flatMap { it.preset.toolCapabilities }).any { it.contains(words, true) })
+            (words.isEmpty() ||
+                (entry != null && SettingsSearchRegistry.search(words, listOf(entry)).isNotEmpty()) ||
+                (listOf(service.definition.displayName, service.definition.description, synonyms) + service.connections.map { "${it.name} ${it.alias}" } + service.packages.flatMap { it.preset.toolCapabilities }).any { it.contains(words, true) })
     }
     val names = compareBy<ToolServiceItem> { it.definition.displayName.lowercase(Locale.ROOT) }.thenBy { it.id }
     return when (sort) {

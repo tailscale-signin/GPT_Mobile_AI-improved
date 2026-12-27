@@ -4080,7 +4080,7 @@ class ChatViewModel @Inject constructor(
         val selection = _chatToolConfig.value.research ?: return false
         val settings = selection.intelligence ?: featureSettings.value.researchFeature.intelligence ?: return false
         if (!selection.researchToggle || !settings.enabled || !settings.supported) return false
-        val route = settings.defaultProfile
+        val route = settings.researchGatewayRoute() ?: settings.defaultProfile
         if (route.mode == RetrievalProfileMode.DEVICE_LOCAL) return false
         val room = _chatRoom.value
         val active = nextMessageProfileUid.value ?: room.combinedPrimaryUid

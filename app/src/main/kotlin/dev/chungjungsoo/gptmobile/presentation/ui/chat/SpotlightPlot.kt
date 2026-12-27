@@ -47,7 +47,8 @@ internal fun SpotlightPlot(
     full: Boolean,
     logarithmic: Boolean,
     onSelect: (Int) -> Unit,
-    onResize: (Int) -> Unit
+    onResize: (Int) -> Unit,
+    colourByRow: Boolean = data.columns.size == 2
 ) {
     val active = (1 until data.columns.size).toList()
     val store = chartPreferences()
@@ -59,7 +60,7 @@ internal fun SpotlightPlot(
     val foreground = MaterialTheme.colorScheme.onSurface
     val palette = LocalChartPalette.current
     val dark = MaterialTheme.colorScheme.surface.luminance() < .5f
-    val perItem = active.size == 1 && data.seriesColors.isEmpty()
+    val perItem = colourByRow && active.size == 1 && data.seriesColors.isEmpty()
     val stackScale = scale
     val select by rememberUpdatedState(onSelect)
     val resize by rememberUpdatedState(onResize)

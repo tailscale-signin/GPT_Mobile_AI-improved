@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "2d236b13e5f76d360a61ebfc25a9e9d61191fce2961f0a8dd275b00fb5ac7fe9",
+  "source_digest": "90e3649135dd9e7bf136367802d8e7e2c9d6bedfbe80c4274fff3decf5f2de7b",
   "file_count": 4532,
-  "indexed_line_count": 803638,
+  "indexed_line_count": 803670,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 890,
-      "indexed_line_count": 165155
+      "indexed_line_count": 165171
     },
     {
       "id": "accessibility_and_localization",
@@ -73,7 +73,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 398,
-      "indexed_line_count": 78371
+      "indexed_line_count": 78387
     },
     {
       "id": "agent_tools",
@@ -815,8 +815,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerBlockRepair.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "f3b8ea319a9374583986dfadb863788062a04712df4f4035dc61ae7994bd7a90",
-      "indexed_lines": 51
+      "sha256": "a9e72bedfc4331788e8ecd20a63766cfdb85da81c41fd06fd25d6a69c7063551",
+      "indexed_lines": 59
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerCheckpointFence.kt",
@@ -857,8 +857,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationSession.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "bc356816e39fb8923299bf0974d10869a8837af89a4c9e43e417aca15368a181",
-      "indexed_lines": 511
+      "sha256": "cd7756747914f6e14741a0c6ce9545d0862362d372c317d6754ed4cec9efac45",
+      "indexed_lines": 519
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnsweredReadMemory.kt",
@@ -20814,8 +20814,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChartExportController.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "fafe1c4b7ae78e5a2918f6eb932ba49a59a2857a7e7345242033228e226fc234",
-      "indexed_lines": 547
+      "sha256": "720f5d6080f2488274968e2bdf84ac1c7697221a928d68ef0bd0ffa5ceafc7d4",
+      "indexed_lines": 553
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChartPalette.kt",
@@ -20940,8 +20940,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdown.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "aa998984587cd851ea27969061eb618a9007e57f6238b26c727ef8606e11aae2",
-      "indexed_lines": 1423
+      "sha256": "e44e442222707b4d64647473744bd95b87ca0e790d57a0550e0e689621ed9984",
+      "indexed_lines": 1431
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdownParser.kt",
@@ -21927,8 +21927,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/InteractiveAnswerChart.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "acc15f6bfa7edd316234a2e4710c44ad29d862ddbf3e9e92dd17819f4f0a014f",
-      "indexed_lines": 468
+      "sha256": "fcd2a12def1981306809c3b3b10b722a0b6bf62dff03043f35fa3d09ce800667",
+      "indexed_lines": 469
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/LiteralMarkdownParagraph.kt",
@@ -22424,8 +22424,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/SpotlightPlot.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "a9f6ff683ef2c1b90356057a7315621659ba887a89b25049321812226582c5c5",
-      "indexed_lines": 278
+      "sha256": "64f7006c7bd0a912ece2d273e85c44bda11660620c272af9c755982ed172f8a6",
+      "indexed_lines": 279
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/StableChatResponseViewport.kt",

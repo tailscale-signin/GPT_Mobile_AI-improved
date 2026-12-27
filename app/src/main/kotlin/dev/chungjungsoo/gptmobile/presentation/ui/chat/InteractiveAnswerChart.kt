@@ -274,7 +274,8 @@ internal fun InteractiveAnswerChart(
                             active.map { palette[it - 1] },
                             selection.first, full, log,
                             onSelect = { change(selection.select(it)) },
-                            onResize = { change(selection.copy(count = it)) }
+                            onResize = { change(selection.copy(count = it)) },
+                            colourByRow = data.columns.size == 2
                         )
                         SpotlightScrubber(data, selection, ::change)
                         if (data.columns.size > 2) {

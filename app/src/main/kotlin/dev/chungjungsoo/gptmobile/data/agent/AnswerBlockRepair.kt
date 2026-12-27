@@ -20,6 +20,14 @@ internal class AnswerBlockRepair private constructor(private val draft: String, 
         return draft.substring(0, start) + text + (if (block.endsWith('\n')) "\n" else "") + draft.substring(end)
     }
 
+    /** Only the isolated visual may change. Never rebase onto another draft, even if the same label appears. */
+    fun permitsRetry(published: String, corrected: String): Boolean {
+        if (isDemo || draft != published || corrected == published) return false
+        val until = corrected.length - (draft.length - end)
+        if (until - start !in 2..33000) return false
+        return apply(corrected.substring(start, until)) == corrected
+    }
+
     companion object {
         const val INVALID_DEMO = "INVALID_OR_INCOMPLETE_UI_DEMO"
 

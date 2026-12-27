@@ -79,13 +79,22 @@ internal class AnswerValidationSession(
         // buffering avoids assigning a provider's lineage to a fenced replacement.
         val streamInitialDraft = replaceDraft != null && !bufferInitialDraft && !structuredMapping && chartRanking == null
         var publishedDraft = if (replaceDraft == null) "" else visibleDraft
+        var blockRepair: AnswerBlockRepair? = null
         suspend fun publish(text: String, lineage: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage) {
             val answer = if (replaceDraft == null) text else PublicProgressParser.answerBody(text)
             if (answer.isBlank()) return
             if (publishedDraft.isEmpty()) {
                 emit(ProviderEvent.TextDelta(text, lineage))
             } else if (publishedDraft != answer) {
-                if (replaceDraft?.invoke(dev.chungjungsoo.gptmobile.data.research.researchHash(publishedDraft), answer) != true) throw AnswerRevisionOwnerChanged()
+                val replace = replaceDraft ?: throw AnswerRevisionOwnerChanged()
+                val expected = dev.chungjungsoo.gptmobile.data.research.researchHash(publishedDraft)
+                if (!replace(expected, answer)) {
+                    // The handoff rechecks dispatch authority, drains checkpoints, then reads the
+                    // current run, fence and digest in one transaction. Never adopt a new digest.
+                    if (blockRepair?.permitsRetry(publishedDraft, answer) != true || !replace(expected, answer)) {
+                        throw AnswerRevisionOwnerChanged()
+                    }
+                }
             }
             publishedDraft = answer
             if (replaceDraft != null) visibleDraft = answer
@@ -104,7 +113,6 @@ internal class AnswerValidationSession(
         var retained = ""
         var retainedDefects = emptyList<String>()
         var retainedLineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage()
-        var blockRepair: AnswerBlockRepair? = null
         for (attempt in 0..1) {
             val text = StringBuilder()
             var completed = false

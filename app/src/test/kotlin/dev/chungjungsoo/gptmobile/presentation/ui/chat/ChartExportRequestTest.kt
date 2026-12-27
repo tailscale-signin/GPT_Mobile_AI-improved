@@ -244,6 +244,7 @@ class ChartExportRequestTest {
             assertEquals(ChartExportInk(palette).gradient(source, 1, 2), tones.gradient(window, 1, 0))
             val export = ChartExport.svg(window, "overview", window.seriesScale(), tones)
             assertEquals(2, Regex("<linearGradient ").findAll(export).count())
+            assertTrue(">projected</text>" in export && ">observed</text>" in export)
             export
         }
         assertEquals(3, results.distinct().size)

@@ -70,7 +70,8 @@ internal fun ChartExportController(
             else -> ordered
         }
         val columns = if (complete) (1 until data.columns.size).toList() else active
-        ChartExportInk(chartPalette, rows.toList(), columns.toList(), data.columns.size == 2)
+        val colourByRow = data.columns.size == 2 || mode == "overview" || mode == "head-to-head"
+        ChartExportInk(chartPalette, rows.toList(), columns.toList(), colourByRow)
     }
     val png = rememberChartExport("PNG", "image/png", export, mode, exportScale, ink)
     val svg = rememberChartExport("SVG", "image/svg+xml", export, mode, exportScale, ink)
@@ -259,7 +260,11 @@ internal object ChartExport {
             val zero = x + width * scale.zero
             data.rows.forEachIndexed { index, row ->
                 val y = top + 14f + (index + .5f) * rowHeight
-                if (column == 1) add(Mark("text", 70f, y + 7f, 0f, 0f, ink, shortLabel(row.first(), 280f, 20), 20))
+                if (column == 1) {
+                    val status = data.rowStatus.getOrNull(index)
+                    add(Mark("text", 70f, y + if (status == null) 7f else -2f, 0f, 0f, ink, shortLabel(row.first(), 280f, 20), 20))
+                    if (status != null) add(Mark("text", 70f, y + 17f, 0f, 0f, ink, status, 15))
+                }
                 val value = AnswerDataset.number(row[column])
                 val barY = y - if (single) 9f else 17f
                 val barHeight = if (single) 18f else 10f
@@ -303,6 +308,7 @@ internal object ChartExport {
             val raw = row[1].ifBlank { "Not available" }
             val font = (476f / (.63f * raw.length)).toInt().coerceIn(1, 34)
             add(Mark("text", 654f, y + 46f, 0f, 0f, color, raw, font, bold = true))
+            data.rowStatus.getOrNull(index)?.let { add(Mark("text", 654f, y + 70f, 0f, 0f, ink, it, 18)) }
         }
         val difference = values[0]?.let { first -> values[1]?.let { second -> (first - second).abs().stripTrailingZeros() } }
         val label = difference?.toPlainString() ?: "Not available"

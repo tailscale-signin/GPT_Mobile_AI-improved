@@ -732,6 +732,14 @@ private fun ChatMarkdownContent(
                                     },
                                     style = MaterialTheme.typography.bodySmall
                                 )
+                                val draftQuestion = LocalChartQuestion.current
+                                if (fallback == null && !streaming && !rendered.live && draftQuestion != null) {
+                                    TextButton(
+                                        onClick = {
+                                            draftQuestion("Rebuild the incomplete chart from the same sources and scope. Keep exact values and leave unsupported cells blank.")
+                                        }
+                                    ) { Text("Draft a chart retry") }
+                                }
                                 TextButton(onClick = { showOriginal = !showOriginal }) {
                                     Text(if (showOriginal) "Hide original data" else "Show original data")
                                 }

@@ -71,12 +71,12 @@ public partial class MainWindow
         endpoints["diffusers"].Enabled.Checked += (_, _) => pipeline.IsEnabled = true;
         endpoints["diffusers"].Enabled.Unchecked += (_, _) => pipeline.IsEnabled = false;
         var enableTools = StudioButton("Use selected tools", true);
-        enableTools.Click += (_, _) => Run(() => Change("tools"));
         toolSetup.Children.Add(Ui.Actions(enableTools));
         var toolCard = new Expander { Header = "Other local image tools", Content = toolSetup };
         var choices = Ui.Column(StudioColumns(managed, external),
             Ui.Card(Ui.Column(Ui.Text("For 2× upscaling, install RealESRGAN_x2plus.pth in the ComfyUI models/upscale_models folder, then refresh.", 14, "MutedBrush"),
                 toolCard)));
+        enableTools.Click += (_, _) => Run(() => Change("tools"));
         refresh.Click += (_, _) => Run(() => Change("status"));
         off.Click += (_, _) => Run(() => Change("off"));
         install.Click += (_, _) => Run(() => Change("install"));

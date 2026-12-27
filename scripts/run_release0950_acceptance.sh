@@ -427,7 +427,7 @@ check_instrumentation(folder / 'github-ai-audit-instrumentation.txt', 'dev.chung
 check_instrumentation(folder / 'github-ai-audit-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubAiAuditControlsInstrumentedTest', 'unavailableSelectionAndExecutionOwnershipPreventNewRequests')
 check_instrumentation(folder / 'editor-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.Release0950InstrumentedTest', 'planEditorAppliesStepsAtCompactWidthLargeFontAndRtl')
 check_instrumentation(folder / 'performance-instrumentation.txt', 'dev.chungjungsoo.gptmobile.data.telemetry.tool.StatisticsPerformanceInstrumentedTest', 'catalogParseAndStatisticsOverheadProduceMeasuredEvidence')
-for test in ('encryptedCutoverPreservesIdentityAndRejectsStaleWrites', 'portableRestoreUsesNewKeyAndCannotResurrectDeletedFacts'):
+for test in ('encryptedCutoverPreservesIdentityAndRejectsStaleWrites', 'portableRestoreUsesNewKeyAndCannotResurrectDeletedFacts', 'assistantReopensEncryptedFactsAtEveryLevelAndHonoursRevocation'):
     check_instrumentation(folder / 'memory-durability-instrumentation.txt', 'dev.chungjungsoo.gptmobile.data.memory.MemoryDurabilityInstrumentedTest', test)
 check_instrumentation(folder / 'tool-budget-fence-instrumentation.txt', 'dev.chungjungsoo.gptmobile.data.agent.ToolCallBudgetFenceInstrumentedTest', 'privateFilesystemFenceSurvivesPayloadLossAndRejectsDeletedChatWrites')
 for test in (

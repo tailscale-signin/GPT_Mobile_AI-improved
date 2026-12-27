@@ -29,6 +29,13 @@ internal object AssistProfileResolver {
         }
     }
 
+    /** A direct model endpoint need not serve the Gateway dashboard. A changed route
+     * or model must also drop the previous observation while its own check starts. */
+    fun gatewayProbeKey(profile: PlatformV2, profiles: List<PlatformV2>, settings: AppFeatureSettings): String? {
+        if (issue(profile, profiles) != null || destination(profile, settings) != AssistDestination.GATEWAY) return null
+        return "${profile.uid}:${CapturedProviderAuthority.routeRevision(profile)}"
+    }
+
     fun canSearch(profile: PlatformV2, settings: AppFeatureSettings): Boolean =
         profile.enabled &&
             !profile.disableAllTools &&

@@ -1,0 +1,53 @@
+{
+  "result": "PASS",
+  "scope": "Kotlin JVM tests exercised connected recall, six effort budgets, catalog filtering, consent revocation, and queued dispatch. The additional guard test exercised profile revocation in the prepared and saved-evidence validation paths.",
+  "limitations": "The host used real memory settings, the provider session interface and guard code with simulated tool and provider dependencies. Full Android dispatch, remote connectors and hardware require separate tests.",
+  "source_binding": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecall.kt": "8a766d1230ee136a42c2ea9a100ba7765e7fffc85b65076840ec8adb36db1d4f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsent.kt": "96ee95439ece67691d9b94ffccceba6a56d5ed43a3592dffca069d94b2b3c713",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAuthorizationGuard.kt": "db8ab736ad099638a2049dafedc537b8f4dd61427c1a0a8c7d1813d992c6ad39",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsentTest.kt": "eb9b618a05c1a25dda4fbd55e6e5236484ab7ed35e325a039f5e63d5720b1d62",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallTest.kt": "ea4da7d213a50f963a7455ed6646a9c101bb2113a628d356742171b82c5cab79",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryDepth.kt": "eebb4b885cf7cf5d0a7c1c08cce1f2078b6f3aef39bc4d50512be2a239ca4005",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryModels.kt": "38dc049c257988c4c11309c4163bd03f52fbf87caac52a682fa9221b0238c095"
+  },
+  "slices": {
+    "interface AgentProviderSession {": {
+      "file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+      "end_before": "sealed interface AgentRunEvent {",
+      "sha256": "c992366c1c0ee7450210aeebcde909573ee7a42561d7e2b334ae2f944a0d9ea4"
+    },
+    "internal fun truncateUtf8(text: String": {
+      "file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+      "end_before": "/** Reaches page readers",
+      "sha256": "18be6f6d74c608016c7474b62eb2a86bb6d161f839c81fb73b35ed64b9373002"
+    },
+    "internal fun ToolResultContent.researchText()": {
+      "file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalResearchWorkflow.kt",
+      "end_before": "internal fun ToolResultContent.researchPayload",
+      "sha256": "5da874c3dacc4374ce86a0d2ce62d3ddc824426f243bad23e9aedab8bbe0a73c"
+    },
+    "dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard(\"${dispatchAuthority.revision}:documents:": {
+      "file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+      "end_before": ") preparedDispatch@",
+      "sha256": "0cbf8932a01c489750c64e73633eb9640076dc63c0b4a598e0b3cd402de0d2b3"
+    },
+    "validateSavedEvidence = {": {
+      "file": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+      "end_before": "if (!allowed) dispatchDenial.set",
+      "sha256": "dd81426635805c01148fd2132d9d371f7006761062fc4337599079dcfbd4af9d"
+    }
+  },
+  "host_harness_sha256": {
+    "Evidence.kt": "576f9f757a667349f00218fb496f9d27e6bbbfcc8b7279e1aa3059066edab3bf",
+    "Context.kt": "0dd7324d13eeb447ea93f5178031cc6c11966bb4d2d208334ef9537f84643366",
+    "Tool.kt": "5366b833af321e67cd3ee5aba2ee7c8a96fd81bbfd20af223ab9613ba730ee00",
+    "Agent.kt": "ec3fd49b1fe3fac5aa94baf9a0b7982bd5b1732b1a94dd37885fbbef58e0792d"
+  },
+  "junit": [
+    "ConnectedMemoryRecallTest",
+    "ConnectedMemoryRecallConsentTest",
+    "ConnectedAuthorityHookHostTest (host-only)"
+  ],
+  "test_output": "JUnit version 4.13.2\n.............\nTime: 0.271\n\nOK (13 tests)\n\n"
+}

@@ -212,14 +212,14 @@
     "continuation-delegation-contract": {
       "stage": "host",
       "result": "PASS",
-      "receipt": "docs/repairs/evidence/research-review-13e1813e/delegation-contract/receipt.json",
-      "scope": "Whole DelegationStepContract and DelegationPlan with serialization and two disclosed opaque TemplateRole/ResearchHash ports; no actual Android coordinator or provider execution.",
-      "limitations": "Scoped host execution only. Whole DelegationStepContract and DelegationPlan with serialization and two disclosed opaque TemplateRole/ResearchHash ports; no actual Android coordinator or provider execution.",
+      "receipt": "docs/repairs/evidence/memory-assistant-2026-12-27/delegation/receipt.json",
+      "scope": "Nine JVM tests exercised DelegationStepContract and DelegationPlan with serialization and the extracted template role and research hash.",
+      "limitations": "The host suite omits the Android coordinator and live providers.",
       "source_binding": {
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContract.kt": "4a417c900648e95350823d8b7ec1178e9a46c8bdf57b6a17056d614e32797480",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPlan.kt": "01a85fe2c8ee2b68e8fcad35f78a0ccd58384a23413ecf026835dccf57463e43",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContractTest.kt": "3a15d1ec1791711f5fc4cb2f495097e34333872d9a5e50a50a68e3facff4a60e",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationTemplate.kt": "ab4fdbc342659949eb45fc969d46e8f1d667728bdd80af7c52f62fbf608a1fbb",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationTemplate.kt": "c0e70c8d3d27e7e78e9f67ce7b124a90aa5fce71523daaa9c4cd92c06a341324",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "6eb6f0083472097d9758460b65e292378848165dc1476c0ca621c2b8bd616470"
       }
     },
@@ -270,14 +270,17 @@
     "continuation-connected-memory-consent": {
       "stage": "host",
       "result": "PASS",
-      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/connected-memory-consent/receipt.json",
-      "scope": "Whole production connected recall, consent receipt, and RequestAuthorizationGuard. Uses real compiled FactVaultSettings/Snapshot after source fingerprint verification, source-exact AgentProviderSession/truncation/researchText slices, and minimal unexercised tool/provider contract ports. Exercises real guard/Flow dispatch gating with fake provider, not Android ChatRepositoryImpl, actual FactVault durable mutation, provider SDK or remote service. The actual prepared-authority lambda and saved-evidence validation prefix are source-exact compiled slices exercised for profile revocation during the first and final connector checks. Full repository physical-dispatch regression is added separately and awaits hosted execution.",
-      "limitations": "Scoped host execution only. Whole production connected recall, consent receipt, and RequestAuthorizationGuard. Uses real compiled FactVaultSettings/Snapshot after source fingerprint verification, source-exact AgentProviderSession/truncation/researchText slices, and minimal unexercised tool/provider contract ports. Exercises real guard/Flow dispatch gating with fake provider, not Android ChatRepositoryImpl, actual FactVault durable mutation, provider SDK or remote service. The actual prepared-authority lambda and saved-evidence validation prefix are source-exact compiled slices exercised for profile revocation during the first and final connector checks. Full repository physical-dispatch regression is added separately and awaits hosted execution.",
+      "receipt": "docs/repairs/evidence/memory-assistant-2026-12-27/connected-memory.json",
+      "scope": "Kotlin JVM tests exercised connected recall, six effort budgets, catalog filtering, consent revocation, and queued dispatch. The additional guard test exercised profile revocation in the prepared and saved-evidence validation paths.",
+      "limitations": "The host used real memory settings, the provider session interface and guard code with simulated tool and provider dependencies. Full Android dispatch, remote connectors and hardware require separate tests.",
       "source_binding": {
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecall.kt": "f98fc66ce0c73265bd4369f7790fa7757e4d900579bdea9698ee945d365b6135",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecall.kt": "8a766d1230ee136a42c2ea9a100ba7765e7fffc85b65076840ec8adb36db1d4f",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsent.kt": "96ee95439ece67691d9b94ffccceba6a56d5ed43a3592dffca069d94b2b3c713",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAuthorizationGuard.kt": "db8ab736ad099638a2049dafedc537b8f4dd61427c1a0a8c7d1813d992c6ad39",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsentTest.kt": "eb9b618a05c1a25dda4fbd55e6e5236484ab7ed35e325a039f5e63d5720b1d62"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsentTest.kt": "eb9b618a05c1a25dda4fbd55e6e5236484ab7ed35e325a039f5e63d5720b1d62",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallTest.kt": "ea4da7d213a50f963a7455ed6646a9c101bb2113a628d356742171b82c5cab79",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryDepth.kt": "eebb4b885cf7cf5d0a7c1c08cce1f2078b6f3aef39bc4d50512be2a239ca4005",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryModels.kt": "38dc049c257988c4c11309c4163bd03f52fbf87caac52a682fa9221b0238c095"
       }
     },
     "continuation-android-output-resume": {

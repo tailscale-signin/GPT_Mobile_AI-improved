@@ -1,8 +1,10 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.truncateUtf8
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultSettings
+import dev.chungjungsoo.gptmobile.data.rag.MemoryDepth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
@@ -16,6 +18,34 @@ import kotlinx.serialization.json.put
 /** Automatic recall only reads explicitly selected MCP connections; it never uploads saved facts. */
 internal object ConnectedMemoryRecall {
     val supportedTools = setOf("search_memories", "search_memory", "search_memory_facts")
+
+    private val graphOperations = setOf("memory", "create_entities", "create_relations", "add_observations", "search_nodes", "read_graph", "open_nodes")
+    private val memoryLabel = Regex("(?i)memory|memories|remember")
+
+    /** Split before recovery or deferred discovery. Only the app may supply an Assistant connector's namespace and limits. */
+    data class Catalog(val model: List<ResolvedAgentTool>, val automatic: List<ResolvedAgentTool> = emptyList())
+
+    fun catalog(
+        tools: List<ResolvedAgentTool>,
+        settings: FactVaultSettings?,
+        assistant: Boolean,
+        privateConversation: Boolean,
+        excluded: Boolean
+    ): Catalog {
+        if (tools.isEmpty()) return Catalog(emptyList())
+        val model = tools.filterNot { tool ->
+            val connected = tool.connectionUid != null
+            val memoryConnection = connected && (tool.connectionUid in settings?.externalMemoryConnections.orEmpty() || tool.realToolName in supportedTools)
+            when {
+                privateConversation -> memoryConnection || tool.realToolName in graphOperations || memoryLabel.containsMatchIn(tool.realToolName + " " + tool.tool.definition.description)
+                !connected -> (assistant || excluded) && tool.realToolName == "memory"
+                assistant || settings?.sameChatOnly == true -> memoryConnection || tool.realToolName in graphOperations || memoryLabel.containsMatchIn(tool.realToolName)
+                else -> false
+            }
+        }
+        val automatic = if (assistant && !privateConversation && settings != null) select(tools, settings) else emptyList()
+        return Catalog(model, automatic)
+    }
 
     fun select(tools: List<ResolvedAgentTool>, settings: FactVaultSettings): List<ResolvedAgentTool> {
         if (!settings.externalRecallEnabled || !settings.recallEnabled || !settings.allowCloudRecall || settings.sameChatOnly || settings.reviewBeforeRecall) return emptyList()
@@ -43,7 +73,7 @@ internal object ConnectedMemoryRecall {
                 val field = properties[key] as JsonObject
                 val minimum = (field["minimum"] as? JsonPrimitive)?.intOrNull ?: 1
                 val maximum = (field["maximum"] as? JsonPrimitive)?.intOrNull ?: 20
-                if (minimum > maximum || minimum > 20) return null
+                if (limit < 1 || maximum < 1 || minimum > minOf(maximum, limit, 20)) return null
                 result[key] = JsonPrimitive(limit.coerceIn(minimum, maximum.coerceAtMost(20)))
             }
         }
@@ -75,18 +105,22 @@ internal object ConnectedMemoryRecall {
         settings: FactVaultSettings,
         callId: String,
         stillEnabled: suspend () -> Boolean,
+        effort: IntelligenceEffort = IntelligenceEffort.BALANCED,
         execute: suspend (ResolvedAgentTool, String, JsonObject) -> AgentToolResult = { tool, id, arguments -> tool.tool.execute(id, arguments) }
     ): String {
-        val selected = select(tools, settings)
+        // Consent checks retain the original settings. Only execution receives the lower budget.
+        val budget = MemoryDepth.forEffort(effort).constrain(settings.normalized())
+        val selected = select(tools, settings).take(budget.maxRecall)
         if (selected.isEmpty() || query.isBlank() || Regex("(?i)\\b(?:password|api[_ -]?key|access[_ -]?token|bearer)\\b|\\bsk-[A-Za-z0-9]{16,}").containsMatchIn(query)) return ""
         val rows = mutableListOf<JsonObject>()
         val issues = mutableListOf<String>()
-        val allowance = settings.normalized().recallTokens * 3
-        val perSource = ((allowance - 300) / selected.size - 200).coerceAtLeast(0)
+        val allowance = budget.recallTokens * 3
+        val perSource = ((allowance - 144) / selected.size - 96).coerceAtLeast(1)
         val completed = withTimeoutOrNull(15_000L) {
             for ((index, tool) in selected.withIndex()) {
                 if (!stillEnabled()) break
-                val args = arguments(tool, query, settings.externalMemoryScopes[tool.connectionUid].orEmpty(), settings.maxRecall)
+                val share = budget.maxRecall / selected.size + if (index < budget.maxRecall % selected.size) 1 else 0
+                val args = arguments(tool, query, settings.externalMemoryScopes[tool.connectionUid].orEmpty(), share)
                 if (args == null) {
                     issues += "${tool.connectionName.orEmpty().take(40)} needs compatible search inputs or a memory scope."
                     continue

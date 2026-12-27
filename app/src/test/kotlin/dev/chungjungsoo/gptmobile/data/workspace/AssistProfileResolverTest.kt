@@ -1,9 +1,11 @@
 package dev.chungjungsoo.gptmobile.data.workspace
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -24,6 +26,43 @@ class AssistProfileResolverTest {
         aiBriefingModel = a.model,
         aiBriefingRoute = pinned.profileRevision
     )
+
+    @Test fun directInferenceServersStaySelectableWithoutGatewayProbesAtEveryLevel() {
+        for (type in listOf(ClientType.OLLAMA, ClientType.LLAMA)) {
+            val direct = a.copy(compatibleType = type, apiUrl = "http://192.168.1.10:11434")
+            val profiles = listOf(b, direct)
+            assertNull(AssistProfileResolver.gatewayProbeKey(direct, profiles, settings))
+            for (level in IntelligenceEffort.entries) {
+                val selected = AssistProfileResolver.select(AssistPreferences(intelligence = level), direct)
+                assertEquals(direct, AssistProfileResolver.resolve(profiles, selected, settings))
+                assertEquals(level, selected.intelligence)
+                assertFalse(AssistProfileResolver.permitsMemory(direct, selected, settings))
+            }
+        }
+    }
+
+    @Test fun onlyExactGatewayRoutesGetModelSpecificAvailabilityWithoutChangingOwnership() {
+        for (type in listOf(ClientType.OPENAI, ClientType.CUSTOM, ClientType.LLAMA, ClientType.OLLAMA)) {
+            val profile = a.copy(compatibleType = type, apiUrl = "http://192.168.1.10:8090/v1")
+            val key = gatewayExclusiveConnectionKey(profile.uid, profile.apiUrl)
+            val verified = settings.copy(gatewayVerifiedConnections = mapOf(key to "verified"))
+            val exclusive = settings.copy(gatewayExclusiveConnections = setOf(key))
+            for (config in listOf(verified, exclusive)) {
+                fun probe(item: PlatformV2) = AssistProfileResolver.gatewayProbeKey(item, listOf(item, b), config)
+                val current = requireNotNull(probe(profile))
+                assertEquals(current, probe(profile.copy(name = "Renamed")))
+                assertFalse(current == requireNotNull(probe(profile.copy(model = "changed"))))
+                assertNull(probe(profile.copy(apiUrl = "http://192.168.1.11:8090/v1")))
+                assertNull(probe(profile.copy(enabled = false)))
+                assertNull(probe(profile.copy(batchMode = true)))
+                assertNull(AssistProfileResolver.gatewayProbeKey(profile, listOf(profile, profile), config))
+                val chosen = AssistProfileResolver.select(AssistPreferences(), profile)
+                assertFalse(AssistProfileResolver.permitsMemory(profile, chosen.copy(cloudMemory = true), config))
+                assertTrue(AssistProfileResolver.permitsMemory(profile, chosen.copy(gatewayMemory = true), config))
+            }
+            assertTrue(verified.gatewayExclusiveConnections.isEmpty())
+        }
+    }
 
     @Test
     fun pinnedModelNeverMovesOnRenameRemovalReorderOrEndpointChange() {

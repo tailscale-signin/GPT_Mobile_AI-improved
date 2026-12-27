@@ -196,11 +196,12 @@ class LocalMemoryGraphTool(
                     val source = requireNotNull(documents) { "Document memory is unavailable." }
                     if (operation == "search_documents") {
                         require(text("query").isNotBlank()) { "Provide a search query." }
-                        source.search(text("query"), message.chatId)
+                        source.search(text("query"), message.chatId, sameChatOnly = state.settings.sameChatOnly)
                     } else {
                         val document = source.dao.document(text("id"))
                         require(
                             document != null &&
+                                (scopedChatId == null || document.chatId == scopedChatId) &&
                                 boundary.accepts(document, message.chatId)
                         ) { "Document unavailable under current memory permissions." }
                         val limit = ((arguments["limit"] as? JsonPrimitive)?.intOrNull ?: 4000).coerceIn(1, 6000)

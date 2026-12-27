@@ -55,6 +55,41 @@ class DocumentSearchRecoveryTest {
         assertFalse(documents.search("Kotlin", first).contains("Kotlin evidence"))
     }
 
+    @Test fun originalChatOnlyKeepsItsAttachmentsAndExcludesSharedProjectDocumentsFromEveryLookup() = runBlocking {
+        val first = database.chatRoomDao().addChatRoom(ChatRoomV2(title = "First")).toInt()
+        val other = database.chatRoomDao().addChatRoom(ChatRoomV2(title = "Other")).toInt()
+        val dao = database.knowledgeDao()
+        dao.saveProject(KnowledgeProject("p", "Shared"))
+        dao.attachChat(KnowledgeProjectChat(first, "p"))
+        dao.attachChat(KnowledgeProjectChat(other, "p"))
+        val scopes = MemoryScopeResolver(database)
+        val documents = MemoryDocumentRepository(database, scopes, DocumentSearchIndex(database))
+        val local = documents.index("Local", "Kotlin attachment", chatId = first)
+        documents.index("Project", "Kotlin shared", projectId = "p")
+        documents.index("Other", "Kotlin sibling", chatId = other, projectId = "p")
+        val shared = documents.recall(first, "Kotlin")
+        assertEquals(3, shared.sources.size)
+        documents.validateRecall(shared)
+        assertTrue(runCatching { documents.validateRecall(shared.copy(sameChatOnly = true)) }.exceptionOrNull() is IllegalArgumentException)
+        for (repo in listOf(documents, MemoryDocumentRepository(database, scopes))) {
+            assertTrue(repo.search("sibling", first).contains("Kotlin sibling"))
+            assertFalse(repo.search("sibling", first, sameChatOnly = true).contains("Kotlin sibling"))
+            for (query in listOf("Kotlin", "overview", "whole document")) {
+                val reply = repo.recall(first, query, sameChatOnly = true)
+                assertEquals(local, reply.sources.single().document.id)
+                assertTrue(reply.text.contains("1 of 1"))
+                assertTrue(reply.text.contains("Kotlin attachment"))
+                assertFalse(reply.text.contains("Kotlin shared"))
+                assertFalse(reply.text.contains("Kotlin sibling"))
+                repo.validateRecall(reply)
+            }
+        }
+        val pending = documents.recall(first, "Kotlin", sameChatOnly = true)
+        documents.delete(local)
+        assertTrue(runCatching { documents.validateRecall(pending) }.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(documents.recall(first, "overview", sameChatOnly = true).text.isEmpty())
+    }
+
     @Test fun missingTriggerRebuildsRowsChangedWhileTriggerWasAbsent() = runBlocking {
         val chat = database.chatRoomDao().addChatRoom(ChatRoomV2(title = "Recall")).toInt()
         val index = DocumentSearchIndex(database)

@@ -149,18 +149,25 @@ internal fun AssistProfileDropdown(vm: VirtualAssistViewModel, p: AssistPreferen
     val nav = LocalMemoryNavigation.current
     val selected = AssistProfileResolver.resolve(profiles, p, settings)
     var expanded by remember { mutableStateOf(false) }
-    fun problem(profile: PlatformV2) = AssistProfileResolver.issue(profile, profiles) ?: when (statuses[profile.uid]?.status) {
+    val observations = remember(profiles, settings) {
+        profiles.mapNotNull { profile ->
+            AssistProfileResolver.gatewayProbeKey(profile, profiles, settings)?.let { profile.uid to it }
+        }.toMap()
+    }
+    fun statusOf(profile: PlatformV2) = observations[profile.uid]?.let { statuses[it]?.status }
+    fun problem(profile: PlatformV2) = AssistProfileResolver.issue(profile, profiles) ?: when (statusOf(profile)) {
         GatewayAvailabilityStatus.OFFLINE -> "Offline"
         GatewayAvailabilityStatus.ACCESS_DENIED -> "Access denied"
         GatewayAvailabilityStatus.MODEL_UNAVAILABLE -> "Model unavailable"
         GatewayAvailabilityStatus.INCOMPATIBLE -> "Incompatible"
+        GatewayAvailabilityStatus.NOT_GATEWAY -> "Gateway unavailable"
         GatewayAvailabilityStatus.CONFIGURATION_REQUIRED -> "Setup required"
         GatewayAvailabilityStatus.NOT_READY -> "Not ready"
         GatewayAvailabilityStatus.DRAINING -> "Shutting down"
         else -> null
     }
     fun subtitle(profile: PlatformV2): String {
-        val status = problem(profile) ?: when (statuses[profile.uid]?.status) {
+        val status = problem(profile) ?: when (statusOf(profile)) {
             GatewayAvailabilityStatus.BUSY_QUEUE -> "Queued"
             GatewayAvailabilityStatus.MODEL_LOADING -> "Loading model"
             GatewayAvailabilityStatus.CHECKING -> "Checking"

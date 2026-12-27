@@ -1438,7 +1438,7 @@ class ChatRepositoryImplTest {
     }
 
     @Test fun documentOnlyRecallIsRevalidatedAtPhysicalDispatchAfterDeletionOrConsentRevocation() = runBlocking {
-        for (mode in listOf("allowed", "deleted", "revoked", "regranted_during_preparation", "privacy_changed_during_validation", "profile_revoked_during_validation", "consent_revoked_during_final_validation", "consent_regranted_during_final_validation")) {
+        for (mode in listOf("allowed", "deleted", "revoked", "same_chat", "regranted_during_preparation", "privacy_changed_during_validation", "profile_revoked_during_validation", "consent_revoked_during_final_validation", "consent_regranted_during_final_validation")) {
             val storage = object : SecretVault {
                 val values = mutableMapOf<String, ByteArray>()
                 override suspend fun put(secretRef: String, secret: ByteArray) {
@@ -1451,7 +1451,7 @@ class ChatRepositoryImplTest {
             }
             val facts = FactVaultRepository(storage, dev.chungjungsoo.gptmobile.data.rag.KnowledgeGraphEngine())
             facts.setEnabled(true)
-            facts.updateSettings(facts.state.value.settings.copy(allowCloudRecall = true))
+            facts.updateSettings(facts.state.value.settings.copy(allowCloudRecall = true, sameChatOnly = mode == "same_chat"))
             assertTrue(facts.state.value.facts.isEmpty())
             val document = dev.chungjungsoo.gptmobile.data.knowledge.KnowledgeDocument("doc", "Saved document", "revision", chatId = 1)
             val evidence = "Document-only confidential excerpt."
@@ -1476,12 +1476,13 @@ class ChatRepositoryImplTest {
                 null
             }
             coEvery { documents.scopeForChat(any()) } returns dev.chungjungsoo.gptmobile.data.knowledge.MemoryScope()
-            coEvery { documents.recall(any(), any(), any()) } coAnswers {
+            coEvery { documents.recall(any(), any(), any(), any()) } coAnswers {
+                assertEquals(mode == "same_chat", arg<Boolean>(3))
                 if (mode == "regranted_during_preparation") {
                     facts.updateSettings(facts.state.value.settings.copy(allowCloudRecall = false))
                     facts.updateSettings(facts.state.value.settings.copy(allowCloudRecall = true))
                 }
-                packet
+                packet.copy(sameChatOnly = arg<Boolean>(3))
             }
             coEvery { documents.validateRecall(any()) } coAnswers {
                 check(!deleted) { "DOCUMENT_RECALL_STALE: document deleted" }
@@ -1526,7 +1527,7 @@ class ChatRepositoryImplTest {
             )
             val states = createRepository(groqAPI = api, factVault = facts, settingsOverride = settings, persistenceOverride = persistence, knowledgeOverride = documents, privacyModeOverride = privacyStore)
                 .completeChat(listOf(MessageV2(id = 2, chatId = 1, content = "Recall my saved document", platformType = null)), emptyList(), platform, runId = "document-$mode").toList()
-            if (mode == "allowed" || mode == "privacy_changed_during_validation") {
+            if (mode == "allowed" || mode == "same_chat" || mode == "privacy_changed_during_validation") {
                 assertEquals("mode=$mode states=$states", 1, api.streamCalls)
                 assertTrue("mode=$mode states=$states", states.none { it is ApiState.Error })
                 assertTrue("mode=$mode", api.lastRequest!!.messages.first().content.toString().contains(evidence))
@@ -2283,7 +2284,7 @@ class ChatRepositoryImplTest {
 
     @Test
     fun `research recall reaches actual request only with consent and dispatch validation`() = runBlocking {
-        for (mode in listOf("denied", "allowed", "revoked")) {
+        for (mode in listOf("denied", "allowed", "revoked", "same_chat")) {
             val storage = object : SecretVault {
                 private val values = mutableMapOf<String, ByteArray>()
                 override suspend fun put(secretRef: String, secret: ByteArray) {
@@ -2296,7 +2297,7 @@ class ChatRepositoryImplTest {
             }
             val facts = dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository(storage, dev.chungjungsoo.gptmobile.data.rag.KnowledgeGraphEngine())
             facts.setEnabled(true)
-            facts.updateSettings(facts.state.value.settings.copy(allowCloudRecall = true))
+            facts.updateSettings(facts.state.value.settings.copy(allowCloudRecall = true, sameChatOnly = mode == "same_chat"))
             val platform = groqPlatform(false, "model")
             val features = dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(
                 researchFeature = dev.chungjungsoo.gptmobile.data.research.feature.ResearchFeatureSettings(researchMemory = true, shareResearchRecall = mode != "denied")

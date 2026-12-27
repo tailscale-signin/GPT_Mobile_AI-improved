@@ -8,9 +8,10 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.chungjungsoo.gptmobile.data.context.CapturedProviderAuthority
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.github.engineeringConfig
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityRepository
-import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayAvailabilityTargets
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityTarget
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
@@ -77,7 +78,10 @@ class VirtualAssistViewModel @Inject constructor(
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     internal val connections = combine(savedProfiles, features) { profiles, current ->
-        gatewayAvailabilityTargets(profiles, current, forGitHub = false).filter { it.config != null }
+        profiles.mapNotNull { profile ->
+            val observation = AssistProfileResolver.gatewayProbeKey(profile, profiles, current) ?: return@mapNotNull null
+            GatewayAvailabilityTarget(observation, profile.uid, profile.name, profile.model, profile.engineeringConfig(), engineeringBinding = false)
+        }
     }.distinctUntilChanged().flatMapLatest { targets -> availability?.observe(targets) ?: flowOf(emptyMap()) }
 
     val profiles = savedProfiles.map { list ->

@@ -1312,7 +1312,20 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/WebMessageLimitsTest.kt",
     "scripts/validation/WebGatewayRoundTripTest.kt",
     "scripts/validation/source_diagnostics_host.py",
-    "scripts/validation/web_gateway_bridge.py"
+    "scripts/validation/web_gateway_bridge.py",
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/memory/MemoryDurabilityInstrumentedTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecall.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalMemoryGraphTool.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/knowledge/DocumentRecallPacket.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/knowledge/MemoryDocumentRepository.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/knowledge/DocumentSearchRecoveryTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/knowledge/MemoryDocumentRecallTest.kt",
+    "docs/repairs/evidence/memory-assistant-2026-12-27/connected-memory.json",
+    "docs/repairs/evidence/memory-assistant-2026-12-27/delegation/ResearchHash.kt.txt",
+    "docs/repairs/evidence/memory-assistant-2026-12-27/delegation/TemplateRole.kt.txt",
+    "docs/repairs/evidence/memory-assistant-2026-12-27/delegation/receipt.json",
+    "docs/repairs/evidence/memory-assistant-2026-12-27/delegation/run.sh"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

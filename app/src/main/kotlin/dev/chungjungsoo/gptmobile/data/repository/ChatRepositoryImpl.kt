@@ -3521,7 +3521,13 @@ class ChatRepositoryImpl @Inject constructor(
                         delegatedTools = aggregatedTools.filterNot { it.realToolName == "delegate_to_model" }
                         // The model calls the aggregate name, while local workers can call individual
                         // engines. Preserve both snapshots, preferring aggregate metadata on a name collision.
-                        val traceTools = (aggregatedTools + boundedTools).distinctBy { it.modelToolName }
+                        // Assistant memory searches stay out of model and delegate catalogs, even after discovery.
+                        val recallTools = if (toolPreparation.assistantGrant != null && connectedMemoryTools.isNotEmpty()) {
+                            bindAuthorizedTools(connectedMemoryTools, behavior, connectedMemoryTools, false, false, appSearchPlan, acquisitionBudget, toolBudget, runId, searchPolicy)
+                        } else {
+                            boundedTools.filter { bounded -> connectedMemoryTools.any { it.modelToolName == bounded.modelToolName && it.connectionUid == bounded.connectionUid } }
+                        }
+                        val traceTools = (aggregatedTools + boundedTools + recallTools).distinctBy { it.modelToolName }
                         val trace = ToolTraceSession(runId, traceTools, toolEventRecorder, traceSequences)
                         // Retain maximum fitting context unless the user explicitly enables history compression.
                         var preparedTurns = if (localResearch && delegationConfig.compressRemoteSynthesisHistory) {
@@ -3547,11 +3553,12 @@ class ChatRepositoryImpl @Inject constructor(
                                 val consent = requireNotNull(connectedMemoryConsent)
                                 consent.beginRecall()
                                 val brief = ConnectedMemoryRecall.recall(
-                                    boundedTools.filter { bounded -> connectedMemoryTools.any { it.modelToolName == bounded.modelToolName } },
+                                    recallTools,
                                     latestUser.content,
                                     memorySettings.settings,
                                     "$runId:memory",
-                                    stillEnabled = consent::isCurrent
+                                    stillEnabled = consent::isCurrent,
+                                    effort = recallPreparation.effort
                                 ) { tool, id, arguments ->
                                     val call = ProviderEvent.ToolCall(id, tool.modelToolName, arguments)
                                     val event = trace.start(call)
@@ -5520,7 +5527,12 @@ class ChatRepositoryImpl @Inject constructor(
             (platform.isPrivateDestination() || memorySettings.settings.allowCloudRecall) &&
             !platform.disableAllTools &&
             !platform.disableLocalTools
-        val connectedMemoryTools = if (canRecallDocuments && memorySettings != null && !platform.excludesMemory()) ConnectedMemoryRecall.select(taskRoutedTools, memorySettings.settings) else emptyList()
+        val connectedMemoryTools = if (canRecallDocuments && memorySettings != null && !platform.excludesMemory() && runId !in privateMemoryRuns) {
+            val candidates = if (toolPreparation.assistantGrant != null) toolPreparation.assistantConnectors else taskRoutedTools
+            ConnectedMemoryRecall.select(candidates, memorySettings.settings)
+        } else {
+            emptyList()
+        }
         val documentConsentGeneration = factVault?.recallGeneration()
         val connectedMemoryConsent = if (connectedMemoryTools.isNotEmpty() && memorySettings != null && documentConsentGeneration != null) {
             dev.chungjungsoo.gptmobile.data.agent.tool.ConnectedMemoryRecallConsent(
@@ -5540,7 +5552,7 @@ class ChatRepositoryImpl @Inject constructor(
                 prepareResearchMemory(platform, researchTask, latestUser?.chatId, !input.verificationOnlyRequested && preparationPlan.kind == dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.REQUIRED_WORK && !synthesisRun && !privateConversation, latestUser?.id ?: 0, input.chatToolConfig)
             }
             val documents = measurePreparation(runId, PreparationPhase.SOURCE_COLLECTION) {
-                if (exclusions.documents || platform.excludesMemory() || !canRecallDocuments) null else latestUser?.let { knowledge?.recall(it.chatId, it.content) }
+                if (exclusions.documents || platform.excludesMemory() || !canRecallDocuments) null else latestUser?.let { knowledge?.recall(it.chatId, it.content, sameChatOnly = memorySettings?.settings?.sameChatOnly == true) }
             }
             research.await() to documents
         }
@@ -5551,6 +5563,7 @@ class ChatRepositoryImpl @Inject constructor(
             require(
                 consent?.enabled == true &&
                     consent.settings.recallEnabled &&
+                    (!consent.settings.sameChatOnly || documentRecall?.sameChatOnly == true) &&
                     (platform.isPrivateDestination() || consent.settings.allowCloudRecall)
             ) { "DOCUMENT_RECALL_STALE: Document recall consent was revoked. Prepare the request again." }
         }
@@ -5870,6 +5883,7 @@ class ChatRepositoryImpl @Inject constructor(
             val memory = factVault?.state?.value ?: return false
             return memory.enabled &&
                 memory.settings.recallEnabled &&
+                !memory.settings.sameChatOnly &&
                 live.researchFeature.researchMemory &&
                 live.researchFeature.enabled &&
                 live.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH) &&
@@ -6359,7 +6373,8 @@ class ChatRepositoryImpl @Inject constructor(
         val latestUser: MessageV2?,
         val researchTask: String,
         val taskRoutedTools: List<ResolvedAgentTool>,
-        val recalled: FactRecall
+        val recalled: FactRecall,
+        val effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
     )
 
     private suspend fun assistantAllowsMemory(
@@ -6494,7 +6509,7 @@ class ChatRepositoryImpl @Inject constructor(
                 it.connectionUid == null && it.realToolName in setOf("memory", "calculate_expression", "delegate_to_model")
             }
         }
-        return PrimaryRecallPreparation(latestUser, researchTask, taskRoutedTools, recalled)
+        return PrimaryRecallPreparation(latestUser, researchTask, taskRoutedTools, recalled, effort)
     }
 
     private data class PrimaryPreparationInput(
@@ -6989,7 +7004,8 @@ class ChatRepositoryImpl @Inject constructor(
         val privateConversation: Boolean,
         val resolvedTools: List<ResolvedAgentTool>,
         val unavailableConnections: List<String>,
-        val assistantGrant: AssistMemoryGrant?
+        val assistantGrant: AssistMemoryGrant?,
+        val assistantConnectors: List<ResolvedAgentTool>
     )
 
     private suspend fun preparePrimaryToolContext(
@@ -7056,8 +7072,10 @@ class ChatRepositoryImpl @Inject constructor(
         val assistantChat = effectiveUserMessages.lastOrNull()?.let { messageV2Dao.isAssistantChat(it.chatId) } == true
         val grant = if (assistantChat) assistantFeed?.get()?.recallGrant() else null
         val privateConversation = memoryBoundary?.isTemporary == true || (assistantChat && !assistantAllowsMemory(grant?.preferences, platform, runFeatures))
-        val resolvedTools = preparePrimaryTools(
+        val scopedTools = preparePrimaryTools(
             platform, chatToolConfig, effectiveUserMessages, taskRecovery, preparationPlan, preparationStarted, sourceAcquisitionRequested, supportsTools, privateConversation, contextTurns, runId, unavailableConnections,
+            assistantChat = assistantChat,
+            excluded = admission.exclusions.facts.isNotEmpty() || admission.exclusions.documents,
             readReference = input.readReference,
             searchPolicy = admission.searchPolicy,
             webEvidenceOnly = chatToolConfig?.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
@@ -7077,14 +7095,10 @@ class ChatRepositoryImpl @Inject constructor(
             prepareRecovery = prepareRecovery,
             onRecovery = onRecovery
         )
-        // Assistant and excluded turns have one filtered recall plan. An unrestricted graph lookup
-        // could reintroduce a skipped record or use a different destination after preparation.
-        val boundRecall = assistantChat || admission.exclusions.facts.isNotEmpty()
-        val admittedTools = resolvedTools.filterNot {
-            (chatToolConfig?.github != null && !admittedPolicy.enabled && it.realToolName == "delegate_to_model") ||
-                (boundRecall && it.connectionUid == null && it.realToolName == "memory")
+        val admittedTools = scopedTools.model.filterNot {
+            chatToolConfig?.github != null && !admittedPolicy.enabled && it.realToolName == "delegate_to_model"
         }
-        return PrimaryToolPreparation(preparationPlan, synthesisRun, supportsTools, privateConversation, admittedTools, unavailableConnections, grant)
+        return PrimaryToolPreparation(preparationPlan, synthesisRun, supportsTools, privateConversation, admittedTools, unavailableConnections, grant, scopedTools.automatic)
     }
 
     /** Delivery, correction and continuation have distinct funded work identities. */
@@ -7101,19 +7115,21 @@ class ChatRepositoryImpl @Inject constructor(
         contextTurns: List<ConversationTurn>,
         runId: String,
         unavailableConnections: MutableList<String>,
+        assistantChat: Boolean,
+        excluded: Boolean,
         readReference: GitHubReadReference?,
         searchPolicy: dev.chungjungsoo.gptmobile.data.agent.tool.SearchMergePolicy,
         webEvidenceOnly: Boolean,
         delegate: suspend (PlatformV2, String, Int) -> String,
         prepareRecovery: suspend (List<ResolvedAgentTool>) -> dev.chungjungsoo.gptmobile.data.agent.ResponseRecoveryContext?,
         onRecovery: (dev.chungjungsoo.gptmobile.data.agent.ResponseRecoveryContext?) -> Unit
-    ): List<ResolvedAgentTool> {
+    ): ConnectedMemoryRecall.Catalog {
         val privateTurn = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] != null
         if (dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.offlineEvidence(taskRecovery?.originalRequest ?: effectiveUserMessages.lastOrNull()?.content.orEmpty())) {
             // A supplied-evidence turn must not reopen the previous live task or
             // acquire a cold discovery directory. The previous durable work remains.
             onRecovery(null)
-            return emptyList()
+            return ConnectedMemoryRecall.Catalog(emptyList())
         }
         var recovery: dev.chungjungsoo.gptmobile.data.agent.ResponseRecoveryContext? = null
         val activeWeb = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]
@@ -7125,23 +7141,20 @@ class ChatRepositoryImpl @Inject constructor(
             return resolved.connectionUid != null &&
                 dev.chungjungsoo.gptmobile.data.research.ReaderCapabilityRegistry.readsUrl(resolved.tool.definition, resolved.realToolName)
         }
-        suspend fun resolveAuthorizedTools(cachedOnly: Boolean = true): List<ResolvedAgentTool> {
-            val catalog = if (preparationPlan.kind == dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.DIRECT || platform.disableAllTools || (!supportsTools && !sourceAcquisitionRequested)) {
+        suspend fun resolveAuthorizedTools(cachedOnly: Boolean = true): ConnectedMemoryRecall.Catalog {
+            val discovered = if (preparationPlan.kind == dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.DIRECT || platform.disableAllTools || (!supportsTools && !sourceAcquisitionRequested)) {
                 emptyList()
             } else {
                 agentToolResolver.resolve(platform.uid, chatToolConfig, effectiveUserMessages.lastOrNull()?.let { message -> taskRecovery?.let { message.copy(id = it.sourceMessageId, content = it.originalRequest) } ?: message }, delegate, onConnectionError = { if (it !in unavailableConnections) unavailableConnections += it }, cachedCataloguesOnly = cachedOnly, requestedModel = platform.model, webEvidenceOnly = webEvidenceOnly).filterNot { resolved ->
                     (readReference != null && (!resolved.nativeGitHub || resolved.connectionUid != chatToolConfig?.github?.connectionUid || dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(resolved.modelToolName) != readReference.kind?.operation)) ||
                         ((taskRecovery?.primaryOnly == true || chatToolConfig?.combined != null) && resolved.realToolName == "delegate_to_model") ||
                         (chatToolConfig?.combined?.plan?.searchAllowed == false && resolved.isWebSearchEngine()) ||
-                        restrictedWebTool(resolved) ||
-                        privateConversation &&
-                        (
-                            resolved.connectionUid in factVault?.state?.value?.settings?.externalMemoryConnections.orEmpty() ||
-                                resolved.realToolName in setOf("memory", "create_entities", "create_relations", "add_observations", "search_nodes", "read_graph", "open_nodes") ||
-                                Regex("(?i)memory|memories|remember").containsMatchIn(resolved.realToolName + " " + resolved.tool.definition.description)
-                            )
+                        restrictedWebTool(resolved)
                 }
             }
+            val settings = if (discovered.isEmpty()) null else factVault?.state?.value?.settings
+            val scoped = ConnectedMemoryRecall.catalog(discovered, settings, assistantChat, privateConversation, excluded)
+            val catalog = scoped.model
             // Saved answer recovery is independent of native tool support. In particular,
             // text-only free routes must receive their own saved tail instead of rerunning
             // the original question unchanged. The loader still validates every source.
@@ -7155,7 +7168,7 @@ class ChatRepositoryImpl @Inject constructor(
                 effectiveUserMessages.lastOrNull(),
                 chatToolConfig
             )
-            return catalog.map { resolved ->
+            val prepared = catalog.map { resolved ->
                 val executor = recovery?.reuseCompletedTool(resolved.tool, resolved.realToolName, resolved.connectionUid, resolved.shareableReadOnly, resolved.canReuseResult) ?: resolved.tool
                 resolved.copy(
                     turnSearch = sharing?.publicSearch(resolved, buildSharedToolIdentity(resolved)),
@@ -7170,25 +7183,30 @@ class ChatRepositoryImpl @Inject constructor(
                     ResolvedAgentTool(it, null, "Saved response", it.definition.name, it.definition.name, shareableReadOnly = true)
                 }
             )
+            val automatic = scoped.automatic.map { resolved ->
+                resolved.copy(tool = MeasuredAgentTool(resolved.tool, approvedReadOnly = resolved.shareableReadOnly, operationEffect = resolved.operationEffect))
+            }
+            return ConnectedMemoryRecall.Catalog(prepared, automatic)
         }
         val cacheObservation = dev.chungjungsoo.gptmobile.data.readiness.ReadinessCacheObservation()
-        fun deferredToolDirectory(): List<ResolvedAgentTool> {
-            if (privateTurn) return emptyList()
+        fun deferredToolDirectory(): ConnectedMemoryRecall.Catalog {
+            if (privateTurn) return ConnectedMemoryRecall.Catalog(emptyList())
             val task = effectiveUserMessages.lastOrNull()?.content.orEmpty()
-            if (dev.chungjungsoo.gptmobile.data.agent.CombinedTaskContract.from(task).historicalSurvey && !sourceAcquisitionRequested && !Regex("(?i)\\b(?:search|sources|citations|tools|verify|latest|current|today)\\b").containsMatchIn(task)) return emptyList()
+            if (dev.chungjungsoo.gptmobile.data.agent.CombinedTaskContract.from(task).historicalSurvey && !sourceAcquisitionRequested && !Regex("(?i)\\b(?:search|sources|citations|tools|verify|latest|current|today)\\b").containsMatchIn(task)) return ConnectedMemoryRecall.Catalog(emptyList())
             val acquired = java.util.concurrent.ConcurrentHashMap<String, ResolvedAgentTool>()
             val directory = dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog(emptyList(), effectiveUserMessages.lastOrNull()?.content.orEmpty(), githubMode = chatToolConfig?.github != null, acquireCold = { _, _ ->
-                val fresh = dev.chungjungsoo.gptmobile.data.agent.tool.aggregateWebSearch(resolveAuthorizedTools(cachedOnly = false), policy = searchPolicy)
+                val fresh = dev.chungjungsoo.gptmobile.data.agent.tool.aggregateWebSearch(resolveAuthorizedTools(cachedOnly = false).model, policy = searchPolicy)
                 fresh.forEach { acquired[it.modelToolName] = it }
                 fresh.map { it.tool.definition }
             })
-            return listOf(ResolvedAgentTool(directory, null, "Authorized tool directory", directory.definition.name, directory.definition.name, dynamicTools = { acquired.values.toList() }, progressiveCatalog = directory))
+            val tool = ResolvedAgentTool(directory, null, "Authorized tool directory", directory.definition.name, directory.definition.name, dynamicTools = { acquired.values.toList() }, progressiveCatalog = directory)
+            return ConnectedMemoryRecall.Catalog(listOf(tool))
         }
         val resolvedTools = measurePreparation(runId, PreparationPhase.TOOL_DISCOVERY) {
             withContext(cacheObservation) {
                 if (chatToolConfig?.github == null && preparationPlan.kind == dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.CONTEXTUAL && !sourceAcquisitionRequested) {
                     kotlinx.coroutines.withTimeoutOrNull(preparationPlan.remainingMillis(preparationStarted)) { resolveAuthorizedTools() }
-                        ?: if (platform.disableAllTools || !supportsTools) emptyList() else deferredToolDirectory()
+                        ?: if (platform.disableAllTools || !supportsTools) ConnectedMemoryRecall.Catalog(emptyList()) else deferredToolDirectory()
                 } else {
                     resolveAuthorizedTools()
                 }

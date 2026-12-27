@@ -2215,17 +2215,32 @@ class ChatRepositoryImplTest {
         assertEquals(2, api.streamChatCompletionCalls)
     }
 
-    @Test(expected = CancellationException::class)
+    @Test
     fun `memory cancellation still cancels the response`() = runBlocking {
         val facts = mockk<FactVaultRepository>(relaxed = true)
-        coEvery { facts.prepareTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), effort = any()) } throws CancellationException("Stopped")
-        createRepository(factVault = facts).completeChat(
-            userMessages = listOf(MessageV2(id = 1, chatId = 1, content = "Recall my saved preferences", platformType = null)),
-            assistantMessages = emptyList(),
-            platform = customPlatform(),
-            runId = "memory-cancelled"
-        ).toList()
-        Unit
+        // Tool discovery reads the current vault policy before required recall begins.
+        every { facts.state } returns MutableStateFlow(FactVaultSnapshot(enabled = true))
+        coEvery { facts.scopeForChat(1) } returns dev.chungjungsoo.gptmobile.data.knowledge.MemoryScope()
+        val cancelled = CancellationException("Stopped during memory recall")
+        val question = "Recall my saved preferences"
+        coEvery { facts.prepareTurn(question, 1, 1, any(), any(), any(), any(), any(), any(), effort = any()) } throws cancelled
+        val api = RecordingOpenAIAPI()
+        val states = mutableListOf<ApiState>()
+
+        val failure = runCatching {
+            createRepository(openAIAPI = api, factVault = facts).completeChat(
+                userMessages = listOf(MessageV2(id = 1, chatId = 1, content = question, platformType = null)),
+                assistantMessages = emptyList(),
+                platform = customPlatform(),
+                runId = "memory-cancelled"
+            ).toList(states)
+        }.exceptionOrNull()
+
+        io.mockk.coVerify(exactly = 1) { facts.prepareTurn(question, 1, 1, any(), any(), any(), any(), any(), any(), effort = any()) }
+        assertTrue("Expected recall cancellation. States: ${states.map { it.javaClass.simpleName }}", failure is CancellationException)
+        assertEquals(cancelled.message, failure?.message)
+        assertTrue(states.none { it is ApiState.Error || it is ApiState.MemoryRecalled })
+        assertEquals(0, api.streamChatCompletionCalls)
     }
 
     @Test

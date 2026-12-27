@@ -585,67 +585,75 @@ fun OpponentChatBubble(
                             // edited passage stays visible when the user presses Done.
                             LaunchedEffect(contentIdentity) { onShowQuestionText() }
                         }
-                        dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceAnswerPresentation(
-                            text = displayedText,
-                            richText = voiceRichText,
-                            identity = bodyIdentity,
-                            isLoading = isLoading,
-                            privacyProtectedValues = privacyProtectedValues,
-                            enabled = !holdGitHubAnswer && !useTimeline,
-                            animateResponse = debugSettings.responseAnimation,
-                            hasAdditionalDetails = combinedManifest != null || originalSource != null || effectiveExecutionTrace && hasDetails,
-                            color = if (isError) MaterialTheme.colorScheme.error else progressInk ?: MaterialTheme.colorScheme.onSurface
-                        ) {
-                            AssistantChronologicalContent(
-                                previewSummary = progressOnly,
-                                privacyProtectedValues = privacyProtectedValues.takeIf { voiceRichText == displayedText }.orEmpty(),
-                                selectedModel = agentRun?.modelSnapshot,
-                                outputTrace = agentRun?.let { dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner(it.runId, it.ownershipFence, "0", it.assistantMessageId, it.profileUid) },
-                                animateResponse = debugSettings.responseAnimation,
-                                timeline = answerTimeline,
-                                proseColor = progressInk ?: if (hasFinalGitHubAnswer) {
-                                    finalGitHubColor
-                                } else {
-                                    profileColorIdentity?.let {
-                                        ProfileAttributionPalette.foreground(
-                                            it,
-                                            bubbleColor.compositeOver(MaterialTheme.colorScheme.background)
-                                        )
-                                    }
-                                },
-                                responseSurface = bubbleColor.compositeOver(MaterialTheme.colorScheme.background),
-                                toolEvents = processToolEvents,
-                                fallbackText = restoredText ?: voiceRichText,
-                                fallbackThoughts = if (voicePresentation) "" else visibleThoughts,
-                                contentIdentity = bodyIdentity,
+                        Column(Modifier.fillMaxWidth()) {
+                            dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceAnswerPresentation(
+                                text = displayedText,
+                                richText = voiceRichText,
+                                identity = bodyIdentity,
                                 isLoading = isLoading,
-                                debugMode = debugMode,
-                                showExecutionTrace = effectiveExecutionTrace,
-                                showHeader = false,
-                                beforeAnswer = {
-                                    if (!LocalPrivateChat.current && privacyProtectedValues.isEmpty() && !isLoading) {
-                                        val references = remember(timeline) { timeline.flatMap { it.recalledFacts } }
-                                        if (references.isNotEmpty()) MemoryReceipt(conversationId, references)
-                                    }
-                                    githubChoicePreview()
-                                    if (githubPresentation?.progressOnly == true) {
-                                        Text(if (isLoading) "Progress update" else "Saved progress", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                },
-                                debugSettings = debugSettings,
-                                debugMemorySources = debugMemorySources,
-                                showReasoning = showReasoning && !voicePresentation,
-                                isError = isError,
-                                expanded = activityExpanded,
-                                onExpandedChange = { activityExpanded = it },
-                                articleCards = articleCards,
-                                combinedWording = combinedWording,
-                                splitForPassageIndicators = splitForPassageIndicators,
-                                passageIndicators = passageIndicators,
-                                combinedManifest = combinedManifest,
-                                originalSource = originalSource,
-                                loadCombinedBlocks = loadCombinedBlocks
-                            )
+                                privacyProtectedValues = privacyProtectedValues,
+                                enabled = !holdGitHubAnswer && !useTimeline,
+                                animateResponse = debugSettings.responseAnimation,
+                                hasAdditionalDetails = combinedManifest != null || originalSource != null || effectiveExecutionTrace && hasDetails,
+                                color = if (isError) MaterialTheme.colorScheme.error else progressInk ?: MaterialTheme.colorScheme.onSurface
+                            ) {
+                                AssistantChronologicalContent(
+                                    previewSummary = progressOnly,
+                                    privacyProtectedValues = privacyProtectedValues.takeIf { voiceRichText == displayedText }.orEmpty(),
+                                    selectedModel = agentRun?.modelSnapshot,
+                                    outputTrace = agentRun?.let { dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner(it.runId, it.ownershipFence, "0", it.assistantMessageId, it.profileUid) },
+                                    animateResponse = debugSettings.responseAnimation,
+                                    timeline = answerTimeline,
+                                    proseColor = progressInk ?: if (hasFinalGitHubAnswer) {
+                                        finalGitHubColor
+                                    } else {
+                                        profileColorIdentity?.let {
+                                            ProfileAttributionPalette.foreground(
+                                                it,
+                                                bubbleColor.compositeOver(MaterialTheme.colorScheme.background)
+                                            )
+                                        }
+                                    },
+                                    responseSurface = bubbleColor.compositeOver(MaterialTheme.colorScheme.background),
+                                    toolEvents = processToolEvents,
+                                    fallbackText = restoredText ?: voiceRichText,
+                                    fallbackThoughts = if (voicePresentation) "" else visibleThoughts,
+                                    contentIdentity = bodyIdentity,
+                                    isLoading = isLoading,
+                                    debugMode = debugMode,
+                                    showExecutionTrace = effectiveExecutionTrace,
+                                    showHeader = false,
+                                    beforeAnswer = {
+                                        if (!LocalPrivateChat.current && privacyProtectedValues.isEmpty() && !isLoading) {
+                                            val references = remember(timeline) { timeline.flatMap { it.recalledFacts } }
+                                            if (references.isNotEmpty()) MemoryReceipt(conversationId, references)
+                                        }
+                                        githubChoicePreview()
+                                        if (githubPresentation?.progressOnly == true) {
+                                            Text(if (isLoading) "Progress update" else "Saved progress", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    },
+                                    debugSettings = debugSettings,
+                                    debugMemorySources = debugMemorySources,
+                                    showReasoning = showReasoning && !voicePresentation,
+                                    isError = isError,
+                                    expanded = activityExpanded,
+                                    onExpandedChange = { activityExpanded = it },
+                                    articleCards = articleCards,
+                                    combinedWording = combinedWording,
+                                    splitForPassageIndicators = splitForPassageIndicators,
+                                    passageIndicators = passageIndicators,
+                                    combinedManifest = combinedManifest,
+                                    originalSource = originalSource,
+                                    loadCombinedBlocks = loadCombinedBlocks
+                                )
+                            }
+                            if (!LocalPrivateChat.current && privacyProtectedValues.isEmpty() && !holdGitHubAnswer && !progressOnly && originalSource == null) {
+                                val gallery = remember(displayedTimeline) { displayedTimeline.displayPhotoGroups() }
+                                if (gallery.isNotEmpty()) {
+                                    androidx.compose.runtime.key(contentIdentity) { FreePhotoGallery(gallery, Modifier.padding(horizontal = 12.dp)) }
+                                }
+                            }
                         }
                     }
                     if (standaloneOutcome) TaskProgressHeading(outcome, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))

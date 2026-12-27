@@ -1,0 +1,113 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.chat
+
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
+import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
+import kotlinx.coroutines.test.StandardTestDispatcher
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [34, 36])
+class FreePhotoGalleryTest {
+    @get:Rule val compose = createComposeRule(effectContext = StandardTestDispatcher())
+
+    private val paris = PhotoHit(
+        title = "Seine at dusk",
+        page = "https://example.org/paris",
+        creator = "Lou",
+        license = "CC BY",
+        licenseUrl = "https://creativecommons.org/licenses/by/4.0/",
+        provider = "WordPress via Openverse"
+    )
+    private val coast = paris.copy(title = "Sea cliffs", page = "https://example.org/normandy", creator = "Sam")
+    private var groups by mutableStateOf(listOf(PhotoGroup("France", listOf(paris, coast))))
+    private val opened = mutableListOf<String>()
+
+    private fun render(available: Boolean = true) {
+        val bitmap = if (available) Bitmap.createBitmap(32, 20, Bitmap.Config.ARGB_8888) else null
+        val handler = object : UriHandler {
+            override fun openUri(uri: String) {
+                opened += uri
+            }
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalUriHandler provides handler) {
+                MaterialTheme { FreePhotoGallery(groups, loadPreview = { bitmap }) }
+            }
+        }
+    }
+
+    @Test
+    fun galleryOpensInPlaceAndOnlyExplicitLinkTapsLeaveChat() {
+        render()
+        compose.onNodeWithText("France").assertIsDisplayed()
+        compose.onNodeWithText("Made using Openverse.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText(paris.title).performClick()
+        compose.onNodeWithText("1 / 2").assertIsDisplayed()
+        assertEquals(emptyList<String>(), opened)
+        compose.onNodeWithText("CC BY").performClick()
+        compose.onNodeWithText("Open source").performClick()
+        assertEquals(listOf(paris.licenseUrl, paris.page), opened)
+        compose.onNodeWithContentDescription("Close photo viewer").performClick()
+        compose.onNodeWithText("1 / 2").assertDoesNotExist()
+    }
+
+    @Test
+    fun zoomCanResetAndSwipeSurvivesMoreResults() {
+        render()
+        compose.onNodeWithText(paris.title).performClick()
+        compose.onNodeWithContentDescription("Zoom in").performClick()
+        compose.onNodeWithText("150%").performClick()
+        compose.onNodeWithText("100%").assertIsDisplayed()
+        compose.runOnIdle { groups = groups + PhotoGroup("More", listOf(paris.copy(page = "https://example.org/other", title = "River"))) }
+        compose.onNodeWithContentDescription(paris.title).performTouchInput { swipeLeft() }
+        compose.onNodeWithText("2 / 2").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Previous photo").performClick()
+        compose.onNodeWithText("1 / 2").assertIsDisplayed()
+        assertEquals(emptyList<String>(), opened)
+    }
+
+    @Test
+    fun expiredPreviewRetainsAttributionAndPageWithoutAutomaticNavigation() {
+        groups = listOf(PhotoGroup("France", listOf(paris)))
+        render(available = false)
+        compose.onNodeWithText("Preview expired").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Lou · WordPress via Openverse").assertIsDisplayed()
+        assertEquals(emptyList<String>(), opened)
+        compose.onNodeWithText("Open source").performClick()
+        assertEquals(listOf(paris.page), opened)
+    }
+
+    @Test
+    fun malformedSavedLinksCannotLaunchAnExternalApp() {
+        groups = listOf(PhotoGroup("France", listOf(paris.copy(page = "intent://example", licenseUrl = "file:///sdcard/file"))))
+        render()
+        compose.onNodeWithText(paris.title).performClick()
+        compose.onNodeWithText("Open source").assertIsNotEnabled()
+        compose.onNodeWithText("CC BY").assertIsDisplayed()
+        assertEquals(emptyList<String>(), opened)
+    }
+}

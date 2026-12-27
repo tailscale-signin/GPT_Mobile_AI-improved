@@ -1,0 +1,177 @@
+package dev.chungjungsoo.gptmobile.data.repository
+
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
+import dev.chungjungsoo.gptmobile.data.agent.tool.WebTurnRules
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
+import dev.chungjungsoo.gptmobile.data.dto.ApiState
+import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
+import dev.chungjungsoo.gptmobile.data.model.WebPhotoMode
+import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
+import dev.chungjungsoo.gptmobile.data.photos.FreePhotoPlan
+import dev.chungjungsoo.gptmobile.data.photos.FreePhotoRoute
+import dev.chungjungsoo.gptmobile.data.photos.FreePhotoSearchTest
+import dev.chungjungsoo.gptmobile.data.photos.FreePhotoSource
+import dev.chungjungsoo.gptmobile.data.photos.FreePhotoSources
+import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
+import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class FreePhotoDeliveryTest {
+    private fun results(): String = List(4) {
+        val id = UUID.randomUUID()
+        """{"id":"$id","category":"photograph","mature":false,"title":"A photo","creator":"A photographer","foreign_landing_url":"https://example.org/$id","license":"cc0","license_url":"https://creativecommons.org/publicdomain/zero/1.0/"}"""
+    }.joinToString(prefix = """{"results":[""", postfix = "]}")
+
+    @Test
+    fun routesEachNamedSourceThroughTheAcceptedProfilesAndTheDeliveryFlow() = runBlocking {
+        val fixtures = FreePhotoSearchTest()
+        var cases = 0
+        val modes = listOf("Single", "Multi", "Combined", "GitHub", "Research", "Gateway", "Voice", "Private", "Temporary")
+        for (mode in modes) {
+            val members = if (mode in listOf("Multi", "Combined")) listOf("one", "two") else listOf("one")
+            for (effort in IntelligenceEffort.entries) {
+                for (source in FreePhotoSource.entries) {
+                    val prompt = "Search ${source.label} for pictures of Mars"
+                    val route = requireNotNull(
+                        FreePhotoRoute.resolve(
+                            prompt, effort, members, { WebSearchOptions() }, enabled = true,
+                            privateChat = mode == "Private", gatewayOnly = mode == "Gateway", combined = mode == "Combined", owner = "two"
+                        )
+                    )
+                    cases++
+                    assertEquals("$mode $effort $source", mode in listOf("Private", "Gateway"), route.blocked != null)
+                    if (route.blocked != null) continue
+                    assertEquals(if (mode == "Combined") listOf("two") else members, route.recipients)
+                    for (uid in route.recipients) {
+                        val budget = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+                        val events = flow<ApiState> {
+                            val delivered = collectFreePhotoResults(
+                                FreePhotoPlan.topics(prompt, effort), PluginExecutionSettings(), budget.rules, budget, budget.dispatches,
+                                permitted = { uid in members },
+                                search = {
+                                    assertEquals(FreePhotoSources.request(source, "Mars"), it)
+                                    fixtures.fixture(source)
+                                },
+                                preview = { it.copy(thumbnail = "", previewId = "memory-only") },
+                                voiceLanguage = if (mode == "Voice") "pt-PT" else null
+                            )
+                            assertTrue(delivered)
+                        }.toList().filterIsInstance<ApiState.Success>()
+                        assertEquals(1, budget.usedSearches)
+                        assertEquals(source.label, events.single { it.photoGroup != null }.photoGroup?.photos?.single()?.provider)
+                        assertTrue(events.first().textChunk.isNotBlank())
+                        if (mode == "Voice") assertEquals("Aqui estão as fotos que pediu.", events.single().textChunk)
+                        if (mode == "Temporary") assertFalse(Json.encodeToString(events.first().photoGroup).contains("thumbnail"))
+                    }
+                }
+            }
+        }
+        assertEquals(378, cases)
+    }
+
+    @Test
+    fun protectedWorkflowsAndPerProfileOptOutRemainInForce() {
+        fun route(mode: WebPhotoMode, translation: Boolean = false, protected: Boolean = false, text: Boolean = false) = FreePhotoRoute.resolve(
+            "Pictures of Mars",
+            IntelligenceEffort.ULTRA,
+            listOf("one"),
+            { WebSearchOptions(photoMode = mode) },
+            enabled = true,
+            translation = translation,
+            protectedWorkflow = protected,
+            textOnly = text
+        )
+        assertTrue(route(WebPhotoMode.OFF) == null)
+        assertTrue(route(WebPhotoMode.AUTO, protected = true) == null)
+        assertTrue(route(WebPhotoMode.PHOTOS, protected = true)?.blocked != null)
+        assertTrue(route(WebPhotoMode.PHOTOS, translation = true) == null)
+        assertTrue(route(WebPhotoMode.AUTO, text = true) == null)
+    }
+
+    @Test
+    fun sixEffortLevelsDeliverAnOrderedTourThroughTheRealFlowCollector() = runBlocking {
+        for (effort in IntelligenceEffort.entries) {
+            val budget = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+            val topics = FreePhotoPlan.topics("Could you show me pictures of France?", effort)
+            val events = flow<ApiState> {
+                val delivered = collectFreePhotoResults(
+                    topics,
+                    PluginExecutionSettings(),
+                    budget.rules,
+                    budget,
+                    budget.dispatches,
+                    permitted = { true },
+                    search = { results() },
+                    preview = { it.copy(thumbnail = "", previewId = it.page.substringAfterLast('/')) }
+                )
+                assertTrue(delivered)
+            }.toList().filterIsInstance<ApiState.Success>()
+            val rows = events.mapNotNull { it.photoGroup }
+            assertEquals(topics.map { it.title }, rows.map { it.title })
+            assertEquals(topics.size, budget.usedSearches)
+            assertEquals(minOf(topics.size * 4, budget.sources), rows.sumOf { it.photos.size })
+            assertTrue(events.all { it.lineage.origin == OutputOrigin.APPLICATION_REPORT })
+            val answer = events.joinToString("") { it.textChunk }
+            assertTrue(answer.contains("photos"))
+            assertFalse(answer.contains("http"))
+            assertFalse(answer.contains("photographer"))
+        }
+    }
+
+    @Test
+    fun missingGrantBlockedPublisherOrRevocationReturnsNoGallery() = runBlocking {
+        for (test in listOf("blocked", "empty", "revoked", "noPermission")) {
+            val rules = WebTurnRules(exclude = if (test == "blocked") listOf("example.org") else emptyList())
+            val budget = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO, rules = rules))
+            val searched = AtomicInteger()
+            val previews = AtomicInteger()
+            val events = flow<ApiState> {
+                val delivered = collectFreePhotoResults(
+                    FreePhotoPlan.approved("Paris"),
+                    PluginExecutionSettings(),
+                    rules,
+                    budget,
+                    1,
+                    permitted = { test != "noPermission" && (test != "revoked" || searched.get() == 0) },
+                    search = {
+                        searched.incrementAndGet()
+                        if (test == "empty") null else results()
+                    },
+                    preview = {
+                        previews.incrementAndGet()
+                        it.copy(previewId = it.page)
+                    }
+                )
+                assertFalse(delivered)
+            }.toList()
+            assertTrue(events.isEmpty())
+            assertEquals(if (test == "noPermission") 0 else 1, searched.get())
+            if (test != "revoked") assertEquals(0, previews.get())
+        }
+    }
+
+    @Test
+    fun legacyDefaultsTurnOnlyPhotoModeAndMetadataSurviveSerialization() {
+        val json = Json { encodeDefaults = true }
+        assertEquals(WebPhotoMode.AUTO, json.decodeFromString<WebSearchOptions>("{}").photoMode)
+        assertFalse(json.encodeToString(WebSearchOptions()).contains("photoMode"))
+        val options = WebSearchOptions(query = "Paris", photoMode = WebPhotoMode.PHOTOS)
+        assertEquals(options, json.decodeFromString<WebSearchOptions>(json.encodeToString(options)))
+        assertEquals(WebPhotoMode.AUTO, options.forProfile().photoMode)
+        assertEquals(WebPhotoMode.OFF, options.copy(photoMode = WebPhotoMode.OFF).forProfile().photoMode)
+        val hit = PhotoHit("Paris", "https://preview.org/image", "https://example.org/source", "Author", "CC0", "", "Openverse", "opaque")
+        val data = json.encodeToString(PhotoGroup("France", listOf(hit)))
+        assertFalse(data.contains("preview.org"))
+        assertEquals(hit.copy(thumbnail = ""), json.decodeFromString<PhotoGroup>(data).photos.single())
+    }
+}

@@ -622,10 +622,14 @@ private fun ChatScreenContent(
                 val turnIndex = groupedMessages.assistantMessages.indexOfFirst { responses ->
                     responses.any { it.id == chatViewModel.targetMessageId }
                 }
-                val target = groupedMessages.assistantMessages.getOrNull(turnIndex)
-                    ?.firstOrNull { it.id == chatViewModel.targetMessageId }
+                val replies = groupedMessages.assistantMessages.getOrNull(turnIndex).orEmpty()
+                val target = replies.firstOrNull { it.id == chatViewModel.targetMessageId }
                 val question = groupedMessages.userMessages.getOrNull(turnIndex)
-                if (target != null && question != null && (!target.isCombinedSynthesis() || chatViewModel.searchTarget.sourceUid.isNotBlank())) {
+                if (target != null &&
+                    question != null &&
+                    primaryPhotoReplyIndex(question, replies) == null &&
+                    (!target.isCombinedSynthesis() || chatViewModel.searchTarget.sourceUid.isNotBlank())
+                ) {
                     structureEnabled = true
                     inspectedCombinedTurn = chatMessagePairKey(question, turnIndex)
                     inspectedCombinedProfileUid = chatViewModel.searchTarget.sourceUid.takeIf(String::isNotBlank) ?: target.platformType
@@ -809,7 +813,7 @@ private fun ChatScreenContent(
     var review by rememberResearchReview(chatViewModel.researchReviewOwnerId, privateReview)
     fun reviewOrSend() {
         val prompt = chatViewModel.question.text.toString().trim()
-        if (showResearchPanels && prompt.isNotEmpty() && !dev.chungjungsoo.gptmobile.data.research.isResearchConversationOnly(prompt)) {
+        if (showResearchPanels && prompt.isNotEmpty() && chatViewModel.photoRoute(prompt) == null && !dev.chungjungsoo.gptmobile.data.research.isResearchConversationOnly(prompt)) {
             review = chatViewModel.reviewResearchDraft(prompt, review)
         } else if (!showResearchPanels || canUseChat && composerSendEnabled) {
             submitWithPermissions()
@@ -1804,6 +1808,11 @@ private fun ChatScreenContent(
                         }
                     }
                     val pickScanPage = rememberScanPagePicker(chatViewModel.chatRoom, chatViewModel::addSelectedFile)
+                    // A single app response has no contributors or pending synthesis to inspect.
+                    val photoDock = combinedChat &&
+                        groupedMessages.userMessages.getOrNull(bottomProfileTurn)?.let { prompt ->
+                            primaryPhotoReplyIndex(prompt, groupedMessages.assistantMessages.getOrNull(bottomProfileTurn).orEmpty())
+                        } != null
                     if (conflictingModel != null && integrationProfile != null) {
                         Text(
                             "GitHub chat uses $conflictingModel. The selected profile now uses " + integrationProfile.model.ifBlank { "a server default" } + ". Choose the model for new messages.",
@@ -1893,7 +1902,7 @@ private fun ChatScreenContent(
                             } else {
                                 null
                             },
-                            outsideAction = if (combinedChat) {
+                            outsideAction = if (combinedChat && !photoDock) {
                                 {
                                     SourceStructureButton(structureEnabled) { next ->
                                         structureEnabled = next
@@ -1970,7 +1979,7 @@ private fun ChatScreenContent(
                             studios.send()
                         }
                     }
-                    if (chatViewModel.enabledPlatformsInChat.size > 1 || chatRoom.conversationMode == ConversationMode.COMBINED) {
+                    if (!photoDock && (chatViewModel.enabledPlatformsInChat.size > 1 || chatRoom.conversationMode == ConversationMode.COMBINED)) {
                         val dockTurn = bottomProfileTurn
                         val dockMessage = groupedMessages.userMessages.getOrNull(dockTurn)
                         val dockKey = dockMessage?.let { chatMessagePairKey(it, dockTurn) }
@@ -3156,7 +3165,12 @@ internal fun ChatMessagePair(
     val documentScope = rememberCoroutineScope()
     val combinedSynthesisIndex = assistantMessages.indexOfFirst { it.isCombinedSynthesis() }
     val participatingUids = activePlatformUids - disabledPlatformUids
-    val combinedProfiles = if (combinedMode) {
+    val photoReply = if (combinedMode && combinedSynthesisIndex < 0) {
+        remember(message.chatId, message.id, assistantMessages) { primaryPhotoReplyIndex(message, assistantMessages) }
+    } else {
+        null
+    }
+    val combinedProfiles = if (combinedMode && photoReply == null) {
         rememberCombinedResponseProfiles(
             responses = assistantMessages,
             platformUids = enabledPlatformsInChat,
@@ -3202,11 +3216,12 @@ internal fun ChatMessagePair(
     val tabProfiles = combinedVisibleTabs(combinedProfiles, combinedTabsReady)
     val selectedProfile = tabProfiles.firstOrNull { it.uid == selectedCombinedProfileUid }
     val isSourceResponse = selectedProfile != null
-    val isCombinedConversation = combinedMode && !isSourceResponse
+    val isCombinedConversation = combinedMode && photoReply == null && !isSourceResponse
     // Keep profile-coloured prose visible in chat; verbose match diagnostics are opt-in and debug-only.
     val combinedStatus = combinedAnswerStatus(assistantMessages.getOrNull(combinedSynthesisIndex), combinedProfiles, agentRunsById)
     val targetAssistantIndex = assistantMessages.indexOfFirst { targetMessageId > 0 && it.id == targetMessageId }
     val displayPlatformIndex = when {
+        photoReply != null -> photoReply
         selectedProfile != null -> selectedProfile.assistantIndex
         isCombinedConversation -> combinedSynthesisIndex.takeIf { it >= 0 } ?: combinedProfiles.firstOrNull()?.assistantIndex ?: 0
         else -> platformIndexState
@@ -3895,7 +3910,7 @@ internal fun ChatMessagePair(
                             val detail = remember(error, displayedAssistantContent) { ResponseStatusPolicy.failureDetail(error, displayedAssistantContent) }
                             detail?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                         } else {
-                            Text(friendlyFailureMessage(error), style = MaterialTheme.typography.bodySmall)
+                            Text(photoFailureMessage(responseFailureRecord?.category) ?: friendlyFailureMessage(error), style = MaterialTheme.typography.bodySmall)
                         }
                         gatewayAdmission?.let { admission ->
                             Text(admission.guidance, style = MaterialTheme.typography.bodySmall)

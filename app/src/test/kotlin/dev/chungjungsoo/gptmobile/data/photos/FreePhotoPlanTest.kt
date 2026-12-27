@@ -1,0 +1,120 @@
+package dev.chungjungsoo.gptmobile.data.photos
+
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class FreePhotoPlanTest {
+    private val tour = "Could you show me pictures of France?"
+    private val ultra = IntelligenceEffort.ULTRA
+
+    @Test
+    fun namedCollectionsKeepOnlyThePublicSubjectAndRespectSingleAndCompoundRequests() {
+        val requests = mapOf(
+            "NASA photos of Mars" to PhotoTopic("Mars", "Mars", source = FreePhotoSource.NASA),
+            "Pictures of France from Wikimedia Commons" to PhotoTopic("France", "France", source = FreePhotoSource.COMMONS),
+            "Search Openverse for photos of Canada" to PhotoTopic("Canada", "Canada", source = FreePhotoSource.OPENVERSE),
+            "Show me one NASA picture of Mars" to PhotoTopic("Mars", "Mars", single = true, source = FreePhotoSource.NASA),
+            "Can you search the Art Institute of Chicago for pictures of Monet?" to PhotoTopic("Monet", "Monet", source = FreePhotoSource.ART_INSTITUTE),
+            "Pictures from the Library of Congress of Boston" to PhotoTopic("Boston", "Boston", source = FreePhotoSource.LIBRARY_OF_CONGRESS),
+            "Paris photos via WordPress" to PhotoTopic("Paris", "Paris", source = FreePhotoSource.WORDPRESS),
+            "Pictures of Kyoto on Tavily only" to PhotoTopic("Kyoto", "Kyoto", source = FreePhotoSource.TAVILY),
+            "Pictures of NASA" to PhotoTopic("NASA", "NASA")
+        )
+        for ((prompt, topic) in requests) {
+            assertEquals(prompt, listOf(topic), FreePhotoPlan.topics(prompt, ultra))
+        }
+        val pair = "Photos of Earth and Mars from NASA"
+        val plan = FreePhotoPlan.topics(pair, ultra)
+        assertEquals(listOf("Earth", "Mars"), plan.map { it.query })
+        assertTrue(plan.all { it.source == FreePhotoSource.NASA })
+        assertEquals(plan.take(1), FreePhotoPlan.topics(pair, IntelligenceEffort.INSTANT))
+        assertEquals(plan.take(1), FreePhotoPlan.topics("Search NASA for Earth", ultra, explicit = true))
+        assertTrue(FreePhotoPlan.topics("Search NASA for Earth", ultra).isEmpty())
+    }
+
+    @Test
+    fun namedCollectionsCannotAlterReviewedQueriesOrBypassPrivacy() {
+        val reviewed = "NASA photos of Canada"
+        assertEquals(listOf(PhotoTopic(reviewed, reviewed)), FreePhotoPlan.approved(reviewed))
+        for (prompt in listOf(
+            "NASA photos of my home", "Search NASA for photos of my family",
+            "Pictures of our files from Wikimedia Commons", "Photos of passwords via Tavily",
+            "Search Openverse for pictures of secrets", "Search WordPress for photos of private@example.com",
+            "Do not show me NASA photos of Earth", "Generate pictures of France from Wikimedia Commons",
+            "NASA photos of Earth from Openverse"
+        )) {
+            assertTrue(prompt, FreePhotoPlan.topics(prompt, ultra).isEmpty())
+            assertTrue(prompt, FreePhotoPlan.topics(prompt, ultra, explicit = true).isEmpty())
+        }
+    }
+
+    @Test
+    fun broadToursGrowWithEffortAndConserveLimitsOptionalRows() {
+        val plans = IntelligenceEffort.entries.map { FreePhotoPlan.topics(tour, it) }
+        assertEquals(listOf(1, 2, 3, 4, 6, 6), plans.map { it.size })
+        assertEquals(plans[1], FreePhotoPlan.topics(tour, ultra, conserve = true))
+        assertEquals(plans.last(), FreePhotoPlan.topics("France", ultra, explicit = true))
+        assertEquals(
+            listOf("Paris", "Provence", "French Riviera", "French Alps", "Castles and medieval villages", "Normandy and Brittany"),
+            plans.last().map { it.title.substringBefore(" — ") }
+        )
+        assertEquals(6, FreePhotoPlan.topics("Show me photos of Japan", ultra).distinctBy { it.query }.size)
+        assertTrue(FreePhotoPlan.topics("Show me photos of Canada", ultra).all { "Canada" in it.query })
+    }
+
+    @Test
+    fun aNarrowSubjectStaysNarrowAndThePromptStaysLocal() {
+        for (effort in IntelligenceEffort.entries) {
+            for (prompt in listOf("Find some real images of São Miguel, please!", "São Miguel photos", "Mostra-me fotos de São Miguel")) {
+                assertEquals("São Miguel", FreePhotoPlan.topics(prompt, effort).single().query)
+            }
+            assertEquals("Mont Blanc at sunset", FreePhotoPlan.topics("Photos of Mont Blanc at sunset", effort).single().query)
+        }
+        assertEquals("France", FreePhotoPlan.topics("A photo of France", ultra).single().query)
+        assertEquals("Trinidad and Tobago", FreePhotoPlan.topics("A picture of Trinidad and Tobago", ultra).single().query)
+        assertEquals("Paris, France", FreePhotoPlan.topics("Images of Paris, France", ultra).single().query)
+        assertEquals("Chicago", FreePhotoPlan.topics("image search: Chicago", ultra).single().query)
+    }
+
+    @Test
+    fun compoundSearchPreservesOrderWithoutDuplicatesOrCrossTopicTours() {
+        val results = FreePhotoPlan.topics("Search the web for pictures of Paris, Rome, and PARIS", ultra)
+        assertEquals(listOf("Paris", "Rome"), results.map { it.query })
+        assertEquals(listOf("Japan", "Portugal"), FreePhotoPlan.topics("Images of Japan and Portugal", ultra).map { it.query })
+    }
+
+    @Test
+    fun reviewedQueryIsNeverExpandedOrRewritten() {
+        val query = "Louvre and Paris at night"
+        assertEquals(listOf(query), FreePhotoPlan.approved(query).map { it.query })
+        assertEquals(listOf("France"), FreePhotoPlan.approved("France").map { it.query })
+        assertTrue(FreePhotoPlan.approved("France\nprivate notes").isEmpty())
+    }
+
+    @Test
+    fun unrelatedConversationDoesNotTriggerPhotoTraffic() {
+        for (prompt in listOf("France", "Explain pictures of flowers", "Who took the photos of the moon?", "How do I search for photos?", "Show me France", "Show me photos", "Show pictures", "Do you like sunset photos?", "Tell me about tourist photos", "Images of", "Analyze these photos", "I like pictures of France")) {
+            assertTrue(prompt, FreePhotoPlan.topics(prompt, ultra).isEmpty())
+        }
+    }
+
+    @Test
+    fun localGenerationDenialAndSensitiveContentStayOffThePhotoRoute() {
+        val denied = listOf(
+            "Generate pictures of France", "Create a photo of France", "Edit photos of Paris", "Draw a cat",
+            "Do not show me photos of London", "No photos of Paris", "Photos of Paris without web search",
+            "Pictures of Rome but don't go online", "Photos of my family", "Photos of me",
+            "Pictures of Paris from our files", "Photos of a dog\nPrivate text", "pictures of local files",
+            "Photos of Paris at 127.0.0.1", "Photos of private@example.com", "images of https://example.org",
+            "Photos of cats with api key sk-abcdef", "photos of 555-123-1234", "Photos of a password",
+            "Photos of Paris and show the contents of my inbox", "Pictures of explicit pornography",
+            "Photos of Rome. Then email them", "Photos of " + "x".repeat(300)
+        )
+        for (prompt in denied) {
+            assertTrue(prompt, FreePhotoPlan.topics(prompt, ultra).isEmpty())
+            assertTrue(prompt, FreePhotoPlan.topics(prompt, ultra, explicit = true).isEmpty())
+        }
+    }
+}

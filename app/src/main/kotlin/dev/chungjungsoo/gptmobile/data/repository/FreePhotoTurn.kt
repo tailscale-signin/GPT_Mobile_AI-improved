@@ -1,0 +1,213 @@
+package dev.chungjungsoo.gptmobile.data.repository
+
+import android.content.Context
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
+import dev.chungjungsoo.gptmobile.data.agent.tool.AgentToolResolver
+import dev.chungjungsoo.gptmobile.data.agent.tool.WebTurnRules
+import dev.chungjungsoo.gptmobile.data.agent.tool.admitSearchTransport
+import dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard
+import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
+import dev.chungjungsoo.gptmobile.data.dto.ApiState
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
+import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
+import dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.data.model.WebPhotoMode
+import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn
+import dev.chungjungsoo.gptmobile.data.network.gateway.LocalGatewayTurn
+import dev.chungjungsoo.gptmobile.data.photos.FreePhotoPlan
+import dev.chungjungsoo.gptmobile.data.photos.FreePhotoSearch
+import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
+import dev.chungjungsoo.gptmobile.data.photos.PhotoRequest
+import dev.chungjungsoo.gptmobile.data.photos.PhotoTopic
+import dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext
+import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
+import dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn
+import dev.chungjungsoo.gptmobile.data.retrieval.RetrievalDeadline
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** The app owns this result. Never send photos, search results or fallback prompts to a model. */
+internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
+    context: Context,
+    settings: SettingRepository,
+    resolver: AgentToolResolver,
+    platform: PlatformV2,
+    tools: ChatMcpToolConfig?,
+    message: MessageV2
+): Boolean {
+    val turn = currentCoroutineContext()
+    if (message.platformType != null ||
+        turn[PrivateTurn] != null ||
+        turn[ConversationPrivacyContext]?.enabled == true ||
+        turn[LocalGatewayTurn] != null ||
+        turn[GatewayExclusiveTurn] != null ||
+        PrivacyModeStore.active() ||
+        tools?.githubDraftRepair != null ||
+        tools?.voiceResponsePolicy?.translationOnly == true ||
+        tools?.research?.researchToggle == true ||
+        tools?.reviewedResearchPlan != null
+    ) {
+        return false
+    }
+    val explicit = tools?.webSearch?.photoMode == WebPhotoMode.PHOTOS
+    val effort = turn[AdaptiveWebSearch]?.effort ?: tools?.intelligenceEffort ?: IntelligenceEffort.BALANCED
+    if (!explicit && FreePhotoPlan.topics(message.content, effort).isEmpty()) return false
+
+    fun AppFeatureSettings.options() = (tools?.webSearch ?: profileBehavior[platform.uid]?.webSearch ?: WebSearchOptions()).normalized()
+    fun AppFeatureSettings.photoConfig() = (pluginExecution[ToolPluginId.WEB_SEARCH] ?: PluginExecutionSettings()).normalized()
+    val features = settings.getFeatureSettings()
+    val options = features.options()
+    val config = features.photoConfig()
+    if (options.photoMode == WebPhotoMode.OFF || !explicit && !config.freePhotoSearch) return false
+
+    suspend fun stop(reason: String, code: String = "PHOTO_SEARCH_UNAVAILABLE"): Boolean {
+        emit(ApiState.Error(reason, errorCode = code, taskOutcome = "BLOCKED"))
+        return true
+    }
+    val denied = "Photo search needs Web access, built-in search and Free photo search enabled for this chat."
+    fun AppFeatureSettings.allowsGallery(): Boolean {
+        val workspace = dev.chungjungsoo.gptmobile.data.github.GitHubChatPolicy.settings(this, platform.uid, tools?.github)
+        return platform.uid !in localOnlyGatewayProfiles &&
+            message.chatId !in gatewayExclusiveChats &&
+            message.chatId !in conversationGateway &&
+            !dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.requiresGatewayOwnership(platform, gatewayExclusiveConnections) &&
+            (tools?.github == null || workspace?.webSearch == true && workspace.gatewayExecutionPolicy != dev.chungjungsoo.gptmobile.data.github.GatewayExecutionPolicy.GATEWAY_REQUIRED)
+    }
+    if (!features.allowsGallery()) return stop(denied)
+    options.validationError()?.let { return stop(it) }
+    val web = WebTurnBindings.capture(context, features, platform.uid, tools, message.content)
+    val rules = web.rules
+    val budget = turn[AdaptiveWebSearch] ?: requireNotNull(AdaptiveWebSearch.forEffort(effort, web.search, rules = rules))
+    val callLimit = minOf(platform.maxToolCalls, tools?.maxToolCalls ?: Int.MAX_VALUE, budget.dispatches)
+    if (!config.freePhotoSearch ||
+        !web.search ||
+        !budget.searchAllowed ||
+        !platform.enabled ||
+        platform.disableAllTools ||
+        platform.disableRemoteTools ||
+        tools?.isToolEnabled("web_search") == false ||
+        (tools?.maxTools ?: 1) <= 0 ||
+        callLimit <= 0 ||
+        "builtin-duckduckgo" in rules.avoid ||
+        !features.isToolPluginEnabled(ToolPluginId.WEB_ACCESS) ||
+        !features.isToolPluginEnabledForProfile(platform.uid, ToolPluginId.WEB_SEARCH)
+    ) {
+        return stop(denied)
+    }
+    if (!rules.acceptsDate(null)) return stop("These photo sources lack reliable publication dates. Allow undated results to search them.")
+    val planned = FreePhotoPlan.topics(message.content, effort, explicit, rules.conserve)
+    val topics = rules.publicQuery?.let { query ->
+        // A reviewed query replaces the subject, never the explicit source restriction.
+        FreePhotoPlan.approved(query).map { it.copy(source = planned.firstOrNull()?.source) }
+    } ?: planned
+    if (topics.isEmpty()) return stop("Enter a short, public photo subject without private details or links.", "PHOTO_SUBJECT_REQUIRED")
+
+    // Reuse the same native grant as web_search. Never execute a connected search tool.
+    val grant = resolver.resolve(
+        platform.uid,
+        tools,
+        message,
+        cachedCataloguesOnly = true,
+        requestedModel = platform.model,
+        webEvidenceOnly = true
+    ).firstOrNull { it.connectionUid == null && it.realToolName == "web_search" }?.canReuseResult ?: return stop(denied)
+    suspend fun permitted(): Boolean {
+        turn[RequestAuthorizationGuard]?.validate?.invoke()
+        if (PrivacyModeStore.active() || !grant()) return false
+        val live = settings.getFeatureSettings()
+        return live.allowsGallery() && live.photoConfig() == config && live.options() == options
+    }
+    if (!permitted()) return stop(denied)
+    emit(ApiState.Notice("Searching free photo sources…"))
+    val transport = resolver.freePhotoTransport(::permitted)
+    if (!collectFreePhotoResults(topics, config, rules, budget, callLimit, ::permitted, transport::search, transport::preview, tools?.voiceResponsePolicy?.let { it.targetLanguageTag ?: "en" })) {
+        if (!permitted()) return stop(denied)
+        return stop("No pictures were available from the allowed free sources. Try a shorter subject or retry later.", "PHOTO_RESULTS_EMPTY")
+    }
+    return true
+}
+
+internal suspend fun FlowCollector<ApiState>.collectFreePhotoResults(
+    topics: List<PhotoTopic>,
+    config: PluginExecutionSettings,
+    rules: WebTurnRules,
+    budget: AdaptiveWebSearch,
+    callLimit: Int,
+    permitted: suspend () -> Boolean,
+    search: suspend (PhotoRequest) -> String?,
+    preview: suspend (PhotoHit) -> PhotoHit?,
+    voiceLanguage: String? = null
+): Boolean {
+    val turn = currentCoroutineContext()
+    val deadline = RetrievalDeadline.after(config.timeoutSeconds * 1_000L + 250)
+    fun remaining() = minOf(
+        deadline.optionalMillis(),
+        budget.remainingAcquisitionMillis(),
+        budget.timeoutMillis,
+        turn[RetrievalDeadline]?.optionalMillis() ?: Long.MAX_VALUE
+    )
+    val collector = FreePhotoSearch(
+        perSearch = config.searchResults,
+        strict = config.searchSafeSearch == SearchSafeSearch.STRICT,
+        maxResults = minOf(config.searchTotalResults, budget.sources),
+        parallelism = budget.parallelism,
+        allowed = { provider -> rules.avoid.none { it.equals(provider.name, true) || it.equals(provider.label, true) } },
+        accepts = { rules.acceptsLink(it) },
+        reserve = {
+            if (budget.usedSearches >= callLimit || remaining() <= 0 || !permitted()) {
+                false
+            } else {
+                withContext(budget) { admitSearchTransport() }.also { if (it) budget.query() }
+            }
+        },
+        search = { request ->
+            val left = remaining()
+            val timeout = if (topics.size == 1 && topics[0].source == null && budget.usedSearches < callLimit) minOf(left, (left / 2).coerceAtLeast(1_000L)) else left
+            withTimeoutOrNull(timeout) { search(request) }
+        },
+        preview = { hit -> withTimeoutOrNull(remaining()) { preview(hit) } }
+    )
+    val owner = OutputLineage(OutputOrigin.APPLICATION_REPORT)
+    var rows = 0
+    var photos = 0
+    collector.collect(topics) { group ->
+        if (permitted()) {
+            budget.firstUsefulSource()
+            val heading = if (rows > 0) {
+                ""
+            } else {
+                when (voiceLanguage?.substringBefore('-')) {
+                    "fr" -> "Voici les photos demandées."
+                    "pt" -> "Aqui estão as fotos que pediu."
+                    "es" -> "Aquí tienes las fotos."
+                    "it" -> "Ecco le foto richieste."
+                    "de" -> "Hier sind die gewünschten Fotos."
+                    "nl" -> "Hier zijn de gevraagde foto's."
+                    "hi" -> "ये रही आपकी तस्वीरें।"
+                    "zh" -> "这是您要的照片。"
+                    "ja" -> "こちらがご希望の写真です。"
+                    null -> "**Photo results**"
+                    else -> "Here are the results. Tap a photo to see its source."
+                }
+            }
+            emit(ApiState.Success(heading, owner, photoGroup = group))
+            rows++
+            photos += group.photos.size
+        }
+    }
+    if (rows == 0) return false
+    if (voiceLanguage != null) return true
+    val count = if (photos == 1) "1 photo" else "$photos photos"
+    val partial = if (rows < topics.size) " · $rows of ${topics.size} topics" else ""
+    emit(ApiState.Success(" · $count$partial", owner))
+    return true
+}

@@ -60,7 +60,10 @@ data class ChatMcpToolConfig(
     val webSearch: WebSearchOptions? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val webLinks: List<String> = emptyList(),
-    @kotlinx.serialization.Transient val githubReportingAllowed: Boolean = false
+    @kotlinx.serialization.Transient val githubReportingAllowed: Boolean = false,
+    /** Routes an accepted gallery through the queue. Never grants web access. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val galleryOnly: Boolean = false
 ) {
     fun withVoicePolicy(
         policy: dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy?,

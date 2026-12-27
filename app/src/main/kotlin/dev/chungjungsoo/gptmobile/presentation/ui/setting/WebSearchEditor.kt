@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.model.WebPhotoMode
 import dev.chungjungsoo.gptmobile.data.model.WebSearchMode
 import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
 import dev.chungjungsoo.gptmobile.data.model.WebSourcePreset
@@ -59,7 +60,11 @@ internal fun WebSearchEditor(
     var editQuery by remember { mutableStateOf(initial.query.isNotBlank()) }
     val searchable = options.mode == WebSearchMode.AUTO || options.mode == WebSearchMode.SEARCH
     val review = draft != null && searchable && editQuery
-    val edited = options.copy(query = if (review) options.query else "", maxCostMicrousd = parseWebCost(cost)).normalized()
+    val edited = options.copy(
+        query = if (review) options.query else "",
+        maxCostMicrousd = parseWebCost(cost),
+        photoMode = if (!searchable && options.photoMode == WebPhotoMode.PHOTOS) WebPhotoMode.AUTO else options.photoMode
+    ).normalized()
     val error = when {
         review && edited.query.isEmpty() -> "Enter public keywords or turn off keyword review."
         cost.isNotBlank() && edited.maxCostMicrousd == null -> "Enter a USD amount with up to six decimal places."
@@ -85,6 +90,22 @@ internal fun WebSearchEditor(
                     },
                     style = MaterialTheme.typography.bodySmall
                 )
+                if (searchable) {
+                    Text("Free photo search", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        WebPhotoMode.entries.filter { draft != null || it != WebPhotoMode.PHOTOS }.forEach { mode ->
+                            FilterChip(options.photoMode == mode, { options = options.copy(photoMode = mode) }, { Text(mode.title) })
+                        }
+                    }
+                    Text(
+                        when (options.photoMode) {
+                            WebPhotoMode.AUTO -> "Show galleries for requests such as “Show me pictures of France”."
+                            WebPhotoMode.PHOTOS -> "Use this topic to find pictures with free public sources. No API key or paid fallback."
+                            WebPhotoMode.OFF -> "Skip photo galleries."
+                        },
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
                 if (draft != null && searchable) {
                     WebToggle("Review public keywords", editQuery) {
                         editQuery = it
@@ -93,7 +114,12 @@ internal fun WebSearchEditor(
                     if (editQuery) {
                         WebField("Search keywords", options.query) { options = options.copy(query = it) }
                         TextButton(onClick = { options = options.copy(query = publicQuerySuggestion(options.query)) }) { Text("Remove likely private details") }
-                        Text("Check names, paths and account details before applying. These keywords request a search. Your chat model still receives your full message.", style = MaterialTheme.typography.bodySmall)
+                        val reviewHint = if (options.photoMode == WebPhotoMode.PHOTOS) {
+                            "Only the approved keywords go to photo search. This search does not call a chat model."
+                        } else {
+                            "Check names, paths and account details before applying. For a regular web answer, your chat model receives your full message."
+                        }
+                        Text(reviewHint, style = MaterialTheme.typography.bodySmall)
                     }
                     if (options.avoidEngines.isNotEmpty()) {
                         Text("Skipping ${options.avoidEngines.joinToString()}")
@@ -241,6 +267,26 @@ private fun WebLimitNotice(options: WebSearchOptions, draft: String?, level: Int
     val conserving = reasons.isNotEmpty()
     val limits = remember(options, draft, level, mergedResults, conserving) {
         options.messageLimits(draft, level, mergedResults, conserving)
+    }
+    if (options.photoMode == WebPhotoMode.PHOTOS) {
+        val topics = remember(draft, options.query, level, conserving) {
+            if (options.query.isNotBlank()) {
+                dev.chungjungsoo.gptmobile.data.photos.FreePhotoPlan.approved(options.query)
+            } else {
+                dev.chungjungsoo.gptmobile.data.photos.FreePhotoPlan.topics(draft, level, explicit = true, conserve = conserving)
+            }
+        }
+        val summary = when {
+            limits.searches == 0 -> "This message excludes web searches."
+            !options.includeUndated -> "Allow undated results for photo search."
+            topics.isEmpty() -> "Enter a short, public subject to find photos."
+            else -> {
+                val count = minOf(limits.results, if (topics.singleOrNull()?.single == true) 1 else 4 * topics.size)
+                "Up to $count " + (if (count == 1) "photo" else "photos") + " · " + topics.take(count).joinToString(" · ") { it.title }
+            }
+        }
+        Text(summary, style = MaterialTheme.typography.bodySmall)
+        return
     }
     if (limits.providedLinks == 0) {
         Text("Add a link that matches your site filters before sending.", color = MaterialTheme.colorScheme.primary)

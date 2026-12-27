@@ -1668,6 +1668,11 @@ private fun VoiceChatSessionScreen(
                     captions = captions,
                     responseAnimation = features.responseAnimation,
                     quickReplies = quickReplies && retainedRunId != ASSISTANT_SPEECH_PREFIX,
+                    photoGroups = if (foregroundVoice && voiceReady && !translationMode && !waitingApproval && retainedRunId != ASSISTANT_SPEECH_PREFIX) {
+                        rememberVoicePhotoGroups(observations, savedState, state.reply)
+                    } else {
+                        emptyList()
+                    },
                     clarification = if (foregroundVoice && voiceReady && preferencesApplied && !waitingApproval && !translationMode && retainedRunId != ASSISTANT_SPEECH_PREFIX) {
                         rememberVoiceClarification(model, observations, savedState, session, state, questionEdits)
                     } else {

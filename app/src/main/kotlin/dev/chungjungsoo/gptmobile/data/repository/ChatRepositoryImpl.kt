@@ -2549,6 +2549,27 @@ class ChatRepositoryImpl @Inject constructor(
         val owner = dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext(chatId, room?.privacyModeLocked == true, policyRevision = privacyMode?.snapshot()?.protectionRevision, taskBinding = runId)
         owner.requireKnownAuthority()
         val localOnly = gatewaySettings.localOnlyGatewayProfiles[platform.uid]
+        if ((acceptedTools?.galleryOnly == true || acceptedTools?.webSearch?.photoMode == dev.chungjungsoo.gptmobile.data.model.WebPhotoMode.PHOTOS) &&
+            (
+                exclusive ||
+                    localOnly != null ||
+                    room?.privacyModeLocked == true ||
+                    stage != null ||
+                    acceptedTools.combined != null ||
+                    acceptedTools.githubDraftRepair != null ||
+                    acceptedTools.research?.researchToggle == true ||
+                    acceptedTools.reviewedResearchPlan != null ||
+                    dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.resolve(userMessages, acceptedTools.voiceResponsePolicy)?.translationOnly == true ||
+                    acceptedTools.photoTextOnly ||
+                    userMessages.lastOrNull()?.platformType != null ||
+                    userMessages.lastOrNull()?.attachments?.isNotEmpty() == true ||
+                    userMessages.isEmpty()
+                )
+        ) {
+            emit(ApiState.Error("Use an attachment-free photo request with Web Search enabled outside protected workflows.", errorCode = "PHOTO_SEARCH_MODE_UNSUPPORTED", taskOutcome = "BLOCKED"))
+            emit(ApiState.Done)
+            return@flow
+        }
         if (localOnly != null &&
             (
                 localOnly != exclusiveKey ||
@@ -2756,6 +2777,23 @@ class ChatRepositoryImpl @Inject constructor(
                     "RETRY_AFTER_CONFIGURATION_CHANGE"
                 )
             )
+            emit(ApiState.Done)
+            return@privateChat
+        }
+        if (boundStage == null &&
+            chatToolConfig?.voiceResponsePolicy?.translationOnly != true &&
+            chatToolConfig?.combined == null &&
+            chatToolConfig?.photoTextOnly != true &&
+            privateMode == null &&
+            auditUser != null &&
+            auditUser.attachments.isEmpty() &&
+            deliverFreePhotos(context, settingRepository, agentToolResolver, platform, chatToolConfig, auditUser)
+        ) {
+            emit(ApiState.Done)
+            return@privateChat
+        }
+        if (chatToolConfig?.galleryOnly == true || chatToolConfig?.webSearch?.photoMode == dev.chungjungsoo.gptmobile.data.model.WebPhotoMode.PHOTOS) {
+            emit(ApiState.Error("The photo request is no longer available. Review the search and try again.", errorCode = "PHOTO_SEARCH_UNAVAILABLE", taskOutcome = "BLOCKED"))
             emit(ApiState.Done)
             return@privateChat
         }

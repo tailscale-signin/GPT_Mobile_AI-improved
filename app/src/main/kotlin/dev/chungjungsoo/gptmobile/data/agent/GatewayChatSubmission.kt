@@ -126,6 +126,12 @@ class GatewayChatSubmission @Inject constructor(
             decision("EXISTING", "BOUND_GITHUB_TRANSPORT")
             return null
         }
+        // An accepted gallery never starts a new engineering job. Keep existing bindings above.
+        if (tools?.galleryOnly == true && repair == null && request.stage == null) {
+            if (context != null && policy == GatewayExecutionPolicy.GATEWAY_REQUIRED) return unavailable("GATEWAY_REQUIRED")
+            decision("APPLICATION", "FREE_PHOTO_SEARCH")
+            return null
+        }
         if (tools?.combined != null ||
             request.stage != null ||
             request.platform.disableAllTools ||

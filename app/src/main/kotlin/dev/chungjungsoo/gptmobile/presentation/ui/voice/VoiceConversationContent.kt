@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelState
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguage
@@ -101,6 +102,7 @@ import dev.chungjungsoo.gptmobile.data.voice.microphoneAction
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as DropdownMenu
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.FreePhotoGallery
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.GhostWriter
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.LocalGhostDelivery
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberGhostDelivery
@@ -154,7 +156,8 @@ internal data class VoiceConversationUiState(
     val portugueseSetupRequired: Boolean = false,
     val responseAnimation: Boolean = true,
     val replyEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
-    val clarification: VoiceClarification? = null
+    val clarification: VoiceClarification? = null,
+    val photoGroups: List<PhotoGroup> = emptyList()
 )
 
 internal class VoiceConversationActions(
@@ -407,6 +410,9 @@ private fun VoiceConversationStatus(state: VoiceConversationUiState, actions: Vo
             val showingInput = state.session.phase in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING, VoicePhase.REVIEWING) || state.session.hasDraft
             if (!state.translationMode && state.clarification == null && (showingInput || state.captions && !state.textOnlyReply)) {
                 VoiceLiveCaptions(state.session, compact, Modifier.widthIn(max = 560.dp).fillMaxWidth(), state.captionCursor)
+            }
+            if (state.photoGroups.isNotEmpty() && !state.translationMode && !state.waitingApproval && (!showingInput || state.session.canAnswerTranscriptQuestion())) {
+                key(state.session.captionPresentationId) { FreePhotoGallery(state.photoGroups, Modifier.widthIn(max = 560.dp)) }
             }
             VoiceConversationSetup(state, actions)
             VoiceConversationRecovery(state, actions)

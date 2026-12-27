@@ -35,7 +35,9 @@ data class PluginExecutionSettings(
     val amazonDailyRequests: Int = 100,
     val retrievalIntelligence: RetrievalIntelligenceSettings = RetrievalIntelligenceSettings(),
     val searchTotalResults: Int = 100,
-    val searchResultOrder: SearchResultOrder = SearchResultOrder.BALANCED
+    val searchResultOrder: SearchResultOrder = SearchResultOrder.BALANCED,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val freePhotoSearch: Boolean = true
 ) {
     /** Explicit preset action only; loading settings never resets saved routes or permissions. */
     fun withEverydaySourceDefaults(): PluginExecutionSettings = copy(

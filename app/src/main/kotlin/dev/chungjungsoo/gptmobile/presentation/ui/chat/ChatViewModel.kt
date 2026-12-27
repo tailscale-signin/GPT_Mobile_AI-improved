@@ -2127,6 +2127,41 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    internal fun photoRoute(text: String, translation: Boolean = false, hasAttachments: Boolean = _selectedAttachments.value.isNotEmpty()): dev.chungjungsoo.gptmobile.data.photos.FreePhotoRoute? {
+        val room = _chatRoom.value
+        val features = featureSettings.value
+        val config = _chatToolConfig.value
+        val research = (config.research ?: features.conversationResearch[room.id])?.takeIf { it.researchToggle }
+        val combined = room.conversationMode == ConversationMode.COMBINED
+        val active = _activePlatformUids.value.filterNot { it in _disabledPlatformUids.value }.ifEmpty { _activePlatformUids.value }
+        val selected = nextMessageProfileUid.value?.let { listOf(it) } ?: active
+        val github = dev.chungjungsoo.gptmobile.data.github.GitHubChatPolicy.settings(features, config.github?.mainProfileUid.orEmpty(), config.github)
+        return dev.chungjungsoo.gptmobile.data.photos.FreePhotoRoute.resolve(
+            prompt = text,
+            effort = research?.effortPreset ?: config.intelligenceEffort ?: IntelligenceEffort.BALANCED,
+            recipients = selected,
+            options = { uid -> _composerWebSearch.value ?: features.profileBehavior[uid]?.webSearch ?: dev.chungjungsoo.gptmobile.data.model.WebSearchOptions() },
+            enabled = features.pluginExecution[dev.chungjungsoo.gptmobile.data.model.ToolPluginId.WEB_SEARCH]?.freePhotoSearch != false,
+            privateChat = room.privacyModeLocked || room.privacyModeEnabled,
+            gatewayOnly = room.conversationMode == ConversationMode.GATEWAY ||
+                room.id in features.gatewayExclusiveChats ||
+                room.id in features.conversationGateway ||
+                github?.gatewayExecutionPolicy == dev.chungjungsoo.gptmobile.data.github.GatewayExecutionPolicy.GATEWAY_REQUIRED ||
+                selected.any { it in features.localOnlyGatewayProfiles } ||
+                _platformsInApp.value.any { it.uid in selected && dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.requiresGatewayOwnership(it, features.gatewayExclusiveConnections) },
+            combined = combined,
+            owner = config.combined?.requested?.preferredOwnerUid,
+            translation = translation || config.voiceResponsePolicy?.translationOnly == true,
+            protectedWorkflow = config.githubDraftRepair != null ||
+                config.reviewedResearchPlan != null ||
+                approvedResearchPlan?.plan?.matches(text) == true ||
+                research?.scope == dev.chungjungsoo.gptmobile.data.model.ResearchContentScope.PAPERS_ONLY ||
+                research?.gatewayConnectionUid != null &&
+                !research.allowNativeFallback,
+            textOnly = hasAttachments || savedStateHandle.get<Boolean>("photoTextOnly") == true
+        )
+    }
+
     private fun submitOrQueueQuestion(
         questionText: String,
         attachments: List<ChatAttachmentDraft>,
@@ -2253,7 +2288,13 @@ class ChatViewModel @Inject constructor(
             attempt.finish("VALIDATION_REJECTED")
             return
         }
-        val oneMessageUid = nextMessageProfileUid.value
+        val gallery = photoRoute(questionText, attempt.voiceResponsePolicy?.translationOnly == true, attachments.isNotEmpty())
+        if (gallery?.blocked != null) {
+            _attachmentNotice.value = gallery.blocked
+            attempt.finish("PHOTO_SEARCH_MODE_UNSUPPORTED")
+            return
+        }
+        val oneMessageUid = gallery?.recipients?.singleOrNull() ?: nextMessageProfileUid.value
         if (oneMessageUid != null && (oneMessageUid !in _activePlatformUids.value || oneMessageUid in _disabledPlatformUids.value || _platformsInApp.value.none { it.uid == oneMessageUid && it.enabled })) {
             _attachmentNotice.value = "The one-message profile is unavailable. Choose another profile; your draft is kept."
             attempt.finish("VALIDATION_REJECTED")
@@ -2301,6 +2342,7 @@ class ChatViewModel @Inject constructor(
                             val tools = _chatToolConfig.value
                             val profile = profiles.singleOrNull()
                             if (profile != null &&
+                                gallery == null &&
                                 preferences.automaticChatCandidate(profile) &&
                                 !privateChat &&
                                 !room.isTemporary &&
@@ -2442,7 +2484,19 @@ class ChatViewModel @Inject constructor(
             val tools = if (translationOnly) {
                 _chatToolConfig.value.withVoicePolicy(attempt.voiceResponsePolicy, attempt.voicePortuguesePlayback)
             } else {
-                captureCombinedTools(questionText, combinedPrior?.userMessages.orEmpty()).withVoicePolicy(attempt.voiceResponsePolicy, attempt.voicePortuguesePlayback)
+                val captured = if (gallery == null) {
+                    captureCombinedTools(questionText, combinedPrior?.userMessages.orEmpty())
+                } else {
+                    val config = _chatToolConfig.value
+                    val selection = (config.research ?: featureSettings.value.conversationResearch[room.id])?.takeIf { it.researchToggle }
+                    config.copy(
+                        combined = null,
+                        research = null,
+                        galleryOnly = true,
+                        intelligenceEffort = selection?.let { it.effortPreset ?: researchPresetForDepth(it.depth) } ?: config.intelligenceEffort
+                    )
+                }
+                captured.withVoicePolicy(attempt.voiceResponsePolicy, attempt.voicePortuguesePlayback)
             }
             val settings = featureSettings.value
             webSelection.options?.validationError()?.let { throw IllegalArgumentException(it) }
@@ -2537,7 +2591,7 @@ class ChatViewModel @Inject constructor(
                 return
             }
         }
-        val localAcknowledgement = acceptedTools.github != null && attachments.isEmpty() && CurrentRequestContract.from(questionText).conversational
+        val localAcknowledgement = acceptedTools.galleryOnly || acceptedTools.github != null && attachments.isEmpty() && CurrentRequestContract.from(questionText).conversational
         if (!gatewayQueued && !localAcknowledgement && acceptedTools.combined == null) {
             val missingModel = _platformsInApp.value.firstOrNull { profile ->
                 profile.uid in acceptedProfiles &&
@@ -6666,7 +6720,7 @@ class ChatViewModel @Inject constructor(
                     null
                 }
                 val platforms = if (displayOwner == null) selectedPlatforms else selectedPlatforms.filter { it.value.uid == displayOwner }
-                if (acceptedTools.combined == null && platforms.any { rejectUnavailableFreeProfile(it.value) }) {
+                if (!acceptedTools.galleryOnly && acceptedTools.combined == null && platforms.any { rejectUnavailableFreeProfile(it.value) }) {
                     _loadingStates.update { List(enabledPlatformsInChat.size) { LoadingState.Idle } }
                     attempt.finish("FREE_PROFILE_UNAVAILABLE")
                     return@launch
@@ -6707,6 +6761,7 @@ class ChatViewModel @Inject constructor(
                         modelSnapshot = platform.model,
                         createdAt = timestamp,
                         synthesisSnapshot = acceptedRecord,
+                        displayRole = if (dispatchTools.galleryOnly && _chatRoom.value.conversationMode == ConversationMode.COMBINED) dev.chungjungsoo.gptmobile.data.chat.ReplyDisplayRole.DIRECT else null,
                         acceptedIntelligenceSettings = dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings.capture(dispatchTools)
                     )
                 }
@@ -6814,7 +6869,7 @@ class ChatViewModel @Inject constructor(
                                 }
                             )
                         }
-                        if (displayOwner == null && dispatchTools.voiceResponsePolicy?.translationOnly != true && persisted.userMessage.content.isNotBlank()) {
+                        if (!dispatchTools.galleryOnly && displayOwner == null && dispatchTools.voiceResponsePolicy?.translationOnly != true && persisted.userMessage.content.isNotBlank()) {
                             val recoveryTask = dev.chungjungsoo.gptmobile.data.agent.resolveTaskRecovery(contextMessages.userMessages)
                             val originalMessageId = recoveryTask?.sourceMessageId ?: persisted.userMessage.id
                             val taskText = recoveryTask?.originalRequest ?: persisted.userMessage.content

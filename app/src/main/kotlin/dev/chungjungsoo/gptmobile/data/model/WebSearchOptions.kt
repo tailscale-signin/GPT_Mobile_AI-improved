@@ -14,6 +14,9 @@ enum class WebSearchMode(val title: String) {
     OFF("Off")
 }
 
+@Serializable
+enum class WebPhotoMode(val title: String) { AUTO("Auto"), PHOTOS("Photos"), OFF("Off") }
+
 /** Preferences narrow a query. They never authorize a provider, page read or paid request. */
 @Serializable
 data class WebSearchOptions(
@@ -30,7 +33,9 @@ data class WebSearchOptions(
     val narrowMetered: Boolean = false,
     val narrowBattery: Boolean = false,
     val maxCostMicrousd: Long? = null,
-    val avoidEngines: List<String> = emptyList()
+    val avoidEngines: List<String> = emptyList(),
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val photoMode: WebPhotoMode = WebPhotoMode.AUTO
 ) {
     fun normalized(): WebSearchOptions = copy(
         query = query.trim(),
@@ -45,7 +50,11 @@ data class WebSearchOptions(
         avoidEngines = avoidEngines.map(String::trim).filter(String::isNotEmpty).distinct()
     )
 
-    fun forProfile(): WebSearchOptions = normalized().copy(query = "", avoidEngines = emptyList())
+    fun forProfile(): WebSearchOptions = normalized().copy(
+        query = "",
+        avoidEngines = emptyList(),
+        photoMode = if (photoMode == WebPhotoMode.PHOTOS) WebPhotoMode.AUTO else photoMode
+    )
 
     fun limitedBy(mobile: Boolean, metered: Boolean, batterySaver: Boolean): Boolean =
         narrowMobile && mobile || narrowMetered && metered || narrowBattery && batterySaver

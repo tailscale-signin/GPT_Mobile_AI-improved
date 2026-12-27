@@ -226,8 +226,13 @@ internal suspend fun Flow<ApiState>.collectApiStateUpdates(
                 }
 
                 is ApiState.Success -> {
-                    buffer.appendContent(chunk.textChunk, chunk.lineage, chunk.privacyProtection)
-                    buffer.publishIfDue(onUpdate)
+                    if (chunk.photoGroup != null && chunk.lineage.origin == OutputOrigin.APPLICATION_REPORT) {
+                        buffer.appendPhotos(chunk.textChunk, chunk.lineage, chunk.photoGroup)
+                        buffer.publishNow(onUpdate)
+                    } else {
+                        buffer.appendContent(chunk.textChunk, chunk.lineage, chunk.privacyProtection)
+                        buffer.publishIfDue(onUpdate)
+                    }
                 }
 
                 is ApiState.ToolCall -> {
@@ -672,6 +677,21 @@ private class StreamingMessageBuffer(
         }
     }
 
+    fun appendPhotos(heading: String, lineage: OutputLineage, group: dev.chungjungsoo.gptmobile.data.photos.PhotoGroup) {
+        // A repeated title on retry belongs to fresh results, even when the previous answer began identically.
+        if (heading.isNotEmpty()) {
+            restoredIndex = restoredText.size
+            appendContent(heading, lineage)
+        }
+        flushTimelineText()
+        val index = timeline.indexOfLast { it.type == AssistantTimelineItemType.TEXT }
+        if (index < 0) return
+        val item = timeline[index]
+        if (item.outputLineage?.origin != OutputOrigin.APPLICATION_REPORT || item.photoGroups.size >= 6) return
+        timeline[index] = item.copy(photoGroups = item.photoGroups + group)
+        timelineVersion++
+    }
+
     fun appendTool(toolSequence: Int, metrics: ToolPayloadMetrics?, delegated: Boolean, personalData: List<dev.chungjungsoo.gptmobile.data.permissions.PersonalDataProvenance> = emptyList()) {
         flushTimelineText()
         val existing = timeline.indexOfFirst { it.type == AssistantTimelineItemType.TOOL && it.toolSequence == toolSequence }
@@ -780,7 +800,11 @@ private class StreamingMessageBuffer(
 
     fun appendFailure(message: String, attachToTypedFailure: Boolean, errorCode: String? = null, details: kotlinx.serialization.json.JsonObject? = null) {
         flushTimelineText()
-        val failure = dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord.fromProvider(message, errorCode, details)
+        val failure = if (errorCode != null && errorCode in setOf("PHOTO_SEARCH_UNAVAILABLE", "PHOTO_SUBJECT_REQUIRED", "PHOTO_RESULTS_EMPTY", "PHOTO_SEARCH_MODE_UNSUPPORTED")) {
+            dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord(errorCode, retryAllowed = errorCode == "PHOTO_RESULTS_EMPTY")
+        } else {
+            dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord.fromProvider(message, errorCode, details)
+        }
         val taskFailure = dev.chungjungsoo.gptmobile.data.agent.TaskVerificationFailure.from(failure)
         val profileFailure = failure.takeUnless { taskFailure != null }
         val index = if (attachToTypedFailure) timeline.indexOfLast { it.progressDeadline != null || it.recoveryBlock != null || it.combinedFailure != null } else -1

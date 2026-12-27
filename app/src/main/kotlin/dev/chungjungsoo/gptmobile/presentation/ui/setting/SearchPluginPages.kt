@@ -108,6 +108,13 @@ internal fun WebSearchPage(
                     SearchChoice("Built-in DuckDuckGo", "Connected search engines have separate switches.", features.savedToolPluginState(ToolPluginId.WEB_SEARCH)) {
                         viewModel.setPluginEnabled(ToolPluginId.WEB_SEARCH, it)
                     }
+                    SearchChoice(
+                        "Free photo search",
+                        "With built-in search enabled, send public photo keywords to Openverse, WordPress via Openverse, Commons, NASA, Art Institute of Chicago, Library of Congress or keyless Tavily. No paid fallback.",
+                        search.freePhotoSearch
+                    ) {
+                        viewModel.changePluginOption(ToolPluginId.WEB_SEARCH) { config -> config.copy(freePhotoSearch = it) }
+                    }
                     SearchChoice("Read pages", "Open links and extract text", read) { viewModel.setPluginEnabled(ToolPluginId.READ_URL, it) }
                     SearchChoice("Crawl sites", "Follow links and collect evidence", crawl) { viewModel.setPluginEnabled(ToolPluginId.CRAWLERS, it) }
                     AnimatedVisibility(crawl && !read) {

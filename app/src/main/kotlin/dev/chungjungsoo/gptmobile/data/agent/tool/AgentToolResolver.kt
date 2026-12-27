@@ -1820,6 +1820,9 @@ class AgentToolResolver @Inject constructor(
         }
     }
 
+    internal fun freePhotoTransport(permitted: suspend () -> Boolean) =
+        dev.chungjungsoo.gptmobile.data.photos.FreePhotoTransport(networkClient, permitted)
+
     suspend fun pluginMediaAllowed(profileUid: String?, serviceId: String): Boolean {
         val profile = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid } ?: return false
         return profile.enabled &&

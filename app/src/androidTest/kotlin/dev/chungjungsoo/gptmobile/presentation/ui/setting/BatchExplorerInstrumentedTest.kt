@@ -61,9 +61,12 @@ class BatchExplorerInstrumentedTest {
         try {
             val rows = listOf(BatchOutput("row-1", "Açores • Observation\n".repeat(250), false))
             file.outputStream().use { writeBatchOutputs("{}", rows, BatchOutputFormat.PDF, it) }
-            PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)).use { pdf ->
+            val pdf = PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY))
+            try {
                 assertTrue(pdf.pageCount > 1)
                 pdf.openPage(pdf.pageCount - 1).close()
+            } finally {
+                pdf.close()
             }
         } finally {
             file.delete()

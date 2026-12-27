@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import dev.chungjungsoo.gptmobile.data.agent.tool.AgentToolResolver
 import dev.chungjungsoo.gptmobile.data.agent.tool.DeviceLocationTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.McpClientManager
@@ -43,8 +44,10 @@ import io.mockk.mockk
 import io.modelcontextprotocol.kotlin.sdk.types.Tool
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -56,12 +59,22 @@ import org.junit.Test
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class PlatformSettingViewModelTest {
+    private val models = mutableListOf<PlatformSettingViewModel>()
+
     @org.junit.Before fun setMainDispatcher() {
         kotlinx.coroutines.Dispatchers.setMain(kotlinx.coroutines.test.UnconfinedTestDispatcher())
     }
 
     @org.junit.After fun resetMainDispatcher() {
-        kotlinx.coroutines.Dispatchers.resetMain()
+        try {
+            // Saving a picker starts inventory resolution on IO. Drain its child jobs
+            // before removing Main, even when a test stops at a failed assertion.
+            runTest {
+                models.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() }
+            }
+        } finally {
+            kotlinx.coroutines.Dispatchers.resetMain()
+        }
     }
 
     @Test
@@ -438,7 +451,7 @@ class PlatformSettingViewModelTest {
             savedStateHandle = SavedStateHandle(mapOf("platformUid" to platformUid)),
             reasoningCapabilities = reasoningCapabilities,
             paired = paired
-        )
+        ).also { models += it }
     }
 
     private fun testConnection(

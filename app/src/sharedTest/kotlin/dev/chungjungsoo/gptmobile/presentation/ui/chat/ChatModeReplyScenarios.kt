@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -226,9 +227,9 @@ internal class ChatModeReplyScenarios(private val compose: ComposeContentTestRul
         compose.onNodeWithTag("preview_active_icon", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
         val elapsed = compose.onNodeWithTag("response_elapsed")
         elapsed.assertDoesNotExist()
-        compose.onNodeWithTag("preview_task_summary").performScrollTo().performTouchInput { click() }
+        compose.onNodeWithTag("preview_task_summary").performScrollTo().singleTap()
         elapsed.performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("preview_task_summary").performScrollTo().performTouchInput { click() }
+        compose.onNodeWithTag("preview_task_summary").performScrollTo().singleTap()
         elapsed.assertDoesNotExist()
 
         val mergeRun = completed(synthesis, 120, 125)
@@ -398,10 +399,17 @@ internal class ChatModeReplyScenarios(private val compose: ComposeContentTestRul
         }
     }
 
+    // Each tap toggles details. Two taps inside the selection timeout can select
+    // a word and open the platform magnifier instead, especially on a virtual clock.
+    private fun SemanticsNodeInteraction.singleTap() = performTouchInput {
+        advanceEventTime(viewConfiguration.doubleTapTimeoutMillis + 1L)
+        click()
+    }
+
     private fun tapAnswer(text: String) {
         // The real Markdown renderer prepares the visible answer on a background dispatcher.
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText(text).performScrollTo().assertIsDisplayed().performTouchInput { click() }
+        compose.onNodeWithText(text).performScrollTo().assertIsDisplayed().singleTap()
     }
 
     private fun checkAnswerAndHistory(answer: String, summary: String, duration: String) {
@@ -412,9 +420,9 @@ internal class ChatModeReplyScenarios(private val compose: ComposeContentTestRul
         compose.onNodeWithTag("reply_preview_toggle").performScrollTo().performClick()
         compose.onNodeWithTag("preview_active_icon", useUnmergedTree = true).assertDoesNotExist()
         val paragraph = compose.onNodeWithText(summary)
-        paragraph.performScrollTo().assertIsDisplayed().performTouchInput { click() }
+        paragraph.performScrollTo().assertIsDisplayed().singleTap()
         elapsed.assertDoesNotExist()
-        paragraph.performScrollTo().assertIsDisplayed().performTouchInput { click() }
+        paragraph.performScrollTo().assertIsDisplayed().singleTap()
         elapsed.assertTextEquals(duration).performScrollTo().assertIsDisplayed()
         tapAnswer(answer)
         elapsed.assertDoesNotExist()

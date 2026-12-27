@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
+    "Ultra previews linked limit changes, checks saved helpers against live Gateway reservations and respects your fallback choice. Helper and reviewer output caps also apply to reasoning models. Required review covers custom and resumed plans.",
     "Ultra follows your approved helper order and checks Gateway reservations before dispatch. Required review withholds unverified drafts. You can restore all eligible helpers and adjust limits with accessibility controls.",
     "Choose an AI profile and model in Virtual Assistant. Review what Memory recalls, tailor replies to different questions, resume projects, approve routines and control public updates.",
     "Ultra respects saved search limits and specialist permissions in profiles and chats. Helper and reviewer selection now identifies unavailable models and exclusive Gateways.",
@@ -1276,7 +1277,10 @@
     "scripts/android_pipeline.py",
     "scripts/tests/test_android_compile_boundaries.py",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerWebSelection.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerWebSelectionTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerWebSelectionTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ReasoningRepairPolicy.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DelegationOutputBudget.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProtocolAndUsageRecoveryTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

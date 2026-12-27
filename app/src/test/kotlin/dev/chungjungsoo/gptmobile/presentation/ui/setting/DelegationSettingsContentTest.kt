@@ -117,6 +117,7 @@ class DelegationSettingsContentTest {
         compose.onNodeWithText("Reset limits").performScrollTo().performClick()
         compose.onNodeWithTag("ultra_confirm_action").performClick()
         compose.runOnIdle { assertEquals(before, state) }
+        compose.onNodeWithText("Reset limits").assertIsNotEnabled()
     }
 
     @Test fun savedServiceDenialsCanBeRestoredSeparatelyWithoutChangingOtherProfiles() {

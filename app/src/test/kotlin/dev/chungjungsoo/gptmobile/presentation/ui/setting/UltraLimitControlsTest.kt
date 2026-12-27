@@ -172,6 +172,23 @@ class UltraLimitControlsTest {
         compose.runOnIdle { assertEquals(1001, settings.chunkSizeTokens) }
     }
 
+    @Test fun inputEditorPreviewsOnlyDependentChangesAndCancelKeepsBothChunkSizes() {
+        show()
+        compose.onNodeWithTag("delegation_advanced").performClick()
+        compose.onNodeWithText("Calls and tokens").performScrollTo().performClick()
+        compose.onNodeWithText("Input tokens per specialist").performScrollTo().performClick()
+        val input = compose.onNodeWithTag("ultra_number_input")
+        input.performTextReplacement("1501")
+        compose.onNodeWithText("Chunk and retry sizes will also drop to 1501 tokens.").assertExists()
+        val chunk = initial.retryChunkSizeTokens + 1
+        input.performTextReplacement(chunk.toString())
+        compose.onNodeWithText("Chunk size will also drop to $chunk tokens.").assertExists()
+        input.performTextReplacement("999")
+        compose.onNodeWithText("Chunk size will also drop to $chunk tokens.").assertDoesNotExist()
+        compose.onNodeWithTag("ultra_number_cancel").performClick()
+        compose.runOnIdle { assertEquals(initial, settings) }
+    }
+
     @Test fun pausedRunsStillClampDependentChunksWhenInputShrinks() {
         settings = initial.copy(orchestrationEnabled = false).normalized()
         show()
@@ -253,6 +270,7 @@ class UltraLimitControlsTest {
         input.performTextReplacement("6001")
         set.assertIsNotEnabled()
         input.performTextReplacement("1601")
+        compose.onNodeWithText("Retry size will also drop to 1601 tokens.").assertExists()
         set.performClick()
         compose.runOnIdle { assertEquals(initial.copy(chunkSizeTokens = 1601, retryChunkSizeTokens = 1601), settings) }
         compose.onNodeWithText("Tokens per retry chunk").performScrollTo().performClick()

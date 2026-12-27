@@ -110,10 +110,34 @@ internal fun UltraLimitControls(
                 UltraNumberRow("Output tokens per call", config.maxOutputTokens, 64..4096, 64, enabled, stringResource(R.string.v0950_text_bf4ee490da)) { value -> onChange { it.copy(maxOutputTokens = value) } }
                 UltraNumberRow("Brief tokens", config.handoffTokens, 128..8192, 128, enabled, stringResource(R.string.v0950_text_be21cb5e04)) { value -> onChange { it.copy(handoffTokens = value) } }
                 UltraNumberRow("Input characters per step", config.maxInputCharacters, 1000..64000, 500, enabled, "Limits delegated tasks and research excerpts. The token limit also applies to specialist prompts.") { value -> onChange { it.copy(maxInputCharacters = value) } }
-                UltraNumberRow("Input tokens per specialist", config.maxInputTokensPerDelegate, 1000..12000, 500, enabled, "Includes the prompt and tool definitions. Reducing this limit can reduce both chunk sizes.") { value -> onChange { it.copy(maxInputTokensPerDelegate = value) } }
+                NumberSetting(
+                    "Input tokens per specialist",
+                    config.maxInputTokensPerDelegate,
+                    1000..12000,
+                    500,
+                    enabled,
+                    "Includes the prompt and tool definitions.",
+                    LimitUnit.COUNT,
+                    impact = { next ->
+                        when {
+                            next < config.retryChunkSizeTokens -> "Chunk and retry sizes will also drop to $next tokens."
+                            next < config.chunkSizeTokens -> "Chunk size will also drop to $next tokens."
+                            else -> null
+                        }
+                    }
+                ) { value -> onChange { it.copy(maxInputTokensPerDelegate = value) } }
                 // Use the same dependent ceilings as normalized() so entered values survive a save.
                 val chunkLimit = config.maxInputTokensPerDelegate.coerceIn(1000, 12000)
-                UltraNumberRow("Tokens per chunk", config.chunkSizeTokens, 1000..chunkLimit, 500, enabled, "Limited by input tokens per specialist. Reducing this value can reduce the retry size.") { value -> onChange { it.copy(chunkSizeTokens = value) } }
+                NumberSetting(
+                    "Tokens per chunk",
+                    config.chunkSizeTokens,
+                    1000..chunkLimit,
+                    500,
+                    enabled,
+                    "Limited by input tokens per specialist.",
+                    LimitUnit.COUNT,
+                    impact = { next -> if (next < config.retryChunkSizeTokens) "Retry size will also drop to $next tokens." else null }
+                ) { value -> onChange { it.copy(chunkSizeTokens = value) } }
                 UltraNumberRow("Tokens per retry chunk", config.retryChunkSizeTokens, 500..config.chunkSizeTokens.coerceIn(1000, chunkLimit), 250, enabled, "A retry can use at most the current chunk size.") { value -> onChange { it.copy(retryChunkSizeTokens = value) } }
                 UltraNumberRow("Tool result threshold in characters", config.compactionThresholdCharacters, 256..48000, 256, enabled, "When tool result compression is on, smaller results pass through unchanged. Profile teams skip this compression.") { value -> onChange { it.copy(compactionThresholdCharacters = value) } }
             }
@@ -173,11 +197,11 @@ private enum class LimitUnit(val field: String) {
 
 @Composable
 internal fun UltraNumberRow(label: String, value: Int, range: IntRange, step: Int, enabled: Boolean, hint: String? = null, save: (Int) -> Unit) {
-    NumberSetting(label, value, range, step, enabled, hint, LimitUnit.COUNT, save)
+    NumberSetting(label, value, range, step, enabled, hint, LimitUnit.COUNT, save = save)
 }
 
 @Composable
-private fun NumberSetting(label: String, value: Int, range: IntRange, step: Int, enabled: Boolean, hint: String?, unit: LimitUnit, save: (Int) -> Unit) {
+private fun NumberSetting(label: String, value: Int, range: IntRange, step: Int, enabled: Boolean, hint: String?, unit: LimitUnit, impact: ((Int) -> String?)? = null, save: (Int) -> Unit) {
     // Typed and dragged values share one draft. Only the slider rounds to a step.
     var draft by rememberSaveable(label, value, range) { mutableStateOf<String?>(null) }
     val colors = MaterialTheme.colorScheme
@@ -234,7 +258,17 @@ private fun NumberSetting(label: String, value: Int, range: IntRange, step: Int,
                         }
                     )
                 }
-                hint?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                val change = if (valid != null && valid != value) impact?.invoke(valid) else null
+                if (change != null) {
+                    Text(
+                        change,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.primary
+                    )
+                } else {
+                    hint?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                }
             }
         },
         confirmButton = {

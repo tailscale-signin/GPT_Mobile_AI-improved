@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationFallback
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
@@ -510,6 +511,105 @@ class LocalDelegationCoordinatorTest {
         assertEquals(0, calls)
     }
 
+    @Test fun customPlanRequiresReviewBeforeReturningOrReusingAComparison() = runTest {
+        val writer = source.copy(model = "gpt-4.1", apiUrl = "https://api.openai.com")
+        val worker = writer.copy(uid = target.uid, model = "gpt-4.1-mini")
+        val reviewer = writer.copy(uid = "separate", model = "gpt-5-mini")
+        val step = dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanStep(
+            "compare",
+            dev.chungjungsoo.gptmobile.data.delegation.DelegationTemplate.Role.STRUCTURED_COMPARISON,
+            workerUid = worker.uid
+        )
+        val policy = config.withRemoteWorkersAllowed(true).copy(
+            taskPlan = dev.chungjungsoo.gptmobile.data.delegation.DelegationTaskPlan(steps = listOf(step)),
+            reviewMode = DelegationReviewMode.REQUIRED,
+            reviewerProfileUid = reviewer.uid,
+            reviewerRetryLimit = 0
+        ).normalized()
+        var saved: dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot? = null
+        val journal = object : dev.chungjungsoo.gptmobile.data.research.ResearchJournal {
+            override suspend fun load() = saved
+            override suspend fun save(snapshot: dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot) {
+                saved = snapshot
+            }
+            override fun stopRequested() = false
+        }
+        val calls = mutableListOf<String>()
+        fun run(active: ModelDelegationSettings, available: List<PlatformV2>, pass: Boolean) = LocalDelegationCoordinator(
+            writer,
+            { active },
+            { available },
+            { profile, _, _ ->
+                calls += profile.uid
+                "Unreviewed draft."
+            },
+            generateReviewerWithProgress = { profile, _, _, _, _ ->
+                calls += profile.uid
+                if (pass) {
+                    """{"review_score":96,"verdict":"CORRECTED","issues":[],"corrections":"Corrected comparison."}"""
+                } else {
+                    "malformed"
+                }
+            },
+            researchJournal = journal
+        )
+        val team = listOf(worker, reviewer)
+        val task = "Compare the supplied documents"
+        val missing = run(policy, listOf(worker), true).prepare(task, emptyList(), "missing")
+        assertEquals(LocalResearchOutcome.FAILED, missing.outcome)
+        val short = run(policy.copy(maxLocalModelCalls = 1), team, true).prepare(task, emptyList(), "short")
+        assertEquals(LocalResearchOutcome.FAILED, short.outcome)
+        assertTrue(calls.isEmpty())
+        val failed = run(policy, team, false).prepare(task, emptyList(), "malformed")
+        assertEquals(LocalResearchOutcome.FAILED, failed.outcome)
+        assertTrue(failed.handoff.startsWith("[REVIEW_REJECTED]"))
+        assertFalse("Unreviewed draft" in failed.handoff)
+        assertTrue(saved?.delegationPlan?.steps?.single()?.output.isNullOrEmpty())
+        assertEquals(listOf(worker.uid, reviewer.uid), calls)
+
+        saved = null
+        calls.clear()
+        val done = run(policy, team, true).prepare(task, emptyList(), "pass")
+        assertEquals(LocalResearchOutcome.SUCCESS, done.outcome)
+        assertTrue("Corrected comparison." in done.handoff)
+        assertFalse("Unreviewed draft" in done.handoff)
+        val resumed = run(policy, team, true).prepare(task, emptyList(), "resume")
+        assertEquals(done.handoff, resumed.handoff)
+        val checkpoint = requireNotNull(saved?.delegationPlan)
+        assertEquals(2, checkpoint.reservedCalls)
+        val legacy = checkpoint.steps.single().copy(reason = null, output = "Unreviewed legacy draft.")
+        saved = saved?.copy(delegationPlan = checkpoint.copy(steps = listOf(legacy)))
+        val blocked = run(policy, team, true).prepare(task, emptyList(), "legacy")
+        assertEquals(LocalResearchOutcome.FAILED, blocked.outcome)
+        assertFalse("Unreviewed legacy draft" in blocked.handoff)
+        assertEquals(listOf(worker.uid, reviewer.uid), calls)
+    }
+
+    @Test fun customPlanValidatesReviewedClaimsWithoutTreatingScoresAsJson() = runTest {
+        val writer = source.copy(model = "gpt-4.1", apiUrl = "https://api.openai.com")
+        val worker = writer.copy(uid = target.uid, model = "gpt-4.1-mini")
+        val reviewer = writer.copy(uid = "separate", model = "gpt-5-mini")
+        val contract = dev.chungjungsoo.gptmobile.data.delegation.DelegationStepContract(outputSchema = dev.chungjungsoo.gptmobile.data.delegation.DelegationOutputSchema.EVIDENCE_CLAIMS)
+        val step = dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanStep("claims", dev.chungjungsoo.gptmobile.data.delegation.DelegationTemplate.Role.DOCUMENT_EXTRACTION, workerUid = worker.uid, contract = contract)
+        val policy = config.withRemoteWorkersAllowed(true).copy(
+            taskPlan = dev.chungjungsoo.gptmobile.data.delegation.DelegationTaskPlan(steps = listOf(step)),
+            reviewMode = DelegationReviewMode.REQUIRED,
+            reviewerProfileUid = reviewer.uid,
+            reviewerRetryLimit = 0
+        ).normalized()
+        val coordinator = LocalDelegationCoordinator(
+            writer,
+            { policy },
+            { listOf(worker, reviewer) },
+            { _, _, _ -> """{"findings":"Limited data","claims":[{"id":"one","claim":"One reported claim"}]}""" },
+            generateReviewerWithProgress = { _, _, _, _, _ -> """{"review_score":91,"verdict":"PASS","issues":[],"corrections":null}""" }
+        )
+        val result = coordinator.prepare("Check document claims", emptyList(), "contract")
+        assertEquals(LocalResearchOutcome.SUCCESS, result.outcome)
+        assertTrue(result.handoff, "delegation.claims.v1" in result.handoff)
+        assertEquals(listOf(91), coordinator.reviewerScoresSnapshot())
+    }
+
     @Test fun completedPlanStepsSurviveCancellationWithoutReplenishingCalls() = runTest {
         val stepA = dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanStep("a", dev.chungjungsoo.gptmobile.data.delegation.DelegationTemplate.Role.DOCUMENT_EXTRACTION)
         val stepB = stepA.copy(id = "b", dependsOn = listOf("a"))
@@ -735,6 +835,35 @@ class LocalDelegationCoordinatorTest {
         assertTrue(result.handoff, result.handoff.startsWith("[REVIEW_REJECTED][PREPARATION_TIMEOUT]"))
         assertFalse("Unreviewed repository evidence" in result.handoff)
         assertTrue(result.assistPackets.isEmpty())
+    }
+
+    @Test fun reasoningWorkerAndReviewerUseTheirSeparateOutputCeilings() = runTest {
+        val writer = source.copy(model = "gpt-4.1", apiUrl = "https://api.openai.com")
+        val worker = target.copy(compatibleType = ClientType.OPENROUTER, apiUrl = "https://openrouter.ai/api/v1", model = "qwen/qwen3-8b")
+        val reviewer = worker.copy(uid = "reviewer", model = "deepseek/deepseek-r1")
+        val policy = config.withRemoteWorkersAllowed(true).copy(
+            maxOutputTokens = 512,
+            reviewMode = DelegationReviewMode.REQUIRED,
+            reviewerProfileUid = reviewer.uid,
+            reviewerOutputTokens = 257
+        )
+        val caps = mutableListOf<Pair<String, Int>>()
+        val coordinator = LocalDelegationCoordinator(
+            writer,
+            { policy },
+            { listOf(worker, reviewer) },
+            { profile, _, output ->
+                caps += profile.uid to output
+                "Evidence from the supplied document."
+            },
+            generateReviewerWithProgress = { profile, _, output, _, _ ->
+                caps += profile.uid to output
+                """{"review_score":95,"verdict":"PASS","issues":[],"corrections":null}"""
+            }
+        )
+        val result = coordinator.executeTask(worker, "Check the supplied document", 512).orEmpty()
+        assertEquals(listOf(worker.uid to 512, reviewer.uid to 257), caps)
+        assertTrue(result.startsWith("[Reviewer Score: 95/100"))
     }
 
     @Test fun `reviewer DNS failure retains unverified evidence and stops identical retries`() = runTest {
@@ -1487,6 +1616,46 @@ class LocalDelegationCoordinatorTest {
         })
         assertNull(coordinator.executeTask(target, "task", 256))
         assertEquals(0, calls)
+    }
+
+    @Test fun explicitFallbackPolicyControlsInteractiveRecovery() = runTest {
+        for (policy in DelegationFallback.entries) {
+            val first = target.copy(uid = "first-$policy")
+            val backup = target.copy(uid = "next-$policy", apiUrl = "http://192.168.1.3:8080")
+            val later = target.copy(uid = "last-$policy", apiUrl = "http://192.168.1.4:8080")
+            val active = config.copy(
+                targetProfileUid = first.uid,
+                approvedWorkerUids = listOf(first.uid, backup.uid, later.uid),
+                researchEnabled = false,
+                fallbackPolicy = policy,
+                fallbackToAnotherProfile = policy == DelegationFallback.APPROVED_ORDER
+            )
+            val dispatched = mutableListOf<String>()
+            var prompts = 0
+            val coordinator = LocalDelegationCoordinator(
+                source,
+                { active },
+                { listOf(first, later, backup) },
+                { profile, _, _ ->
+                    dispatched += profile.uid
+                    if (profile.uid == first.uid) error("HTTP 410 Gone: model retired")
+                    profile.uid
+                },
+                onRecoveryRequired = { _, candidates, _ ->
+                    prompts++
+                    assertEquals(listOf(backup.uid, later.uid), candidates.map { it.uid })
+                    DelegationRecoveryDecision.SwitchProfile(later.uid)
+                }
+            )
+            val expected = when (policy) {
+                DelegationFallback.NONE -> null
+                DelegationFallback.ASK -> later.uid
+                DelegationFallback.APPROVED_ORDER -> backup.uid
+            }
+            assertEquals(policy.name, expected, coordinator.executeTask(first, "task", 256))
+            assertEquals(policy.name, listOfNotNull(first.uid, expected), dispatched)
+            assertEquals(policy.name, if (policy == DelegationFallback.ASK) 1 else 0, prompts)
+        }
     }
 
     @Test fun `interactive recovery switches to the user selected delegate`() = runTest {

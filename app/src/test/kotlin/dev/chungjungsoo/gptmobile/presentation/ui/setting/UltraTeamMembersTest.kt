@@ -28,6 +28,7 @@ import androidx.compose.ui.test.performTextReplacement
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationAdmissionResolver
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationFallback
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanStep
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationPolicyResolver
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode
 import dev.chungjungsoo.gptmobile.data.delegation.WorkerSelectionMode
@@ -265,6 +266,58 @@ class UltraTeamMembersTest {
             assertTrue(DelegationPolicyResolver.allowsAutomaticFallback(config))
             assertEquals(listOf(reviewer, helper), DelegationPolicyResolver.ranked(profilesForTest, config, writer))
         }
+    }
+
+    @Test fun planReadinessAndSavedStepsFollowLiveGatewayReservations() {
+        val step = DelegationPlanStep("facts", workerUid = gateway.uid)
+        config = config.copy(taskPlan = config.taskPlan.copy(steps = listOf(step)))
+        val reservation = setOf(gatewayExclusiveConnectionKey(gateway.uid, gateway.apiUrl))
+        var connections by mutableStateOf(reservation)
+        var profiles by mutableStateOf(listOf(gateway, helper))
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ModelDelegationSettingsContent(
+                        config,
+                        profiles,
+                        false,
+                        null,
+                        { change -> config = change(config).normalized() },
+                        {},
+                        settings = AppFeatureSettings(delegation = config, gatewayExclusiveConnections = connections)
+                    )
+                }
+            }
+        }
+        val blocked = "Reserved for its Gateway chat"
+        click("ultra_plan")
+        click("readiness_profile_dropdown")
+        compose.onNodeWithText(gateway.name).performClick()
+        val readiness = compose.onNodeWithTag("readiness_issue")
+        readiness.assertTextContains(blocked)
+        compose.runOnIdle { profiles = listOf(gateway.copy(apiUrl = "http://localhost:8081/v1"), helper) }
+        readiness.assertDoesNotExist()
+        compose.runOnIdle { profiles = listOf(helper) }
+        readiness.assertTextContains("The selected profile is unavailable")
+        compose.onNodeWithText("Close").performClick()
+        compose.runOnIdle { profiles = listOf(gateway, helper) }
+
+        choose("Edit steps and dependencies")
+        val apply = compose.onNodeWithText("Apply plan")
+        val issue = compose.onNodeWithTag("plan_worker_issue_facts")
+        issue.assertTextContains(blocked)
+        apply.assertIsNotEnabled()
+        compose.runOnIdle { connections = emptySet() }
+        issue.assertDoesNotExist()
+        apply.assertIsEnabled()
+        click("plan_worker_facts")
+        compose.runOnIdle { connections = reservation }
+        compose.onNode(hasText(gateway.name) and hasText(blocked)).assertIsNotEnabled()
+        compose.onNodeWithText("Approved automatic selection").performClick()
+        issue.assertDoesNotExist()
+        compose.runOnIdle { assertEquals(step, config.taskPlan.steps.single()) }
+        apply.assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(step.copy(workerUid = ""), config.taskPlan.steps.single()) }
     }
 
     @Test fun disablingReviewReleasesTheReviewerAndKeepsItsSavedAssignment() {

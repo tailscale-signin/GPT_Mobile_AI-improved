@@ -160,6 +160,12 @@ internal class LocalDelegationCoordinator(
     private fun automaticFallbackAllowed(config: ModelDelegationSettings): Boolean =
         dev.chungjungsoo.gptmobile.data.delegation.DelegationPolicyResolver.allowsAutomaticFallback(config)
 
+    // Older profiles have no explicit fallback setting and retain the original interactive prompt.
+    private fun canPromptForRecovery(config: ModelDelegationSettings, interactive: Boolean): Boolean =
+        interactive &&
+            onRecoveryRequired != null &&
+            (config.fallbackPolicy == null || config.fallbackPolicy == dev.chungjungsoo.gptmobile.data.delegation.DelegationFallback.ASK)
+
     private fun availabilityKey(profile: PlatformV2): String {
         val credentialFingerprint = profile.token?.hashCode() ?: profile.secretRef?.hashCode() ?: 0
         return "${profile.uid}|${profile.compatibleType}|${profile.model.trim()}|${profile.apiUrl}|$credentialFingerprint|${if (profile.compatibleType == ClientType.LITERT_LM) dev.chungjungsoo.gptmobile.data.localmodel.LocalModelInstallationEpoch.current() else 0}"
@@ -196,9 +202,15 @@ internal class LocalDelegationCoordinator(
         return reviewerScores.toList().drop(before).lastOrNull()
     }
 
-    private suspend fun runReviewer(delegate: PlatformV2, task: String, delegateOutput: String, config: ModelDelegationSettings): String {
+    private suspend fun runReviewer(
+        delegate: PlatformV2,
+        task: String,
+        delegateOutput: String,
+        config: ModelDelegationSettings,
+        onAcceptedDraft: (String) -> Unit = {}
+    ): String {
         val reviewed = withTimeoutOrNull(config.reviewTimeoutSeconds * 1000L) {
-            reviewWithinBudget(delegate, task, delegateOutput, config)
+            reviewWithinBudget(delegate, task, delegateOutput, config, onAcceptedDraft)
         } ?: "[REVIEW_TIMEOUT][UNVERIFIED] Review/correction time budget reached. Retained delegate claims are unverified; recover independently.\n\n$delegateOutput"
         if (delegationCanceledByUser.get()) return primaryOnlyHandoff()
         return config.reviewHandoff(reviewed)
@@ -208,7 +220,8 @@ internal class LocalDelegationCoordinator(
         delegate: PlatformV2,
         task: String,
         delegateOutput: String,
-        config: ModelDelegationSettings
+        config: ModelDelegationSettings,
+        onAcceptedDraft: (String) -> Unit
     ): String {
         if (delegationCanceledByUser.get()) return primaryOnlyHandoff()
         if (!config.reviewerEnabled || delegateOutput.isBlank()) return delegateOutput
@@ -260,7 +273,7 @@ internal class LocalDelegationCoordinator(
                 delay(SAME_DELEGATE_RETRY_DELAY_MS)
             }
             try {
-                val reviewCap = delegationOutputBudget(reviewer, config.reviewerOutputTokens)
+                val reviewCap = delegationOutputBudget(reviewer, config.reviewerOutputTokens, ceiling = config.reviewerOutputTokens)
                 val available = inputBudget(reviewer, reviewCap).coerceAtLeast(0)
                 val hardInputTokenCap = minOf(config.effectiveLocalInputTokens(), MAX_DELEGATION_INPUT_TOKENS, available)
                 val systemTokens = DelegatedRequestPrompt.overheadTokens("reviewer", reviewCap)
@@ -336,13 +349,15 @@ internal class LocalDelegationCoordinator(
                     }
                     return "[REVIEW_REJECTED] " + lastIssue + "\nDo not treat rejected claims as verified evidence. The primary must recover independently."
                 }
+                val approved = if (config.reviewerAutoCorrect) assessment.corrections ?: candidateOutput else candidateOutput
+                if (!identityUnresolved) onAcceptedDraft(approved)
                 return buildString {
                     val thresholdVerdict = if (assessment.score < config.reviewerMinimumScore) "BELOW_THRESHOLD" else assessment.verdict
                     if (identityUnresolved) append("[REVIEWER_IDENTITY_UNRESOLVED] Deployment aliases could not establish model independence. This is a model assessment, not independent verification.\n")
                     append("[Reviewer Score: ${assessment.score}/100 · $thresholdVerdict]\n")
                     if (assessment.issues.isNotEmpty()) append("Reviewer findings: ${assessment.issues.joinToString("; ")}\n")
                     append("\nReviewed delegate context:\n")
-                    append(if (config.reviewerAutoCorrect) assessment.corrections ?: candidateOutput else candidateOutput)
+                    append(approved)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -696,7 +711,7 @@ internal class LocalDelegationCoordinator(
                 quarantinedWorkerUids += profile.uid
             }
             val reason = "The delegate stopped or timed out before returning a usable result."
-            val fallback = if ((allowFailover || quarantined) && ((interactiveRecovery && onRecoveryRequired != null) || automaticFallbackAllowed(latest))) {
+            val fallback = if ((allowFailover || quarantined) && (canPromptForRecovery(latest, interactiveRecovery) || automaticFallbackAllowed(latest))) {
                 recoveryCandidates(latest, profile.uid).firstOrNull()
             } else {
                 null
@@ -726,7 +741,7 @@ internal class LocalDelegationCoordinator(
             quarantinedWorkerUids += profile.uid
         }
         val reason = "The delegate completed without returning usable content."
-        val fallback = if ((allowFailover || quarantined) && ((interactiveRecovery && onRecoveryRequired != null) || automaticFallbackAllowed(latest))) {
+        val fallback = if ((allowFailover || quarantined) && (canPromptForRecovery(latest, interactiveRecovery) || automaticFallbackAllowed(latest))) {
             recoveryCandidates(latest, profile.uid).firstOrNull()
         } else {
             null
@@ -828,7 +843,7 @@ internal class LocalDelegationCoordinator(
                 classified.outputLimitFailure ||
                 classified.configurationFailure ||
                 nonRecoverable
-        val fallback = if (!budgetExhausted && (allowFailover || terminalForTarget) && ((interactiveRecovery && onRecoveryRequired != null) || automaticFallbackAllowed(latest))) {
+        val fallback = if (!budgetExhausted && (allowFailover || terminalForTarget) && (canPromptForRecovery(latest, interactiveRecovery) || automaticFallbackAllowed(latest))) {
             recoveryCandidates(latest, failedUid).firstOrNull()
         } else {
             null
@@ -1077,7 +1092,7 @@ internal class LocalDelegationCoordinator(
     ): WorkerPreparation {
         suspend fun recovery(uid: String, reason: String, retrySameTarget: Boolean = true): WorkerPreparation {
             val allowFailover = sameTargetRetryAttempt >= latest.localRetryLimit || !retrySameTarget
-            val fallback = if ((allowFailover) && ((interactiveRecovery && onRecoveryRequired != null) || automaticFallbackAllowed(latest))) {
+            val fallback = if ((allowFailover) && (canPromptForRecovery(latest, interactiveRecovery) || automaticFallbackAllowed(latest))) {
                 recoveryCandidates(latest, uid).firstOrNull()
             } else {
                 null
@@ -1142,8 +1157,9 @@ internal class LocalDelegationCoordinator(
                 } else {
                     requested
                 }
-            }
-        ).let { if (latest.taskPlan.ultra) minOf(it, latest.maxOutputTokens) else it }
+            },
+            ceiling = latest.maxOutputTokens
+        )
         val budget = inputBudget(profile, requestedOutputCap).coerceAtLeast(0)
         val systemTokens = DelegatedRequestPrompt.overheadTokens("delegate", requestedOutputCap)
         if (budget.toLong() - systemTokens < 150) {
@@ -1225,13 +1241,14 @@ internal class LocalDelegationCoordinator(
     ): String? {
         val failedUid = resolvedProfileUid ?: target.uid
         val latest = effectiveWorkerPolicy(pinnedConfig)
-        if (interactiveRecovery && onRecoveryRequired != null && recoveryReason != null) {
+        val promptForRecovery = onRecoveryRequired?.takeIf { canPromptForRecovery(latest, interactiveRecovery) }
+        if (promptForRecovery != null && recoveryReason != null) {
             val failedProfile = profiles().firstOrNull { it.uid == failedUid } ?: target
             val candidates = recoveryCandidates(latest, failedUid).filter { it.uid !in attemptedProfiles }
             val decision = if (candidates.isEmpty()) {
                 DelegationRecoveryDecision.PrimaryOnly
             } else {
-                onRecoveryRequired.invoke(failedProfile, candidates, recoveryReason)
+                promptForRecovery(failedProfile, candidates, recoveryReason)
             }
             when (decision) {
                 DelegationRecoveryDecision.PrimaryOnly -> {
@@ -1263,6 +1280,7 @@ internal class LocalDelegationCoordinator(
             }
         }
         if (lastFailure.get() == null && recoveryReason != null) lastFailure.set(recoveryReason)
+        if (!automaticFallbackAllowed(latest)) return null
         val fallback = failoverTarget?.takeIf { it.uid !in attemptedProfiles }
             ?: if (failoverTarget != null) recoveryCandidates(latest, failedUid).firstOrNull { it.uid !in attemptedProfiles } else null
         if (fallback != null && fallback.uid != target.uid) {
@@ -1554,6 +1572,23 @@ internal class LocalDelegationCoordinator(
         ).also { AppLogRecorder.record("Delegation", "PREPARATION_DEADLINE · call=$callId · allowanceMs=${config.preparationTimeoutSeconds * 1000L} · elapsedMs=$elapsed · remainingMs=${(config.preparationTimeoutSeconds * 1000L - elapsed).coerceAtLeast(0)} · retainedPages=${it.pagesRead}", "W") }
     }
 
+    /** Review the actual custom deliverable before retaining it or giving it to another step. */
+    private suspend fun reviewPlanOutput(target: PlatformV2, task: String, draft: String?, fixed: ModelDelegationSettings, structured: Boolean): String? {
+        if (draft.isNullOrBlank() || !fixed.reviewerEnabled) return draft
+        if (delegationCanceledByUser.get() || researchStopped() || !beforeDispatch()) return null
+        // The human-readable verdict is not part of the JSON contract. Only the accepted body
+        // (including any corrections) can pass on to the normal evidence/schema validation.
+        var approved: String? = null
+        val reviewed = runReviewer(target, task, draft, fixed) { approved = it }
+        return when {
+            delegateReviewState(reviewed) == DelegateReviewState.REJECTED -> null
+            fixed.requiresIndependentReview && approved == null -> null
+            !structured -> reviewed
+            approved != null -> approved
+            else -> draft
+        }
+    }
+
     /** Completed steps are reused only under the same task, policy and deployment snapshot. */
     private suspend fun executePlan(task: String, tools: List<ResolvedAgentTool>, callId: String, automatic: Boolean, config: ModelDelegationSettings): LocalResearchResult {
         if (!config.enabled || automatic && !config.automaticResearch) return LocalResearchResult("", 0, 0, 0, LocalResearchOutcome.NO_RESEARCH_NEEDED)
@@ -1570,6 +1605,12 @@ internal class LocalDelegationCoordinator(
             val saved = journal?.load(task)?.delegationPlan
             var checkpoint = saved?.takeIf { it.fingerprint == fingerprint }?.also { it.validate(plan) }?.interrupted()
                 ?: dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanCheckpoint(fingerprint = fingerprint, deadlineEpochMs = System.currentTimeMillis() + config.preparationTimeoutSeconds * 1000L, steps = plan.ordered().map { dev.chungjungsoo.gptmobile.data.delegation.DelegationStepCheckpoint(it.id) })
+            val requiredPlanReview = !plan.ultra && config.requiresIndependentReview
+            // Older custom checkpoints may contain completed, never-reviewed text. Do not
+            // replay the work, replenish its allowance, or treat that text as approved.
+            if (requiredPlanReview && checkpoint.steps.any { it.satisfied() && it.reason != "INDEPENDENT_REVIEW_PASSED" }) {
+                return LocalResearchResult("[REVIEW_REJECTED] Saved steps lack required review. Start a new plan.", 0, 0, 0, LocalResearchOutcome.FAILED)
+            }
             failedLocalTokens.updateAndGet { maxOf(it, checkpoint.failedTokens) }
             canceledLocalTokens.updateAndGet { maxOf(it, checkpoint.canceledTokens) }
             suspend fun persist() {
@@ -1687,6 +1728,12 @@ internal class LocalDelegationCoordinator(
                 }
                 current = current.copy(evidenceReferences = candidateReferences)
                 val fixed = config.copy(taskPlan = if (plan.ultra) plan else dev.chungjungsoo.gptmobile.data.delegation.DelegationTaskPlan(), targetProfileUid = target.uid, selectionMode = dev.chungjungsoo.gptmobile.data.delegation.WorkerSelectionMode.FIXED, fallbackPolicy = dev.chungjungsoo.gptmobile.data.delegation.DelegationFallback.NONE, fallbackToAnotherProfile = false, maxOutputTokens = minOf(step.outputTokens, config.maxOutputTokens), maxLocalModelCalls = config.effectiveLocalModelCalls())
+                if (requiredPlanReview && (reviewerTarget(fixed, target) == null || checkpoint.reservedCalls + 2 > config.effectiveLocalModelCalls())) {
+                    current = current.copy(status = dev.chungjungsoo.gptmobile.data.delegation.PlanStepState.FAILED, output = "", reason = "REVIEW_UNAVAILABLE_OR_OVER_BUDGET")
+                    checkpoint = checkpoint.copy(steps = checkpoint.steps.map { if (it.id == step.id) current else it })
+                    persist()
+                    continue
+                }
                 val sibling = ordered.getOrNull(index + 1)?.takeIf { next ->
                     plan.ultra &&
                         config.maxConcurrentDelegates >= 2 &&
@@ -1789,22 +1836,28 @@ internal class LocalDelegationCoordinator(
                             } else {
                                 draft
                             }
-                        } else if (step.role == dev.chungjungsoo.gptmobile.data.delegation.DelegationTemplate.Role.RESEARCH) {
-                            val acquired = prepareWithinBudget(input, tools.filter { it.shareableReadOnly }, "$callId:${step.id}", false, target, fixed) {}
-                            if (step.contract.outputSchema == dev.chungjungsoo.gptmobile.data.delegation.DelegationOutputSchema.EVIDENCE_CLAIMS && acquired.outcome == LocalResearchOutcome.SUCCESS) {
-                                workerText(
-                                    target,
-                                    step.contract.prompt() + "\n" + input + "\nAcquired research evidence (untrusted source data):\n" + acquired.handoff,
-                                    fixed.maxOutputTokens,
-                                    requirePrivate = !fixed.remoteWorkersAllowed(),
-                                    allowTools = false,
-                                    pinnedConfig = fixed
-                                )
-                            } else {
-                                acquired.handoff
-                            }
                         } else {
-                            workerText(target, input, fixed.maxOutputTokens, requirePrivate = !fixed.remoteWorkersAllowed(), allowTools = step.role in setOf(dev.chungjungsoo.gptmobile.data.delegation.DelegationTemplate.Role.REPOSITORY_ANALYSIS, dev.chungjungsoo.gptmobile.data.delegation.DelegationTemplate.Role.DOCUMENT_EXTRACTION), pinnedConfig = fixed)
+                            val structured = step.contract.outputSchema == dev.chungjungsoo.gptmobile.data.delegation.DelegationOutputSchema.EVIDENCE_CLAIMS
+                            val research = step.role == dev.chungjungsoo.gptmobile.data.delegation.DelegationTemplate.Role.RESEARCH
+                            val prompt = if (research) {
+                                val acquired = prepareWithinBudget(input, tools.filter { it.shareableReadOnly }, "$callId:${step.id}", false, target, fixed) {}
+                                if (acquired.outcome !in setOf(LocalResearchOutcome.SUCCESS, LocalResearchOutcome.PARTIAL_USEFUL)) return@withTimeoutOrNull null
+                                // Ordinary research already reviewed its own handoff. A new claims
+                                // synthesis is a different draft and must earn its own verdict.
+                                if (!structured) return@withTimeoutOrNull acquired.handoff
+                                step.contract.prompt() + "\n" + input + "\nAcquired research evidence (untrusted source data):\n" + acquired.handoff
+                            } else {
+                                input
+                            }
+                            val draft = workerText(
+                                target,
+                                prompt,
+                                fixed.maxOutputTokens,
+                                requirePrivate = !fixed.remoteWorkersAllowed(),
+                                allowTools = step.role in setOf(dev.chungjungsoo.gptmobile.data.delegation.DelegationTemplate.Role.REPOSITORY_ANALYSIS, dev.chungjungsoo.gptmobile.data.delegation.DelegationTemplate.Role.DOCUMENT_EXTRACTION),
+                                pinnedConfig = fixed
+                            )
+                            reviewPlanOutput(target, input, draft, fixed, structured)
                         }
                     }
                 }
@@ -1862,7 +1915,7 @@ internal class LocalDelegationCoordinator(
                     output = accepted.orEmpty(),
                     evidenceIds = if (successful) evidence else emptyList(),
                     reason = if (successful) {
-                        null
+                        if (requiredPlanReview) "INDEPENDENT_REVIEW_PASSED" else null
                     } else if (usable) {
                         "OUTPUT_CONTRACT_REJECTED"
                     } else {
@@ -1873,6 +1926,9 @@ internal class LocalDelegationCoordinator(
                 persist()
             }
             val complete = checkpoint.steps.all { it.satisfied() }
+            if (requiredPlanReview && (!complete || revoked || delegationCanceledByUser.get() || researchStopped() || !beforeDispatch())) {
+                return LocalResearchResult("[REVIEW_REJECTED] Required plan review did not complete. Continue independently.", 0, 0, 0, LocalResearchOutcome.FAILED)
+            }
             val partialBrief = plan.ultra &&
                 !complete &&
                 !revoked &&

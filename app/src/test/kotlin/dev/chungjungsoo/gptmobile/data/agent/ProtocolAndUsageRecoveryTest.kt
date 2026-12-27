@@ -113,6 +113,12 @@ class ProtocolAndUsageRecoveryTest {
         assertNull(ReasoningRepairPolicy.nextCap(Int.MAX_VALUE, true, false, false))
     }
 
+    @Test fun delegateAndReviewerRepairsStayWithTheCoordinatorEvenWhenProfileAllowsMore() {
+        assertNull(ReasoningRepairPolicy.nextCap(512, true, false, false, userCap = 8192, requestRole = "delegate"))
+        assertNull(ReasoningRepairPolicy.nextCap(257, true, false, false, requestRole = "reviewer"))
+        assertEquals(1024, ReasoningRepairPolicy.nextCap(512, true, false, false, userCap = 8192, requestRole = "research-report"))
+    }
+
     @Test fun privatePartialIsUtf8BoundedAndDoesNotClaimPersistedOrValidated() {
         val failure = DelegateGenerationException(DelegateFailureKind.TRANSPORT_FAILURE, "Interrupted", 1, 1, 2, true, "漢字".repeat(50000))
         assertTrue(failure.partialText.toByteArray().size <= 128 * 1024)

@@ -2312,7 +2312,8 @@ class ChatRepositoryImpl @Inject constructor(
                 transportFailure = providerFailure != null && !outputCapReached && !providerFailure.orEmpty().contains("no visible answer", ignoreCase = true),
                 attempted = ultra || finalizationRepairAttempted,
                 providerCeiling = verifiedCeiling,
-                userCap = target.maxTokens
+                userCap = target.maxTokens,
+                requestRole = requestRole
             )
         } else {
             null

@@ -73,4 +73,13 @@ class ReviewerPolicyTest {
         assertEquals(512, delegationOutputBudget(model.copy(maxTokens = 512), 384))
         assertEquals(384, delegationOutputBudget(model.copy(model = "plain-text"), 384))
     }
+
+    @Test fun explicitOutputCeilingsBoundReasoningAndRespectSmallerProfileLimits() {
+        val model = PlatformV2(name = "Reasoning model", model = "qwen/qwen3-8b")
+        assertEquals(512, delegationOutputBudget(model, 128, ceiling = 512))
+        assertEquals(257, delegationOutputBudget(model, 257, ceiling = 257))
+        assertEquals(160, delegationOutputBudget(model.copy(maxTokens = 160), 257, ceiling = 257))
+        assertEquals(2048, delegationOutputBudget(model, 384, ceiling = 4096))
+        assertEquals(128, delegationOutputBudget(model.copy(model = "plain-text"), 128, ceiling = 512))
+    }
 }

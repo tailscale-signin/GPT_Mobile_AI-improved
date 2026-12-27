@@ -179,7 +179,8 @@ internal fun ModelDelegationSettingsContent(
             UltraLimitControls(config, !busy, onChange)
         }
         UltraOptions(config, profiles, busy, specialistAccess, settings, modelScores, onChange)
-        TextButton(onClick = { confirmReset = true }, enabled = !busy, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+        val canReset = remember(config) { config != config.resetUltraLimits() }
+        TextButton(onClick = { confirmReset = true }, enabled = !busy && canReset, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Text("Reset limits")
         }
     }
@@ -307,7 +308,10 @@ private fun UltraOptions(
         UltraSectionRow("Plan and templates", "Preview a profile or edit the steps", plan, { plan = !plan }, Modifier.testTag("ultra_plan"))
         if (plan) {
             UltraPlanPreview(config, profiles, settings, specialistAccess, busy, modelScores)
-            DelegationPlanEditor(config, profiles, onChange)
+            val editingPolicy = remember(config, settings?.gatewayExclusiveConnections) {
+                config.copy(reservedGatewayConnections = config.reservedGatewayConnections + settings?.gatewayExclusiveConnections.orEmpty())
+            }
+            DelegationPlanEditor(editingPolicy, profiles, onChange)
             DelegationTemplatePanel(config, onChange)
         }
         UltraDivider()

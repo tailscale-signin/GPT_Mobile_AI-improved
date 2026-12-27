@@ -281,7 +281,7 @@ class FactVaultRepository @Inject constructor(
         } else {
             emptyMap()
         }
-        val selected = MemoryRecallPolicy.select(query, candidates, settings, previousContext, now, semanticScores, effort = effort)
+        val selected = MemoryRecallPolicy.selectTurn(query, candidates, settings, previousContext, now, semanticScores, effort = effort)
         // Policy/fact mutation while ranking makes the entire preview ineligible.
         return if (_state.value.sameRecallInputs(snapshot)) FactRecall(selected, includesHistory = history) else FactRecall()
     }
@@ -368,7 +368,7 @@ class FactVaultRepository @Inject constructor(
             } else {
                 emptyMap()
             }
-            val selected = MemoryRecallPolicy.select(query, candidates, settings, previousContext, now, semanticScores, effort = effort)
+            val selected = MemoryRecallPolicy.selectTurn(query, candidates, settings, previousContext, now, semanticScores, effort = effort)
             FactRecall(selected, includesHistory = history)
         }
     }

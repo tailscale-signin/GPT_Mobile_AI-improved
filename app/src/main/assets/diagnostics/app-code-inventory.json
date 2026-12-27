@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "3487b597e628428cb52b3b9858f1c173fac1feca17624bca75d6d832fb1c9fbd",
+  "source_digest": "6959a56bae99b222da5b2ebd4b7954b0e3b01575f30278872989bcb2b91aeb7a",
   "file_count": 4578,
-  "indexed_line_count": 813717,
+  "indexed_line_count": 813844,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 912,
-      "indexed_line_count": 171478
+      "indexed_line_count": 171568
     },
     {
       "id": "accessibility_and_localization",
@@ -139,7 +139,7 @@
       "id": "memory_and_rag",
       "label": "Memory, retrieval and indexing",
       "file_count": 54,
-      "indexed_line_count": 5694
+      "indexed_line_count": 5731
     },
     {
       "id": "persistence",
@@ -16292,7 +16292,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/FactVaultRepository.kt",
       "area_id": "memory_and_rag",
       "kind": "source",
-      "sha256": "4b00b3b108a8314cf6474521c624b662b8d77e0b3c923c3baeb28c4e596e087b",
+      "sha256": "546c1e252f94d3e662cadcb998f3276252a236f09fd3a85a9007311ced584e35",
       "indexed_lines": 1078
     },
     {
@@ -16390,8 +16390,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallPolicy.kt",
       "area_id": "memory_and_rag",
       "kind": "source",
-      "sha256": "eea4ba8917d35f7020b37208faeb4cbf58cddc28a1329430b2dff78c85cdae20",
-      "indexed_lines": 195
+      "sha256": "9c3b6ffd3d0eef58052c832c0fa630b97f0302362cd3c9e1890d14c2e90c60d7",
+      "indexed_lines": 232
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemorySimilarityFallback.kt",
@@ -23628,8 +23628,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/AssistantOverview.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "8656660870527e01ba523d7b88a230b2dab814e1a4c605726882b5f896f83629",
-      "indexed_lines": 319
+      "sha256": "fa6c7dff05082c8c6848a1bb5d5744cdcd180939cf290f98f2c6b636591cefc1",
+      "indexed_lines": 409
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/AuditConnectionRepairScreen.kt",

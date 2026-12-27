@@ -4,6 +4,9 @@ import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPersonalizationPolicy
 import java.util.Locale
 import kotlin.math.ln
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 /** Bounded lexical retrieval with related vocabulary, relation intent and conversation continuity. */
 internal object MemoryRecallPolicy {
@@ -42,8 +45,41 @@ internal object MemoryRecallPolicy {
 
     fun requestsHistory(query: String): Boolean = Regex("(?i)\\b(?:previous|earlier|history|used to|what changed|why did .+ change)\\b").containsMatchIn(query)
 
+    private val compareParts = Regex("""(?i)\s+(?:vs\.?|versus|compared (?:to|with)|contra|ou|or)\s+""")
+
+    /** An ambiguous comparison can otherwise fill the whole context with variants of one side.
+     * Parallel probes can only promote a record already admitted by the complete question. */
+    suspend fun selectTurn(
+        query: String,
+        facts: List<VaultFact>,
+        settings: FactVaultSettings,
+        previousContext: String,
+        now: Long,
+        semanticScores: Map<String, Double>,
+        effort: IntelligenceEffort?
+    ): List<VaultFact> {
+        val alternatives = if (effort == IntelligenceEffort.ULTRA && settings.recallEnabled && facts.size > 1 && query.length <= 1024) {
+            compareParts.split(query, limit = 3).takeIf { it.size == 2 && it.all { part -> part.trim().length in 2..180 } }
+        } else {
+            null
+        }
+        val leads = if (alternatives == null) {
+            emptyList()
+        } else {
+            coroutineScope {
+                val probes = alternatives.map { part ->
+                    async(Dispatchers.Default) {
+                        rank(part, facts, useRecency = settings.rankByRecency, useFrequency = settings.rankByFrequency, now = now).firstOrNull()?.id
+                    }
+                }
+                probes.mapNotNull { it.await() }.distinct()
+            }
+        }
+        return select(query, facts, settings, previousContext, now, semanticScores, effort, leads)
+    }
+
     /** One selection path for typing previews and dispatched requests. Privacy filtering stays upstream. */
-    fun select(query: String, facts: List<VaultFact>, settings: FactVaultSettings, previousContext: String = "", now: Long = System.currentTimeMillis(), semanticScores: Map<String, Double> = emptyMap(), effort: IntelligenceEffort? = null): List<VaultFact> {
+    fun select(query: String, facts: List<VaultFact>, settings: FactVaultSettings, previousContext: String = "", now: Long = System.currentTimeMillis(), semanticScores: Map<String, Double> = emptyMap(), effort: IntelligenceEffort? = null, leadIds: List<String> = emptyList()): List<VaultFact> {
         val depth = effort?.let { MemoryDepth.forEffort(it) }
         val policy = depth?.constrain(settings.normalized()) ?: settings.normalized()
         if (!policy.recallEnabled) return emptyList()
@@ -79,7 +115,8 @@ internal object MemoryRecallPolicy {
         } else {
             emptyList()
         }
-        val prioritized = styles + (if (policy.alwaysRecallPinned) ranked.sortedByDescending { it.pinned } else ranked) + neighbors
+        val comparison = leadIds.mapNotNull { id -> ranked.firstOrNull { it.id == id } }
+        val prioritized = styles + comparison + (if (policy.alwaysRecallPinned) ranked.sortedByDescending { it.pinned } else ranked) + neighbors
         val selected = mutableListOf<VaultFact>()
         val seen = hashSetOf<List<String>>()
         fun canonical(text: String) = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC)

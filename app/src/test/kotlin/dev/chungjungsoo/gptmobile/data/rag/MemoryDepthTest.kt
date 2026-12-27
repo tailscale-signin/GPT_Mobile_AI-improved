@@ -76,4 +76,27 @@ class MemoryDepthTest {
             assertTrue(selected.any { it.scope == "course" })
         }
     }
+
+    @Test
+    fun ultraRetainsBothSidesOfAComparisonAndHonoursApproval() = kotlinx.coroutines.runBlocking {
+        fun make(n: Int, title: String): VaultFact {
+            val source = fact(n)
+            return source.copy(fact = source.fact.copy(target = source.fact.target.copy(name = title)))
+        }
+        val a = make(1, "Granite tiles").copy(pinned = true)
+        val b = make(2, "Granite stones").copy(pinned = true)
+        val c = make(3, "Marble floor")
+        val question = "Granite versus marble"
+        suspend fun compare(last: VaultFact) = MemoryRecallPolicy.selectTurn(
+            question,
+            listOf(a, b, last),
+            settings.copy(maxRecall = 2),
+            "",
+            now,
+            emptyMap(),
+            IntelligenceEffort.ULTRA
+        )
+        assertEquals(listOf(a, c), compare(c))
+        assertFalse(compare(c.copy(awaitingReview = true)).any { it.id == c.id })
+    }
 }

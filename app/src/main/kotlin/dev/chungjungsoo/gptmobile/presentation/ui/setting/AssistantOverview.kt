@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Cloud
@@ -23,6 +25,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +56,9 @@ import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus
 import dev.chungjungsoo.gptmobile.data.rag.MemoryDepth
+import dev.chungjungsoo.gptmobile.data.rag.MemoryEligibility
+import dev.chungjungsoo.gptmobile.data.rag.MemoryRecallPolicy
+import dev.chungjungsoo.gptmobile.data.rag.VaultFact
 import dev.chungjungsoo.gptmobile.data.workspace.AssistDestination
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
 import dev.chungjungsoo.gptmobile.data.workspace.AssistProfileResolver
@@ -65,7 +72,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.chat.LocalUltraEnabled
 @Composable
 internal fun AssistMemoryHeader(vm: VirtualAssistViewModel) {
     val vault by vm.vault.collectAsStateWithLifecycle()
-    val connected = vault.enabled && vault.settings.useInAssistant
+    val connected = vault.enabled && vault.settings.useInAssistant && vault.settings.recallEnabled
     val nav = LocalMemoryNavigation.current
     val now = System.currentTimeMillis()
     val saved = vault.facts.count {
@@ -271,6 +278,7 @@ internal fun AssistIntelligence(vm: VirtualAssistViewModel, p: AssistPreferences
                 IntelligenceSlider(effort, select, Modifier.fillMaxWidth())
                 IntelligenceSliderLabels(effort, MaterialTheme.colorScheme.surfaceContainer, true, true, "assistant_effort", select, compact = true)
                 AssistNote("${depth.description} Up to ${limit.maxRecall} memories · ${limit.recallTokens} tokens.")
+                AssistRequestPreview(vm, p, settings, effort)
             }
         }
     }
@@ -316,4 +324,86 @@ internal fun AssistBriefingControls(vm: VirtualAssistViewModel, p: AssistPrefere
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } }
         )
     }
+}
+
+@Composable
+private fun AssistRequestPreview(vm: VirtualAssistViewModel, p: AssistPreferences, settings: AppFeatureSettings, effort: IntelligenceEffort) {
+    var open by remember { mutableStateOf(false) }
+    TextButton(onClick = { open = true }, modifier = Modifier.testTag("assistant_try_it")) { Text("Try it · Preview a request") }
+    if (!open) return
+    val vault by vm.vault.collectAsStateWithLifecycle()
+    val profiles by vm.savedProfiles.collectAsStateWithLifecycle(emptyList())
+    val profile = AssistProfileResolver.resolve(profiles, p, settings)
+    val phone = profile?.compatibleType == ClientType.LITERT_LM
+    val enabled = profile != null &&
+        AssistProfileResolver.permitsMemory(profile, p, settings) &&
+        vault.enabled &&
+        vault.settings.useInAssistant &&
+        vault.settings.recallEnabled &&
+        !vault.settings.sameChatOnly &&
+        (phone || vault.settings.allowCloudRecall)
+    var question by remember { mutableStateOf("Compare granite versus marble for a material demo.") }
+    val prompt = question.trim()
+    val nav = LocalMemoryNavigation.current
+    AlertDialog(
+        onDismissRequest = { open = false },
+        title = { Text("Request preview") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("On this phone · Nothing sent or saved", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                OutlinedTextField(
+                    value = question,
+                    onValueChange = { question = it.take(600) },
+                    label = { Text("Try a question") },
+                    maxLines = 4
+                )
+                TextButton(onClick = {
+                    question = if (prompt.endsWith("in one sentence.")) {
+                        prompt.removeSuffix(" in one sentence.") + "."
+                    } else {
+                        prompt.trimEnd('.', '?') + " in one sentence."
+                    }
+                }) { Text(if (prompt.endsWith("in one sentence.")) "Remove override" else "Ask for one sentence") }
+                if (profile != null) {
+                    Text("${profile.name} · ${AssistProfileResolver.destination(profile, settings).title} · ${effort.title}", style = MaterialTheme.typography.titleSmall)
+                }
+                AssistNote("Shows personal matches for a new chat. Project history and meaning-based search are excluded from this preview.")
+                when {
+                    !enabled -> Text("No shared context. Check the selected profile, Memory and sharing settings.")
+                    prompt.isEmpty() -> Text("Enter a question to see which memories apply.")
+                    else -> androidx.compose.runtime.key(prompt, profile, vault, effort) {
+                        val result by produceState<List<VaultFact>?>(null) {
+                            kotlinx.coroutines.delay(200)
+                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                val now = System.currentTimeMillis()
+                                val allowed = vault.facts.filter {
+                                    it.scope == "personal" &&
+                                        MemoryEligibility.accepts(it, vault.settings, 0, 0, phone, phone, now)
+                                }
+                                MemoryRecallPolicy.selectTurn(prompt, allowed, vault.settings, "", now, emptyMap(), effort)
+                            }
+                        }
+                        val matches = result
+                        if (matches == null) {
+                            Text("Checking…")
+                        } else if (matches.isEmpty()) {
+                            Text("No relevant memories. Your question stands on its own.")
+                        } else {
+                            matches.forEach { fact ->
+                                Text(fact.fact.target.name, style = MaterialTheme.typography.bodyMedium)
+                                AssistNote("${fact.memoryType.lowercase().replace('_', ' ')} · v${fact.revision}")
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { open = false }) { Text("Done") } },
+        dismissButton = {
+            TextButton(onClick = {
+                open = false
+                nav.library()
+            }) { Text("Manage memory") }
+        }
+    )
 }

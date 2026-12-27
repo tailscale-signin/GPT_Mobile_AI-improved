@@ -134,17 +134,21 @@ interface PendingPromptDao {
     @Query("SELECT * FROM pending_prompts WHERE chatId = :chatId AND userMessageId IS NULL ORDER BY position, id LIMIT 1")
     suspend fun firstPending(chatId: Int): PendingPrompt?
 
-    @Query("SELECT COUNT(*) FROM agent_runs WHERE chat_id = :chatId AND status IN ('RUNNING', 'QUEUED')")
+    // Match AgentRunDao.observeActive even when a sibling profile is waiting off-device.
+    @Query("SELECT COUNT(*) FROM agent_runs WHERE chat_id = :chatId AND status IN ('RUNNING', 'QUEUED', 'WAITING_PROVIDER_LIMIT', 'WAITING_MEMORY', 'WAITING_REMOTE_JOB')")
     suspend fun activeRunCount(chatId: Int): Int
 
     // The Gateway can bind a job or a retry can replace the reply during the edit countdown.
     @Query(
         """SELECT COUNT(*) FROM agent_runs r
+           JOIN chats_v2 c ON c.chat_id = r.chat_id
            JOIN messages_v2 m ON m.message_id = r.assistant_message_id AND m.chat_id = r.chat_id
-           WHERE r.run_id = :runId AND r.user_message_id = :messageId AND r.status = 'RUNNING'
+           WHERE r.run_id = :runId AND r.chat_id = :chatId AND r.user_message_id = :messageId AND r.status = 'RUNNING'
+           AND r.profile_uid = :profileUid AND r.model_snapshot = :model
+           AND c.conversation_mode = 'STANDARD' AND c.privacy_mode_enabled = 0 AND c.privacy_mode_locked = 0
            AND r.gateway_job_id IS NULL AND m.current_run_id = r.run_id AND m.ownership_fence = r.ownership_fence"""
     )
-    suspend fun isRunningTurn(runId: String, messageId: Int): Int
+    suspend fun isRunningTurn(runId: String, chatId: Int, messageId: Int, profileUid: String, model: String): Int
 
     @Query("UPDATE messages_v2 SET content = content || :suffix WHERE message_id = :messageId AND chat_id = :chatId AND platform_type IS NULL")
     suspend fun appendFollowUp(messageId: Int, chatId: Int, suffix: String): Int
@@ -169,16 +173,17 @@ interface PendingPromptDao {
     }
 
     suspend fun canAcceptFollowUp(pending: PendingPrompt, messageId: Int, runId: String, profileUid: String, model: String, maxCharacters: Int, tools: dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig): Boolean {
-        if (activeRunCount(pending.chatId) != 1 || isRunningTurn(runId, messageId) != 1) return false
+        if (activeRunCount(pending.chatId) != 1 || isRunningTurn(runId, pending.chatId, messageId, profileUid, model) != 1) return false
         if (pending.paused || pending.text.isBlank() || pending.text.length > maxCharacters.coerceIn(0, 8000)) return false
         val payload = pending.details()
         if (pending.userMessageId != null || runId.isBlank() || payload.followUpRunId != runId) return false
         if (payload.tools.voiceResponsePolicy != null || tools.voiceResponsePolicy != null) return false
+        if (payload.tools.combined != null || payload.tools.research?.continuation != null || payload.githubCiWatch != null) return false
         // A new reviewed brief has its own question digest. Only its text joins
         // the answer. A saved report continuation must keep a separate turn.
         val reviewed = payload.tools.reviewedResearchPlan
         if (reviewed != null) {
-            if (tools.research?.researchToggle != true || payload.tools.research?.continuation != null) return false
+            if (tools.research?.researchToggle != true) return false
             if (runCatching { reviewed.contract(pending.text) }.isFailure || pending.followUpText(payload).length > maxCharacters.coerceIn(0, 8000)) return false
         }
         // Sending clears one-message web options. Plain text can join the same

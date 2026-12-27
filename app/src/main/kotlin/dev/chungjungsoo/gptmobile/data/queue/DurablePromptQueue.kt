@@ -454,6 +454,9 @@ class DurablePromptQueue @Inject constructor(
             queuedPromptId = prompt.id,
             queuedPausedProfiles = pausedProfiles
         )
+        // Reading history and preparing a Combined turn can suspend. A profile
+        // pause wakes the dispatcher, so leave this row for the fresh snapshot.
+        if (this.pausedProfiles(chatId) != pausedProfiles) return
         val result = if (selected == null) {
             chats.persistAgentTurn(turn)
         } else {
@@ -885,6 +888,9 @@ class DurablePromptQueue @Inject constructor(
             expected.payload
         } else {
             val accepted = combined.requested
+            require(accepted.participantUids == payload.profileUids && accepted.requestedModels == payload.models) {
+                "The saved Combined profiles changed. Remove this message and review the selected profiles before sending."
+            }
             val requested = dev.chungjungsoo.gptmobile.data.agent.CombinedPolicyResolver.accept(
                 settings = accepted.settings,
                 singlePass = accepted.singlePass,
@@ -893,9 +899,14 @@ class DurablePromptQueue @Inject constructor(
                 userPrompt = text,
                 settingsRevision = accepted.settingsRevision,
                 preferredOwnerUid = accepted.preferredOwnerUid,
-                requestedTemperatures = accepted.requestedTemperatures
+                requestedTemperatures = accepted.requestedTemperatures,
+                acceptedResearch = accepted.acceptedResearch
             )
+            // A shorter edit can narrow adaptive participation. Keep the queue
+            // and the frozen plan on the same subset of the original profiles.
             val revised = payload.copy(
+                profileUids = requested.participantUids,
+                models = requested.requestedModels,
                 tools = payload.tools.copy(
                     combined = combined.copy(
                         requested = requested,

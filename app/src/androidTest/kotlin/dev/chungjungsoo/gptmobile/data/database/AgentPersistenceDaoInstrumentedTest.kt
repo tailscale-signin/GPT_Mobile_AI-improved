@@ -6,6 +6,7 @@ import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupDatabase
 import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSection
 import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSelection
@@ -28,10 +29,13 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionAuthType
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionType
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEventError
 import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
+import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyProtectedRange
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyProtectionReceipt
 import dev.chungjungsoo.gptmobile.data.privacy.effectivePrivacyProtectedValues
+import dev.chungjungsoo.gptmobile.data.queue.PendingPrompt
+import dev.chungjungsoo.gptmobile.data.queue.PendingPromptPayload
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import java.util.UUID
@@ -42,6 +46,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -65,6 +71,52 @@ class AgentPersistenceDaoInstrumentedTest {
     @After
     fun tearDown() {
         database.close()
+    }
+
+    @Test
+    fun onlyTheChosenFollowUpJoinsTheAnswerAndQueueWaitsAtEveryEffort() = runBlocking {
+        val owner = database.agentPersistenceDao()
+        val queue = database.pendingPromptDao()
+        val runs = database.agentRunDao()
+        for (effort in IntelligenceEffort.entries) {
+            val room = newChat().let { it.copy(id = owner.insertChatRoom(it).toInt()) }
+            val run = "active-$effort"
+            val models = mapOf("profile-1" to "model")
+            val tools = ChatMcpToolConfig(intelligenceEffort = effort)
+            val payload = PendingPromptPayload(profileUids = room.activePlatform, models = models, tools = tools)
+            val initial = PersistAgentTurnRequest(
+                chatRoom = room,
+                userMessage = MessageV2(content = "Original", platformType = null),
+                runs = listOf(AgentRunDraft(run, "profile-1", "OPENAI", "model")),
+                chatPlatformModels = models
+            )
+            val first = owner.persistAgentTurn(initial).userMessage
+            runs.updateStatus(run, AgentRunStatus.RUNNING, 1L, null, null)
+            val later = PendingPrompt("later-$effort", room.id, "Later", Json.encodeToString(payload), 0)
+            queue.enqueue(later)
+            queue.enqueue(PendingPrompt("now-$effort", room.id, "Now", Json.encodeToString(payload.copy(followUpRunId = run)), 0))
+            val addition = requireNotNull(queue.firstFollowUp(room.id, run))
+            assertTrue(queue.acceptPreparedFollowUp(addition, first.id, run, "profile-1", "model", 3000, tools))
+            assertFalse(queue.acceptPreparedFollowUp(addition, first.id, run, "profile-1", "model", 3000, tools))
+            assertEquals("Original\n\nFollow-up from user:\nNow", owner.rawRecoveryMessage(first.id)?.content)
+            assertEquals(later.id, queue.pendingForChat(room.id).single().id)
+            for (status in listOf(AgentRunStatus.RUNNING, AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_MEMORY, AgentRunStatus.WAITING_REMOTE_JOB)) {
+                runs.updateStatus(run, status, 1L, null, null)
+                assertFalse(owner.queuedTurnReady(room.id))
+            }
+            runs.updateStatus(run, AgentRunStatus.COMPLETED, 1L, 2L, null)
+            assertTrue(owner.queuedTurnReady(room.id))
+            val next = initial.copy(
+                userMessage = MessageV2(content = later.text, platformType = null),
+                runs = listOf(AgentRunDraft("next-$effort", "profile-1", "OPENAI", "model")),
+                queuedPromptId = later.id
+            )
+            val second = owner.persistAgentTurn(next).userMessage
+            assertEquals(later.text, second.content)
+            assertEquals(second.id, queue.get(later.id)?.userMessageId)
+            assertTrue(queue.pendingForChat(room.id).isEmpty())
+            assertTrue(runCatching { owner.persistAgentTurn(next) }.isFailure)
+        }
     }
 
     @Test

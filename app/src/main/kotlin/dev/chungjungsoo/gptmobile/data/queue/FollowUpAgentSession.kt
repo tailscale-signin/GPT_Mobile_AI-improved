@@ -54,8 +54,13 @@ class FollowUpAgentSession(
             currentCoroutineContext().ensureActive()
             val additions = inbox.snapshot()
             if (additions.size > applied) {
-                val handoff = additions.joinToString("") {
-                    if (ConversationSteering.from(it.text) == ConversationSteering.CORRECTION) "\n\nCorrection from user (supersedes the conflicting instruction):\n${it.followUpText()}" else "\n\nFollow-up from user:\n${it.followUpText()}"
+                val handoff = additions.joinToString("") { addition ->
+                    val label = when {
+                        ConversationSteering.from(addition.text) == ConversationSteering.CORRECTION -> "Correction from user (supersedes the conflicting instruction)"
+                        addition.id == additions.last().id -> "Latest user instruction"
+                        else -> "Earlier user instruction"
+                    }
+                    "\n\n$label:\n${addition.followUpText()}"
                 }
                 active = continuation(handoff, answerTail.toString(), exchanges)
                 replayedCallIds += exchanges.flatMap { it.calls }.map { it.callId }

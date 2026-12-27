@@ -278,6 +278,52 @@ class PendingPromptContinuationTest {
         assertEquals(listOf("\n\nFollow-up from user:\nAdd a table"), dao.additions)
     }
 
+    @Test fun pauseResumeAndRedeliveryPreserveSeparateQuestionsAndFollowUpOrderAtEveryEffort() = runBlocking {
+        val github = GitHubConversationContext("c", "owner", "repo", "feature", "a".repeat(40), "profile")
+        for (effort in IntelligenceEffort.entries) {
+            val plain = ChatMcpToolConfig(intelligenceEffort = effort)
+            val configurations = listOf(
+                plain,
+                plain.copy(github = github),
+                plain.copy(webSearch = WebSearchOptions(mode = WebSearchMode.SEARCH, query = "store hours")),
+                plain.copy(research = MultiSearchResearchSelection().withEffortPreset(effort))
+            )
+            for (tools in configurations) {
+                val dao = MemoryDao(linkedMapOf())
+                val payload = PendingPromptPayload(profileUids = listOf("profile"), models = mapOf("profile" to "model"), tools = tools)
+                fun row(id: String, target: String? = null) =
+                    PendingPrompt(id, 7, id, Json.encodeToString(payload.copy(followUpRunId = target)), 0)
+                dao.enqueue(row("later"))
+                dao.enqueue(row("first", "live").copy(paused = true))
+                dao.enqueue(row("older", "retired"))
+                dao.enqueue(row("second", "live"))
+                val second = requireNotNull(dao.get("second"))
+                suspend fun transfer(prompt: PendingPrompt) = dao.acceptPreparedFollowUp(prompt, 22, "live", "profile", "model", 200, tools)
+                assertFalse(transfer(second))
+                assertFalse(transfer(requireNotNull(dao.get("first"))))
+                dao.pause("first", false)
+                val first = requireNotNull(dao.get("first"))
+                assertTrue(transfer(first))
+                assertFalse(transfer(first))
+                assertTrue(transfer(second))
+                assertFalse(transfer(second))
+                assertEquals(listOf("first", "second"), dao.additions.map { it.substringAfterLast('\n') })
+                assertEquals(listOf("later", "older"), dao.pendingForChat(7).map { it.id })
+                assertTrue(dao.forChat(7).all { it.details().tools.intelligenceEffort == effort })
+            }
+        }
+    }
+
+    @Test fun aSavedReportContinuationRequiresItsOwnTurnEvenWhenTheSettingsMatch() = runBlocking {
+        val link = ResearchContinuation("report", 8, "8:42", "a".repeat(64))
+        val tools = ChatMcpToolConfig(research = MultiSearchResearchSelection().copy(continuation = link))
+        val payload = PendingPromptPayload(profileUids = listOf("profile"), tools = tools, followUpRunId = "live")
+        val dao = MemoryDao(linkedMapOf())
+        dao.enqueue(PendingPrompt("report", 7, "Continue the report", Json.encodeToString(payload), 1))
+        assertEquals(null, dao.consumeFollowUp(7, 22, "live", "profile", "model", 200, tools))
+        assertEquals("report", dao.pendingForChat(7).single().id)
+    }
+
     @Test fun plainAdditionKeepsActiveSearchRestrictionsButCannotChangeThem() = runBlocking {
         val dao = MemoryDao(linkedMapOf())
         val active = ChatMcpToolConfig(webSearch = WebSearchOptions(mode = WebSearchMode.SEARCH, query = "library hours"))
@@ -361,7 +407,8 @@ class PendingPromptContinuationTest {
         override suspend fun firstPending(chatId: Int): PendingPrompt? = rows.values.filter { it.chatId == chatId && it.userMessageId == null }.minWithOrNull(compareBy<PendingPrompt> { it.position }.thenBy { it.id })
         val additions = mutableListOf<String>()
         override suspend fun activeRunCount(chatId: Int): Int = if (chatId == 7) 1 else 0
-        override suspend fun isRunningTurn(runId: String, messageId: Int): Int = if (messageId == 22) 1 else 0
+        override suspend fun isRunningTurn(runId: String, chatId: Int, messageId: Int, profileUid: String, model: String): Int =
+            if (runId == "live" && chatId == 7 && messageId == 22 && profileUid == "profile" && model == "model") 1 else 0
         override suspend fun appendFollowUp(messageId: Int, chatId: Int, suffix: String): Int {
             additions += suffix
             return 1

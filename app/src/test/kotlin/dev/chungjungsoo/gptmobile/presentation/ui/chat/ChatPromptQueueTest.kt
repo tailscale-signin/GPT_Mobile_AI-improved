@@ -368,6 +368,41 @@ class ChatPromptQueueTest {
         assertEquals("Update the validation rules too", model.question.text.toString())
     }
 
+    @Test fun terminalRoomUpdateRejectsALateFollowUpAndQueueStillUsesFifoAfterProgressEnds() = runTest(dispatcher) {
+        val queue = mockk<DurablePromptQueue>(relaxed = true)
+        val saved = mutableListOf<PendingPromptPayload>()
+        every { queue.observe(7) } returns flowOf(emptyList())
+        every { queue.gatewayStates } returns MutableStateFlow(emptyMap())
+        every { queue.pausedProfiles(7) } returns emptySet()
+        coEvery { queue.enqueue(7, any(), capture(saved), any()) } returns Unit
+        val model = createViewModel(queue = queue)
+        runCurrent()
+        val text = "Include the final measurements"
+        model.question.setTextAndPlaceCursorAtEnd(text)
+        model.requestComposerSend(false)
+        val live = requireNotNull(model.promptDelivery.value)
+        assertTrue(live.canFollowUp)
+        completePersistedRuns()
+        runCurrent()
+        model.choosePromptDelivery(live, true)
+        runCurrent()
+        assertTrue(saved.isEmpty())
+        assertEquals(text, model.question.text.toString())
+
+        model.requestComposerSend(false)
+        val queueOnly = requireNotNull(model.promptDelivery.value)
+        assertTrue(queueOnly.canQueue)
+        assertFalse(queueOnly.canFollowUp)
+        activeRuns.value = emptyMap()
+        runCurrent()
+        model.choosePromptDelivery(queueOnly, false)
+        model.choosePromptDelivery(queueOnly, false)
+        runCurrent()
+        assertEquals(null, saved.single().followUpRunId)
+        assertTrue(submissions.isEmpty())
+        assertTrue(model.question.text.isEmpty())
+    }
+
     @Test fun gatewayBindingWhileTheChoiceIsOpenPreservesTheDraftAndOnlyAllowsQueue() = runTest(dispatcher) {
         val queue = mockk<DurablePromptQueue>(relaxed = true)
         val saved = mutableListOf<PendingPromptPayload>()

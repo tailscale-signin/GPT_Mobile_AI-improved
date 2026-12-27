@@ -28,6 +28,7 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityTarget
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilities
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayModelPreparationReceipt
+import dev.chungjungsoo.gptmobile.data.repository.ChatRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -250,6 +251,44 @@ class DurablePromptQueueModelPreparationTest {
         dispatcher.recoverSavedResult(lease)
         coVerify(exactly = 1) { coordinator.recoverInterruptedGatewayRuns() }
         assertTrue(dispatched.isEmpty())
+    }
+
+    @Test fun aPauseWhileLoadingQueuedHistoryWaitsForResumeThenDispatchesExactlyOnce() = runBlocking {
+        val room = ChatRoomV2(title = "Queued message", enabledPlatform = listOf(profile.uid))
+        val chatId = database.chatRoomDao().addChatRoom(room).toInt()
+        val payload = PendingPromptPayload(profileUids = listOf(profile.uid), models = mapOf(profile.uid to profile.model))
+        val prompt = PendingPrompt("waiting", chatId, "Next question", Json.encodeToString(payload), 1)
+        database.pendingPromptDao().enqueue(prompt)
+        every { settings.observeFeatureSettings() } returns flowOf(features)
+        every { settings.observePlatformV2s() } returns flowOf(listOf(profile))
+        every { availability.observe(any()) } returns flowOf(emptyMap())
+        val chats = mockk<ChatRepository>()
+        val dispatcher = DurablePromptQueue(database, chats, settings, coordinator, RuntimeEnvironment.getApplication(), store, availability, scopes, preparation, dagger.Lazy { mockk() })
+        var prepared = false
+        coEvery { chats.fetchMessagesV2(chatId) } returns emptyList()
+        coEvery { chats.fetchChatPlatformModels(chatId) } answers {
+            if (!prepared) {
+                dispatcher.setPausedProfiles(chatId, setOf(profile.uid))
+                prepared = true
+            }
+            payload.models
+        }
+        coEvery { chats.persistAgentTurn(any()) } coAnswers {
+            database.agentPersistenceDao().persistAgentTurn(firstArg())
+        }
+        val observer = launch { dispatcher.observeDispatches() }
+        try {
+            withTimeout(5_000) { while (!prepared) delay(1) }
+            coVerify(exactly = 0) { chats.persistAgentTurn(any()) }
+            assertEquals(prompt.id, database.pendingPromptDao().firstPending(chatId)?.id)
+            dispatcher.setPausedProfiles(chatId, emptySet())
+            withTimeout(5_000) { while (dispatched.isEmpty()) delay(1) }
+            assertEquals(prompt.text, dispatched.single().userMessages.last().content)
+            assertTrue(database.pendingPromptDao().pendingForChat(chatId).isEmpty())
+            coVerify(exactly = 1) { chats.persistAgentTurn(any()) }
+        } finally {
+            observer.cancelAndJoin()
+        }
     }
 
     @Test fun pausedProfileBeforePreparationCannotLoadOrDispatch() = runBlocking {

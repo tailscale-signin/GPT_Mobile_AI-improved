@@ -2,6 +2,11 @@ package dev.chungjungsoo.gptmobile.data.queue
 
 import android.app.Application
 import androidx.room.Room
+import dev.chungjungsoo.gptmobile.data.agent.CombinedExecutionContext
+import dev.chungjungsoo.gptmobile.data.agent.CombinedPolicyResolver
+import dev.chungjungsoo.gptmobile.data.agent.CombinedResearchRequirement
+import dev.chungjungsoo.gptmobile.data.agent.CombinedSynthesisPreferences
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunDraft
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
@@ -13,6 +18,7 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import dev.chungjungsoo.gptmobile.data.github.GitHubNativeContinuation
 import dev.chungjungsoo.gptmobile.data.knowledge.MemoryDocumentRepository
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
+import dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettings
 import dev.chungjungsoo.gptmobile.data.permissions.ToolApprovalManager
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import dev.chungjungsoo.gptmobile.data.research.ResearchQuestion
@@ -228,6 +234,46 @@ class DurableExecutionIntegrationTest {
         assertEquals("Original", database.agentPersistenceDao().rawRecoveryMessage(turn.userMessage.id)?.content)
     }
 
+    @Test fun followUpRechecksTheSavedRoomAndModelAtTransfer() = runBlocking {
+        val turn = database.agentPersistenceDao().persistAgentTurn(request("Original").copy(queuedPromptId = null))
+        database.agentRunDao().updateStatus("r", "RUNNING", 1, null, null)
+        val dao = database.pendingPromptDao()
+        dao.enqueue(addition("Add examples"))
+        val pending = dao.pendingForChat(1).single()
+        suspend fun transfer(model: String = "model") =
+            dao.acceptPreparedFollowUp(pending, turn.userMessage.id, "r", "p", model, 8000, ChatMcpToolConfig())
+        assertFalse(transfer("replacement"))
+        for (mode in listOf("GATEWAY", "COMBINED")) {
+            database.chatRoomDao().editChatRoom(turn.chatRoom.copy(conversationMode = mode))
+            assertFalse(transfer())
+        }
+        database.chatRoomDao().editChatRoom(turn.chatRoom.copy(privacyModeEnabled = true, privacyModeLocked = true))
+        assertFalse(transfer())
+        assertEquals(pending, dao.pendingForChat(1).single())
+        assertEquals("Original", database.agentPersistenceDao().rawRecoveryMessage(turn.userMessage.id)?.content)
+    }
+
+    @Test fun waitingSiblingCannotBeMistakenForASingleActiveAnswer() = runBlocking {
+        val profiles = listOf("p", "other")
+        val room = request().chatRoom.copy(enabledPlatform = profiles, activePlatform = profiles)
+        val turn = database.agentPersistenceDao().persistAgentTurn(
+            request("Original").copy(
+                queuedPromptId = null,
+                chatRoom = room,
+                runs = request().runs + AgentRunDraft("sibling", "other", "CUSTOM", "other-model")
+            )
+        )
+        val runs = database.agentRunDao()
+        runs.updateStatus("r", "RUNNING", 1, null, null)
+        val dao = database.pendingPromptDao()
+        dao.enqueue(addition("Add examples"))
+        for (status in listOf("WAITING_PROVIDER_LIMIT", "WAITING_MEMORY", "WAITING_REMOTE_JOB")) {
+            runs.updateStatus("sibling", status, 1, null, null)
+            assertEquals(null, dao.consumeFollowUp(1, turn.userMessage.id, "r", "p", "model", 8000))
+            assertEquals("Add examples", dao.pendingForChat(1).single().text)
+        }
+    }
+
     @Test fun followUpCannotAppendAfterTheReplyChangesOwner() = runBlocking {
         val persistence = database.agentPersistenceDao()
         val turn = persistence.persistAgentTurn(request("Original").copy(queuedPromptId = null))
@@ -288,6 +334,40 @@ class DurableExecutionIntegrationTest {
         assertTrue(failure is IllegalArgumentException && failure.message.orEmpty().contains("review"))
         dao.edit(original.id, "Compare prices")
         assertEquals(original, dao.get(question.id))
+    }
+
+    @Test fun editingACombinedQuestionKeepsItsResearchScopeAndMatchingQueueProfiles() = runBlocking {
+        val queue = DurablePromptQueue(database, mockk(), mockk(), mockk(), RuntimeEnvironment.getApplication(), mockk(), mockk(), mockk(), mockk(), dagger.Lazy { mockk() })
+        val dao = database.pendingPromptDao()
+        val profiles = listOf("p", "other", "third", "fourth")
+        val models = profiles.associateWith { "model-$it" }
+        val original = "Compare all four models in a detailed report"
+        val research = CombinedResearchRequirement(75, 30, "PAPERS_ONLY")
+        for (effort in IntelligenceEffort.entries) {
+            for (scope in listOf(null, research)) {
+                val requested = CombinedPolicyResolver.accept(
+                    settings = CombinedSynthesisPreferences(sourceDiversity = 50).applyTo(ConversationCombinedSettings(effort = effort.combinedStop, continueLongAnswers = false)),
+                    singlePass = true,
+                    participantUids = profiles,
+                    requestedModels = models,
+                    userPrompt = original,
+                    acceptedResearch = scope
+                )
+                val tools = ChatMcpToolConfig(combined = CombinedExecutionContext(requested, rootBudgetId = "old"), intelligenceEffort = effort)
+                val payload = PendingPromptPayload(profileUids = profiles, models = models, tools = tools)
+                dao.enqueue(prompt(original).copy(payload = Json.encodeToString(payload)))
+                queue.edit(requireNotNull(dao.get("q")), "What is a peninsula?")
+                val edited = requireNotNull(dao.get("q")).details()
+                val accepted = requireNotNull(edited.tools.combined).requested
+                assertEquals(scope, accepted.acceptedResearch)
+                assertEquals(effort, edited.tools.intelligenceEffort)
+                assertEquals(accepted.participantUids, edited.profileUids)
+                assertEquals(accepted.requestedModels, edited.models)
+                assertEquals(models.filterKeys { it in edited.profileUids }, edited.models)
+                if (scope != null) assertEquals(profiles, edited.profileUids) else assertTrue(edited.profileUids.size < profiles.size)
+                queue.remove("q")
+            }
+        }
     }
 
     @Test fun editingAndMovingDuringDispatchKeepsOnlyTheReviewedQuestionAndItsSavedPayload() = runBlocking {

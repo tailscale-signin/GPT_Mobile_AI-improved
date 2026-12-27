@@ -132,6 +132,8 @@ timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.p
 glass_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ComposerControlsInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/composer-controls-instrumentation.txt"
 composer_status=${PIPESTATUS[0]}
+timeout 120s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.PromptDeliveryInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/prompt-delivery-instrumentation.txt"
+prompt_delivery_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatStartupContentInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/startup-content-instrumentation.txt"
 startup_content_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatStartupTransitionInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/startup-transition-instrumentation.txt"
@@ -280,6 +282,7 @@ if [ "$chat_bottom_scroll_status" -ne 0 ]; then exit "$chat_bottom_scroll_status
 if [ "$settings_home_artifact_status" -ne 0 ]; then exit "$settings_home_artifact_status"; fi
 if [ "$conversation_glass_status" -ne 0 ]; then exit "$conversation_glass_status"; fi
 if [ "$composer_status" -ne 0 ]; then exit "$composer_status"; fi
+if [ "$prompt_delivery_status" -ne 0 ]; then exit "$prompt_delivery_status"; fi
 if [ "$startup_content_status" -ne 0 ]; then exit "$startup_content_status"; fi
 if [ "$startup_transition_status" -ne 0 ]; then exit "$startup_transition_status"; fi
 if [ "$glass_status" -ne 0 ]; then exit "$glass_status"; fi
@@ -332,6 +335,7 @@ for test in (
     'snapshotRejectsMessagesOwnedByAnotherConversation',
     'protectionReceiptCannotAuthorizeLegacyOrEditedMessageText',
     'recordingProtectionPreservesCompressedArchivedBodies',
+    'onlyTheChosenFollowUpJoinsTheAnswerAndQueueWaitsAtEveryEffort',
     'removedQueuedProfileCannotDispatchOrOverwriteCurrentMembership',
     'persistAgentTurn_assignsIdsAndQueuesEveryProfileInOneTransaction',
     'interruptActiveRuns_marksQueuedAndRunningWithoutTouchingTerminalRuns',
@@ -473,11 +477,18 @@ for test in (
     'largeFontConversationRetainsSenderLabelsAndAnnouncesTerminalFailureAfterRestoration',
     'selectedPdfPageRendersAsABoundedImageForTheVisionComposer',
     'previewedImageReturnsToItsOriginalComposer',
+    'compactDraftCanOpenDeliveryWithoutFocusingOrStoppingTheRun',
     'typingFollowUpKeepsStopAndSendIndependent',
     'glassComposerKeepsSendStopAndLatestActionsIndependent',
     'backgroundRunStartingDoesNotTakeFocusFromADraft',
 ):
     check_instrumentation(folder / 'composer-controls-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ComposerControlsInstrumentedTest', test)
+for test in (
+    'cardUsesDistinctCallbacksAndDismissDoesNotDispatch',
+    'attachmentOffersOnlyASeparateTurn',
+    'transcriptSwipesFollowButNeverRevealQueuedText',
+):
+    check_instrumentation(folder / 'prompt-delivery-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.PromptDeliveryInstrumentedTest', test)
 for test in (
     'privacySwitchIsAvailableDuringCreationAndAbsentFromComposer',
     'singleSelectionAndRestoredProfileHaveAccessibleIdentity',

@@ -169,7 +169,10 @@ fun OpenRouterSettingsScreen(
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (showBatch) {
                 batchHolder.SaveableStateProvider(requireNotNull(state.revision)) {
-                    BatchModeComposer(state, viewModel, hasDraft) { page = "connection" }
+                    BatchModeComposer(state, viewModel, hasDraft, editConnection = { page = "connection" }) {
+                        viewModel.selectTab(OpenRouterTab.ROUTING)
+                        page = "details"
+                    }
                 }
                 return@Column
             }

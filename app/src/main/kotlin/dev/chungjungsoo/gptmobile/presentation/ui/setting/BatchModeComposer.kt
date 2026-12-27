@@ -66,7 +66,7 @@ import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeModel
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeReview
 import dev.chungjungsoo.gptmobile.data.openrouter.MAX_BATCH_DRAFT_ROWS
 import dev.chungjungsoo.gptmobile.data.openrouter.MAX_BATCH_JOBS
-import dev.chungjungsoo.gptmobile.data.openrouter.batchModeBlockReason
+import dev.chungjungsoo.gptmobile.data.openrouter.batchModeBlock
 import dev.chungjungsoo.gptmobile.data.openrouter.batchModeModels
 import dev.chungjungsoo.gptmobile.data.openrouter.batchPromptRow
 import dev.chungjungsoo.gptmobile.data.openrouter.batchPromptText
@@ -78,18 +78,26 @@ import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterWorkspaceStat
 private class PendingBatchDraft(val text: String, val model: BatchModeModel?, val level: Int)
 
 @Composable
-internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSettingsViewModel, hasDraft: Boolean, editConnection: () -> Unit) {
+internal fun BatchModeComposer(
+    state: OpenRouterWorkspaceState,
+    vm: OpenRouterSettingsViewModel,
+    hasDraft: Boolean,
+    editConnection: () -> Unit,
+    reviewRouting: () -> Unit
+) {
     val features by vm.batchFeatures.collectAsStateWithLifecycle(initialValue = null)
     val prompts by vm.batchText.collectAsStateWithLifecycle()
     val revision = state.revision ?: return
-    val blocked = when {
+    val connectionBlock = remember(state.settings) { batchModeBlock(state.settings) }
+    val prerequisite = when {
         features == null -> "Checking plugin settings…"
         features?.openRouterBatchProcessing != true -> "Turn on Batch Mode in Plugins & Tools to submit new jobs."
         features?.spendBudget?.enforced == true -> "Batch cannot enforce your app spending limits. Use a regular chat."
         hasDraft -> "Save or discard changes to your OpenRouter connection first."
         state.stale || state.snapshot?.expired != false -> "Validate your OpenRouter key again."
-        else -> batchModeBlockReason(state.settings)
+        else -> null
     }
+    val blocked = prerequisite ?: connectionBlock?.message
     val models = remember(state.catalog) { batchModeModels(state.catalog) }
     var selectedId by rememberSaveable(revision) { mutableStateOf<String?>(null) }
     val selected = models.firstOrNull { it.id == selectedId }
@@ -176,8 +184,11 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
                 TextButton(onClick = { jobs = true }) { Text("Review in Jobs") }
             }
         } else if (blocked != null) {
-            Column(Modifier.padding(20.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
                 Text(blocked)
+                if (prerequisite == null && connectionBlock?.reviewRouting == true) {
+                    TextButton(onClick = reviewRouting, modifier = Modifier.testTag("batch_review_routing")) { Text("Review routing settings") }
+                }
                 TextButton(onClick = editConnection) { Text("Connection and routing") }
             }
         } else {

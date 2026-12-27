@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.openrouter
 import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -12,7 +13,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [34])
+@Config(manifest = Config.NONE, sdk = [34, 36])
 class BatchModeSubmissionTest {
     private val offer = OpenRouterModelItem(
         "example/text:batch",
@@ -42,6 +43,27 @@ class BatchModeSubmissionTest {
 
     @Test fun explicitSubmitSendsOneNativeJobWithBaseSlug() {
         assertEquals("job", submit().id)
+        assertEquals(1, calls)
+    }
+
+    @Test fun clearedLimitsSubmitButEveryExplicitZeroStopsBeforeTransport() {
+        val zero = JsonPrimitive(0)
+        val caps = listOf(
+            OpenRouterMaxPrice(prompt = zero) to "Maximum input price",
+            OpenRouterMaxPrice(completion = zero) to "Maximum output price",
+            OpenRouterMaxPrice(image = zero) to "Maximum image price",
+            OpenRouterMaxPrice(request = zero) to "Maximum request price"
+        )
+        caps.forEach { (cap, label) ->
+            val routing = OpenRouterProviderRouting(maxPrice = cap)
+            val live = settings.copy(routing = routing)
+            val reason = requireNotNull(batchModeBlockReason(live))
+            check(label in reason)
+            assertEquals(reason, assertThrows(IllegalArgumentException::class.java) { submit(live) }.message)
+            assertEquals(reason, assertThrows(IllegalArgumentException::class.java) { OpenRouterPolicy.batch(routing, false) }.message)
+        }
+        assertEquals(0, calls)
+        assertEquals("job", submit(settings.copy(routing = OpenRouterProviderRouting(maxPrice = OpenRouterMaxPrice()))).id)
         assertEquals(1, calls)
     }
 

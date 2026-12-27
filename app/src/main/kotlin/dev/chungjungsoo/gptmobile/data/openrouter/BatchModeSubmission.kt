@@ -24,7 +24,7 @@ internal suspend fun submitReviewedBatch(
 ): BatchMeta {
     require(enabled && !spendLimitActive)
     require(review.revision == currentRevision && review.settingsRevision == settings.revision)
-    require(batchModeBlockReason(settings) == null)
+    batchModeBlockReason(settings)?.let { throw IllegalArgumentException(it) }
     require(review.model in batchModeModels(models))
     val requests = batchModeRequests(text, settings.batchSize)
     val result = send(review.model.id.removeSuffix(":batch"), requests)

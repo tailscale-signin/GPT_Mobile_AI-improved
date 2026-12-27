@@ -110,18 +110,35 @@ object OpenRouterPolicy {
         performance(policy.preferredMinThroughput)
         performance(policy.preferredMaxLatency)
     }
+    internal fun batchRestriction(policy: OpenRouterProviderRouting, noRemoteStorage: Boolean): String? {
+        try {
+            validate(policy)
+        } catch (_: IllegalArgumentException) {
+            return "Check Connection and routing for invalid or conflicting OpenRouter settings."
+        }
+        val blockers = buildList {
+            if (noRemoteStorage) add("No remote response storage")
+            if (policy.zdr == true) add("Zero data retention endpoints only")
+            if (policy.dataCollection == "deny") add("Deny provider data collection")
+            policy.maxPrice?.let { price ->
+                if (price.prompt != null) add("Maximum input price")
+                if (price.completion != null) add("Maximum output price")
+                if (price.image != null) add("Maximum image price")
+                if (price.request != null) add("Maximum request price")
+            }
+            if (policy.requireParameters == true) add("Require supported parameters")
+            if (!policy.ignore.isNullOrEmpty()) add("Excluded providers")
+            if (!policy.quantizations.isNullOrEmpty()) add("Quantization filters")
+            if (policy.enforceDistillableText == true) add("Distillable text only")
+        }
+        if (blockers.isEmpty()) return null
+        return "Batch can’t enforce the following settings.\n\n" +
+            blockers.joinToString("\n") { "• $it" } +
+            "\n\nUse regular chat to keep these settings or select another compatible connection."
+    }
+
     fun batch(policy: OpenRouterProviderRouting, noRemoteStorage: Boolean): JsonObject {
-        validate(policy)
-        require(
-            !noRemoteStorage &&
-                policy.zdr != true &&
-                policy.dataCollection != "deny" &&
-                policy.maxPrice == null &&
-                policy.requireParameters != true &&
-                policy.ignore.isNullOrEmpty() &&
-                policy.quantizations.isNullOrEmpty() &&
-                policy.enforceDistillableText != true
-        ) { "This batch cannot enforce the selected restrictions. Use synchronous execution." }
+        batchRestriction(policy, noRemoteStorage)?.let { throw IllegalArgumentException(it) }
         return JsonObject(
             buildMap {
                 policy.only?.takeIf { it.isNotEmpty() }?.let { put("only", kotlinx.serialization.json.JsonArray(it.map(::JsonPrimitive))) }

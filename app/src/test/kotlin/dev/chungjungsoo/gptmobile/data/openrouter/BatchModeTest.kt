@@ -8,13 +8,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [34])
+@Config(manifest = Config.NONE, sdk = [34, 36])
 class BatchModeTest {
     private val model = OpenRouterModelItem(
         id = "studio/model:batch",
@@ -82,5 +83,38 @@ class BatchModeTest {
             OpenRouterProviderRouting(maxPrice = OpenRouterMaxPrice(prompt = JsonPrimitive(1))),
             OpenRouterProviderRouting(only = listOf(""))
         ).forEach { assertNotNull(batchModeBlockReason(settings.copy(routing = it))) }
+    }
+
+    @Test
+    fun routingShortcutMatchesTheRequiredAction() {
+        val settings = OpenRouterSettings(apiKey = "")
+        assertNull(batchModeBlock(settings))
+        assertEquals(false, batchModeBlock(settings.copy(baseUrl = "https://eu.openrouter.ai/api/v1"))?.reviewRouting)
+        assertEquals(true, batchModeBlock(settings.copy(batchingEnabled = false))?.reviewRouting)
+        assertEquals(true, batchModeBlock(settings.copy(noRemoteResponseStorage = true))?.reviewRouting)
+    }
+
+    @Test
+    fun clearedPricesAllowBatchButZeroIsStillALimit() {
+        val routing = OpenRouterProviderRouting(maxPrice = OpenRouterMaxPrice(), allowFallbacks = false)
+        val settings = OpenRouterSettings(apiKey = "", routing = routing)
+        assertNull(batchModeBlockReason(settings))
+        assertEquals(JsonPrimitive(false), OpenRouterPolicy.batch(routing, false)["allow_fallbacks"])
+        val capped = routing.copy(maxPrice = OpenRouterMaxPrice(request = JsonPrimitive(0)))
+        assertTrue(batchModeBlockReason(settings.copy(routing = capped))!!.contains("Maximum request price"))
+        assertThrows(IllegalArgumentException::class.java) { OpenRouterPolicy.batch(capped, false) }
+    }
+
+    @Test
+    fun batchListsActiveRestrictionsWithoutLeakingProviderNames() {
+        val routing = OpenRouterProviderRouting(zdr = true, dataCollection = "deny", ignore = listOf("private-provider"))
+        val settings = OpenRouterSettings(apiKey = "", routing = routing, noRemoteResponseStorage = true)
+        val reason = requireNotNull(batchModeBlockReason(settings))
+        assertTrue(reason.contains("No remote response storage"))
+        assertTrue(reason.contains("Zero data retention"))
+        assertTrue(reason.contains("Deny provider data collection"))
+        assertTrue(reason.contains("Excluded providers"))
+        assertTrue("private-provider" !in reason && "Maximum" !in reason)
+        assertEquals(reason, assertThrows(IllegalArgumentException::class.java) { OpenRouterPolicy.batch(routing, true) }.message)
     }
 }

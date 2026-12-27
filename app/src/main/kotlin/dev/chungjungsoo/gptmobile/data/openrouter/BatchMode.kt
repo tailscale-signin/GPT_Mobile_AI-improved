@@ -52,15 +52,15 @@ internal fun batchModeRequests(text: String, limit: Int): List<NativeBatchReques
     return requests
 }
 
-internal fun batchModeBlockReason(settings: OpenRouterSettings): String? {
-    if (!settings.batchingEnabled) return "Enable the background queue in OpenRouter routing settings first."
+internal data class BatchModeBlock(val message: String, val reviewRouting: Boolean)
+
+internal fun batchModeBlockReason(settings: OpenRouterSettings): String? = batchModeBlock(settings)?.message
+
+internal fun batchModeBlock(settings: OpenRouterSettings): BatchModeBlock? {
+    if (!settings.batchingEnabled) return BatchModeBlock("Enable the background queue in OpenRouter routing settings first.", reviewRouting = true)
     if (settings.baseUrl.trim().trimEnd('/') != "https://openrouter.ai/api/v1") {
-        return "Batch requires an OpenRouter connection on the global endpoint."
+        return BatchModeBlock("Batch requires an OpenRouter connection on the global endpoint.", reviewRouting = false)
     }
-    return try {
-        OpenRouterPolicy.batch(settings.routing ?: OpenRouterProviderRouting(), settings.noRemoteResponseStorage)
-        null
-    } catch (_: IllegalArgumentException) {
-        "Batch cannot honour this connection’s storage, privacy or routing restrictions. Use a regular chat."
-    }
+    return OpenRouterPolicy.batchRestriction(settings.routing ?: OpenRouterProviderRouting(), settings.noRemoteResponseStorage)
+        ?.let { BatchModeBlock(it, reviewRouting = true) }
 }

@@ -6,6 +6,7 @@ import java.nio.ByteOrder
 import java.util.Base64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -161,5 +162,68 @@ class GlbTest {
         assertEquals(true, readGlbScene(fixture()).parts.single().hasUv)
         val plain = scene.replace(""","TEXCOORD_0":2""", "")
         assertEquals(false, readGlbScene(fixture(plain)).parts.single().hasUv)
+    }
+
+    @Test
+    fun previewFitsTinyAssetsAndRetainsOriginalDimensionsAndBytes() {
+        val tiny = data.clone()
+        ByteBuffer.wrap(tiny).order(ByteOrder.LITTLE_ENDIAN).apply {
+            putFloat(20, 1e-30f)
+            putFloat(44, 2e-30f)
+        }
+        val file = fixture(
+            scene.replace("\"translation\":[3,4,5]", "\"translation\":[0,0,0]")
+                .replace("\"scale\":[2,3,1]", "\"scale\":[1,1,1]"),
+            tiny
+        )
+        val original = file.readBytes()
+        val model = readGlbScene(file)
+        val info = model.info
+        assertTrue(info.width > 0f && info.height > 0f)
+        val layout = model.fitPreviewGeometry()
+        val vertices = model.parts.single().vertices
+        val positions = List(3) { i -> List(3) { axis -> vertices[i * GLB_VERTEX_FLOATS + axis] } }
+        assertTrue(positions.flatten().all { it.isFinite() && it in -1f..1f })
+        assertTrue(positions[1][0] > positions[0][0] && positions[2][1] > positions[0][1])
+        assertEquals(0f, positions[0][0] + positions[1][0], 0.000001f)
+        assertEquals(0f, positions[0][1] + positions[2][1], 0.000001f)
+        assertEquals(info, model.info)
+        assertEquals(info, inspectGlb(file))
+        assertTrue(original.contentEquals(file.readBytes()))
+        assertEquals(listOf(0), layout.drawOrder(FloatArray(16), materials = true))
+    }
+
+    @Test
+    fun previewSubtractsLargeWorldOffsetsBeforeUploadingAndNormalizesNormals() {
+        val far = scene.replace("\"translation\":[3,4,5]", "\"translation\":[900000000,900000000,900000000]")
+            .replace("\"scale\":[2,3,1]", "\"scale\":[64,128,1]")
+        val model = readGlbScene(fixture(far))
+        val part = model.parts.single()
+        part.vertices.put(3, Float.MAX_VALUE)
+        part.vertices.put(4, Float.MAX_VALUE)
+        val bounds = model.info
+        model.fitPreviewGeometry()
+        assertEquals(bounds, model.info)
+        val buffer = part.vertices
+        assertTrue(buffer[GLB_VERTEX_FLOATS] > buffer[0])
+        assertEquals(0f, buffer[GLB_VERTEX_FLOATS] + buffer[0], 0.000001f)
+        assertEquals(0f, buffer[2], 0.000001f)
+        assertEquals(0.7071068f, buffer[3], 0.000001f)
+        assertEquals(0.7071068f, buffer[4], 0.000001f)
+        assertEquals(1f, buffer[GLB_VERTEX_FLOATS + 6], 0f)
+        assertEquals(2, part.indices[2])
+    }
+
+    @Test
+    fun transparentPartsFollowCameraDepthWithoutChangingOpaqueOrderOrBufferIndices() {
+        val layout = GlbPreviewLayout(
+            listOf("BLEND", "MASK", "BLEND", "OPAQUE", "BLEND"),
+            listOf(floatArrayOf(0f, 0f, 1f), FloatArray(3), floatArrayOf(0f, 0f, -1f), FloatArray(3), FloatArray(3))
+        )
+        val front = FloatArray(16).apply { this[10] = 1f }
+        val back = FloatArray(16).apply { this[10] = -1f }
+        assertEquals(listOf(1, 3, 2, 4, 0), layout.drawOrder(front, materials = true))
+        assertEquals(listOf(1, 3, 0, 4, 2), layout.drawOrder(back, materials = true))
+        assertEquals((0..4).toList(), layout.drawOrder(front, materials = false))
     }
 }

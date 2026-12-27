@@ -751,7 +751,7 @@ if [ "$EMULATOR_TEST_FAILURE" = startup-content ]; then
 fi
 if [ "$EMULATOR_TEST_FAILURE" = mesh-chat ]; then
   case "$*" in
-    *MeshChatEntryInstrumentedTest*) exit 65 ;;
+    *MeshChatEntryInstrumentedTest#github*) exit 65 ;;
   esac
 fi
 if [ "$EMULATOR_TEST_FAILURE" = startup-transition ]; then
@@ -877,9 +877,13 @@ esac
             result, commands, artifacts = self.run_fixture(directory, 'mesh-chat')
             self.assertEqual(65, result.returncode, result.stderr)
             calls = [cmd for cmd in commands if 'am instrument' in cmd and 'MeshChatEntryInstrumentedTest' in cmd]
-            self.assertEqual(1, len(calls))
-            self.assertNotIn('#', calls[0])
+            routes = ('single', 'multi', 'combined', 'github', 'research', 'researchLanding', 'gateway', 'privateChat', 'voiceTranscript')
+            self.assertEqual(list(routes), [cmd.split('MeshChatEntryInstrumentedTest#')[1].split()[0] for cmd in calls])
+            self.assertIn('adb shell am force-stop dev.melo.gptmobile.improved', commands[commands.index(calls[3]):commands.index(calls[4])])
             self.assertIn('retained emulator evidence', (artifacts / 'mesh-chat-instrumentation.txt').read_text())
+            self.assertIn('retained emulator evidence', (artifacts / 'mesh-chat-progress.txt').read_text())
+            for route in routes:
+                self.assertIn('retained emulator evidence', (artifacts / f'mesh-chat-{route}-instrumentation.txt').read_text())
 
     def test_privacy_database_suites_execute_and_fail_closed_with_retained_evidence(self):
         for phase, test_class, status in (

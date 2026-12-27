@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import android.net.Uri
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -84,6 +85,10 @@ class MeshChatEntryInstrumentedTest {
     @Test fun voiceTranscript() = exercise(NewChatType.SINGLE, voice = true)
 
     private fun exercise(type: NewChatType, gateway: Boolean = false, privateChat: Boolean = false, voice: Boolean = false, landing: Boolean = false) {
+        fun checkpoint(phase: String) {
+            Log.i("MeshAcceptance", "$type gateway=$gateway private=$privateChat voice=$voice landing=$landing: $phase")
+        }
+        checkpoint("test body entered")
         val profiles = List(if (type.isCountValid(1)) 1 else 2) {
             PlatformV2(name = "Offline fixture $it", model = "fixture-$it", apiUrl = "https://mesh.invalid/v1")
         }
@@ -141,12 +146,14 @@ class MeshChatEntryInstrumentedTest {
                 }
             }
         }
+        checkpoint("Hilt chat fixture mounted")
         // The model is seeded before the destination and its composer enter composition.
         compose.waitUntil(30000) {
             ready.get()?.second?.privateMode == privateChat &&
                 compose.onAllNodes(hasTestTag("chat_attach")).fetchSemanticsNodes().isNotEmpty()
         }
         val (model, mesh) = checkNotNull(ready.get())
+        checkpoint("chat composer ready")
         fun checkWorkspace() {
             compose.onNodeWithTag("mesh.studio").assertIsDisplayed()
             withinStudio("3D Studio").assertExists()
@@ -176,7 +183,9 @@ class MeshChatEntryInstrumentedTest {
             assertEquals(type == NewChatType.RESEARCH, model.chatToolConfig.value.research?.researchToggle == true)
             assertNull(mesh.draft)
         }
+        checkpoint("Studio opened")
         inspectImportedModel(model, mesh, privateChat)
+        checkpoint("local import verified")
         closeStudio()
         val input = compose.onNodeWithTag("chat_message_input")
         input.performTextReplacement("A short question")
@@ -222,6 +231,7 @@ class MeshChatEntryInstrumentedTest {
         }
         compose.onNodeWithTag("mesh.quick.review").performScrollTo().performClick()
         checkWorkspace()
+        checkpoint("quick popup reopened and transferred")
         verifyReview(mesh, hint, hint, privateChat)
         if (!privateChat) {
             compose.runOnIdle {
@@ -246,6 +256,7 @@ class MeshChatEntryInstrumentedTest {
             MeshStageScenario(compose.activity.applicationContext, model.chatRoom.value.copy(id = 321), mesh.draft, mesh.afterTurn, triangle())
         }
         closeStudio()
+        checkpoint("command review verified; starting offline stages")
         try {
             compose.runOnIdle { scenario.value = stages }
             stages.run(compose, privateChat)
@@ -264,6 +275,7 @@ class MeshChatEntryInstrumentedTest {
             assertNull(mesh.draft)
             assertTrue(mesh.records.value.none { it.title == hint || it.title == "brass camera" })
         }
+        checkpoint("all assertions passed")
     }
 
     /** Use the real import callback with the unpersisted room. No system picker or remote engine required. */

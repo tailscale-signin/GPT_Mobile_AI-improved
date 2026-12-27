@@ -100,8 +100,23 @@ timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.p
 voice_highlight_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.home.FavoriteVoiceJumpTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/favorite-voice-jump-instrumentation.txt"
 favorite_voice_jump_status=${PIPESTATUS[0]}
-timeout 300s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.MeshChatEntryInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/mesh-chat-instrumentation.txt"
-mesh_chat_status=${PIPESTATUS[0]}
+# Each route must independently finish. A hung first test must not starve the
+# other eight or obscure the stage that stopped progressing. Preserve both the
+# combined report and the complete raw packets for each individual invocation.
+mesh_class=dev.chungjungsoo.gptmobile.presentation.ui.chat.MeshChatEntryInstrumentedTest
+mesh_chat_status=0
+: > "$acceptance_output/mesh-chat-instrumentation.txt"
+for route in single multi combined github research researchLanding gateway privateChat voiceTranscript; do
+  : > "$acceptance_output/mesh-chat-$route-instrumentation.txt"
+  timeout 90s adb shell am instrument -w -r -e class "$mesh_class#$route" dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee -a "$acceptance_output/mesh-chat-$route-instrumentation.txt" "$acceptance_output/mesh-chat-instrumentation.txt"
+  mesh_route_status=${PIPESTATUS[0]}
+  if [ "$mesh_route_status" -ne 0 ]; then
+    mesh_chat_status=$mesh_route_status
+    echo "3D Studio route $route instrumentation exited $mesh_route_status"
+    timeout 10s adb shell am force-stop dev.melo.gptmobile.improved
+  fi
+done
+timeout 10s adb logcat -s MeshAcceptance:I TestRunner:I -d > "$acceptance_output/mesh-chat-progress.txt"
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubWorkspaceIsolationInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/github-workspace-isolation-instrumentation.txt"
 github_workspace_isolation_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.InteractiveResponseInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/interactive-response-instrumentation.txt"
@@ -554,7 +569,7 @@ for test in ('spokenSelectionKeepsItsOffsetsWhenReopenedInSavedText',):
 for test in ('jumpCanFindBothTranscriptAndOriginalMarksWithoutDuplicatingTheAnswer',):
     check_instrumentation(folder / 'favorite-voice-jump-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.home.FavoriteVoiceJumpTest', test)
 for test in ('single', 'multi', 'combined', 'github', 'research', 'researchLanding', 'gateway', 'privateChat', 'voiceTranscript'):
-    check_instrumentation(folder / 'mesh-chat-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.MeshChatEntryInstrumentedTest', test)
+    check_instrumentation(folder / f'mesh-chat-{test}-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.MeshChatEntryInstrumentedTest', test)
 for test in ('isolationBelongsToTheDialogAndResetsWhenSwitchingTabsOrChats',):
     check_instrumentation(folder / 'github-workspace-isolation-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubWorkspaceIsolationInstrumentedTest', test)
 for test in (

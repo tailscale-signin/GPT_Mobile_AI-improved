@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "3bd4e1e3476cf57723443e3724ff6cceff42ec423617031070f1438a5350fba4",
+  "source_digest": "938ba733b662ac210a1ff062cef0bc797e5c1afd9a70b0cd15d25ecacfb82066",
   "file_count": 4584,
-  "indexed_line_count": 816234,
+  "indexed_line_count": 816314,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -205,7 +205,7 @@
       "id": "other_production",
       "label": "Additional production source",
       "file_count": 100,
-      "indexed_line_count": 9649
+      "indexed_line_count": 9729
     }
   ],
   "files": [
@@ -23397,7 +23397,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh/MeshViewerRenderer.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "eafdb469d262f3da075eee72e0345b7482c22eece337047cb82c6357361a8348",
+      "sha256": "0c0a93d61797608b8df95c9e614df44894b9ec4e82e4b31529bb95543eafc241",
       "indexed_lines": 349
     },
     {
@@ -26421,8 +26421,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/Glb.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "de71a7e6687be544a1b58f126aaaa822e1bec3a9741560ffd1f8a620e175cb41",
-      "indexed_lines": 410
+      "sha256": "90b2263c0895c2f576d760bcdef7dc715e311124ae90320465e441aa4028145d",
+      "indexed_lines": 490
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/MeshFrames.kt",

@@ -9,6 +9,7 @@ import java.nio.channels.FileChannel
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sqrt
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -366,6 +367,85 @@ private class GlbReader(private val root: JsonObject, private val data: ByteBuff
             points.rewind()
             faces.rewind()
             parts += GlbPart(points, faces, surface, uv != null)
+        }
+    }
+}
+
+/** A preview owns its staging buffers. Preserve real-world dimensions and the original file. */
+internal fun GlbScene.fitPreviewGeometry(checkActive: () -> Unit = {}): GlbPreviewLayout {
+    require(parts.isNotEmpty())
+    val low = DoubleArray(3) { Double.POSITIVE_INFINITY }
+    val high = DoubleArray(3) { Double.NEGATIVE_INFINITY }
+    val centers = parts.map { part ->
+        checkActive()
+        val partLow = DoubleArray(3) { Double.POSITIVE_INFINITY }
+        val partHigh = DoubleArray(3) { Double.NEGATIVE_INFINITY }
+        val points = part.vertices
+        for (base in 0 until points.limit() step GLB_VERTEX_FLOATS) {
+            if (base % (GLB_VERTEX_FLOATS * 4096) == 0) checkActive()
+            for (axis in 0..2) {
+                val p = points[base + axis].toDouble()
+                partLow[axis] = min(partLow[axis], p)
+                partHigh[axis] = max(partHigh[axis], p)
+            }
+        }
+        for (axis in 0..2) {
+            low[axis] = min(low[axis], partLow[axis])
+            high[axis] = max(high[axis], partHigh[axis])
+        }
+        DoubleArray(3) { partLow[it] + (partHigh[it] - partLow[it]) * 0.5 }
+    }
+    val center = DoubleArray(3) { low[it] + (high[it] - low[it]) * 0.5 }
+    val radius = sqrt(
+        (0..2).sumOf { axis ->
+            val half = (high[axis] - low[axis]) * 0.5
+            half * half
+        }
+    )
+    require(radius.isFinite() && radius > 0.0)
+    for (part in parts) {
+        val points = part.vertices
+        for (base in 0 until points.limit() step GLB_VERTEX_FLOATS) {
+            if (base % (GLB_VERTEX_FLOATS * 4096) == 0) checkActive()
+            for (axis in 0..2) {
+                points.put(base + axis, ((points[base + axis].toDouble() - center[axis]) / radius).toFloat())
+            }
+            // Normal directions are independent of the scene's unit scale.
+            val nx = points[base + 3].toDouble()
+            val ny = points[base + 4].toDouble()
+            val nz = points[base + 5].toDouble()
+            val length = sqrt(nx * nx + ny * ny + nz * nz)
+            if (length > 0.0) {
+                points.put(base + 3, (nx / length).toFloat())
+                points.put(base + 4, (ny / length).toFloat())
+                points.put(base + 5, (nz / length).toFloat())
+            }
+        }
+    }
+    return GlbPreviewLayout(
+        parts.map { it.surface.alpha },
+        centers.map { point ->
+            FloatArray(3) { axis -> ((point[axis] - center[axis]) / radius).toFloat() }
+        }
+    )
+}
+
+/** Draw opaque/masked parts first, then blended parts from far to near in view space.
+ *  This is part-level transparency ordering, not order-independent triangle blending.
+ */
+internal class GlbPreviewLayout(alphaModes: List<String>, private val centers: List<FloatArray>) {
+    private val all = alphaModes.indices.toList()
+    private val solid = all.filter { alphaModes[it] != "BLEND" }
+    private val blended = all.filter { alphaModes[it] == "BLEND" }
+    private val defaultOrder = solid + blended
+
+    fun drawOrder(view: FloatArray, materials: Boolean): List<Int> {
+        if (!materials) return all
+        if (blended.size < 2) return defaultOrder
+        // Common view-space translation does not affect relative depth.
+        return solid + blended.sortedBy { index ->
+            val center = centers[index]
+            view[2] * center[0] + view[6] * center[1] + view[10] * center[2]
         }
     }
 }

@@ -8,10 +8,12 @@ import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import android.opengl.Matrix
 import dev.chungjungsoo.gptmobile.studio.mesh.GLB_VERTEX_FLOATS
+import dev.chungjungsoo.gptmobile.studio.mesh.GlbPreviewLayout
 import dev.chungjungsoo.gptmobile.studio.mesh.GlbScene
 import dev.chungjungsoo.gptmobile.studio.mesh.GlbSurface
 import dev.chungjungsoo.gptmobile.studio.mesh.GlbTexture
 import dev.chungjungsoo.gptmobile.studio.mesh.directBuffer
+import dev.chungjungsoo.gptmobile.studio.mesh.fitPreviewGeometry
 import dev.chungjungsoo.gptmobile.studio.mesh.readGlbScene
 import java.io.File
 import javax.microedition.khronos.egl.EGLConfig
@@ -20,7 +22,6 @@ import kotlin.coroutines.coroutineContext
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
-import kotlin.math.sqrt
 import kotlinx.coroutines.ensureActive
 
 internal enum class MeshShading(val label: String, val code: Int, val lit: Boolean = false) {
@@ -43,11 +44,13 @@ internal data class MeshCamera(
     val shading: MeshShading = MeshShading.Material
 )
 
-internal data class MeshPreview(val scene: GlbScene, val images: List<Bitmap>)
+internal data class MeshPreview(val scene: GlbScene, val images: List<Bitmap>, val layout: GlbPreviewLayout)
 
 /** Decode off the main and GL threads. Retain sampled images for EGL context restoration. */
 internal suspend fun prepareMeshPreview(file: File): MeshPreview {
     val scene = readGlbScene(file)
+    val context = coroutineContext
+    val layout = scene.fitPreviewGeometry { context.ensureActive() }
     val maxSide = if (scene.textures.size > 6 || scene.images.size > 6) 512 else 1024
     val images = scene.images.map { encoded ->
         coroutineContext.ensureActive()
@@ -62,7 +65,7 @@ internal suspend fun prepareMeshPreview(file: File): MeshPreview {
             decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
         }
     }
-    return MeshPreview(scene.copy(images = emptyList()), images)
+    return MeshPreview(scene.copy(images = emptyList()), images, layout)
 }
 
 // Every GL object belongs to this surface's private context. GLSurfaceView destroys it on
@@ -78,10 +81,9 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
     private val uniforms = HashMap<String, Int>()
     private val textures = IntArray(scene.textures.size + 1)
     private val buffers = IntArray(scene.parts.size * 3)
-    private val parts = scene.parts.sortedBy { it.surface.alpha == "BLEND" }
+    private val parts = scene.parts
     private var program = 0
     private var aspect = 1f
-    private val radius = with(scene.info) { 0.5f * sqrt(width * width + height * height + depth * depth) }
 
     private fun location(name: String) = uniforms.getOrPut(name) { GL.glGetUniformLocation(program, name) }
 
@@ -164,7 +166,6 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
         GL.glClear(GL.GL_COLOR_BUFFER_BIT or GL.GL_DEPTH_BUFFER_BIT)
         val view = camera
         val wire = view.shading == MeshShading.Wireframe
-        val scale = 1f / radius
         val spread = 1.24f / view.zoom
         val w = spread / min(1f, 1f / aspect)
         val h = spread / min(1f, aspect)
@@ -173,15 +174,14 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
         Matrix.translateM(transform, 0, 0f, 0f, -3f)
         Matrix.rotateM(transform, 0, view.tilt, 1f, 0f, 0f)
         Matrix.rotateM(transform, 0, view.yaw, 0f, 1f, 0f)
-        Matrix.scaleM(transform, 0, scale, scale, scale)
-        Matrix.translateM(transform, 0, -scene.center[0], -scene.center[1], -scene.center[2])
         Matrix.multiplyMM(viewProjection, 0, projection, 0, transform, 0)
         GL.glUniformMatrix4fv(location("mvp"), 1, false, viewProjection, 0)
         GL.glUniformMatrix4fv(location("mv"), 1, false, transform, 0)
         GL.glUniform1i(location("mode"), view.shading.code)
         val azimuth = Math.toRadians(view.light.toDouble())
         GL.glUniform3f(location("key"), sin(azimuth).toFloat(), 0.7f, cos(azimuth).toFloat())
-        parts.forEachIndexed { i, part ->
+        for (i in preview.layout.drawOrder(transform, materials = !wire && view.shading != MeshShading.Clay)) {
+            val part = parts[i]
             val material = part.surface
             if (!wire && view.shading != MeshShading.Clay) {
                 bindSurface(material)

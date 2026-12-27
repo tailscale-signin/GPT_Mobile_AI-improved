@@ -20,6 +20,18 @@ class GitHubBackupPreferencesTest {
     private val incoming = prefs("""{"conversationGitHub":{"12":{"connectionUid":"github","owner":"owner","repo":"repo","ref":"main","commitSha":"${"a".repeat(40)}","mainProfileUid":"model","autoApproveTools":true,"observedAtMillis":123}},"githubDefaultProfileUid":"model","githubProfileOverrides":{"model":{"webSearch":false,"engineeringMode":"ULTRA_MAX"},"missing":{"webSearch":true}},"githubMainProfiles":{"github":"model"},"githubPrepareIndex":["github"]}""")
     private val snapshot = ConversationCombinedPortableSnapshot(conversations = listOf(PortableConversationCombinedSettings("identity", 12, ConversationCombinedSettings())))
 
+    @Test fun gatewayPinsAreRebuiltAfterSanitizingGlobalSettings() {
+        val saved = prefs("""{"gatewayExclusiveChats":{"12":"owner","25":"deleted"}}""")
+        val base = PluginBackupPreferences.sanitizeAcademic(saved)
+        assertFalse(base.values.single().value.contains("gatewayExclusiveChats"))
+        val current = prefs("""{"conversationIdentities":{"24":"identity","12":"other"}}""")
+        val settings = GitHubBackupPreferences.restore(current, current, saved, snapshot, false, true, setOf(12, 24), emptySet(), emptySet())
+        val full = GitHubBackupPreferences.restore(base, emptyMap(), saved, snapshot, true, true, setOf(12, 24), emptySet(), emptySet())
+        fun pins(values: Map<String, BackupValue>) = Json.parseToJsonElement(values.values.single().value).jsonObject.getValue("gatewayExclusiveChats")
+        assertEquals(Json.parseToJsonElement("""{"24":"owner"}"""), pins(settings))
+        assertEquals(Json.parseToJsonElement("""{"12":"owner"}"""), pins(full))
+    }
+
     @Test fun settingsOnlyRestoreMatchesIdentityAndResetsWriteApprovalAndFreshness() {
         val current = prefs("""{"conversationIdentities":{"24":"identity","12":"different"}}""")
         val restored = GitHubBackupPreferences.restore(current, current, incoming, snapshot, false, true, setOf(12, 24), setOf("github"), setOf("model"))

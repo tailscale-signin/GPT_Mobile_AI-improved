@@ -265,6 +265,7 @@ private fun MeshForm(
 ) {
     val context = LocalContext.current
     val photos = form.photos
+    val promptTooLong = photos.isEmpty() && form.text.length > MESH_PROMPT_LIMIT
     val views = if (session.tripoSelected) form.viewOrder else meshViews
     val generate = form.operation == "generate"
     val engine = session.engine?.takeIf { it.tripo == session.tripoSelected && (generate || !it.cloud) }
@@ -309,15 +310,19 @@ private fun MeshForm(
         OutlinedTextField(
             if (photos.isEmpty()) form.text else form.displayName,
             { value ->
-                session.draft = if (photos.isEmpty()) form.copy(text = value.take(1024)) else form.copy(photoName = value.take(180))
+                session.draft = if (photos.isEmpty()) form.copy(text = value) else form.copy(photoName = value.take(180))
             },
             Modifier.fillMaxWidth().testTag(if (photos.isEmpty()) "mesh.prompt" else "mesh.photo.name"),
             label = { Text(if (photos.isEmpty()) "Describe one object" else "Asset name · stays on this device") },
             enabled = editable,
             shape = RoundedCornerShape(18.dp),
+            isError = promptTooLong,
             minLines = if (photos.isEmpty()) 3 else 1,
             maxLines = if (photos.isEmpty()) 5 else 2
         )
+        if (promptTooLong) {
+            Text("Shorten the description to $MESH_PROMPT_LIMIT characters (${form.text.length} entered).", color = MaterialTheme.colorScheme.error)
+        }
         photos.forEachIndexed { index, photo ->
             Row(
                 Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(16.dp)).padding(10.dp),
@@ -361,7 +366,7 @@ private fun MeshForm(
         if (photos.isEmpty() && onConcept != null && form.text.isNotBlank()) {
             TextButton(onClick = {
                 if (session.prepareReference(form)) onConcept(form.text)
-            }, enabled = !session.busy) { Text("Create a reference in Image Studio") }
+            }, enabled = editable && !promptTooLong) { Text("Create a reference in Image Studio") }
         }
     } else {
         form.source?.let { source ->

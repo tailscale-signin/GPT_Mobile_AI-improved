@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.studio
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.meshPrompt
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.reviewMeshInChat
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.studioTimeline
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshDraft
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.editDetails
 import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.StudioJob
@@ -116,6 +117,21 @@ class TripoImagesTest {
         assertEquals(listOf("image-same", "mesh-same", "image-second", "mesh-next"), order.map { it.key })
         assertEquals(listOf(0, 0, 0, 42), order.map { it.afterTurn })
         assertEquals("image-same", studioTimeline(listOf(first), listOf(model.copy(created = 10, phase = "done"))).first().key)
+    }
+
+    @Test
+    fun paidCommandsKeepTheFullDescriptionUntilTheUserShortensIt() {
+        val limit = "a".repeat(1024)
+        for (command in listOf("/tripo", "/3d")) {
+            val valid = MeshDraft(text = meshPrompt("$command $limit"))
+            assertEquals(limit, valid.proposal(engine, 1).tripoBody(emptyList()).str("prompt"))
+            for (input in listOf(limit + "b", "a".repeat(1023) + "🌍")) {
+                val draft = MeshDraft(text = meshPrompt("$command $input"))
+                assertEquals(input, draft.text)
+                assertFalse(draft.canSubmit(engine))
+                assertThrows(IllegalArgumentException::class.java) { draft.proposal(engine, 1) }
+            }
+        }
     }
 
     @Test

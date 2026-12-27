@@ -190,7 +190,9 @@ class LegacyBackupDatabaseTest {
                 } finally {
                     file.delete()
                 }
-                val copy = CompleteBackupDatabase.prepareSectionRestore(bounded, target, selection) {}
+                var checkedDuringValidation = false
+                val copy = CompleteBackupDatabase.prepareSectionRestore(bounded, target, selection, checkActive = { checkedDuringValidation = true })
+                assertTrue(checkedDuringValidation)
                 val progress = mutableListOf<Int>()
                 copy.copy({}) { progress += it }
                 assertEquals(listOf(128, 128, 128, 128, 2), progress)

@@ -8,6 +8,8 @@ import dev.chungjungsoo.gptmobile.studio.mesh.meshOps
 import dev.chungjungsoo.gptmobile.studio.mesh.meshViews
 import dev.chungjungsoo.gptmobile.studio.mesh.validFor
 
+internal const val MESH_PROMPT_LIMIT = 1024
+
 internal data class MeshDraft(
     val text: String = "",
     val photos: List<MeshInput> = emptyList(),
@@ -60,7 +62,7 @@ internal data class MeshDraft(
         if (target.price(photos.size).isBlank()) return false
         if (target.tripo && (viewOrder.size != meshViews.size || viewOrder.toSet() != meshViews.toSet() || viewOrder.first() != meshViews.first())) return false
         if (target.tripo && photos.distinct().size != photos.size) return false
-        return if (photos.isEmpty()) text.isNotBlank() && text.length <= 1024 else photos.size in 1..(if (target.multi) 4 else 1)
+        return if (photos.isEmpty()) text.isNotBlank() && text.length <= MESH_PROMPT_LIMIT else photos.size in 1..(if (target.multi) 4 else 1)
     }
 
     fun proposal(target: MeshEngine, afterTurn: Int): MeshRecord {

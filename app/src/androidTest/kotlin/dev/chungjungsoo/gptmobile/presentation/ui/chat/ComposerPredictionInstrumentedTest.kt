@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import android.os.Build
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import androidx.activity.ComponentActivity
@@ -117,6 +118,11 @@ class ComposerPredictionInstrumentedTest {
             assertFalse(old.setComposingText("x", 1))
             assertFalse(old.commitText(" ", 1))
             assertFalse(old.performEditorAction(EditorInfo.IME_ACTION_SEND))
+            assertFalse(old.setSelection(0, 0))
+            assertFalse(old.performContextMenuAction(android.R.id.selectAll))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                assertFalse(old.replaceText(0, 0, "stale", 1, null))
+            }
             old.closeConnection()
             assertTrue(input.text.isEmpty())
             assertTrue(accepted.isEmpty())

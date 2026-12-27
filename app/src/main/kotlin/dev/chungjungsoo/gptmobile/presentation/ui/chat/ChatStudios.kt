@@ -49,7 +49,7 @@ internal fun meshPrompt(text: String): String = when {
     tripoCommand(text) -> text.trimStart().drop(6).trim()
     explicitMeshCommand(text) -> text.trimStart().drop(3).trim()
     else -> text.trim()
-}.take(1024)
+}
 
 internal class ChatStudios(
     val studio: StudioSession,
@@ -315,7 +315,11 @@ internal fun chatStudios(
         send = {
             val text = chatViewModel.question.text.toString()
             if (tripoCommand(text)) {
-                if (meshReady) reviewMesh(MeshReview.TRIPO)
+                if (hasNewerHistory) {
+                    chatViewModel.returnToLatest()
+                } else if (meshReady) {
+                    reviewMesh(MeshReview.TRIPO)
+                }
             } else if (meshReady && studio.composer.editingPrompt == null && reviewMeshInChat(text, privateImages)) {
                 openMesh()
             } else if (!openImages(false)) {

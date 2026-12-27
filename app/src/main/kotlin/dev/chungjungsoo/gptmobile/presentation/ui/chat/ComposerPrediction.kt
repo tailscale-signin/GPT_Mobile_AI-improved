@@ -237,6 +237,17 @@ private class PredictionConnection(
 
     override fun performEditorAction(actionCode: Int): Boolean = active() && super.performEditorAction(actionCode)
 
+    override fun setSelection(start: Int, end: Int): Boolean = active() && super.setSelection(start, end)
+
+    override fun performContextMenuAction(id: Int): Boolean = active() && super.performContextMenuAction(id)
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    override fun replaceText(start: Int, end: Int, text: CharSequence, newCursorPosition: Int, textAttribute: TextAttribute?): Boolean {
+        if (!active()) return false
+        if (text.isNotEmpty()) editor.hide()
+        return super.replaceText(start, end, text, newCursorPosition, textAttribute)
+    }
+
     override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean =
         active() && editor.imeCommit(text, newCursorPosition) { super.commitText(it, newCursorPosition) }
 

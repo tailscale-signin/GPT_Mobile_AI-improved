@@ -109,8 +109,9 @@ internal fun ResponsePage(
 ) {
     val state = LocalResponseHighlights.current
     val document = LocalResponseDocument.current
+    val prose = rememberQuietStarsProse(page)
     if (state == null || document == null || !state.editing && state.marks.isEmpty()) {
-        render(text, Modifier, {})
+        render(text, prose?.modifier ?: Modifier) { prose?.measure(it) }
         return
     }
     val block = LocalHighlightBlock.current
@@ -120,7 +121,7 @@ internal fun ResponsePage(
         state.marks.filter { keys.matches(it, text.text, block) }
     }
     if (marks.isEmpty() && !state.editing) {
-        render(text, Modifier, {})
+        render(text, prose?.modifier ?: Modifier) { prose?.measure(it) }
         return
     }
     val background = MaterialTheme.colorScheme.background
@@ -160,7 +161,10 @@ internal fun ResponsePage(
                 }
             }
             .then(handler)
-        render(annotated, ink, drawing::layout)
+        render(annotated, ink.then(prose?.modifier ?: Modifier)) {
+            drawing.layout(it)
+            prose?.measure(it)
+        }
     }
 }
 

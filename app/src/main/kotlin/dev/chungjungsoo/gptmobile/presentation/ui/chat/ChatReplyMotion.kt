@@ -170,6 +170,7 @@ internal fun ReplyIconRow(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     activityToggleTag: String?,
+    stars: QuietStars? = null,
     trailing: @Composable () -> Unit = {}
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -186,7 +187,12 @@ internal fun ReplyIconRow(
             icon?.invoke()
         }
         Box(Modifier.weight(1f)) {
-            if (progress) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+            if (progress) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+            } else {
+                // The history slot already reserves 48 dp, even when its button is hidden.
+                QuietStarsLayer(stars, Modifier.fillMaxWidth().height(48.dp), header = true)
+            }
         }
         trailing()
     }
@@ -279,6 +285,7 @@ internal fun ChatReplyPresentation(
     icon: @Composable () -> Unit,
     origin: @Composable () -> Unit = {},
     delivery: GhostDelivery? = null,
+    stars: QuietStars? = null,
     answer: @Composable () -> Unit
 ) {
     val motion = LocalReadingMotionEnabled.current && !LocalReadingComfort.current.reduceDecorativeEffects
@@ -323,7 +330,8 @@ internal fun ChatReplyPresentation(
             diagnostics,
             debugExpanded,
             onDebugChange,
-            "chat_diagnostics_toggle"
+            "chat_diagnostics_toggle",
+            stars
         ) {
             ReplyHistoryButton(controls && hasHistory, expanded, motion) { expanded = !expanded }
         }
@@ -363,6 +371,12 @@ internal fun ChatReplyPresentation(
     val sweep = rememberAnswerSweepArea(delivered && animate && motion && !running && !hasError)
     // A timing tap must not close an expanded history and move the answer under the finger.
     Box(Modifier.fillMaxWidth().then(entry).then(sweep?.measure ?: Modifier).toggleReplyDuration(tap, consumeUp = expanded)) {
-        CompositionLocalProvider(LocalGhostDelivery provides delivery, LocalAnswerSweepArea provides sweep, content = answer)
+        QuietStarsLayer(stars, Modifier.matchParentSize())
+        CompositionLocalProvider(
+            LocalGhostDelivery provides delivery,
+            LocalAnswerSweepArea provides sweep,
+            LocalQuietStars provides stars,
+            content = answer
+        )
     }
 }

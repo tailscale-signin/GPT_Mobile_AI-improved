@@ -479,6 +479,11 @@ fun OpponentChatBubble(
     // row or the response controls remount when the final revision is published.
     val pending = isLoading || holdGitHubAnswer || ResponseStatusPolicy.paused(agentRun?.status)
     val hasAnswer = !isError && !statusOnly && !progressOnly && (hasDocument || aggregateHasAnswer || timelineOnlyAnswer)
+    val stars = rememberQuietStars(
+        contentIdentity,
+        isFavorite,
+        eligible = showAnswerTools && !isError && onFavoriteClick != null && onShowQuestionText == null
+    )
     val delivery = rememberGhostDelivery(combinedTurnId ?: contentIdentity, pending && combinedManifest == null, hasAnswer)
     // A generated wait notice must never be reused as the first answer snapshot.
     val bodyIdentity = if (generatedStatus) contentIdentity to "waiting" else contentIdentity
@@ -545,6 +550,7 @@ fun OpponentChatBubble(
                     ChatReplyPresentation(
                         identity = previewIdentity ?: contentIdentity,
                         delivery = delivery,
+                        stars = stars.takeIf { hasAnswer },
                         input = previews,
                         combined = combinedPreview,
                         events = previewEvents,
@@ -675,11 +681,18 @@ fun OpponentChatBubble(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
 
-                    MessageFileThumbnailRow(
-                        files = attachments,
-                        usePrimaryColors = false,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
+                    if (attachments.isNotEmpty()) {
+                        Box(Modifier.fillMaxWidth()) {
+                            if (!hasAnswer) QuietStarsLayer(stars, Modifier.matchParentSize())
+                            Column {
+                                MessageFileThumbnailRow(
+                                    files = attachments,
+                                    usePrimaryColors = false,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
 
                     if (effectiveExecutionTrace && debugMode && activityExpanded) {
                         ChatDebugDiagnosticsCard(

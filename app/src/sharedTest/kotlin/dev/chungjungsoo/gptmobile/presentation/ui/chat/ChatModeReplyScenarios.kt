@@ -32,6 +32,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -50,13 +51,19 @@ import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEventStatus
+import dev.chungjungsoo.gptmobile.data.dto.NexusPalettes
 import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
+import dev.chungjungsoo.gptmobile.data.model.DynamicTheme
 import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
+import dev.chungjungsoo.gptmobile.data.model.ReadingComfortSettings
+import dev.chungjungsoo.gptmobile.data.model.ThemeMode
 import dev.chungjungsoo.gptmobile.data.research.feature.ResearchFeatureSettings
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
+import dev.chungjungsoo.gptmobile.presentation.theme.resolveThemeColorScheme
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.LocalVoiceMessageControls
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceMessageControls
 
@@ -263,12 +270,12 @@ internal class ChatModeReplyScenarios(private val compose: ComposeContentTestRul
         val completedRuns = row.map { completed(it, 100, 108) }
     }
 
-    fun finishedRepliesReturnToPromptAndSweepAcrossAllModes() {
+    private fun replyRoutes(): List<Route> {
         val github = ChatMcpToolConfig(github = GitHubConversationContext("connection", "example", "repo", "main", "a".repeat(40), "Alpha"))
         val research = ChatMcpToolConfig(research = MultiSearchResearchSelection(researchToggle = true, depth = 2))
         val gateway = ProviderWaitDeadline(firstRun.runId, firstRun.ownershipFence, 120, kind = ProviderWaitKind.GATEWAY_CAPABILITY)
         val voice = VoiceMessageControls(null, VoicePhase.PAUSED, true, { _, _ -> }, {}, {})
-        val routes = listOf(
+        return listOf(
             Route("Single"),
             Route("GitHub", tools = github),
             Route("Embedded GitHub", tools = github, embedded = true),
@@ -279,6 +286,120 @@ internal class ChatModeReplyScenarios(private val compose: ComposeContentTestRul
             Route("Multi", listOf(first, second)),
             Route("Combined", listOf(first, second, synthesis), combined = true)
         )
+    }
+
+    fun quietStarsFollowSavedRepliesAcrossAllModes(cycleThemes: Boolean = false) {
+        val themes = NexusPalettes.profiles
+        var theme by mutableStateOf(themes.first())
+        val temporary = Route("Temporary")
+        var current by mutableStateOf<Route?>(null)
+        var source by mutableStateOf<String?>(null)
+        val settings = AppFeatureSettings(messageTimestamps = false, researchFeature = ResearchFeatureSettings(articleCards = false))
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            val route = current ?: return@setContent
+            key(route.name) {
+                val scheme = resolveThemeColorScheme(DynamicTheme.OFF, theme.mode == ThemeMode.DARK, null, theme.palette)
+                MaterialTheme(colorScheme = scheme) {
+                    CompositionLocalProvider(
+                        LocalReadingComfort provides ReadingComfortSettings(alwaysShowActions = true),
+                        LocalReadingMotionEnabled provides true,
+                        LocalPrivateChat provides route.privateChat,
+                        LocalChatProgressInHeader provides route.embedded,
+                        LocalUniversalProgressInHeader provides false,
+                        LocalVoiceMessageControls provides route.voice
+                    ) {
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                            Reply(
+                                route.profiles,
+                                route.combined,
+                                route.tools,
+                                route.deadline,
+                                settings,
+                                selectedCombinedProfileUid = source,
+                                onFavoriteClick = if (route == temporary) null else ::toggleFavorite
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        val stars = compose.onNodeWithTag("quiet_stars", useUnmergedTree = true)
+        val add = compose.onNodeWithContentDescription("Favorite")
+        val remove = compose.onNodeWithContentDescription("Remove from favorites")
+        for (route in replyRoutes() + temporary) {
+            compose.runOnIdle {
+                current = route
+                source = null
+                selected = if (route.combined) 0 else route.row.lastIndex
+                // Even a stale favorite flag must not decorate an unsavable temporary reply.
+                messages = route.row.dropLast(1) + route.answer.copy(isFavorite = true)
+                runs = route.completedRuns
+            }
+            awaitAnswer(route.answer)
+            compose.mainClock.advanceTimeBy(1_600)
+            if (route == temporary) {
+                add.assertDoesNotExist()
+                remove.assertDoesNotExist()
+                stars.assertDoesNotExist()
+                continue
+            }
+            stars.assertIsDisplayed()
+            if (cycleThemes) {
+                for (profile in themes) {
+                    compose.runOnIdle { theme = profile }
+                    compose.mainClock.advanceTimeBy(64)
+                    stars.assertIsDisplayed()
+                    remove.assertIsDisplayed()
+                }
+            }
+            remove.performClick()
+            compose.mainClock.advanceTimeBy(1_440)
+            stars.assertIsDisplayed()
+            compose.mainClock.advanceTimeBy(160)
+            stars.assertDoesNotExist()
+            add.performClick()
+            compose.mainClock.advanceTimeBy(1_600)
+            stars.assertIsDisplayed()
+            compose.runOnIdle { check(messages.single { it.isFavorite }.id == route.answer.id) { route.name } }
+            if (route.combined) {
+                // Alpha's original reply was replaced by the synthesis. Its projected
+                // source inherits the saved flag, but has no independent favorite action.
+                compose.runOnIdle {
+                    messages = messages.filterNot { it.id == first.id }
+                    source = first.platformType
+                }
+                awaitAnswer(first)
+                stars.assertDoesNotExist()
+                remove.assertDoesNotExist()
+                add.assertDoesNotExist()
+                compose.runOnIdle { source = second.platformType }
+                awaitAnswer(second)
+                add.assertIsDisplayed()
+                stars.assertDoesNotExist()
+                compose.runOnIdle { source = null }
+                awaitAnswer(synthesis)
+                stars.assertIsDisplayed()
+            }
+        }
+    }
+
+    private fun toggleFavorite(chatId: Int, messageId: Int) {
+        val reply = messages.single { it.chatId == chatId && it.id == messageId }
+        messages = ChatViewModel.GroupedMessages(listOf(question), listOf(messages))
+            .withSavedFavorite(chatId, messageId, !reply.isFavorite).assistantMessages.single()
+    }
+
+    private fun awaitAnswer(reply: MessageV2) {
+        compose.mainClock.advanceTimeBy(64)
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.onAllNodesWithText(reply.content, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    fun finishedRepliesReturnToPromptAndSweepAcrossAllModes() {
+        val routes = replyRoutes()
         var current by mutableStateOf<Route?>(null)
         var busy by mutableStateOf(true)
         var returns = 0
@@ -482,7 +603,9 @@ internal class ChatModeReplyScenarios(private val compose: ComposeContentTestRul
         deadline: ProviderWaitDeadline?,
         settings: AppFeatureSettings,
         reservedHeight: Dp = 0.dp,
-        replyScroll: Modifier = Modifier
+        replyScroll: Modifier = Modifier,
+        selectedCombinedProfileUid: String? = null,
+        onFavoriteClick: ((Int, Int) -> Unit)? = { _, _ -> }
     ) {
         val busy = runs.any { it.status == AgentRunStatus.RUNNING }
         val lookup = profiles.associateWith { PlatformV2(uid = it, name = it, enabled = true, model = "model") }
@@ -498,9 +621,9 @@ internal class ChatModeReplyScenarios(private val compose: ComposeContentTestRul
             },
             enabledPlatformsInChat = profiles, enabledPlatformLookup = lookup, disabledPlatformUids = emptySet(), activePlatformUids = profiles.toSet(),
             canUseChat = true, isIdle = !busy, isActiveMessage = busy, maximumUserChatBubbleWidth = 400.dp, maximumOpponentChatBubbleWidth = 440.dp,
-            combinedMode = combined, smartSuggestionsEnabled = false, debugSettings = settings,
+            combinedMode = combined, selectedCombinedProfileUid = selectedCombinedProfileUid, smartSuggestionsEnabled = false, debugSettings = settings,
             onEditQuestion = {}, onEditAssistant = { _, _ -> }, onCopyText = {}, onPlatformClick = { _, next -> selected = next },
-            onPlatformLongPress = {}, onSelectText = {}, onRetry = { _, _ -> }, onFavoriteClick = { _, _ -> },
+            onPlatformLongPress = {}, onSelectText = {}, onRetry = { _, _ -> }, onFavoriteClick = onFavoriteClick,
             onFavoriteLongPress = {}, onShowPreviousRevision = { _, _ -> }, onShowNextRevision = { _, _ -> },
             loadCombinedBlocks = { _, _, _ -> error("All test replies are inline") },
             resolveCombinedMessage = { it }

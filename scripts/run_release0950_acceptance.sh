@@ -602,6 +602,7 @@ for test in (
     'multiChatUsesTheSelectedProfileRunAndTimeline',
     'combinedReplyUsesWorkersAndSynthesis',
     'finishedRepliesReturnToPromptAndSweepAcrossAllModes',
+    'quietStarsFollowSavedRepliesAcrossAllModes',
     'plainAndRichFindingsStayWhiteOnTintedDarkSurfaces',
     'onlyActiveTextMovesAndSummaryTapDoesNotToggleActions',
     'answerTapRaisesAndReversesTheDurationWithoutMovingTheReply',

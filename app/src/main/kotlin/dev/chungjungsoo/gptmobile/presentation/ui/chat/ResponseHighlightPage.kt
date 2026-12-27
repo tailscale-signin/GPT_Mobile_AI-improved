@@ -208,13 +208,9 @@ private fun highlightGestures(state: ResponseHighlights, drawing: HighlightPage,
     if (choosing) HighlightIsolationPicker(pickerTitle, colours, { isolate(it) }, { choosing = false })
     val exit = stringResource(R.string.highlight_exit)
     return Modifier.semantics {
-        customActions = if (overlay?.color != null) {
-            listOf(
-                CustomAccessibilityAction(exit) {
-                    overlay.exit()
-                    true
-                }
-            )
+        val active = overlay?.session
+        customActions = if (active != null) {
+            listOf(CustomAccessibilityAction(exit) { overlay.exit(active) })
         } else {
             buildList {
                 if (!state.readOnly) {
@@ -347,12 +343,11 @@ private fun SelectionEditor(
             val top = measured.getBoundingBox(active.min).top
             val bottom = measured.getBoundingBox(active.max - 1).bottom
             if (!top.isFinite() || !bottom.isFinite() || bottom <= clip.top || top >= clip.bottom) return@Box
-            // Code and table cells can pan sideways. Test actual glyphs because
-            // wrapped or bidirectional selections may have gaps between their ends.
-            val clippedHorizontally = clip.left > 0f || clip.right < measured.size.width
-            if (clippedHorizontally && (active.min until active.max).none { measured.getBoundingBox(it).overlaps(clip) }) {
-                return@Box
-            }
+            // Check actual glyphs, including in panned code and mixed-direction text.
+            // Limit the scan to visible lines even if the whole reply was selected.
+            val start = maxOf(active.min, measured.getLineStart(measured.getLineForVerticalPosition(clip.top)))
+            val end = minOf(active.max, measured.getLineEnd(measured.getLineForVerticalPosition(clip.bottom)))
+            if ((start until end).none { measured.highlightGlyph(it)?.overlaps(clip) == true }) return@Box
             val range = HighlightSelection(pageKey, legacy, marked.text, active.min, active.max, block, previous)
             HighlightQuickActions(top, bottom, range, marks, state, owner) {
                 if (focused) focus.clearFocus()

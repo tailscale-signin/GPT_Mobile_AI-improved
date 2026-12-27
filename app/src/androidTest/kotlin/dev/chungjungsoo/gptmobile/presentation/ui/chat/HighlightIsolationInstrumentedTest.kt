@@ -208,6 +208,28 @@ class HighlightIsolationInstrumentedTest {
         }
     }
 
+    @Test fun delayedExitCannotDismissANewerIsolationOfTheSameColour() {
+        reader()
+        fun actions() = compose.onNodeWithTag("body").fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        fun enterBlue() {
+            val isolate = actions().single { it.label == "Isolate Blue highlights" }
+            compose.runOnIdle { assertTrue(isolate.action()) }
+        }
+        enterBlue()
+        val previous = actions().single()
+        compose.onNodeWithTag("header").performTouchInput { click() }
+        compose.runOnIdle { assertNull(isolation.color) }
+        enterBlue()
+        val current = actions().single()
+        compose.runOnIdle {
+            assertTrue(!previous.action())
+            assertEquals(blue.color, isolation.color)
+            assertTrue(!isolation.exiting)
+            assertTrue(current.action())
+        }
+        compose.runOnIdle { assertNull(isolation.color) }
+    }
+
     @Test fun collapsedParagraphKeepsItsMarkButCannotIsolateInvisibleInk() {
         val passage = buildAnnotatedString {
             withStyle(ParagraphStyle()) { append("Shown") }

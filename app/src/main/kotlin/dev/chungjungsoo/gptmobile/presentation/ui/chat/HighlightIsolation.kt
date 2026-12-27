@@ -70,6 +70,13 @@ internal fun TextLayoutResult.highlightLayoutEnd(): Int {
     return getLineEnd(last, visibleEnd = isLineEllipsized(last)).coerceIn(0, layoutInput.text.length)
 }
 
+// The palette must only offer colours on glyphs we can subsequently paint and isolate.
+internal fun TextLayoutResult.highlightGlyph(index: Int): Rect? {
+    val character = layoutInput.text[index]
+    if (character == '\n' || character == '\r') return null
+    return getBoundingBox(index).takeUnless { it.isEmpty }
+}
+
 /**
  * All three operations (paint, hit test and cut-out) share the same glyph bounds.
  * A selection path can include the unused end of a wrapped line. Combining adjacent
@@ -82,9 +89,7 @@ internal fun highlightFragments(layout: TextLayoutResult, marks: List<ResponseMa
         if (mark.start >= end || !mark.matches(mark.page, text)) continue
         var span: Rect? = null
         for (index in mark.start until minOf(mark.end, end)) {
-            if (text[index] == '\n' || text[index] == '\r') continue
-            val box = layout.getBoundingBox(index)
-            if (box.isEmpty) continue
+            val box = layout.highlightGlyph(index) ?: continue
             val last = span
             if (last != null &&
                 last.top == box.top &&
@@ -128,8 +133,12 @@ internal class HighlightPage(val text: String, val marks: List<ResponseMark>) {
 internal class HighlightIsolation {
     val pages = mutableStateListOf<HighlightPage>()
     val feedback = SnackbarHostState()
-    var color by mutableStateOf<Int?>(null)
+
+    // Even two consecutive views of the same colour have different exit actions.
+    class Session(val color: Int, val owner: Any?)
+    var session by mutableStateOf<Session?>(null)
         private set
+    val color: Int? get() = session?.color
     var exiting by mutableStateOf(false)
         private set
     val shade = Animatable(0f)
@@ -137,7 +146,6 @@ internal class HighlightIsolation {
     // Only the active editor is retained. An isolated passage may scroll out
     // of composition, so keep just its opaque token until isolation ends.
     private var editor: ResponseHighlights? = null
-    private var source: Any? = null
 
     fun focusEditor(reply: ResponseHighlights?) {
         if (editor === reply) return
@@ -152,24 +160,25 @@ internal class HighlightIsolation {
     fun enter(value: Int, owner: Any? = null) {
         if (color != null) return
         focusEditor(null)
-        source = owner
         feedback.currentSnackbarData?.dismiss()
-        color = value
+        session = Session(value, owner)
     }
 
-    fun exit() {
-        if (color != null) exiting = true
+    fun exit(expected: Session? = session): Boolean {
+        if (expected == null || session !== expected || exiting) return false
+        exiting = true
+        return true
     }
 
     fun revoke(owner: Any) {
-        if (source !== owner) return
-        source = null
-        color = null
+        if (session?.owner !== owner) return
+        session = null
         exiting = false
     }
 
     suspend fun animate(motion: Boolean) {
-        if (color == null) {
+        val active = session
+        if (active == null) {
             if (shade.value != 0f) shade.snapTo(0f)
             return
         }
@@ -181,9 +190,8 @@ internal class HighlightIsolation {
             shade.snapTo(target)
         }
         // Never fill the holes while the outgoing shade is still visible.
-        if (leaving && exiting) {
-            source = null
-            color = null
+        if (leaving && exiting && session === active) {
+            session = null
             exiting = false
         }
     }
@@ -225,7 +233,7 @@ internal fun HighlightIsolationHost(sessionKey: Any? = Unit, content: @Composabl
     val state = remember(sessionKey) { HighlightIsolation() }
     val motion = LocalReadingMotionEnabled.current && !LocalReadingComfort.current.reduceDecorativeEffects
     var origin by remember { mutableStateOf(Offset.Zero) }
-    LaunchedEffect(state, state.color, state.exiting, motion) { state.animate(motion) }
+    LaunchedEffect(state, state.session, state.exiting, motion) { state.animate(motion) }
     Box(
         Modifier.fillMaxSize()
             .onGloballyPositioned { origin = it.positionInRoot() }
@@ -241,7 +249,7 @@ internal fun HighlightIsolationHost(sessionKey: Any? = Unit, content: @Composabl
             .pointerInput(state) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    if (state.color == null) return@awaitEachGesture
+                    val active = state.session ?: return@awaitEachGesture
                     // A consumed down prevents buttons, links and text selection from arming.
                     // Scrollables still receive every movement and decide when to start a drag.
                     down.consume()
@@ -251,7 +259,7 @@ internal fun HighlightIsolationHost(sessionKey: Any? = Unit, content: @Composabl
                         if (change.id != down.id || (change.position - down.position).getDistance() > viewConfiguration.touchSlop) break
                         if (!change.pressed) {
                             change.consume()
-                            if (change.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis) state.exit()
+                            if (change.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis) state.exit(active)
                             break
                         }
                     }

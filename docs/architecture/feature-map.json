@@ -1471,7 +1471,7 @@
 "scripts/prepare_emulator_action.py":"f1155eaa971edeaa273df5826f09b94d983e51d0",
 "scripts/prepare_emulator_ui.py":"4c72d0a3ab7a129f1d39564b31c909b5c8edd873",
 "scripts/rebuild_qualcomm_dispatch.py":"a139ab0a0dbb63ed30ad2b7a45a6b491e6bd8eca",
-"scripts/run_release0950_acceptance.sh":"eee6881e1794b5f7fa25983f5e16fad149bba365",
+"scripts/run_release0950_acceptance.sh":"5f4dfe15274ddd57cbd3b4bbe306c1c77510230e",
 "scripts/scan_secrets.py":"8779cb597fb30c084d7f87f9e8e92575ce4b0212",
 "scripts/smoke_mediapipe_speech.py":"9d910360a6a7d310c6412f3301e5debeaa8ebe08",
 "scripts/tests/test_architecture_owners.py":"e6b7ab6913d95acddae3d24f194b0645ac85db42",

@@ -193,6 +193,38 @@ class HighlightEditorInstrumentedTest {
         compose.onNodeWithText("💝 Smile").assertExists()
     }
 
+    @Test fun lineBreakAloneHasNoPaletteAndTheNextWordCanBeHighlighted() {
+        tapFirstGlyph("One\nTwo")
+        val field = compose.onNodeWithTag("response_highlight_editor")
+        field.selectHighlightRange(3, 4)
+        compose.onNodeWithTag("highlight_quick_actions").assertDoesNotExist()
+        field.selectHighlightRange(4, 7)
+        compose.onNodeWithTag("highlight_quick_64B5F6").performTouchInput { click() }
+        field.assertDoesNotExist()
+        compose.onNodeWithText("One\nTwo").assertExists()
+    }
+
+    @Test fun invalidSliderProgressKeepsTheDraftAndAllowsFurtherColourChanges() {
+        mount()
+        field("opacity").performSemanticsAction(SemanticsActions.SetProgress) { it(73f) }
+        field("opacity").performSemanticsAction(SemanticsActions.SetProgress) { it(Float.NaN) }
+        field("custom").performClick()
+        field("custom_hex").performTextReplacement("#FF0000")
+        field("hue").performSemanticsAction(SemanticsActions.SetProgress) { it(Float.NaN) }
+        field("lightness").performSemanticsAction(SemanticsActions.SetProgress) { it(Float.NaN) }
+        control("custom_hex").assertTextEquals("#FF0000")
+        field("hue").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(120f)) }
+        field("lightness").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.25f)) }
+        control("custom_hex").assertTextEquals("#008000")
+        control("use_colour").performClick()
+        control("done").performClick()
+        compose.runOnIdle {
+            assertEquals(0xFF008000.toInt(), saved.first().color)
+            assertEquals(73, saved.first().opacity)
+            assertEquals(marks.drop(1), saved.drop(1))
+        }
+    }
+
     @Test fun penAndOpacityOnlyAffectMatchingColourWhenScopeIsEnabled() {
         mount()
         field("pen_B29AFF").performClick().assertIsSelected()

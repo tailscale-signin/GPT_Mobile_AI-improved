@@ -499,7 +499,8 @@ private fun InkSlider(
     Slider(
         value = value,
         valueRange = range,
-        onValueChange = onChange,
+        // Slider accessibility actions can supply NaN even with a bounded range.
+        onValueChange = { if (it.isFinite()) onChange(it.coerceIn(range)) },
         modifier = Modifier.fillMaxWidth().testTag(tag).semantics { contentDescription = title },
         thumb = {
             Spacer(Modifier.size(23.dp).background(thumb, CircleShape).border(3.dp, Color.White, CircleShape))

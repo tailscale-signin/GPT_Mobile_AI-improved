@@ -586,6 +586,8 @@ for test in (
 ):
     check_instrumentation(folder / 'response-actions-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseActionsInstrumentedTest', test)
 for test in (
+    'lineBreakAloneHasNoPaletteAndTheNextWordCanBeHighlighted',
+    'invalidSliderProgressKeepsTheDraftAndAllowsFurtherColourChanges',
     'penAndOpacityOnlyAffectMatchingColourWhenScopeIsEnabled',
     'validateNamedCustomColourAndSaveItForReuse',
     'changingLightnessPreservesGreyUntilHueIsAdjusted',
@@ -608,6 +610,7 @@ for test in (
     'collapsedParagraphKeepsItsMarkButCannotIsolateInvisibleInk',
     'isolationActionsFollowTheVisiblePortionOfAWideLine',
     'delayedEditCannotOpenASheetOverIsolation',
+    'delayedExitCannotDismissANewerIsolationOfTheSameColour',
     'draggingScrollsWithoutLeavingIsolation',
     'accessibilityCanIsolateTheLastOfManyIdenticallyNamedColours',
     'holdEditsOnlyTheTouchedPassageAndWhitespaceDoesNotHitAMark',

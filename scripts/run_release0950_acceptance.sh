@@ -82,6 +82,8 @@ timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.d
 privacy_migration_status=${PIPESTATUS[0]}
 timeout 240s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.data.database.AgentPersistenceDaoInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/agent-persistence-instrumentation.txt"
 agent_persistence_status=${PIPESTATUS[0]}
+timeout 240s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.data.backup.DebugOffRestoreInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/backup-restore-instrumentation.txt"
+backup_restore_status=${PIPESTATUS[0]}
 # Verify persisted per-profile schemas, live permission fencing and restart reuse
 # on SQLite. A host-only metadata inspection cannot qualify these boundaries.
 timeout 240s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.data.agent.tool.ProfileToolRegistryTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/profile-tool-registry-instrumentation.txt"
@@ -269,6 +271,7 @@ done
 if [ "$secret_vault_status" -ne 0 ]; then exit "$secret_vault_status"; fi
 if [ "$privacy_migration_status" -ne 0 ]; then exit "$privacy_migration_status"; fi
 if [ "$agent_persistence_status" -ne 0 ]; then exit "$agent_persistence_status"; fi
+if [ "$backup_restore_status" -ne 0 ]; then exit "$backup_restore_status"; fi
 if [ "$profile_tool_registry_status" -ne 0 ]; then exit "$profile_tool_registry_status"; fi
 if [ "$local_voice_status" -ne 0 ]; then exit "$local_voice_status"; fi
 if [ "$voice_entry_status" -ne 0 ]; then exit "$voice_entry_status"; fi
@@ -338,6 +341,8 @@ sys.path.insert(0, 'scripts')
 from check_native_memory_smoke import check_instrumentation
 folder = Path('app/build/acceptance-0950')
 check_instrumentation(folder / 'native-memory-instrumentation.txt')
+for test in ('encryptedChatsRestoreWithDebugOffAfterInterruptedReplacement',):
+    check_instrumentation(folder / 'backup-restore-instrumentation.txt', 'dev.chungjungsoo.gptmobile.data.backup.DebugOffRestoreInstrumentedTest', test)
 for test in (
     'upgradePreservesConversationHistoryAndPrivacyUseSurvivesReopen',
     'upgradeLocksOnlyPreviouslyPrivateRoomsAndStaleUpdatesCannotUnlockThem',

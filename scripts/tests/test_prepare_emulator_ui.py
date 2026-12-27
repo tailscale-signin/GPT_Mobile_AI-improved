@@ -768,6 +768,7 @@ case "$EMULATOR_TEST_FAILURE:$*" in
   research-chart:*ResearchReportInstrumentedTest*) exit 71 ;;
   composer-controls:*ComposerControlsInstrumentedTest*) exit 72 ;;
   chat-reply-interaction:*ChatReplyInteractionInstrumentedTest*) exit 73 ;;
+  backup-restore:*DebugOffRestoreInstrumentedTest*) exit 74 ;;
 esac
 if [ "$EMULATOR_TEST_FAILURE" = composer-prediction ]; then
   case "$*" in
@@ -919,6 +920,7 @@ esac
         for phase, test_class, status in (
             ('privacy-migration', 'PrivacyModeMigrationInstrumentedTest', 59),
             ('agent-persistence', 'AgentPersistenceDaoInstrumentedTest', 60),
+            ('backup-restore', 'DebugOffRestoreInstrumentedTest', 74),
         ):
             with self.subTest(phase=phase), tempfile.TemporaryDirectory() as directory:
                 result, commands, artifacts = self.run_fixture(directory, phase)

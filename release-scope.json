@@ -1487,7 +1487,9 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/TripoPluginDiscoveryTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/studio/TripoImagesTest.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/CombinedDocumentDatabase.kt",
-    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReviewedAppFeatures.kt"
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReviewedAppFeatures.kt",
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/backup/DebugOffRestoreInstrumentedTest.kt",
+    "app/src/sharedTest/kotlin/dev/chungjungsoo/gptmobile/data/backup/DebugOffRestoreScenario.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

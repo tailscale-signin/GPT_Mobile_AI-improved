@@ -160,7 +160,10 @@ internal fun ComposerIntelligenceOverlay(
     val scope = rememberCoroutineScope()
     val colors = rememberComposerColors()
     val density = LocalDensity.current
-    val keyboardInput = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    // Changing window focusability mid-gesture can discard the first pointer click
+    // after keyboard navigation. Choose it once per opening and preserve the IME.
+    val inputMode = LocalInputModeManager.current
+    val keyboardInput = remember { inputMode.inputMode == InputMode.Keyboard }
     val title = stringResource(R.string.composer_intelligence_title)
     // The touch popup intentionally keeps IME focus in the activity window.
     val hostMotion = voiceMotionEnabled() && !LocalReadingComfort.current.reduceDecorativeEffects

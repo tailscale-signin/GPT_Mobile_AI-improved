@@ -265,12 +265,15 @@ class ComposerEffortControlsTest {
         compose.runOnIdle { assertTrue(fixture.selections.isEmpty()) }
     }
 
-    @Test fun keyboardPopupFocusesTheSliderAfterThePanelIsMeasured() {
+    @Test fun keyboardPopupFocusesAfterMeasurementAndKeepsTheFirstPointerSelection() {
         val fixture = mount(ultraEnabled = true)
         compose.onNodeWithTag("chat_message_input").performClick().assertIsFocused()
         compose.runOnIdle { assertTrue(fixture.inputMode.requestInputMode(InputMode.Keyboard)) }
         compose.onNodeWithTag("chat_intelligence_effort").performSemanticsAction(SemanticsActions.OnClick) { it() }
-        compose.onNodeWithTag("chat_intelligence_slider").assertIsDisplayed().assertIsFocused()
+        val slider = compose.onNodeWithTag("chat_intelligence_slider")
+        slider.assertIsDisplayed().assertIsFocused()
+        slider.performTouchInput { click(Offset(width * 0.75f, center.y)) }
+        slider.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "PRO"))
         compose.runOnIdle { assertTrue(fixture.selections.isEmpty()) }
     }
 

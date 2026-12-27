@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -56,29 +57,28 @@ internal fun UltraLimitControls(
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
-        LimitLine("Parallel specialists") {
+        val parallel = UltraLimits.parallel
+        LimitLine(parallel.label) {
             Row(
                 Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
-                    enabled = enabled && config.maxConcurrentDelegates > 1,
-                    onClick = { onChange { it.copy(maxConcurrentDelegates = (it.maxConcurrentDelegates - 1).coerceIn(1, 4)) } }
+                    enabled = enabled && parallel.read(config) > parallel.range.first,
+                    onClick = { onChange { parallel.write(it, (parallel.read(it) - 1).coerceIn(parallel.range)) } }
                 ) { Icon(Icons.Rounded.Remove, "Decrease parallel specialists") }
                 Text(
-                    config.maxConcurrentDelegates.toString(),
+                    parallel.read(config).toString(),
                     Modifier.padding(horizontal = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.titleMedium
                 )
                 IconButton(
-                    enabled = enabled && config.maxConcurrentDelegates < 4,
-                    onClick = { onChange { it.copy(maxConcurrentDelegates = (it.maxConcurrentDelegates + 1).coerceIn(1, 4)) } }
+                    enabled = enabled && parallel.read(config) < parallel.range.last,
+                    onClick = { onChange { parallel.write(it, (parallel.read(it) + 1).coerceIn(parallel.range)) } }
                 ) { Icon(Icons.Rounded.Add, "Increase parallel specialists") }
             }
         }
-        NumberSetting("Preparation time", config.preparationTimeoutSeconds, 30..3600, 30, enabled, stringResource(R.string.v0950_text_9ca1ae9b7d), LimitUnit.SECONDS) { value ->
-            onChange { it.copy(preparationTimeoutSeconds = value) }
-        }
+        LimitEditor(UltraLimits.preparation, config, enabled, onChange)
         val calls = if (config.maxLocalModelCalls == 1) "1 call" else "${config.maxLocalModelCalls} calls"
         UltraSectionRow(
             title = "More limits",
@@ -96,71 +96,38 @@ internal fun UltraLimitControls(
             )
         }
         if (expanded) {
-            LimitGroup("Search and pages") {
-                UltraNumberRow("Search queries", config.maxSearchQueries, 1..20, 1, enabled) { value -> onChange { it.copy(maxSearchQueries = value) } }
-                UltraNumberRow("Results per search engine", config.searchResultsPerEngine, 1..10, 1, enabled) { value -> onChange { it.copy(searchResultsPerEngine = value) } }
-                UltraNumberRow("Pages to read", config.maxPages, 0..32, 1, enabled) { value -> onChange { it.copy(maxPages = value) } }
-                UltraNumberRow("Crawl depth", config.crawlDepth, 0..8, 1, enabled) { value -> onChange { it.copy(crawlDepth = value) } }
-                UltraNumberRow("Parallel page requests", config.pageFetchConcurrency, 1..16, 1, enabled) { value -> onChange { it.copy(pageFetchConcurrency = value) } }
-                UltraNumberRow("Characters per page", config.maxPageCharacters, 1000..96000, 1000, enabled) { value -> onChange { it.copy(maxPageCharacters = value) } }
-            }
-            LimitGroup("Calls and tokens") {
-                UltraNumberRow("Specialist calls per turn", config.maxLocalModelCalls, 1..48, 1, enabled, stringResource(R.string.v0950_text_da8ff75cb9)) { value -> onChange { it.copy(maxLocalModelCalls = value) } }
-                UltraNumberRow("Research requests per turn", config.maxCallsPerTurn, 1..16, 1, enabled) { value -> onChange { it.copy(maxCallsPerTurn = value) } }
-                UltraNumberRow("Output tokens per call", config.maxOutputTokens, 64..4096, 64, enabled, stringResource(R.string.v0950_text_bf4ee490da)) { value -> onChange { it.copy(maxOutputTokens = value) } }
-                UltraNumberRow("Brief tokens", config.handoffTokens, 128..8192, 128, enabled, stringResource(R.string.v0950_text_be21cb5e04)) { value -> onChange { it.copy(handoffTokens = value) } }
-                UltraNumberRow("Input characters per step", config.maxInputCharacters, 1000..64000, 500, enabled, "Limits delegated tasks and research excerpts. The token limit also applies to specialist prompts.") { value -> onChange { it.copy(maxInputCharacters = value) } }
-                NumberSetting(
-                    "Input tokens per specialist",
-                    config.maxInputTokensPerDelegate,
-                    1000..12000,
-                    500,
-                    enabled,
-                    "Includes the prompt and tool definitions.",
-                    LimitUnit.COUNT,
-                    impact = { next ->
-                        when {
-                            next < config.retryChunkSizeTokens -> "Chunk and retry sizes will also drop to $next tokens."
-                            next < config.chunkSizeTokens -> "Chunk size will also drop to $next tokens."
-                            else -> null
+            UltraLimits.groups.forEach { (title, limits) ->
+                key(title) {
+                    var open by rememberSaveable { mutableStateOf(false) }
+                    val changed = limits.count { it.changed(config) }
+                    UltraSectionRow(title, if (changed == 0) "" else "$changed adjusted", open, { open = !open })
+                    if (open) {
+                        Column(Modifier.padding(start = 12.dp)) {
+                            limits.forEach { limit ->
+                                key(limit.label) { LimitEditor(limit, config, enabled, onChange) }
+                            }
                         }
                     }
-                ) { value -> onChange { it.copy(maxInputTokensPerDelegate = value) } }
-                // Use the same dependent ceilings as normalized() so entered values survive a save.
-                val chunkLimit = config.maxInputTokensPerDelegate.coerceIn(1000, 12000)
-                NumberSetting(
-                    "Tokens per chunk",
-                    config.chunkSizeTokens,
-                    1000..chunkLimit,
-                    500,
-                    enabled,
-                    "Limited by input tokens per specialist.",
-                    LimitUnit.COUNT,
-                    impact = { next -> if (next < config.retryChunkSizeTokens) "Retry size will also drop to $next tokens." else null }
-                ) { value -> onChange { it.copy(chunkSizeTokens = value) } }
-                UltraNumberRow("Tokens per retry chunk", config.retryChunkSizeTokens, 500..config.chunkSizeTokens.coerceIn(1000, chunkLimit), 250, enabled, "A retry can use at most the current chunk size.") { value -> onChange { it.copy(retryChunkSizeTokens = value) } }
-                UltraNumberRow("Tool result threshold in characters", config.compactionThresholdCharacters, 256..48000, 256, enabled, "When tool result compression is on, smaller results pass through unchanged. Profile teams skip this compression.") { value -> onChange { it.copy(compactionThresholdCharacters = value) } }
-            }
-            LimitGroup("Timeouts") {
-                NumberSetting("Research timeout", config.timeoutSeconds, 5..300, 5, enabled, "Limits individual research steps. Preparation time covers the whole turn, including review.", LimitUnit.SECONDS) { value -> onChange { it.copy(timeoutSeconds = value) } }
-                NumberSetting("First response", config.timeToFirstTokenTimeoutSeconds, 5..90, 5, enabled, stringResource(R.string.v0950_text_b57abf784e), LimitUnit.SECONDS) { value -> onChange { it.copy(timeToFirstTokenTimeoutSeconds = value) } }
-                NumberSetting("Idle time", config.idleTokenTimeoutSeconds, 5..90, 5, enabled, stringResource(R.string.v0950_text_f47f1e86b9), LimitUnit.SECONDS) { value -> onChange { it.copy(idleTokenTimeoutSeconds = value) } }
-                NumberSetting("Runtime per specialist", config.maxDelegateRuntimeSeconds, 30..120, 5, enabled, stringResource(R.string.v0950_text_94f050b3fc), LimitUnit.SECONDS) { value -> onChange { it.copy(maxDelegateRuntimeSeconds = value) } }
-            }
-            LimitGroup("Retries and battery") {
-                UltraNumberRow("Retries per specialist", config.localRetryLimit, 0..10, 1, enabled, "Retries share the preparation deadline. Profile teams skip retries, and some failures stop immediately.") { value -> onChange { it.copy(localRetryLimit = value) } }
-                UltraNumberRow("Discarded local tokens per turn", config.maxWastedLocalTokensPerTurn, 1000..64000, 1000, enabled, stringResource(R.string.v0950_text_6f05522f67)) { value -> onChange { it.copy(maxWastedLocalTokensPerTurn = value) } }
-                NumberSetting("Low battery threshold", config.lowBatteryThresholdPercent, 0..50, 1, enabled, "Pause intensive local research at or below this level.", LimitUnit.PERCENT) { value -> onChange { it.copy(lowBatteryThresholdPercent = value) } }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun LimitGroup(title: String, content: @Composable () -> Unit) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    UltraSectionRow(title, "", open, { open = !open })
-    if (open) Column(Modifier.padding(start = 12.dp)) { content() }
+private fun LimitEditor(limit: UltraLimit, config: ModelDelegationSettings, enabled: Boolean, onChange: ((ModelDelegationSettings) -> ModelDelegationSettings) -> Unit) {
+    val range = limit.range.first..limit.ceiling(config).coerceIn(limit.range)
+    NumberSetting(
+        limit.label,
+        limit.read(config),
+        range,
+        limit.step,
+        enabled,
+        limit.hintId?.let { stringResource(it) } ?: limit.hint,
+        limit.unit,
+        defaultValue = limit.defaultValue,
+        impact = { limit.impact(config, it) }
+    ) { value -> onChange { limit.write(it, value) } }
 }
 
 @Composable
@@ -179,29 +146,13 @@ private fun LimitLine(label: String, modifier: Modifier = Modifier, trailing: @C
     }
 }
 
-private enum class LimitUnit(val field: String) {
-    COUNT("Value"),
-    SECONDS("Seconds"),
-    PERCENT("Percent");
-
-    fun display(value: Int): String = when (this) {
-        COUNT -> value.toString()
-        PERCENT -> "$value%"
-        SECONDS -> when {
-            value < 60 -> "$value s"
-            value % 60 == 0 -> "${value / 60} min"
-            else -> "${value / 60} min ${value % 60} s"
-        }
-    }
-}
-
 @Composable
 internal fun UltraNumberRow(label: String, value: Int, range: IntRange, step: Int, enabled: Boolean, hint: String? = null, save: (Int) -> Unit) {
     NumberSetting(label, value, range, step, enabled, hint, LimitUnit.COUNT, save = save)
 }
 
 @Composable
-private fun NumberSetting(label: String, value: Int, range: IntRange, step: Int, enabled: Boolean, hint: String?, unit: LimitUnit, impact: ((Int) -> String?)? = null, save: (Int) -> Unit) {
+private fun NumberSetting(label: String, value: Int, range: IntRange, step: Int, enabled: Boolean, hint: String?, unit: LimitUnit, defaultValue: Int? = null, impact: ((Int) -> String?)? = null, save: (Int) -> Unit) {
     // Typed and dragged values share one draft. Only the slider rounds to a step.
     var draft by rememberSaveable(label, value, range) { mutableStateOf<String?>(null) }
     val colors = MaterialTheme.colorScheme
@@ -257,6 +208,17 @@ private fun NumberSetting(label: String, value: Int, range: IntRange, step: Int,
                             stateDescription = unit.display(current)
                         }
                     )
+                }
+                if (defaultValue != null && span > 0) {
+                    if (defaultValue in range) {
+                        TextButton(
+                            onClick = { draft = defaultValue.toString() },
+                            enabled = enabled && valid != defaultValue,
+                            modifier = Modifier.testTag("ultra_number_default")
+                        ) { Text("Use default · ${unit.display(defaultValue)}") }
+                    } else {
+                        Text("Default ${unit.display(defaultValue)} exceeds the current limit of ${unit.display(range.last)}.", style = MaterialTheme.typography.bodySmall)
+                    }
                 }
                 val change = if (valid != null && valid != value) impact?.invoke(valid) else null
                 if (change != null) {

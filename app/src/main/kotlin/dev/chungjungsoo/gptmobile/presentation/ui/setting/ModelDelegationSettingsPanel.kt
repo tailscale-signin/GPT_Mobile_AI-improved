@@ -123,6 +123,7 @@ internal fun ModelDelegationSettingsContent(
     var permissions by rememberSaveable { mutableStateOf(false) }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
     var confirmStop by rememberSaveable { mutableStateOf(false) }
+    val adjusted = remember(config) { UltraLimits.all.filter { it.changed(config) } }
     val accessSummary = when {
         specialistAccess == false -> "Requests blocked"
         !config.orchestrationEnabled -> "Runs paused"
@@ -177,21 +178,33 @@ internal fun ModelDelegationSettingsContent(
             Text("Limits", Modifier.padding(top = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             UltraHint("Global maximums. Profiles can set lower limits.")
             UltraLimitControls(config, !busy, onChange)
+            TextButton(onClick = { confirmReset = true }, enabled = !busy && adjusted.isNotEmpty(), modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text("Reset limits")
+            }
         }
         UltraOptions(config, profiles, busy, specialistAccess, settings, modelScores, onChange)
-        val canReset = remember(config) { config != config.resetUltraLimits() }
-        TextButton(onClick = { confirmReset = true }, enabled = !busy && canReset, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text("Reset limits")
-        }
     }
     if (confirmReset) {
+        val count = if (adjusted.size == 1) "1 limit" else "${adjusted.size} limits"
         UltraConfirmation(
-            "Reset limits?",
-            "Restore the 24 numeric limits, including search, calls and timeouts. Keep your models, plans, review settings and permissions.",
+            "Reset $count?",
+            "Your models, plans, review settings and permissions will stay the same.",
             "Reset limits",
-            !busy,
-            { confirmReset = false },
-            onReset
+            enabled = !busy && adjusted.isNotEmpty(),
+            dismiss = { confirmReset = false },
+            details = {
+                adjusted.forEach { limit ->
+                    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+                        Text(limit.label, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "${limit.unit.display(limit.read(config))} → ${limit.unit.display(limit.defaultValue)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            },
+            confirm = onReset
         )
     }
     if (confirmStop) {
@@ -259,11 +272,16 @@ internal fun UltraSectionRow(title: String, summary: String, expanded: Boolean, 
 }
 
 @Composable
-private fun UltraConfirmation(title: String, detail: String, action: String, enabled: Boolean, dismiss: () -> Unit, confirm: () -> Unit) {
+private fun UltraConfirmation(title: String, detail: String, action: String, enabled: Boolean, dismiss: () -> Unit, details: @Composable () -> Unit = {}, confirm: () -> Unit) {
     FadingAlertDialog(
         onDismissRequest = dismiss,
         title = { Text(title) },
-        text = { Text(detail) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(detail)
+                details()
+            }
+        },
         confirmButton = {
             TextButton(
                 onClick = {
@@ -311,7 +329,7 @@ private fun UltraOptions(
             val editingPolicy = remember(config, settings?.gatewayExclusiveConnections) {
                 config.copy(reservedGatewayConnections = config.reservedGatewayConnections + settings?.gatewayExclusiveConnections.orEmpty())
             }
-            DelegationPlanEditor(editingPolicy, profiles, onChange)
+            DelegationPlanEditor(editingPolicy, profiles, enabled = !busy, onChange = onChange)
             DelegationTemplatePanel(config, onChange, enabled = !busy)
         }
         UltraDivider()

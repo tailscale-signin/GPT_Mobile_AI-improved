@@ -99,34 +99,3 @@ class LocalToolsViewModel @Inject constructor(
         }
     }
 }
-
-// Only the limits displayed in UltraLimitControls belong to this reset.
-internal fun ModelDelegationSettings.resetUltraLimits(): ModelDelegationSettings {
-    val defaults = ModelDelegationSettings()
-    return copy(
-        maxConcurrentDelegates = defaults.maxConcurrentDelegates,
-        preparationTimeoutSeconds = defaults.preparationTimeoutSeconds,
-        maxSearchQueries = defaults.maxSearchQueries,
-        searchResultsPerEngine = defaults.searchResultsPerEngine,
-        maxPages = defaults.maxPages,
-        crawlDepth = defaults.crawlDepth,
-        pageFetchConcurrency = defaults.pageFetchConcurrency,
-        maxPageCharacters = defaults.maxPageCharacters,
-        maxLocalModelCalls = defaults.maxLocalModelCalls,
-        maxCallsPerTurn = defaults.maxCallsPerTurn,
-        maxOutputTokens = defaults.maxOutputTokens,
-        handoffTokens = defaults.handoffTokens,
-        maxInputCharacters = defaults.maxInputCharacters,
-        maxInputTokensPerDelegate = defaults.maxInputTokensPerDelegate,
-        chunkSizeTokens = defaults.chunkSizeTokens,
-        retryChunkSizeTokens = defaults.retryChunkSizeTokens,
-        compactionThresholdCharacters = defaults.compactionThresholdCharacters,
-        timeoutSeconds = defaults.timeoutSeconds,
-        timeToFirstTokenTimeoutSeconds = defaults.timeToFirstTokenTimeoutSeconds,
-        idleTokenTimeoutSeconds = defaults.idleTokenTimeoutSeconds,
-        maxDelegateRuntimeSeconds = defaults.maxDelegateRuntimeSeconds,
-        localRetryLimit = defaults.localRetryLimit,
-        maxWastedLocalTokensPerTurn = defaults.maxWastedLocalTokensPerTurn,
-        lowBatteryThresholdPercent = defaults.lowBatteryThresholdPercent
-    )
-}

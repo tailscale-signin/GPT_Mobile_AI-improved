@@ -13,6 +13,52 @@ data class DelegationAdmission(val worker: PlatformV2?, val reviewer: PlatformV2
 
 /** No network probes or native loads. Readiness is unknown until independently qualified. */
 object DelegationAdmissionResolver {
+    /** Custom steps choose their own helper before reserving a reviewer. Generated teams review the critic only. */
+    fun resolvePreparation(config: ModelDelegationSettings, profiles: List<PlatformV2>, primary: PlatformV2): DelegationAdmission {
+        val policy = config.normalized()
+        val plan = policy.taskPlan
+        if (!policy.enabled || plan.ultra || plan.steps.isEmpty()) return resolve(policy, profiles, primary)
+        val required = policy.reviewerEnabled && policy.reviewMode == DelegationReviewMode.REQUIRED
+        try {
+            plan.validate()
+        } catch (_: IllegalArgumentException) {
+            return DelegationAdmission(null, null, required, "Invalid task plan. Check the steps and their dependencies.")
+        }
+        val automatic by lazy { resolve(policy, profiles, primary) }
+        val steps = plan.steps.map { step ->
+            if (step.workerUid.isBlank()) return@map automatic
+            // Changing targetProfileUid first would let a saved step bypass a narrower approved list.
+            val target = profiles.singleOrNull { it.uid == step.workerUid }
+            val restrictions = target?.let { DelegationPolicyResolver.workerReasons(it, policy, primary) }
+            if (target == null || !restrictions.isNullOrEmpty()) {
+                val reason = "Helper unavailable · ${restrictions?.joinToString() ?: "MISSING_PROFILE"}"
+                DelegationAdmission(null, null, required, reason, reason.takeIf { policy.reviewerEnabled && !required })
+            } else {
+                resolve(DelegationPolicyResolver.forPlanStep(policy, step, target), profiles, primary)
+            }
+        }
+        val summary = steps.mapIndexed { index, roles ->
+            val helper = roles.worker
+            val detail = when {
+                helper == null -> roles.explanation
+                policy.reviewerEnabled && roles.reviewer == null -> "${helper.name} · ${roles.explanation}"
+                else -> "Helper ${helper.name} · Review ${roles.reviewer?.name ?: "off"}"
+            }
+            "Step ${index + 1} · $detail"
+        }
+        // Preview numbers follow the editor, while the first dispatch must have no prerequisites.
+        val first = steps[plan.steps.indexOfFirst { it.dependsOn.isEmpty() }]
+        val blocked = steps.any { it.blocked }
+        val issues = summary.filterIndexed { index, _ -> steps[index].warning != null }
+        return DelegationAdmission(
+            first.worker,
+            first.reviewer,
+            blocked,
+            summary.joinToString("\n"),
+            issues.takeIf { it.isNotEmpty() && !blocked }?.joinToString("\n")
+        )
+    }
+
     fun resolve(config: ModelDelegationSettings, profiles: List<PlatformV2>, primary: PlatformV2): DelegationAdmission {
         val policy = config.normalized()
         val reserved = reservedReviewer(policy, profiles, primary)

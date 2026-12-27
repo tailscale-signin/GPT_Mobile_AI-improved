@@ -232,7 +232,9 @@ internal object UltraAgentPolicy {
 
     /** Never switch assignments or spend a larger allowance mid-turn after settings change. */
     fun stillAllowed(admitted: ModelDelegationSettings, live: ModelDelegationSettings, team: UltraAgentSettings?): Boolean {
-        if (!admitted.taskPlan.ultra) return true
+        if (!admitted.taskPlan.ultra) {
+            return admitted.taskPlan.steps.isEmpty() || customPlanStillAllowed(admitted.normalized(), live)
+        }
         if (team?.enabled != true || !live.enabled || !live.researchEnabled || !live.automaticResearch || live.processingOwnership >= 100) return false
         val workers = admitted.taskPlan.steps.map { it.workerUid }
         val assignments = assignments(team)
@@ -249,24 +251,73 @@ internal object UltraAgentPolicy {
         return workers.all { live.approvedWorkerUids == null || it in live.approvedWorkerUids || it == live.targetProfileUid } &&
             admitted.maxOutputTokens <= minOf(team.outputTokens, live.maxOutputTokens) &&
             admitted.preparationTimeoutSeconds <= minOf(team.timeoutSeconds, live.preparationTimeoutSeconds) &&
-            admitted.maxLocalModelCalls <= live.effectiveLocalModelCalls() &&
-            admitted.maxConcurrentDelegates <= live.maxConcurrentDelegates &&
-            admitted.maxInputCharacters <= live.maxInputCharacters &&
-            admitted.maxInputTokensPerDelegate <= live.maxInputTokensPerDelegate &&
-            admitted.handoffTokens <= live.handoffTokens &&
-            admitted.maxDelegateRuntimeSeconds <= live.maxDelegateRuntimeSeconds &&
-            admitted.timeToFirstTokenTimeoutSeconds <= live.timeToFirstTokenTimeoutSeconds &&
-            admitted.idleTokenTimeoutSeconds <= live.idleTokenTimeoutSeconds &&
-            admitted.effectiveWastedLocalTokens() <= live.effectiveWastedLocalTokens() &&
-            admitted.lowBatteryThresholdPercent >= live.lowBatteryThresholdPercent &&
-            (!admitted.reviewerEnabled || reviewStillAllowed(admitted, live)) &&
+            limitsStillAllowed(admitted, live) &&
             admitted.reviewerProfileUid == live.reviewerProfileUid &&
             admitted.reviewMode == live.reviewMode &&
             (live.reviewerEnabled == admitted.reviewerEnabled || admitted.processingOwnership == 0 && live.processingOwnership > 0 && admitted.reviewerEnabled)
     }
 
+    /** Both policies include the conversation overrides. A named step needs only its own
+     * grant. An automatic step may already have chosen any previously eligible helper. */
+    private fun customPlanStillAllowed(admitted: ModelDelegationSettings, live: ModelDelegationSettings): Boolean {
+        if (!live.enabled || live.processingOwnership >= 100 || admitted.taskPlan != live.taskPlan) return false
+        if (admitted.remoteWorkersAllowed() && !live.remoteWorkersAllowed()) return false
+        if (admitted.automaticResearch && !live.automaticResearch) return false
+        if (admitted.researchEnabled && !live.researchEnabled) return false
+        if (admitted.taskPlan.steps.any { it.role == DelegationTemplate.Role.RESEARCH } && !researchStillAllowed(admitted, live)) return false
+        if (admitted.reviewerEnabled != live.reviewerEnabled ||
+            admitted.reviewerEnabled &&
+            (admitted.reviewMode != live.reviewMode || admitted.reviewerProfileUid != live.reviewerProfileUid)
+        ) {
+            return false
+        }
+        if (admitted.maxOutputTokens > live.maxOutputTokens ||
+            admitted.preparationTimeoutSeconds > live.preparationTimeoutSeconds ||
+            admitted.localRetryLimit > live.localRetryLimit ||
+            !limitsStillAllowed(admitted, live)
+        ) {
+            return false
+        }
+        fun ModelDelegationSettings.approves(uid: String) = approvedWorkerUids == null || uid in approvedWorkerUids || uid == targetProfileUid
+        // A step blocked at admission cannot run. It must not cancel independent optional work.
+        if (admitted.taskPlan.steps.any { it.workerUid.isNotBlank() && admitted.approves(it.workerUid) && !live.approves(it.workerUid) }) return false
+        if (admitted.taskPlan.steps.none { it.workerUid.isBlank() }) return true
+        if (admitted.targetProfileUid != live.targetProfileUid || admitted.selectionMode != live.selectionMode) return false
+        if (admitted.targetProfileUid.isNotBlank()) {
+            if (!DelegationPolicyResolver.allowsAutomaticFallback(admitted)) return true
+            if (!DelegationPolicyResolver.allowsAutomaticFallback(live)) return false
+        }
+        return live.approvedWorkerUids == null || admitted.approvedWorkerUids?.all { live.approves(it) } == true
+    }
+
+    private fun researchStillAllowed(admitted: ModelDelegationSettings, live: ModelDelegationSettings): Boolean =
+        admitted.maxSearchQueries <= live.maxSearchQueries &&
+            admitted.searchResultsPerEngine <= live.searchResultsPerEngine &&
+            admitted.maxPages <= live.maxPages &&
+            admitted.crawlDepth <= live.crawlDepth &&
+            admitted.pageFetchConcurrency <= live.pageFetchConcurrency &&
+            admitted.maxPageCharacters <= live.maxPageCharacters &&
+            admitted.effectiveResearchCalls() <= live.effectiveResearchCalls() &&
+            admitted.chunkSizeTokens <= live.chunkSizeTokens &&
+            admitted.retryChunkSizeTokens <= live.retryChunkSizeTokens
+
+    private fun limitsStillAllowed(admitted: ModelDelegationSettings, live: ModelDelegationSettings): Boolean =
+        admitted.maxLocalModelCalls <= live.effectiveLocalModelCalls() &&
+            admitted.maxConcurrentDelegates <= live.maxConcurrentDelegates &&
+            admitted.maxInputCharacters <= live.maxInputCharacters &&
+            admitted.maxInputTokensPerDelegate <= live.maxInputTokensPerDelegate &&
+            admitted.handoffTokens <= live.handoffTokens &&
+            admitted.maxDelegateRuntimeSeconds <= live.maxDelegateRuntimeSeconds &&
+            admitted.timeoutSeconds <= live.timeoutSeconds &&
+            admitted.timeToFirstTokenTimeoutSeconds <= live.timeToFirstTokenTimeoutSeconds &&
+            admitted.idleTokenTimeoutSeconds <= live.idleTokenTimeoutSeconds &&
+            admitted.effectiveWastedLocalTokens() <= live.effectiveWastedLocalTokens() &&
+            admitted.lowBatteryThresholdPercent >= live.lowBatteryThresholdPercent &&
+            (!admitted.reviewerEnabled || reviewStillAllowed(admitted, live))
+
     private fun reviewStillAllowed(admitted: ModelDelegationSettings, live: ModelDelegationSettings): Boolean =
         admitted.reviewTimeoutSeconds <= live.reviewTimeoutSeconds &&
+            admitted.reviewerRetryLimit <= live.reviewerRetryLimit &&
             admitted.reviewerOutputTokens <= live.reviewerOutputTokens &&
             admitted.reviewerMinimumScore >= live.reviewerMinimumScore &&
             (!admitted.reviewerAutoCorrect || live.reviewerAutoCorrect)

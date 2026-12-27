@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.delegation
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.reservedReviewer
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.model.ConversationDelegationSettings
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
 import dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings
 import dev.chungjungsoo.gptmobile.data.model.UltraAgentSettings
@@ -144,6 +145,59 @@ class UltraAgentPolicyTest {
         assertTrue(UltraAgentPolicy.stillAllowed(active, relaxed, settings))
         val noReview = UltraAgentPolicy.resolve(policy, settings, primary, pool).policy
         assertTrue(UltraAgentPolicy.stillAllowed(noReview, policy.copy(reviewerAutoCorrect = false, reviewerMinimumScore = 95), settings))
+    }
+
+    @Test fun customPlansRespectNamedWorkersAndConversationOverrides() {
+        val plan = DelegationTaskPlan(steps = listOf(DelegationPlanStep("compare", workerUid = analyst.uid)))
+        val original = policy.copy(taskPlan = plan, approvedWorkerUids = listOf(analyst.uid, critic.uid))
+        val reduced = original.copy(approvedWorkerUids = listOf(critic.uid))
+        assertFalse(UltraAgentPolicy.stillAllowed(original, reduced, null))
+        assertTrue(UltraAgentPolicy.stillAllowed(reduced, reduced, null))
+        assertTrue(UltraAgentPolicy.stillAllowed(original, original.copy(approvedWorkerUids = listOf(analyst.uid)), null))
+        assertFalse(UltraAgentPolicy.stillAllowed(original, original.copy(taskPlan = DelegationTaskPlan()), null))
+        val preferred = reduced.copy(targetProfileUid = analyst.uid)
+        assertTrue(UltraAgentPolicy.stillAllowed(preferred, preferred, null))
+        assertFalse(UltraAgentPolicy.stillAllowed(preferred, reduced, null))
+        val chat = ConversationDelegationSettings(enabled = true, targetProfileUid = analyst.uid, selectionMode = WorkerSelectionMode.FIXED, delegationAmount = 100)
+        val scoped = chat.applyTo(reduced)
+        assertTrue(scoped.reviewerEnabled)
+        assertTrue(UltraAgentPolicy.stillAllowed(scoped, chat.applyTo(reduced.copy(targetProfileUid = critic.uid)), null))
+        assertFalse(UltraAgentPolicy.stillAllowed(scoped, chat.applyTo(reduced.copy(reviewMode = DelegationReviewMode.OFF)), null))
+    }
+
+    @Test fun customAutomaticStepsKeepOnlyAdmittedGrantsAndReview() {
+        val plan = DelegationTaskPlan(steps = listOf(DelegationPlanStep("compare")))
+        val active = policy.copy(taskPlan = plan, reviewMode = DelegationReviewMode.REQUIRED, reviewerProfileUid = reviewer.uid).normalized()
+        val ordered = active.copy(approvedWorkerUids = listOf(analyst.uid, critic.uid))
+        assertFalse(UltraAgentPolicy.stillAllowed(active, ordered, null))
+        assertTrue(UltraAgentPolicy.stillAllowed(ordered, active, null))
+        assertTrue(UltraAgentPolicy.stillAllowed(ordered, ordered.copy(approvedWorkerUids = listOf(critic.uid, analyst.uid)), null))
+        listOf(
+            ordered.copy(approvedWorkerUids = listOf(analyst.uid)),
+            ordered.copy(targetProfileUid = planner.uid),
+            ordered.copy(reviewerProfileUid = planner.uid),
+            ordered.copy(reviewMode = DelegationReviewMode.OFF),
+            ordered.copy(reviewerRetryLimit = 0),
+            ordered.copy(reviewerMinimumScore = 95),
+            ordered.copy(reviewerAutoCorrect = false),
+            ordered.copy(maxInputCharacters = 1000),
+            ordered.copy(timeoutSeconds = 5),
+            ordered.copy(maxPages = 0),
+            ordered.copy(automaticResearch = false),
+            ordered.copy(researchEnabled = false),
+            ordered.copy(maxSearchQueries = 1),
+            ordered.copy(maxCallsPerTurn = 1),
+            ordered.copy(retryChunkSizeTokens = 500),
+            ordered.copy(lowBatteryThresholdPercent = 30),
+            ordered.withRemoteWorkersAllowed(false)
+        ).forEachIndexed { index, live ->
+            assertFalse("Revocation $index", UltraAgentPolicy.stillAllowed(ordered, live.normalized(), null))
+        }
+        val pinned = ordered.copy(targetProfileUid = planner.uid, fallbackPolicy = DelegationFallback.APPROVED_ORDER)
+        val fixed = pinned.copy(fallbackPolicy = DelegationFallback.NONE)
+        assertFalse(UltraAgentPolicy.stillAllowed(pinned, fixed, null))
+        assertTrue(UltraAgentPolicy.stillAllowed(fixed, fixed.copy(approvedWorkerUids = emptyList()), null))
+        assertTrue(UltraAgentPolicy.stillAllowed(policy, ordered, null))
     }
 
     @Test fun optionalPlannerFeedsBothAgentsAndInheritsLowerGlobalLimits() {

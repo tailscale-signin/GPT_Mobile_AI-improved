@@ -109,6 +109,10 @@ class UltraLimitControlsTest {
         change("Retries per specialist", 0, expected.copy(localRetryLimit = 0))
         change("Discarded local tokens per turn", 14001, expected.copy(maxWastedLocalTokensPerTurn = 14001))
         change("Low battery threshold", 21, expected.copy(lowBatteryThresholdPercent = 21))
+        assertEquals(24, UltraLimits.all.size)
+        assertEquals(24, UltraLimits.all.distinctBy { it.label }.size)
+        assertEquals(24, UltraLimits.all.count { it.changed(settings) })
+        assertEquals(0, UltraLimits.all.count { it.changed(before) })
         val original = AppFeatureSettings(delegation = before)
         val stored = FeatureSettingsJson.merge(null, original, original.copy(delegation = settings))
         val restored = FeatureSettingsJson.decode(stored)
@@ -116,6 +120,51 @@ class UltraLimitControlsTest {
         val reset = restored.copy(delegation = restored.delegation.resetUltraLimits().normalized())
         val resetBytes = FeatureSettingsJson.merge(stored, restored, reset)
         assertEquals(before, FeatureSettingsJson.decode(resetBytes).delegation.normalized())
+    }
+
+    @Test fun restoreOneLimitOnlyChangesTheDraftUntilConfirmed() {
+        val original = initial.copy(maxPages = 2, maxSearchQueries = 6, lowBatteryThresholdPercent = 20)
+        settings = original
+        show()
+        compose.onNodeWithTag("delegation_advanced").performClick()
+        val group = compose.onNodeWithText("Search and pages")
+        group.assertTextContains("2 adjusted").performClick()
+        val pages = compose.onNodeWithText("Pages to read")
+        val restore = compose.onNodeWithTag("ultra_number_default")
+        pages.performScrollTo().performClick()
+        compose.onNodeWithTag("ultra_number_input").performTextReplacement("999")
+        restore.performScrollTo().performClick()
+        compose.onNodeWithTag("ultra_number_input").assertTextContains(initial.maxPages.toString())
+        restore.assertIsNotEnabled()
+        compose.onNodeWithTag("ultra_number_cancel").performClick()
+        compose.runOnIdle { assertEquals(original, settings) }
+        pages.performScrollTo().performClick()
+        compose.runOnIdle { busy = true }
+        restore.assertIsNotEnabled()
+        compose.runOnIdle { busy = false }
+        restore.performScrollTo().performClick()
+        compose.onNodeWithTag("ultra_number_set").performClick()
+        group.assertTextContains("1 adjusted")
+        compose.runOnIdle { assertEquals(original.copy(maxPages = initial.maxPages), settings) }
+    }
+
+    @Test fun restoringInputPreviewsDependentChangesAndNeverRaisesAParentCeiling() {
+        settings = initial.copy(maxInputTokensPerDelegate = 9000, chunkSizeTokens = 8000, retryChunkSizeTokens = 7000)
+        show()
+        compose.onNodeWithTag("delegation_advanced").performClick()
+        compose.onNodeWithText("Calls and tokens").performScrollTo().performClick()
+        compose.onNodeWithText("Input tokens per specialist").performScrollTo().performClick()
+        val restore = compose.onNodeWithTag("ultra_number_default")
+        restore.performScrollTo().performClick()
+        compose.onNodeWithText("Chunk and retry sizes will also drop to 6000 tokens.").assertExists()
+        compose.onNodeWithTag("ultra_number_set").performClick()
+        compose.runOnIdle { assertEquals(initial.copy(chunkSizeTokens = 6000, retryChunkSizeTokens = 6000), settings) }
+        editNumber("Input tokens per specialist", 1500)
+        compose.onNodeWithText("Tokens per chunk").performScrollTo().performClick()
+        restore.assertDoesNotExist()
+        compose.onNodeWithText("Default 5000 exceeds the current limit of 1500.").assertExists()
+        compose.onNodeWithTag("ultra_number_cancel").performClick()
+        compose.runOnIdle { assertEquals(1500, settings.maxInputTokensPerDelegate) }
     }
 
     @Test fun shortIntegerRangeExposesEachValueToAccessibility() {

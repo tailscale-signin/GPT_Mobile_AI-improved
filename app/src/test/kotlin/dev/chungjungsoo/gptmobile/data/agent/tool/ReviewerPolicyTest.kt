@@ -2,16 +2,82 @@ package dev.chungjungsoo.gptmobile.data.agent.tool
 
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationAdmissionResolver
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationFallback
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanStep
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationPolicyResolver
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationTaskPlan
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReviewerPolicyTest {
     private val valid = """{"review_score":70,"verdict":"PASS","issues":[],"corrections":null}"""
+    private val writer = PlatformV2(uid = "writer", name = "Writer", model = "gpt-4.1", compatibleType = ClientType.OPENAI, apiUrl = "https://api.openai.com")
+    private val preferred = PlatformV2(uid = "preferred", name = "Preferred", model = "qwen/qwen3-8b", compatibleType = ClientType.OPENROUTER, apiUrl = "https://openrouter.ai/api/v1")
+    private val pinned = preferred.copy(uid = "pinned", name = "Pinned", model = "anthropic/claude-sonnet-4")
+    private val pool = listOf(writer, preferred, pinned)
+    private val custom = ModelDelegationSettings(
+        enabled = true,
+        targetProfileUid = preferred.uid,
+        fallbackPolicy = DelegationFallback.NONE,
+        reviewMode = DelegationReviewMode.REQUIRED,
+        taskPlan = DelegationTaskPlan(steps = listOf(DelegationPlanStep("extract", workerUid = pinned.uid, outputTokens = 256)))
+    ).withRemoteWorkersAllowed(true).normalized()
+
+    @Test fun customStepReservesItsOwnReviewerWithoutChangingSingleHelperAdmission() {
+        val single = DelegationAdmissionResolver.resolve(custom, pool, writer)
+        assertEquals(preferred, single.worker)
+        assertEquals(pinned, single.reviewer)
+        val plan = DelegationAdmissionResolver.resolvePreparation(custom, pool, writer)
+        assertFalse(plan.blocked)
+        assertEquals(pinned, plan.worker)
+        assertEquals(preferred, plan.reviewer)
+        val step = DelegationPolicyResolver.forPlanStep(custom, custom.taskPlan.steps.single(), pinned)
+        assertEquals(256, step.maxOutputTokens)
+        assertEquals(plan.reviewer, reservedReviewer(step, pool, writer))
+        assertTrue(step.taskPlan.steps.isEmpty())
+        assertFalse(DelegationPolicyResolver.allowsAutomaticFallback(step))
+        val preview = DelegationPolicyResolver.preview(custom, pool, writer)
+        assertTrue(preview, "Step 1 · Helper Pinned · Review Preferred" in preview)
+        assertFalse(preview, "Helper: Preferred" in preview)
+        assertFalse("Helper: Preferred" in DelegationPolicyResolver.preview(custom, pool))
+    }
+
+    @Test fun pinnedPlanIgnoresUnusedMissingPreferenceButAutomaticStepsStillRespectNoSwitch() {
+        val missing = custom.copy(targetProfileUid = "deleted")
+        val fixed = DelegationAdmissionResolver.resolvePreparation(missing, pool, writer)
+        assertEquals(pinned, fixed.worker)
+        assertFalse(fixed.blocked)
+        val mixed = missing.copy(taskPlan = DelegationTaskPlan(steps = missing.taskPlan.steps + DelegationPlanStep("auto")))
+        val result = DelegationAdmissionResolver.resolvePreparation(mixed, pool, writer)
+        assertTrue(result.blocked)
+        assertTrue(result.explanation, "Step 2" in result.explanation && "MISSING_PROFILE" in result.explanation)
+    }
+
+    @Test fun allCustomStepsCheckOriginalApprovalAndScopedPermissionsBeforePinning() {
+        val mixed = custom.copy(
+            approvedWorkerUids = listOf(preferred.uid),
+            taskPlan = DelegationTaskPlan(steps = listOf(DelegationPlanStep("auto")) + custom.taskPlan.steps)
+        )
+        val required = DelegationAdmissionResolver.resolvePreparation(mixed, pool, writer)
+        assertTrue(required.blocked)
+        assertTrue(required.explanation, "Step 2" in required.explanation && "NOT_APPROVED" in required.explanation)
+        val optional = DelegationAdmissionResolver.resolvePreparation(mixed.copy(reviewMode = DelegationReviewMode.BEST_EFFORT), pool, writer)
+        assertFalse(optional.blocked)
+        assertTrue("Step 2" in optional.warning.orEmpty())
+        val denied = DelegationAdmissionResolver.resolvePreparation(custom.withRemoteWorkersAllowed(false), pool, writer)
+        assertTrue(denied.blocked)
+        assertNull(denied.worker)
+        assertTrue("CLOUD_DENIED" in denied.explanation)
+        val conflict = DelegationAdmissionResolver.resolvePreparation(custom.copy(reviewerProfileUid = pinned.uid), pool, writer)
+        assertTrue(conflict.blocked)
+        assertTrue("REVIEWER_CONFLICT" in conflict.explanation)
+    }
 
     @Test fun `only complete typed reviews are accepted`() {
         assertEquals(70, parseReviewerAssessment(valid)?.score)

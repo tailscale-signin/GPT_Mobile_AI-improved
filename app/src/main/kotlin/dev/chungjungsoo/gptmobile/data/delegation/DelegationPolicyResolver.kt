@@ -107,31 +107,38 @@ object DelegationPolicyResolver {
             ?: candidates.firstOrNull()?.takeIf { allowsAutomaticFallback(policy) }
     }
 
+    /** Use only after checking the worker under the original policy. A pin cannot grant approval. */
+    internal fun forPlanStep(config: ModelDelegationSettings, step: DelegationPlanStep, target: PlatformV2): ModelDelegationSettings = config.copy(
+        taskPlan = if (config.taskPlan.ultra) config.taskPlan else DelegationTaskPlan(),
+        targetProfileUid = target.uid,
+        selectionMode = WorkerSelectionMode.FIXED,
+        fallbackPolicy = DelegationFallback.NONE,
+        fallbackToAnotherProfile = false,
+        maxOutputTokens = minOf(step.outputTokens, config.maxOutputTokens),
+        maxLocalModelCalls = config.effectiveLocalModelCalls()
+    )
+
     fun preview(config: ModelDelegationSettings, profiles: List<PlatformV2>, primary: PlatformV2? = null): String {
         val policy = config.normalized()
-        val admission = primary?.let { DelegationAdmissionResolver.resolve(policy, profiles, it) }
-        val selected = if (primary != null) {
-            admission?.worker
-        } else {
-            val reviewer = profiles.firstOrNull { policy.reviewerEnabled && it.uid == policy.reviewerProfileUid }
-            preferredWorker(ranked(profiles, policy, reviewer = reviewer), policy)
-        }
+        val custom = policy.taskPlan.steps.isNotEmpty() && !policy.taskPlan.ultra
+        val admission = primary?.let { DelegationAdmissionResolver.resolvePreparation(policy, profiles, it) }
         return buildString {
             appendLine("Configuration preview · no requests made")
-            if (primary == null) {
-                appendLine("Primary not selected here; role conflicts and independence must be checked for the actual chat.")
-            } else {
-                appendLine(admission?.explanation)
-            }
-            appendLine(
-                if (!policy.enabled) {
-                    "ULTRA is off."
-                } else if (selected == null) {
-                    "Blocked: choose an eligible helper."
-                } else {
-                    "Helper: ${selected.name} · ${selected.model}"
+            if (primary == null) appendLine("Primary not selected here; role conflicts and independence must be checked for the actual chat.")
+            when {
+                !policy.enabled -> appendLine("ULTRA is off.")
+                custom -> appendLine(admission?.explanation ?: "Select a primary profile to check helpers and review for each step.")
+                else -> {
+                    val selected = if (admission != null) {
+                        appendLine(admission.explanation)
+                        admission.worker
+                    } else {
+                        val reviewer = profiles.firstOrNull { policy.reviewerEnabled && it.uid == policy.reviewerProfileUid }
+                        preferredWorker(ranked(profiles, policy, reviewer = reviewer), policy)
+                    }
+                    appendLine(if (selected == null) "Blocked: choose an eligible helper." else "Helper: ${selected.name} · ${selected.model}")
                 }
-            )
+            }
             appendLine("Data: ${if (policy.remoteWorkersAllowed()) "Cloud helpers permitted by the resolved policy" else "On device / private server only"}")
             appendLine("Private-server forwarding and readiness require separate verification.")
             appendLine("Input: ${policy.maxInputTokensPerDelegate} requested → ${policy.effectiveLocalInputTokens()} token estimate ceiling")
@@ -142,7 +149,7 @@ object DelegationPolicyResolver {
             appendLine("Output: ${policy.maxOutputTokens} tokens; provider/profile may lower this.")
             appendLine("Preparation: ${policy.preparationTimeoutSeconds}s; retries share the deadline.")
             appendLine("Tools: intersection of parent, profile, conversation and current authorization.")
-            if (primary == null && policy.reviewMode == DelegationReviewMode.REQUIRED) {
+            if (primary == null && !custom && policy.reviewMode == DelegationReviewMode.REQUIRED) {
                 appendLine("Select a primary profile to check independent review.")
             }
             append("Changes apply to the next response. Stop and permission revocation remain live.")

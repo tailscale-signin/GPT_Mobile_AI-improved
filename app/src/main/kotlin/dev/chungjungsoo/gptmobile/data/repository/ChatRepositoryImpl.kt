@@ -3214,7 +3214,7 @@ class ChatRepositoryImpl @Inject constructor(
                     dev.chungjungsoo.gptmobile.data.agent.ResearchRecoveryLoader(agentPersistenceDao, settingRepository, researchSessions).load(platform, runId, effectiveUserMessages, savedUserTurns, taskRecovery, allowedTools, policy, sharingEnabled, dispatchAuthority.revision) { recoveryDenied = it }
                 var recovery: dev.chungjungsoo.gptmobile.data.agent.ResponseRecoveryContext? = null
                 admittedTemplate = admittedPolicy.templateRole?.takeIf { admittedPolicy.enabled }?.let { dev.chungjungsoo.gptmobile.data.delegation.DelegationTemplate.from(admittedPolicy) }
-                suspend fun effectiveDelegationSettings() = effectivePrimaryDelegationSettings(admittedPolicy, platform.uid, taskRecovery?.primaryOnly == true || resumeWriterOnly || verificationOnlyRequested)
+                suspend fun effectiveDelegationSettings() = effectivePrimaryDelegationSettings(admittedPolicy, platform.uid, chatToolConfig, taskRecovery?.primaryOnly == true || resumeWriterOnly || verificationOnlyRequested)
                 admittedReadOnlyPlan = admittedPolicy.enabled && admittedPolicy.taskPlan.steps.isNotEmpty()
                 delegationActivity?.start(runId, researchChatId, dev.chungjungsoo.gptmobile.data.workspace.WorkspaceRepository.digest(kotlinx.serialization.json.Json.encodeToString(admittedPolicy)), platform.uid, researchPersistent)
                 val localDelegation = LocalDelegationCoordinator(
@@ -6979,7 +6979,7 @@ class ChatRepositoryImpl @Inject constructor(
             }
         }
         val admittedPolicy = if (simpleInstant) configuredDelegation.copy(enabled = false, automaticResearch = false) else teamAdmission.policy
-        val roleAdmission = dev.chungjungsoo.gptmobile.data.delegation.DelegationAdmissionResolver.resolve(admittedPolicy, admittedProfiles.filterNot { it.uid in exclusiveProfiles }, platform)
+        val roleAdmission = dev.chungjungsoo.gptmobile.data.delegation.DelegationAdmissionResolver.resolvePreparation(admittedPolicy, admittedProfiles.filterNot { it.uid in exclusiveProfiles }, platform)
         if (admittedPolicy.enabled && taskRecovery?.primaryOnly != true && !resumeWriterOnly && roleAdmission.blocked) {
             emit(ApiState.Error(roleAdmission.explanation))
             return null
@@ -7458,9 +7458,16 @@ class ChatRepositoryImpl @Inject constructor(
             if (reviewedPreparationUnavailable) "\nRequired delegate preparation or independent review could not finish. Do not do the task independently or present rejected delegate claims as verified facts. Explain the limitation and suggest retrying with a working delegate/reviewer or explicitly choosing primary-only recovery." else ""
     }
 
-    private suspend fun effectivePrimaryDelegationSettings(admittedPolicy: dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings, profileUid: String, primaryOnly: Boolean): dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings {
+    private suspend fun effectivePrimaryDelegationSettings(admittedPolicy: dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings, profileUid: String, chatToolConfig: ChatMcpToolConfig?, primaryOnly: Boolean): dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings {
         val features = settingRepository.getFeatureSettings()
-        val live = features.delegationFor(profileUid).normalized()
+        val defaults = features.delegationFor(profileUid).normalized()
+        // Reapply the admitted chat's narrower choices before comparing its custom plan
+        // with the current profile. A chat pin can legitimately differ from the global helper.
+        val live = if (!admittedPolicy.taskPlan.ultra && admittedPolicy.taskPlan.steps.isNotEmpty()) {
+            chatToolConfig?.effectiveDelegation(defaults)?.normalized() ?: defaults
+        } else {
+            defaults
+        }
         val activeTeam = features.profileBehavior[profileUid]?.ultra?.takeIf {
             features.isToolPluginEnabledForProfile(profileUid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.MODEL_DELEGATION)
         }

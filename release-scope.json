@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
+    "Ultra shows adjusted limits and previews each reset. Custom plans check the actual helpers, reviewers, step budgets and permissions before and during preparation.",
     "Ultra checks paused and resumed work against current access, review and battery limits. Templates preview linked changes, support smaller output limits and can be cleared without resetting your choices.",
     "Custom research steps share the remaining plan time. Oversized plan tasks stop before any helper receives a partial instruction.",
     "Ultra previews linked limit changes, checks saved helpers against live Gateway reservations and respects your fallback choice. Helper and reviewer output caps also apply to reasoning models. Required review covers custom and resumed plans.",
@@ -1325,7 +1326,8 @@
     "docs/repairs/evidence/memory-assistant-2026-12-27/delegation/ResearchHash.kt.txt",
     "docs/repairs/evidence/memory-assistant-2026-12-27/delegation/TemplateRole.kt.txt",
     "docs/repairs/evidence/memory-assistant-2026-12-27/delegation/receipt.json",
-    "docs/repairs/evidence/memory-assistant-2026-12-27/delegation/run.sh"
+    "docs/repairs/evidence/memory-assistant-2026-12-27/delegation/run.sh",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UltraLimits.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

@@ -8,6 +8,8 @@ import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationEvent
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationEventKind
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanStep
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationPolicyResolver
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationRole
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationStepStatus
 import dev.chungjungsoo.gptmobile.data.delegation.satisfied
@@ -408,14 +410,22 @@ internal class LocalDelegationCoordinator(
         if (delegationCanceledByUser.get()) return false
         return try {
             val config = settings().normalized()
-            val target = localTarget(config) ?: run {
-                AppLogRecorder.record("Delegation", "Research unavailable · no eligible target · source=${source.uid}", "W")
-                return false
-            }
             if (!config.researchEnabled || config.processingOwnership >= 100) return false
             val effectiveCallLimit = config.effectiveLocalModelCalls()
             if (localCalls.get() >= effectiveCallLimit) {
                 AppLogRecorder.record("Delegation", "Research unavailable · worker budget exhausted · calls=${localCalls.get()}/$effectiveCallLimit · configured=${config.maxLocalModelCalls} · ownership=${config.processingOwnership}", "W")
+                return false
+            }
+            if (!config.taskPlan.ultra && config.taskPlan.steps.isNotEmpty()) {
+                // A custom plan can have no use for the global helper. Probe only eligible
+                // step assignments, using the same output ceiling used for dispatch.
+                return config.taskPlan.steps.any { step ->
+                    val policy = customStepPolicy(config, step) ?: return@any false
+                    localTarget(policy) != null
+                }
+            }
+            val target = localTarget(config) ?: run {
+                AppLogRecorder.record("Delegation", "Research unavailable · no eligible target · source=${source.uid}", "W")
                 return false
             }
             val available = inputBudget(target, config.maxOutputTokens)
@@ -428,6 +438,14 @@ internal class LocalDelegationCoordinator(
             AppLogRecorder.record("Delegation", "Research availability check failed · ${failure.javaClass.simpleName}: ${failure.message.orEmpty()}", "E")
             false
         }
+    }
+
+    private suspend fun customStepPolicy(config: ModelDelegationSettings, step: DelegationPlanStep): ModelDelegationSettings? {
+        if (step.workerUid.isBlank()) return config.copy(maxOutputTokens = minOf(step.outputTokens, config.maxOutputTokens))
+        val worker = profiles().singleOrNull { it.uid == step.workerUid } ?: return null
+        // Validate the original approvals before making the worker a preferred target.
+        if (DelegationPolicyResolver.workerReasons(worker, config, source).isNotEmpty()) return null
+        return DelegationPolicyResolver.forPlanStep(config, step, worker)
     }
 
     private suspend fun candidateInputBudget(candidate: PlatformV2, outputTokens: Int, logFailure: Boolean): Int? {
@@ -488,6 +506,7 @@ internal class LocalDelegationCoordinator(
         val reserved = reservedReviewer(config, availableProfiles, source)
         val eligible = mutableListOf<PlatformV2>()
         for (candidate in dev.chungjungsoo.gptmobile.data.delegation.DelegationPolicyResolver.ranked(availableProfiles, config, source, reserved)) {
+            if (config.targetProfileUid.isNotBlank() && candidate.uid != config.targetProfileUid && !automaticFallbackAllowed(config)) continue
             val metadataEligible =
                 (candidate.uid != source.uid || config.taskPlan.usesSelectedProfile(candidate.uid, source.uid)) &&
                     candidate.enabled &&
@@ -1722,7 +1741,11 @@ internal class LocalDelegationCoordinator(
                     revoked = true
                     break
                 }
-                val target = if (step.workerUid.isBlank()) localTarget(config) else profiles().find { it.uid == step.workerUid }
+                val target = if (step.workerUid.isBlank()) {
+                    localTarget(config.copy(maxOutputTokens = minOf(step.outputTokens, config.maxOutputTokens)))
+                } else {
+                    profiles().singleOrNull { it.uid == step.workerUid }
+                }
                 if (target == null || dev.chungjungsoo.gptmobile.data.delegation.DelegationPolicyResolver.workerReasons(target, config, source).isNotEmpty()) {
                     checkpoint = checkpoint.copy(steps = checkpoint.steps.map { if (it.id == step.id) it.copy(status = dev.chungjungsoo.gptmobile.data.delegation.PlanStepState.FAILED, reason = "WORKER_UNAVAILABLE_OR_REVOKED") else it })
                     persist()
@@ -1789,7 +1812,7 @@ internal class LocalDelegationCoordinator(
                     continue
                 }
                 current = current.copy(evidenceReferences = candidateReferences)
-                val fixed = config.copy(taskPlan = if (plan.ultra) plan else dev.chungjungsoo.gptmobile.data.delegation.DelegationTaskPlan(), targetProfileUid = target.uid, selectionMode = dev.chungjungsoo.gptmobile.data.delegation.WorkerSelectionMode.FIXED, fallbackPolicy = dev.chungjungsoo.gptmobile.data.delegation.DelegationFallback.NONE, fallbackToAnotherProfile = false, maxOutputTokens = minOf(step.outputTokens, config.maxOutputTokens), maxLocalModelCalls = config.effectiveLocalModelCalls())
+                val fixed = DelegationPolicyResolver.forPlanStep(config, step, target)
                 if (requiredPlanReview && (reviewerTarget(fixed, target) == null || checkpoint.reservedCalls + 2 > config.effectiveLocalModelCalls())) {
                     current = current.copy(status = dev.chungjungsoo.gptmobile.data.delegation.PlanStepState.FAILED, output = "", reason = "REVIEW_UNAVAILABLE_OR_OVER_BUDGET")
                     checkpoint = checkpoint.copy(steps = checkpoint.steps.map { if (it.id == step.id) current else it })

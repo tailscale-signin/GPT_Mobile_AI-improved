@@ -41,7 +41,7 @@ import kotlinx.serialization.json.Json
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun DelegationPlanEditor(config: ModelDelegationSettings, profiles: List<PlatformV2>, onChange: ((ModelDelegationSettings) -> ModelDelegationSettings) -> Unit) {
+internal fun DelegationPlanEditor(config: ModelDelegationSettings, profiles: List<PlatformV2>, enabled: Boolean = true, onChange: ((ModelDelegationSettings) -> ModelDelegationSettings) -> Unit) {
     val resources = androidx.compose.ui.platform.LocalResources.current
     var open by rememberSaveable { mutableStateOf(false) }
     var raw by rememberSaveable { mutableStateOf(Json.encodeToString(config.taskPlan)) }
@@ -60,7 +60,7 @@ internal fun DelegationPlanEditor(config: ModelDelegationSettings, profiles: Lis
 
     SettingsPanel(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_d56cca8f80)) {
         Text(if (config.taskPlan.steps.isEmpty()) androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_fd062b0f76) else androidx.compose.ui.res.pluralStringResource(dev.chungjungsoo.gptmobile.R.plurals.v0950_plan_step_count, config.taskPlan.steps.size, config.taskPlan.steps.size))
-        TextButton(onClick = {
+        TextButton(enabled = enabled, onClick = {
             raw = Json.encodeToString(config.taskPlan)
             base = raw
             error = null
@@ -153,7 +153,7 @@ internal fun DelegationPlanEditor(config: ModelDelegationSettings, profiles: Lis
                 item { TextButton(onClick = { update(DelegationTaskPlan()) }) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_b943aa3521)) } }
             }
         }, confirmButton = {
-            TextButton(enabled = issues.isEmpty(), onClick = {
+            TextButton(enabled = enabled && issues.isEmpty(), onClick = {
                 try {
                     plan.validate()
                     if (Json.encodeToString(config.taskPlan) != base) {

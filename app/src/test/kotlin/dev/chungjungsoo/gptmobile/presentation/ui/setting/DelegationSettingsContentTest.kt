@@ -115,12 +115,65 @@ class DelegationSettingsContentTest {
             }
         }
         compose.onNodeWithText("Reset limits").performScrollTo().performClick()
+        compose.onNodeWithText("Reset 3 limits?").assertIsDisplayed()
+        compose.onNodeWithText("4 → 1").assertTextContains("Parallel specialists")
+        compose.onNodeWithText("1 min 21 s → 3 min").assertTextContains("Preparation time")
+        compose.onNodeWithText("3 → 11").performScrollTo().assertIsDisplayed().assertTextContains("Pages to read")
         compose.onNodeWithText("Cancel").performClick()
         compose.runOnIdle { assertEquals(81, state.preparationTimeoutSeconds) }
         compose.onNodeWithText("Reset limits").performScrollTo().performClick()
         compose.onNodeWithTag("ultra_confirm_action").performClick()
         compose.runOnIdle { assertEquals(before, state) }
         compose.onNodeWithText("Reset limits").assertIsNotEnabled()
+    }
+
+    @Test fun allAdjustedLimitsStayReachableInTheResetPreviewOnCompactScreens() {
+        val defaults = ModelDelegationSettings(approvedWorkerUids = listOf("helper"), reviewerMinimumScore = 91).normalized()
+        var state by mutableStateOf(
+            UltraLimits.all.fold(defaults) { current, limit ->
+                val value = if (limit.defaultValue == limit.range.first) limit.range.last else limit.range.first
+                limit.write(current, value)
+            }.normalized()
+        )
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ModelDelegationSettingsContent(state, emptyList(), false, null, {}, { state = state.resetUltraLimits().normalized() })
+                }
+            }
+        }
+        compose.onNodeWithText("Reset limits").performScrollTo().performClick()
+        compose.onNodeWithText("Reset 24 limits?").assertIsDisplayed()
+        compose.onNodeWithText("0% → 15%").performScrollTo().assertIsDisplayed().assertTextContains("Low battery threshold")
+        compose.onNodeWithTag("ultra_confirm_action").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(defaults, state) }
+    }
+
+    @Test fun planEditsWaitForThePendingSaveWithoutLosingTheDraft() {
+        var busy by mutableStateOf(true)
+        var state by mutableStateOf(ModelDelegationSettings())
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ModelDelegationSettingsContent(state, emptyList(), busy, null, { change -> state = change(state) }, {})
+                }
+            }
+        }
+        compose.onNodeWithTag("ultra_plan").performScrollTo().performClick()
+        val edit = compose.onNodeWithText("Edit steps and dependencies")
+        edit.performScrollTo().assertIsNotEnabled()
+        compose.runOnIdle { busy = false }
+        edit.performClick()
+        compose.onNodeWithText("Add step").performClick()
+        compose.runOnIdle { busy = true }
+        val apply = compose.onNodeWithText("Apply plan")
+        apply.assertIsNotEnabled()
+        compose.runOnIdle {
+            assertTrue(state.taskPlan.steps.isEmpty())
+            busy = false
+        }
+        apply.performClick()
+        compose.runOnIdle { assertEquals(1, state.taskPlan.steps.size) }
     }
 
     @Test fun templatePreviewMatchesSavedLimitsAndClearingOnlyRemovesTheRole() {

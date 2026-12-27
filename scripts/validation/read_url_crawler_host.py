@@ -82,7 +82,7 @@ for path in [
     'agent/DirectFactRoute.kt', 'agent/ToolContractFingerprint.kt', 'agent/StatusAnswerPolicy.kt', 'retrieval/RetrievalDeadline.kt',
     'agent/tool/DocumentExtractionHandoff.kt', 'agent/tool/SearchFailureReceipt.kt',
     'agent/tool/AdaptiveWebSearch.kt', 'agent/tool/SearchUrlIdentity.kt',
-    'agent/tool/PassageSelection.kt', 'agent/tool/ClaimEvidenceGraph.kt', 'agent/tool/SearchEvidenceContract.kt',
+    'agent/tool/PassageSelection.kt', 'agent/tool/ClaimEvidenceGraph.kt', 'agent/tool/SearchEvidenceContract.kt', 'agent/tool/ResearchAcquisitionPlan.kt', 'agent/AdaptiveIntelligenceController.kt',
     'agent/tool/ProResearchPresentation.kt', 'agent/tool/SearchMergePolicy.kt', 'agent/tool/SnippetFingerprint.kt',
     'agent/ResponseDetail.kt', 'github/GitHubRequestMaterial.kt', 'model/SearchSafeSearch.kt', 'model/SearchResultOrder.kt', 'research/ResearchTimeouts.kt',
     'agent/IntelligenceEffort.kt', 'agent/ResearchBudget.kt', 'agent/ToolOperationEffect.kt',

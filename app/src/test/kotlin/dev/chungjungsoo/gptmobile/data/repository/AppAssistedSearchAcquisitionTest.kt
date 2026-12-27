@@ -7,6 +7,12 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 class AppAssistedSearchAcquisitionTest {
+    @Test fun challengedRecoveryKeepsEarlierPagesAndPreventsAnotherDispatch() = runBlocking { cases().challengedRecoveryKeepsEarlierPagesAndPreventsAnotherDispatch() }
+
+    @Test fun equivalentStatusTurnsReuseOnlyFreshAuthorizedPreviews() = runBlocking { cases().equivalentStatusTurnsReuseOnlyFreshAuthorizedPreviews() }
+
+    @Test fun highAndAboveOpenIndependentNarrowLeadsTogetherWithBoundedWindows() = runBlocking { cases().highAndAboveOpenIndependentNarrowLeadsTogetherWithBoundedWindows() }
+
     @Test fun proFollowupCanUseTheRemainingTotalWindowAfterOneQuery() = runBlocking { cases().proFollowupCanUseTheRemainingTotalWindowAfterOneQuery() }
 
     @Test fun oneAcquisitionDeadlineStopsFollowupSearchAndPagesWithoutDiscardingSources() = runBlocking { cases().oneAcquisitionDeadlineStopsFollowupSearchAndPagesWithoutDiscardingSources() }

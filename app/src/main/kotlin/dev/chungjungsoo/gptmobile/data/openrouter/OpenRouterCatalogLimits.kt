@@ -144,7 +144,14 @@ internal object OpenRouterCatalogLimits {
     fun forRequest(provider: String, url: String?, model: String, routing: String? = null, monotonicMillis: Long = now()): Limits? = observation(provider, url, model, routing, monotonicMillis).limits
 
     /** The reason for a missing hint is retained without widening its route authority. */
-    fun observation(provider: String, url: String?, model: String, routing: String? = null, monotonicMillis: Long = now()): Observation {
+    fun observation(
+        provider: String,
+        url: String?,
+        model: String,
+        routing: String? = null,
+        monotonicMillis: Long = now(),
+        reasoningProvider: JsonObject? = null
+    ): Observation {
         if (provider != "OPENROUTER") return Observation(ObservationStatus.NOT_OPENROUTER, null, null)
         if (!officialEndpoint(url)) return Observation(ObservationStatus.CUSTOM_ENDPOINT, null, null)
         val current = snapshot
@@ -152,10 +159,39 @@ internal object OpenRouterCatalogLimits {
         if (monotonicMillis - current.time !in 0..MAX_AGE_MILLIS) return Observation(ObservationStatus.CATALOG_STALE, null, current.observedAtMillis)
         val limits = current.models[model] ?: return Observation(ObservationStatus.MODEL_UNKNOWN, null, current.observedAtMillis)
         // The aggregate context is a ceiling; top-provider output is only a default-route hint.
-        return if (generationOptionsOnly(routing)) {
+        return if (generationOptionsOnly(routing) && reasoningProvider.isNullOrEmpty()) {
             Observation(ObservationStatus.AVAILABLE, limits, current.observedAtMillis)
+        } else if (reasoningProvider != null &&
+            !model.startsWith("~") &&
+            model !in setOf("openrouter/auto", "openrouter/free") &&
+            sameModelPreferences(reasoningProvider) &&
+            sameModelProfile(routing)
+        ) {
+            // OpenRouter normalizes reasoning effort for the selected model. A sort or price
+            // limit cannot grant a particular host's token ceiling, sampler or hard budget.
+            Observation(ObservationStatus.AVAILABLE, limits.copy(output = null, temperatureSupported = null, reasoningMaxTokensSupported = null), current.observedAtMillis)
         } else {
             Observation(ObservationStatus.ROUTING_OVERRIDE, limits.copy(output = null, reasoningControlAdvertised = false, reasoningObjectAdvertised = false, temperatureSupported = null, reasoningEfforts = emptySet(), reasoningMandatory = null, reasoningMaxTokensSupported = null), current.observedAtMillis)
+        }
+    }
+
+    private val generation = setOf("stream", "max_tokens", "temperature", "top_p", "top_k", "seed", "repetition_penalty", "frequency_penalty", "presence_penalty")
+
+    /** Require both the saved preferences and merged connection policy to be understood. */
+    private fun sameModelProfile(options: String?): Boolean {
+        if (options.isNullOrBlank()) return true
+        val raw = runCatching { Json.parseToJsonElement(options) as? JsonObject }.getOrNull() ?: return false
+        if ("provider" !in raw) return raw.keys.all { it in generation } || sameModelPreferences(raw)
+        return raw.keys.all { it == "provider" || it in generation } && sameModelPreferences(raw["provider"] as? JsonObject ?: return false)
+    }
+
+    private fun sameModelPreferences(policy: JsonObject): Boolean = policy.all { (key, value) ->
+        when (key) {
+            "sort" -> value is JsonPrimitive && value.isString && value.content in setOf("price", "price-asc", "latency", "throughput")
+            "allow_fallbacks", "require_parameters", "zdr", "enforce_distillable_text" -> value == JsonPrimitive(true) || value == JsonPrimitive(false)
+            "data_collection" -> value == JsonPrimitive("deny") || value == JsonPrimitive("allow")
+            "max_price" -> value is JsonObject && value.keys.all { it in setOf("prompt", "completion", "request", "image") }
+            else -> false
         }
     }
 
@@ -163,7 +199,6 @@ internal object OpenRouterCatalogLimits {
     internal fun generationOptionsOnly(options: String?): Boolean {
         if (options.isNullOrBlank()) return true
         val value = runCatching { Json.parseToJsonElement(options) as? JsonObject }.getOrNull() ?: return false
-        val generation = setOf("stream", "max_tokens", "temperature", "top_p", "top_k", "seed", "repetition_penalty", "frequency_penalty", "presence_penalty")
         return value.all { (key, field) -> key in generation || key == "provider" && field is JsonObject && field.isEmpty() }
     }
 }

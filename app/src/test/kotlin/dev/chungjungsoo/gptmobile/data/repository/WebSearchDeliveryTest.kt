@@ -4,11 +4,15 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionOwner
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceTurnRoute
+import dev.chungjungsoo.gptmobile.data.agent.ResponseDetail
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
 import dev.chungjungsoo.gptmobile.data.agent.tool.MultiEngineSearchTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchCrawlStage
+import dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContract
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchMergePolicy
 import dev.chungjungsoo.gptmobile.data.agent.tool.admitSearchTransport
 import dev.chungjungsoo.gptmobile.data.crawl.CrawlScope
@@ -48,6 +52,68 @@ class WebSearchDeliveryTest {
         Triple("Private", WebSearchOptions(mode = WebSearchMode.OFF), "Search the web for personal notes"),
         Triple("Temporary", WebSearchOptions(mode = WebSearchMode.LINKS_ONLY), "Read $url")
     )
+
+    @Test fun sliderRoutesKeepOwnerPrivacyReviewAndEvidenceBoundaries() {
+        val seen = mutableSetOf<Pair<String, IntelligenceEffort>>()
+        val ordinary = IntelligenceExecutionOwner.ORDINARY
+        val specialized = mapOf(
+            "Research" to IntelligenceExecutionOwner.RESEARCH,
+            "Combined" to IntelligenceExecutionOwner.COMBINED,
+            "GitHub" to IntelligenceExecutionOwner.GITHUB,
+            "Gateway" to IntelligenceExecutionOwner.GATEWAY
+        )
+        for ((name, options, prompt) in cases) {
+            val web = WebTurnBindings.resolve(options.normalized(), prompt, options.limitedBy(mobile = true, metered = false, batterySaver = false))
+            for ((index, effort) in IntelligenceEffort.entries.withIndex()) {
+                val route = IntelligenceTurnRoute(
+                    effort = IntelligenceEffort.fromSlider(index, ultraEnabled = true),
+                    translation = false,
+                    combined = name == "Combined",
+                    repository = name == "GitHub",
+                    gateway = name == "Gateway",
+                    research = name == "Research",
+                    spoken = name == "Voice"
+                )
+                val label = "$name / $effort"
+                assertEquals(label, effort, route.effort)
+                assertEquals(label, specialized[name] ?: ordinary, route.owner)
+                assertEquals(label, name in setOf("Private", "Temporary"), route.transientWork(name == "Private", name == "Temporary"))
+                assertTrue(label, route.transientWork(false, null))
+                if (name == "Multi") {
+                    assertTrue(route.participantKey("turn", "first") != route.participantKey("turn", "second"))
+                }
+                val detail = ResponseDetail.forRequest(prompt, route.effort, null, route.spoken)
+                assertEquals(label, if (name == "Voice") ResponseDetail.NORMAL else ResponseDetail.forEffort(effort), detail)
+                val expectedChecks = if (name in specialized) 0 else listOf(0, 1, 2, 3, 4, 4)[index]
+                assertEquals(label, expectedChecks, route.advisoryLimit(true, true, false, false))
+                assertEquals(label, 0, route.advisoryLimit(true, true, true, false))
+                assertEquals(label, 0, route.advisoryLimit(true, false, false, false))
+                assertEquals(label, 0, route.advisoryLimit(true, true, false, true))
+                val policy = requireNotNull(AdaptiveWebSearch.forEffort(route.effort, web.search, detail, web.read, web.rules))
+                assertEquals(label, name !in setOf("GitHub", "Private", "Temporary"), policy.searchAllowed)
+                assertEquals(label, name !in setOf("GitHub", "Private"), policy.pagesAllowed)
+                assertEquals(null, route.acquisition(policy.receipt(), failed = false))
+                if (web.search) {
+                    val contract = SearchEvidenceContract.resolve("Is Orion Example dead?", policy, emptyList())
+                    assertTrue(label, contract.narrowLookup)
+                    assertFalse(label, SearchEvidenceContract.resolve("Research Orion Example in depth using 6 independent sources", policy, emptyList()).narrowLookup)
+                    policy.observedSources(kotlinx.serialization.json.Json.parseToJsonElement("""{"engines":[{"outcome":"cooldown","dispatched":false}]}""").jsonObject)
+                    assertEquals(label, "Search cooling down · live check unavailable", route.acquisition(policy.receipt(), failed = true))
+                    policy.reused(1)
+                    val preview = buildJsonObject {
+                        put("url", "https://apnews.com/one")
+                        put("snippet", "Orion Example has died at age 71, according to his family.")
+                    }
+                    policy.observedEvidence(contract.assess(listOf(preview)))
+                    val observed = requireNotNull(route.acquisition(policy.receipt(), failed = false))
+                    assertTrue(label, "previews only" in observed && "reused results" in observed)
+                    assertFalse(label, "verified" in observed)
+                }
+                seen += name to effort
+            }
+        }
+        assertEquals(54, seen.size)
+    }
 
     @Test fun allDeliveryPoliciesAcrossEveryEffort() {
         val seen = mutableSetOf<Pair<String, IntelligenceEffort>>()

@@ -266,10 +266,10 @@ internal class ClaimEvidenceGraph(task: String) {
             portuguese.containsMatchIn(task) -> listOf("fontes primárias", "métodos e resultados", "limitações", "evidências conflitantes", "desenvolvimentos recentes")
             spanish.containsMatchIn(task) -> listOf("fuentes primarias", "métodos y resultados", "limitaciones", "evidencia contradictoria", "avances recientes")
             event.containsMatchIn(task) -> listOf(
+                "official confirmation date timeline",
                 "documented prior history and events",
                 "reported health history medical examiner findings",
                 "later investigation findings corrections",
-                "official confirmation date timeline",
                 "timeline preceding the event",
                 "independent reporting disputed accounts",
                 "relevant background and consequences"

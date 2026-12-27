@@ -88,6 +88,9 @@ def main():
     def header(package):
         return 'package dev.chungjungsoo.gptmobile.data.' + package + '\nimport kotlinx.serialization.*\nimport kotlinx.serialization.json.*\n'
     declarations = {
+        'ContinuationTrigger.kt': header('agent') + declaration('agent/OutputLimitRecoverySession.kt', 'internal enum class ContinuationTrigger', '\n\n'),
+        'ModelIdentifier.kt': header('diagnostics') + declaration('diagnostics/OutputFingerprint.kt', 'private val modelIdentifier', '\n\ndata class OutputTraceOwner'),
+        'LocalGatewayTurn.kt': declaration('network/gateway/GatewayExecution.kt', 'package dev.chungjungsoo.gptmobile.data.network.gateway', '\n@Serializable\ninternal data class GatewayExecution'),
         'RetryConfig.kt': header('network') + 'object ResilientStreamingClient {\n' +
             declaration('network/ResilientStreamingClient.kt', '    data class RetryConfig(', '\n\n') + '\n}\n',
         'GatewayExclusiveConnectionKey.kt': header('network.gateway') + 'import dev.chungjungsoo.gptmobile.data.research.researchHash\n' +
@@ -162,7 +165,7 @@ import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 object ProviderElapsedClock { fun now()=System.nanoTime()/1_000_000L }
 data class ProviderResponseTiming(val responseHeadersMs:Long?=null)
-data class ProviderRequestConfig(val apiUrl:String, val token:String?, val providerType:String?=null, val selectedModel:String?=null, val profileRevision:String?=null, val configuredProfileReasoning:Boolean?=null, val allowReasoning:Boolean=true, val reasoningMode:ReasoningMode=ReasoningMode.AUTO, val maximizeReasoning:Boolean=false, val requestedIntelligenceEffort:IntelligenceEffort?=null, val reasoningPreferenceSource:String?=null, val reasoningCapabilityRouting:String?=null, val reasoningFallbackCandidatesPresent:Boolean=false, val reasoningControlIntentionallyOmitted:Boolean=false,val requestRole:String="primary",val requireGatewayConversation:Boolean=false,val gatewayExclusiveLevel:String?=null,val freeProvider:String?=null)
+data class ProviderRequestConfig(val apiUrl:String, val token:String?, val providerType:String?=null, val selectedModel:String?=null, val profileRevision:String?=null, val configuredProfileReasoning:Boolean?=null, val allowReasoning:Boolean=true, val reasoningMode:ReasoningMode=ReasoningMode.AUTO, val maximizeReasoning:Boolean=false, val requestedIntelligenceEffort:IntelligenceEffort?=null, val reasoningPreferenceSource:String?=null, val reasoningCapabilityRouting:String?=null, val reasoningFallbackCandidatesPresent:Boolean=false, val reasoningControlIntentionallyOmitted:Boolean=false,val requestRole:String="primary",val requireGatewayConversation:Boolean=false,val gatewayExclusiveLevel:String?=null,val freeProvider:String?=null,val gatewayExecutionTelemetry:Boolean=false,val profileUid:String?=null)
 '''
     }
     for name, body in ports.items():

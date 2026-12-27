@@ -88,7 +88,7 @@ def main():
         'crawl/CrawlerIntelligenceController.kt', 'crawl/CrawlerProfileResolver.kt',
         'crawl/GatewayCrawlController.kt', 'crawl/GatewayCrawlProtocol.kt', 'network/gateway/GatewayWebFilters.kt',
         'agent/ToolContractFingerprint.kt', 'agent/StatusAnswerPolicy.kt', 'agent/DirectFactRoute.kt',
-        'agent/AdaptiveIntelligenceController.kt', 'agent/SafetyCriticalIntent.kt',
+        'agent/IntelligenceTurnRoute.kt', 'agent/AdaptiveIntelligenceController.kt', 'agent/SafetyCriticalIntent.kt',
         'agent/SourceAcquisitionIntent.kt', 'agent/tool/CurrentTemperature.kt', 'agent/tool/PublicSearchPage.kt', 'retrieval/RetrievalDeadline.kt',
         'delegation/CanonicalModelIdentity.kt', 'github/GatewayChatProfilePolicy.kt',
         'model/CrawlerIntelligenceSettings.kt', 'model/ClientType.kt', 'model/FreeAiProvider.kt',
@@ -101,7 +101,7 @@ def main():
         'agent/ResponseDetail.kt', 'github/GitHubRequestMaterial.kt', 'agent/ResearchReaderHealth.kt', 'agent/ToolOutcome.kt',
         'research/academic/ResearchConnectivityGate.kt', 'research/SourceContentValidator.kt',
         'agent/tool/ResearchReaderOutcome.kt', 'agent/tool/PassageSelection.kt',
-        'agent/tool/SearchEvidenceContract.kt', 'agent/tool/ClaimEvidenceGraph.kt',
+        'agent/tool/ResearchAcquisitionPlan.kt', 'agent/tool/ReadUrlOrigin.kt', 'agent/tool/SearchEvidenceContract.kt', 'agent/tool/ClaimEvidenceGraph.kt',
         'agent/tool/SearchServiceHealth.kt', 'agent/tool/ProResearchPresentation.kt',
         'agent/tool/SearchMergePolicy.kt', 'agent/tool/SnippetFingerprint.kt', 'model/SearchSafeSearch.kt', 'model/SearchResultOrder.kt',
         'model/WebSearchOptions.kt', 'repository/WebTurnBindings.kt',
@@ -160,6 +160,7 @@ def main():
             selected('network/gateway/GatewayWebClient.kt', 'internal class GatewayWebSession(', '\nclass GatewayWebClient') +
             selected('network/gateway/GatewayAPIImpl.kt', 'internal class GatewayCapabilityDiscoveryException(', '\nprivate data class GatewayCapabilityDecodeIssue'),
         'IntelligenceLookup.kt': header('agent') +
+            selected('agent/IntelligenceExecutionPolicy.kt', 'internal enum class IntelligenceExecutionOwner', '\n\n/**') + '\n' +
             selected('agent/IntelligenceExecutionPolicy.kt', 'internal enum class IntelligenceTaskKind', '\n\n/**') + '\n' +
             'internal object IntelligenceExecutionPolicy {\n' +
             selected('agent/IntelligenceExecutionPolicy.kt', '        private val greeting', '        private fun complex') +

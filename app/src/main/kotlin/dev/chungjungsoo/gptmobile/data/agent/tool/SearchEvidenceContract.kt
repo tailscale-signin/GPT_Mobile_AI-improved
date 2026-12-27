@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
+import dev.chungjungsoo.gptmobile.data.agent.AdaptiveIntelligenceController
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy
 import dev.chungjungsoo.gptmobile.data.agent.StatusAnswerPolicy
@@ -161,17 +162,73 @@ internal data class SearchEvidenceContract(
     val requestedSources = requestedCount(task, sourceCount)
     val requestedPublishers = requestedCount(task, independentCount)
 
-    // A focused question keeps the shortest route only at Instant and Fast, or when the
-    // request itself asks for brevity. Higher levels were chosen for more context.
-    val focusedFact = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.briefLookup(task) &&
+    // Scope and answer length are separate. A one-fact question can merit a page check
+    // and a reviewer even when no additional research topics are useful.
+    private val demand = AdaptiveIntelligenceController.classify(task)
+    private val status = IntelligenceExecutionPolicy.atomicLookup(task)
+    val narrowLookup = effort != null &&
+        !AuthoritativeSearchEvidence.verificationRequested(task) &&
+        requestedSources == 0 &&
+        requestedPublishers == 0 &&
+        requestedCount(task, pageCount) == 0 &&
+        !demand.explicitDepth &&
+        !demand.ambiguous &&
+        demand.objectives == 1 &&
+        (status || demand.simple && (IntelligenceExecutionPolicy.briefLookup(task) || AuthoritativeSearchEvidence.focusedLookup(task)))
+
+    // A soft ceiling only for optional acquisition. Explicit scope, contradictory
+    // reports, missing required evidence and higher-risk work retain their budgets.
+    val lookup = effort?.takeIf { narrowLookup }?.let { AdaptiveIntelligenceController.lookupWindow(it.name) }
+
+    fun enoughLeads(sources: List<JsonObject>): Boolean {
+        if (!narrowLookup || sources.size < 2 || AuthoritativeSearchEvidence.conflicts(task, sources)) return false
+        val origins = mutableSetOf<String>()
+        val texts = mutableSetOf<Set<String>>()
+        for (source in sources.take(100)) {
+            val origin = publisher(source) ?: continue
+            if (origin in origins || !AuthoritativeSearchEvidence.sufficient(task, listOf(source))) continue
+            val words = PassageSelection.words(source.text("snippet"))
+            if (words.size < 4 || !texts.add(words)) continue
+            origins.add(origin)
+            if (origins.size >= 2) return true
+        }
+        return false
+    }
+
+    /** Only passages from different publishers can end the optional reading wave.
+     * A title, even one from a preferred publisher, cannot stand in for the page. */
+    fun enoughForAnswer(sources: List<JsonObject>): Boolean {
+        if (!narrowLookup || !acquisitionReady(sources)) return false
+        val pages = sources.filter { it.text("pageText").isNotBlank() }
+        if (pages.size < 2 || ResearchAcquisitionPlan(task).allDatedPagesStale(pages)) return false
+        val passages = pages.map { page ->
+            JsonObject(page + mapOf("title" to JsonPrimitive(""), "snippet" to page.getValue("pageText")))
+        }
+        if (status || AuthoritativeSearchEvidence.preferredDomains(task).isNotEmpty()) return enoughLeads(passages)
+        return AuthoritativeSearchEvidence.reusable(task, distinctEvidence(task, passages))
+    }
+
+    val focusedFact = IntelligenceExecutionPolicy.briefLookup(task) &&
         !AuthoritativeSearchEvidence.verificationRequested(task) &&
         requestedSources == 0 &&
         requestedPublishers == 0 &&
         !AuthoritativeSearchEvidence.contextual(effort, task)
-    val discoveryDirections: List<String> = if (focusedFact) {
-        emptyList()
-    } else {
-        when (effort) {
+    val discoveryDirections: List<String> = when {
+        focusedFact -> emptyList()
+        narrowLookup && status -> listOf(
+            "official confirmation date timeline",
+            "independent news report primary statement",
+            "corrections disputed accounts",
+            "public statement verified date"
+        ).take(
+            when (effort) {
+                IntelligenceEffort.ULTRA -> 4
+                IntelligenceEffort.PRO -> 2
+                else -> 1
+            }
+        )
+        narrowLookup -> if (effort != null && effort > IntelligenceEffort.FAST) listOf("primary source official record") else emptyList()
+        else -> when (effort) {
             IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> ProResearchPresentation.directions(task, ClaimEvidenceGraph.directions(task))
             IntelligenceEffort.DEEP -> ClaimEvidenceGraph.directions(task).take(3)
             IntelligenceEffort.BALANCED -> ClaimEvidenceGraph.directions(task).take(1)
@@ -254,10 +311,13 @@ internal data class SearchEvidenceContract(
     fun acquisitionReady(sources: List<JsonObject>): Boolean = assess(sources).unresolvedReasons.isEmpty()
 
     fun guidance(receipt: SearchEvidenceReceipt): String = buildString {
-        if (!focusedFact && effort?.isProOrUltra == true) append(ProResearchPresentation.guidance(task))
+        if (!focusedFact && !narrowLookup && effort?.isProOrUltra == true) append(ProResearchPresentation.guidance(task))
         if (IntelligenceExecutionPolicy.atomicLookup(task)) {
             append(StatusAnswerPolicy(System.currentTimeMillis()).guidance).append(' ')
             append("Lead with the direct answer in a short paragraph. Include only distinct, relevant context. Cite each source once near its claim. Avoid repeated links, long biographies and duplicate source lists. ")
+            append("Identify the exact fact in dispute. A disagreement about a secondary detail does not invalidate a supported answer. Omit unnecessary disputed details. ")
+        } else if (narrowLookup) {
+            append("Answer the single question directly. Include the applicable date or unit and cite its supporting passage. ")
         } else if (discoveryDirections.isNotEmpty()) {
             append("Lead with the direct answer. Develop all material, distinct findings supported by the retained passages. Include documented prior history, dated events, relevant symptoms or conditions, later investigations, corrections, consequences and remaining questions when applicable. Attribute reported claims to their sources. Separate observed history from proven causes. Do not infer warning signs or causation from a later outcome. Respect explicit brevity. Never count syndicated versions, translations or the same statement as independent confirmation. ")
         }

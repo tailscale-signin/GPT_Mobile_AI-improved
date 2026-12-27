@@ -7,6 +7,7 @@ import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterIdentity
 import java.security.MessageDigest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
 /** Resolve after merging connection and profile restrictions. OpenRouter orders
@@ -16,6 +17,18 @@ internal data class OpenRouterTurnRouting(
     val fallbackModels: List<String>,
     val sessionId: String?
 ) {
+    /** Recheck freshness at serialization. Sorting hosts never changes the accepted model. */
+    fun reasoningLimits(apiUrl: String?, model: String, profile: String?): OpenRouterCatalogLimits.Limits? {
+        if (fallbackModels.isNotEmpty()) return null
+        return OpenRouterCatalogLimits.observation(
+            "OPENROUTER",
+            apiUrl,
+            model,
+            profile,
+            reasoningProvider = Json.encodeToJsonElement(OpenRouterProviderRouting.serializer(), provider).jsonObject
+        ).limits
+    }
+
     companion object {
         fun resolve(
             policy: OpenRouterProviderRouting,

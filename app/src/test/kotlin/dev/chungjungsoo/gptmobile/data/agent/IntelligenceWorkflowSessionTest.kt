@@ -31,6 +31,39 @@ import org.junit.Test
 class IntelligenceWorkflowSessionTest {
 
     @Test
+    fun reviewerAgreementCannotHideAMissingClaimCitationAndBadRepairCannotRemoveOne() = runBlocking {
+        val first = "The trial enrolled 120 participants."
+        val second = "The trial lasted 30 days."
+        val ref = "[trial](https://study.example/trial)"
+        val passage = "$first $second"
+        val source = SearchEvidenceSource.capture("S1", "https://study.example/trial", passage, passage, "PAGE_EXCERPT", true, "[S1] $passage $ref")
+        for (gap in listOf(true, false)) {
+            val fixture = Fixture(IntelligenceEffort.BALANCED, "Research the trial size and duration")
+            fixture.context = source.renderedRecord
+            fixture.sources = listOf(source)
+            val draft = if (gap) "$first $ref $second" else "$first $ref $second $ref"
+            fixture.primary = { answer(draft, "primary-call") }
+            fixture.response = { role, instruction ->
+                when (role) {
+                    IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)
+                    IntelligenceWorkflowSession.REVIEW_ROLE -> {
+                        assertEquals(gap, "claimCitationGaps" in reviewPacket(instruction))
+                        answer(verdict(instruction, if (gap) "CONSISTENT" else "REVISE"))
+                    }
+                    else -> answer("$first $ref $second", "repair-call")
+                }
+            }
+            val session = fixture.session()
+            val events = session.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(draft, events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
+            assertEquals(0, session.receipt().correctionsApplied)
+            assertEquals(if (gap) "CHECK_CITATION_GAP" else "CORRECTION_CITATION_GAP", session.receipt().stopReason)
+            assertEquals("Citation support incomplete", session.receipt().progressLabel())
+            assertEquals("UNRESOLVED", session.receipt().json().getValue("verificationStatus").jsonPrimitive.content)
+        }
+    }
+
+    @Test
     fun evidenceRejectionAcquiresThenWritesTheNewSourcesInBeforeTheLastCheck() = runBlocking {
         val fixture = Fixture(task = "Research medical treatment risks")
         fixture.gaps = listOf("NO_READABLE_SOURCE")
@@ -136,6 +169,16 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun successfulInitialReviewDoesNotClaimIndependentVerification() = runBlocking {
+        val session = Fixture(IntelligenceEffort.BALANCED).session()
+        session.streamRound(emptyList(), emptyList()).toList()
+        val receipt = session.receipt()
+        assertEquals("Draft passed the model check", receipt.progressLabel())
+        assertEquals(JsonPrimitive(false), receipt.json()["independentVerification"])
+        assertEquals(null, receipt.copy(completedChecks = 0).progressLabel())
+    }
+
+    @Test
     fun selectedModelAgreementCannotEraseNativeEvidenceGaps() = runBlocking {
         val fixture = Fixture(effort = IntelligenceEffort.BALANCED)
         fixture.gaps = listOf("REQUESTED_PAGE_READ_FAILED")
@@ -144,6 +187,7 @@ class IntelligenceWorkflowSessionTest {
         assertEquals("CONSISTENT", session.receipt().reviewStatus)
         assertTrue("SOURCE_ACQUISITION_GAPS" in session.receipt().unresolvedReasons)
         assertEquals("EVIDENCE_GAPS_REMAIN", session.receipt().stopReason)
+        assertEquals("Model check found gaps", session.receipt().progressLabel())
         assertTrue(events.filterIsInstance<ProviderEvent.Notice>().any { it.persistent && "limitations" in it.message })
     }
 
@@ -451,6 +495,8 @@ class IntelligenceWorkflowSessionTest {
         assertEquals(2, receipt.completedChecks)
         assertEquals(1, receipt.correctionsApplied)
         assertEquals("SELECTED_MODEL_CHECK_COMPLETED", receipt.stopReason)
+        assertEquals("Updated answer passed the model check", receipt.progressLabel())
+        assertTrue(fixture.receipts.filter { it.stopReason == "IN_PROGRESS" }.all { it.progressLabel() == null })
         assertEquals(JsonPrimitive(false), receipt.json()["independentVerification"])
         assertEquals(4, events.filterIsInstance<ProviderEvent.Usage>().count { it.advisoryRole != null })
         assertTrue(fixture.helperCatalogs.all { it.isEmpty() })
@@ -475,6 +521,7 @@ class IntelligenceWorkflowSessionTest {
         val events = session.streamRound(emptyList(), emptyList()).toList()
         assertEquals(3, session.receipt().advisoryReservations)
         assertEquals("CORRECTED_NOT_RECHECKED", session.receipt().reviewStatus)
+        assertEquals("Answer updated · no follow-up check recorded", session.receipt().progressLabel())
         assertTrue(events.filterIsInstance<ProviderEvent.Notice>().any { it.persistent && "not been independently verified" in it.message })
         assertEquals(listOf("corrected"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
     }
@@ -551,6 +598,7 @@ class IntelligenceWorkflowSessionTest {
         assertEquals(0, session.receipt().advisoryReservations)
         assertTrue("SHARED_TASK_BUDGET" in session.receipt().unresolvedReasons)
         assertEquals("NOT_COMPLETED", session.receipt().reviewStatus)
+        assertEquals("Model check incomplete", session.receipt().progressLabel())
     }
 
     @Test
@@ -974,6 +1022,7 @@ class IntelligenceWorkflowSessionTest {
             assertEquals(task, candidate, events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
             assertEquals("primary-call", events.filterIsInstance<ProviderEvent.TextDelta>().single().lineage.invocationId)
             assertEquals("CORRECTION_REJECTED", session.receipt().reviewStatus)
+            assertEquals("Edit rejected · original answer retained", session.receipt().progressLabel())
             assertEquals(0, session.receipt().correctionsApplied)
             assertTrue("ANSWER_CORRECTION_REQUESTED" in session.receipt().unresolvedReasons)
             assertTrue("CORRECTION_OUTPUT_CONTRACT_FAILED" in session.receipt().unresolvedReasons)
@@ -1826,6 +1875,7 @@ class IntelligenceWorkflowSessionTest {
         var commitCanceledSave = false
         var loadCalls = 0
         var context = "available source excerpts"
+        var sources = emptyList<SearchEvidenceSource>()
         var gaps = emptyList<String>()
         var recover: suspend () -> Boolean = { false }
         val trace = mutableListOf<String>()
@@ -1903,7 +1953,8 @@ class IntelligenceWorkflowSessionTest {
             clock = { now },
             evidenceGaps = { gaps },
             recoverEvidence = { recover() },
-            revision = revision
+            revision = revision,
+            citationSources = { sources }
         )
     }
 

@@ -746,7 +746,7 @@ class OpenAICompatibleAdapter @Inject constructor(
                 isOpenRouter -> OpenRouterTurnReasoning.request(
                     platform.reasoning,
                     constraints,
-                    dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.forRequest(platform.compatibleType.name, platform.apiUrl, platform.model, platform.openRouterRouting),
+                    roundRouting?.reasoningLimits(platform.apiUrl, platform.model, platform.openRouterRouting),
                     fallbackModels.isNotEmpty(),
                     mechanicalReasoning,
                     automaticVisibleDelivery,

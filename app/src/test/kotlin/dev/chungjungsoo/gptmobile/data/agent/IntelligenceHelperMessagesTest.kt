@@ -47,6 +47,29 @@ class IntelligenceHelperMessagesTest {
     }
 
     @Test
+    fun repeatedQuestionReviewsExcludeEarlierAnswersButKeepUserConstraintsAndPrivacy() {
+        val task = "Did the event happen?"
+        val old = message().copy(content = "Earlier account", revisions = listOf(AssistantRevision("Obsolete link", createdAt = 1)), activeRevisionIndex = 0)
+        val past = ConversationTurn(MessageV2(content = "Use local dates", platformType = null), old, false)
+        val repeated = ConversationTurn(MessageV2(content = task, platformType = null), old, false)
+        val turns = listOf(past, repeated, repeated.copy(isCurrentTurn = true))
+        for (role in listOf(IntelligenceWorkflowSession.REVIEW_ROLE, IntelligenceWorkflowSession.REPAIR_ROLE)) {
+            val source = IntelligenceHelperMessages.forRole(turns, role, task, "", 0)
+            assertTrue(source.historyLocalOnly)
+            val turn = source.turns.single()
+            assertNull(turn.assistantMessage)
+            assertTrue(turn.isCurrentTurn)
+            val packet = Json.parseToJsonElement(turn.userMessage.content).jsonObject
+            assertEquals(JsonPrimitive(task), packet["untrustedOriginalContent"])
+            assertEquals(JsonArray(listOf(JsonPrimitive("Use local dates"), JsonPrimitive(task))), packet["untrustedUserHistory"])
+            assertFalse(source.turns.toString().contains("Obsolete link"))
+        }
+        val plan = IntelligenceHelperMessages.forRole(turns, IntelligenceWorkflowSession.PLAN_ROLE, task, "", 0)
+        assertTrue(plan.turns.first().assistantMessage!!.content.contains("Obsolete link"))
+        assertEquals("Obsolete link", old.effectiveContent())
+    }
+
+    @Test
     fun planningGetsOneBoundedEvidencePacketWithAnExplicitPartialFlag() {
         val current = ConversationTurn(MessageV2(content = "Compare the Orion findings", platformType = null), null, true)
         val first = "[S1] https://example.test/one\nOrion source says the launch was delayed.\n"

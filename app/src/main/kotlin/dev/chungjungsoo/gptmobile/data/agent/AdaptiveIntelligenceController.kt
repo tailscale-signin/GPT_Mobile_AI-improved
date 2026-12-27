@@ -129,6 +129,20 @@ internal object AdaptiveIntelligenceController {
         else -> error("Unknown intelligence level")
     }
 
+    /** Optional exploration after the core evidence has been obtained. These
+     * targets do not replace the accepted deadline, source requirements or grants. */
+    data class LookupWindow(val optionalPages: Int, val answerTargetMillis: Long)
+
+    fun lookupWindow(level: String): LookupWindow = when (level) {
+        "INSTANT" -> LookupWindow(2, 3_000L)
+        "FAST" -> LookupWindow(3, 5_000L)
+        "BALANCED" -> LookupWindow(5, 8_000L)
+        "DEEP" -> LookupWindow(8, 12_000L)
+        "PRO" -> LookupWindow(12, 18_000L)
+        "ULTRA" -> LookupWindow(16, 15_000L)
+        else -> error("Unknown intelligence level")
+    }
+
     enum class Action { FINISH, VERIFY_CONFLICT, FILL_GAP, CHANGE_SOURCE, DELIVER_PARTIAL, CONTINUE }
 
     data class Progress(

@@ -146,7 +146,25 @@ internal class AdaptiveWebSearch(
 
     @Volatile private var sourceHealth: List<dev.chungjungsoo.gptmobile.data.diagnostics.SearchSourceHealth> = emptyList()
 
-    fun observedSources(payload: JsonObject?) {
+    @Volatile private var blockedSearchUntil = 0L
+    val searchCoolingDown: Boolean get() = blockedSearchUntil > System.currentTimeMillis()
+
+    /** Only an aggregate receipt proving that all selected engines refused can stop
+     * optional discovery. Independent page reads retain their own authorization. */
+    fun observedSearch(result: AgentToolResult, payload: JsonObject?) {
+        val cooldown = if (result.errorCode in setOf("CHALLENGE", "PROVIDER_COOLDOWN", "RATE_LIMITED") &&
+            SearchAllowanceFinalization.pauseAggregate(listOf(result))
+        ) {
+            (result.executionReceipt?.get("cooldownUntil") as? JsonPrimitive)?.content?.toLongOrNull()
+                ?.takeIf { it > System.currentTimeMillis() }
+        } else {
+            null
+        }
+        if (cooldown != null) blockedSearchUntil = cooldown
+        observedSources(payload, cooldown)
+    }
+
+    fun observedSources(payload: JsonObject?, aggregateCooldown: Long? = null) {
         val engines = payload?.get("engines") as? kotlinx.serialization.json.JsonArray ?: return
         val outcomes = setOf("success", "superseded", "partial_success", "empty", "challenge", "timeout", "dns_failed", "unavailable", "cooldown", "rate_limited", "authentication_failed", "denied", "access_blocked", "budget_exhausted", "effort_exhausted", "policy_skipped", "malformed_response", "failed", "unstructured", "invalid_request", "empty_budget", "duplicate")
         sourceHealth = engines.take(32).mapIndexedNotNull { index, item ->
@@ -154,7 +172,8 @@ internal class AdaptiveWebSearch(
             val outcome = (engine["outcome"] as? JsonPrimitive)?.content?.takeIf { it in outcomes } ?: "unknown"
             val metadata = engine["providerMetadata"] as? JsonObject
             val until = (metadata?.get("cooldownUntil") as? JsonPrimitive)?.content?.toLongOrNull()?.takeIf { it > 0 }
-            dev.chungjungsoo.gptmobile.data.diagnostics.SearchSourceHealth(index, outcome, engine["dispatched"] == JsonPrimitive(true), until)
+            val retryAt = until ?: aggregateCooldown?.takeIf { engines.size == 1 && outcome in setOf("challenge", "cooldown", "rate_limited") }
+            dev.chungjungsoo.gptmobile.data.diagnostics.SearchSourceHealth(index, outcome, engine["dispatched"] == JsonPrimitive(true), retryAt)
         }
     }
 
@@ -322,6 +341,7 @@ internal object SearchAllowanceFinalization {
             val reader = AgentToolCapability.PAGE_READER in capabilities
             when {
                 tool.ordinaryResultAllowanceSpent -> true
+                search && !reader && tool.definition.name == "web_search" && policy?.searchCoolingDown == true -> true
                 search && reader -> searchesSpent && pagesSpent
                 search -> searchesSpent
                 reader -> pagesSpent
@@ -337,12 +357,12 @@ internal object SearchAllowanceFinalization {
 
     private fun allEnginesRejected(result: AgentToolResult): Boolean {
         if (!result.isError || result.sharedResult) return false
-        val challenge = result.errorCode == "CHALLENGE"
-        if (result.dispatched != challenge) return false
+        val refusedByProvider = result.errorCode in setOf("CHALLENGE", "RATE_LIMITED")
+        if (result.dispatched != refusedByProvider) return false
         val receipt = result.executionReceipt ?: return false
         val count = (receipt["providerCount"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return false
         val rejected = when (result.errorCode) {
-            "CHALLENGE", "PROVIDER_COOLDOWN" -> 0
+            "CHALLENGE", "PROVIDER_COOLDOWN", "RATE_LIMITED" -> 0
             "SEARCH_EFFORT_EXHAUSTED" -> count
             else -> return false
         }
@@ -351,12 +371,12 @@ internal object SearchAllowanceFinalization {
             receipt["callId"] == JsonPrimitive(result.callId) &&
             receipt["provider"] == JsonPrimitive("selected_search_engines") &&
             receipt["phase"] == JsonPrimitive("SEARCH_AGGREGATION") &&
-            receipt["state"] == JsonPrimitive(if (challenge) "FAILED" else "PRECHECK_REJECTED") &&
+            receipt["state"] == JsonPrimitive(if (refusedByProvider) "FAILED" else "PRECHECK_REJECTED") &&
             receipt["errorCode"] == JsonPrimitive(result.errorCode) &&
             receipt["attemptCount"] == JsonPrimitive(count) &&
             receipt["budgetRejectedAttemptCount"] == JsonPrimitive(rejected) &&
             receipt["completedProviders"] == JsonPrimitive(0) &&
-            receipt["dispatchedAttemptCount"] == JsonPrimitive(if (challenge) count else 0) &&
+            receipt["dispatchedAttemptCount"] == JsonPrimitive(if (refusedByProvider) count else 0) &&
             receipt["returnedSources"] == JsonPrimitive(0) &&
             receipt["requires_reconciliation"]?.let { it != JsonPrimitive(false) } != true &&
             receipt["dispatched"]?.let { it != JsonPrimitive(result.dispatched) } != true

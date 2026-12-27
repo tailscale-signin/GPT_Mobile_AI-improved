@@ -62,7 +62,7 @@ def main() -> int:
         if not jar.is_file() or sha(jar) not in pins.get(jar.name, set()):
             raise ValueError('Dependency differs from repository pins: ' + jar.name)
     base = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/'
-    tests = ['AdaptiveIntelligenceControllerTest', 'IntelligenceResearchPacketTest', 'IntelligenceEffortTest', 'IntelligenceExecutionPolicyTest', 'IntelligenceHelperMessagesTest', 'IntelligenceWorkflowSessionTest', 'IntelligenceTurnExecutionTest', 'IntelligencePublicationTest', 'IntelligenceCheckpointJournalTest', 'AnswerValidationFailureTest', 'ProviderFailureFallbackTest', 'UnsentCapacityReplanTest', 'ResearchAnswerPatchTest',
+    tests = ['AdaptiveIntelligenceControllerTest', 'IntelligenceResearchPacketTest', 'IntelligenceEffortTest', 'IntelligenceExecutionPolicyTest', 'IntelligenceHelperMessagesTest', 'IntelligenceWorkflowSessionTest', 'IntelligenceTurnExecutionTest', 'IntelligencePublicationTest', 'IntelligenceCheckpointJournalTest', 'AnswerValidationFailureTest', 'ProviderFailureFallbackTest', 'UnsentCapacityReplanTest', 'ResearchAnswerPatchTest', 'ClaimCitationCheckTest', 'CitationLinksTest',
              'BoundedTaskReasoningTest', 'RequestedNumericAnswerTest', 'StructuredTaskVerificationTest', 'AnswerValidationStructuredTest']
     network_tests = ['ProviderReportedChargeTest', 'NetworkFailureKindTest']
     owners = ['agent/AdaptiveIntelligenceController.kt', 'agent/ResponseDetail.kt', 'model/AnswerDataset.kt', 'model/VisualSpecV2.kt', 'model/VisualNumericalValidation.kt', 'model/AnswerVisualCompletion.kt', 'model/NumericalClaimCheck.kt', 'agent/IntelligenceResearchPacket.kt', 'agent/IntelligenceEffort.kt', 'agent/IntelligenceExecutionPolicy.kt', 'agent/IntelligenceWorkflowSession.kt', 'agent/IntelligenceCheckpointJournal.kt',
@@ -77,7 +77,7 @@ def main() -> int:
               'agent/ProviderUsageAccounting.kt', 'diagnostics/OutputPublication.kt',
               'agent/RequestedFinalOutput.kt', 'agent/RequestedNumericAnswer.kt', 'agent/LinearAnswerVerification.kt',
               'agent/BoundedTaskReasoning.kt', 'agent/StructuredTaskVerification.kt',
-              'agent/AnswerBlockRepair.kt', 'agent/ChartIntelligence.kt', 'agent/CitationLinks.kt',
+              'agent/AnswerBlockRepair.kt', 'agent/ChartIntelligence.kt', 'agent/CitationLinks.kt', 'agent/ClaimCitationCheck.kt',
               'agent/ContinuationBoundary.kt', 'agent/DirectFactRoute.kt', 'agent/InstantAnswerBudget.kt',
               'agent/ReviewedAnswerRevision.kt', 'agent/SafetyCriticalIntent.kt', 'agent/StatusAnswerPolicy.kt',
               'agent/ToolContractFingerprint.kt', 'agent/tool/SearchUrlIdentity.kt', 'network/SearchEvidenceDispatch.kt',
@@ -172,7 +172,8 @@ import kotlinx.serialization.json.jsonObject
 import org.junit.Test
 import org.junit.Assert.*
 class RepositoryHelperProjectionWiringTest {
-    private fun benchmark(turns:List<ConversationTurn>, privatePass:Boolean):List<ConversationTurn> {
+    private fun benchmark(turns:List<ConversationTurn>, privatePass:Boolean, role:String=IntelligenceWorkflowSession.REVIEW_ROLE):List<ConversationTurn> {
+        val acceptedTask = turns.last().userMessage.effectiveContent()
 ''' + benchmark_line + '\n' + benchmark_turns + '''
         return passTurns
     }
@@ -197,6 +198,9 @@ class RepositoryHelperProjectionWiringTest {
         assertSame(turns, benchmark(turns, false))
         val projected = benchmark(turns, true)
         assertEquals(projected, ordinary(turns).turns)
+        assertNull(projected.single().assistantMessage)
+        assertNull(benchmark(turns, true, IntelligenceWorkflowSession.REPAIR_ROLE).single().assistantMessage)
+        assertNotNull(benchmark(turns, true, IntelligenceWorkflowSession.PLAN_ROLE).single().assistantMessage)
         assertEquals(JsonPrimitive("Selected"), Json.parseToJsonElement(projected.single().userMessage.effectiveContent()).jsonObject["untrustedOriginalContent"])
     }
     @Test fun preparedEvidenceHasOneBoundedPlannerViewAndIsAbsentFromReviewConversation() {
@@ -217,11 +221,14 @@ class RepositoryHelperProjectionWiringTest {
             assertTrue(text.contains("Shared research handoff"))
             assertFalse(original.toString().contains("Private connected context"))
             assertFalse(text.contains(evidence))
-            assertEquals(JsonPrimitive("Earlier question"), Json.parseToJsonElement(source.turns.first().userMessage.effectiveContent()).jsonObject["untrustedOriginalContent"])
             if (role == IntelligenceWorkflowSession.PLAN_ROLE) {
+                assertEquals(JsonPrimitive("Earlier question"), Json.parseToJsonElement(source.turns.first().userMessage.effectiveContent()).jsonObject["untrustedOriginalContent"])
                 assertTrue((original.getValue("untrustedAvailableEvidence") as JsonPrimitive).content.length <= 64)
                 assertEquals(JsonPrimitive(true), original["availableEvidenceTruncated"])
             } else {
+                assertNull(source.turns.single().assistantMessage)
+                assertEquals(kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive("Earlier question"))), original["untrustedUserHistory"])
+                assertFalse(original.toString().contains("Earlier answer"))
                 assertFalse(original.containsKey("untrustedAvailableEvidence"))
             }
         }

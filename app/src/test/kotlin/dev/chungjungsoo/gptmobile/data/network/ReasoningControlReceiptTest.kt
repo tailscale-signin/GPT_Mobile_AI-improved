@@ -14,6 +14,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReasoningControlReceiptTest {
+    @Test fun liveIndicatorSeparatesRequestedEffortFromProviderAcknowledgement() {
+        val request = ReasoningControlReceipt.fromPayload("""{"reasoning":{"effort":"high"}}""", true)
+        assertEquals("requested high reasoning", request.progressLabel())
+        assertEquals("provider reported low reasoning", request.copy(acknowledgedEffort = "low").progressLabel())
+        assertEquals("requested high reasoning", request.copy(acknowledgedEffort = "untrusted text").progressLabel())
+        assertEquals("no reasoning setting sent", ReasoningControlReceipt.fromPayload("{}", true).progressLabel())
+        assertEquals("requested reasoning off", ReasoningControlReceipt.fromPayload("""{"reasoning":{"enabled":false}}""", false).progressLabel())
+        assertEquals("conflicting reasoning settings sent", ReasoningControlReceipt.fromPayload("""{"reasoning":{"enabled":false,"max_tokens":512}}""", false).progressLabel())
+    }
+
     @Test fun openRouterBudgetIsRecordedAsRequestedControlWithoutClaimingProviderExecution() {
         val receipt = ReasoningControlReceipt.fromPayload("""{"reasoning":{"max_tokens":4096,"exclude":true}}""", true)
         assertEquals("reasoning.max_tokens=4096", receipt.transmittedControl)

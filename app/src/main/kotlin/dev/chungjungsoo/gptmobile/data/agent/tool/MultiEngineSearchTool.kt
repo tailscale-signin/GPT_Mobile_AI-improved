@@ -1031,7 +1031,9 @@ class MultiEngineSearchTool(
             crawl?.let { put("pages", it) }
         }
         val sources = if (focused) AuthoritativeSearchEvidence.prioritize(query, merged.retainedSources).take(target) else merged.sources
-        val aggregated = aggregateSearchResult(callId, sources, ::envelope, merged, initial, allAttempts, refusedByteObservations)
+        val aggregated = aggregateSearchResult(callId, sources, ::envelope, merged, initial, allAttempts, refusedByteObservations) { index ->
+            blockedUntil[emptyKey(index)]
+        }
         suspend fun retainSettledEvidence() {
             val partialOwner = currentCoroutineContext()[SettledSearchReadEvidence]
             if (partialOwner != null &&
@@ -1164,15 +1166,19 @@ class MultiEngineSearchTool(
         merged: SearchMergeResult,
         initial: List<Response>,
         allAttempts: List<Response>,
-        refusedByteObservations: Map<String, Int>
+        refusedByteObservations: Map<String, Int>,
+        localCooldown: (Int) -> Long?
     ): AgentToolResult {
         val observed = initial.filterNot { it.outcome == "policy_skipped" }
         val failed = observed.all { it.result.isError }
         val retryAt = if (failed) {
             val now = clock.millis()
             val observedDeadlines = initial.mapIndexedNotNull { index, response ->
-                if (response.outcome != "cooldown") return@mapIndexedNotNull null
-                SearchServiceHealth.observations.value[selected[index].connectionUid ?: "builtin-duckduckgo"]?.retryAt
+                if (response.outcome !in setOf("cooldown", "challenge", "rate_limited")) return@mapIndexedNotNull null
+                // Retain the original deadline on a local precheck, including
+                // providers that expose no separate service-health observation.
+                localCooldown(index)?.takeIf { it > now }
+                    ?: SearchServiceHealth.observations.value[selected[index].connectionUid ?: "builtin-duckduckgo"]?.retryAt
             }
             val reported = allAttempts.mapNotNull { (providerPayload(it.result)?.get("cooldownUntil") as? JsonPrimitive)?.contentOrNull?.toLongOrNull() }
             (observedDeadlines + reported).filter { it > now }.minOrNull()

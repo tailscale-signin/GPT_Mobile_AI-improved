@@ -42,7 +42,7 @@ def main():
         if digest(jar.read_bytes()) != pins[jar.name]:
             raise SystemExit('Pinned dependency mismatch: ' + jar.name)
     if args.provider_transport:
-        names = ['kotlinx-io-core-jvm-0.9.1.jar', 'kotlinx-io-bytestring-jvm-0.9.1.jar', 'slf4j-api-2.0.19.jar']
+        names = ['kotlinx-io-core-jvm-0.9.1.jar', 'kotlinx-io-bytestring-jvm-0.9.1.jar', 'slf4j-api-2.0.19.jar', 'jsoup-1.23.2.jar']
         names += [name + '-3.6.0.jar' for name in ('ktor-client-core-jvm', 'ktor-client-cio-jvm', 'ktor-client-content-negotiation-jvm',
                   'ktor-events-jvm', 'ktor-http-jvm', 'ktor-http-cio-jvm', 'ktor-io-jvm', 'ktor-utils-jvm', 'ktor-network-jvm',
                   'ktor-network-tls-jvm', 'ktor-openapi-schema-jvm', 'ktor-websockets-jvm', 'ktor-websocket-serialization-jvm', 'ktor-serialization-jvm',

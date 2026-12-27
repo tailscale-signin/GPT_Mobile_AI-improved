@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
@@ -52,10 +53,12 @@ internal object IntelligenceTurnExecution {
         clock: () -> Long = System::currentTimeMillis,
         evidenceGaps: () -> List<String> = { emptyList() },
         recoverEvidence: suspend () -> Boolean = { false },
-        parallelUltra: Boolean = false,
-        revision: ReviewedAnswerRevision? = null
+        ultraTeam: ((AgentProviderSession) -> AgentProviderSession)? = null,
+        revision: ReviewedAnswerRevision? = null,
+        citationSources: () -> List<SearchEvidenceSource> = { emptyList() }
     ): AgentProviderSession {
         if (effort == null) return delegate
+        val parallelUltra = ultraTeam != null && maxAdvisoryCalls > 0 && effort == IntelligenceEffort.ULTRA && owner == IntelligenceExecutionOwner.ORDINARY
         val binding = IntelligenceExecutionPolicy.digest(turnKey)
         val policyKey = "intelligence-policy:$binding"
         val workflowKey = "intelligence-work:$binding"
@@ -86,9 +89,24 @@ internal object IntelligenceTurnExecution {
             return delegate
         }
         observePolicy(policy)
-        if (!policy.active) return delegate
+        // No team may run before its policy is successfully retained. A failed
+        // admission above always returns the original, unwrapped writer.
+        val writer = if (parallelUltra) requireNotNull(ultraTeam).invoke(delegate) else delegate
+        if (!policy.active) {
+            return if (owner == IntelligenceExecutionOwner.ORDINARY &&
+                citationSources().isNotEmpty() &&
+                !writer.isSourceTranslation &&
+                !writer.allowsControlJsonText &&
+                !writer.handlesToolsInternally &&
+                unrestrictedIntelligenceProse(task)
+            ) {
+                DirectCitationSession(writer, citationSources)
+            } else {
+                writer
+            }
+        }
         return IntelligenceWorkflowSession(
-            delegate, policy, task, open, continueWith,
+            writer, policy, task, open, continueWith,
             load = { load(workflowKey) },
             save = { value -> save(workflowKey, value) },
             admit = admit,
@@ -97,7 +115,8 @@ internal object IntelligenceTurnExecution {
             clock = clock,
             evidenceGaps = evidenceGaps,
             recoverEvidence = recoverEvidence,
-            revision = revision
+            revision = revision,
+            citationSources = citationSources
         )
     }
 }

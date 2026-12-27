@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -18,6 +19,52 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IntelligenceTurnExecutionTest {
+    @Test
+    fun ultraStartsOnlyAfterAdmissionAndOnlyWithAnAllowance() = runBlocking {
+        for (effort in IntelligenceEffort.entries) {
+            for (limit in listOf(0, 4)) {
+                for (failed in listOf(false, true)) {
+                    val fixture = Fixture()
+                    fixture.effort = effort
+                    fixture.maxCalls = limit
+                    fixture.failSave = failed
+                    var opened = 0
+                    fixture.prepare { primary ->
+                        assertTrue(fixture.saved.isNotEmpty())
+                        assertTrue("ULTRA_PARALLEL" in fixture.policies.single().limitReasons)
+                        opened++
+                        primary
+                    }
+                    assertEquals(if (effort == IntelligenceEffort.ULTRA && limit > 0 && !failed) 1 else 0, opened)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun currentTurnCitationWarningsReachAllSixEffortsWithoutExtraReviewerCalls() = runBlocking {
+        val passage = "The survey covered 80 participants."
+        val url = "https://study.example/survey"
+        val source = SearchEvidenceSource.capture("S1", url, passage, passage, "PAGE_EXCERPT", true, "[S1] $url $passage")
+        for (effort in IntelligenceEffort.entries) {
+            for (correct in listOf(false, true)) {
+                val fixture = Fixture()
+                fixture.effort = effort
+                fixture.maxCalls = effort.budget.advisoryCalls
+                fixture.task = "Research the survey results"
+                fixture.sources = listOf(source)
+                fixture.draft = (if (correct) passage else passage.replace("80", "120")) + " [study]($url)"
+                val events = fixture.prepare().streamRound(emptyList(), emptyList()).toList()
+                val warnings = events.filterIsInstance<ProviderEvent.Notice>().filter { it.message == ClaimCitationCheck.NOTICE }
+                assertEquals(effort.name, if (correct) 0 else 1, warnings.size)
+                assertEquals(fixture.draft, events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
+                assertEquals(ProviderEvent.Completed, events.last())
+                assertTrue(fixture.calls.size <= fixture.maxCalls)
+                if (effort == IntelligenceEffort.INSTANT) assertTrue(fixture.calls.isEmpty())
+            }
+        }
+    }
+
     @Test
     fun activeControlDoesNotPrepareOrReplaceTheOriginalDeferredOwner() = runBlocking {
         for (action in IntelligenceRunAction.entries) {
@@ -136,6 +183,8 @@ class IntelligenceTurnExecutionTest {
 
     private class Fixture {
         var task = "Implement bounded retry handling"
+        var draft = "original answer"
+        var sources = emptyList<SearchEvidenceSource>()
         var route = "selected:pinned-model"
         var effort: IntelligenceEffort? = IntelligenceEffort.PRO
         var now = 1_000L
@@ -151,10 +200,10 @@ class IntelligenceTurnExecutionTest {
         val policies = mutableListOf<IntelligenceExecutionPolicy>()
         val work = mutableListOf<IntelligenceWorkflowReceipt>()
         val delegate = object : AgentProviderSession {
-            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flowOf(ProviderEvent.TextDelta("original answer"), ProviderEvent.Completed)
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flowOf(ProviderEvent.TextDelta(draft), ProviderEvent.Completed)
         }
 
-        suspend fun prepare() = IntelligenceTurnExecution.prepare(
+        suspend fun prepare(team: ((AgentProviderSession) -> AgentProviderSession)? = null) = IntelligenceTurnExecution.prepare(
             delegate, task, effort, IntelligenceExecutionOwner.ORDINARY, "turn:pinned-profile-owner", route, toolLimit, output, maxCalls, "OFF",
             load = { saved[it] },
             save = { key, value ->
@@ -182,7 +231,9 @@ class IntelligenceTurnExecutionTest {
             },
             continueWith = { delegate },
             admit = { _, _, _ -> true },
-            evidence = { "" },
+            evidence = { sources.joinToString("\n") { it.renderedRecord } },
+            citationSources = { sources },
+            ultraTeam = team,
             observePolicy = { policies += it },
             observeWork = { work += it },
             unavailable = { unavailable++ },

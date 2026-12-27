@@ -4,10 +4,17 @@ import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference
 import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
 import dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin
+import dev.chungjungsoo.gptmobile.data.dto.openai.common.Role
+import dev.chungjungsoo.gptmobile.data.dto.openai.request.ChatCompletionRequest
+import dev.chungjungsoo.gptmobile.data.dto.openai.request.ChatMessage
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
 import dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterModelItem
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterPolicy
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterProviderRouting
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterReasoning
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterReasoningCapabilities
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -19,6 +26,81 @@ import org.junit.Test
 
 class OpenRouterTurnReasoningTest {
     private val advertised = OpenRouterCatalogLimits.Limits(32768, 8192, reasoningControlAdvertised = true, reasoningEfforts = setOf("minimal", "low", "medium", "high", "xhigh"))
+
+    @Test fun sortedSingleModelSerializesSliderAtEveryLevelAndKeepsTheAcceptedPolicy() {
+        val model = "fixture/slider"
+        val endpoint = "https://openrouter.ai/api/v1"
+        val profile = """{"stream":false,"provider":{"sort":"throughput","allow_fallbacks":false}}"""
+        val (options, overrides) = OpenRouterPolicy.decodeProfile(profile)
+        val connection = OpenRouterProviderRouting(zdr = true, dataCollection = "deny")
+        val policy = OpenRouterPolicy.resolve(connection, overrides)
+        val choices = listOf("minimal", "low", "medium", "high", "xhigh", "max")
+        val capability = OpenRouterReasoningCapabilities(supportedEfforts = choices, mandatory = true)
+        OpenRouterCatalogLimits.remember(listOf(OpenRouterModelItem(model, supportedParameters = listOf("reasoning"), reasoning = capability)))
+        for ((index, effort) in IntelligenceEffort.entries.withIndex()) {
+            val constraints = RequestConstraints(
+                intelligenceEffort = effort,
+                maxOutputTokens = 4096,
+                allowTools = false,
+                reasoningModeOverride = ReasoningMode.AUTO,
+                profileReasoningPreference = ProfileReasoningPreference(ReasoningMode.AUTO, ReasoningPreferenceOrigin.LEGACY_PROFILE)
+            )
+            val route = OpenRouterTurnRouting.resolve(policy, model, endpoint, constraints, emptyList(), null)
+            val limits = route.reasoningLimits(endpoint, model, profile)
+            val request = ChatCompletionRequest(
+                model,
+                listOf(ChatMessage(Role.USER)),
+                stream = requireNotNull(options?.stream),
+                provider = route.provider,
+                maxTokens = constraints.maxOutputTokens,
+                reasoning = OpenRouterTurnReasoning.request(false, constraints, limits, route.fallbackModels.isNotEmpty())
+            )
+            val wire = Json.encodeToString(ChatCompletionRequest.serializer(), request)
+            val config = ProviderRequestConfig(endpoint, null, providerType = "OPENROUTER", selectedModel = model, requestedIntelligenceEffort = effort, reasoningCapabilityRouting = profile)
+            val receipt = ReasoningControlReceipt.fromPayload(wire, config)
+            assertEquals(effort.name, "reasoning.effort=${choices[index]}", receipt.transmittedControl)
+            assertEquals("AVAILABLE", receipt.decision?.catalogStatus)
+            assertEquals(JsonNull, receipt.evidence()["effective_reasoning"])
+            assertEquals(policy, route.provider)
+            assertEquals(false, route.provider.allowFallbacks)
+            assertEquals(false, request.stream)
+            assertEquals(true, request.provider?.zdr)
+            assertNull(request.models)
+            assertEquals(false, OpenRouterTurnReasoning.request(false, constraints.copy(allowReasoning = false), limits, false)?.enabled)
+        }
+    }
+
+    @Test fun sortingNeverRestoresHostSpecificLimitsOrUnverifiedCapabilities() {
+        val model = "fixture/current"
+        val options = """{"provider":{"sort":"throughput","allow_fallbacks":false}}"""
+        val capability = OpenRouterReasoningCapabilities(supportedEfforts = listOf("high"), supportsMaxTokens = true)
+        val entry = OpenRouterModelItem(
+            model,
+            topProvider = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterTopProvider(maxCompletionTokens = 8192),
+            supportedParameters = listOf("reasoning", "temperature"),
+            reasoning = capability
+        )
+        OpenRouterCatalogLimits.remember(listOf(entry))
+        val policy = OpenRouterProviderRouting(allowFallbacks = false, sort = "throughput")
+        val route = OpenRouterTurnRouting(policy, emptyList(), null)
+        val sorted = requireNotNull(route.reasoningLimits(null, model, options))
+        assertEquals(setOf("high"), sorted.reasoningEfforts)
+        assertNull(sorted.output)
+        assertNull(sorted.temperatureSupported)
+        assertNull(sorted.reasoningMaxTokensSupported)
+        assertNull(route.reasoningLimits("https://private.example", model, options))
+        assertNull(route.reasoningLimits(null, "fixture/different", options))
+        assertNull(route.copy(fallbackModels = listOf("fixture/other")).reasoningLimits(null, model, options))
+        val pinned = route.copy(provider = policy.copy(order = listOf("pinned")))
+        assertEquals(false, pinned.reasoningLimits(null, model, options)?.reasoningControlAdvertised)
+        for (profile in listOf("invalid", """{"provider":{"only":["pinned"]}}""", """{"provider":{"sort":"unknown"}}""", """{"future_option":true}""")) {
+            assertEquals(false, route.reasoningLimits(null, model, profile)?.reasoningControlAdvertised)
+        }
+        OpenRouterCatalogLimits.remember(listOf(entry.copy(supportedParameters = emptyList(), reasoning = null)))
+        assertEquals(false, route.reasoningLimits(null, model, options)?.reasoningControlAdvertised)
+        OpenRouterCatalogLimits.remember(listOf(entry), monotonicMillis = System.nanoTime() / 1_000_000 - OpenRouterCatalogLimits.MAX_AGE_MILLIS - 1)
+        assertNull(route.reasoningLimits(null, model, options))
+    }
 
     @Test fun shortAnswersAndReviewersProtectTheirVisibleOutputWithoutChangingExplicitControls() {
         val google = advertised.copy(reasoningEfforts = setOf("low", "high"), reasoningMandatory = true)

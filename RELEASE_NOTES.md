@@ -4,6 +4,7 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- Review and reuse chat photos, see who will receive them, or insert locally extracted text before sending.
 - Nexus AI opens a new chat without loading your conversation history screen first. Local model names load when you open the model picker.
 - Open Image Studio, 3D Studio and Marketplace directly from the new Windows Gateway sidebar. Install any of 109 offline tools or enable one of 26 public connections on a compatible PC from Nexus AI. Chat still uses your profile permissions.
 - Move the intelligence slider to change follow-up questions, from a practical next step on Instant to checking evidence on PRO and testing assumptions on Ultra. Press and hold a suggestion to preview the full question before sending. Continue stays separate from resuming a paused task.
@@ -30,6 +31,7 @@ Install only the features you use. The signed companion APKs use version 1.0.1 a
 
 ## What still needs testing
 
+- On-device text recognition supports Latin script. Local scene descriptions need a compatible vision model. Photo delivery and recognition quality still need live device and provider checks.
 - Interactive replies simulate controls locally. They cannot change device settings, submit forms or publish a site. Results depend on model support. Live providers, physical phones and the Windows interface still need hands-on testing.
 - 3D Studio is experimental. Local generation requires ComfyUI and TRELLIS.2 weights. Local renders and conversions require Blender. Check meshes and scale before production or printing.
 - Unified Reliability v2 is not complete. Seven of the 18 Gateway end-to-end scenarios still lack passing evidence.

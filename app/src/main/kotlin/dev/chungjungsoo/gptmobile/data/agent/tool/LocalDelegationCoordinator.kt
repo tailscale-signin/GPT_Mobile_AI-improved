@@ -1593,6 +1593,17 @@ internal class LocalDelegationCoordinator(
     private suspend fun executePlan(task: String, tools: List<ResolvedAgentTool>, callId: String, automatic: Boolean, config: ModelDelegationSettings): LocalResearchResult {
         if (!config.enabled || automatic && !config.automaticResearch) return LocalResearchResult("", 0, 0, 0, LocalResearchOutcome.NO_RESEARCH_NEEDED)
         val plan = config.taskPlan
+        // Automatic plans bypass the delegation tool's task-size validation. Never truncate
+        // a user's final constraint to make it fit, or journal a task that cannot be sent.
+        if (task.length > config.maxInputCharacters) {
+            return LocalResearchResult(
+                "[DELEGATE_INPUT_TOO_LARGE] The task exceeds the ${config.maxInputCharacters}-character limit. Split it into smaller tasks or raise Input characters per step.",
+                0,
+                0,
+                0,
+                LocalResearchOutcome.FAILED
+            )
+        }
         try {
             plan.validate()
         } catch (_: IllegalArgumentException) {
@@ -1840,7 +1851,7 @@ internal class LocalDelegationCoordinator(
                             val structured = step.contract.outputSchema == dev.chungjungsoo.gptmobile.data.delegation.DelegationOutputSchema.EVIDENCE_CLAIMS
                             val research = step.role == dev.chungjungsoo.gptmobile.data.delegation.DelegationTemplate.Role.RESEARCH
                             val prompt = if (research) {
-                                val acquired = prepareWithinBudget(input, tools.filter { it.shareableReadOnly }, "$callId:${step.id}", false, target, fixed) {}
+                                val acquired = prepareWithinBudget(input, tools.filter { it.shareableReadOnly }, "$callId:${step.id}", false, target, fixed, planDeadlineMs = deadline) {}
                                 if (acquired.outcome !in setOf(LocalResearchOutcome.SUCCESS, LocalResearchOutcome.PARTIAL_USEFUL)) return@withTimeoutOrNull null
                                 // Ordinary research already reviewed its own handoff. A new claims
                                 // synthesis is a different draft and must earn its own verdict.
@@ -1985,6 +1996,7 @@ internal class LocalDelegationCoordinator(
         automatic: Boolean = false,
         targetOverride: PlatformV2? = null,
         pinnedConfig: ModelDelegationSettings? = null,
+        planDeadlineMs: Long? = null,
         retain: (LocalResearchResult) -> Unit
     ): LocalResearchResult {
         val config = pinnedConfig ?: settings().normalized()
@@ -2014,7 +2026,9 @@ internal class LocalDelegationCoordinator(
                 // Freeze the normalized settings used to authorize this research pass. Every
                 // planner/extractor/synthesis worker call receives the same snapshot so a UI/settings
                 // reload cannot disable an already-running job halfway through its evidence handoff.
-                val remainingPreparationSeconds = ((config.preparationTimeoutSeconds * 1000L - (nowMs() - preparationStartedAt.get())) / 1000L).toInt().coerceAtLeast(1)
+                // Plans have their own checkpoint deadline and never start the standalone preparation clock.
+                val deadlineMs = planDeadlineMs ?: (preparationStartedAt.get() + config.preparationTimeoutSeconds * 1000L)
+                val remainingPreparationSeconds = ((deadlineMs - nowMs()) / 1000L).toInt().coerceAtLeast(1)
                 val reviewReserveSeconds = if (config.reviewerEnabled) minOf(30, remainingPreparationSeconds / 3) else 0
                 val researchConfig = if (config.deepResearch.enabled) boundedConfig(target, config) else boundedConfig(target, config).copy(preparationTimeoutSeconds = (remainingPreparationSeconds - reviewReserveSeconds).coerceAtLeast(1))
                 if (config.reviewerEnabled) AppLogRecorder.record("Delegation", "REVIEW_PREFLIGHT · available=${reviewerTarget(config, target) != null} · reservedSeconds=$reviewReserveSeconds")
@@ -2150,6 +2164,7 @@ internal class LocalDelegationCoordinator(
         if (researchAvailable() && !isGitHubTask(task) && !(isAmazonShoppingTask(task) && tools.any { it.isAmazonProductTool() })) {
             val result = prepare(task, tools, callId, targetOverride = turnTarget)
             if (delegationCanceledByUser.get()) return primaryOnlyHandoff()
+            if (result.handoff.startsWith("[DELEGATE_INPUT_TOO_LARGE]")) return result.handoff
             if (config.requiresIndependentReview && result.handoff.startsWith("[REVIEW_REJECTED]")) return result.handoff
             if (result.outcome in setOf(LocalResearchOutcome.SUCCESS, LocalResearchOutcome.PARTIAL_USEFUL) && result.handoff.isNotBlank()) return result.handoff
             AppLogRecorder.record(

@@ -585,6 +585,63 @@ class LocalDelegationCoordinatorTest {
         assertEquals(listOf(worker.uid, reviewer.uid), calls)
     }
 
+    @Test fun customPlanResearchUsesRemainingTimeEvenAfterDeviceUptime() = runTest {
+        val step = dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanStep("research", workerUid = target.uid)
+        val active = config.normalized().copy(
+            taskPlan = dev.chungjungsoo.gptmobile.data.delegation.DelegationTaskPlan(steps = listOf(step)),
+            processingOwnership = 0,
+            preparationTimeoutSeconds = 30,
+            deepResearch = config.deepResearch.copy(enabled = false),
+            reviewMode = DelegationReviewMode.OFF
+        )
+        val calls = mutableListOf<String>()
+        val coordinator = LocalDelegationCoordinator(
+            source,
+            { active },
+            { listOf(target) },
+            { _, _, _ -> error("Unexpected legacy generation") },
+            generateTextWithProgress = { _, _, _, _, _ ->
+                calls += "plan"
+                delay(2_000)
+                """{"queries":[],"urls":[]}"""
+            },
+            generateWithProgress = { _, _, _, _, _ ->
+                calls += "answer"
+                "Read the two provided samples side by side."
+            },
+            nowMs = { 86_400_000L + testScheduler.currentTime }
+        )
+        val result = coordinator.prepare("Explain how to compare samples", emptyList(), "uptime")
+        assertEquals(LocalResearchOutcome.SUCCESS, result.outcome)
+        assertEquals(listOf("plan", "answer"), calls)
+        assertTrue(result.handoff, "two provided samples" in result.handoff)
+    }
+
+    @Test fun customPlanRejectsOversizedTasksBeforeDispatch() = runTest {
+        val step = dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanStep(
+            "compare",
+            dev.chungjungsoo.gptmobile.data.delegation.DelegationTemplate.Role.STRUCTURED_COMPARISON,
+            workerUid = target.uid
+        )
+        val active = config.normalized().copy(
+            taskPlan = dev.chungjungsoo.gptmobile.data.delegation.DelegationTaskPlan(steps = listOf(step)),
+            maxInputCharacters = 1000
+        )
+        val sent = mutableListOf<String>()
+        val coordinator = LocalDelegationCoordinator(source, { active }, { listOf(target) }, { _, prompt, _ ->
+            sent += prompt
+            "Compared."
+        })
+        val task = "a".repeat(990) + "KEEP FINAL"
+        val blocked = coordinator.prepare(task + "!", emptyList(), "oversized")
+        assertEquals(LocalResearchOutcome.FAILED, blocked.outcome)
+        assertTrue(blocked.handoff, "1000" in blocked.handoff)
+        assertTrue(sent.isEmpty())
+        val accepted = coordinator.prepare(task, emptyList(), "exact")
+        assertEquals(LocalResearchOutcome.SUCCESS, accepted.outcome)
+        assertTrue(sent.single().contains(task))
+    }
+
     @Test fun customPlanValidatesReviewedClaimsWithoutTreatingScoresAsJson() = runTest {
         val writer = source.copy(model = "gpt-4.1", apiUrl = "https://api.openai.com")
         val worker = writer.copy(uid = target.uid, model = "gpt-4.1-mini")

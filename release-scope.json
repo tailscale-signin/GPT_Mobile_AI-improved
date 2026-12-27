@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
+    "Custom research steps share the remaining plan time. Oversized plan tasks stop before any helper receives a partial instruction.",
     "Ultra previews linked limit changes, checks saved helpers against live Gateway reservations and respects your fallback choice. Helper and reviewer output caps also apply to reasoning models. Required review covers custom and resumed plans.",
     "Ultra follows your approved helper order and checks Gateway reservations before dispatch. Required review withholds unverified drafts. You can restore all eligible helpers and adjust limits with accessibility controls.",
     "Choose an AI profile and model in Virtual Assistant. Review what Memory recalls, tailor replies to different questions, resume projects, approve routines and control public updates.",

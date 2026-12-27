@@ -152,7 +152,8 @@ private fun writeBatchWord(rows: List<BatchOutput>, output: OutputStream) {
 }
 
 private fun writeBatchPdf(rows: List<BatchOutput>, output: OutputStream) {
-    PdfDocument().use { doc ->
+    val doc = PdfDocument()
+    try {
         val body = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f }
         val heading = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(18, 104, 93)
@@ -205,5 +206,7 @@ private fun writeBatchPdf(rows: List<BatchOutput>, output: OutputStream) {
             page?.let { doc.finishPage(it) }
         }
         doc.writeTo(output)
+    } finally {
+        doc.close()
     }
 }

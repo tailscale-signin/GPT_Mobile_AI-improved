@@ -6378,7 +6378,7 @@ class ChatRepositoryImpl @Inject constructor(
         factVault?.validateRecall(recalled, chatId, platform.isPrivateDestination(), platform.compatibleType == ClientType.LITERT_LM)
     }
 
-    private suspend fun prepareDispatchMemoryReceipt(
+    private suspend fun preparePrimaryDispatchMemoryReceipt(
         recalled: FactRecall,
         chatId: Int?,
         invocationPlatform: PlatformV2,
@@ -8719,7 +8719,7 @@ class ChatRepositoryImpl @Inject constructor(
                 dev.chungjungsoo.gptmobile.data.github.GitHubSelectedProfileIdentity.requireSelected(platform, invocationPlatform, github.mainProfileUid)
             }
             kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.CombinedWriterDispatchGuard]?.validatePreparedRequest(invocationPlatform, turns)
-            val receipt = prepareDispatchMemoryReceipt(recalled, latestUser?.chatId, invocationPlatform, turns, sourceHistoryLocalOnly)
+            val receipt = preparePrimaryDispatchMemoryReceipt(recalled, latestUser?.chatId, invocationPlatform, turns, sourceHistoryLocalOnly)
             if (receipt.isNotEmpty()) send(ApiState.MemoryRecalled(receipt))
             val receiptSent = java.util.concurrent.atomic.AtomicBoolean(false)
             val passCombined = prepareCombinedDeliveryWork(combinedOverride ?: chatToolConfig?.combined, kind, runId, platform.uid, turns, invocationPlatform.systemPrompt.orEmpty(), listOfNotNull(passOutputTokens, requestConstraints.maxOutputTokens).minOrNull())

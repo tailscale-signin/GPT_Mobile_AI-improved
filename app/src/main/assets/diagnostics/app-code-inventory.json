@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "ca4b54664fd5e1788e532ee317231c8fc341d54debe02eb2871f65da45ccf687",
+  "source_digest": "fed9a02a49ead2eb123a838a97e253de5cd31f91aa921950e8c2655ca54a12b9",
   "file_count": 4679,
   "indexed_line_count": 833981,
   "line_coverage_available": false,
@@ -16649,7 +16649,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "91285017d9f1953032405bf8d976bcf0e8342e278d63502232de37c0bb647ade",
+      "sha256": "b5dc36304fab7b1621d4d7f37adbae6e0b27de22fc780f370d1e250189cc2dd4",
       "indexed_lines": 12668
     },
     {

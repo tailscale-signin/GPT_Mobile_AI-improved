@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "dacc6345feba71e5f1c867c8520e73239839ed5f56c66a8d1b9bacbf44975035",
+  "source_digest": "f0e35af21bd81418a4796c26b1343f9b730892eeba8b0cb0d6cc4ad023f21a7a",
   "file_count": 4747,
-  "indexed_line_count": 848994,
+  "indexed_line_count": 849006,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -73,7 +73,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 403,
-      "indexed_line_count": 80069
+      "indexed_line_count": 80078
     },
     {
       "id": "agent_tools",
@@ -145,7 +145,7 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 124,
-      "indexed_line_count": 21112
+      "indexed_line_count": 21115
     },
     {
       "id": "diagnostics_and_export",
@@ -2880,8 +2880,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SubjectContext.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "883999009d328715344aa3ce4c82e0195f28221b43b41607167742eead455a07",
-      "indexed_lines": 54
+      "sha256": "e2f66cba2780251c7e88a48c5c73393f99f4da91f760ae444f2c13ed67c2d8a1",
+      "indexed_lines": 63
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskObjectiveLineage.kt",
@@ -16880,8 +16880,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/SearchAnswerGuidance.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "4f349dfd96e1d72dfb46c1dc99ba87996b1353079752bf5c17522b1397e84ba1",
-      "indexed_lines": 65
+      "sha256": "e79edef64c6c9c79b0df8d30cedabc0bc5c69eec7382b9ef72f49c5d1cf6be3d",
+      "indexed_lines": 68
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/SearchEvidenceGrant.kt",

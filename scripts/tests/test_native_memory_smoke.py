@@ -206,6 +206,7 @@ class LatestFeatureAcceptanceReceiptsTest(unittest.TestCase):
         'privacy-migration-instrumentation.txt': 'data/database/PrivacyModeMigrationInstrumentedTest',
         'agent-persistence-instrumentation.txt': 'data/database/AgentPersistenceDaoInstrumentedTest',
         'backup-restore-instrumentation.txt': 'data/backup/DebugOffRestoreInstrumentedTest',
+        'intelligence-restore-instrumentation.txt': 'data/agent/IntelligenceRestoreInstrumentedTest',
         'profile-tool-registry-instrumentation.txt': 'data/agent/tool/ProfileToolRegistryTest',
         'privacy-profile-selection-instrumentation.txt': 'presentation/ui/home/PrivacyProfileSelectionInstrumentedTest',
         'bubble-actions-instrumentation.txt': 'presentation/ui/chat/BubbleActionMenuInstrumentedTest',

@@ -66,6 +66,21 @@ class SubjectContextTest {
         }
     }
 
+    @Test fun automaticVoiceRetryKeepsDepthWithoutChangingExplicitPreferences() {
+        val task = "Explain the tides"
+        for (effort in IntelligenceEffort.entries) {
+            val fresh = SubjectContext.writer(task, effort, null, voice = true)
+            val restored = SubjectContext.writer(task, effort, ResponseDetail.NORMAL, voice = true)
+            assertEquals(effort.name, fresh, restored)
+            assertTrue("voice limit" in restored)
+            val short = SubjectContext.writer(task, effort, ResponseDetail.CONCISE, voice = true)
+            assertTrue("concise" in short && "voice limit" in short)
+            val contract = SearchEvidenceContract.resolve(task, AdaptiveWebSearch.forEffort(effort), emptyList())
+            val neutral = SearchAnswerGuidance.forTurn(contract, ResponseDetail.NORMAL)
+            assertFalse("comprehensive" in neutral || "three sentences" in neutral)
+        }
+    }
+
     @Test fun explicitRequestsAndOverridesTakePriority() {
         for (level in IntelligenceEffort.entries) {
             assertEquals("", SubjectContext.writer("Briefly explain tides", level, null, false))

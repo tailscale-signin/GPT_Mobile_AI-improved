@@ -232,6 +232,7 @@
     "app/play-release.lockfile",
     "app/proguard-rules.pro",
     "app/release.lockfile",
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRestoreInstrumentedTest.kt",
     "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistryTest.kt",
     "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/backup/DebugOffRestoreInstrumentedTest.kt",
     "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/database/AgentPersistenceDaoInstrumentedTest.kt",

@@ -30,8 +30,17 @@ internal object SubjectContext {
 
     fun writer(request: String, effort: IntelligenceEffort?, detail: ResponseDetail?, voice: Boolean): String {
         if (constrained(request) || ResponseDetail.from(request) != ResponseDetail.NORMAL) return ""
-        val override = detail != null && detail != ResponseDetail.forEffort(effort)
-        if (effort == null || override) return detail?.preferenceInstruction(request).orEmpty()
+        // Voice captures automatic length as null and restores it as NORMAL.
+        // Both must keep the accepted depth without expanding the spoken lead.
+        val override = if (voice) {
+            detail != null && detail != ResponseDetail.NORMAL
+        } else {
+            detail != null && detail != ResponseDetail.forEffort(effort)
+        }
+        if (effort == null || override) {
+            val preference = detail?.preferenceInstruction(request).orEmpty()
+            return if (voice && preference.isNotEmpty()) "Keep the spoken reply within the voice limit. $preference" else preference
+        }
         if (IntelligenceExecutionPolicy.classify(request) == IntelligenceTaskKind.CONVERSATION ||
             DirectFactRoute.tool(request.trim()) != null
         ) {

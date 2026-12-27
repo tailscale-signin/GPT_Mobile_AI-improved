@@ -38,6 +38,9 @@ internal object SearchAnswerGuidance {
         val requested = ResponseDetail.from(task)
         val detail = requested.takeUnless { it == ResponseDetail.NORMAL } ?: accepted
         val effort = contract.effort
+        // A saved neutral preference can be an older turn or an automatic voice retry.
+        // The primary writer owns its presentation. Do not add new length constraints.
+        if (detail == ResponseDetail.NORMAL && effort != IntelligenceEffort.BALANCED) return SOURCES
         if (detail == ResponseDetail.DETAILED && (effort == IntelligenceEffort.INSTANT || effort == IntelligenceEffort.FAST)) {
             return "Explain the requested details using the available evidence. Attribute each finding inline. " + SOURCES
         }

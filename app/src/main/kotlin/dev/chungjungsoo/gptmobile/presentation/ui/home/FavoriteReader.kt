@@ -10,15 +10,16 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -120,11 +121,15 @@ internal fun FavoriteReplyContent(
         initialIsolationColor = initialIsolationColor,
         pinnedTools = {
             FavoriteCopyButton { markdown -> scope.launch { copyFavorite(context, message, markdown) } }
-            TextButton(onClick = {
-                showTools = !showTools
-                if (showTools) scope.launch { scroll.animateScrollTo(0) }
-            }, modifier = Modifier.testTag("favorite_tool_highlighter")) {
-                Text(if (showTools) "Hide tools" else "Highlight tools")
+            FilledTonalIconToggleButton(
+                checked = showTools,
+                onCheckedChange = { visible ->
+                    showTools = visible
+                    if (visible) scope.launch { scroll.animateScrollTo(0) }
+                },
+                modifier = Modifier.testTag("favorite_tool_highlighter")
+            ) {
+                Icon(Icons.Rounded.Build, stringResource(if (showTools) R.string.highlighter_hide_activity else R.string.highlighter_tool_activity))
             }
         }
     ) {
@@ -137,7 +142,7 @@ internal fun FavoriteReplyContent(
                     contentColor = MaterialTheme.colorScheme.onTertiaryContainer
                 ) {
                     Column(Modifier.padding(12.dp)) {
-                        Text("Tool activity", style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.highlighter_tool_activity), style = MaterialTheme.typography.titleSmall)
                         if (tools.isEmpty()) Text("No recorded tools for this reply.")
                         // Never expose raw arguments, credentials or result payloads in a saved card.
                         tools.forEach { event ->

@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
@@ -24,7 +25,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.DropdownMenuItem
@@ -112,6 +112,9 @@ internal fun ResponseActionHost(
     )
     highlights.previewTap = onHighlightTap
     val pinned = pinRevisions || reading.alwaysShowActions || pinnedTools != null
+    if (highlights.editing) {
+        BackHandler(enabled = highlights.sheet == null && !highlights.saving) { highlights.editing = false }
+    }
     val visible = revealed || pinned || highlights.editing
     val label = stringResource(if (visible) R.string.response_hide_actions else R.string.message_actions)
     // Keep the same gesture recognizer while preferences, callbacks or the selected revision change.
@@ -184,31 +187,38 @@ internal fun ResponseActionHost(
             ) { slots ->
                 Row(Modifier.testTag("response_actions"), verticalAlignment = Alignment.CenterVertically) {
                     if (highlights.editing) {
-                        TextButton(onClick = { highlights.editing = false }) { Text(stringResource(R.string.done)) }
+                        TextButton(enabled = !highlights.saving, onClick = { highlights.editing = false }) { Text(stringResource(R.string.done)) }
                     } else {
-                        pinnedTools?.invoke()
+                        // Keep the marker out of More, even on replies with many actions.
+                        // The same button always starts a new selection. Existing marks
+                        // remain editable by holding the passage or opening the list.
+                        if (highlightAction) {
+                            val ready = !highlights.saving && (persistentChatId == null || highlights.store != null)
+                            IconButton(
+                                enabled = visible && ready,
+                                onClick = { highlights.editing = true },
+                                modifier = Modifier.testTag("response_highlight_start")
+                            ) {
+                                Icon(Icons.Rounded.Highlight, stringResource(R.string.response_highlight), tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
                         val buttons = actions.filter { it.enabled }.map { action ->
                             action.copy(invoke = {
                                 revealed = false
                                 action.invoke()
                             })
                         }.toMutableList()
-                        if (highlightAction) {
-                            val ready = !highlights.saving && (persistentChatId == null || highlights.store != null)
-                            buttons += BubbleAction(stringResource(R.string.response_highlight), Icons.Rounded.Highlight, ready) {
-                                highlights.editOrSelect()
-                            }
-                            if (highlights.marks.isNotEmpty()) {
-                                buttons += BubbleAction(stringResource(R.string.highlighter_list), Icons.AutoMirrored.Rounded.FormatListBulleted, ready) {
+                        if (highlightAction && highlights.marks.isNotEmpty()) {
+                            buttons.add(
+                                0,
+                                BubbleAction(stringResource(R.string.highlighter_list), Icons.AutoMirrored.Rounded.FormatListBulleted, !highlights.saving) {
                                     highlights.open(showList = true)
                                 }
-                                buttons += BubbleAction(stringResource(R.string.highlighter_add), Icons.Rounded.Add, ready) {
-                                    highlights.editing = true
-                                }
-                            }
+                            )
                         }
-                        val capacity = if (sources == null) slots else (slots - 1).coerceAtLeast(1)
-                        ResponseButtons(identity, visible, buttons, capacity)
+                        val reserved = (if (sources == null) 0 else 1) + (if (highlightAction) 1 else 0)
+                        ResponseButtons(identity, visible, buttons, (slots - reserved).coerceAtLeast(1))
+                        pinnedTools?.invoke()
                         sources?.invoke()
                     }
                 }

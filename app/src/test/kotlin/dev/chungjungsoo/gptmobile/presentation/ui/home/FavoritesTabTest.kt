@@ -1,12 +1,15 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.home
 
 import android.app.Application
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
@@ -17,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
@@ -57,28 +61,34 @@ class FavoritesTabTest {
 
     @Test fun tapTargetsOpenDistinctActionsAndPlainPreviewsAvoidFullMessageReads() {
         val calls = mutableListOf<String>()
+        var cardWidth by mutableStateOf(360.dp)
         val reply = MessageV2(chatId = 193, id = 271, content = "Snippet", platformType = "one", isFavorite = true)
         compose.setContent {
             MaterialTheme {
-                FavoriteReplyCard(
-                    message = reply,
-                    platform = "Profile",
-                    group = null,
-                    groups = listOf("All", "Work"),
-                    loadPreview = { error("A preview without highlights should use its snippet") },
-                    onOpen = { calls += "open" },
-                    onHighlight = { calls += "highlight" },
-                    onTools = { calls += "tools" },
-                    onCopy = { calls += if (it) "markdown" else "text" },
-                    onRemove = { calls += "remove" },
-                    onAssign = { calls += it.orEmpty() },
-                    onCreate = { calls += "create" }
-                )
+                Box(Modifier.width(cardWidth)) {
+                    FavoriteReplyCard(
+                        message = reply,
+                        platform = "Profile",
+                        group = null,
+                        groups = listOf("All", "Work"),
+                        loadPreview = { error("A preview without highlights should use its snippet") },
+                        onOpen = { calls += "open" },
+                        onHighlight = { calls += "highlight" },
+                        onTools = { calls += "tools" },
+                        onCopy = { calls += if (it) "markdown" else "text" },
+                        onRemove = { calls += "remove" },
+                        onAssign = { calls += it.orEmpty() },
+                        onCreate = { calls += "create" }
+                    )
+                }
             }
         }
         compose.onNodeWithTag("favorite_reply_271").performClick()
-        compose.onNodeWithContentDescription("Highlight").performClick()
-        compose.onNodeWithContentDescription("Highlight tools").performClick()
+        compose.onNodeWithText("Highlight").assertIsDisplayed().performClick()
+        compose.runOnIdle { cardWidth = 272.dp }
+        compose.onNodeWithText("Highlight").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Highlight").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("Tool activity").assertIsDisplayed().performClick()
         compose.onNodeWithTag("favorite_copy").performClick()
         compose.onNodeWithText("Plain text").performClick()
         compose.onNodeWithTag("favorite_copy").performClick()
@@ -86,7 +96,7 @@ class FavoritesTabTest {
         compose.onNodeWithContentDescription("Assign to folder").performClick()
         compose.onNodeWithText("Work").performClick()
         compose.onNodeWithContentDescription("Remove from favorites").performClick()
-        compose.runOnIdle { assertEquals(listOf("open", "highlight", "tools", "text", "markdown", "Work", "remove"), calls) }
+        compose.runOnIdle { assertEquals(listOf("open", "highlight", "highlight", "tools", "text", "markdown", "Work", "remove"), calls) }
     }
 
     @Test fun customSwatchesOpenTheCorrectColourAndFiltersCanBeCleared() {

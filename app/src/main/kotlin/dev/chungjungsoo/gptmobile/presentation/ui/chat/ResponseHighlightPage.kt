@@ -2,17 +2,12 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -25,10 +20,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -106,7 +104,9 @@ internal fun ResponsePage(
         }.toAnnotatedString()
     }
     if (editing) {
-        SelectionEditor(state, annotated, style, pageKey, previous, legacy, marks)
+        key(state, pageKey, block) {
+            SelectionEditor(state, annotated, style, pageKey, previous, legacy, marks)
+        }
         return
     }
     val overlay = LocalHighlightIsolation.current
@@ -221,39 +221,44 @@ private fun SelectionEditor(
     var focused by remember(owner) { mutableStateOf(false) }
     var lastRange by remember(owner) { mutableStateOf(TextRange.Zero) }
     val foreground = if (style.color == Color.Unspecified) LocalContentColor.current else style.color
-    Column {
+    var layout by remember(owner) { mutableStateOf<TextLayoutResult?>(null) }
+    var viewport by remember(owner) { mutableStateOf<Rect?>(null) }
+    Box {
         BasicTextField(
             value = TextFieldValue(marked, selection),
             onValueChange = { if (it.text == marked.text) selection = it.selection },
             readOnly = true,
             textStyle = style.copy(color = foreground),
-            modifier = Modifier.fillMaxWidth().testTag("response_highlight_editor").onFocusChanged {
-                focused = it.isFocused
-                if (focused) state.selectionOwner = owner
-            }
+            onTextLayout = { layout = it },
+            modifier = Modifier.fillMaxWidth().testTag("response_highlight_editor")
+                .onFocusChanged {
+                    focused = it.isFocused
+                    if (focused) state.selectionOwner = owner
+                }
+                .selectHighlightWord({ layout }) { word ->
+                    selection = word
+                    state.selectionOwner = owner
+                }
+                .onGloballyPositioned { coordinates ->
+                    viewport = coordinates.boundsInRoot().translate(-coordinates.positionInRoot())
+                }
         )
         // Moving focus to an action can collapse the field selection on pointer
         // down. Keep its range through the click, until another page owns selection.
         val active = if (focused) selection else lastRange
         if (focused) SideEffect { lastRange = active }
-        if (state.selectionOwner === owner && !active.collapsed) {
+        val measured = layout
+        if (state.selectionOwner === owner && !active.collapsed && state.sheet == null && measured != null) {
+            val clip = viewport ?: return@Box
+            if (clip.isEmpty ||
+                measured.getBoundingBox(active.max - 1).bottom <= clip.top ||
+                measured.getBoundingBox(active.min).top >= clip.bottom
+            ) {
+                return@Box
+            }
             val range = HighlightSelection(pageKey, legacy, marked.text, active.min, active.max, block, previous)
-            Row(Modifier.horizontalScroll(rememberScrollState())) {
-                TextButton(
-                    enabled = !state.saving,
-                    onClick = {
-                        // Capture the original offsets before releasing the read-only
-                        // field. The dialog must not return focus to a removed field.
-                        state.create(range)
-                        if (focused && state.sheet != null) focus.clearFocus()
-                    }
-                ) { Text(stringResource(R.string.response_highlight)) }
-                if (marks.any { it.start < active.max && it.end > active.min }) {
-                    TextButton(enabled = !state.saving, onClick = { state.commit(range.replace(state.marks, null), 1) }) {
-                        Text(stringResource(R.string.response_erase_highlight))
-                    }
-                }
-                TextButton(onClick = { state.editing = false }) { Text(stringResource(R.string.cancel)) }
+            HighlightQuickActions(measured, range, marks, state) {
+                if (focused) focus.clearFocus()
             }
         }
     }

@@ -4,6 +4,7 @@ import android.os.Looper
 import android.util.Log
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.MaterialTheme
@@ -30,7 +31,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
@@ -306,5 +309,88 @@ class ResponseActionsInstrumentedTest {
                 if (index == 2) assertEquals(8, text.spanStyles.single().end)
             }
         }
+    }
+
+    @Test fun tapWordAndQuickColourMarkOnlyTheTouchedOccurrenceEvenOnAFullToolbar() {
+        lateinit var state: ResponseHighlights
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.width(320.dp)) {
+                    ResponseActionHost(
+                        "quick",
+                        List(8) { BubbleAction("Action $it", Icons.Rounded.Edit) {} },
+                        persistentChatId = null,
+                        allowHighlight = true,
+                        reserveToolbar = true,
+                        timestamp = "02:10 PM"
+                    ) {
+                        state = checkNotNull(LocalResponseHighlights.current)
+                        ResponseDocument("quick") {
+                            ResponsePage("body", AnnotatedString("Word Word"), MaterialTheme.typography.bodyLarge) { text, ink, report ->
+                                Text(text, ink.fillMaxWidth().testTag("quick_body"), onTextLayout = report)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithTag("quick_body").performTouchInput { click() }
+        compose.onNodeWithTag("response_action_overflow").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Highlight").assertIsDisplayed().performClick()
+        val field = compose.onNodeWithTag("response_highlight_editor")
+        val layouts = mutableListOf<TextLayoutResult>()
+        field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { read -> assertTrue(read(layouts)) }
+        val target = layouts.single().getBoundingBox(7).center
+        field.performTouchInput { click(target) }
+        assertEquals(TextRange(5, 9), field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+        compose.onNodeWithContentDescription("Highlight in Blue").assertIsDisplayed().performTouchInput { click() }
+        compose.onNodeWithTag("highlighter_sheet").assertDoesNotExist()
+        compose.onNodeWithTag("response_highlight_editor").assertDoesNotExist()
+        compose.runOnIdle {
+            val mark = state.marks.single()
+            assertEquals(5, mark.start)
+            assertEquals(9, mark.end)
+            assertEquals(0xFF64B5F6.toInt(), mark.color)
+        }
+        // The marker still adds another passage on a reply that already has ink.
+        compose.onNodeWithContentDescription("Highlight").assertIsDisplayed().performClick()
+        field.selectHighlightRange(0, 4)
+        compose.onNodeWithContentDescription("Highlight in Pink").performClick()
+        compose.runOnIdle { assertEquals(setOf("Pink", "Blue"), state.marks.map { it.label }.toSet()) }
+    }
+
+    @Test fun quickColourCanBeUndoneWithoutLeavingTheReply() {
+        lateinit var state: ResponseHighlights
+        compose.setContent {
+            MaterialTheme {
+                HighlightIsolationHost {
+                    ResponseActionHost("undo", emptyList(), persistentChatId = null, allowHighlight = true, startHighlight = true) {
+                        state = checkNotNull(LocalResponseHighlights.current)
+                        ResponseDocument("undo") {
+                            ResponsePage("body", AnnotatedString("Green word"), MaterialTheme.typography.bodyLarge) { text, ink, report ->
+                                Text(text, ink.testTag("undo_body"), onTextLayout = report)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithTag("response_highlight_editor").selectHighlightRange(0, 5)
+        // Keep the short-lived Undo action on screen while the toolbar exits.
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithContentDescription("Highlight in Green").performClick()
+            repeat(20) {
+                compose.mainClock.advanceTimeByFrame()
+                compose.waitForIdle()
+            }
+            compose.runOnIdle { assertEquals("Green", state.marks.single().label) }
+            compose.onNodeWithText("Undo").assertIsDisplayed().performClick()
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.runOnIdle { assertTrue(state.marks.isEmpty()) }
+        compose.onNodeWithTag("undo_body").assertTextEquals("Green word")
+        compose.onNodeWithText("Undo").assertDoesNotExist()
     }
 }

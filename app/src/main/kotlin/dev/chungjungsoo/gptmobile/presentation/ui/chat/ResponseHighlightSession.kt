@@ -80,18 +80,6 @@ internal class ResponseHighlights(val readOnly: Boolean) {
     var sheet by mutableStateOf<HighlightRequest?>(null)
     var commit: (List<ResponseMark>, Int) -> Unit = { _, _ -> }
 
-    fun editOrSelect() {
-        if (marks.isEmpty()) {
-            editing = true
-        } else {
-            val visible = pages.firstNotNullOfOrNull { page ->
-                val at = page.placement ?: return@firstNotNullOfOrNull null
-                page.fragments.firstOrNull { it.rect.translate(at.origin).overlaps(at.clip) }?.mark
-            }
-            open(visible)
-        }
-    }
-
     fun open(mark: ResponseMark? = null, showList: Boolean = false) {
         if (saving || readOnly) return
         val rendered = pages.sortedBy { it.placement?.origin?.y ?: Float.MAX_VALUE }.flatMap { page ->
@@ -184,7 +172,7 @@ internal fun rememberResponseHighlights(
                     version = store.changes.value
                     loaded = withContext(Dispatchers.IO) { store.load() }
                 } while (state.saving || version != store.changes.value)
-                if (state.store == null) state.editing = startHighlight && !readOnly && loaded.isEmpty()
+                if (state.store == null) state.editing = startHighlight && initialColor == null && !readOnly
                 if (state.marks != loaded) state.sheet = null
                 state.store = store
                 state.marks = loaded
@@ -196,34 +184,32 @@ internal fun rememberResponseHighlights(
             state.error = R.string.response_highlights_load_failed
         }
     }
-    if (enabled && !readOnly && chatId != null && (startHighlight || initialColor != null)) {
-        LaunchedEffect(state, initialColor, startHighlight) {
-            // Consume only the opening request. A first-time selection must not reopen
-            // its editor when the first mark is saved later in this reader.
+    if (enabled && !readOnly && chatId != null && initialColor != null) {
+        LaunchedEffect(state, initialColor) {
             snapshotFlow { state.store != null || state.error != null }.first { it }
-            val opening = state.marks.filter { initialColor == null || it.color == initialColor }
+            val opening = state.marks.filter { it.color == initialColor }
             if (opening.isEmpty()) return@LaunchedEffect
-            if (initialColor != null) {
-                // A saved response can lose its exact layout after an edit or a
-                // renderer change. Never leave a reader dimmed with no passage.
-                if (state.jump(opening)) {
-                    overlay?.enter(initialColor)
-                } else {
-                    overlay?.feedback?.showSnackbar(context.getString(R.string.highlight_scroll_to_find))
-                }
+            // A saved response can lose its layout after an edit or a renderer
+            // change. Never leave a reader dimmed with no matching passage.
+            if (state.jump(opening)) {
+                overlay?.enter(initialColor)
             } else {
-                state.jump(opening)
-                state.editOrSelect()
+                overlay?.feedback?.showSnackbar(context.getString(R.string.highlight_scroll_to_find))
             }
         }
     }
-    state.commit = commit@{ next, removed ->
-        if (state.saving || readOnly || !enabled) return@commit
+    fun save(next: List<ResponseMark>, removed: Int, offerUndo: Boolean) {
+        if (state.saving || readOnly || !enabled) return
         if (next.size > ResponseHighlightStore.MAX_MARKS) {
             state.error = R.string.response_highlights_limit
-            return@commit
+            return
         }
         val before = state.marks
+        if (before == next) {
+            state.editing = false
+            return
+        }
+        val adding = state.editing
         state.saving = true
         scope.launch {
             try {
@@ -245,16 +231,22 @@ internal fun rememberResponseHighlights(
             } finally {
                 state.saving = false
             }
-            if (removed > 0 && overlay != null) {
+            if (offerUndo && overlay != null) {
                 undoScope.launch {
-                    val message = if (removed == 1) context.getString(R.string.highlight_erased) else context.getString(R.string.highlights_erased, removed)
+                    val message = when {
+                        removed == 1 -> context.getString(R.string.highlight_erased)
+                        removed > 1 -> context.getString(R.string.highlights_erased, removed)
+                        adding -> context.getString(R.string.highlighter_applied)
+                        else -> context.getString(R.string.highlighter_updated)
+                    }
                     overlay.feedback.currentSnackbarData?.dismiss()
                     val answer = overlay.feedback.showSnackbar(message, actionLabel = context.getString(R.string.highlight_undo), duration = androidx.compose.material3.SnackbarDuration.Short)
-                    if (answer == SnackbarResult.ActionPerformed && state.marks == next) state.commit(before, 0)
+                    if (answer == SnackbarResult.ActionPerformed && state.marks == next) save(before, 0, offerUndo = false)
                 }
             }
         }
     }
+    state.commit = { next, removed -> save(next, removed, offerUndo = true) }
     return state
 }
 

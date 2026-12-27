@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -39,6 +40,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -66,6 +69,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -476,8 +480,19 @@ internal fun FavoriteReplyCard(
             FavoriteInkRow(message.id, info.inks) { color -> onIsolate?.invoke(color) ?: onOpen() }
             HorizontalDivider(Modifier.padding(top = if (info.inks.isEmpty()) 14.dp else 2.dp), color = colors.outlineVariant.copy(alpha = .28f))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onHighlight) { Icon(Icons.Rounded.Highlight, stringResource(R.string.response_highlight), tint = colors.primary) }
-                IconButton(onClick = onTools) { Icon(Icons.Rounded.Build, "Highlight tools", tint = colors.primary) }
+                // Reserve the other three touch targets before measuring the label.
+                BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+                    val label = stringResource(R.string.response_highlight)
+                    if (maxWidth >= 48.dp + 80.dp * LocalDensity.current.fontScale) {
+                        FilledTonalButton(onClick = onHighlight, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                            Icon(Icons.Rounded.Highlight, null, Modifier.size(18.dp))
+                            Text(label, Modifier.padding(start = 6.dp), maxLines = 1)
+                        }
+                    } else {
+                        FilledTonalIconButton(onClick = onHighlight) { Icon(Icons.Rounded.Highlight, label) }
+                    }
+                }
+                IconButton(onClick = onTools) { Icon(Icons.Rounded.Build, stringResource(R.string.highlighter_tool_activity), tint = colors.primary) }
                 FavoriteCopyButton(onCopy)
                 FavoriteFolderButton(groups, group, onAssign, onCreate)
             }

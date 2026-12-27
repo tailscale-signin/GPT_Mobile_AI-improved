@@ -21,4 +21,10 @@
     <string name="highlighter_confirm_erase">Erase highlights?</string>
     <string name="highlighter_clear_warning">Remove all highlights from this reply? The text will stay in place.</string>
     <string name="highlighter_group_warning">Remove all %1$d %2$s highlights from this reply? The text will stay in place.</string>
+    <string name="highlighter_tool_activity">Tool activity</string>
+    <string name="highlighter_hide_activity">Hide tool activity</string>
+    <string name="highlighter_quick_apply">Highlight in %1$s</string>
+    <string name="highlighter_options">More colours and opacity</string>
+    <string name="highlighter_applied">Highlighted · Tap to isolate, hold to edit</string>
+    <string name="highlighter_updated">Highlights updated</string>
 </resources>

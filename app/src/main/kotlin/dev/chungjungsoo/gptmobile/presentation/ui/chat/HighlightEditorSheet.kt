@@ -95,19 +95,19 @@ import kotlinx.coroutines.withContext
 
 private enum class SheetPage { EDIT, LIST, COLOUR, CLEAR, ERASE_GROUP }
 
-private data class Pen(val name: String, val argb: Int)
+internal data class HighlightPen(val name: String, val argb: Int)
 
-private val pens = listOf(
-    Pen("Yellow", 0xFFFFD600.toInt()),
-    Pen("Green", 0xFF66BB6A.toInt()),
-    Pen("Pink", 0xFFF48FB1.toInt()),
-    Pen("Blue", 0xFF64B5F6.toInt()),
-    Pen("Lavender", 0xFFB29AFF.toInt())
+internal val highlightPens = listOf(
+    HighlightPen("Yellow", 0xFFFFD600.toInt()),
+    HighlightPen("Green", 0xFF66BB6A.toInt()),
+    HighlightPen("Pink", 0xFFF48FB1.toInt()),
+    HighlightPen("Blue", 0xFF64B5F6.toInt()),
+    HighlightPen("Lavender", 0xFFB29AFF.toInt())
 )
 
 internal fun Color.highlightHex(): String = (toArgb() and 0xFFFFFF).toString(16).uppercase().padStart(6, '0')
 
-private fun ResponseMark.pen() = pens.firstOrNull { it.argb == color } ?: Pen(label, color)
+private fun ResponseMark.pen() = highlightPens.firstOrNull { it.argb == color } ?: HighlightPen(label, color)
 
 private val inkWell = Color(0xFF070E13)
 private val soft = Color(0xFFB4C4CA)
@@ -174,14 +174,14 @@ internal fun HighlightEditorSheet(
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val persistent = retainPalette && chatRenderCacheRetentionAllowed()
-    var saved by remember(persistent) { mutableStateOf<List<Pen>>(emptyList()) }
-    var custom by remember(draft) { mutableStateOf<List<Pen>>(emptyList()) }
+    var saved by remember(persistent) { mutableStateOf<List<HighlightPen>>(emptyList()) }
+    var custom by remember(draft) { mutableStateOf<List<HighlightPen>>(emptyList()) }
     LaunchedEffect(context, persistent) {
         if (!persistent) return@LaunchedEffect
         saved = withContext(Dispatchers.IO) {
             if (!chatRenderCacheRetentionAllowed()) return@withContext emptyList()
             context.getSharedPreferences("highlight_palette", Context.MODE_PRIVATE).all.mapNotNull { (name, value) ->
-                (value as? Int)?.let { Pen(name, it) }
+                (value as? Int)?.let { HighlightPen(name, it) }
             }
         }
     }
@@ -241,7 +241,7 @@ internal fun HighlightEditorSheet(
                         }
                     }
                 }
-                val groupName = draft.source.pen().let { if (it in pens) it.name.lowercase() else it.name }
+                val groupName = draft.source.pen().let { if (it in highlightPens) it.name.lowercase() else it.name }
                 when (page) {
                     SheetPage.EDIT -> {
                         EditorFields(draft, entries, isNew, compact, landscape, groupName) { page = SheetPage.COLOUR }
@@ -295,10 +295,10 @@ internal fun HighlightEditorSheet(
                         }
                     }
                     SheetPage.COLOUR -> {
-                        val history = (custom + saved + pens.last()).distinctBy { it.argb }
+                        val history = (custom + saved + highlightPens.last()).distinctBy { it.argb }
                         ColourEditor(draft.mark, history, compact) { pen ->
                             draft.colour(pen.argb, pen.name)
-                            if (pen !in pens) {
+                            if (pen !in highlightPens) {
                                 custom = listOf(pen) + custom.filterNot { it.argb == pen.argb || it.name == pen.name }
                                 if (persistent) {
                                     scope.launch(Dispatchers.IO) {
@@ -375,8 +375,8 @@ private fun ColumnScope.EditorFields(
     }
     val palette: @Composable () -> Unit = {
         val active = current.pen()
-        var fifth by remember(draft) { mutableStateOf(pens.last()) }
-        val fixed = pens.take(4)
+        var fifth by remember(draft) { mutableStateOf(highlightPens.last()) }
+        val fixed = highlightPens.take(4)
         val last = active.takeIf { it !in fixed } ?: fifth
         LaunchedEffect(last) { fifth = last }
         val nameColour = Color(active.argb)
@@ -521,8 +521,8 @@ private fun String.parseInk(): Int? {
 private fun Int.hsl(): FloatArray = FloatArray(3).also { ColorUtils.colorToHSL(this, it) }
 
 @Composable
-private fun ColumnScope.ColourEditor(mark: ResponseMark, history: List<Pen>, compact: Boolean, onSelect: (Pen) -> Unit) {
-    val initial = remember(mark) { mark.pen().takeUnless { it in pens } ?: Pen("", 0xFF8EE8DD.toInt()) }
+private fun ColumnScope.ColourEditor(mark: ResponseMark, history: List<HighlightPen>, compact: Boolean, onSelect: (HighlightPen) -> Unit) {
+    val initial = remember(mark) { mark.pen().takeUnless { it in highlightPens } ?: HighlightPen("", 0xFF8EE8DD.toInt()) }
     // Keep custom labels out of saved instance state, including temporary chats.
     var name by remember(initial) { mutableStateOf(initial.name) }
     var hex by remember(initial) { mutableStateOf("#" + Color(initial.argb).highlightHex()) }
@@ -581,7 +581,7 @@ private fun ColumnScope.ColourEditor(mark: ResponseMark, history: List<Pen>, com
     }
     Actions(compact) {
         Primary(stringResource(R.string.highlighter_use_colour), "highlighter_use_colour", enabled = argb != null) {
-            if (argb != null) onSelect(pens.firstOrNull { it.argb == argb } ?: Pen(name.trim().ifBlank { "#" + colour.highlightHex() }, argb))
+            if (argb != null) onSelect(highlightPens.firstOrNull { it.argb == argb } ?: HighlightPen(name.trim().ifBlank { "#" + colour.highlightHex() }, argb))
         }
     }
 }

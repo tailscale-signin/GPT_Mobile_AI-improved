@@ -730,8 +730,8 @@
     <string name="message_actions">Message actions</string>
     <string name="response_hide_actions">Hide message actions</string>
     <string name="response_highlight">Highlight</string>
-    <string name="response_highlight_help">Touch and hold a word, then adjust the selection. Highlights stay on this device.</string>
-    <string name="response_highlight_temporary">Touch and hold a word, then adjust the selection. Highlights are temporary in this chat.</string>
+    <string name="response_highlight_help">Tap a word, drag the handles, then choose a colour. Saved on this device.</string>
+    <string name="response_highlight_temporary">Tap a word, drag the handles, then choose a colour. Highlights are temporary in this chat.</string>
     <string name="response_erase_highlight">Erase</string>
     <string name="response_clear_highlights">Clear highlights</string>
     <string name="response_highlights_load_failed">Could not load saved highlights. Reopen the chat to try again.</string>

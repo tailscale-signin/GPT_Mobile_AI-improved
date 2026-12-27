@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -55,6 +56,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
@@ -185,7 +188,8 @@ internal fun StudioComposer(
                         }
                         if (!privateMode) {
                             StudioChoices(listOf("Auto") + StudioRoute.entries.map { it.title }, form.route?.title ?: "Auto", !loading) { title ->
-                                onChange(form.changeModel(StudioRoute.entries.find { it.title == title }))
+                                val route = StudioRoute.entries.find { it.title == title }
+                                if (route != form.route) onChange(form.changeModel(route))
                             }
                         }
                         if (!privateMode && form.route == StudioRoute.FREE) FreeImageSettings(onRefresh)
@@ -268,8 +272,9 @@ internal fun StudioComposer(
         }
     }
     if (selectModel) {
-        ModelPicker(options, current, form.operation, onDismiss = { selectModel = false }) { model ->
-            onChange(form.changeModel(model.route, model.key))
+        ModelPicker(options, current, form.operation, privateMode, onDismiss = { selectModel = false }) { model ->
+            // Pin the current recommendation without resetting its compatible output options.
+            onChange(if (model.key == current?.key) form.copy(route = model.route, key = model.key) else form.changeModel(model.route, model.key))
             selectModel = false
         }
     }
@@ -360,13 +365,29 @@ private fun StudioReferences(form: StudioForm, model: StudioModel?, privateMode:
 }
 
 @Composable
-private fun ModelPicker(models: List<StudioModel>, active: StudioModel?, operation: StudioOperation, onDismiss: () -> Unit, onSelect: (StudioModel) -> Unit) {
+private fun ModelPicker(
+    models: List<StudioModel>,
+    active: StudioModel?,
+    operation: StudioOperation,
+    privateMode: Boolean,
+    onDismiss: () -> Unit,
+    onSelect: (StudioModel) -> Unit
+) {
     var search by rememberSaveable { mutableStateOf("") }
     val matches = remember(search, models) {
         models.filter { it.label.contains(search.trim(), true) || it.id.contains(search.trim(), true) || it.provider.contains(search.trim(), true) }
     }
-    FadingDialog(onDismissRequest = onDismiss) {
-        Surface(shape = MaterialTheme.shapes.extraLarge) {
+    FadingDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            securePolicy = if (privateMode) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit
+        )
+    ) {
+        Surface(
+            modifier = Modifier.padding(horizontal = 20.dp).widthIn(max = 520.dp).fillMaxWidth(),
+            shape = MaterialTheme.shapes.extraLarge
+        ) {
             Column(Modifier.imePadding().padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Image models", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)

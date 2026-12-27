@@ -11,12 +11,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -26,6 +33,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.StudioJob
@@ -230,6 +238,149 @@ class StudioRedesignTest {
         compose.onNodeWithTag("studio.receipt").performClick()
         compose.onNodeWithText("Original saved without caption").assertExists()
         compose.onNodeWithText("Added on device").assertDoesNotExist()
+    }
+
+    @Test
+    fun letterboxIsInertAndExpandStaysOnThePhysicalBottomRightOfThePicture() {
+        var taps = 0
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    StudioImageTarget(
+                        image.copy(width = 2048),
+                        false,
+                        false,
+                        { taps++ },
+                        Modifier.size(320.dp, 400.dp).testTag("frame"),
+                        512
+                    )
+                }
+            }
+        }
+        val frame = compose.onNodeWithTag("frame")
+        frame.performTouchInput { click(Offset(width / 2f, 24f)) }
+        compose.runOnIdle { assertEquals(0, taps) }
+        val picture = compose.onNodeWithTag("studio.image")
+        picture.assertWidthIsEqualTo(320.dp).assertHeightIsEqualTo(160.dp)
+        val bounds = picture.fetchSemanticsNode().boundsInRoot
+        val corner = compose.onNodeWithTag("studio.expand")
+        val button = corner.fetchSemanticsNode().boundsInRoot
+        assertTrue(button.left > bounds.center.x && button.top > bounds.center.y)
+        assertTrue(button.right <= bounds.right && button.bottom <= bounds.bottom)
+        corner.performTouchInput { click() }
+        compose.onNodeWithContentDescription("Exit full screen").performClick()
+        compose.runOnIdle { assertEquals(0, taps) }
+        picture.performTouchInput { click() }
+        compose.runOnIdle { assertEquals(1, taps) }
+    }
+
+    private fun openLibrary(restoration: StateRestorationTester, startInLibrary: Boolean, privateMode: Boolean = false) {
+        restoration.setContent {
+            MaterialTheme {
+                StudioDialog(
+                    onDismiss = { error("Unexpected dismissal") },
+                    images = listOf(image),
+                    models = listOf(cloud, StudioModel(StudioRoute.DEVICE, "local", "Device model")),
+                    loading = false,
+                    error = null,
+                    onLoad = {},
+                    onSubmit = { submitted = it },
+                    onUpdate = {},
+                    onDelete = {},
+                    startInLibrary = startInLibrary,
+                    privateMode = privateMode,
+                    initialForm = StudioForm(route = StudioRoute.DEVICE, style = "Illustration")
+                )
+            }
+        }
+        if (!startInLibrary) {
+            compose.onNodeWithTag("studio.prompt").performTextReplacement("My new sketch")
+            compose.onNodeWithText("Library").performClick()
+        }
+        compose.onNodeWithTag("studio.image.one").performClick()
+        compose.onNodeWithTag("studio.image").performClick()
+    }
+
+    @Test
+    fun privateRotationCannotRestoreAnEditorWithoutItsPhoto() {
+        val restoration = StateRestorationTester(compose)
+        openLibrary(restoration, startInLibrary = true, privateMode = true)
+        compose.onNodeWithContentDescription("Edit image").performClick()
+        compose.onNodeWithTag("studio.prompt").performTextReplacement("Private brush instructions")
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("studio.editor").assertDoesNotExist()
+        compose.onNodeWithText("Private brush instructions").assertDoesNotExist()
+        compose.onNodeWithTag("studio.image.one").assertIsDisplayed()
+        compose.runOnIdle { assertNull(submitted) }
+    }
+
+    @Test
+    fun leavingAnEditReturnsToACleanCreateFormAfterRotation() {
+        val restoration = StateRestorationTester(compose)
+        openLibrary(restoration, true)
+        compose.onNodeWithContentDescription("Edit image").performClick()
+        compose.onNodeWithTag("studio.editor").assertIsDisplayed()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithContentDescription("Cancel edit").performClick()
+        compose.onNodeWithContentDescription("Go back").performClick()
+        compose.onNodeWithText("Create").performClick()
+        compose.onNodeWithTag("studio.editor").assertDoesNotExist()
+        compose.onNodeWithTag("studio.prompt").performTextReplacement("New landscape")
+        compose.onNodeWithTag("studio.submit").performClick()
+        compose.runOnIdle {
+            val actual = requireNotNull(submitted)
+            assertEquals(StudioOperation.CREATE, actual.operation)
+            assertEquals("New landscape", actual.prompt)
+            assertEquals("Illustration", actual.style)
+            assertEquals(StudioRoute.DEVICE, actual.model.route)
+            assertTrue(actual.references.isEmpty())
+            assertNull(actual.parentId)
+        }
+    }
+
+    @Test
+    fun abandonedCloudRegenerationRestoresTheUnrelatedLocalDraft() {
+        val restoration = StateRestorationTester(compose)
+        openLibrary(restoration, false)
+        compose.onNodeWithContentDescription("Regenerate").performClick()
+        compose.onNodeWithText("Original settings").performClick()
+        compose.onNodeWithText(request.prompt).assertExists()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithContentDescription("Close Create image").performClick()
+        compose.onNodeWithContentDescription("Go back").performClick()
+        compose.onNodeWithText("Create").performClick()
+        compose.onNodeWithTag("studio.review.advanced").assertDoesNotExist()
+        compose.onNodeWithTag("studio.submit").performClick()
+        compose.runOnIdle {
+            assertEquals("My new sketch", submitted?.prompt)
+            assertEquals(StudioRoute.DEVICE, submitted?.model?.route)
+            assertNull(submitted?.parentId)
+        }
+    }
+
+    @Test
+    fun choosingActiveProviderOrModelPreservesThePinnedAccountAndOutputOptions() {
+        val first = cloud.copy(profileUid = "first", label = "First account")
+        val selected = cloud.copy(profileUid = "second", label = "Second account", supportsSeed = true)
+        val original = request.copy(model = selected, seed = 151).retryForm()
+        val form = mutableStateOf(original)
+        compose.setContent {
+            MaterialTheme {
+                StudioComposer(form.value, listOf(first, selected), false, false, { form.value = it }, {}, { submitted = it }, null)
+            }
+        }
+        compose.onNode(hasText("OpenRouter") and isSelected()).performClick()
+        compose.runOnIdle { assertEquals(original, form.value) }
+        compose.onNodeWithContentDescription("Choose model").performClick()
+        compose.onNodeWithContentDescription("Selected model").performClick()
+        compose.runOnIdle { assertEquals(original, form.value) }
+        compose.onNodeWithContentDescription("Choose model").performClick()
+        compose.onNodeWithText("First account").performClick()
+        compose.runOnIdle {
+            assertEquals(first.key, form.value.key)
+            assertEquals("", form.value.seed)
+            assertNull(submitted)
+        }
     }
 
     @Test

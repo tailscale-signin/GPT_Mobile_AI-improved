@@ -24,6 +24,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +64,30 @@ private val formSaver = Saver<StudioForm, String>(
     restore = { encoded -> runCatching { Json.decodeFromString<StudioForm>(encoded) }.getOrNull() }
 )
 
+// Navigation flags and the form they describe must always have the same lifetime.
+@Composable
+private fun <T> rememberStudioPage(privateMode: Boolean, initial: T): MutableState<T> =
+    if (privateMode) remember { mutableStateOf(initial) } else rememberSaveable { mutableStateOf(initial) }
+
+@Composable
+private fun rememberStudioForm(initial: StudioForm, privateMode: Boolean): MutableState<StudioForm> {
+    val state = if (privateMode) remember { mutableStateOf(initial) } else rememberSaveable(stateSaver = formSaver) { mutableStateOf(initial) }
+    // Discard abandoned brush files; saved versions own a separate copy in the journal.
+    val activity = LocalActivity.current
+    val context = LocalContext.current.applicationContext
+    DisposableEffect(state.value.mask) {
+        val mask = state.value.mask?.let(::File)
+        onDispose {
+            if (mask != null && (privateMode || activity?.isChangingConfigurations != true)) {
+                CoroutineScope(Dispatchers.IO).launch {
+                    if (mask.parentFile == File(context.cacheDir, "studio-masks")) mask.delete()
+                }
+            }
+        }
+    }
+    return state
+}
+
 @Composable
 internal fun StudioDialog(
     onDismiss: () -> Unit,
@@ -90,9 +115,9 @@ internal fun StudioDialog(
     reviewFirst: Boolean = false
 ) {
     val imageEnabled = StudioPreferences.observe().imageEnabled
-    var library by rememberSaveable { mutableStateOf(startInLibrary) }
-    var detailId by rememberSaveable { mutableStateOf(initialImageId.takeIf { startInLibrary }) }
-    var lastDetail by rememberSaveable { mutableStateOf<String?>(null) }
+    var library by rememberStudioPage(privateMode, startInLibrary)
+    var detailId by rememberStudioPage(privateMode, initialImageId.takeIf { startInLibrary })
+    var lastDetail by rememberStudioPage<String?>(privateMode, null)
     val initial = remember {
         if (initialForm != null) return@remember initialForm
         val source = images.find { it.id == initialImageId && !startInLibrary }
@@ -107,46 +132,37 @@ internal fun StudioDialog(
                 quality = initialQuality
             )
     }
-    var draft by if (privateMode) remember { mutableStateOf(initial) } else rememberSaveable(stateSaver = formSaver) { mutableStateOf(initial) }
-    // Discard abandoned brush files; saved versions own a separate copy in the journal.
-    val activity = LocalActivity.current
-    val context = LocalContext.current.applicationContext
-    DisposableEffect(draft.mask) {
-        val mask = draft.mask?.let(::File)
-        onDispose {
-            if (mask != null && (privateMode || activity?.isChangingConfigurations != true)) {
-                CoroutineScope(Dispatchers.IO).launch {
-                    if (mask.parentFile == File(context.cacheDir, "studio-masks")) mask.delete()
-                }
-            }
-        }
-    }
+    // Browsing a result must not replace a draft the user was already composing.
+    val composer = rememberStudioForm(initial, privateMode)
+    val action = rememberStudioForm(StudioForm(), privateMode)
+    var draft by if (lastDetail == null) composer else action
     val detail = images.firstOrNull { it.id == detailId }
     val holder = rememberSaveableStateHolder()
-    var editor by rememberSaveable {
-        mutableStateOf(
-            draft.operation == StudioOperation.EDIT &&
-                draft.references.size == 1 &&
-                (!reviewFirst || draft.prompt.isBlank())
-        )
+    val editable = draft.operation == StudioOperation.EDIT && draft.references.size == 1
+    var editor by rememberStudioPage(privateMode, editable && (!reviewFirst || draft.prompt.isBlank()))
+    var review by rememberStudioPage(privateMode, reviewFirst && !editor && draft.prompt.isNotBlank())
+    var cutoutReview by rememberStudioPage(privateMode, false)
+    var advanced by rememberStudioPage(privateMode, false)
+    fun returnToLibrary(id: String? = null) {
+        detailId = id
+        lastDetail = null
+        action.value = StudioForm()
+        cutoutReview = false
+        advanced = false
+        editor = false
+        review = false
+        library = true
     }
-    var review by rememberSaveable { mutableStateOf(reviewFirst && !editor && draft.prompt.isNotBlank()) }
-    var cutoutReview by rememberSaveable { mutableStateOf(false) }
-    var advanced by rememberSaveable { mutableStateOf(false) }
     val nested = detail != null || library != startInLibrary || lastDetail != null || advanced
     val back: () -> Unit = {
         when {
             detail != null -> if (startInLibrary && initialImageId != null) onDismiss() else detailId = null
             advanced -> {
                 advanced = false
-                editor = editor && draft.operation == StudioOperation.EDIT && draft.references.size == 1
+                editor = editor && editable
                 review = !editor && draft.prompt.isNotBlank()
             }
-            !library && lastDetail != null -> {
-                detailId = lastDetail
-                lastDetail = null
-                library = true
-            }
+            !library && lastDetail != null -> returnToLibrary(lastDetail)
             library != startInLibrary -> library = startInLibrary
             else -> onDismiss()
         }
@@ -159,7 +175,7 @@ internal fun StudioDialog(
         }
     }
     if (!imageEnabled && !library) {
-        LaunchedEffect(Unit) { if (startInLibrary) library = true else onDismiss() }
+        LaunchedEffect(Unit) { if (startInLibrary) returnToLibrary() else onDismiss() }
         return
     }
     val destination = if (cutoutReview) StudioRoute.DEVICE else draft.route
@@ -212,7 +228,7 @@ internal fun StudioDialog(
         Surface(Modifier.fillMaxSize().testTag("studio.dialog")) {
             Column(Modifier.systemBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Column(Modifier.widthIn(max = 840.dp).fillMaxWidth().weight(1f)) content@{
-                    if (!library && !advanced && editor) {
+                    if (!library && !advanced && editor && editable) {
                         StudioFocusedEditor(
                             draft,
                             session,
@@ -256,9 +272,7 @@ internal fun StudioDialog(
                             TextButton(onClick = back) { Text("Done") }
                         } else if (detail == null && imageEnabled) {
                             TextButton(onClick = {
-                                lastDetail = null
-                                detailId = null
-                                library = !library
+                                if (library) library = false else returnToLibrary()
                             }) {
                                 Icon(if (library) Icons.Rounded.Add else Icons.Rounded.PhotoLibrary, null)
                                 Text(if (library) "Create" else "Library", Modifier.padding(start = 6.dp))
@@ -286,7 +300,7 @@ internal fun StudioDialog(
                             onDraft = { form ->
                                 lastDetail = detail.id
                                 detailId = null
-                                draft = form
+                                action.value = form
                                 editor = form.operation == StudioOperation.EDIT && form.references.size == 1
                                 review = !editor && form.prompt.isNotBlank()
                                 advanced = false

@@ -11,6 +11,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -25,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -89,30 +91,34 @@ internal fun StudioImageTarget(
     } else {
         rememberSaveable(target) { mutableStateOf<String?>(null) }
     }
-    Box(modifier) {
-        // Siblings keep the corner's hit region out of the image gesture and its semantics.
-        StudioPreview(
-            image.path,
-            image.request.prompt,
-            Modifier.matchParentSize().testTag("studio.image")
-                .semantics { stateDescription = if (expanded) "Actions shown" else "Actions hidden" }
-                .clickable(
-                    role = Role.Button,
-                    onClickLabel = if (expanded) "Hide image actions" else "Show image actions",
-                    onClick = onToggle
-                ),
-            edge = edge
-        )
-        IconButton(
-            onClick = { maximized = target },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).size(48.dp).testTag("studio.expand")
-        ) {
-            Icon(
-                Icons.Rounded.OpenInFull,
-                "View image full screen",
-                Modifier.background(Color.Black.copy(alpha = 0.72f), CircleShape).padding(9.dp).size(20.dp),
-                tint = Color.White
+    // The library gives us the entire remaining height. Only the fitted picture owns taps.
+    val ratio = image.width.coerceAtLeast(1).toFloat() / image.height.coerceAtLeast(1)
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Box(contentAlignment = Alignment.Center) {
+            // Siblings keep the corner's hit region out of the image gesture and its semantics.
+            StudioPreview(
+                image.path,
+                image.request.prompt,
+                Modifier.aspectRatio(ratio).testTag("studio.image")
+                    .semantics { stateDescription = if (expanded) "Actions shown" else "Actions hidden" }
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = if (expanded) "Hide image actions" else "Show image actions",
+                        onClick = onToggle
+                    ),
+                edge = edge
             )
+            IconButton(
+                onClick = { maximized = target },
+                modifier = Modifier.align(AbsoluteAlignment.BottomRight).padding(6.dp).size(48.dp).testTag("studio.expand")
+            ) {
+                Icon(
+                    Icons.Rounded.OpenInFull,
+                    "View image full screen",
+                    Modifier.background(Color.Black.copy(alpha = 0.72f), CircleShape).padding(9.dp).size(20.dp),
+                    tint = Color.White
+                )
+            }
         }
     }
     if (maximized == target) StudioImageViewer(image, privateMode) { maximized = null }

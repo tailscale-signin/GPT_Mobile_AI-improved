@@ -54,6 +54,10 @@ internal data class MeshDraft(
         return copy(selectedSource = next, photos = inputs.take(count), parked = inputs.drop(count))
     }
 
+    // Hidden angles return when switching back to multi-view, so they still own their photos.
+    fun usesPhoto(input: MeshInput, except: Int = -1): Boolean =
+        input in parked || photos.indices.any { it != except && photos[it] == input }
+
     fun movePhoto(index: Int, to: Int): MeshDraft {
         if (index !in photos.indices || to !in photos.indices || index == to) return this
         return copy(photos = photos.toMutableList().apply { add(to, removeAt(index)) })
@@ -75,7 +79,13 @@ internal data class MeshDraft(
         if (index !in photos.indices) return this
         val next = photos.filterIndexed { i, _ -> i != index }
         // Removing the front promotes the next image. Preserve all other assignments.
-        if (next.isEmpty()) return copy(photos = next, viewOrder = meshViews, selectedSource = if (parked.isEmpty()) null else MeshSource.IMAGE)
+        if (next.isEmpty()) {
+            return if (parked.isEmpty()) {
+                copy(photos = next, viewOrder = meshViews, selectedSource = null)
+            } else {
+                copy(photos = next, selectedSource = MeshSource.IMAGE)
+            }
+        }
         val order = viewOrder.toMutableList()
         order.add(order.removeAt(maxOf(1, index)))
         return copy(photos = next, viewOrder = order, selectedSource = mode)
@@ -91,7 +101,7 @@ internal data class MeshDraft(
         if (!target.cloud) return photos.size == 1
         if (target.price(photos.size).isBlank()) return false
         if (target.tripo && (viewOrder.size != meshViews.size || viewOrder.toSet() != meshViews.toSet() || viewOrder.first() != meshViews.first())) return false
-        if (target.tripo && photos.distinct().size != photos.size) return false
+        if (photos.distinct().size != photos.size) return false
         return photos.size <= 1 || target.multi
     }
 

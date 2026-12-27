@@ -136,7 +136,7 @@ internal fun MeshDraft.withGuidedPhoto(view: String, image: MeshInput, tripo: Bo
     val order = if (tripo) viewOrder else meshViews
     if (order.size != meshViews.size || order.first() != meshViews.first() || order.toSet() != meshViews.toSet()) return null
     val index = order.indexOf(view)
-    if (photos.withIndex().any { (i, input) -> i != index && input == image }) return null
+    if (usesPhoto(image, except = index)) return null
     if (index < photos.size) return copy(photos = photos.toMutableList().apply { this[index] = image }, viewOrder = order)
     if (!tripo && index != photos.size) return null
     return copy(photos = photos + image, viewOrder = order).assignView(photos.size, view)
@@ -454,7 +454,7 @@ private fun GuidedLibrary(
     onDismiss: () -> Unit,
     onChoose: (StudioImage) -> Unit
 ) {
-    val choices = remember(images, form.photos) { images.filterNot { image -> form.photos.any { it.path == image.path } } }
+    val choices = remember(images, form) { images.filterNot { form.usesPhoto(MeshInput(path = it.path)) } }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Choose ${view.lowercase()} view") },

@@ -5,6 +5,7 @@ import android.os.Looper
 import androidx.lifecycle.viewModelScope
 import dev.chungjungsoo.gptmobile.studio.StudioDefaults
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
+import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
 import dev.chungjungsoo.gptmobile.studio.mesh.tripoEngine
@@ -148,6 +149,147 @@ class MeshDefaultsSessionTest {
         session.dismiss()
         session.review(MeshDraft("new boat"), MeshReview.STUDIO)
         idle()
+        assertEquals(preferred, session.engine)
+        assertTrue(jobs.isEmpty())
+    }
+
+    @Test
+    fun libraryDetourRechecksOnlyTheChosenAccountAndNeverSubstitutesAnother() {
+        session.applyDefaults(defaults)
+        session.review(MeshDraft("boat"), MeshReview.STUDIO)
+        idle()
+        session.chooseEngine(alternate)
+        val draft = session.draft
+        session.show()
+        assertNull(session.engine)
+        assertFalse(session.cloudEnabled)
+        offers = listOf(preferred, alternate.copy(name = "Updated account"))
+        session.openCreation()
+        idle()
+        assertEquals(draft, session.draft)
+        assertEquals(offers.last(), session.engine)
+        session.show()
+        offers = listOf(preferred)
+        session.openCreation()
+        idle()
+        assertNull(session.engine)
+        assertTrue(session.error.orEmpty().contains("unavailable"))
+        assertTrue(jobs.isEmpty())
+        session.dismiss()
+        session.show()
+        session.openCreation()
+        idle()
+        assertEquals(preferred, session.engine)
+        assertEquals("", session.draft?.text)
+    }
+
+    @Test
+    fun libraryRestoresParkedAnglesAndPromptWithoutReusingTheReviewedOffer() {
+        val photos = listOf("front", "back", "left", "right").map { MeshInput(path = "$it.png") }
+        val model = MeshDraft("Wooden sailboat", photos, photoName = "Local label")
+        val original = alternate.copy(multi = true)
+        offers = listOf(preferred, original)
+        session.applyDefaults(defaults)
+        session.review(model, MeshReview.OPENROUTER)
+        idle()
+        session.chooseEngine(original)
+        val draft = requireNotNull(session.draft)
+        assertTrue(draft.canSubmit(original))
+        session.draft = draft.switchSource(MeshSource.IMAGE)
+        session.page = MeshPage.REVIEW
+        session.show()
+        assertNull(session.engine)
+        val refreshed = alternate.copy(imagePrice = "2.5", multi = false)
+        offers = listOf(preferred, refreshed)
+        session.openCreation()
+        idle()
+        assertEquals(MeshPage.SOURCE, session.page)
+        assertEquals(listOf(true, true), probes)
+        assertEquals(refreshed, session.engine)
+        val restored = requireNotNull(session.draft)
+        assertEquals(MeshSource.IMAGE, restored.mode)
+        assertEquals(listOf(photos.first()), restored.photos)
+        assertEquals("Local label", restored.displayName)
+        val text = restored.switchSource(MeshSource.TEXT)
+        assertEquals(model.text, text.text)
+        assertTrue(text.photos.isEmpty())
+        val multi = text.switchSource(MeshSource.MULTI)
+        assertEquals(photos, multi.photos)
+        assertEquals(draft.viewOrder, multi.viewOrder)
+        assertFalse(multi.canSubmit(requireNotNull(session.engine)))
+        assertTrue(jobs.isEmpty())
+    }
+
+    @Test
+    fun returningToCreationKeepsGatewayAndCloudChoicesSeparateFromModelTools() {
+        session.applyDefaults(defaults)
+        session.review(MeshDraft("boat"), MeshReview.STUDIO)
+        idle()
+        session.chooseEngine(alternate)
+        session.clearRemote()
+        session.discover(false)
+        idle()
+        val pc = alternate.copy(cloud = false)
+        session.chooseEngine(pc)
+        session.show()
+        session.show(MeshDraft(operation = "render"))
+        session.discover(false)
+        idle()
+        session.chooseEngine(preferred.copy(cloud = false))
+        session.openCreation()
+        idle()
+        assertFalse(session.cloudEnabled)
+        assertTrue(session.consumeGatewayCheck())
+        assertFalse(session.consumeGatewayCheck())
+        session.discover(false)
+        idle()
+        assertEquals(pc, session.engine)
+        session.toggleCloud()
+        idle()
+        assertEquals(alternate, session.engine)
+        assertEquals(listOf(true, false, false, false, true), probes)
+        assertTrue(jobs.isEmpty())
+    }
+
+    @Test
+    fun disabledTripoAndClearedConnectionsNeverRevertToThePaidDefault() {
+        session.applyDefaults(defaults)
+        tripo.value = true
+        idle()
+        session.review(MeshDraft("boat"), MeshReview.TRIPO)
+        idle()
+        session.show()
+        session.openCreation()
+        idle()
+        assertTrue(session.tripoSelected)
+        session.show()
+        tripo.value = false
+        idle()
+        session.openCreation()
+        idle()
+        assertFalse(session.cloudEnabled)
+        assertNull(session.engine)
+        assertTrue(session.error.orEmpty().contains("Tripo"))
+        session.show()
+        session.openCreation()
+        idle()
+        assertFalse(session.consumeGatewayCheck())
+        assertTrue(probes.isEmpty())
+        assertTrue(jobs.isEmpty())
+    }
+
+    @Test
+    fun disablingStudioWhileInTheLibraryDropsTheSuspendedDraft() {
+        session.applyDefaults(defaults)
+        session.review(MeshDraft("boat"), MeshReview.STUDIO)
+        idle()
+        session.chooseEngine(alternate)
+        session.show()
+        session.applyDefaults(defaults.copy(meshEnabled = false))
+        session.applyDefaults(defaults)
+        session.openCreation()
+        idle()
+        assertEquals("", session.draft?.text)
         assertEquals(preferred, session.engine)
         assertTrue(jobs.isEmpty())
     }

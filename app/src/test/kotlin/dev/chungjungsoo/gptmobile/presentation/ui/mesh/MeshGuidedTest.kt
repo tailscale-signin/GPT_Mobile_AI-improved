@@ -55,6 +55,30 @@ class MeshGuidedTest {
     }
 
     @Test
+    fun aSinglePhotoReplacementCannotDuplicateAnAngleWhenReturningToMultiView() {
+        val fixed = MeshEngine("profile", "account", "OpenRouter", true, listOf("generate"), "1", "1", true, true)
+        val draft = prompt.copy(photos = listOf(front, back))
+        for (engine in listOf(fixed, tripoEngine("fixture"))) {
+            val single = draft.switchSource(MeshSource.IMAGE)
+            assertNull(single.withGuidedPhoto("Front", back, engine.tripo))
+            val replaced = requireNotNull(single.withGuidedPhoto("Front", right, engine.tripo))
+            assertEquals(listOf(right, back), replaced.switchSource(MeshSource.MULTI).photos)
+            assertFalse(draft.copy(photos = listOf(back, back)).canSubmit(engine))
+        }
+    }
+
+    @Test
+    fun replacingTheFrontInSingleModeRetainsSparseTripoViewNames() {
+        val pair = prompt.copy(photos = listOf(front, right)).assignView(1, "Right")
+        val cleared = pair.switchSource(MeshSource.IMAGE).removePhoto(0)
+        assertNull(cleared.withGuidedPhoto("Front", right, true))
+        val next = requireNotNull(cleared.withGuidedPhoto("Front", MeshInput("front2.png"), true))
+        val restored = next.switchSource(MeshSource.MULTI)
+        assertEquals(listOf("Front", "Right"), restored.proposal(tripoEngine("fixture"), 0).tripoViews)
+        assertEquals(right, restored.photos.last())
+    }
+
+    @Test
     fun invalidSelectionsLeaveTheOriginalDraftUntouched() {
         for (tripo in listOf(false, true)) {
             assertNull(prompt.withGuidedPhoto("Back", back, tripo))

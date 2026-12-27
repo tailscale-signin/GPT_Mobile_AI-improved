@@ -1711,6 +1711,9 @@
       "StudioVisionAndroidTest.kt",
       "TripoImagesTest.kt"
     ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/universalmarketplace": [
+      "ImageStudioPanelTest.kt"
+    ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice": [
       "SilentVoiceReplyLayoutTest.kt",
       "VoiceClarificationPanelTest.kt",

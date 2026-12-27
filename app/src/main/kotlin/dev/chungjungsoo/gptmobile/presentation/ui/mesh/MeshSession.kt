@@ -95,6 +95,7 @@ internal class MeshSession(
         private set
 
     fun applyDefaults(value: StudioDefaults) {
+        if (!value.isLoaded || !value.meshEnabled) creationDraft = null
         if (!value.isLoaded) {
             generationEnabled = false
             return
@@ -125,8 +126,10 @@ internal class MeshSession(
     var page by mutableStateOf(MeshPage.SOURCE)
     var draft by mutableStateOf<MeshDraft?>(null)
 
-    // Only while this dialog is open. Keep no authorization, engine or ready-to-send request.
-    private var creationDraft: MeshDraft? = null
+    // Library and model tools can interrupt Create inside the dialog. Keep the user's choices
+    // separately from any engine, pricing, authorization or ready-to-send request.
+    private class CreationDraft(val form: MeshDraft, val route: MeshReview?, val profiles: Map<MeshReview, String>)
+    private var creationDraft: CreationDraft? = null
 
     // Keep a one-job choice through a failed refresh. A PC is never a preference for a paid account.
     private val draftProfiles = mutableMapOf<MeshReview, String>()
@@ -286,18 +289,28 @@ internal class MeshSession(
 
     fun openCreation() {
         if (!visible || busy || privateMode || !generationEnabled || draft?.operation == "generate") return
-        show(creationDraft ?: MeshDraft(options = composerOptions))
-        reviewConnection(MeshReview.STUDIO)
+        val saved = creationDraft
+        show(saved?.form ?: MeshDraft(options = composerOptions))
+        if (saved == null) {
+            reviewConnection(MeshReview.STUDIO)
+        } else {
+            draftProfiles.putAll(saved.profiles)
+            // An unselected connection stays unselected, even with a paid default.
+            saved.route?.let(::reviewConnection)
+        }
     }
 
     private fun keepCreation() {
-        if (visible && !privateMode) draft?.takeIf { it.operation == "generate" }?.let { creationDraft = it }
+        if (!visible || privateMode || !generationEnabled) return
+        val form = draft?.takeIf { it.operation == "generate" } ?: return
+        val route = remote ?: MeshReview.GATEWAY.takeIf { engine?.cloud == false || pendingGatewayCheck }
+        creationDraft = CreationDraft(form, route, draftProfiles.toMap())
     }
 
     fun show(form: MeshDraft? = null, id: String? = null) {
         if (busy) return
+        if (form?.operation == "generate") creationDraft = null else keepCreation()
         pendingGatewayCheck = false
-        keepCreation()
         draftProfiles.clear()
         visible = true
         cloudNotice = null

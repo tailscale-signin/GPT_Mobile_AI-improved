@@ -316,7 +316,7 @@ internal fun StudioImageActions(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         if (preferences.imageEnabled) {
-            IconButton(onClick = { onDraft(preferences.image.forImage(image, StudioOperation.EDIT)) }, modifier = Modifier.size(48.dp)) {
+            IconButton(onClick = { onDraft(preferences.image.forImage(image, StudioOperation.EDIT, privateMode)) }, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Rounded.Edit, "Edit image", Modifier.size(22.dp), tint = colours.onSurfaceVariant)
             }
         }
@@ -340,7 +340,7 @@ internal fun StudioImageActions(
             }
             StudioAction(Icons.Rounded.AutoAwesome, "Current defaults") {
                 retry = false
-                onDraft(preferences.image.forImage(image, null))
+                onDraft(preferences.image.forImage(image, null, privateMode))
             }
         }
     }
@@ -378,7 +378,7 @@ internal fun StudioImageActions(
             if (preferences.imageEnabled) {
                 StudioAction(Icons.Rounded.AutoAwesome, "Create a variation") {
                     close()
-                    onDraft(preferences.image.forImage(image, StudioOperation.VARIATION))
+                    onDraft(preferences.image.forImage(image, StudioOperation.VARIATION, privateMode))
                 }
             }
             StudioAction(Icons.Rounded.History, "Version history") {

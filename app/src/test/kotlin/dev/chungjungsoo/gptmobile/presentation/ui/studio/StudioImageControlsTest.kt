@@ -50,6 +50,32 @@ class StudioImageControlsTest {
     }
 
     @Test
+    fun privateEditsAndRetriesNeverInheritACloudProfileOrChangeTheSavedChoice() {
+        val cloud = StudioForm(
+            route = StudioRoute.OPENROUTER,
+            key = request.model.key,
+            style = "Ink",
+            quality = StudioQuality.ADVANCED,
+            ratio = "4:5",
+            count = 2
+        )
+        for (operation in listOf(StudioOperation.EDIT, StudioOperation.VARIATION, null)) {
+            val local = cloud.forImage(image, operation, privateMode = true)
+            assertEquals(StudioRoute.DEVICE, local.route)
+            assertNull(local.key)
+            assertEquals("Ink", local.style)
+            assertEquals(StudioQuality.ADVANCED, local.quality)
+            assertEquals(1, local.count)
+            assertEquals("", local.ratio)
+            assertEquals(if (operation == null) request.references else listOf(image.path), local.references)
+            val public = cloud.forImage(image, operation, privateMode = false)
+            assertEquals(request.model.key, public.key)
+            assertEquals(2, public.count)
+            assertEquals("4:5", public.ratio)
+        }
+    }
+
+    @Test
     fun selectionIsExclusiveAndDoesNotExpandAfterRoomIdentityChanges() {
         val value = mutableStateOf<String?>(null)
         val current = StudioSelection(value, "1/10/")

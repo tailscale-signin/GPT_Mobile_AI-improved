@@ -38,16 +38,19 @@ import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
+import dev.chungjungsoo.gptmobile.studio.StudioRoute
 
 /** Reuse input identity, never the old renderer or approval, for a new request with saved defaults. */
-internal fun StudioForm.forImage(image: StudioImage, operation: StudioOperation?): StudioForm = copy(
+internal fun StudioForm.forImage(image: StudioImage, operation: StudioOperation?, privateMode: Boolean = false): StudioForm = copy(
     operation = operation ?: image.request.operation,
     prompt = if (operation == null) image.request.prompt else "",
     references = if (operation == null) image.request.references else listOf(image.path),
     parent = image.id,
     mask = if (operation == null) image.request.mask else null,
     localCaption = if (operation == null) image.request.localCaption else ""
-)
+).let { draft ->
+    if (privateMode && draft.route != StudioRoute.DEVICE) draft.changeModel(StudioRoute.DEVICE) else draft
+}
 
 internal class StudioSelection(private val selected: MutableState<String?>, private val owner: String) {
     fun expanded(image: StudioImage): Boolean = selected.value == owner + image.id

@@ -33,6 +33,22 @@ adb shell pm list instrumentation > "$acceptance_output/instrumentations.txt"
 # Gradle's connected-test cleanup uninstalls the app. Run explicit named cases
 # directly, validate their actual protocol packets, then collect private files.
 set +e
+# Exercise selection on a fresh guest, before other suites can leave focus or windows behind.
+# If the emulator disappears during selection, the exit trap cannot read its buffers.
+# Capture only runner events and crashes. Keep this bounded independently of the tests.
+timeout -k 3s 185s adb logcat -T 1 -v threadtime TestRunner:I ResponseSelection:I AndroidRuntime:E libc:F DEBUG:F Watchdog:W lmkd:I '*:S' \
+  > "$acceptance_output/response-actions-live.txt" 2>&1 &
+response_log_pid=$!
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseActionsInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/response-actions-instrumentation.txt"
+response_actions_status=${PIPESTATUS[0]}
+kill "$response_log_pid" 2>/dev/null || :
+wait "$response_log_pid" 2>/dev/null || :
+if [ "$response_actions_status" -ne 0 ] && ! timeout 5s adb shell true >/dev/null 2>&1; then
+  # Further device calls cannot produce evidence. Preserve the instrumentation
+  # failure even when the normal end-of-run logcat command would time out.
+  echo "Lost the emulator during response actions (status $response_actions_status)" >&2
+  exit "$response_actions_status"
+fi
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.setting.Release0950InstrumentedTest#planEditorAppliesStepsAtCompactWidthLargeFontAndRtl dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/editor-instrumentation.txt"
 editor_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.data.telemetry.tool.StatisticsPerformanceInstrumentedTest#catalogParseAndStatisticsOverheadProduceMeasuredEvidence dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/performance-instrumentation.txt"
@@ -63,15 +79,6 @@ timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.p
 privacy_profile_selection_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.BubbleActionMenuInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/bubble-actions-instrumentation.txt"
 bubble_status=${PIPESTATUS[0]}
-# If the emulator disappears during selection, the exit trap cannot read its buffers.
-# Capture only runner events and crashes. Keep this bounded independently of the tests.
-timeout -k 3s 185s adb logcat -T 1 -v threadtime TestRunner:I AndroidRuntime:E libc:F DEBUG:F '*:S' \
-  > "$acceptance_output/response-actions-live.txt" 2>&1 &
-response_log_pid=$!
-timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseActionsInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/response-actions-instrumentation.txt"
-response_actions_status=${PIPESTATUS[0]}
-kill "$response_log_pid" 2>/dev/null || :
-wait "$response_log_pid" 2>/dev/null || :
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.HighlightEditorInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/highlight-editor-instrumentation.txt"
 highlight_editor_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.VoiceHighlightInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/voice-highlight-instrumentation.txt"

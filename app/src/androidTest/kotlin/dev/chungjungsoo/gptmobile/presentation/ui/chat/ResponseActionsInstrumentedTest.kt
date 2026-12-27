@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import android.util.Log
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
@@ -16,6 +17,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -40,12 +42,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
+// Static phase names survive a transport disconnect without recording any reply text.
+private const val SELECTION_TRACE = "ResponseSelection"
+
 // The read-only editor uses source offsets. Selecting transformed offsets also creates
 // platform selection handles, which can cover the action as focus changes paragraphs.
 internal fun SemanticsNodeInteraction.selectHighlightRange(start: Int, end: Int) {
     // Focus the intended field directly. A centre tap can land beyond a short line.
+    Log.i(SELECTION_TRACE, "Requesting focus")
     performSemanticsAction(SemanticsActions.RequestFocus) { request -> assertTrue(request()) }
     assertIsFocused()
+    Log.i(SELECTION_TRACE, "Setting selection")
     performSemanticsAction(SemanticsActions.SetSelection) { select ->
         assertTrue(select(start, end, true))
     }
@@ -176,11 +183,14 @@ class ResponseActionsInstrumentedTest {
     }
 
     @Test fun movingBetweenParagraphsKeepsOnlyTheLatestSelectionAction() {
+        Log.i(SELECTION_TRACE, "Mounting document")
         compose.setContent {
             MaterialTheme {
                 ResponseActionHost("reply", emptyList(), persistentChatId = null, allowHighlight = true, startHighlight = true) {
-                    Column {
-                        ResponseDocument("reply") {
+                    // The selection container positions its direct children at the same origin.
+                    // Match the single layout root that ChatMarkdown supplies to the document.
+                    ResponseDocument("reply") {
+                        Column(Modifier.fillMaxWidth()) {
                             listOf("First passage", "Next passage").forEach { body ->
                                 ResponsePage(body, AnnotatedString(body), MaterialTheme.typography.bodyLarge) { text, ink, report ->
                                     Text(text, ink, onTextLayout = report)
@@ -192,12 +202,23 @@ class ResponseActionsInstrumentedTest {
             }
         }
         val fields = compose.onAllNodesWithTag("response_highlight_editor")
+        fun assertSeparatePassages() {
+            val first = fields[0].assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val next = fields[1].assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue("The second editor must be below the first", first.bottom <= next.top)
+        }
         repeat(2) { index ->
+            assertSeparatePassages()
+            Log.i(SELECTION_TRACE, "Selecting paragraph $index")
             fields[index].selectHighlightRange(0, 4)
             compose.onNodeWithText("Highlight").assertIsDisplayed()
         }
+        Log.i(SELECTION_TRACE, "Opening editor")
         compose.onNodeWithText("Highlight").performTouchInput { click() }
+        compose.onNodeWithTag("highlighter_preview").assertTextEquals("Next")
+        Log.i(SELECTION_TRACE, "Saving selection")
         compose.onNodeWithTag("highlighter_done").performClick()
+        Log.i(SELECTION_TRACE, "Checking rendered spans")
         val first = compose.onNodeWithText("First passage").fetchSemanticsNode().config[SemanticsProperties.Text].single()
         val next = compose.onNodeWithText("Next passage").fetchSemanticsNode().config[SemanticsProperties.Text].single()
         assertTrue(first.spanStyles.isEmpty())

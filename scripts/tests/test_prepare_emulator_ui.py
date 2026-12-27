@@ -703,6 +703,7 @@ printf 'retained emulator evidence\\n'
 if [ "$1 $2" = 'shell am' ] && [ "$3" = instrument ] && [ "$EMULATOR_TEST_FAILURE" = after-setup ]; then exit 55; fi
 if [ "$EMULATOR_TEST_FAILURE" = response-disconnect ]; then
   case "$*" in
+    "shell true") exit 1 ;;
     *ResponseActionsInstrumentedTest*)
       # Synchronize this short-lived fixture with the live logger before losing ADB.
       n=0
@@ -811,7 +812,12 @@ esac
             result, commands, artifacts = self.run_fixture(directory, 'response-disconnect')
             self.assertEqual(64, result.returncode, result.stderr)
             self.assertEqual(1, sum(c.startswith('adb logcat -T 1 ') for c in commands))
-            self.assertEqual(1, sum('am instrument' in c and 'ResponseActionsInstrumentedTest' in c for c in commands))
+            launches = [c for c in commands if 'am instrument' in c]
+            self.assertEqual(1, len(launches))
+            self.assertIn('ResponseActionsInstrumentedTest', launches[0])
+            self.assertIn('adb shell true', commands)
+            self.assertTrue(any('ResponseSelection:I' in c for c in commands))
+            self.assertIn('Lost the emulator during response actions (status 64)', result.stderr)
             self.assertIn('retained emulator evidence', (artifacts / 'response-actions-live.txt').read_text())
             self.assertIn('retained emulator evidence', (artifacts / 'response-actions-instrumentation.txt').read_text())
 

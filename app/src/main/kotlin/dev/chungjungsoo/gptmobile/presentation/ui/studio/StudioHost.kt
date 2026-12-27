@@ -50,7 +50,12 @@ internal fun StudioEntry(home: Boolean) {
         OutlinedButton(onClick = { mesh.show() }, modifier = Modifier.fillMaxWidth()) { Text("Open 3D Studio Alpha") }
     }
     val session = hiltViewModel<StudioSession>(key = if (home) "studio-home" else "studio-market")
-    MeshStudio(mesh, onConcept = { description ->
+    val jobs by session.jobs.collectAsStateWithLifecycle()
+    if (session.sheet != null || mesh.tripoSelected) {
+        LaunchedEffect(session) { session.bind(false) }
+    }
+    val tripo = rememberTripoImages(session, mesh, jobs, session.sheet != null || mesh.tripoSelected)
+    MeshStudio(mesh, studioImages = tripo?.images.orEmpty(), onConcept = { description ->
         session.show(StudioLaunch(prompt = description, operation = StudioOperation.CREATE))
     })
     if (home) {
@@ -64,13 +69,13 @@ internal fun StudioEntry(home: Boolean) {
         }
     }
     if (session.sheet != null) {
-        LaunchedEffect(session) { session.bind(false) }
-        val jobs by session.jobs.collectAsStateWithLifecycle()
         val launch: (String) -> Unit = { path ->
             session.dismiss()
             mesh.showReference(path)
         }
-        androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides launch) { StudioHost(session, jobs) }
+        androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides launch, LocalTripoImages provides tripo) {
+            StudioHost(session, jobs)
+        }
     }
 }
 

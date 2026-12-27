@@ -67,6 +67,7 @@ internal fun MeshComposerControl(
             options = session.composerOptions,
             privateMode = privateMode,
             photoCount = photoCount,
+            tripoAvailable = session.tripoAvailable,
             onChange = { if (expanded && !privateMode) session.composerOptions = it },
             onDone = close,
             onReview = { target ->

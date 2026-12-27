@@ -658,7 +658,13 @@ fun McpMarketplaceScreen(
     }
     configuring?.let { preset ->
         val native = preset.integratedTool
-        if (preset.id in setOf("airbnb-native", "device-location") || native == "crawlers") {
+        if (preset.builtInPluginId == ToolPluginId.TRIPO) {
+            dev.chungjungsoo.gptmobile.presentation.ui.mesh.TripoPluginSettings(
+                enabled = features.isToolPluginEnabled(ToolPluginId.TRIPO),
+                onEnabled = { connectionsViewModel.setPluginEnabled(ToolPluginId.TRIPO, it) },
+                onDismiss = { configuring = null }
+            )
+        } else if (preset.id in setOf("airbnb-native", "device-location") || native == "crawlers") {
             val pluginId = preset.builtInPluginId ?: ToolPluginId.CRAWLERS
             val retrievalProfiles = if (native == "crawlers") connectionsViewModel.retrievalProfiles.collectAsStateWithLifecycle().value else emptyList()
             dev.chungjungsoo.gptmobile.presentation.ui.setting.PluginConfigurationDialog(
@@ -766,6 +772,7 @@ internal fun resolveMarketplaceConnections(
     preset: McpPreset,
     connections: List<dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection>
 ): List<dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection> {
+    if (preset.builtInPluginId == ToolPluginId.TRIPO) return emptyList()
     val owned = connections.filter {
         it.marketplaceOrigin == "MARKETPLACE" && it.marketplaceProviderId == preset.id
     }
@@ -836,6 +843,7 @@ private fun MarketplacePackageCard(
     val access = when {
         amazonAutomatic -> "Connected providers · charges may apply"
         preset.id == "builtin-amazon" -> "Free public search"
+        preset.builtInPluginId == ToolPluginId.TRIPO -> "Paid · Tripo API key"
         preset.isPreinstalled -> "Built in"
         preset.commandOrUrl.isBlank() || preset.id == "optional-openstreetmap" -> "Your server"
         preset.freeWithoutKey -> "Free · no key"

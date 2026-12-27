@@ -30,7 +30,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -45,7 +48,8 @@ internal class MeshJobs(
     val stop: suspend (String) -> Unit,
     val resume: suspend (String) -> Unit,
     val tripoOffer: suspend () -> MeshEngine? = { null },
-    val editTripo: suspend (String?) -> MeshEngine? = { error("No Tripo profile store") }
+    val editTripo: suspend (String?) -> MeshEngine? = { error("No Tripo profile store") },
+    val tripoAccess: Flow<Boolean> = flowOf(false)
 ) {
     val library by lazy(store)
 }
@@ -57,7 +61,7 @@ internal class MeshSession(
 ) : ViewModel() {
     @Inject constructor(@ApplicationContext context: Context, manager: MeshManager) : this(
         context,
-        MeshJobs({ manager.library }, manager::open, manager::discover, manager::start, manager::stop, manager::resume, manager::tripoOffer, manager::editTripo)
+        MeshJobs({ manager.library }, manager::open, manager::discover, manager::start, manager::stop, manager::resume, manager::tripoOffer, manager::editTripo, manager.observeTripoEnabled())
     )
 
     private var watch: Job? = null
@@ -92,6 +96,41 @@ internal class MeshSession(
         private set
     val store: MeshLibrary? get() = if (privateMode) local else manager.library
 
+    private var tripoInstalled by mutableStateOf(false)
+    val tripoAvailable get() = tripoInstalled && !privateMode
+    var inlineModel by mutableStateOf<String?>(null)
+        private set
+
+    init {
+        viewModelScope.launch {
+            manager.tripoAccess.catch { emit(false) }.collect { enabled ->
+                tripoInstalled = enabled
+                if (!enabled && tripoSelected) {
+                    if (checking) dismiss()
+                    remote = null
+                    engines = emptyList()
+                    engine = null
+                    error = "Tripo 3D is off. Enable it in Plugins & Tools."
+                }
+            }
+        }
+    }
+
+    /** Only the selected chat card owns a renderer. A Studio dialog takes priority. */
+    fun previewInChat(row: MeshRecord) {
+        if (privateMode || busy || visible || row.roomId <= 0 || row.engine?.tripo != true) return
+        if (records.value.none { it.id == row.id && it.roomId == row.roomId && it.roomCreated == row.roomCreated && it.phase == "done" }) return
+        error = null
+        inlineModel = row.id.takeUnless { it == inlineModel }
+    }
+
+    fun returnToChat(row: MeshRecord) {
+        if (privateMode || row.roomId <= 0 || row.engine?.tripo != true || detail != row.id) return
+        inlineModel = row.id
+        visible = false
+        detail = null
+    }
+
     private fun release() {
         val previous = local ?: return
         local = null
@@ -110,6 +149,7 @@ internal class MeshSession(
         checking = false
         dismiss()
         records.value = emptyList()
+        inlineModel = null
         release()
         privateMode = protectedChat
         composerOptions = MeshOptions()
@@ -133,6 +173,11 @@ internal class MeshSession(
     /** The popup carries only output options. A connection check is an explicit, one-shot action. */
     fun review(form: MeshDraft?, target: MeshReview) {
         if (busy || visible) return
+        if (target == MeshReview.TRIPO && !tripoAvailable) {
+            show()
+            if (!privateMode) error = "Enable Tripo 3D in Plugins & Tools to review this request."
+            return
+        }
         show(form?.copy(options = composerOptions))
         if (privateMode || draft == null) return
         when (target) {
@@ -253,7 +298,7 @@ internal class MeshSession(
     }
 
     fun toggleTripo() {
-        if (busy || privateMode || !visible || draft?.operation != "generate") return
+        if (busy || !tripoAvailable || !visible || draft?.operation != "generate") return
         val closing = tripoSelected
         clearRemote()
         if (closing) return
@@ -270,7 +315,7 @@ internal class MeshSession(
 
     private suspend fun selectTripo(offer: MeshEngine?) {
         currentCoroutineContext().ensureActive()
-        require(!privateMode && tripoSelected && visible && (offer == null || offer.cloud && offer.tripo))
+        require(tripoAvailable && tripoSelected && visible && (offer == null || offer.cloud && offer.tripo))
         engines = listOfNotNull(offer)
         select(offer)
     }
@@ -348,6 +393,7 @@ internal class MeshSession(
         val form = requireNotNull(draft)
         val selected = requireNotNull(engine)
         require(!privateMode && visible && selected in engines && selected.cloud == cloudEnabled && selected.tripo == tripoSelected)
+        require(!selected.tripo || tripoAvailable)
         val proposal = form.proposal(selected, afterTurn)
         val room = owner?.invoke()
         require(room?.privateStudio != true)
@@ -437,14 +483,16 @@ internal class MeshSession(
         manager.stop(row.id)
     }
     fun resume(row: MeshRecord) = action {
-        require(!privateMode && row.canResume)
+        require(!privateMode && row.canResume && (row.engine?.tripo != true || tripoAvailable))
         manager.resume(row.id)
     }
 
     fun canExport(row: MeshRecord): Boolean = !privateMode &&
-        visible &&
-        detail == row.id &&
-        records.value.any { it.id == row.id && it.phase == "done" && it.file.isNotEmpty() && it.file == row.file }
+        (if (visible) detail == row.id else row.roomId > 0 && row.engine?.tripo == true && inlineModel == row.id) &&
+        records.value.any {
+            it.id == row.id && it.roomId == row.roomId && it.roomCreated == row.roomCreated &&
+                it.phase == "done" && it.file.isNotEmpty() && it.file == row.file
+        }
 
     fun export(row: MeshRecord, destination: Uri) = action {
         check(canExport(row)) { "3D · Reopen this asset in a regular chat to save it." }

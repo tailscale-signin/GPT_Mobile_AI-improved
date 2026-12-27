@@ -48,7 +48,12 @@ internal val meshExtensions = mapOf(
 private val meshTerms = Regex("""(?i)(?:^/3d\b|\b(?:3[ -]?d|mesh|retopolog\w*|low[ -]?poly|high[ -]?poly|game asset|blender (?:asset|model)|model this|sculpt|glb|gltf|fbx|stl|usdz)\b)""")
 private val meshRequest = Regex("""(?i)^\s*(?:(?:please|can you|could you)\s+)?(?:create|make|build|generate|convert|model|sculpt|turn|design)\b""")
 
-internal fun meshHint(text: String) = meshTerms.containsMatchIn(text.take(4000))
+internal fun tripoCommand(text: String): Boolean {
+    val prompt = text.trimStart()
+    return prompt.startsWith("/tripo", ignoreCase = true) && (prompt.length == 6 || prompt[6].isWhitespace())
+}
+
+internal fun meshHint(text: String) = tripoCommand(text) || meshTerms.containsMatchIn(text.take(4000))
 internal fun explicitMeshCommand(text: String): Boolean {
     val prompt = text.trimStart()
     return prompt.startsWith("/3d", ignoreCase = true) && (prompt.length == 3 || prompt[3].isWhitespace())
@@ -135,7 +140,9 @@ internal data class MeshRecord(
     val file: String = "",
     val favourite: Boolean = false,
     val collection: String = "",
-    val receipt: String = ""
+    val receipt: String = "",
+    // Older journals used the first N Studio views. Never infer a new angle after a restart.
+    val tripoViews: List<String> = emptyList()
 ) {
     val active: Boolean get() = phase in setOf("queued", "sending", "running", "downloading")
     val canResume: Boolean get() = phase == "paused" && remote.isNotEmpty()

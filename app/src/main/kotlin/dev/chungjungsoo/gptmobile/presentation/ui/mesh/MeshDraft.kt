@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
 import dev.chungjungsoo.gptmobile.studio.mesh.meshOps
+import dev.chungjungsoo.gptmobile.studio.mesh.meshViews
 import dev.chungjungsoo.gptmobile.studio.mesh.validFor
 
 internal data class MeshDraft(
@@ -16,13 +17,36 @@ internal data class MeshDraft(
     val composer: Boolean = false,
     val original: String = "",
     // A name typed in image mode must never turn into a prompt when the last photo is removed.
-    val photoName: String? = null
+    val photoName: String? = null,
+    val viewOrder: List<String> = meshViews
 ) {
     val displayName: String get() = photoName ?: text.take(180)
 
     fun movePhoto(index: Int, to: Int): MeshDraft {
         if (index !in photos.indices || to !in photos.indices || index == to) return this
         return copy(photos = photos.toMutableList().apply { add(to, removeAt(index)) })
+    }
+
+    /** Exchange slots when the requested view is in use. Front always stays first. */
+    fun assignView(index: Int, label: String): MeshDraft {
+        val other = viewOrder.indexOf(label)
+        if (index !in photos.indices || index == 0 || other <= 0 || other == index) return this
+        return copy(
+            viewOrder = viewOrder.toMutableList().apply {
+                this[other] = this[index]
+                this[index] = label
+            }
+        )
+    }
+
+    fun removePhoto(index: Int): MeshDraft {
+        if (index !in photos.indices) return this
+        val next = photos.filterIndexed { i, _ -> i != index }
+        // Removing the front promotes the next image. Preserve all other assignments.
+        val order = if (next.isEmpty()) meshViews else viewOrder.toMutableList().apply {
+            add(removeAt(maxOf(1, index)))
+        }
+        return copy(photos = next, viewOrder = order)
     }
 
     /** Shared by the button and the last check before creating a chat or staging a file. */
@@ -34,6 +58,8 @@ internal data class MeshDraft(
         if (source != null) return false
         if (!target.cloud) return photos.size == 1
         if (target.price(photos.size).isBlank()) return false
+        if (target.tripo && (viewOrder.size != meshViews.size || viewOrder.toSet() != meshViews.toSet() || viewOrder.first() != meshViews.first())) return false
+        if (target.tripo && photos.distinct().size != photos.size) return false
         return if (photos.isEmpty()) text.isNotBlank() && text.length <= 1024 else photos.size in 1..(if (target.multi) 4 else 1)
     }
 
@@ -47,7 +73,8 @@ internal data class MeshDraft(
             operation = operation,
             parent = source?.id.orEmpty(),
             collection = source?.collection.orEmpty(),
-            refs = if (source != null) 1 else photos.size
+            refs = if (source != null) 1 else photos.size,
+            tripoViews = if (target.tripo) viewOrder.take(photos.size) else emptyList()
         )
     }
 }

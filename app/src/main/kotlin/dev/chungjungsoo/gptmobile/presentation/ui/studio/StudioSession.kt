@@ -61,6 +61,7 @@ internal class StudioSession @Inject constructor(
     private var watch: Job? = null
     private var journal: StudioJournal? = null
     private var privateMode = false
+    val publicLibrary get() = !privateMode && journal?.ephemeral == false
     val jobs = MutableStateFlow<List<StudioJob>>(emptyList())
     var sheet by mutableStateOf<StudioLaunch?>(null)
         private set

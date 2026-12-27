@@ -37,6 +37,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
@@ -72,12 +73,17 @@ class MeshChatEntryInstrumentedTest {
     private var pausedForStudio = false
     private val fixtureProfileIds = mutableSetOf<String>()
     private lateinit var settings: SettingRepository
+    private var previousTripo: Boolean? = null
 
     @After
     fun removeFixtureProfiles() {
         if (fixtureProfileIds.isEmpty()) return
         runBlocking {
             settings.fetchPlatformV2s().filter { it.uid in fixtureProfileIds }.forEach { settings.deletePlatformV2(it) }
+            settings.mutateFeatureSettings { state ->
+                previousTripo?.let { state.withToolPluginEnabled(ToolPluginId.TRIPO, it) }
+                    ?: state.copy(toolPluginStates = state.toolPluginStates - ToolPluginId.TRIPO)
+            }
         }
     }
 
@@ -112,6 +118,8 @@ class MeshChatEntryInstrumentedTest {
         // store used for that refresh so the real composer remains enabled after it mounts.
         fixtureProfileIds.addAll(profiles.map { it.uid })
         runBlocking {
+            previousTripo = settings.getFeatureSettings().toolPluginStates[ToolPluginId.TRIPO]
+            settings.mutateFeatureSettings { it.withToolPluginEnabled(ToolPluginId.TRIPO, true) }
             profiles.forEach { settings.addPlatformV2(it) }
             assertEquals(fixtureProfileIds, settings.fetchPlatformV2s().filter { it.enabled && it.uid in fixtureProfileIds }.map { it.uid }.toSet())
         }

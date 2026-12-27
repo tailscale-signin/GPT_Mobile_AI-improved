@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ShoppingCart
 import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
@@ -102,6 +103,14 @@ internal data class ToolServiceItem(
         }
     }
 }
+
+// Keep paid creation behind a human review, outside the agent tool inventory.
+internal val tripoPlugin = ToolServiceItem(
+    ToolServiceDefinition(ToolPluginId.TRIPO, tripoEntry.title, "Create one 3D model from text or up to four Image Studio views. Requires a Tripo key and credits.", "tripo", usesNetwork = true),
+    integrated = true,
+    packages = emptyList(),
+    connections = emptyList()
+)
 
 // Batch is an explicit account action. It must never be advertised as a profile tool.
 internal val batchModePlugin = ToolServiceItem(
@@ -182,6 +191,7 @@ internal fun sortedToolServices(
     val words = query.trim()
     val matching = services.filter { service ->
         val synonyms = when (service.id) {
+            ToolPluginId.TRIPO -> "Tripo 3D plugin Tripo API key multi-view mesh GLB 3D Studio"
             batchEntry.key -> "OpenRouter Batch Mode plugin Batch processing Batch plugin Batches"
             ToolPluginId.WEB_SEARCH -> "Web Search"
             ToolPluginId.DEEP_RESEARCH -> "Deep Research Mode plugin Research Chat Research plugin"
@@ -260,6 +270,7 @@ internal fun ToolServiceIcon(definition: ToolServiceDefinition, modifier: Modifi
         "calculator" -> Icons.Rounded.Calculate
         "folder" -> Icons.Rounded.FolderOpen
         "batch" -> Icons.Rounded.Layers
+        "tripo" -> Icons.Rounded.ViewInAr
         "web" -> Icons.Rounded.Language
         "search", "perplexity" -> Icons.Rounded.Search
         "location", "refuge", "toronto", "tomtom", "arcgis", "foursquare", "openrouteservice" -> Icons.Rounded.LocationOn

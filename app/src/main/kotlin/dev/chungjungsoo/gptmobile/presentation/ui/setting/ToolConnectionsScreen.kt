@@ -270,7 +270,7 @@ fun ToolConnectionsScreen(
         }
     }
 
-    val services = remember(uiState.connections, installations) { toolServiceItems(uiState.connections, installations) + batchModePlugin }
+    val services = remember(uiState.connections, installations) { toolServiceItems(uiState.connections, installations) + batchModePlugin + tripoPlugin }
     val assist: VirtualAssistViewModel = hiltViewModel()
     val assistOptions by assist.options.collectAsStateWithLifecycle()
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(PluginPage.ALL) }
@@ -300,6 +300,10 @@ fun ToolConnectionsScreen(
     }
     LaunchedEffect(openPlugin) {
         when (openPlugin) {
+            tripoEntry.focus -> {
+                navigate(PluginPage.ALL)
+                search = tripoEntry.title
+            }
             batchEntry.focus -> {
                 navigate(PluginPage.ALL)
                 search = batchEntry.title
@@ -519,6 +523,7 @@ fun ToolConnectionsScreen(
                             service.hasMcp && !service.hasPlugin && !features.remoteMcpConnections -> stringResource(R.string.audit_paused_globally)
                             !ready -> stringResource(R.string.audit_needs_setup)
                             !serviceEnabled(service) -> stringResource(R.string.audit_disabled)
+                            service.id == ToolPluginId.TRIPO -> "Enabled · Configure your Tripo key before generation"
                             service.id == batchEntry.key -> "Enabled · Choose an OpenRouter connection in Batch Mode"
                             else -> stringResource(R.string.audit_ready)
                         },
@@ -591,7 +596,13 @@ fun ToolConnectionsScreen(
             ?: uiState.connections.firstOrNull { ToolPluginId.connection(it.connectionUid) == pluginId }?.let {
                 dev.chungjungsoo.gptmobile.data.model.ToolServiceDefinition(pluginId, it.name, "", "connection", supportsGenericSettings = true)
             }
-        if (pluginSettingsDestination(plugin) == PluginSettingsDestination.DEEP_RESEARCH) {
+        if (pluginSettingsDestination(plugin) == PluginSettingsDestination.TRIPO) {
+            dev.chungjungsoo.gptmobile.presentation.ui.mesh.TripoPluginSettings(
+                enabled = features.isToolPluginEnabled(ToolPluginId.TRIPO),
+                onEnabled = { viewModel.setPluginEnabled(ToolPluginId.TRIPO, it) },
+                onDismiss = { pluginSettings = null }
+            )
+        } else if (pluginSettingsDestination(plugin) == PluginSettingsDestination.DEEP_RESEARCH) {
             DeepResearchSettingsScreen(
                 onClose = { pluginSettings = null },
                 onOpenResearch = {

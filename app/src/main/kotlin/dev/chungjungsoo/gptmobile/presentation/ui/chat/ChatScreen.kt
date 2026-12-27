@@ -1190,10 +1190,10 @@ private fun ChatScreenContent(
                 }
                 if (visibleUserMessages.isEmpty() && !hasOlderHistory) {
                     chatMeshes.asReversed().forEach { job ->
-                        item(key = "mesh-" + job.id) { MeshCard(job, mesh) }
+                        item(key = "mesh-" + job.id) { MeshCard(job, mesh, inChat = true) }
                     }
                     chatImages.asReversed().forEach { job ->
-                        item(key = "image-" + job.id) { androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides makeMesh) { StudioCard(job, studio, onEditPrompt = editImagePrompt, privateMode = privateImages) } }
+                        item(key = "image-" + job.id) { androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides makeMesh, dev.chungjungsoo.gptmobile.presentation.ui.studio.LocalTripoImages provides studios.tripo) { StudioCard(job, studio, onEditPrompt = editImagePrompt, privateMode = privateImages) } }
                     }
                 }
                 itemsIndexed(
@@ -1206,10 +1206,10 @@ private fun ChatScreenContent(
                     val index = firstVisibleTurn + visibleIndex
                     if (index == 0 && !hasOlderHistory) {
                         chatMeshes.asReversed().filter { it.afterTurn == 0 }.forEach { job ->
-                            key(job.id) { MeshCard(job, mesh) }
+                            key(job.id) { MeshCard(job, mesh, inChat = true) }
                         }
                         chatImages.asReversed().filter { it.afterTurn == 0 }.forEach { job ->
-                            key(job.id) { androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides makeMesh) { StudioCard(job, studio, onEditPrompt = editImagePrompt, privateMode = privateImages) } }
+                            key(job.id) { androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides makeMesh, dev.chungjungsoo.gptmobile.presentation.ui.studio.LocalTripoImages provides studios.tripo) { StudioCard(job, studio, onEditPrompt = editImagePrompt, privateMode = privateImages) } }
                         }
                     }
                     val pairKey = chatMessagePairKey(message, index)
@@ -1482,10 +1482,10 @@ private fun ChatScreenContent(
                         )
                     }
                     chatMeshes.asReversed().filter { it.afterTurn == message.id }.forEach { job ->
-                        key(job.id) { MeshCard(job, mesh) }
+                        key(job.id) { MeshCard(job, mesh, inChat = true) }
                     }
                     chatImages.asReversed().filter { it.afterTurn == message.id }.forEach { job ->
-                        key(job.id) { androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides makeMesh) { StudioCard(job, studio, onEditPrompt = editImagePrompt, privateMode = privateImages) } }
+                        key(job.id) { androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides makeMesh, dev.chungjungsoo.gptmobile.presentation.ui.studio.LocalTripoImages provides studios.tripo) { StudioCard(job, studio, onEditPrompt = editImagePrompt, privateMode = privateImages) } }
                     }
                 }
                 if (hasNewerHistory) {

@@ -61,6 +61,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioPreview
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.TripoReferenceStrip
+import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
 import dev.chungjungsoo.gptmobile.studio.mesh.TRIPO_CREDITS
@@ -91,7 +93,11 @@ internal enum class MeshShelf(val label: String) {
 internal val LocalMakeMesh = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
 @Composable
-internal fun MeshCard(row: MeshRecord, session: MeshSession) {
+internal fun MeshCard(row: MeshRecord, session: MeshSession, inChat: Boolean = false) {
+    if (inChat && row.engine?.tripo == true && !session.privateMode) {
+        TripoChatCard(row, session)
+        return
+    }
     Surface(
         onClick = { session.show(id = row.id) },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).testTag("mesh.asset"),
@@ -131,6 +137,7 @@ internal fun MeshStudio(
     owner: (suspend () -> ChatRoomV2)? = null,
     onText: (() -> Unit)? = null,
     onConcept: ((String) -> Unit)? = null,
+    studioImages: List<StudioImage> = emptyList(),
     accepted: (MeshRecord, MeshDraft) -> Unit = { _, _ -> }
 ) {
     if (!session.visible) return
@@ -151,83 +158,85 @@ internal fun MeshStudio(
         onDismissRequest = session::dismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, securePolicy = if (privateMode || session.tripoSelected) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit)
     ) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp).testTag("mesh.studio")) {
-                MeshHeader(session) { importer.launch(arrayOf("*/*")) }
-                if (session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                key(selected?.id, draft != null) {
-                    if (selected == null && draft == null) {
-                        val visible = remember(records, query, favourites, shelf) {
-                            records.filter {
-                                shelf.includes(it) &&
-                                    (!favourites || it.favourite) &&
-                                    (it.title + " " + it.collection + " " + it.extension).contains(query.trim(), true)
-                            }
-                        }
-                        androidx.compose.foundation.lazy.LazyColumn(
-                            Modifier.fillMaxSize(),
-                            state = scroll,
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            item {
-                                session.error?.let { MeshNote(it, warning = true) }
-                                if (privateMode) MeshNote("Private session · On-device viewing only. Sharing and external processing are off.")
-                            }
-                            if (records.isEmpty()) {
-                                item { MeshSampleCard(!session.busy) { session.openSample(owner, accepted) } }
-                                item { MeshLabel("Your library") }
-                                item { Text("Open the sample or import a self-contained GLB to inspect its materials, lighting and geometry.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                            } else {
-                                item { MeshLabel("Your library", visible.size.toString()) }
-                                item {
-                                    OutlinedTextField(
-                                        query,
-                                        { query = it },
-                                        Modifier.fillMaxWidth(),
-                                        label = { Text("Search models and collections") },
-                                        shape = RoundedCornerShape(16.dp),
-                                        singleLine = true
-                                    )
+        TripoTheme(session.tripoSelected || selected?.engine?.tripo == true) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp).testTag("mesh.studio")) {
+                    MeshHeader(session) { importer.launch(arrayOf("*/*")) }
+                    if (session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    key(selected?.id, draft != null) {
+                        if (selected == null && draft == null) {
+                            val visible = remember(records, query, favourites, shelf) {
+                                records.filter {
+                                    shelf.includes(it) &&
+                                        (!favourites || it.favourite) &&
+                                        (it.title + " " + it.collection + " " + it.extension).contains(query.trim(), true)
                                 }
+                            }
+                            androidx.compose.foundation.lazy.LazyColumn(
+                                Modifier.fillMaxSize(),
+                                state = scroll,
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
                                 item {
-                                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        FilterChip(favourites, { favourites = !favourites }, { Text("Favourites") })
-                                        if (!privateMode) {
-                                            for (category in MeshShelf.entries) {
-                                                FilterChip(
-                                                    shelf == category,
-                                                    { shelf = category },
-                                                    { Text(category.label + " · " + records.count(category::includes)) },
-                                                    modifier = Modifier.testTag("mesh.shelf." + category.name)
-                                                )
+                                    session.error?.let { MeshNote(it, warning = true) }
+                                    if (privateMode) MeshNote("Private session · On-device viewing only. Sharing and external processing are off.")
+                                }
+                                if (records.isEmpty()) {
+                                    item { MeshSampleCard(!session.busy) { session.openSample(owner, accepted) } }
+                                    item { MeshLabel("Your library") }
+                                    item { Text("Open the sample or import a self-contained GLB to inspect its materials, lighting and geometry.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                } else {
+                                    item { MeshLabel("Your library", visible.size.toString()) }
+                                    item {
+                                        OutlinedTextField(
+                                            query,
+                                            { query = it },
+                                            Modifier.fillMaxWidth(),
+                                            label = { Text("Search models and collections") },
+                                            shape = RoundedCornerShape(16.dp),
+                                            singleLine = true
+                                        )
+                                    }
+                                    item {
+                                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            FilterChip(favourites, { favourites = !favourites }, { Text("Favourites") })
+                                            if (!privateMode) {
+                                                for (category in MeshShelf.entries) {
+                                                    FilterChip(
+                                                        shelf == category,
+                                                        { shelf = category },
+                                                        { Text(category.label + " · " + records.count(category::includes)) },
+                                                        modifier = Modifier.testTag("mesh.shelf." + category.name)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
-                                }
-                                if (visible.isEmpty()) {
-                                    item {
-                                        Text("No matching assets.")
-                                        TextButton(onClick = {
-                                            shelf = MeshShelf.ALL
-                                            query = ""
-                                            favourites = false
-                                        }) { Text("Clear filters") }
+                                    if (visible.isEmpty()) {
+                                        item {
+                                            Text("No matching assets.")
+                                            TextButton(onClick = {
+                                                shelf = MeshShelf.ALL
+                                                query = ""
+                                                favourites = false
+                                            }) { Text("Clear filters") }
+                                        }
                                     }
+                                    items(visible.size, key = { visible[it].id }) { MeshCard(visible[it], session) }
+                                    item { TextButton({ session.openSample(owner, accepted) }, enabled = !session.busy) { Text("Open sample") } }
                                 }
-                                items(visible.size, key = { visible[it].id }) { MeshCard(visible[it], session) }
-                                item { TextButton({ session.openSample(owner, accepted) }, enabled = !session.busy) { Text("Open sample") } }
                             }
-                        }
-                    } else {
-                        Column(
-                            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            session.error?.let { MeshNote(it, warning = true) }
-                            if (privateMode) MeshNote("Private session · On-device viewing only. Sharing and external processing are off.")
-                            if (selected != null) MeshDetail(session, selected)
-                            if (draft != null && !privateMode) MeshForm(session, draft, owner, onText, onConcept, accepted)
+                        } else {
+                            Column(
+                                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                session.error?.let { MeshNote(it, warning = true) }
+                                if (privateMode) MeshNote("Private session · On-device viewing only. Sharing and external processing are off.")
+                                if (selected != null) MeshDetail(session, selected)
+                                if (draft != null && !privateMode) MeshForm(session, draft, owner, onText, onConcept, studioImages, accepted)
+                            }
                         }
                     }
                 }
@@ -251,10 +260,12 @@ private fun MeshForm(
     owner: (suspend () -> ChatRoomV2)?,
     onText: (() -> Unit)?,
     onConcept: ((String) -> Unit)?,
+    studioImages: List<StudioImage>,
     accepted: (MeshRecord, MeshDraft) -> Unit
 ) {
     val context = LocalContext.current
     val photos = form.photos
+    val views = if (session.tripoSelected) form.viewOrder else meshViews
     val generate = form.operation == "generate"
     val engine = session.engine?.takeIf { it.tripo == session.tripoSelected && (generate || !it.cloud) }
     val settings = form.options
@@ -279,10 +290,21 @@ private fun MeshForm(
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null && photos.size < 4 && !session.privateMode && session.draft == form && !session.busy) {
-            session.draft = form.copy(photos = photos + MeshInput(uri = uri))
+            val input = MeshInput(uri = uri)
+            if (input !in photos || !session.tripoSelected) {
+                session.draft = form.copy(photos = photos + input)
+                session.error = null
+            } else {
+                session.error = "Choose a different image for each view."
+            }
         }
     }
-    MeshPlan(form, engine, editable) { session.draft = form.copy(options = it) }
+    if (session.tripoSelected) {
+        TripoPlan(form, editable) { session.draft = form.copy(options = it) }
+        TripoReferenceStrip(session, form, studioImages)
+    } else {
+        MeshPlan(form, engine, editable) { session.draft = form.copy(options = it) }
+    }
     if (generate) {
         OutlinedTextField(
             if (photos.isEmpty()) form.text else form.displayName,
@@ -302,19 +324,32 @@ private fun MeshForm(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                StudioPreview(photo.uri?.toString() ?: photo.path, meshViews[index], Modifier.size(80.dp), edge = 256)
+                StudioPreview(photo.uri?.toString() ?: photo.path, views[index], Modifier.size(80.dp), edge = 256)
                 Column(Modifier.weight(1f)) {
-                    Text(meshViews[index], color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+                    Text(views[index], color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+                    if (session.tripoSelected && index > 0) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for (view in meshViews.drop(1)) {
+                                FilterChip(
+                                    selected = views[index] == view,
+                                    onClick = { session.draft = form.assignView(index, view) },
+                                    label = { Text(view) },
+                                    enabled = editable,
+                                    modifier = Modifier.testTag("tripo.angle.$index.$view")
+                                )
+                            }
+                        }
+                    }
                     Row(Modifier.horizontalScroll(rememberScrollState())) {
                         if (index > 0) {
                             TextButton(
                                 onClick = { session.draft = form.movePhoto(index, index - 1) },
                                 enabled = editable,
                                 modifier = Modifier.testTag("mesh.photo.move.$index")
-                            ) { Text("Move to " + meshViews[index - 1].lowercase()) }
+                            ) { Text("Move to " + views[index - 1].lowercase()) }
                         }
                         TextButton(
-                            onClick = { session.draft = form.copy(photos = photos.filterIndexed { i, _ -> i != index }) },
+                            onClick = { session.draft = form.removePhoto(index) },
                             enabled = editable,
                             modifier = Modifier.testTag("mesh.photo.remove.$index")
                         ) { Text("Remove") }
@@ -322,7 +357,7 @@ private fun MeshForm(
                 }
             }
         }
-        if (photos.size < 4) OutlinedButton(onClick = { picker.launch("image/*") }, enabled = editable) { Text("Add ${meshViews[photos.size].lowercase()} image") }
+        if (photos.size < 4) OutlinedButton(onClick = { picker.launch("image/*") }, enabled = editable) { Text("Add ${views[photos.size].lowercase()} image") }
         if (photos.isEmpty() && onConcept != null && form.text.isNotBlank()) {
             TextButton(onClick = {
                 if (session.prepareReference(form)) onConcept(form.text)
@@ -411,6 +446,7 @@ private fun MeshForm(
                     1 -> "Tripo receives one photo. Your prompt and asset name stay on this device."
                     else -> "Tripo receives ${photos.size} photos. Your prompt and asset name stay on this device."
                 }
+                if (photos.size > 1) Text("Views · " + views.take(photos.size).joinToString(" / "), color = MaterialTheme.colorScheme.secondary)
                 val estimate = if (price.isBlank()) "No price available for this input." else "Estimated USD $price · $TRIPO_CREDITS credits."
                 Text(
                     "$estimate $input No zero data retention (ZDR). Stopping tracking does not cancel charges.",
@@ -479,7 +515,13 @@ private fun MeshDetail(session: MeshSession, row: MeshRecord) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
         TextButton(onClick = { session.stop(row) }, enabled = !session.busy) { Text(if (row.engine?.cloud == true) "Stop waiting" else "Cancel") }
     }
-    if (row.canResume) Button(onClick = { session.resume(row) }, enabled = !session.busy) { Text("Resume tracking") }
+    if (row.canResume) {
+        if (row.engine?.tripo == true && !session.tripoAvailable) {
+            Text("Enable Tripo 3D in Plugins & Tools to resume tracking.")
+        } else {
+            Button(onClick = { session.resume(row) }, enabled = !session.busy) { Text("Resume tracking") }
+        }
+    }
     if (row.file.isNotEmpty()) {
         val file = store.artifact(row)
         when (row.extension) {
@@ -535,7 +577,7 @@ private fun MeshDetail(session: MeshSession, row: MeshRecord) {
 }
 
 @Composable
-private fun MeshExport(file: File, session: MeshSession, row: MeshRecord) {
+internal fun MeshExport(file: File, session: MeshSession, row: MeshRecord) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val mime = when (file.extension) {

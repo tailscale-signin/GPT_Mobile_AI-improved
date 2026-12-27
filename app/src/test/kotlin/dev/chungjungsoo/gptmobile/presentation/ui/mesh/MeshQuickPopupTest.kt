@@ -74,6 +74,8 @@ class MeshQuickPopupTest {
     private lateinit var session: MeshSession
     private lateinit var root: File
 
+    private val tripoEnabled = kotlinx.coroutines.flow.MutableStateFlow(true)
+
     private fun mount(privateChat: Boolean = false, blocked: Boolean = false, compact: Boolean = false, onConcept: ((String) -> Unit)? = null, constrainedComposer: Boolean = false) {
         val app = ApplicationProvider.getApplicationContext<Context>()
         root = File(app.cacheDir, "quick-" + UUID.randomUUID())
@@ -96,7 +98,8 @@ class MeshQuickPopupTest {
             { key ->
                 tripoRevision = key?.let { "fixture" }
                 tripoRevision?.let(::tripoEngine)
-            }
+            },
+            tripoAccess = tripoEnabled
         )
         session = MeshSession(app, boundary)
         compose.runOnUiThread { session.bind(privateChat) }
@@ -257,6 +260,29 @@ class MeshQuickPopupTest {
         compose.onNodeWithTag("mesh.submit").assertDoesNotExist()
         assertFalse(session.cloudEnabled)
         assertEquals(listOf(true), probes)
+    }
+
+    @Test fun turningOffTripoWithdrawsAnOpenOfferAndKeepsOtherRoutes() {
+        tripoRevision = "fixture"
+        mount()
+        tap("tripo")
+        compose.onNodeWithTag("mesh.submit").assertIsEnabled()
+        compose.runOnIdle { tripoEnabled.value = false }
+        compose.waitForIdle()
+        compose.onNodeWithTag("mesh.tripo").assertDoesNotExist()
+        compose.onNodeWithTag("mesh.submit").assertDoesNotExist()
+        compose.onNodeWithTag("mesh.cloud").assertExists()
+        compose.onNodeWithTag("mesh.gateway").assertExists()
+        compose.runOnIdle {
+            assertNull(session.engine)
+            assertFalse(session.tripoSelected)
+            session.toggleTripo()
+            session.dismiss()
+        }
+        open()
+        compose.onNodeWithTag("mesh.quick.tripo").assertDoesNotExist()
+        assertEquals(1, tripoReads)
+        assertEquals(0, jobs)
     }
 
     @Test fun directTripoProfileNeverUsesTheChatKeyOrSubmitsDuringSetup() {

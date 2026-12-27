@@ -63,6 +63,7 @@ internal fun MeshQuickPanel(
     photoCount: Int,
     onChange: (MeshOptions) -> Unit,
     onDone: () -> Unit,
+    tripoAvailable: Boolean = false,
     onReview: (MeshReview) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -158,7 +159,7 @@ internal fun MeshQuickPanel(
                                 .toggleable(options.pbr, role = Role.Switch) { onChange(options.copy(pbr = it)) },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            SettingLabel("PBR materials", "OpenRouter · Tripo", Modifier.weight(1f))
+                            SettingLabel("PBR materials", if (tripoAvailable) "OpenRouter · Tripo" else "OpenRouter", Modifier.weight(1f))
                             Switch(options.pbr, onCheckedChange = null)
                         }
                         HorizontalDivider(Modifier.padding(vertical = 7.dp), color = colors.outlineVariant)
@@ -172,7 +173,7 @@ internal fun MeshQuickPanel(
                                 ConnectionChoice(MeshReview.OPENROUTER, Modifier.weight(1f), onReview)
                             }
                         }
-                        ConnectionChoice(MeshReview.TRIPO, Modifier.fillMaxWidth(), onReview)
+                        if (tripoAvailable) ConnectionChoice(MeshReview.TRIPO, Modifier.fillMaxWidth(), onReview)
                     }
                 }
             }

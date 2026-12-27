@@ -10,6 +10,7 @@ internal val McpPreset.builtInPluginId: String?
         "airbnb-native" -> ToolPluginId.AIRBNB
         "builtin-memory" -> ToolPluginId.LOCAL_MEMORY
         "builtin-web" -> ToolPluginId.WEB_ACCESS
+        "builtin-tripo" -> ToolPluginId.TRIPO
         "device-location" -> ToolPluginId.DEVICE_LOCATION
         else -> null
     }

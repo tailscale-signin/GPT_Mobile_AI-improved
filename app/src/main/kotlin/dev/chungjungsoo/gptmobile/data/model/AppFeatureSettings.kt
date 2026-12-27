@@ -391,8 +391,9 @@ object ToolPluginId {
     const val DEVICE_LOCATION = "device_location"
     const val VOICE_CHAT = "voice_chat"
     const val HEALTH_CONNECT = "health_connect"
+    const val TRIPO = "tripo_3d"
 
-    val optInServices = setOf(VOICE_CHAT, CRAWLERS, AMAZON_SEARCH, AMAZON_FREE, NEWS, AIRBNB, GOOGLE_PLACES, DEEP_RESEARCH, HEALTH_CONNECT)
+    val optInServices = setOf(VOICE_CHAT, CRAWLERS, AMAZON_SEARCH, AMAZON_FREE, NEWS, AIRBNB, GOOGLE_PLACES, DEEP_RESEARCH, HEALTH_CONNECT, TRIPO)
 
     fun nativeOperation(packageId: String, operation: String): String = "native:$packageId:$operation"
 

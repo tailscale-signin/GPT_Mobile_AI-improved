@@ -35,7 +35,12 @@ internal fun MeshRecord.checkTripo(revision: String?) {
     check(revision != null && selected == tripoEngine(revision)) { TRIPO_CHANGED }
     require(operation == "generate" && parent.isEmpty() && options.validFor(selected, operation))
     require(refs in 0..4 && (refs != 0 || title.isNotBlank() && title.length <= 1024))
+    val labels = selectedTripoViews()
+    require(labels.size == refs && labels.distinct().size == refs && labels.all { it in meshViews })
+    require(refs == 0 || labels.first() == meshViews.first())
 }
+
+internal fun MeshRecord.selectedTripoViews() = tripoViews.ifEmpty { meshViews.take(refs) }
 
 internal val MeshRecord.tripoType: String
     get() = when (refs) {
@@ -48,11 +53,12 @@ internal val MeshRecord.tripoType: String
 private val opaqueId = Regex("[A-Za-z0-9_-]{1,200}")
 internal fun tripoId(value: String) = value.also { require(opaqueId.matches(it)) }
 
-/** Named views preserve Studio's front, back, left, right order across providers. */
+/** Bind every uploaded token to the camera angle reviewed for that exact file. */
 internal fun MeshRecord.tripoBody(tokens: List<String>): JsonObject {
     checkTripo(engine?.authority)
     require(tokens.size == refs)
     tokens.forEach { tripoId(it) }
+    val views = selectedTripoViews()
     return buildJsonObject {
         put("model", TRIPO_MODEL)
         put("texture", true)
@@ -67,7 +73,7 @@ internal fun MeshRecord.tripoBody(tokens: List<String>): JsonObject {
                 "inputs",
                 buildJsonArray {
                     tokens.forEachIndexed { index, token ->
-                        add(buildJsonObject { put(meshViews[index].lowercase(), token) })
+                        add(buildJsonObject { put(views[index].lowercase(), token) })
                     }
                 }
             )

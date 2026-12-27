@@ -85,7 +85,14 @@ internal fun StudioLibrary(
     var collection by if (privateMode) remember { mutableStateOf<String?>(null) } else rememberSaveable { mutableStateOf<String?>(null) }
     val folders = remember(images) { images.map { it.collection }.filter(String::isNotBlank).distinct().sorted() }
     val selected = collection?.takeIf { it in folders }
-    val matches = remember(query, stars, selected, images) { images.filteredImages(query, stars, selected) }
+    val tripo = LocalTripoImages.current?.takeUnless { privateMode }
+    var picking by remember(privateMode, tripo != null) { mutableStateOf(false) }
+    var chosen by remember(picking) { mutableStateOf(emptyList<StudioImage>()) }
+    val available = remember(tripo) { tripo?.images.orEmpty().associateBy { it.id } }
+    val picks = chosen.filter { available[it.id]?.path == it.path && available[it.id]?.jobId == it.jobId }
+    val matches = remember(query, stars, selected, images, picking, available) {
+        images.filteredImages(query, stars, selected).filter { !picking || it.id in available }
+    }
     Column(Modifier.padding(horizontal = 16.dp)) {
         OutlinedTextField(
             value = query,
@@ -115,6 +122,15 @@ internal fun StudioLibrary(
                 FilterChip(selected == folder, { collection = if (selected == folder) null else folder }, { Text(folder) }, shape = CircleShape)
             }
         }
+        if (tripo != null && available.isNotEmpty()) {
+            if (picking) {
+                TripoSelectionBar(picks, { tripo.review(picks) }, { picking = false })
+            } else {
+                TextButton(onClick = { picking = true }, modifier = Modifier.testTag("tripo.select")) {
+                    Text("Tripo 3D · Select views")
+                }
+            }
+        }
         if (matches.isEmpty()) {
             Column(
                 Modifier.fillMaxWidth().padding(28.dp),
@@ -142,10 +158,33 @@ internal fun StudioLibrary(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(matches, key = { it.id }) { image ->
-                    Column(Modifier.clip(RoundedCornerShape(18.dp)).clickable { onOpen(image) }) {
+                    val index = picks.indexOfFirst { it.id == image.id }
+                    Column(
+                        Modifier.clip(RoundedCornerShape(18.dp)).testTag("studio.image." + image.id)
+                            .clickable(enabled = !picking || index >= 0 || picks.size < 4) {
+                                if (!picking) {
+                                    onOpen(image)
+                                } else {
+                                    chosen = if (index >= 0) picks.filterNot { it.id == image.id } else picks + image
+                                }
+                            }
+                    ) {
                         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
                             StudioPreview(image.path, image.request.prompt, Modifier.matchParentSize(), edge = 460, scale = ContentScale.Crop)
-                            StudioFavourite(image, Modifier.align(Alignment.TopEnd).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), CircleShape), onUpdate)
+                            if (picking) {
+                                val colors = MaterialTheme.colorScheme
+                                val label = if (index < 0) "+" else "${index + 1} · " + dev.chungjungsoo.gptmobile.studio.mesh.meshViews[index]
+                                Text(
+                                    label,
+                                    Modifier.align(Alignment.TopStart).padding(6.dp)
+                                        .background(if (index < 0) colors.surface else colors.primary, CircleShape)
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    color = if (index < 0) colors.onSurface else colors.onPrimary,
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            } else {
+                                StudioFavourite(image, Modifier.align(Alignment.TopEnd).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), CircleShape), onUpdate)
+                            }
                         }
                         Text(image.request.prompt, Modifier.padding(top = 8.dp, start = 6.dp), style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text("${image.width} × ${image.height} · ${image.request.model.route.title}", Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

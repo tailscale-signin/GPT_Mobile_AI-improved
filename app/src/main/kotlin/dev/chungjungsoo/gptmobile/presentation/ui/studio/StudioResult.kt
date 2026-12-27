@@ -321,6 +321,13 @@ internal fun StudioImageActions(
     if (more) {
         val close = { more = false }
         StudioPanel("Image options", close, privateMode) {
+            val tripo = LocalTripoImages.current
+            if (!privateMode && tripo != null && tripo.images.any { it.id == image.id && it.jobId == image.jobId }) {
+                StudioAction(Icons.Rounded.ViewInAr, "Create with Tripo 3D") {
+                    close()
+                    tripo.review(listOf(image))
+                }
+            }
             val makeMesh = LocalMakeMesh.current
             if (!privateMode && makeMesh != null) {
                 StudioAction(Icons.Rounded.ViewInAr, "Make 3D") {

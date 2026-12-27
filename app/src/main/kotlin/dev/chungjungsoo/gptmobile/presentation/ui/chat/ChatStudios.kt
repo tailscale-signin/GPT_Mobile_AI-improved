@@ -16,10 +16,13 @@ import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshDraft
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshReview
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSession
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshStudio
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.LocalTripoImages
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioForm
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioHost
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioLaunch
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioSession
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.TripoImages
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.rememberTripoImages
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.retryForm
 import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
@@ -32,13 +35,17 @@ import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
 import dev.chungjungsoo.gptmobile.studio.mesh.explicitMeshCommand
 import dev.chungjungsoo.gptmobile.studio.mesh.meshCommand
 import dev.chungjungsoo.gptmobile.studio.mesh.meshHint
+import dev.chungjungsoo.gptmobile.studio.mesh.tripoCommand
 
 // Private sessions can inspect files but have no generation form or send-as-text action.
 internal fun reviewMeshInChat(text: String, privateMode: Boolean): Boolean =
-    if (privateMode) explicitMeshCommand(text) else meshCommand(text)
+    tripoCommand(text) || if (privateMode) explicitMeshCommand(text) else meshCommand(text)
 
-internal fun meshPrompt(text: String): String =
-    (if (explicitMeshCommand(text)) text.trimStart().drop(3).trim() else text.trim()).take(1024)
+internal fun meshPrompt(text: String): String = when {
+    tripoCommand(text) -> text.trimStart().drop(6).trim()
+    explicitMeshCommand(text) -> text.trimStart().drop(3).trim()
+    else -> text.trim()
+}.take(1024)
 
 internal class ChatStudios(
     val studio: StudioSession,
@@ -46,6 +53,7 @@ internal class ChatStudios(
     val chatImages: List<StudioJob>,
     val chatMeshes: List<MeshRecord>,
     val makeMesh: ((String) -> Unit)?,
+    val tripo: TripoImages?,
     val editImagePrompt: ((StudioRequest) -> Unit)?,
     val researchLanding: Boolean,
     val meshPanel: @Composable ((() -> Unit)?) -> Unit,
@@ -105,6 +113,11 @@ internal fun chatStudios(
             mesh.showReference(file)
         }
     }
+    val tripo = rememberTripoImages(studio, mesh, studioJobs, meshReady && !privateImages)
+    val roomViews = remember(tripo, chatImages) {
+        val ids = chatImages.mapTo(mutableSetOf()) { it.id }
+        tripo?.images.orEmpty().filter { it.jobId in ids }
+    }
     val imageAllowed = isLoaded &&
         !hasNewerHistory &&
         imageModeAllowed &&
@@ -123,7 +136,7 @@ internal fun chatStudios(
         mesh.review(form.takeIf { text.isNotBlank() || imageFiles.isNotEmpty() }, target)
         if (imageFiles.size > 4 || selectedAttachments.size != imageFiles.size) mesh.error = "Only the first four eligible photos are included. Local-only photos and other attachments stay in the chat draft."
     }
-    fun openMesh() = reviewMesh(MeshReview.STUDIO)
+    fun openMesh() = reviewMesh(if (tripoCommand(chatViewModel.question.text.toString())) MeshReview.TRIPO else MeshReview.STUDIO)
     val canReviewImages = imageAllowed && imageFiles.size == selectedAttachments.size && imageFiles.size <= 8
     fun imageForm(explicit: Boolean): StudioForm? = studio.composer.resolve(
         text = chatViewModel.question.text.toString(),
@@ -180,6 +193,7 @@ internal fun chatStudios(
         if (isLoaded && mesh.privateMode == privateImages) {
             MeshStudio(
                 session = mesh,
+                studioImages = roomViews,
                 owner = chatViewModel::prepareStudioRoom,
                 onText = sendText?.takeIf {
                     canSendText &&
@@ -191,6 +205,7 @@ internal fun chatStudios(
                 }
             ) { row, form ->
                 chatViewModel.studioAccepted(row.roomId, row.title)
+                if (row.engine?.tripo == true) mesh.returnToChat(row)
                 if (form.composer && chatViewModel.question.text.toString() == form.original) {
                     chatViewModel.question.edit { replace(0, length, "") }
                     studio.composer.clear()
@@ -201,7 +216,7 @@ internal fun chatStudios(
         }
     }
     if (!researchLanding) meshPanel(submitWithPermissions.takeIf { canSendText })
-    androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides makeMesh) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides makeMesh, LocalTripoImages provides tripo) {
         StudioHost(
             session = studio,
             jobs = if (privateImages) chatImages else studioJobs,
@@ -259,12 +274,15 @@ internal fun chatStudios(
         null
     }
     return ChatStudios(
-        studio, mesh, chatImages, chatMeshes, makeMesh, editImagePrompt, researchLanding, meshPanel, meshShortcut,
+        studio, mesh, chatImages, chatMeshes, makeMesh, tripo, editImagePrompt, researchLanding, meshPanel, meshShortcut,
         onMeshes = if (meshReady) ::openMesh else null,
         onImages = if (imageAllowed) ({ openImages(true) }) else null,
         settings = settings,
         send = {
-            if (meshReady && studio.composer.editingPrompt == null && reviewMeshInChat(chatViewModel.question.text.toString(), privateImages)) {
+            val text = chatViewModel.question.text.toString()
+            if (tripoCommand(text)) {
+                if (meshReady) reviewMesh(MeshReview.TRIPO)
+            } else if (meshReady && studio.composer.editingPrompt == null && reviewMeshInChat(text, privateImages)) {
                 openMesh()
             } else if (!openImages(false)) {
                 submitWithPermissions()

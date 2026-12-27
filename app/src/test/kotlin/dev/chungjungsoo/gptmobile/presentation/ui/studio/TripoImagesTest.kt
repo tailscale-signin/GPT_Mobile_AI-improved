@@ -1,0 +1,104 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.studio
+
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.meshPrompt
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.reviewMeshInChat
+import dev.chungjungsoo.gptmobile.studio.StudioImage
+import dev.chungjungsoo.gptmobile.studio.StudioJob
+import dev.chungjungsoo.gptmobile.studio.StudioModel
+import dev.chungjungsoo.gptmobile.studio.StudioReceipt
+import dev.chungjungsoo.gptmobile.studio.StudioRequest
+import dev.chungjungsoo.gptmobile.studio.StudioRoute
+import dev.chungjungsoo.gptmobile.studio.StudioStage
+import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
+import dev.chungjungsoo.gptmobile.studio.mesh.arr
+import dev.chungjungsoo.gptmobile.studio.mesh.str
+import dev.chungjungsoo.gptmobile.studio.mesh.tripoBody
+import dev.chungjungsoo.gptmobile.studio.mesh.tripoCommand
+import dev.chungjungsoo.gptmobile.studio.mesh.tripoEngine
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TripoImagesTest {
+    private val request = StudioRequest(StudioModel(StudioRoute.DEVICE, "local", "Local"), "Never forward my image prompt")
+    private val receipt = StudioReceipt("local", "fixture")
+    private val images = List(5) { i ->
+        StudioImage("img$i", 7, "local-$i.png", request, receipt, 512, 512, 123L, 456L, jobId = "origin")
+    }
+    private val job = StudioJob("origin", 7, 87L, 4, request, stage = StudioStage.COMPLETE, images = images)
+    private val engine = tripoEngine("revision")
+
+    @Test
+    fun onlyCompletedOwnedOutputsAreEligibleAndTheSelectionMustStillMatch() {
+        assertTrue(tripoImages(listOf(job.copy(stage = StudioStage.RUNNING))).isEmpty())
+        val first = images.first()
+        val bad = listOf(first.copy(jobId = "other"), first.copy(roomId = 9), first.copy(path = ""))
+        assertTrue(tripoImages(listOf(job.copy(images = bad))).isEmpty())
+        val current = tripoImages(listOf(job, job))
+        assertEquals(images, current)
+        assertNull(tripoDraft(emptyList(), current))
+        assertNull(tripoDraft(images, current))
+        assertNull(tripoDraft(listOf(first, first), current))
+        assertNull(tripoDraft(listOf(first), current.drop(1)))
+        assertNull(tripoDraft(listOf(first.copy(path = "new")), current))
+        assertNull(tripoDraft(listOf(first.copy(jobId = "new")), current))
+    }
+
+    @Test
+    fun anySubsetWithFrontSurvivesSerializationAndKeepsTokensPaired() {
+        val optional = listOf("Back", "Left", "Right")
+        for (mask in 1..7) {
+            val labels = listOf("Front") + optional.filterIndexed { index, _ -> (mask and (1 shl index)) != 0 }
+            val selected = images.reversed().take(labels.size)
+            var form = requireNotNull(tripoDraft(selected, images))
+            labels.forEachIndexed { i, label -> form = form.assignView(i, label) }
+            assertEquals(selected.map { it.path }, form.photos.map { it.path })
+            val row = form.copy(photoName = "Private name").proposal(engine, 9)
+            val encoded = Json.encodeToString(MeshRecord.serializer(), row)
+            val restored = Json.decodeFromString(MeshRecord.serializer(), encoded)
+            assertEquals(labels, restored.tripoViews)
+            assertEquals(9, restored.afterTurn)
+            val body = restored.tripoBody(labels.indices.map { "token_$it" })
+            assertFalse("prompt" in body)
+            assertFalse(body.toString().contains("Private name"))
+            assertFalse(encoded.contains(request.prompt) || encoded.contains(".png"))
+            labels.forEachIndexed { i, label ->
+                val view = body.arr("inputs")[i].jsonObject
+                assertEquals(1, view.size)
+                assertEquals("token_$i", view.str(label.lowercase()))
+            }
+        }
+    }
+
+    @Test
+    fun changingViewsSwapsOccupiedSlotsAndRejectsCorruptRecords() {
+        val form = requireNotNull(tripoDraft(images.take(4), images)).assignView(1, "Right")
+        assertEquals(listOf("Front", "Right", "Left", "Back"), form.viewOrder)
+        assertEquals(form, form.assignView(0, "Right"))
+        assertEquals(form, form.assignView(1, "Front"))
+        assertEquals(listOf("Front", "Left", "Back"), form.removePhoto(0).proposal(engine, 1).tripoViews)
+        assertEquals(listOf("Front", "Right", "Back"), form.removePhoto(2).proposal(engine, 1).tripoViews)
+        val two = requireNotNull(tripoDraft(images.take(2), images)).proposal(engine, 1)
+        val tokens = listOf("a", "b")
+        val legacy = two.copy(tripoViews = emptyList()).tripoBody(tokens)
+        assertEquals("b", legacy.arr("inputs")[1].jsonObject.str("back"))
+        for (invalid in listOf(listOf("Back", "Left"), listOf("Front", "Front"), listOf("Front"), listOf("Front", "Top"))) {
+            assertThrows(IllegalArgumentException::class.java) { two.copy(tripoViews = invalid).tripoBody(tokens) }
+        }
+    }
+
+    @Test
+    fun explicitCommandIsReviewedWithoutCapturingSimilarNames() {
+        assertTrue(reviewMeshInChat(" /TRIPO\tcoffee cup", false))
+        assertTrue(reviewMeshInChat("/tripo", true))
+        assertEquals("coffee cup", meshPrompt(" /TRIPO\tcoffee cup"))
+        assertEquals("", meshPrompt("/tripo"))
+        assertFalse(tripoCommand("/tripod"))
+        assertFalse(tripoCommand("What does /tripo do?"))
+    }
+}

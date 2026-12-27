@@ -17,6 +17,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.chungjungsoo.gptmobile.data.database.dao.ChatRoomV2Dao
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterIdentity
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
@@ -49,6 +50,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
@@ -238,7 +240,10 @@ class MeshManager @Inject constructor(
 
     private val tripo by lazy { TripoProfile(context) }
 
-    private fun allowTripo() {
+    internal fun observeTripoEnabled() = settings.observeFeatureSettings().map { it.isToolPluginEnabled(ToolPluginId.TRIPO) }
+
+    private suspend fun allowTripo() {
+        check(settings.getFeatureSettings().isToolPluginEnabled(ToolPluginId.TRIPO)) { "3D · Enable Tripo 3D in Plugins & Tools to continue." }
         check(!privacy.state.value.enabled) { "3D · Private mode only allows local viewing." }
         PrivacyModeStore.requireUnprotectedTransport()
     }

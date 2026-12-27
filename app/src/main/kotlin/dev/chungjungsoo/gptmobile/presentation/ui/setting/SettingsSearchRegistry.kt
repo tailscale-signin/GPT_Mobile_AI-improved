@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
 import dev.chungjungsoo.gptmobile.data.model.AppFeature
 import dev.chungjungsoo.gptmobile.data.model.DebugMetric
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.presentation.common.Route
 import java.util.Locale
 
@@ -31,6 +32,7 @@ internal data class SettingsSearchEntry(
     val keywords: String = ""
 )
 
+internal val tripoEntry = SettingsSearchEntry(ToolPluginId.TRIPO, "Tripo 3D", "Plugins & Tools › Tripo 3D", SettingsSearchDestination.TOOLS, ToolPluginId.TRIPO, "3d studio tripo api key plugin image studio multi-view mesh glb")
 internal val batchEntry = SettingsSearchEntry("batch-mode", "Batch Mode", "Plugins & Tools › Batch Mode", SettingsSearchDestination.TOOLS, "batch-mode", "OpenRouter batch processing batches plugin new chat queue jobs prompts pricing")
 internal val researchEntry = SettingsSearchEntry("research", "Research", "Plugins & Tools › Deep Research", SettingsSearchDestination.TOOLS, "research", "research mode plugin new chat archive article examine evidence appraisal papers study statistics")
 
@@ -67,6 +69,7 @@ internal object SettingsSearchRegistry {
         SettingsSearchEntry("amazon", "Amazon", "Plugins & Tools › Web Search › Amazon", SettingsSearchDestination.TOOLS, "amazon", "Amazon Research Free Amazon Search shopping deals prices history products SerpApi"),
         researchEntry,
         batchEntry,
+        tripoEntry,
         SettingsSearchEntry("appearance.reading", "Reading Comfort", "Appearance › Reading Comfort", SettingsSearchDestination.APPEARANCE, keywords = "font size spacing reader contrast animations"),
         SettingsSearchEntry("appearance.presets", "Theme Styles", "Appearance › Style", SettingsSearchDestination.APPEARANCE, "0", "theme colours colors graphite cyan midnight"),
         SettingsSearchEntry("appearance.custom", "Custom Colours", "Appearance › Colours", SettingsSearchDestination.APPEARANCE, "1", "palette contrast accent secondary background cards hex save theme"),

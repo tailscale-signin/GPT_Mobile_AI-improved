@@ -102,7 +102,7 @@ import kotlinx.coroutines.withContext
 private val meshDecoder = Dispatchers.IO.limitedParallelism(1)
 
 @Composable
-internal fun MeshViewer(file: File, modifier: Modifier = Modifier) {
+internal fun MeshViewer(file: File, modifier: Modifier = Modifier, compact: Boolean = false) {
     key(file.path) {
         val context = LocalContext.current
         val supported = remember(context) {
@@ -129,7 +129,7 @@ internal fun MeshViewer(file: File, modifier: Modifier = Modifier) {
                 preview == null -> ViewportFrame {
                     CircularProgressIndicator()
                 }
-                else -> MeshControls(preview) { placement, camera ->
+                else -> MeshControls(preview, compact) { placement, camera ->
                     MeshSurface(preview, placement, camera) { failed = true }
                 }
             }
@@ -148,7 +148,7 @@ private enum class ModelView(val yaw: Float, val tilt: Float) {
 }
 
 @Composable
-internal fun MeshControls(preview: MeshPreview, surface: @Composable (Modifier, MeshCamera) -> Unit) {
+internal fun MeshControls(preview: MeshPreview, compact: Boolean = false, surface: @Composable (Modifier, MeshCamera) -> Unit) {
     var comparing by rememberSaveable { mutableStateOf(false) }
     var shading by rememberSaveable { mutableStateOf(MeshShading.Material) }
     var light by rememberSaveable { mutableFloatStateOf(-40f) }
@@ -168,39 +168,41 @@ internal fun MeshControls(preview: MeshPreview, surface: @Composable (Modifier, 
                         MeshChoice(mode.label, mode == shading, "mesh.shading." + mode.name) { shading = mode }
                     }
                 }
-                MeshOptionRow("Inspect", Icons.Rounded.Search) {
-                    for (mode in MeshShading.entries.drop(3)) {
-                        MeshChoice(mode.label, mode == shading, "mesh.shading." + mode.name) { shading = mode }
+                if (!compact) {
+                    MeshOptionRow("Inspect", Icons.Rounded.Search) {
+                        for (mode in MeshShading.entries.drop(3)) {
+                            MeshChoice(mode.label, mode == shading, "mesh.shading." + mode.name) { shading = mode }
+                        }
                     }
+                    val explanation = when (shading) {
+                        MeshShading.Checker -> "Uneven squares reveal UV stretching. Orange marks geometry without UVs."
+                        MeshShading.Normals -> "View-space normals include the normal map where available."
+                        MeshShading.Roughness -> "Dark areas are smooth. Light areas are rough."
+                        MeshShading.Metallic -> "White shows metal. Black shows nonmetal."
+                        MeshShading.Occlusion -> "Dark areas are occluded. White means no occlusion."
+                        MeshShading.BaseColor -> "Base colour with vertex tint, before lighting."
+                        else -> null
+                    }
+                    if (explanation != null) {
+                        Text(
+                            explanation,
+                            Modifier.padding(bottom = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().sizeIn(minHeight = 48.dp).testTag("mesh.compare")
+                            .toggleable(comparing, role = Role.Switch) { comparing = it }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("Compare with " + shading.reference.label.lowercase(), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                        Switch(checked = comparing, onCheckedChange = null)
+                    }
+                    MeshLighting(light, shading.lit || comparing) { light = it }
                 }
-                val explanation = when (shading) {
-                    MeshShading.Checker -> "Uneven squares reveal UV stretching. Orange marks geometry without UVs."
-                    MeshShading.Normals -> "View-space normals include the normal map where available."
-                    MeshShading.Roughness -> "Dark areas are smooth. Light areas are rough."
-                    MeshShading.Metallic -> "White shows metal. Black shows nonmetal."
-                    MeshShading.Occlusion -> "Dark areas are occluded. White means no occlusion."
-                    MeshShading.BaseColor -> "Base colour with vertex tint, before lighting."
-                    else -> null
-                }
-                if (explanation != null) {
-                    Text(
-                        explanation,
-                        Modifier.padding(bottom = 8.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant
-                    )
-                }
-                Row(
-                    Modifier.fillMaxWidth().sizeIn(minHeight = 48.dp).testTag("mesh.compare")
-                        .toggleable(comparing, role = Role.Switch) { comparing = it }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("Compare with " + shading.reference.label.lowercase(), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                    Switch(checked = comparing, onCheckedChange = null)
-                }
-                MeshLighting(light, shading.lit || comparing) { light = it }
                 Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(
                         onClick = { playing = !playing },
@@ -232,7 +234,7 @@ internal fun MeshControls(preview: MeshPreview, surface: @Composable (Modifier, 
                     }
                 }
             }
-            MeshProperties(preview)
+            if (!compact) MeshProperties(preview)
         }
     }
 }

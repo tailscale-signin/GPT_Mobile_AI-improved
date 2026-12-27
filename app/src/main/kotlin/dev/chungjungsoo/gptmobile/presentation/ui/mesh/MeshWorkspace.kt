@@ -61,8 +61,8 @@ internal fun MeshHeader(session: MeshSession, onImport: () -> Unit) {
             Icon(Icons.Rounded.ViewInAr, null, tint = colors.primary)
         }
         Column(Modifier.weight(1f)) {
-            Text("3D Studio", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("ALPHA", color = colors.primary, fontSize = 10.sp, lineHeight = 13.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+            Text(if (session.tripoSelected) "Tripo 3D" else "3D Studio", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (session.tripoSelected) "H3.5  ·  PAID CLOUD" else "ALPHA", color = colors.primary, fontSize = 10.sp, lineHeight = 13.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
         }
         TextButton(onClick = session::dismiss, enabled = !session.busy || session.checking) { Text("Close") }
     }
@@ -258,6 +258,7 @@ internal fun MeshConnections(session: MeshSession, generate: Boolean, gateway: (
         remote = true,
         onClick = session::toggleCloud
     )
+    if (!session.tripoAvailable) return
     Connection(
         tag = "mesh.tripo",
         label = "Tripo",

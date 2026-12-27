@@ -29,6 +29,23 @@ class MarketplaceBrowseTest {
     }
 
     @Test
+    fun tripoIsAPaidOptInPluginAndNeverAnMcpServer() {
+        val entry = browse(MarketplaceSection.PLUGINS, "tripo").single()
+        assertEquals("builtin-tripo", entry.id)
+        assertEquals(ToolPluginId.TRIPO, entry.builtInPluginId)
+        assertEquals(McpPricingType.PAID, entry.pricing)
+        assertTrue(entry.isPreinstalled)
+        assertFalse(entry.isDirectlyInstallable)
+        assertFalse(entry.freeWithoutKey)
+        assertTrue(browse(MarketplaceSection.MCP, "tripo").isEmpty())
+        val defaults = AppFeatureSettings()
+        assertFalse(defaults.isToolPluginEnabled(ToolPluginId.TRIPO))
+        val enabled = defaults.withToolPluginEnabled(ToolPluginId.TRIPO, true)
+        assertTrue(enabled.isToolPluginEnabled(ToolPluginId.TRIPO))
+        assertFalse(enabled.withToolPluginEnabled(ToolPluginId.TRIPO, false).isToolPluginEnabled(ToolPluginId.TRIPO))
+    }
+
+    @Test
     fun freeQuickFilterExcludesServersKeysTrialPlansAndGuides() {
         val free = catalog.filter { it.freeWithoutKey }
         val ids = free.map { it.id }.toSet()

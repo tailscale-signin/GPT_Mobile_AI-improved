@@ -4,7 +4,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -16,8 +21,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshCard
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshDraft
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshJobs
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSession
@@ -87,13 +94,20 @@ internal class MeshStageScenario(
         {
             tripoChecks++
             tripoEngine("offline-revision")
-        }
+        },
+        tripoAccess = kotlinx.coroutines.flow.flowOf(true)
     )
     private val session = MeshSession(context, jobs)
 
     @Composable
     fun Panel() {
         MeshStudio(session = session, owner = { room }) { record, _ -> accepted.add(record) }
+        if (!session.visible && !session.privateMode) {
+            val records by session.records.collectAsStateWithLifecycle()
+            records.firstOrNull { it.engine?.tripo == true }?.let { row ->
+                Column(Modifier.verticalScroll(rememberScrollState())) { MeshCard(row, session, inChat = true) }
+            }
+        }
     }
 
     private fun offer(cloud: Boolean): JsonObject {
@@ -315,6 +329,16 @@ internal class MeshStageScenario(
         val direct = submit("tripo")
         assertTrue(direct.engine?.tripo == true)
         assertArrayEquals(model, library.artifact(direct).readBytes())
+        runOnIdle { session.returnToChat(direct) }
+        onNodeWithTag("tripo.chat").assertExists()
+        onNodeWithTag("tripo.viewer").assertExists()
+        onNodeWithTag("mesh.save").assertExists()
+        click("tripo.preview")
+        onNodeWithTag("tripo.viewer").assertDoesNotExist()
+        click("tripo.open")
+        onNodeWithTag("mesh.studio").assertIsDisplayed()
+        assertEquals(direct.id, session.detail)
+        assertEquals(1, tripoChecks)
         assertEquals(listOf("cloud", "smoke", "generate", "render", "tripo"), operations)
         assertEquals(4, accepted.size)
     }

@@ -5,24 +5,15 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,38 +28,25 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -138,12 +116,6 @@ internal fun formatMessageTimestamp(timestampMillis: Long?): String {
     if (timestampMillis == null || timestampMillis <= 0) return ""
     return SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(timestampMillis))
 }
-
-internal fun shouldShowContinuePrompt(
-    text: String,
-    isLoading: Boolean,
-    isLastMessage: Boolean = false
-): Boolean = ChatResponseActionParser.shouldShowContinuePrompt(text, isLoading, isLastMessage)
 
 @Composable
 fun UserChatBubble(
@@ -289,6 +261,7 @@ fun OpponentChatBubble(
     canShowNextRevision: Boolean = false,
     isUserTyping: Boolean = false,
     isLastMessage: Boolean = false,
+    replyPrompt: String = "",
     onCopyClick: () -> Unit = {},
     toolbarIdentity: Any = contentIdentity,
     onRetryClick: () -> Unit = {},
@@ -358,12 +331,6 @@ fun OpponentChatBubble(
         extractTelemetryNotice(noticeMessages)
     }
     val formattedTime = remember(timestamp) { formatMessageTimestamp(timestamp) }
-    val resumeReview = ChatResponseActionParser.canResumeReview(displayedText)
-    val showContinueAction = resumeReview || remember(displayedText, isLoading, isLastMessage) { shouldShowContinuePrompt(displayedText, isLoading, isLastMessage) }
-    val dynamicActions = remember(displayedText, isLoading) { ChatResponseActionParser.extractDynamicActions(displayedText, isLoading) }
-    var continueDismissed by rememberSaveable(contentIdentity) { mutableStateOf(false) }
-    var actionDismissed by rememberSaveable(contentIdentity) { mutableStateOf(false) }
-
     // Suggestion Button Hold-to-Highlight State
     val highlightProgress = remember { Animatable(0f) }
     var activeHighlightedSentence by remember { mutableStateOf<String?>(null) }
@@ -687,188 +654,24 @@ fun OpponentChatBubble(
                         )
                     }
 
-                    // Dynamic Action Buttons strip (if assistant proposed choices or options).
-                    // Manual typing takes priority and hides the generated suggestions.
-                    AnimatedVisibility(
-                        visible = !statusOnly && isLastMessage && dynamicActions.isNotEmpty() && onActionClick != null && !actionDismissed && !isUserTyping && !isLoading,
-                        enter = fadeIn(tween(180)),
-                        exit = fadeOut(tween(500))
-                    ) {
-                        LazyRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (dynamicActions.size > 1 && dynamicActions.none { it.isOption }) {
-                                item(key = "ask-all") {
-                                    val allInteractionSource = remember { MutableInteractionSource() }
-                                    val allPressed by allInteractionSource.collectIsPressedAsState()
-                                    val allPulse = suggestionHoldPulseAlpha(allPressed)
-                                    LaunchedEffect(allInteractionSource, dynamicActions) {
-                                        allInteractionSource.interactions.collect { interaction ->
-                                            when (interaction) {
-                                                is PressInteraction.Press -> startHighlight("all of the above", dynamicActions.joinToString(" ") { it.actionPrompt })
-                                                is PressInteraction.Release, is PressInteraction.Cancel -> reverseHighlight()
-                                            }
-                                        }
-                                    }
-                                    AssistChip(
-                                        onClick = {
-                                            actionDismissed = true
-                                            onActionClick?.invoke(
-                                                buildString {
-                                                    append("Please address each of these: ")
-                                                    append(dynamicActions.joinToString("; ") { it.actionPrompt })
-                                                }
-                                            )
-                                        },
-                                        label = { Text("Ask all", maxLines = 1) },
-                                        leadingIcon = {
-                                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp))
-                                        },
-                                        interactionSource = allInteractionSource,
-                                        colors = AssistChipDefaults.assistChipColors(
-                                            containerColor = if (allPressed) Color(0xFFFFD54F).copy(alpha = allPulse) else MaterialTheme.colorScheme.primaryContainer,
-                                            labelColor = if (allPressed) Color(0xFF3E2723) else MaterialTheme.colorScheme.onPrimaryContainer,
-                                            leadingIconContentColor = if (allPressed) Color(0xFF3E2723) else MaterialTheme.colorScheme.onPrimaryContainer
-                                        ),
-                                        border = BorderStroke(
-                                            if (allPressed) 2.dp else 1.dp,
-                                            if (allPressed) Color(0xFFFFB300) else MaterialTheme.colorScheme.outlineVariant
-                                        )
-                                    )
-                                }
-                            }
-                            items(dynamicActions, key = { it.actionPrompt }) { action ->
-                                val icon = when (action.iconType) {
-                                    ActionIconType.SEARCH -> Icons.Rounded.Search
-                                    ActionIconType.SUMMARIZE -> Icons.Rounded.Description
-                                    ActionIconType.EXPLAIN -> Icons.Rounded.HelpOutline
-                                    ActionIconType.CONFIRM -> Icons.Rounded.Check
-                                    ActionIconType.CANCEL -> Icons.Rounded.Close
-                                    ActionIconType.OPTION -> Icons.Rounded.AutoAwesome
-                                    ActionIconType.DEFAULT -> Icons.AutoMirrored.Rounded.ArrowForward
-                                }
-
-                                val chipInteractionSource = remember { MutableInteractionSource() }
-                                val chipPressed by chipInteractionSource.collectIsPressedAsState()
-                                val chipPulse = suggestionHoldPulseAlpha(chipPressed)
-
-                                LaunchedEffect(chipInteractionSource, action) {
-                                    chipInteractionSource.interactions.collect { interaction ->
-                                        when (interaction) {
-                                            is PressInteraction.Press -> {
-                                                startHighlight(action.label, action.actionPrompt)
-                                            }
-                                            is PressInteraction.Release, is PressInteraction.Cancel -> {
-                                                reverseHighlight()
-                                            }
-                                        }
-                                    }
-                                }
-
-                                AssistChip(
-                                    onClick = {
-                                        actionDismissed = true
-                                        onActionClick?.invoke(action.actionPrompt)
-                                    },
-                                    label = {
-                                        Text(
-                                            text = action.label,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = icon,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                    },
-                                    interactionSource = chipInteractionSource,
-                                    colors = AssistChipDefaults.assistChipColors(
-                                        containerColor = if (chipPressed) Color(0xFFFFD54F).copy(alpha = chipPulse) else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                                        labelColor = if (chipPressed) Color(0xFF3E2723) else MaterialTheme.colorScheme.onSecondaryContainer,
-                                        leadingIconContentColor = if (chipPressed) Color(0xFF3E2723) else MaterialTheme.colorScheme.onSecondaryContainer
-                                    ),
-                                    border = BorderStroke(
-                                        if (chipPressed) 2.dp else 1.dp,
-                                        if (chipPressed) Color(0xFFFFB300) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                                    )
-                                )
-                            }
-                        }
-                    }
-
-                    // Continuation stays independent of the response toolbar.
-                    val isContinueVisible = !statusOnly && isLastMessage && showContinueAction && onContinueClick != null && !continueDismissed && !isUserTyping && !isLoading
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Spacer(modifier = Modifier.weight(1f))
-
-                        AnimatedVisibility(
-                            visible = isContinueVisible,
-                            enter = fadeIn(tween(300)),
-                            exit = fadeOut(tween(500))
-                        ) {
-                            val infiniteTransition = rememberInfiniteTransition(label = "continuePulse")
-                            val pulseAlpha by infiniteTransition.animateFloat(
-                                initialValue = 0.45f,
-                                targetValue = 0.95f,
-                                animationSpec = infiniteRepeatable(
-                                    animation = tween(durationMillis = 1000, easing = FastOutSlowInEasing),
-                                    repeatMode = RepeatMode.Reverse
-                                ),
-                                label = "pulseAlpha"
-                            )
-
-                            val continueInteractionSource = remember { MutableInteractionSource() }
-                            val continuePressed by continueInteractionSource.collectIsPressedAsState()
-                            val continueHoldPulse = suggestionHoldPulseAlpha(continuePressed)
-
-                            LaunchedEffect(continueInteractionSource) {
-                                continueInteractionSource.interactions.collect { interaction ->
-                                    when (interaction) {
-                                        is PressInteraction.Press -> startHighlight("continue", "continue")
-                                        is PressInteraction.Release, is PressInteraction.Cancel -> reverseHighlight()
-                                    }
-                                }
-                            }
-
-                            SuggestionChip(
-                                onClick = {
-                                    continueDismissed = true
-                                    onContinueClick?.invoke()
-                                },
-                                label = { Text(if (resumeReview) "Resume review" else "Continue") },
-                                icon = {
-                                    Icon(
-                                        Icons.AutoMirrored.Rounded.ArrowForward,
-                                        contentDescription = if (resumeReview) "Resume review" else "Continue",
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                },
-                                interactionSource = continueInteractionSource,
-                                border = BorderStroke(
-                                    if (continuePressed) 2.dp else 1.5.dp,
-                                    if (continuePressed) Color(0xFFFFB300) else MaterialTheme.colorScheme.primary.copy(alpha = pulseAlpha)
-                                ),
-                                colors = SuggestionChipDefaults.suggestionChipColors(
-                                    containerColor = if (continuePressed) Color(0xFFFFD54F).copy(alpha = continueHoldPulse) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = pulseAlpha * 0.6f),
-                                    labelColor = if (continuePressed) Color(0xFF3E2723) else MaterialTheme.colorScheme.onPrimaryContainer,
-                                    iconContentColor = if (continuePressed) Color(0xFF3E2723) else MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            )
-                        }
-                    }
+                    ReplySuggestions(
+                        contentIdentity = contentIdentity,
+                        displayedText = displayedText,
+                        replyPrompt = replyPrompt,
+                        eligible = isLastMessage &&
+                            !isLoading &&
+                            !isUserTyping &&
+                            !statusOnly &&
+                            !hasGitHubChoices &&
+                            !holdGitHubAnswer &&
+                            githubPresentation?.progressOnly != true &&
+                            !isError,
+                        completed = !recoveryPanelVisible && (agentRun == null || agentRun.status == AgentRunStatus.COMPLETED),
+                        onContinueClick = onContinueClick,
+                        onActionClick = onActionClick,
+                        startHighlight = ::startHighlight,
+                        reverseHighlight = ::reverseHighlight
+                    )
                 }
             }
         }
@@ -894,22 +697,6 @@ internal fun RevisionNavigation(
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.next_revision), tint = accent.copy(alpha = if (next) 1f else 0.38f))
         }
     }
-}
-
-@Composable
-private fun suggestionHoldPulseAlpha(pressed: Boolean): Float {
-    if (!pressed) return 1f
-    val transition = rememberInfiniteTransition(label = "suggestionHoldPulse")
-    val pulse by transition.animateFloat(
-        initialValue = 0.58f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 420, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "suggestionHoldPulseAlpha"
-    )
-    return if (pressed) pulse else 1f
 }
 
 @Composable

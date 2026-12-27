@@ -24,4 +24,33 @@ class VoiceQuickReplyTest {
         assertEquals("Compare", voiceQuickReplies("Há várias opções.")[3].label)
         assertEquals("Risks", voiceQuickReplies("Les symptômes sont variables.")[3].label)
     }
+
+    @Test fun richAnswersLeadWithACompleteQuestionAndKeepPlaybackControls() {
+        val answer = """
+            Room transactions group database writes so they either succeed together or roll back on failure.
+
+            Next questions:
+            - **Room rollback:** How can I test a Room transaction rollback after a failed write?
+        """.trimIndent()
+        val replies = voiceQuickReplies(answer)
+        assertTrue(replies.first().prompt.contains("How can I test a Room transaction rollback after a failed write?"))
+        assertEquals(listOf("Expand", "Explain Further", "Summarize"), replies.takeLast(3).map { it.label })
+        assertTrue(replies.size <= 5)
+        assertTrue(replies.all { it.prompt.endsWith("Continue in the language of your previous answer. Do not take external actions.") })
+    }
+
+    @Test fun voiceRepliesNeverAcceptActionOffersOrSupplyPrivateDetails() {
+        val replies = voiceQuickReplies(
+            """
+                Backups can contain private conversation history. Keep a separate copy before changing the archive.
+
+                Next questions:
+                - **Delete backup:** Can you delete the backup now?
+                - **Send archive:** Would you like me to send the archive?
+                - **Backup account:** Which account are you using?
+                - **Backup copy:** How do backups work? Can you send the archive?
+            """.trimIndent()
+        )
+        assertTrue(replies.none { it.prompt.contains("delete the backup") || it.prompt.contains("send the archive") || it.prompt.contains("account are you using") })
+    }
 }

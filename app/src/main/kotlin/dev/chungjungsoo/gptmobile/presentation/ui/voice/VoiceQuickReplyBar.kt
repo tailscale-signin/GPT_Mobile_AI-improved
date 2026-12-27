@@ -14,14 +14,49 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatResponseActionParser
 
 internal data class VoiceQuickReply(val label: String, val prompt: String)
+
+private val voiceControls = listOf(
+    "Expand" to "Expand your previous answer substantially. Add relevant background, concrete examples, important considerations and supporting evidence where useful. Avoid repeating the same points.",
+    "Explain Further" to "Explain the reasoning in your previous answer step by step, using clear language and defining unfamiliar terms.",
+    "Summarize" to "Summarize your previous answer concisely. Preserve the main conclusion and important caveats."
+)
+
+// Admit explanatory questions only. Voice taps must never select a choice or approve an action.
+private val questionStart = Regex(
+    """^(?:how|why|what|which|when|where|who|whose|como|por qu[eê]|qual|quais|quando|onde|quem|que|comment|pourquoi|quand|quelles?|quels?|où|qui|combien|qu['’]est)\b""",
+    RegexOption.IGNORE_CASE
+)
 
 /** Local suggestions never delay playback or dispatch actions on their own. */
 internal fun voiceQuickReplies(answer: String): List<VoiceQuickReply> {
     if (answer.isBlank()) return emptyList()
+    // A live transcript can already belong to the next capture, or to a different replay.
+    val questions = if (answer.length < 64) {
+        emptyList()
+    } else {
+        ChatResponseActionParser.suggestedReplies(answer, userPrompt = "")
+            .mapNotNull { action ->
+                val question = action.actionPrompt
+                if (action.isOption || !question.endsWith('?') || !questionStart.containsMatchIn(question)) return@mapNotNull null
+                if (question.indexOf('?') != question.lastIndex || ';' in question) return@mapNotNull null
+                if (voiceControls.any { it.first.equals(action.label, ignoreCase = true) }) return@mapNotNull null
+                val request = ChatResponseActionParser.answerRequest(question) ?: return@mapNotNull null
+                action.label to request
+            }
+            .take(2)
+    }
+    val replies = if (questions.isEmpty()) voiceControls + fallbackTopics(answer) else questions + voiceControls
+    return replies.map { (label, prompt) ->
+        VoiceQuickReply(label, "$prompt Continue in the language of your previous answer. Do not take external actions.")
+    }
+}
+
+private fun fallbackTopics(answer: String): List<Pair<String, String>> {
     val text = java.text.Normalizer.normalize(answer.take(8_192), java.text.Normalizer.Form.NFC).lowercase()
-    val contextual = when {
+    return when {
         Regex("(?<![\\p{L}\\p{M}\\p{N}_])(code|function|programming|implementation|algorithm|código|função|programação|algoritmo|fonction|algorithme)(?![\\p{L}\\p{M}\\p{N}_])").containsMatchIn(text) ->
             listOf("Show code" to "Show a practical code example for your previous answer.", "Explain the code" to "Explain the technical steps in your previous answer.")
         Regex("(?<![\\p{L}\\p{M}\\p{N}_])(health|medical|treatment|benefits|risks|symptoms|saúde|tratamento|sintomas|riscos|santé|traitement|risques|symptômes)(?![\\p{L}\\p{M}\\p{N}_])").containsMatchIn(text) ->
@@ -32,14 +67,6 @@ internal fun voiceQuickReplies(answer: String): List<VoiceQuickReply> {
             listOf("Compare" to "Compare the options in your previous answer in more detail.", "Trade-offs" to "Explain the main trade-offs.")
         else -> listOf("Why?" to "Explain why the points in your previous answer are true.", "Examples" to "Give relevant examples of what you just described.")
     }
-    return (
-        listOf(
-            "Expand" to "Expand your previous answer substantially. Add relevant background, concrete examples, important considerations and supporting evidence where useful. Avoid repeating the same points.",
-            "Explain Further" to "Explain the reasoning in your previous answer step by step, using clear language and defining unfamiliar terms.",
-            "Summarize" to "Summarize your previous answer concisely. Preserve the main conclusion and important caveats."
-        ) + contextual
-        )
-        .map { (label, prompt) -> VoiceQuickReply(label, "$prompt Continue in the language of your previous answer. Do not take external actions.") }
 }
 
 @Composable

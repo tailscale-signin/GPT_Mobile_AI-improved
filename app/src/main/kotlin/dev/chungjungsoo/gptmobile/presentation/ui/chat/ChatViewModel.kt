@@ -2845,8 +2845,19 @@ class ChatViewModel @Inject constructor(
         submitOrQueueQuestion(dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLimits.RENEWAL_EXAMPLE, emptyList())
     }
 
-    fun sendContinueResponse() {
-        submitOrQueueQuestion("continue", emptyList())
+    // The composer or active turn can change while a chip is fading out.
+    private fun canSendReply(expectedTurn: MessageV2): Boolean =
+        expectedTurn.chatId == _chatRoom.value.id &&
+            !newerHistoryAvailable.value &&
+            _groupedMessages.value.userMessages.lastOrNull() == expectedTurn &&
+            question.text.isEmpty() &&
+            _selectedAttachments.value.isEmpty() &&
+            _queuedPromptCount.value == 0 &&
+            !gitHubApprovalPending &&
+            !isGenerationBusy()
+
+    fun sendContinueResponse(expectedTurn: MessageV2) {
+        if (canSendReply(expectedTurn)) submitOrQueueQuestion("continue", emptyList())
     }
 
     private val designWriteMutex = kotlinx.coroutines.sync.Mutex()
@@ -3017,7 +3028,8 @@ class ChatViewModel @Inject constructor(
         saveGitHubDesign(key, valid.copy(submitted = valid.submitted + valid.selected))
     }
 
-    fun sendPromptResponse(promptText: String) {
+    fun sendPromptResponse(promptText: String, expectedTurn: MessageV2) {
+        if (!canSendReply(expectedTurn)) return
         ChatResponseActionParser.answerRequest(promptText)?.let { request ->
             submitOrQueueQuestion(request, emptyList())
         }

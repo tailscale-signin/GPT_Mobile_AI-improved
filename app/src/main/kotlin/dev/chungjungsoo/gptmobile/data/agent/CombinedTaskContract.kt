@@ -49,7 +49,11 @@ data class CombinedTaskContract(
         )
         private val reference = Regex("(?i)\\b(?:it|them|those|previous|above|both sites|both providers|that model|these models)\\b|\\b(?:compare|explain|summarize|rewrite|shorten)\\s+(?:this|that)\\b")
         private val followUpVerb = Regex("(?i)^\\s*(?:continue|expand|shorten|rewrite|elaborate|summarize)\\b")
-        private fun referencesPrior(text: String): Boolean = reference.containsMatchIn(text) ||
+
+        // App-generated question chips refer to the answer that offered them, even without pronouns.
+        private fun referencesPrior(text: String): Boolean = text.startsWith("Please answer this follow-up directly: ") ||
+            text.startsWith("Please answer each of these directly: ") ||
+            reference.containsMatchIn(text) ||
             followUpVerb.containsMatchIn(text) &&
             aliases.keys.none { Regex("(?i)\\b${Regex.escape(it)}\\b").containsMatchIn(text) }
         private val noise = setOf("a", "an", "the", "of", "on", "in", "and", "me", "my", "please", "give", "write", "tell", "explain", "describe", "history", "essay", "word", "words", "about", "what", "is", "are", "how", "why", "does", "do", "can", "you")

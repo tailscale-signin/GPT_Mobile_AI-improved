@@ -1375,7 +1375,8 @@ private fun ChatScreenContent(
                                         inspectedCombinedProfileUid = uid
                                     },
                                     smartSuggestionsEnabled = featureSettings.smartSuggestions || chatToolConfig.github != null,
-                                    isUserTyping = index == lastMessageIndex && chatViewModel.question.text.isNotEmpty(),
+                                    isUserTyping = index == lastMessageIndex && (chatViewModel.question.text.isNotEmpty() || selectedAttachments.isNotEmpty()),
+                                    latestTurnAvailable = !hasNewerHistory && queuedPromptCount == 0,
                                     targetMessageId = chatViewModel.targetMessageId,
                                     onTargetResponseOffset = { targetResponseOffset = it },
                                     onEditQuestion = chatViewModel::openUserMessageEditDialog,
@@ -1433,8 +1434,8 @@ private fun ChatScreenContent(
                                     },
                                     onShowPreviousRevision = chatViewModel::showPreviousAssistantRevision,
                                     onShowNextRevision = chatViewModel::showNextAssistantRevision,
-                                    onContinueClick = { chatViewModel.sendContinueResponse() },
-                                    onActionClick = { prompt -> chatViewModel.sendPromptResponse(prompt) },
+                                    onContinueClick = { chatViewModel.sendContinueResponse(message) },
+                                    onActionClick = { prompt -> chatViewModel.sendPromptResponse(prompt, message) },
                                     designLearningAllowed = !chatRoom.isTemporary && !chatRoom.privacyModeLocked,
                                     persistResponseHighlights = chatRoom.id > 0 && !chatRoom.isTemporary && !chatRoom.privacyModeLocked && !chatRoom.privacyModeEnabled,
                                     gitHubDesignStates = chatViewModel.gitHubDesignStates,
@@ -2874,6 +2875,7 @@ internal fun ChatMessagePair(
     selectedCombinedProfileUid: String? = null,
     onCombinedProfileClick: (String?) -> Unit = {},
     smartSuggestionsEnabled: Boolean = true,
+    latestTurnAvailable: Boolean = true,
     isUserTyping: Boolean = false,
     targetMessageId: Int = -1,
     onTargetResponseOffset: (Int) -> Unit = {},
@@ -3207,6 +3209,21 @@ internal fun ChatMessagePair(
             message.content
         }
     }
+    val canReply = latestTurnAvailable &&
+        isActiveMessage &&
+        isIdle &&
+        canUseChat &&
+        !isSourceResponse &&
+        selectedAssistantMessage != null &&
+        !selectedAssistantMessage.hasHistoricalRevisionSelected() &&
+        !isResponseLoading &&
+        !awaitingGitHubDelivery &&
+        !waitingForApproval &&
+        !waitingForProvider &&
+        !needsAnswerCorrection &&
+        activeAgentRun == null &&
+        githubChoices.isEmpty() &&
+        runQuestions.isEmpty()
     val rowTiming = remember(selectedRunId, assistantMessages.size) {
         Modifier.diagnosticFrameTiming(CombinedOperationOwner(screen = "Chat", runId = selectedRunId, uiContext = UiOperationContext("ChatTurn", itemCount = assistantMessages.size)))
     }
@@ -3560,8 +3577,9 @@ internal fun ChatMessagePair(
                         onShowNextRevision = { onShowNextRevision(messageIndex, displayPlatformIndex) },
                         isUserTyping = isUserTyping,
                         isLastMessage = isActiveMessage && !isSourceResponse,
-                        onContinueClick = onContinueClick.takeIf { !isSourceResponse && (smartSuggestionsEnabled || ChatResponseActionParser.canResumeReview(assistantContent)) },
-                        onActionClick = onActionClick.takeIf { smartSuggestionsEnabled && !isSourceResponse }
+                        replyPrompt = visiblePrompt,
+                        onContinueClick = onContinueClick.takeIf { canReply && (smartSuggestionsEnabled || ChatResponseActionParser.canResumeReview(assistantContent)) },
+                        onActionClick = onActionClick.takeIf { canReply && smartSuggestionsEnabled }
                     )
                 }
                 if (combinedMode && !isResponseLoading && (isSourceResponse || synthesisStarted)) {

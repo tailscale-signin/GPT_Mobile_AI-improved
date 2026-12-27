@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "5007eff2c34b82e742267933ca4856fa77a5255678566a23a5e3f12695477770",
-  "file_count": 4492,
-  "indexed_line_count": 793717,
+  "source_digest": "0d06bba61923bc8c33e7c53338f04c03a99a44c4f140e2d04cf07fbc92023391",
+  "file_count": 4495,
+  "indexed_line_count": 794008,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -60,8 +60,8 @@
     {
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
-      "file_count": 864,
-      "indexed_line_count": 158784
+      "file_count": 867,
+      "indexed_line_count": 159068
     },
     {
       "id": "accessibility_and_localization",
@@ -73,7 +73,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 394,
-      "indexed_line_count": 77787
+      "indexed_line_count": 77794
     },
     {
       "id": "agent_tools",
@@ -1473,8 +1473,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTaskContract.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "3ee71d01b638f4056315ec1f132282efb4f65240e76f907be241a22efe3525ec",
-      "indexed_lines": 173
+      "sha256": "c8b6b87812f801fca4b30f540c54028585fcab3236f7710e99bbd35f90d62031",
+      "indexed_lines": 177
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTextDeduplicator.kt",
@@ -2208,8 +2208,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/LiveToolContext.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "ceb42959bdc0a457a65529a909443587cbbbf32dd456c98f0101f872a8daf973",
-      "indexed_lines": 80
+      "sha256": "7a00acfd4401a7b597959efd5e11aaa2a1cd34ffd3351d96bf6a10e06e8ac877",
+      "indexed_lines": 83
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/LocalMemoryWait.kt",
@@ -20772,8 +20772,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatBubble.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "fa7027b9dc9e81e9b0768162e49f178a4667c1f45b5cd4eff8fdfe761dfdf42e",
-      "indexed_lines": 1267
+      "sha256": "ab07766dc6f0687b04c89086894c9bfac8fb6c0c236efaeb14f174c2331bfab6",
+      "indexed_lines": 1054
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatDebugExport.kt",
@@ -20926,8 +20926,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatResponseActionParser.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "12c5187f841fe142ac89bf35ce40e0dd4cafea995fbaca560f8e657a44d5524f",
-      "indexed_lines": 304
+      "sha256": "d52b1aac2d9df1562b3191cf3bc71aaac78762ca3aaf6bad79887d6a6917a9b8",
+      "indexed_lines": 271
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatRunProjection.kt",
@@ -20947,8 +20947,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "3aeabaee88c7c54554a72769a6555ee67521c4d226efa9a2a0215f1520e93266",
-      "indexed_lines": 4817
+      "sha256": "b46eb7a8d705359bc8b865a4e5570b8cc64c0ddaf37e60589f854fa8d784148b",
+      "indexed_lines": 4835
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenObservations.kt",
@@ -21031,8 +21031,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "bb0f6bedb13a12a302985abbb932b5a73c9d29ab627a5ed844a797501cdb0ffb",
-      "indexed_lines": 7701
+      "sha256": "a9a7a53d4e2aebd1d8135fe1ab1b986171068405dc5d4e8c9ed1a5ed8cbdb1c4",
+      "indexed_lines": 7713
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CloudModelPickerDialog.kt",
@@ -21987,11 +21987,32 @@
       "indexed_lines": 13
     },
     {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ReplyContinuation.kt",
+      "area_id": "chat_ui",
+      "kind": "source",
+      "sha256": "a121e024c1d3faaa2e2f9b590e5ce80de5af5655518e28cb0e5098980aa271c2",
+      "indexed_lines": 91
+    },
+    {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ReplyImageAttachment.kt",
       "area_id": "chat_ui",
       "kind": "source",
       "sha256": "81f5ce138592e2948699f9eaf02da9ed1dbcd45d6f3a95de3f48837212ecd9c5",
       "indexed_lines": 27
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ReplyRelevance.kt",
+      "area_id": "chat_ui",
+      "kind": "source",
+      "sha256": "51a1622476ef7a1d28193066d3613590c9d54a0085890461cff4f8b2e6c1b914",
+      "indexed_lines": 119
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ReplySuggestions.kt",
+      "area_id": "chat_ui",
+      "kind": "source",
+      "sha256": "e4ddc7e3217e7b05b4351970337acf9703209ce02940874a53582b1fe1e295e4",
+      "indexed_lines": 263
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/RepositoryGraphMiniMap.kt",
@@ -25364,8 +25385,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceQuickReplyBar.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "e09a2b25bcea8018879c4e28ae61a7d440336a9eca025ac780d899271a7437e5",
-      "indexed_lines": 57
+      "sha256": "01368db7bc5a4353f67c8458f425edb0b4cda52af9fc486dfb9a41b76579e2af",
+      "indexed_lines": 84
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRecognitionSelection.kt",

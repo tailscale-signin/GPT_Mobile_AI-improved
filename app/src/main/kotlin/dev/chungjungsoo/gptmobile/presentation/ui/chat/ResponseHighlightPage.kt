@@ -167,15 +167,24 @@ internal fun ResponsePage(
 @Composable
 private fun highlightGestures(state: ResponseHighlights, drawing: HighlightPage, overlay: HighlightIsolation?): Modifier {
     val edit = stringResource(R.string.highlighter_edit)
-    val colours = remember(drawing) { drawing.marks.distinctBy { it.color } }
+    // A preview opens the full reply. In the reader, only offer isolation for
+    // colours that have a measured fragment on this page after layout.
+    val colours = if (state.readOnly) {
+        remember(drawing) { drawing.marks.distinctBy { it.color } }
+    } else {
+        val fragments = drawing.fragments
+        remember(fragments) { fragments.asSequence().map { it.mark }.distinctBy { it.color }.toList() }
+    }
     // Android has a finite number of custom actions per node. A list also
     // distinguishes identically named colours without dropping any of them.
     val usePicker = colours.size > highlightPens.size || colours.distinctBy { it.label.lowercase() }.size != colours.size
     val labels = if (usePicker) emptyList() else colours.map { it.color to stringResource(R.string.highlight_isolate, it.label) }
     val pickerTitle = stringResource(R.string.highlight_isolate_picker)
-    var choosing by remember(drawing) { mutableStateOf(false) }
+    var choosing by remember(drawing, colours) { mutableStateOf(false) }
     fun isolate(color: Int): Boolean {
         choosing = false
+        // The page can collapse or be replaced after a gesture or service obtained the action.
+        if (drawing !in state.pages || !state.readOnly && drawing.fragments.none { it.mark.color == color }) return false
         if (state.readOnly) state.previewTap?.invoke(color) else overlay?.enter(color, state.owner)
         return true
     }
@@ -233,7 +242,7 @@ private fun highlightGestures(state: ResponseHighlights, drawing: HighlightPage,
                             return@withTimeoutOrNull false
                         }
                         if (change.uptimeMillis - down.uptimeMillis < timeout && overlay != null) {
-                            overlay.enter(mark.color, state.owner)
+                            isolate(mark.color)
                             return@withTimeoutOrNull false
                         }
                         break

@@ -562,6 +562,8 @@ for test in (
     check_instrumentation(folder / 'highlight-editor-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.HighlightEditorInstrumentedTest', test)
 for test in (
     'tapIsolatesOnlyMatchingGlyphsAcrossLinesAndPagesAndConsumesTheExitTap',
+    'recolouringTheSameWordReplacesItsIsolationTarget',
+    'collapsedParagraphKeepsItsMarkButCannotIsolateInvisibleInk',
     'draggingScrollsWithoutLeavingIsolation',
     'accessibilityCanIsolateTheLastOfManyIdenticallyNamedColours',
     'holdEditsOnlyTheTouchedPassageAndWhitespaceDoesNotHitAMark',

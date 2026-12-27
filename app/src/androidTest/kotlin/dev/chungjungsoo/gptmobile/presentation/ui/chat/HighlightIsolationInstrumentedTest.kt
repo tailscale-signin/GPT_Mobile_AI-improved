@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -25,14 +26,20 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.ParagraphStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
 import dev.chungjungsoo.gptmobile.data.conversation.responsePageKey
@@ -93,12 +100,105 @@ class HighlightIsolationInstrumentedTest {
         }
     }
 
+    @Test fun recolouringTheSameWordReplacesItsIsolationTarget() {
+        lateinit var reply: ResponseHighlights
+        compose.setContent {
+            MaterialTheme {
+                HighlightIsolationHost {
+                    isolation = checkNotNull(LocalHighlightIsolation.current)
+                    ResponseActionHost("colour", emptyList(), persistentChatId = null, allowHighlight = true, startHighlight = true, pinRevisions = true) {
+                        reply = checkNotNull(LocalResponseHighlights.current)
+                        ResponseDocument("colour") {
+                            ResponsePage("body", AnnotatedString("Word Word"), MaterialTheme.typography.bodyLarge) { value, ink, layout ->
+                                Text(value, ink.testTag("body"), onTextLayout = layout)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val field = compose.onNodeWithTag("response_highlight_editor")
+        val body = compose.onNodeWithTag("body")
+        val word = blue.copy(page = sharedHighlightPageKey("body", "Word Word"), start = 5, end = 9)
+        val green = word.copy(color = 0xFF66BB6A.toInt(), label = "Green")
+        for (mark in listOf(word, green)) {
+            if (mark == green) compose.onNodeWithTag("response_highlight_start").performClick()
+            val layouts = mutableListOf<TextLayoutResult>()
+            field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { read -> assertTrue(read(layouts)) }
+            val glyph = layouts.single().getBoundingBox(6).center
+            field.performTouchInput { click(glyph) }
+            compose.onNodeWithContentDescription("Highlight in ${mark.label}").performTouchInput { click() }
+            val point = compose.runOnIdle {
+                assertEquals(listOf(mark), reply.marks)
+                val page = isolation.pages.single()
+                assertEquals(reply.pages.single(), page)
+                assertEquals(listOf(mark), page.fragments.map { it.mark }.distinct())
+                page.fragments.first().rect.center
+            }
+            body.performTouchInput { click(point) }
+            compose.runOnIdle {
+                assertEquals(mark.color, isolation.color)
+                assertNull(isolation.feedback.currentSnackbarData)
+            }
+            body.performTouchInput { click(point) }
+            compose.runOnIdle {
+                assertNull(isolation.color)
+                assertNull(reply.sheet)
+                assertEquals(0f, isolation.shade.value, .001f)
+            }
+        }
+    }
+
+    @Test fun collapsedParagraphKeepsItsMarkButCannotIsolateInvisibleInk() {
+        val passage = buildAnnotatedString {
+            withStyle(ParagraphStyle()) { append("Shown") }
+            withStyle(ParagraphStyle()) { append("Hidden") }
+        }
+        val expanded = mutableStateOf(true)
+        val hidden = blue.copy(page = sharedHighlightPageKey("body", passage.text), start = 5, end = passage.length)
+        state.marks = listOf(hidden)
+        compose.setContent {
+            MaterialTheme {
+                HighlightIsolationHost {
+                    isolation = checkNotNull(LocalHighlightIsolation.current)
+                    CompositionLocalProvider(LocalResponseHighlights provides state) {
+                        ResponseDocument("reply") {
+                            ResponsePage("body", passage, MaterialTheme.typography.bodyLarge) { value, ink, layout ->
+                                Text(value, ink.testTag("body"), maxLines = if (expanded.value) Int.MAX_VALUE else 1, onTextLayout = layout)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        fun actions() = compose.onNodeWithTag("body").fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        val original = actions().single { it.label == "Isolate Blue highlights" }
+        compose.runOnIdle { expanded.value = false }
+        assertEquals(listOf("Edit highlight"), actions().map { it.label })
+        compose.runOnIdle {
+            assertTrue(state.pages.single().fragments.isEmpty())
+            assertTrue(!original.action())
+            assertNull(isolation.color)
+            assertEquals(listOf(hidden), state.marks)
+            expanded.value = true
+        }
+        val restored = actions().single { it.label == "Isolate Blue highlights" }
+        compose.runOnIdle {
+            assertTrue(restored.action())
+            assertEquals(hidden.color, isolation.color)
+        }
+    }
+
     @Test fun accessibilityCanIsolateTheLastOfManyIdenticallyNamedColours() {
         reader()
+        // A space at a soft wrap can have zero width. Give all 33 colours a visible glyph.
+        val offsets = text.indices.filterNot { text[it].isWhitespace() }
         val marks = List(33) { index ->
-            yellow.copy(start = index, end = index + 1, color = 0xFF138C00.toInt() + index, label = "Mint")
+            val start = offsets[index]
+            yellow.copy(start = start, end = start + 1, color = 0xFF138C00.toInt() + index, label = "Mint")
         }
         compose.runOnIdle { state.marks = marks }
+        compose.runOnIdle { assertEquals(marks, state.pages.single().fragments.map { it.mark }) }
         val actions = compose.onNodeWithTag("body").fetchSemanticsNode().config[SemanticsActions.CustomActions]
         assertEquals(2, actions.size)
         compose.runOnIdle { assertTrue(actions.single { it.label == "Isolate highlights by colour" }.action()) }

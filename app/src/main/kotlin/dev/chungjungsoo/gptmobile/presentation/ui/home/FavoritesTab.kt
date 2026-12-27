@@ -167,11 +167,11 @@ internal fun FavoritesTab(model: HomeViewModel, profiles: List<PlatformV2>, onCh
     val highlights = rememberFavoriteHighlights(messages, model::loadFavoritePreview)
     val palette = favoritePalette(messages.flatMap { highlights[it.id]?.inks.orEmpty() })
     var filter by rememberSaveable(selected, query, state.pageNumber) { mutableStateOf<Int?>(null) }
-    val activeFilter = filter?.takeIf { color -> palette.any { it.color == color } }
-    val filtered = if (activeFilter == null) messages else messages.filter { highlights[it.id]?.includes(activeFilter) == true }
+    val (filtered, activeFilter, checkingInk) = favoriteInkResults(messages, highlights, filter)
     val paged = state.pageNumber > 1 || state.page.next != null
-    LaunchedEffect(highlights.size, activeFilter, filter) {
-        if (highlights.size == messages.size && activeFilter == null) filter = null
+    val pageReady = !state.loading && state.selection != null && state.error == null
+    if (pageReady && filter != null && activeFilter == null) {
+        SideEffect { filter = null }
     }
     LaunchedEffect(selected, query, state.pageNumber, filter) {
         pending?.cancel()
@@ -209,6 +209,7 @@ internal fun FavoritesTab(model: HomeViewModel, profiles: List<PlatformV2>, onCh
             ) {
                 if (state.error == null) {
                     item(key = "palette") {
+                        if (checkingInk) LinearProgressIndicator(Modifier.fillMaxWidth().testTag("favorite_ink_loading"))
                         FavoritePaletteHeader(
                             count = filtered.size,
                             page = state.pageNumber.takeIf { paged },

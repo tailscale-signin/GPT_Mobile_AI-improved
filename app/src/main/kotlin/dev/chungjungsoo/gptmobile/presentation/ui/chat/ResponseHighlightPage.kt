@@ -175,10 +175,7 @@ private fun highlightGestures(state: ResponseHighlights, drawing: HighlightPage,
             if (state.readOnly) {
                 drawing.marks.distinctBy { it.color }
             } else {
-                val placement = drawing.placement
-                if (placement == null || placement.clip.isEmpty) return@derivedStateOf emptyList()
-                val visible = placement.clip.translate(-placement.origin)
-                drawing.fragments.asSequence().filter { visible.overlaps(it.rect) }
+                drawing.fragments.asSequence().filter(drawing::isVisible)
                     .map { it.mark }.distinctBy { it.color }.toList()
             }
         }

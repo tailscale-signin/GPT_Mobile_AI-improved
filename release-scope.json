@@ -1480,7 +1480,12 @@
     "scripts/validation/research_workflow_host.py",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/MultiSearchResearchSelection.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/pricing/ProviderPricingRepository.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/pricing/ProviderPricingRepositoryTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/pricing/ProviderPricingRepositoryTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh/TripoChatCard.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh/TripoPluginSettings.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/studio/TripoImages.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/TripoPluginDiscoveryTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/studio/TripoImagesTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

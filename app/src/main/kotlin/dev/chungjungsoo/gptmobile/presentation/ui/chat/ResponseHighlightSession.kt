@@ -175,11 +175,12 @@ internal class ResponseHighlights(val readOnly: Boolean, private val overlay: Hi
     }
 
     private suspend fun revealTargets(targets: List<ResponseMark>): Boolean {
+        val wanted = targets.toSet()
         val sections = targets.map { it.block }.distinct().sorted()
         fun matchingPage(section: Int?) =
             pages.sortedBy { it.placement?.origin?.y ?: Float.MAX_VALUE }.firstNotNullOfOrNull { page ->
                 if (page.placement == null) return@firstNotNullOfOrNull null
-                page.fragments.firstOrNull { it.mark in targets && (section == null || it.mark.block == section) }?.let { page to it }
+                page.fragments.firstOrNull { it.mark in wanted && (section == null || it.mark.block == section) }?.let { page to it }
             }
         // One bounded wait for the entire jump. An obsolete first mark must
         // not hide a later passage of the same colour in another section.
@@ -195,7 +196,16 @@ internal class ResponseHighlights(val readOnly: Boolean, private val overlay: Hi
                     snapshotFlow { matchingPage(block) }.first { it != null }
                 } ?: matchingPage(null) ?: continue
                 page.reveal(fragment.mark)
-                return@withTimeoutOrNull true
+                // A clipped, non-scrollable ancestor may ignore bringIntoView. Wait for placement
+                // after a real scroll and require the same visible glyphs as the isolation mask.
+                val visible = withTimeoutOrNull(minOf(wait, 500L)) {
+                    snapshotFlow {
+                        pages.any { candidate ->
+                            candidate.fragments.any { it.mark in wanted && candidate.isVisible(it) }
+                        }
+                    }.first { it }
+                }
+                if (visible == true) return@withTimeoutOrNull true
             }
             false
         } ?: false

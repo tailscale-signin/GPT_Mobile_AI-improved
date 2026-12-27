@@ -8,4 +8,5 @@
     <string name="highlight_saved_section">Saved passage in section %1$d</string>
     <string name="highlight_saved_passage">Saved passage · %1$s</string>
     <string name="highlight_scroll_to_find">Scroll through the reply to find this saved highlight.</string>
+    <string name="favorite_no_readable_text">This saved reply has no readable text. Choose View in chat to see the conversation.</string>
 </resources>

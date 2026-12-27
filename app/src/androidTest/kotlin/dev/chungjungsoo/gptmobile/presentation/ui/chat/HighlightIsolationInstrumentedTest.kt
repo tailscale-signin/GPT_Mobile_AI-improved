@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,7 +18,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -45,6 +48,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
 import dev.chungjungsoo.gptmobile.data.conversation.responsePageKey
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -205,6 +211,42 @@ class HighlightIsolationInstrumentedTest {
             assertTrue(!isolate.action())
             assertNull(state.sheet)
             assertEquals(blue.color, isolation.color)
+        }
+    }
+
+    @Test fun savedJumpNeedsVisibleInkEvenWhenTheClippedTextHasALayout() {
+        val clipped = mutableStateOf(true)
+        val mark = ResponseMark(sharedHighlightPageKey("body", "Mint"), 0, 4)
+        state.marks = listOf(mark)
+        lateinit var scope: CoroutineScope
+        compose.setContent {
+            MaterialTheme {
+                scope = rememberCoroutineScope()
+                CompositionLocalProvider(LocalResponseHighlights provides state) {
+                    ResponseDocument("saved") {
+                        Column(Modifier.fillMaxSize()) {
+                            Box(Modifier.fillMaxWidth().height(96.dp).clipToBounds()) {
+                                ResponsePage("body", AnnotatedString("Mint"), MaterialTheme.typography.bodyLarge) { value, ink, layout ->
+                                    Text(value, Modifier.offset(y = if (clipped.value) 180.dp else 0.dp).then(ink), onTextLayout = layout)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (hidden in listOf(true, false)) {
+            compose.runOnIdle { clipped.value = hidden }
+            val result = AtomicReference<Boolean?>()
+            compose.runOnIdle {
+                val page = state.pages.single()
+                assertTrue(page.fragments.isNotEmpty())
+                assertEquals(!hidden, page.fragments.any(page::isVisible))
+                scope.launch { result.set(state.jump(listOf(mark))) }
+            }
+            compose.waitUntil(10_000L) { result.get() != null }
+            assertEquals(!hidden, result.get())
+            compose.runOnIdle { assertTrue(state.requestedMarks.isEmpty()) }
         }
     }
 

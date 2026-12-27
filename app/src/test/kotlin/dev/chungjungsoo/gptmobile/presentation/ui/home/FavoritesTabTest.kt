@@ -170,6 +170,7 @@ class FavoritesTabTest {
             }
         }
         compose.onNodeWithContentDescription("Notes.pdf").assertIsDisplayed()
+        compose.onNodeWithTag("favorite_empty_reply").assertDoesNotExist()
         compose.onNodeWithTag("response_highlight_start").assertDoesNotExist()
         compose.onNodeWithTag("favorite_copy").assertDoesNotExist()
         compose.onNodeWithTag("favorite_tool_highlighter").assertIsDisplayed()

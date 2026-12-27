@@ -166,6 +166,13 @@ internal fun FavoriteReplyContent(
             ) {
                 if (actions.highlight || actions.copy || presentation.progressOnly) {
                     FavoriteAnswer(message, presentation, settings, identity, protectedValues, originalSource, loadCombinedBlocks, voiceDetails)
+                } else if (message.attachments.isEmpty()) {
+                    Text(
+                        stringResource(R.string.favorite_no_readable_text),
+                        modifier = Modifier.testTag("favorite_empty_reply"),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 MessageFileThumbnailRow(
                     files = message.attachments,

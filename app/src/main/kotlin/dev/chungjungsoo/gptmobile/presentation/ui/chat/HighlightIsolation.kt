@@ -122,6 +122,11 @@ internal class HighlightPage(val text: String, val marks: List<ResponseMark>) {
         placement = HighlightPlacement(coordinates.positionInRoot(), coordinates.boundsInRoot())
     }
 
+    fun isVisible(fragment: HighlightFragment): Boolean {
+        val bounds = placement ?: return false
+        return !bounds.clip.isEmpty && bounds.clip.overlaps(fragment.rect.translate(bounds.origin))
+    }
+
     fun hit(point: Offset): ResponseMark? = fragments.lastOrNull { point in it.rect }?.mark
 
     suspend fun reveal(mark: ResponseMark) {

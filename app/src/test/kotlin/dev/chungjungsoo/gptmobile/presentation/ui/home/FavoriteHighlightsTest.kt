@@ -24,6 +24,33 @@ class FavoriteHighlightsTest {
         ResponseMark("b".repeat(43), 0, 5, mint, "Another name", 100)
     )
 
+    @Test fun colourFilterWaitsForEachReplyAndReleasesWhenTheLastMatchIsGone() {
+        val other = snippet.copy(id = 18)
+        val page = listOf(snippet, other)
+        val yellow = FavoriteHighlights(listOf(FavoriteInk(marks[1].color, "Yellow", 1)))
+        val green = FavoriteHighlights(listOf(FavoriteInk(mint, "Mint", 2)))
+        val results = mutableMapOf<Int, FavoriteHighlights>()
+        fun selected() = favoriteInkResults(page, results, mint)
+        assertEquals(FavoriteInkResults(emptyList(), mint, true), selected())
+        results[other.id] = yellow
+        assertEquals(FavoriteInkResults(emptyList(), mint, true), selected())
+        assertEquals(FavoriteInkResults(page, null, false), favoriteInkResults(page, results, null))
+        results[snippet.id] = green
+        assertEquals(FavoriteInkResults(listOf(snippet), mint, false), selected())
+        results.remove(other.id)
+        assertEquals(FavoriteInkResults(listOf(snippet), mint, true), selected())
+        results[other.id] = yellow
+        results[snippet.id] = FavoriteHighlights()
+        assertEquals(FavoriteInkResults(page, null, false), selected())
+        val invalid = listOf(snippet.copy(id = 0), other.copy(chatId = 0))
+        assertEquals(FavoriteInkResults(invalid, null, false), favoriteInkResults(invalid, emptyMap(), mint))
+    }
+
+    @Test fun anEmptyVoiceProjectionDoesNotExposeStaleColourLabels() {
+        val hidden = FavoritePreview(snippet, true, voiceDetails = FavoriteVoiceDetails("", false))
+        assertEquals(FavoriteHighlights(), summarizeFavoriteHighlights(snippet, hidden) { error("Must not open hidden ink") })
+    }
+
     @Test fun allCustomColoursSurviveTheLongAnswerPreviewLimit() {
         val extra = (1..10).map { ResponseMark("c".repeat(43), it, it + 1, 0xff000000.toInt() + it, "Ink $it") }
         val info = summarizeFavoriteHighlights(snippet, FavoritePreview(snippet.copy(content = "x".repeat(5000)), true)) { marks + extra }

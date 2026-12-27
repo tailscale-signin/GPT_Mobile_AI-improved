@@ -619,6 +619,7 @@ for test in (
     'collapsedParagraphKeepsItsMarkButCannotIsolateInvisibleInk',
     'isolationActionsFollowTheVisiblePortionOfAWideLine',
     'delayedEditCannotOpenASheetOverIsolation',
+    'savedJumpNeedsVisibleInkEvenWhenTheClippedTextHasALayout',
     'delayedExitCannotDismissANewerIsolationOfTheSameColour',
     'draggingScrollsWithoutLeavingIsolation',
     'accessibilityCanIsolateTheLastOfManyIdenticallyNamedColours',
@@ -627,7 +628,11 @@ for test in (
     check_instrumentation(folder / 'highlight-isolation-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.HighlightIsolationInstrumentedTest', test)
 for test in ('spokenSelectionKeepsItsOffsetsWhenReopenedInSavedText',):
     check_instrumentation(folder / 'voice-highlight-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.VoiceHighlightInstrumentedTest', test)
-for test in ('jumpCanFindBothTranscriptAndOriginalMarksWithoutDuplicatingTheAnswer',):
+for test in (
+    'jumpCanFindBothTranscriptAndOriginalMarksWithoutDuplicatingTheAnswer',
+    'emptyVoiceReaderExplainsMissingTextWithoutExposingStoredContent',
+    'aRefreshingColourFilterCanBeClearedBeforeItsFirstMatchLoads',
+):
     check_instrumentation(folder / 'favorite-voice-jump-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.home.FavoriteVoiceJumpTest', test)
 for test in ('single', 'multi', 'combined', 'github', 'research', 'researchLanding', 'gateway', 'privateChat', 'voiceTranscript'):
     check_instrumentation(folder / f'mesh-chat-{test}-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.MeshChatEntryInstrumentedTest', test)

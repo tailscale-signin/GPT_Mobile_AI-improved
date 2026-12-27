@@ -37,6 +37,24 @@ internal data class FavoriteHighlights(
     fun includes(color: Int?): Boolean = color == null || inks.any { it.color == color }
 }
 
+internal data class FavoriteInkResults(val messages: List<MessageV2>, val filter: Int?, val pending: Boolean)
+
+internal fun favoriteInkResults(
+    messages: List<MessageV2>,
+    highlights: Map<Int, FavoriteHighlights>,
+    filter: Int?
+): FavoriteInkResults {
+    if (filter == null) return FavoriteInkResults(messages, null, false)
+    // A refreshed page loads one chat at a time. Unknown replies must not become tap targets.
+    val pending = messages.any { it.id > 0 && it.chatId > 0 && it.id !in highlights }
+    val matching = messages.filter { highlights[it.id]?.includes(filter) == true }
+    return if (matching.isEmpty() && !pending) {
+        FavoriteInkResults(messages, null, false)
+    } else {
+        FavoriteInkResults(matching, filter, pending)
+    }
+}
+
 internal fun MessageV2.favoriteResponseIdentity(): String =
     "$id:${platformType.orEmpty()}:${effectiveRunId().orEmpty()}:$activeRevisionIndex:"
 
@@ -51,6 +69,7 @@ internal fun summarizeFavoriteHighlights(
 ): FavoriteHighlights {
     val full = reply?.message ?: return FavoriteHighlights()
     if (!reply.persistHighlights ||
+        reply.voiceDetails?.text?.isBlank() == true ||
         !full.matchesFavoriteVersion(snippet) ||
         full.effectivePrivacyProtectedValues().isNotEmpty()
     ) {
@@ -114,9 +133,11 @@ internal fun rememberFavoriteHighlights(
     val privateSession by IssueReportIncidents.privateSession.collectAsStateWithLifecycle()
     val allowed = !privateSession && chatRenderCacheRetentionAllowed()
     val latestLoad by rememberUpdatedState(load)
+    // Disabled annotation access is a completed, empty result, even for a restored filter.
+    if (!allowed) return remember(messages) { messages.associate { it.id to FavoriteHighlights() } }
     val results = remember(messages, allowed) { mutableStateMapOf<Int, FavoriteHighlights>() }
     LaunchedEffect(messages, allowed) {
-        if (!allowed || messages.isEmpty()) return@LaunchedEffect
+        if (messages.isEmpty()) return@LaunchedEffect
         val root = withContext(favoriteInkDispatcher) { context.noBackupFilesDir }
         messages.filter { it.id > 0 && it.chatId > 0 }.groupBy { it.chatId }.forEach { (chatId, replies) ->
             launch {

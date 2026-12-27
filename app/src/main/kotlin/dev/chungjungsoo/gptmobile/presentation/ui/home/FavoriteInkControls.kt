@@ -79,7 +79,7 @@ internal fun FavoritePaletteHeader(
     var expanded by rememberSaveable { mutableStateOf(false) }
     val labels = rememberInkLabels(inks)
     val active = inks.firstOrNull { it.color == filter }
-    val marks = active?.count ?: inks.sumOf { it.count }
+    val marks = if (filter == null) inks.sumOf { it.count } else active?.count ?: 0
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
@@ -91,7 +91,12 @@ internal fun FavoritePaletteHeader(
                 }
                 Text(info.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
-            if (inks.isNotEmpty()) {
+            if (filter != null && active == null) {
+                // Keep Clear available while a refreshed page is still loading its colour labels.
+                androidx.compose.material3.IconButton(onClick = { onFilter(null) }, modifier = Modifier.testTag("favorite_ink_menu")) {
+                    Icon(Icons.Rounded.Close, "Clear colour filter")
+                }
+            } else if (inks.isNotEmpty()) {
                 Row(
                     Modifier.clip(CircleShape).clickable(role = Role.Button) {
                         if (filter != null) onFilter(null) else expanded = !expanded

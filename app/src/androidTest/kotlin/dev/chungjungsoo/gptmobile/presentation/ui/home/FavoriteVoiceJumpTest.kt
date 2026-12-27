@@ -3,10 +3,18 @@ package dev.chungjungsoo.gptmobile.presentation.ui.home
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.AnnotatedString
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
+import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.LocalHighlightPart
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.LocalResponseHighlights
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseDocument
@@ -24,6 +32,44 @@ import org.junit.Test
 
 class FavoriteVoiceJumpTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun emptyVoiceReaderExplainsMissingTextWithoutExposingStoredContent() {
+        val reply = MessageV2(id = 42, chatId = 17, content = "Hidden original", platformType = "voice", isFavorite = true)
+        compose.setContent {
+            MaterialTheme {
+                FavoriteReplyContent(
+                    message = reply,
+                    persistent = false,
+                    tools = emptyList(),
+                    startHighlight = true,
+                    startTools = false,
+                    settings = AppFeatureSettings(),
+                    originalSource = null,
+                    loadCombinedBlocks = { _, _, _ -> emptyList() },
+                    voiceDetails = FavoriteVoiceDetails("", false)
+                )
+            }
+        }
+        compose.onNodeWithTag("favorite_empty_reply").assertIsDisplayed()
+        compose.onNodeWithText(reply.content, substring = true).assertDoesNotExist()
+        compose.onNodeWithTag("response_highlight_start").assertDoesNotExist()
+        compose.onNodeWithTag("favorite_copy").assertDoesNotExist()
+        compose.onNodeWithTag("favorite_tool_highlighter").performClick()
+        compose.onNodeWithText("No recorded tools for this reply.").assertIsDisplayed()
+    }
+
+    @Test fun aRefreshingColourFilterCanBeClearedBeforeItsFirstMatchLoads() {
+        val mint = 0xFF138C78.toInt()
+        val pending = mutableStateOf<Int?>(mint)
+        compose.setContent {
+            MaterialTheme {
+                FavoritePaletteHeader(0, null, emptyList(), pending.value) { pending.value = it }
+            }
+        }
+        compose.onNodeWithContentDescription("Clear colour filter").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertTrue(pending.value == null) }
+        compose.onNodeWithTag("favorite_ink_menu").assertDoesNotExist()
+    }
 
     @Test fun jumpCanFindBothTranscriptAndOriginalMarksWithoutDuplicatingTheAnswer() {
         val text = "Second"

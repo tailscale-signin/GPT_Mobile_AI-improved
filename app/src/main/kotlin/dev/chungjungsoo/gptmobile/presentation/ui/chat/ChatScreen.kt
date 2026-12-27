@@ -1792,8 +1792,8 @@ private fun ChatScreenContent(
                     ) {
                         val emptyDraft = !startup.destination &&
                             isLoaded &&
-                            chatRoom.id >= 0 &&
                             groupedMessages.userMessages.isEmpty() &&
+                            studioItems.allowsDraftPrivacy(chatRoom.id, studio.historyReady, studios.mesh.historyReady) &&
                             !hasOlderHistory &&
                             !hasNewerHistory &&
                             chatRoom.conversationMode in setOf(ConversationMode.STANDARD, ConversationMode.COMBINED) &&

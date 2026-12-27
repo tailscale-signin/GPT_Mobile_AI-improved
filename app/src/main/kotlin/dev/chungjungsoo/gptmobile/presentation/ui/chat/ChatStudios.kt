@@ -82,6 +82,10 @@ internal sealed class StudioItem(val key: String, val afterTurn: Int, val create
     class Model(val job: MeshRecord) : StudioItem("mesh-" + job.id, job.afterTurn, job.created)
 }
 
+/** An existing room may contain only Studio replies. Wait for both journals before offering the empty-draft lock. */
+internal fun List<StudioItem>.allowsDraftPrivacy(roomId: Int, imagesReady: Boolean, modelsReady: Boolean): Boolean =
+    isEmpty() && (roomId == 0 || (roomId > 0 && imagesReady && modelsReady))
+
 /** Preserve the creation order across both journals. Equal timestamps put the source image first. */
 internal fun studioTimeline(images: List<StudioJob>, models: List<MeshRecord>): List<StudioItem> =
     (images.asReversed().map { StudioItem.Image(it) } + models.asReversed().map { StudioItem.Model(it) }).sortedBy { it.created }

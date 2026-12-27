@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.studio
 
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.allowsDraftPrivacy
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.meshPrompt
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.reviewMeshInChat
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.studioTimeline
@@ -148,6 +149,19 @@ class TripoImagesTest {
         val done = saved.copy(phase = "done")
         assertEquals("New title", done.editDetails(name = " New title ").title)
         assertEquals(prompt, done.editDetails(group = "Objects").title)
+    }
+
+    @Test
+    fun reopeningAStudioOnlyChatNeverOffersTheEmptyDraftPrivacySwitch() {
+        val empty = studioTimeline(emptyList(), emptyList())
+        assertTrue(empty.allowsDraftPrivacy(0, false, false))
+        assertFalse(empty.allowsDraftPrivacy(job.roomId, false, true))
+        assertFalse(empty.allowsDraftPrivacy(job.roomId, true, false))
+        assertTrue(empty.allowsDraftPrivacy(job.roomId, true, true))
+        val model = MeshRecord(title = "Result", roomId = job.roomId, roomCreated = job.roomCreated, engine = engine)
+        assertFalse(studioTimeline(listOf(job), emptyList()).allowsDraftPrivacy(job.roomId, true, true))
+        assertFalse(studioTimeline(emptyList(), listOf(model)).allowsDraftPrivacy(job.roomId, true, true))
+        assertFalse(studioTimeline(emptyList(), listOf(model.copy(phase = "done"))).allowsDraftPrivacy(job.roomId, true, true))
     }
 
     @Test

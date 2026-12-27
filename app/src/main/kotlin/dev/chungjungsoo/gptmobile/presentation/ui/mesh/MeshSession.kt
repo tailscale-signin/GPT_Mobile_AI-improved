@@ -80,6 +80,8 @@ internal class MeshSession(
     var privateMode by mutableStateOf(false)
         private set
     val records = MutableStateFlow<List<MeshRecord>>(emptyList())
+    var historyReady by mutableStateOf(false)
+        private set
     var afterTurn = 0
     var visible by mutableStateOf(false)
     var composerOptions by mutableStateOf(MeshOptions())
@@ -170,6 +172,7 @@ internal class MeshSession(
         busy = false
         checking = false
         dismiss()
+        historyReady = false
         records.value = emptyList()
         inlineModel = null
         release()
@@ -183,7 +186,10 @@ internal class MeshSession(
                     manager.open()
                     manager.library
                 }
-                library.records.collect { records.value = it }
+                library.records.collect {
+                    records.value = it
+                    historyReady = true
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

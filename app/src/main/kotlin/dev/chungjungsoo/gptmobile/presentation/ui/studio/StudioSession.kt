@@ -59,7 +59,8 @@ internal class StudioSession @Inject constructor(
     private var session: StudioJournal? = null
     private var fetch: Job? = null
     private var watch: Job? = null
-    private var journal: StudioJournal? = null
+    private var journal by mutableStateOf<StudioJournal?>(null)
+    val historyReady get() = journal != null
     private var privateMode = false
     val publicLibrary get() = !privateMode && journal?.ephemeral == false
     val jobs = MutableStateFlow<List<StudioJob>>(emptyList())

@@ -92,25 +92,30 @@ internal fun MeshRecord.tripoProgress(data: JsonObject): MeshRecord {
     val version = data.obj("input").str("model_version")
     require(version.isEmpty() || version == TRIPO_MODEL)
     val progress = data.str("progress").toIntOrNull()?.coerceIn(0, 100)
-    val billed = tripoReceipt(data, receipt)
     return when (data.str("status")) {
         "queued" -> copy(phase = "running", status = "Queued at Tripo", percent = progress)
         "running" -> copy(phase = "running", status = "Building model", percent = progress)
         "failed", "banned" -> copy(phase = "failed", status = "Tripo could not create this model.")
         "cancelled" -> copy(phase = "failed", status = "Cancelled by Tripo")
-        "expired" -> copy(phase = "failed", status = "Tripo file expired", receipt = billed)
-        "success" -> if (data.str("files_expired") == "true") {
-            copy(phase = "failed", status = "Tripo file expired", receipt = billed)
-        } else {
-            check(data.obj("output").str("model_url").isNotBlank()) { "3D · Tripo returned no model. Resume to check again." }
-            copy(phase = "downloading", status = "Saving output", percent = 100, receipt = billed)
+        "expired" -> copy(phase = "failed", status = "Tripo file expired", receipt = tripoReceipt(data, receipt))
+        "success" -> {
+            val billed = tripoReceipt(data, receipt)
+            when {
+                data.str("files_expired") == "true" -> copy(phase = "failed", status = "Tripo file expired", receipt = billed)
+                data.obj("output").str("model_url").isBlank() ->
+                    copy(phase = "paused", status = "Tripo returned no model. Resume to check again.", receipt = billed)
+                else -> copy(phase = "downloading", status = "Saving output", percent = 100, receipt = billed)
+            }
         }
         else -> copy(phase = "running", status = "Waiting for Tripo")
     }
 }
 
+private val tripoCredits = Regex("[0-9]{1,9}([.][0-9]{1,2})?")
+
 internal fun tripoReceipt(data: JsonObject, previous: String = ""): String {
-    val amount = data.str("credits_consumed").takeIf { it.matches(Regex("[0-9]{1,9}([.][0-9]{1,2})?")) }
-    if (amount == null && previous.isNotBlank()) return previous
+    // A missing local GLB may be downloaded again. Never carry over its old mesh statistics.
+    val amount = data.str("credits_consumed").takeIf(tripoCredits::matches)
+        ?: previous.substringAfter("Tripo · H3.5 · ", "").substringBefore(" credits", "").takeIf(tripoCredits::matches)
     return "Tripo · H3.5" + (amount?.let { " · $it credits" } ?: "")
 }

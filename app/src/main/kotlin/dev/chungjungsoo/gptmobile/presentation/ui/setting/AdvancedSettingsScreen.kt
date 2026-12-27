@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.model.AppFeature
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.QuestionFrequency
 import dev.chungjungsoo.gptmobile.presentation.common.LocalSettingSearchFocus
 import dev.chungjungsoo.gptmobile.presentation.common.SettingsHelpIcon
@@ -130,7 +131,8 @@ fun AdvancedSettingsScreen(
     viewModel: SettingViewModelV2,
     onNavigationClick: () -> Unit,
     modifier: Modifier = Modifier,
-    initialFocus: String = ""
+    initialFocus: String = "",
+    ultraTeamContent: @Composable (AppFeatureSettings) -> Unit = { ModelDelegationSettingsPanel(settings = it) }
 ) {
     val settings by viewModel.featureSettings.collectAsStateWithLifecycle()
     val indexState = rememberLazyListState()
@@ -158,7 +160,9 @@ fun AdvancedSettingsScreen(
     }
     if (ultraOpen) {
         val close: () -> Unit = { if (directUltra) onNavigationClick() else ultraOpen = false }
-        UltraIntelligenceScreen(settings, viewModel::setUltraIntelligenceEnabled, close, modifier)
+        UltraIntelligenceScreen(settings, viewModel::setUltraIntelligenceEnabled, close, modifier) {
+            ultraTeamContent(settings)
+        }
         return
     }
     appearanceTab?.let { tab -> ThemeSettingsScreen(onDismiss = { appearanceTab = null }, initialTab = tab) }

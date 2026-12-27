@@ -140,7 +140,7 @@ class PluginSettingsUiTest {
     @Test fun advancedSearchOpensTheWorkingUltraSwitchUsingItsOldName() {
         val model = mockk<SettingViewModelV2>(relaxUnitFun = true)
         every { model.featureSettings } returns MutableStateFlow(AppFeatureSettings(ultraIntelligenceEnabled = false))
-        compose.setContent { MaterialTheme { AdvancedSettingsScreen(model, {}) } }
+        compose.setContent { MaterialTheme { AdvancedSettingsScreen(model, {}, ultraTeamContent = {}) } }
         compose.onNode(hasSetTextAction()).performTextInput("Ultra 1.0")
         compose.onNodeWithTag("result_ultra").performClick()
         compose.onNodeWithTag("ultra_intelligence_enabled").assertIsDisplayed().assertIsOff().performClick()

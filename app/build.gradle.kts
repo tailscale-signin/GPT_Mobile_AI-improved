@@ -374,6 +374,8 @@ extensions.configure<ApplicationExtension> {
                 it.jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED", "--add-opens=java.base/java.io=ALL-UNNAMED")
                 it.systemProperty("room.schemas", file("schemas").absolutePath)
                 it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+                // A changing Compose dialog must relayout to its requested dimensions.
+                it.systemProperty("robolectric.windowManager.useRequestedSize", "true")
                 it.testLogging {
                     events("passed", "skipped", "failed", "standardError")
                 }

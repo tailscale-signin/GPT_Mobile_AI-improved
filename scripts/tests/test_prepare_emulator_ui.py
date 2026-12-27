@@ -818,6 +818,10 @@ esac
             self.assertIn('adb shell true', commands)
             self.assertTrue(any('ResponseSelection:I' in c for c in commands))
             self.assertIn('Lost the emulator during response actions (status 64)', result.stderr)
+            host = (artifacts / 'response-actions-host.txt').read_text()
+            self.assertIn('phase=before', host)
+            self.assertIn('phase=after', host)
+            self.assertNotIn('am instrument', host)
             self.assertIn('retained emulator evidence', (artifacts / 'response-actions-live.txt').read_text())
             self.assertIn('retained emulator evidence', (artifacts / 'response-actions-instrumentation.txt').read_text())
 

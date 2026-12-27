@@ -33,6 +33,20 @@ adb shell pm list instrumentation > "$acceptance_output/instrumentations.txt"
 # Gradle's connected-test cleanup uninstalls the app. Run explicit named cases
 # directly, validate their actual protocol packets, then collect private files.
 set +e
+# Keep host evidence even when the guest stops responding. Restrict process
+# output to emulator counters and never record command lines or environments.
+record_emulator_host() {
+  {
+    printf 'phase=%s time=%s\n' "$1" "$(date -u +%FT%TZ)"
+    awk '/^MemAvailable:|^SwapFree:/' /proc/meminfo
+    df -Pk . | awk 'NR==2 { print "workspace_available_kib=" $4 }'
+    if [ -r /sys/fs/cgroup/memory.events ]; then
+      awk '/^oom / || /^oom_kill /' /sys/fs/cgroup/memory.events
+    fi
+    ps -eo comm=,stat=,rss=,pcpu= | awk '/^(qemu-system|emulator)/ {print "emulator_state=" $2, "rss_kib=" $3, "cpu_pct=" $4; seen=1} END {if(!seen) print "emulator_state=unobserved"}'
+  } >> "$acceptance_output/response-actions-host.txt" 2>/dev/null
+}
+record_emulator_host before
 # Exercise selection on a fresh guest, before other suites can leave focus or windows behind.
 # If the emulator disappears during selection, the exit trap cannot read its buffers.
 # Capture only runner events and crashes. Keep this bounded independently of the tests.
@@ -41,6 +55,7 @@ timeout -k 3s 185s adb logcat -T 1 -v threadtime TestRunner:I ResponseSelection:
 response_log_pid=$!
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseActionsInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/response-actions-instrumentation.txt"
 response_actions_status=${PIPESTATUS[0]}
+record_emulator_host after
 kill "$response_log_pid" 2>/dev/null || :
 wait "$response_log_pid" 2>/dev/null || :
 if [ "$response_actions_status" -ne 0 ] && ! timeout 5s adb shell true >/dev/null 2>&1; then

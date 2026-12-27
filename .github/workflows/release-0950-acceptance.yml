@@ -170,7 +170,9 @@ jobs:
           arch: x86_64
           target: ${{ matrix.target }}
           disable-animations: true
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot
+          # Let the emulator choose a supported software backend. Both guests lost
+          # ADB during dialog teardown on the deprecated indirect driver.
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu software -no-snapshot
           script: ACCEPTANCE_EMULATOR_API=${{ matrix.api }} ACCEPTANCE_EMULATOR_TARGET=${{ matrix.target }} bash scripts/run_release0950_acceptance.sh
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()

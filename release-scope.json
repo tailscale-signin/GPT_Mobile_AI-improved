@@ -1106,7 +1106,9 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchLiveProgressRenderTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchReviewDraftTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchRunMonitorRenderTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchRunProjectionTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchRunProjectionTest.kt",
+    ".github/workflows/release-0950-acceptance.yml",
+    "scripts/tests/test_prepare_emulator_action.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

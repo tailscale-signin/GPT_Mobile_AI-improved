@@ -334,6 +334,9 @@ internal object ChartExport {
         val muted = 0xFF475569.toInt()
         val single = data.columns.size == 2
         val shortTrend = mode in setOf("line", "step", "sparkline") && data.rows.size <= 8
+        val categories = mode in setOf("grouped-bar", "lollipop")
+        val shortCategories = categories && data.rows.size <= 10
+        val labelValues = single && (shortTrend || shortCategories)
         var headerY = 14f
         fun header(text: String, fontSize: Int, bold: Boolean = false) {
             val glyphWidth = if (text.all { it.code < 128 || it == '·' }) .66f else 1f
@@ -357,8 +360,9 @@ internal object ChartExport {
             comparison(data, scale, headerY + 12f, ink, unit, tones)
             return@buildList
         }
-        val top = headerY + if (shortTrend && single) 52f else 24f
-        val height = 540f - top
+        val top = headerY + if (labelValues) 52f else 24f
+        val hasStatuses = shortCategories && data.rowStatus.isNotEmpty()
+        val height = (if (hasStatuses) 520f else 540f) - top
         fun y(value: Float) = top + height * (1f - value)
         val positions = ChartTransforms.xPositions(data, mode, data.rows.indices.toList())
         fun x(i: Int) = left + width * positions[i]
@@ -399,7 +403,7 @@ internal object ChartExport {
                     val mark = if (mode == "lollipop") start else color
                     if (mode == "grouped-bar") {
                         val bar = cell * .76f / seriesCount
-                        add(Mark("rect", px - cell * .38f + (col - 1) * bar, minOf(zero, py), bar * .9f, abs(zero - py), start, endColor = finish))
+                        add(Mark("rect", px - cell * .38f + (col - 1) * bar + bar * .05f, minOf(zero, py), bar * .9f, abs(zero - py), start, endColor = finish))
                     } else {
                         if (mode == "lollipop") add(Mark("line", px, zero, px, py, mark, strokeWidth = minOf(3f, radius)))
                         previous?.let { (oldX, oldY) ->
@@ -418,9 +422,10 @@ internal object ChartExport {
             }
         }
         // Keep exact labels when they fit, and leave crowded observations to the table.
-        if (shortTrend && single && data.rows.indices.all { fits(it, data.rows[it][1], 22) }) {
+        if (labelValues) {
             data.rows.forEachIndexed { i, row ->
                 val value = AnswerDataset.number(row[1]) ?: return@forEachIndexed
+                if (!fits(i, row[1], 22)) return@forEachIndexed
                 val pointY = y(scale.position(value))
                 val labelWidth = row[1].length * 14f + 8f
 
@@ -431,14 +436,22 @@ internal object ChartExport {
                     if (mode == "step") return if (other < i) dy else 0f
                     return dy * labelWidth / (2f * abs(x(i) - x(other)))
                 }
-                val offset = maxOf(16f, 9f + maxOf(rise(i - 1), rise(i + 1)))
+                val offset = if (categories) 16f else maxOf(16f, 9f + maxOf(rise(i - 1), rise(i + 1)))
                 if (offset > 46f) return@forEachIndexed
                 val labelY = pointY - offset
                 add(Mark("rect", x(i) - labelWidth / 2, labelY - 21f, labelWidth, 25f, 0xFFFFFFFF.toInt()))
                 add(Mark("text", x(i), labelY, 0f, 0f, ink, row[1], 22, centered = true, bold = true))
             }
         }
-        if (shortTrend && data.rows.indices.all { fits(it, data.rows[it][0], 20) }) {
+        if (shortCategories) {
+            // Centre every label on its own bar group. Reserve a second line for evidence status.
+            data.rows.forEachIndexed { i, row ->
+                val status = data.rowStatus.getOrNull(i)
+                val title = shortLabel(row[0], cell - 16f, 20)
+                add(Mark("text", x(i), if (hasStatuses) 552f else 574f, 0f, 0f, muted, title, 20, centered = true))
+                if (status != null) add(Mark("text", x(i), 575f, 0f, 0f, muted, status, 15, centered = true))
+            }
+        } else if (shortTrend && data.rows.indices.all { fits(it, data.rows[it][0], 20) }) {
             data.rows.forEachIndexed { i, row ->
                 add(Mark("text", x(i), 574f, 0f, 0f, muted, row[0], 20, centered = true))
             }

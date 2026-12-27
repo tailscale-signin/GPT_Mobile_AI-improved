@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "1cf24083290f45139b59290bce6be5989a02ffb08ddb542e678a311af5e4af48",
+  "source_digest": "0134d1263379517295012e68727da34c90cc98773b4033ddfb13b673d85f1b9c",
   "file_count": 4578,
-  "indexed_line_count": 813698,
+  "indexed_line_count": 813711,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 912,
-      "indexed_line_count": 171464
+      "indexed_line_count": 171477
     },
     {
       "id": "accessibility_and_localization",
@@ -20947,8 +20947,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChartExportController.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "720f5d6080f2488274968e2bdf84ac1c7697221a928d68ef0bd0ffa5ceafc7d4",
-      "indexed_lines": 553
+      "sha256": "d7c753b0317c7d68a6f469102f3b7a7d827f4004ab4b67c67822435dde67c132",
+      "indexed_lines": 566
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChartPalette.kt",

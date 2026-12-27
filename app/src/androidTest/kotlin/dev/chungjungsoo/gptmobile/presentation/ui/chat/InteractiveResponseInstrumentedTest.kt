@@ -127,7 +127,8 @@ class InteractiveResponseInstrumentedTest {
         compose.onNodeWithTag("chart_view_overview").assertIsSelected()
         compose.onNodeWithTag("chart_palette").assertTextContains("Spectrum")
         compose.onNodeWithTag("chart_row_1").performScrollTo().performClick()
-        compose.onNodeWithTag("chart_view_spotlight").assertIsSelected()
+        compose.onNodeWithTag("chart_row_1").assertIsSelected()
+        compose.onNodeWithTag("chart_view_spotlight").performScrollTo().performClick().assertIsSelected()
         for (name in listOf("Aurora", "Sunset", "Spectrum")) {
             compose.onNodeWithTag("chart_palette").performScrollTo().performClick()
             compose.onNodeWithTag("chart_palette_" + name.lowercase()).performScrollTo().performClick()

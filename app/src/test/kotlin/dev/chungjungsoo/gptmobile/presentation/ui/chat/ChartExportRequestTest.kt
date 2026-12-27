@@ -228,6 +228,22 @@ class ChartExportRequestTest {
         assertEquals(3, Regex("<path ").findAll(missing).count())
     }
 
+    @Test fun spotlightBarExportsKeepMiddleLabelsExactValuesAndEvidenceStatus() {
+        val values = data.copy(
+            columns = listOf("Phone", "Score"),
+            rows = listOf(listOf("North", "10081"), listOf("Middle", ""), listOf("South", "9946")),
+            rowStatus = listOf("observed", "estimated", "projected")
+        )
+        for (mode in listOf("grouped-bar", "lollipop")) {
+            val chart = svg(values, mode)
+            for (label in listOf("North", "Middle", "South", "10081", "9946", "observed", "estimated", "projected")) {
+                assertTrue("$mode: $label", ">$label</text>" in chart)
+            }
+            assertFalse(">0</text>" in chart)
+            assertTrue(Regex("""<text x="600.0"[^>]+text-anchor="middle"[^>]*>Middle</text>""").containsMatchIn(chart))
+        }
+    }
+
     @Test fun paletteAndProjectionBoundariesFollowTheOriginalRowsAcrossFormats() {
         val source = data.copy(
             columns = listOf("Year", "Score"),

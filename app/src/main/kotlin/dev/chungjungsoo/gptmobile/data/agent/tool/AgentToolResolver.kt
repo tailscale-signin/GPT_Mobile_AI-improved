@@ -668,7 +668,12 @@ class AgentToolResolver @Inject constructor(
         onConnectionError: (String) -> Unit,
         discoveryAllowed: (AgentToolBindingWithConnection) -> Boolean
     ): List<ResolvedAgentTool> {
-        recordToolRegistry(profileUid, platform, chatToolConfig, userMessage, finalized)
+        // A directory retains its initial definitions and may be invoked after resolve() returns.
+        // Keep automatic memory searches out of both the schema and executable inventories.
+        val memoryScope = kotlinx.coroutines.currentCoroutineContext()[ConnectedMemoryRecall.Scope]
+        fun visible(tools: List<ResolvedAgentTool>) = memoryScope?.visible(tools) ?: tools
+        val published = visible(finalized)
+        recordToolRegistry(profileUid, platform, chatToolConfig, userMessage, published)
         val catalogTask = githubCatalogTask(profileUid, userMessage, hasGitHubRepositoryContext)
         val githubTaskScope = dev.chungjungsoo.gptmobile.data.agent.GitHubTaskScope.fromTools(userMessage?.content.orEmpty(), chatToolConfig?.github, finalized)
         val coldBindings = if (cachedCataloguesOnly && allowRemoteMcp && userMessage != null) {
@@ -705,7 +710,7 @@ class AgentToolResolver @Inject constructor(
         }
         if (coldBindings.isEmpty()) {
             if (finalized.none { it.nativeGitHub } && finalized.size <= dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog.INITIAL_TOOLS) return attachCrawlers(finalized, profileUid, platform, featureSettings, userMessage, chatToolConfig, consentPlatform)
-            val directory = dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog(finalized.map { it.tool.definition }, catalogTask, githubMode = githubTaskScope.usesRepositoryIntelligence, reliability = reliability, onInvocation = recordNative, historicalFailureGuidance = failureGuidance, proactiveSelection = nativeSource?.settings?.proactiveToolSelection != false, adaptiveContext = nativeSource?.settings?.adaptiveToolContext != false)
+            val directory = dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog(published.map { it.tool.definition }, catalogTask, githubMode = githubTaskScope.usesRepositoryIntelligence, reliability = reliability, onInvocation = recordNative, historicalFailureGuidance = failureGuidance, proactiveSelection = nativeSource?.settings?.proactiveToolSelection != false, adaptiveContext = nativeSource?.settings?.adaptiveToolContext != false)
             return attachCrawlers(finalized, profileUid, platform, featureSettings, userMessage, chatToolConfig, consentPlatform) + ResolvedAgentTool(directory, null, "Authorized tool directory", directory.definition.name, directory.definition.name, progressiveCatalog = directory)
         }
         val discovered = java.util.concurrent.ConcurrentHashMap<String, ResolvedAgentTool>()
@@ -714,7 +719,7 @@ class AgentToolResolver @Inject constructor(
         val acquisitionState = {
             dev.chungjungsoo.gptmobile.data.agent.ToolCatalogAcquisition(coldConnectionIds.map(mcpClientManager::catalogueDiscovery))
         }
-        val directory = dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog(finalized.map { it.tool.definition }, catalogTask, acquireCold = { query, names ->
+        val directory = dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog(published.map { it.tool.definition }, catalogTask, acquireCold = { query, names ->
             val live = GitHubChatPolicy.features(settingRepository.getFeatureSettings(), profileUid, chatToolConfig?.github)
             val current = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid }?.let { GitHubChatPolicy.platform(it, live, chatToolConfig?.github) }
             if (current == null || current != platform || !current.enabled) throw DispatchPolicyChangedException(listOf("profile"))
@@ -783,17 +788,19 @@ class AgentToolResolver @Inject constructor(
             val refreshed = GitHubChatPolicy.features(settingRepository.getFeatureSettings(), profileUid, chatToolConfig?.github)
             if (settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid }?.let { GitHubChatPolicy.platform(it, refreshed, chatToolConfig?.github) } != platform) throw DispatchPolicyChangedException(listOf("profile"))
             if (refreshed != live || toolConnectionRepository.listBindingsWithConnections(profileUid) != currentBindings) throw DispatchPolicyChangedException(listOf("tool_inventory"))
-            val admitted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { finalizeResolvedTools(loaded, profileUid, platform, live, currentBindings, chatToolConfig, freeProfile, disableRemote, disableLocal, onConnectionError, finalized.filter { it.nativeGitHub }, chatId = userMessage?.chatId, consentPlatform = consentPlatform, personalContext = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.permissions.PersonalDataContext]) }
+            val authorized = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { finalizeResolvedTools(loaded, profileUid, platform, live, currentBindings, chatToolConfig, freeProfile, disableRemote, disableLocal, onConnectionError, finalized.filter { it.nativeGitHub }, chatId = userMessage?.chatId, consentPlatform = consentPlatform, personalContext = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.permissions.PersonalDataContext]) }
+            val admitted = visible(authorized)
             admitted.forEach { next ->
                 val previous = finalized.firstOrNull { it.modelToolName == next.modelToolName } ?: discovered[next.modelToolName]
                 check(previous == null || previous.connectionUid == next.connectionUid && previous.realToolName == next.realToolName) { "Ambiguous discovered tool alias; no action dispatched." }
                 discovered[next.modelToolName] = next
             }
             dev.chungjungsoo.gptmobile.data.agent.GitHubToolInventory.recordDiscovered(userMessage?.chatId, chatToolConfig?.github, admitted)
-            recordToolRegistry(profileUid, platform, chatToolConfig, userMessage, finalized + discovered.values)
-            aggregateWebSearch(finalized + discovered.values).map { it.tool.definition }
+            val available = visible(published + discovered.values)
+            recordToolRegistry(profileUid, platform, chatToolConfig, userMessage, available)
+            aggregateWebSearch(available).map { it.tool.definition }
         }, acquisitionState = acquisitionState, githubMode = githubTaskScope.usesRepositoryIntelligence, reliability = reliability, onInvocation = recordNative, historicalFailureGuidance = failureGuidance, proactiveSelection = nativeSource?.settings?.proactiveToolSelection != false, adaptiveContext = nativeSource?.settings?.adaptiveToolContext != false)
-        return attachCrawlers(finalized, profileUid, platform, featureSettings, userMessage, chatToolConfig, consentPlatform) + ResolvedAgentTool(directory, null, "Authorized tool directory", directory.definition.name, directory.definition.name, dynamicTools = { finalized + discovered.values }, progressiveCatalog = directory)
+        return attachCrawlers(finalized, profileUid, platform, featureSettings, userMessage, chatToolConfig, consentPlatform) + ResolvedAgentTool(directory, null, "Authorized tool directory", directory.definition.name, directory.definition.name, dynamicTools = { visible(published + discovered.values) }, progressiveCatalog = directory)
     }
 
     private class CatalogMetadata(

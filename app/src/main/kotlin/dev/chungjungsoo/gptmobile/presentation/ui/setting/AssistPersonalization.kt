@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -69,7 +70,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
-import java.util.Locale
 
 private enum class PersonalPage(val label: String, val icon: ImageVector) {
     INTERESTS("Interests", Icons.Rounded.Favorite),
@@ -392,7 +392,7 @@ private fun RoutineControls(model: AssistPersonalizationViewModel, item: AssistI
                     if (!task.paused && !task.snoozed) TextButton(onClick = { model.snooze(item) }) { Text("Snooze") }
                 }
             }
-            val day = DayOfWeek.of(task.routineDay.coerceIn(1, 7)).getDisplayName(TextStyle.FULL, Locale.getDefault())
+            val day = DayOfWeek.of(task.routineDay.coerceIn(1, 7)).getDisplayName(TextStyle.FULL, LocalConfiguration.current.locales[0])
             RoutineTime(day, minute) { minute = it }
             if (task.paused || minute != task.routineMinute) {
                 Button(onClick = { model.reschedule(item, minute) }) { Text(if (task.paused) "Resume" else "Update time") }

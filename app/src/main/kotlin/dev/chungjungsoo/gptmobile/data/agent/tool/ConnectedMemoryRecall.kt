@@ -3,8 +3,12 @@ package dev.chungjungsoo.gptmobile.data.agent.tool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.truncateUtf8
+import dev.chungjungsoo.gptmobile.data.context.TextTokenEstimate
+import dev.chungjungsoo.gptmobile.data.rag.FactRecall
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultSettings
 import dev.chungjungsoo.gptmobile.data.rag.MemoryDepth
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
@@ -25,6 +29,21 @@ internal object ConnectedMemoryRecall {
     /** Split before recovery or deferred discovery. Only the app may supply an Assistant connector's namespace and limits. */
     data class Catalog(val model: List<ResolvedAgentTool>, val automatic: List<ResolvedAgentTool> = emptyList())
 
+    /** The same request policy travels through resolver dispatchers and is captured by cold directories. */
+    class Scope(
+        private val assistant: Boolean,
+        private val privateConversation: Boolean,
+        private val excluded: Boolean,
+        private val settings: () -> FactVaultSettings?
+    ) : AbstractCoroutineContextElement(Key) {
+        companion object Key : CoroutineContext.Key<Scope>
+
+        fun split(tools: List<ResolvedAgentTool>): Catalog =
+            if (tools.isEmpty()) Catalog(emptyList()) else catalog(tools, settings(), assistant, privateConversation, excluded)
+
+        fun visible(tools: List<ResolvedAgentTool>): List<ResolvedAgentTool> = split(tools).model
+    }
+
     fun catalog(
         tools: List<ResolvedAgentTool>,
         settings: FactVaultSettings?,
@@ -44,13 +63,31 @@ internal object ConnectedMemoryRecall {
             }
         }
         val automatic = if (assistant && !privateConversation && settings != null) select(tools, settings) else emptyList()
-        return Catalog(model, automatic)
+        val restricted = assistant || excluded || privateConversation || settings?.sameChatOnly == true
+        if (!restricted || model.none { it.dynamicTools != null }) return Catalog(model, automatic)
+        return Catalog(
+            model.map { entry ->
+                val load = entry.dynamicTools ?: return@map entry
+                entry.copy(dynamicTools = { catalog(load(), settings, assistant, privateConversation, excluded).model })
+            },
+            automatic
+        )
     }
 
     fun select(tools: List<ResolvedAgentTool>, settings: FactVaultSettings): List<ResolvedAgentTool> {
         if (!settings.externalRecallEnabled || !settings.recallEnabled || !settings.allowCloudRecall || settings.sameChatOnly || settings.reviewBeforeRecall) return emptyList()
         return tools.filter { it.connectionUid in settings.externalMemoryConnections && it.realToolName in supportedTools }
             .distinctBy { it.connectionUid }.take(3)
+    }
+
+    /** Reserve space for local evidence before calling any connector. Never round a remainder back up. */
+    fun remaining(settings: FactVaultSettings, effort: IntelligenceEffort, local: FactRecall): FactVaultSettings? {
+        val budget = MemoryDepth.forEffort(effort).constrain(settings.normalized())
+        if (local.facts.isEmpty()) return budget
+        val items = budget.maxRecall - local.facts.size
+        val tokens = budget.recallTokens - TextTokenEstimate.estimate(local.prefix())
+        if (items < 1 || tokens < 128) return null
+        return budget.copy(maxRecall = items, recallTokens = tokens)
     }
 
     fun arguments(tool: ResolvedAgentTool, query: String, scope: String, limit: Int): JsonObject? {
@@ -105,11 +142,10 @@ internal object ConnectedMemoryRecall {
         settings: FactVaultSettings,
         callId: String,
         stillEnabled: suspend () -> Boolean,
-        effort: IntelligenceEffort = IntelligenceEffort.BALANCED,
         execute: suspend (ResolvedAgentTool, String, JsonObject) -> AgentToolResult = { tool, id, arguments -> tool.tool.execute(id, arguments) }
     ): String {
         // Consent checks retain the original settings. Only execution receives the lower budget.
-        val budget = MemoryDepth.forEffort(effort).constrain(settings.normalized())
+        val budget = settings.normalized()
         val selected = select(tools, settings).take(budget.maxRecall)
         if (selected.isEmpty() || query.isBlank() || Regex("(?i)\\b(?:password|api[_ -]?key|access[_ -]?token|bearer)\\b|\\bsk-[A-Za-z0-9]{16,}").containsMatchIn(query)) return ""
         val rows = mutableListOf<JsonObject>()

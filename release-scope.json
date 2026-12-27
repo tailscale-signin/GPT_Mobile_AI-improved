@@ -1333,7 +1333,9 @@
     "docs/repairs/evidence/memory-assistant-2026-12-27/delegation/TemplateRole.kt.txt",
     "docs/repairs/evidence/memory-assistant-2026-12-27/delegation/receipt.json",
     "docs/repairs/evidence/memory-assistant-2026-12-27/delegation/run.sh",
-    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UltraLimits.kt"
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UltraLimits.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedLifecycleIntegrationTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/AssistantOverviewTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

@@ -1336,7 +1336,7 @@ class ChatRepositoryImplTest {
     }
 
     @Test fun connectedOnlyRecallRejectsConsentChangesAfterPreparationBeforePhysicalDispatch() = runBlocking {
-        for (mode in listOf("allowed", "revoked", "regranted", "scope_changed", "connection_removed", "connector_revoked", "regranted_during_connector_validation", "profile_revoked_during_final_connector_validation")) {
+        for (mode in listOf("allowed", "assistant", "revoked", "regranted", "scope_changed", "connection_removed", "connector_revoked", "regranted_during_connector_validation", "profile_revoked_during_final_connector_validation")) {
             val storage = object : SecretVault {
                 val values = mutableMapOf<String, ByteArray>()
                 override suspend fun put(secretRef: String, secret: ByteArray) {
@@ -1370,6 +1370,7 @@ class ChatRepositoryImplTest {
                             buildJsonObject {
                                 put("query", buildJsonObject { put("type", "string") })
                                 put("user_id", buildJsonObject { put("type", "string") })
+                                put("limit", buildJsonObject { put("type", "integer") })
                             }
                         )
                         put("required", JsonArray(listOf(JsonPrimitive("query"))))
@@ -1377,6 +1378,7 @@ class ChatRepositoryImplTest {
                 )
                 override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
                     reads++
+                    if (mode == "assistant") assertEquals("2", arguments["limit"]?.jsonPrimitive?.content)
                     assertEquals("project", arguments["user_id"]?.jsonPrimitive?.content)
                     return AgentToolResult(callId, ToolResultContent.Text(evidence), false)
                 }
@@ -1400,7 +1402,21 @@ class ChatRepositoryImplTest {
             coEvery { resolver.resolve(any(), any(), any(), any(), any(), any(), any(), any()) } returns listOf(tool)
             val settings = mockk<SettingRepository>(relaxed = true)
             coEvery { settings.fetchPlatformV2s() } answers { listOf(selectedPlatform) }
-            coEvery { settings.getFeatureSettings() } returns dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings()
+            val assistant = mode == "assistant"
+            val messages = if (assistant) mockk<MessageV2Dao>(relaxed = true) else null
+            val feed = if (assistant) mockk<dev.chungjungsoo.gptmobile.data.workspace.AssistFeedStore>() else null
+            if (feed != null && messages != null) {
+                coEvery { messages.isAssistantChat(1) } returns true
+                val selected = dev.chungjungsoo.gptmobile.data.workspace.AssistProfileResolver.select(dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences(), platform)
+                val preferences = selected.copy(cloudMemory = true, intelligence = IntelligenceEffort.INSTANT)
+                coEvery { feed.recallGrant() } returns dev.chungjungsoo.gptmobile.data.workspace.AssistMemoryGrant(preferences, 1L, 1L)
+            }
+            val features = dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings()
+            coEvery { settings.getFeatureSettings() } returns if (assistant) {
+                features.copy(tokenBudget = dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings(contextTokens = 8192, outputTokens = 1024))
+            } else {
+                features
+            }
             val persistence = persistenceFixture()
             coEvery { persistence.getChatRoom(1) } returns ChatRoomV2(id = 1, title = "Connected memory fixture")
             val api = FakeGroqAPI(
@@ -1420,14 +1436,15 @@ class ChatRepositoryImplTest {
                     }
                 }
             )
-            val repository = createRepository(groqAPI = api, agentToolResolver = resolver, factVault = facts, settingsOverride = settings, persistenceOverride = persistence, toolEventRecorder = ToolEventRecorder(RecordingToolEventDao().asDao(), proxy()))
+            val repository = createRepository(groqAPI = api, agentToolResolver = resolver, factVault = facts, settingsOverride = settings, persistenceOverride = persistence, messagesOverride = messages, assistantOverride = feed, toolEventRecorder = ToolEventRecorder(RecordingToolEventDao().asDao(), proxy()))
             val states = repository.completeChat(listOf(MessageV2(id = 2, chatId = 1, content = "Recall my saved report preferences", platformType = null)), emptyList(), platform, runId = "connected-memory-$mode").toList()
             assertEquals("mode=$mode states=$states", 1, reads)
             assertTrue("mode=$mode states=$states", physicalBoundaryReached)
-            if (mode == "allowed") {
+            if (mode == "allowed" || assistant) {
                 assertEquals("mode=$mode states=$states", 1, api.streamCalls)
                 assertTrue("mode=$mode states=$states", states.none { it is ApiState.Error })
                 assertTrue(api.lastRequest.toString().contains(evidence))
+                if (assistant) assertFalse(api.lastRequest.toString().contains(search.definition.name))
             } else {
                 assertEquals("mode=$mode states=$states", 0, api.streamCalls)
                 assertTrue("mode=$mode states=$states", states.filterIsInstance<ApiState.Error>().any { mode == "profile_revoked_during_final_connector_validation" || it.message.contains("Connected memory consent or selection changed") })
@@ -2040,7 +2057,7 @@ class ChatRepositoryImplTest {
         coEvery { resolver.resolve(any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers { kotlinx.coroutines.awaitCancellation() }
         val facts = mockk<dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository>(relaxed = true)
         coEvery { facts.scopeForChat(any()) } returns dev.chungjungsoo.gptmobile.data.knowledge.MemoryScope()
-        coEvery { facts.prepareTurn(any(), any(), any()) } coAnswers { kotlinx.coroutines.awaitCancellation() }
+        coEvery { facts.prepareTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), effort = any()) } coAnswers { kotlinx.coroutines.awaitCancellation() }
         every { facts.state } returns kotlinx.coroutines.flow.MutableStateFlow(dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot())
         val api = RecordingOpenAIAPI(ArrayDeque(listOf(flowOf(ChatCompletionChunk(choices = listOf(Choice(0, Delta(content = "Hello"), finishReason = "stop")))))))
         val states = kotlinx.coroutines.withTimeout(1000) {
@@ -2049,7 +2066,7 @@ class ChatRepositoryImplTest {
         assertEquals(1, api.streamChatCompletionCalls)
         assertTrue(states.none { it is ApiState.Error })
         io.mockk.coVerify(exactly = 0) { resolver.resolve(any(), any(), any(), any(), any(), any(), any(), any()) }
-        io.mockk.coVerify(exactly = 0) { facts.prepareTurn(any(), any(), any()) }
+        io.mockk.coVerify(exactly = 0) { facts.prepareTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), effort = any()) }
     }
 
     @Test
@@ -2181,7 +2198,7 @@ class ChatRepositoryImplTest {
             NoClassDefFoundError("Could not initialize memory")
         )
         for ((index, error) in failures.withIndex()) {
-            coEvery { facts.prepareTurn(any(), any(), any(), any(), any(), any(), any()) } throws error
+            coEvery { facts.prepareTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), effort = any()) } throws error
             val states = repository.completeChat(
                 userMessages = listOf(MessageV2(id = index + 1, chatId = 1, content = "Recall my saved preferences", platformType = null)),
                 assistantMessages = emptyList(),
@@ -2201,7 +2218,7 @@ class ChatRepositoryImplTest {
     @Test(expected = CancellationException::class)
     fun `memory cancellation still cancels the response`() = runBlocking {
         val facts = mockk<FactVaultRepository>(relaxed = true)
-        coEvery { facts.prepareTurn(any(), any(), any(), any(), any(), any(), any()) } throws CancellationException("Stopped")
+        coEvery { facts.prepareTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), effort = any()) } throws CancellationException("Stopped")
         createRepository(factVault = facts).completeChat(
             userMessages = listOf(MessageV2(id = 1, chatId = 1, content = "Recall my saved preferences", platformType = null)),
             assistantMessages = emptyList(),

@@ -1,0 +1,69 @@
+name: Free photo live verification
+
+# External hosts are only contacted for an explicit diagnostic run. No release or profile secrets.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/free-photo-live.yml'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/photos/**'
+      - 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/photos/FreePhotoTransportTest.kt'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: free-photo-live-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  photos:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[verify-free-photos]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 105
+    env:
+      OBX_DISABLE_ANALYTICS: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-android
+      - name: Provision verified Robolectric runtimes
+        timeout-minutes: 10
+        run: python3 scripts/provision_robolectric_sdks.py
+      - name: Install Android native dependencies
+        timeout-minutes: 8
+        run: bash scripts/install_android_native_dependencies.sh
+      - name: Generate Room and annotation sources in separate processes
+        timeout-minutes: 30
+        run: |
+          python3 scripts/gradle_retry.py -- :app:kspDebugKotlin --no-daemon --console=plain --max-workers=1
+          python3 scripts/check_room_schemas.py
+          python3 scripts/check_android_compile_memory.py
+          python3 scripts/gradle_retry.py -- :app:kaptDebugKotlin --no-daemon --console=plain --max-workers=1 '-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -Dfile.encoding=UTF-8'
+      - name: Compile production sources
+        timeout-minutes: 25
+        run: |
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 --large-production
+          python3 scripts/gradle_retry.py -- :app:compileDebugKotlin :app:compileDebugJavaWithJavac --no-daemon --console=plain --max-workers=1 '-Dorg.gradle.jvmargs=-Xmx8192m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -Dfile.encoding=UTF-8'
+      - name: Compile test sources
+        timeout-minutes: 25
+        run: |
+          python3 scripts/check_android_unit_compile_memory.py --wait-seconds 30
+          python3 scripts/gradle_retry.py -- :app:compileDebugUnitTestKotlin :app:compileDebugUnitTestJavaWithJavac --no-daemon --console=plain --max-workers=1 '-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -Dfile.encoding=UTF-8'
+      - name: Fetch and decode real previews from all seven sources
+        timeout-minutes: 15
+        env:
+          GPTMOBILE_LIVE_PHOTOS: '1'
+        run: |
+          ./gradlew :app:testDebugUnitTest --rerun --no-daemon --console=plain --max-workers=1 \
+            --tests 'dev.chungjungsoo.gptmobile.data.photos.FreePhotoLiveTest'
+          python3 scripts/validation/check_photo_live.py
+      - name: Preserve the live test result
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: free-photo-live-${{ github.sha }}-${{ github.run_attempt }}
+          path: app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.photos.FreePhotoLiveTest.xml
+          if-no-files-found: error
+          retention-days: 7

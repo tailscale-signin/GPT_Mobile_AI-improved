@@ -1722,6 +1722,7 @@
         ".github/workflows/development-environments.yml",
         ".github/workflows/device-validation.yml",
         ".github/workflows/document-companion.yml",
+        ".github/workflows/free-photo-live.yml",
         ".github/workflows/gateway-20-windows-restart.yml",
         ".github/workflows/gateway-ci-attempt-qualification.yml",
         ".github/workflows/gateway-release-freshness-qualification.yml",

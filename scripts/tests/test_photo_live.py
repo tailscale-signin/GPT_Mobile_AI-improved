@@ -1,0 +1,33 @@
+from pathlib import Path
+import runpy
+import unittest
+import xml.etree.ElementTree as ET
+
+probe = runpy.run_path(str(Path(__file__).resolve().parents[1] / "validation/check_photo_live.py"))
+
+
+class PhotoLiveVerificationTest(unittest.TestCase):
+    def report(self):
+        root = ET.Element("testsuite")
+        ET.SubElement(root, "testcase", name="everySourceReturnsADecodablePreview")
+        ET.SubElement(root, "system-err").text = "\n".join(
+            f"{source} PASS 3 candidates, preview 320x180 [HTTP 200, HTTP 200]"
+            for source in sorted(probe["SOURCES"])
+        )
+        return root
+
+    def test_complete(self):
+        probe["verify"](self.report())
+
+    def test_skipped_failed_missing_or_partial(self):
+        for status in ("skipped", "error", "failure"):
+            root = self.report()
+            ET.SubElement(root[0], status)
+            with self.assertRaises(ValueError):
+                probe["verify"](root)
+        for bad in ("", "NASA PASS 0 candidates, preview 1x1 ", "NASA PASS 1 candidates, preview 0x0 ",
+                    "NASA FAIL search", "OPENVERSE PASS 1 candidates, preview 2x2 "):
+            root = self.report()
+            root[1].text = "\n".join(bad if line.startswith("NASA ") else line for line in root[1].text.splitlines())
+            with self.assertRaises(ValueError):
+                probe["verify"](root)

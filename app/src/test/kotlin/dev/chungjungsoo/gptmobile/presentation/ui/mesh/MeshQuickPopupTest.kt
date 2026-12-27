@@ -199,8 +199,12 @@ class MeshQuickPopupTest {
         tap("faces.50000")
         tap("cloud")
         val reviewed = requireNotNull(session.draft)
+        val initialOffer = requireNotNull(session.engine)
         compose.onNodeWithText("Create").performClick()
-        compose.runOnIdle { assertEquals(reviewed, session.draft) }
+        compose.runOnIdle {
+            assertEquals(reviewed, session.draft)
+            assertEquals(listOf(true), probes)
+        }
         compose.onNodeWithText("Library").performClick()
         compose.runOnIdle {
             assertNull(session.draft)
@@ -208,13 +212,24 @@ class MeshQuickPopupTest {
             assertNull(session.engine)
         }
         compose.onNodeWithText("Create").performClick()
-        compose.runOnIdle { assertEquals(reviewed, session.draft) }
+        compose.runOnIdle {
+            assertEquals(reviewed, session.draft)
+            // Restore the route, but discover a fresh offer before any paid confirmation.
+            assertEquals(listOf(true, true), probes)
+            val refreshed = requireNotNull(session.engine)
+            assertEquals(initialOffer.uid, refreshed.uid)
+            assertTrue(initialOffer !== refreshed)
+        }
         compose.onNodeWithTag("mesh.submit").assertDoesNotExist()
         compose.onNodeWithTag("mesh.close").performClick()
         compose.runOnIdle { session.show() }
         compose.onNodeWithText("Create").performClick()
-        compose.runOnIdle { assertEquals("", session.draft?.text) }
-        assertEquals(listOf(true), probes)
+        compose.runOnIdle {
+            assertEquals("", session.draft?.text)
+            assertFalse(session.cloudEnabled)
+            assertNull(session.engine)
+        }
+        assertEquals(listOf(true, true), probes)
         assertEquals(0, jobs)
     }
 

@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -81,7 +82,9 @@ class StudioControlsTest {
         toggle(StudioKind.MESH, false)
         toggle(StudioKind.IMAGE, true)
         compose.onNodeWithTag("studio.defaults.image-studio").performScrollTo().performClick()
-        compose.onNodeWithText("4:5").performScrollTo().performClick()
+        // Reveal the ratio row vertically before scrolling its horizontal list of chips.
+        compose.onNodeWithText("Style").performScrollTo()
+        compose.onNodeWithText("4:5").performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
         compose.onNodeWithTag("studio.defaults.save").performClick()
         compose.waitUntil(timeoutMillis = 5000) { StudioPreferences.read(context).image.ratio == "4:5" }
         compose.onNodeWithTag("studio.editor.image-studio").assertDoesNotExist()

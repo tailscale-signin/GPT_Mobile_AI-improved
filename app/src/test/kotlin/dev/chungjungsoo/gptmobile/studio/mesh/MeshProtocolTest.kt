@@ -314,7 +314,16 @@ class MeshProtocolTest {
         assertFalse(state("cancelled").active)
         assertTrue(pending.copy(phase = "paused").canResume)
         assertFalse(pending.copy(phase = "paused", remote = "").canResume)
-        assertEquals(pending, Json.decodeFromString<MeshRecord>(Json.encodeToString(MeshRecord.serializer(), pending)))
+        // Exercise the journal's encoder. A default Json instance can elide a
+        // creation timestamp that happens to equal the clock at encode time.
+        val store = MeshLibrary(folder.root)
+        runBlocking {
+            store.load()
+            store.insert(pending)
+        }
+        val encoded = File(store.directory(pending.id), "asset.json").readText()
+        assertEquals(pending.created.toString(), doc(encoded)["created"].toString())
+        assertEquals(pending, Json.decodeFromString<MeshRecord>(encoded))
     }
 
     @Test

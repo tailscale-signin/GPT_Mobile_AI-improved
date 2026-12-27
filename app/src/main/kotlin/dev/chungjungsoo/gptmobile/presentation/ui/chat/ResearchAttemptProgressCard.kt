@@ -57,8 +57,8 @@ internal fun ResearchAttemptProgressCard(
     val canRetry = (attempt.state.terminal && attempt.state != ResearchAttemptState.COMPLETED) || attempt.state == ResearchAttemptState.BLOCKED_CONFIGURATION
     val needsReconciliation = attempt.nextAction == ResearchNextAction.RECONCILE_REQUESTS
     val root = execution.accepted.rootWorkId
-    val sessions = remember(sourceSessions, root) {
-        sourceSessions.filter { it.snapshot.rootWorkId == root || it.snapshot.rootWorkId.isBlank() && it.turnId == root }
+    val sessions = remember(sourceSessions, execution.accepted) {
+        sourceSessions.filter(execution.accepted::ownsSession)
     }
     val collected = remember(sessions) {
         sessions.maxByOrNull { it.snapshot.updatedAt }?.snapshot?.copy(
@@ -77,6 +77,44 @@ internal fun ResearchAttemptProgressCard(
     val live = !attempt.state.terminal && !needsReconciliation && attempt.state != ResearchAttemptState.BLOCKED_CONFIGURATION
     val delivered = attempt.state == ResearchAttemptState.COMPLETED || attempt.state == ResearchAttemptState.PARTIAL
     var showHistory by rememberSaveable(attempt.attemptId) { mutableStateOf(false) }
+    var monitor by rememberSaveable(attempt.attemptId) {
+        mutableStateOf(live && execution.accepted.reviewedPlan != null)
+    }
+    var finishing by rememberSaveable(attempt.attemptId) { mutableStateOf(false) }
+    val canFinish = live && !paused && onFinishNow != null && attempt.state !in setOf(ResearchAttemptState.SYNTHESIZING, ResearchAttemptState.VALIDATING)
+    if (monitor) {
+        ResearchRunMonitor(
+            execution = execution,
+            policy = acceptedPolicy?.takeIf { it.enabled },
+            sessions = sessions,
+            profileNames = profileNames,
+            readable = readable,
+            live = live,
+            paused = paused,
+            debug = debugMode,
+            actions = ResearchRunActions(
+                close = { monitor = false },
+                pause = onPause,
+                resume = onResume,
+                finish = onFinishNow,
+                stop = onStop,
+                background = onBackground,
+                retry = onRetry,
+                review = onReviewInterruptedRequests,
+                scope = onReviewScope,
+                open = onOpenReport,
+                follow = onContinue
+            )
+        )
+        TaskProgressHeading(presentation, modifier.padding(16.dp))
+        return
+    }
+    if (finishing && canFinish) {
+        ResearchFinishConfirmation(readable, { finishing = false }) {
+            finishing = false
+            onFinishNow?.invoke()
+        }
+    }
     Surface(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -86,6 +124,9 @@ internal fun ResearchAttemptProgressCard(
             TaskProgressHeading(
                 if (paused && live) presentation.copy(headline = "Research paused", working = false, detail = null) else presentation.copy(detail = null)
             )
+            TextButton(onClick = { monitor = true }, modifier = Modifier.testTag("research_open_monitor")) {
+                Text(if (live) "View live research" else "Review research")
+            }
             ResearchLiveProgress(
                 root = root,
                 readable = readable,
@@ -130,8 +171,8 @@ internal fun ResearchAttemptProgressCard(
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (live && !paused && onPause != null) Button(onClick = onPause) { Text("Pause") }
                 if (live && paused && onResume != null) Button(onClick = onResume) { Text("Resume") }
-                if (live && !paused && onFinishNow != null && attempt.state !in setOf(ResearchAttemptState.SYNTHESIZING, ResearchAttemptState.VALIDATING)) {
-                    OutlinedButton(onClick = onFinishNow) { Text("Finish now") }
+                if (canFinish) {
+                    OutlinedButton(onClick = { finishing = true }) { Text("Finish now") }
                 }
                 if (delivered && onOpenReport != null) Button(onClick = onOpenReport) { Text("Open report") }
                 if (delivered && onContinue != null && !needsReconciliation) OutlinedButton(onClick = onContinue) { Text("Continue research") }

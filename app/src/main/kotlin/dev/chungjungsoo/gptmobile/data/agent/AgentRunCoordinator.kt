@@ -1077,7 +1077,8 @@ class AgentRunCoordinator @Inject constructor(
             sourceScope = combined?.requested?.acceptedResearch?.contentScope ?: selection?.scope?.name ?: research.contentScope.name,
             targetSources = sourceGoal,
             requestedModels = combined?.requested?.requestedModels ?: profiles.filter { it.uid in participants }.associate { it.uid to it.model },
-            researchIntelligencePolicyJson = intelligencePolicy
+            researchIntelligencePolicyJson = intelligencePolicy,
+            acceptedTools = request.chatToolConfig
         )
         val accepted = store.execution(root, persistent) ?: error("RESEARCH_ACCEPTANCE_UNAVAILABLE")
         val authorityGuard = if (ineligibleReason == null) {

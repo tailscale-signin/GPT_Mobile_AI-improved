@@ -45,9 +45,13 @@ internal fun ResearchNotificationReport(reportId: String, messageId: Int, room: 
         ResearchReportDialog(
             report = item,
             onDismiss = { dismissed = true },
-            onContinue = {
+            onRecheck = {
                 dismissed = true
-                conversation.continueSavedResearch(item)
+                conversation.continueSavedResearch(it)
+            },
+            onNewQuestion = {
+                dismissed = true
+                conversation.startNewResearchQuestion(it)
             }
         )
     }

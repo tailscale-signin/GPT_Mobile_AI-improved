@@ -1,37 +1,47 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.research
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,8 +53,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
@@ -53,7 +65,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,8 +73,8 @@ import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.research.ReportBlock
 import dev.chungjungsoo.gptmobile.data.research.ReportCheck
 import dev.chungjungsoo.gptmobile.data.research.ReportReference
+import dev.chungjungsoo.gptmobile.data.research.ResearchReferences
 import dev.chungjungsoo.gptmobile.data.research.ResearchReportDocument
-import dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot
 import dev.chungjungsoo.gptmobile.data.research.SavedResearchReport
 import dev.chungjungsoo.gptmobile.data.research.checkSummary
 import dev.chungjungsoo.gptmobile.data.research.comparison
@@ -71,6 +82,7 @@ import dev.chungjungsoo.gptmobile.data.research.document
 import dev.chungjungsoo.gptmobile.data.research.writePdf
 import dev.chungjungsoo.gptmobile.data.research.writeWord
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
+import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
@@ -84,142 +96,250 @@ internal fun ResearchReportDialog(
     report: SavedResearchReport,
     onDismiss: () -> Unit,
     onContinue: (() -> Unit)? = null,
-    allowDownloads: Boolean = true
+    allowDownloads: Boolean = true,
+    onRecheck: ((SavedResearchReport) -> Unit)? = null,
+    onNewQuestion: ((SavedResearchReport) -> Unit)? = null,
+    onLibrary: (() -> Unit)? = null
 ) = key(report.id) {
-    var document by remember { mutableStateOf<ResearchReportDocument?>(null) }
-    var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(report.id) {
-        try {
-            document = withContext(Dispatchers.Default) { report.document() }
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (_: Exception) {
-            failed = true
-        }
-    }
-    FadingDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize().testTag("research_report"),
-            topBar = {
-                TopAppBar(
-                    title = { Text("Research report") },
-                    navigationIcon = { TextButton(onClick = onDismiss) { Text("Back") } }
-                )
-            }
-        ) { padding ->
-            val current = document
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                when {
-                    failed -> Text("This report could not be verified. Reopen it from the original conversation.")
-                    current == null -> CircularProgressIndicator()
-                    else -> ReportBody(current, report.snapshot, allowDownloads && !PrivacyModeStore.active(), onContinue)
+    var revision by remember { mutableStateOf(report) }
+    ResearchTheme {
+        key(revision.id) {
+            var document by remember { mutableStateOf<ResearchReportDocument?>(null) }
+            var failed by remember { mutableStateOf(false) }
+            var versions by rememberSaveable { mutableStateOf(false) }
+            var follow by rememberSaveable { mutableStateOf(false) }
+            val allowFiles = allowDownloads && !PrivacyModeStore.active()
+            LaunchedEffect(revision.id) {
+                try {
+                    document = withContext(Dispatchers.Default) { revision.document() }
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    failed = true
                 }
             }
-        }
-    }
-}
-
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun ReportBody(document: ResearchReportDocument, snapshot: ResearchSnapshot, allowDownloads: Boolean, onContinue: (() -> Unit)?) {
-    var tab by rememberSaveable { mutableStateOf("Report") }
-    var sourceId by rememberSaveable { mutableStateOf<String?>(null) }
-    val references = remember(document) { document.sources.groupBy { it.id }.mapNotNull { it.value.singleOrNull() }.associateBy { it.id } }
-    val source = references[sourceId]
-    val reading = LocalReadingComfort.current
-    val reportScroll = rememberLazyListState()
-    val sourcesScroll = rememberLazyListState()
-    val activityScroll = rememberLazyListState()
-    val checksBySource = remember(document) { document.checks.groupBy { it.sourceId } }
-    val recentTools = remember(snapshot) { snapshot.toolEvents.takeLast(40).asReversed() }
-    val width = if (reading.limitLineWidth) Modifier.widthIn(max = 760.dp) else Modifier
-    Column(width.fillMaxSize().padding(horizontal = 16.dp)) {
-        Text(document.status, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("Report", "Sources", "Activity").forEach { label ->
-                FilterChip(selected = label == tab, onClick = { tab = label }, label = { Text(label) })
-            }
-        }
-        key(tab) {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                state = when (tab) {
-                    "Sources" -> sourcesScroll
-                    "Activity" -> activityScroll
-                    else -> reportScroll
-                },
-                contentPadding = PaddingValues(vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                when (tab) {
-                    "Sources" -> {
-                        if (document.sources.isEmpty()) item { Text("No saved sources for this revision.") }
-                        document.checkSummary()?.let { tally -> item { ComparisonCard(tally, emptySet()) {} } }
-                        items(document.sources) { reference ->
-                            Column {
-                                ReferenceCard(reference, compact = false)
-                                val checks = checksBySource[reference.id].orEmpty()
-                                if (checks.isNotEmpty()) {
-                                    TextButton(onClick = { sourceId = reference.id }) {
-                                        Text("${checks.size} claims · ${checks.count { it.result == "Contradicted" }} contradicted")
+            FadingDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                val current = document
+                Scaffold(
+                    modifier = Modifier.fillMaxSize().testTag("research_report"),
+                    topBar = {
+                        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                            Text("Research report", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            if (current != null && allowFiles) {
+                                IconButton(onClick = { versions = true }) { Icon(Icons.Rounded.History, "Report versions") }
+                                ReportDownloads(current)
+                            }
+                        }
+                    }
+                ) { padding ->
+                    Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                        when {
+                            failed -> Text("This report could not be verified. Reopen it from the original conversation.")
+                            current == null -> CircularProgressIndicator()
+                            else -> ReportBody(current, revision) {
+                                if (onRecheck != null || onContinue != null && revision.id == report.id) {
+                                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        ReadingAction("Continue research", Modifier.weight(1f).testTag("research_report_continue")) {
+                                            when {
+                                                onNewQuestion != null && onRecheck != null -> follow = true
+                                                onRecheck != null -> onRecheck(revision)
+                                                else -> onContinue?.invoke()
+                                            }
+                                        }
+                                        if (onLibrary != null) IconButton(onClick = onLibrary) { Icon(Icons.AutoMirrored.Rounded.LibraryBooks, "Open Library") }
                                     }
                                 }
                             }
                         }
                     }
-                    "Activity" -> {
-                        item {
-                            Text(snapshot.phase, style = MaterialTheme.typography.titleLarge)
-                            Text("${snapshot.searches} searches · ${snapshot.engineResponses} responses · ${snapshot.engineFailures} failures")
-                            Text("${document.checks.count { it.result != "Unchecked" }} claim checks · ${document.checks.count { it.independent }} independently reviewed")
-                        }
-                        items(document.limitations) { Text(it, style = MaterialTheme.typography.bodySmall) }
-                        if (recentTools.isEmpty()) item { Text("No tool outcomes were retained for this revision.") }
-                        items(recentTools) { event ->
-                            val service = event.reader.ifBlank { event.engine }.ifBlank { "Research tool" }
-                            Text("$service · ${event.outcome}", style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                    else -> {
-                        item { Text(document.title, style = MaterialTheme.typography.headlineSmall) }
-                        items(document.limitations) { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        items(document.blocks) { block ->
-                            when (block) {
-                                is ReportBlock.Paragraph -> ReportText(block, references.keys) { sourceId = it }
-                                is ReportBlock.Table -> ComparisonCard(block, references.keys) { sourceId = it }
-                            }
-                        }
+                }
+                if (versions && allowFiles) {
+                    ResearchVersionSheet(revision, { versions = false }) {
+                        versions = false
+                        revision = it
                     }
                 }
-            }
-        }
-        FlowRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (allowDownloads) ReportDownloads(document)
-            if (onContinue != null) {
-                OutlinedButton(onClick = onContinue, modifier = Modifier.testTag("research_report_continue")) {
-                    Text("Continue research")
-                }
-            }
-        }
-    }
-    if (source != null) {
-        FadingDialog(onDismissRequest = { sourceId = null }) {
-            androidx.compose.material3.Surface(shape = MaterialTheme.shapes.large) {
-                LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    item { TextButton(onClick = { sourceId = null }) { Text("Back to report") } }
-                    item { ReferenceCard(source, compact = true) }
-                    items(document.checks.filter { it.sourceId == source.id }) { CheckCard(it, null) }
+                if (follow && onRecheck != null && onNewQuestion != null) {
+                    FadingModalBottomSheet(onDismissRequest = { follow = false }) {
+                        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Continue research", style = MaterialTheme.typography.headlineSmall)
+                            Text("Review the draft and its new deadline before sending. The current report stays unchanged.")
+                            TextButton(onClick = {
+                                follow = false
+                                onRecheck(revision)
+                            }) { Text("Recheck version ${revision.revision}") }
+                            TextButton(onClick = {
+                                follow = false
+                                onNewQuestion(revision)
+                            }) { Text("Ask a new question") }
+                        }
+                    }
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CheckCard(check: ReportCheck, onSource: (() -> Unit)?) {
+private fun ReportBody(document: ResearchReportDocument, report: SavedResearchReport, actions: @Composable () -> Unit) {
+    var tab by rememberSaveable { mutableStateOf("Report") }
+    var filter by rememberSaveable { mutableStateOf("All") }
+    var sourceId by rememberSaveable { mutableStateOf<String?>(null) }
+    val references = remember(document) { ResearchReferences(document) }
+    val source = remember(document, sourceId) { document.sources.singleOrNull { it.id == sourceId && references[it.id] != null } }
+    val reading = LocalReadingComfort.current
+    val reportScroll = rememberLazyListState()
+    val sourcesScroll = rememberLazyListState()
+    val activityScroll = rememberLazyListState()
+    val checksBySource = remember(document) { document.checks.groupBy { it.sourceId } }
+    val conflicts = remember(document) { document.checks.filter { it.result == "Contradicted" || it.counterEvidence.isNotBlank() } }
+    val snapshot = report.snapshot
+    val recentTools = remember(snapshot) { snapshot.toolEvents.takeLast(40).asReversed() }
+    val width = if (reading.limitLineWidth) Modifier.widthIn(max = 760.dp) else Modifier
+    val selected: @Composable (ReportReference) -> Unit = { ref ->
+        LazyColumn(
+            Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            item { TextButton(onClick = { sourceId = null }) { Text("Back to report") } }
+            item { ReferenceCard(ref, references.label(ref.id), compact = true) }
+            items(checksBySource[ref.id].orEmpty()) { CheckCard(it) }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 840.dp
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center) {
+            Column(Modifier.weight(1f, fill = false).then(width).fillMaxSize().padding(horizontal = 16.dp)) {
+                ReadingTabs(listOf("Report", "Sources", "Activity"), tab) { tab = it }
+                key(tab) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        state = when (tab) {
+                            "Sources" -> sourcesScroll
+                            "Activity" -> activityScroll
+                            else -> reportScroll
+                        },
+                        contentPadding = PaddingValues(vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        when (tab) {
+                            "Sources" -> {
+                                item {
+                                    Text("Source record", style = MaterialTheme.typography.headlineSmall)
+                                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf("All", "Fact-checks", "Supports", "Conflicts").forEach { title ->
+                                            FilterChip(selected = title == filter, onClick = { filter = title }, label = { Text(title) })
+                                        }
+                                    }
+                                }
+                                if (filter == "Fact-checks") {
+                                    if (document.checks.isEmpty()) item { Text("No claim checks were retained for this revision.") }
+                                    document.checkSummary()?.let { tally -> item { ComparisonCard(tally, references) {} } }
+                                    items(document.checks) { check ->
+                                        CheckCard(check)
+                                        references[check.sourceId]?.let { number ->
+                                            TextButton(onClick = { sourceId = check.sourceId }) { Text("Open source $number") }
+                                        }
+                                    }
+                                } else {
+                                    val matches = document.sources.filter { ref ->
+                                        val checks = checksBySource[ref.id].orEmpty()
+                                        when (filter) {
+                                            "Supports" -> checks.any { it.result == "Supported" }
+                                            "Conflicts" -> checks.any { it.result == "Contradicted" || it.counterEvidence.isNotBlank() }
+                                            else -> true
+                                        }
+                                    }
+                                    if (matches.isEmpty()) item { Text(if (filter == "All") "No saved sources for this revision." else "No sources match this filter.") }
+                                    items(matches) { ref ->
+                                        Column {
+                                            ReferenceCard(ref, references.label(ref.id), compact = false)
+                                            if (references[ref.id] != null) {
+                                                val checks = checksBySource[ref.id].orEmpty()
+                                                TextButton(onClick = { sourceId = ref.id }) {
+                                                    Text("View passage · ${checks.size} claims · ${checks.count { it.result == "Contradicted" }} contradicted")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            "Activity" -> {
+                                item {
+                                    Text("Run history", style = MaterialTheme.typography.headlineSmall)
+                                    Text(document.status)
+                                    Text("${snapshot.searches} searches · ${snapshot.engineResponses} responses · ${snapshot.engineFailures} failures")
+                                    Text("${document.checks.count { it.result != "Unchecked" }} claim checks · ${document.checks.count { it.independent }} independently reviewed")
+                                }
+                                items(document.limitations) { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                if (recentTools.isEmpty()) item { Text("No tool outcomes were retained for this revision.") }
+                                items(recentTools) { event ->
+                                    val service = event.reader.ifBlank { event.engine }.ifBlank { "Research tool" }
+                                    Text("$service · ${event.outcome}", style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                            else -> {
+                                item {
+                                    val partial = !document.status.startsWith("Complete")
+                                    val accent = readingAccent(partial)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("${report.topic.uppercase()}   /   V${report.revision}", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                        Text(
+                                            if (partial) "Partial coverage" else "Complete",
+                                            Modifier.background(accent.copy(alpha = 0.13f), RoundedCornerShape(24.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+                                            color = accent,
+                                            style = MaterialTheme.typography.labelMedium
+                                        )
+                                    }
+                                    Text(document.title, Modifier.padding(top = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.headlineLarge)
+                                    Text(document.status.substringAfterLast(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                if (document.status.startsWith("Partial")) {
+                                    document.limitations.firstOrNull()?.let { reason -> item { Text(reason, color = readingAccent(true)) } }
+                                }
+                                val firstProse = document.blocks.indexOfFirst { it is ReportBlock.Paragraph && !it.heading }.coerceAtLeast(0)
+                                itemsIndexed(document.blocks) { index, block ->
+                                    when (block) {
+                                        is ReportBlock.Paragraph -> ReportText(block, references) { sourceId = it }
+                                        is ReportBlock.Table -> ComparisonCard(block, references) { sourceId = it }
+                                    }
+                                    if (index == firstProse && conflicts.isNotEmpty()) {
+                                        val accent = readingAccent(true)
+                                        val conflict = conflicts.first()
+                                        Column(Modifier.padding(top = 14.dp).fillMaxWidth().background(accent.copy(alpha = 0.12f), RoundedCornerShape(16.dp)).padding(14.dp)) {
+                                            Text("Where the result changes", style = MaterialTheme.typography.titleSmall, color = accent)
+                                            Text(conflict.counterEvidence.ifBlank { conflict.rationale.ifBlank { conflict.text } }, style = MaterialTheme.typography.bodyMedium)
+                                            TextButton(onClick = {
+                                                tab = "Sources"
+                                                filter = "Conflicts"
+                                            }) { Text("Review conflicting evidence") }
+                                        }
+                                    }
+                                }
+                                if (document.limitations.isNotEmpty()) {
+                                    item { Text("Limits", style = MaterialTheme.typography.titleLarge) }
+                                    items(document.limitations) { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                                }
+                            }
+                        }
+                    }
+                }
+                actions()
+            }
+            if (source != null && wide) {
+                BackHandler { sourceId = null }
+                Box(Modifier.width(350.dp)) { key(source.id) { selected(source) } }
+            }
+        }
+        if (source != null && !wide) FadingModalBottomSheet(onDismissRequest = { sourceId = null }) { selected(source) }
+    }
+}
+
+@Composable
+private fun CheckCard(check: ReportCheck) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val status = check.result + if (check.independent) " · Independently reviewed" else ""
@@ -228,19 +348,18 @@ private fun CheckCard(check: ReportCheck, onSource: (() -> Unit)?) {
             check.quote?.let { Text("“$it”", style = MaterialTheme.typography.bodyMedium) }
             if (check.rationale.isNotBlank()) Text(check.rationale, style = MaterialTheme.typography.bodySmall)
             if (check.counterEvidence.isNotBlank()) Text("Counterevidence · ${check.counterEvidence}", style = MaterialTheme.typography.bodySmall)
-            if (onSource != null) TextButton(onClick = onSource) { Text("View [${check.sourceId}]") }
         }
     }
 }
 
 @Composable
-private fun ReferenceCard(reference: ReportReference, compact: Boolean) {
+private fun ReferenceCard(reference: ReportReference, label: String, compact: Boolean) {
     val handler = LocalUriHandler.current
     var failure by remember { mutableStateOf(false) }
     var expanded by rememberSaveable(reference.id) { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("[${reference.id}] ${reference.title}", style = MaterialTheme.typography.titleMedium)
+            Text("$label ${reference.title}", style = MaterialTheme.typography.titleMedium)
             Text(reference.description, style = MaterialTheme.typography.labelMedium)
             reference.published.takeIf { it.isNotBlank() }?.let { Text("Published $it", style = MaterialTheme.typography.bodySmall) }
             if (reference.passage.isNotBlank()) {
@@ -261,18 +380,20 @@ private fun ReferenceCard(reference: ReportReference, compact: Boolean) {
     }
 }
 
-private val inlineId = Regex("""\[(S[0-9a-f]{1,16})]""")
-
 @Composable
-private fun ReportText(block: ReportBlock.Paragraph, references: Set<String>, onSource: (String) -> Unit) {
-    val linkStyle = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline, fontWeight = FontWeight.Bold))
+private fun ReportText(block: ReportBlock.Paragraph, references: ResearchReferences, onSource: (String) -> Unit) {
+    val linkStyle = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, background = MaterialTheme.colorScheme.primaryContainer, fontWeight = FontWeight.Bold))
     val content = buildAnnotatedString {
         var start = 0
-        for (citation in inlineId.findAll(block.value)) {
+        for (citation in ResearchReferences.citation.findAll(block.value)) {
             val id = citation.groupValues[1]
-            if (id !in references) continue
+            val number = references[id]
             append(block.value.substring(start, citation.range.first))
-            withLink(LinkAnnotation.Clickable(id, linkStyle) { onSource(id) }) { append(citation.value) }
+            if (number == null) {
+                append("[Unresolved]")
+            } else {
+                withLink(LinkAnnotation.Clickable(id, linkStyle) { onSource(id) }) { append(" $number ") }
+            }
             start = citation.range.last + 1
         }
         append(block.value.substring(start))
@@ -290,13 +411,13 @@ private fun ReportText(block: ReportBlock.Paragraph, references: Set<String>, on
 }
 
 @Composable
-private fun ComparisonCard(table: ReportBlock.Table, references: Set<String>, onSource: (String) -> Unit) {
+private fun ComparisonCard(table: ReportBlock.Table, references: ResearchReferences, onSource: (String) -> Unit) {
     val series = remember(table) { table.comparison() }
     var mode by rememberSaveable(table) { mutableStateOf(if (series == null) "Table" else "Chart") }
     Card(Modifier.fillMaxWidth().testTag("research_report_visual")) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (series != null) {
-                Text(table.columns[series.column], style = MaterialTheme.typography.titleMedium)
+                ReportText(ReportBlock.Paragraph(table.columns[series.column], heading = true), references, onSource)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("Chart", "Table", "Diagram").forEach { label ->
                         FilterChip(selected = mode == label, onClick = { mode = label }, label = { Text(label) })
@@ -316,15 +437,19 @@ private fun ComparisonCard(table: ReportBlock.Table, references: Set<String>, on
                     }
                 }
             } else {
-                val color = MaterialTheme.colorScheme.primary
+                val track = MaterialTheme.colorScheme.outlineVariant
+                val colors = listOf(Color(0xFF38CFB3), Color(0xFF9482FF), Color(0xFFFF9E68), Color(0xFF5BADF4), Color(0xFFFF77AD), Color(0xFFDEBA40))
                 if (mode == "Diagram") Text("Circle area represents the value.", style = MaterialTheme.typography.bodySmall)
                 table.rows.forEachIndexed { index, row ->
+                    val color = colors[index % colors.size]
                     val fraction = (series.values[index] / series.maximum).toFloat()
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.weight(1f)) { ReportText(ReportBlock.Paragraph(row.first()), references, onSource) }
                         Canvas(Modifier.weight(1f).height(if (mode == "Chart") 16.dp else 56.dp)) {
                             if (mode == "Chart") {
-                                drawRect(color, size = Size(size.width * fraction, size.height))
+                                val corner = CornerRadius(size.height / 2f)
+                                drawRoundRect(track, cornerRadius = corner)
+                                if (fraction > 0f) drawRoundRect(color, size = Size(size.width * fraction, size.height), cornerRadius = corner)
                             } else {
                                 val radius = size.minDimension * sqrt(fraction) / 2f
                                 drawCircle(color, radius, center = Offset(size.width / 2f, size.height / 2f))
@@ -371,7 +496,7 @@ private fun ReportDownloads(document: ResearchReportDocument) {
     val pdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { save(it, "pdf") }
     val word = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.wordprocessingml.document")) { save(it, "docx") }
     Box {
-        Button(onClick = { expanded = true }, enabled = pending == null, modifier = Modifier.testTag("research_report_download")) { Text("Download") }
+        IconButton(onClick = { expanded = true }, enabled = pending == null, modifier = Modifier.testTag("research_report_download")) { Icon(Icons.Rounded.Download, "Download") }
         androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             for ((label, format) in listOf("PDF" to "pdf", "Word (.docx)" to "docx")) {
                 androidx.compose.material3.DropdownMenuItem(text = { Text(label) }, onClick = {

@@ -40,19 +40,34 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.data.research.SavedResearchReport
 import dev.chungjungsoo.gptmobile.data.research.feature.AutoExamination
 import dev.chungjungsoo.gptmobile.data.research.feature.ScientificAppraisalMode
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
 import dev.chungjungsoo.gptmobile.presentation.common.glassWindowBackdrop
+import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchLibraryDialog
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun DeepResearchSettingsScreen(onClose: () -> Unit, viewModel: DeepResearchSettingsViewModel = hiltViewModel()) = ResearchFeatureScreen(onClose, viewModel)
+internal fun DeepResearchSettingsScreen(
+    onClose: () -> Unit,
+    onOpenResearch: () -> Unit,
+    onContinueResearch: (SavedResearchReport) -> Unit
+) = ResearchLibraryDialog(
+    onDismiss = onClose,
+    onContinue = onContinueResearch,
+    onNewQuestion = { onOpenResearch() },
+    onNewResearch = onOpenResearch
+)
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun ResearchFeatureScreen(onClose: () -> Unit, viewModel: DeepResearchSettingsViewModel = hiltViewModel()) {
+internal fun ResearchFeatureScreen(
+    onClose: () -> Unit,
+    viewModel: DeepResearchSettingsViewModel = hiltViewModel(),
+    initialTab: Int = 4
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val topicCounts by viewModel.topicCounts.collectAsStateWithLifecycle()
@@ -74,7 +89,7 @@ internal fun ResearchFeatureScreen(onClose: () -> Unit, viewModel: DeepResearchS
     val rows by viewModel.archiveRows.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val topics by viewModel.topics.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(initialTab) }
     var settingsCategory by rememberSaveable { mutableIntStateOf(0) }
     var showImport by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -319,7 +334,7 @@ internal fun ResearchFeatureScreen(onClose: () -> Unit, viewModel: DeepResearchS
                         if (tab == 0) {
                             item {
                                 SettingsPanel("What would you like to explore?") {
-                                    Text("Search scholarly sources and keep useful studies in your research library. For a full web research report, choose Research when creating a chat.")
+                                    Text("Search scholarly sources or preview a citation import. Saved studies are available in Library.")
                                     OutlinedTextField(discoverQuery, { discoverQuery = it.take(500) }, label = { Text("Research question or keywords") }, modifier = Modifier.fillMaxWidth())
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         OutlinedButton(onClick = { viewModel.discover(discoverQuery) }, enabled = enabled && discoverQuery.isNotBlank()) { Text("Search studies") }

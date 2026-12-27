@@ -112,6 +112,7 @@ fun ToolConnectionsScreen(
     onMarketplaceClick: () -> Unit = {},
     onWebCatalogClick: () -> Unit = onMarketplaceClick,
     onOpenGitHubConversation: (Int) -> Unit = {},
+    onOpenResearch: (String?) -> Unit = {},
     openPlugin: String = "",
     onPluginOpened: () -> Unit = {},
     onAddConnectionClick: () -> Unit,
@@ -571,7 +572,17 @@ fun ToolConnectionsScreen(
                 dev.chungjungsoo.gptmobile.data.model.ToolServiceDefinition(pluginId, it.name, "", "connection", supportsGenericSettings = true)
             }
         if (pluginSettingsDestination(plugin) == PluginSettingsDestination.DEEP_RESEARCH) {
-            DeepResearchSettingsScreen(onClose = { pluginSettings = null })
+            DeepResearchSettingsScreen(
+                onClose = { pluginSettings = null },
+                onOpenResearch = {
+                    pluginSettings = null
+                    onOpenResearch(null)
+                },
+                onContinueResearch = { report ->
+                    pluginSettings = null
+                    onOpenResearch(report.id)
+                }
+            )
         } else if (pluginSettingsDestination(plugin) == PluginSettingsDestination.VOICE) {
             AlertDialog(
                 onDismissRequest = { pluginSettings = null },

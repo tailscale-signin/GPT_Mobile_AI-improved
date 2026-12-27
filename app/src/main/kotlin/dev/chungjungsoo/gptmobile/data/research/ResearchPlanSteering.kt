@@ -14,7 +14,8 @@ data class ResearchPlanReview(
     val attempt: ResearchAttempt,
     val revision: Int,
     val planDigest: String,
-    val plan: ResearchPlanContract
+    val plan: ResearchPlanContract,
+    val reviewedFormat: ResearchOutputFormat? = null
 )
 
 @Serializable
@@ -76,19 +77,19 @@ internal const val FROZEN_RESEARCH_SCOPE_MESSAGE = "This Combined writer has a s
 
 /** Operational read projection only: the archived snapshot and all captured source versions stay intact. */
 internal fun ResearchPlanReview.deliveryProjection(snapshot: ResearchSnapshot): ResearchSnapshot {
-    if (revision == 0) return snapshot
+    if (revision == 0 && reviewedFormat == null) return snapshot
     require(snapshot.taskId.isBlank() || snapshot.taskId == taskId) { "RESEARCH_CHECKPOINT_TASK_MISMATCH" }
     require(snapshot.rootWorkId.isBlank() || snapshot.rootWorkId == rootWorkId) { "RESEARCH_CHECKPOINT_ROOT_MISMATCH" }
     require(snapshot.taskChatId == 0 || snapshot.taskChatId == chatId) { "RESEARCH_CHECKPOINT_CHAT_MISMATCH" }
     val selected = snapshot.withQuestionPlan(plan, revision)
     val retained = plan.questions.mapTo(hashSetOf()) { it.id }
-    return selected.copy(taskId = taskId, rootWorkId = rootWorkId, taskChatId = chatId, claims = selected.claims.filter { it.questionId in retained })
+    return selected.copy(reviewedFormat = reviewedFormat, taskId = taskId, rootWorkId = rootWorkId, taskChatId = chatId, claims = selected.claims.filter { it.questionId in retained })
 }
 
 /** Compiled user selection metadata, separate from untrusted source prose and independent task goals. */
 internal fun ResearchCorpus.activeQuestionScope(request: String, expectedChatId: Int? = null, expectedRootWorkId: String? = null): JsonObject? {
-    if (questionScopeRevision == 0) return null
-    require(questionScopeRevision > 0 && taskChatId > 0 && rootWorkId.isNotBlank() && rootWorkId.length <= 256)
+    if (questionScopeRevision == 0 && (reviewedFormat == null || questions.isEmpty())) return null
+    require(questionScopeRevision >= 0 && taskChatId > 0 && rootWorkId.isNotBlank() && rootWorkId.length <= 256)
     require(taskId == researchHash("task:$rootWorkId") && task.trim() == request.trim()) { "RESEARCH_CHECKPOINT_TASK_MISMATCH" }
     require(expectedChatId == null || expectedChatId == taskChatId) { "RESEARCH_CHECKPOINT_CHAT_MISMATCH" }
     require(expectedRootWorkId == null || expectedRootWorkId == rootWorkId) { "RESEARCH_CHECKPOINT_ROOT_MISMATCH" }
@@ -96,7 +97,8 @@ internal fun ResearchCorpus.activeQuestionScope(request: String, expectedChatId:
     require(questions.all { it.id.matches(Regex("[A-Za-z0-9_-]{1,64}")) && it.text.isNotBlank() && it.text.length <= 1000 })
     return buildJsonObject {
         put("schema", "research.active-question-scope.v1")
-        put("origin", "USER_SAVED_QUESTION_SELECTION")
+        put("origin", if (questionScopeRevision == 0) "USER_REVIEWED_PLAN" else "USER_SAVED_QUESTION_SELECTION")
+        reviewedFormat?.let { put("report_format", it.name) }
         put("effect", "RESEARCH_SUBTASK_ONLY")
         put("task_id", taskId)
         put("root_work_id", rootWorkId)

@@ -537,6 +537,35 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
         } else {
             val conversation: dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel = hiltViewModel()
             val activeChat by conversation.chatRoom.collectAsStateWithLifecycle()
+            val startupReport by it.savedStateHandle.getStateFlow("researchDraftId", "").collectAsStateWithLifecycle()
+            if (startupReport.isNotBlank() && it.arguments?.getBoolean("startup") == true) {
+                val handle = it.savedStateHandle
+                val startup by conversation.startupSelection.collectAsStateWithLifecycle()
+                val loaded by conversation.isLoaded.collectAsStateWithLifecycle()
+                val context = androidx.compose.ui.platform.LocalContext.current
+                LaunchedEffect(startupReport, loaded, startup.ready, startup.updating, startup.mode) {
+                    if (!loaded || !startup.ready || startup.updating) return@LaunchedEffect
+                    val report = try {
+                        if (startup.mode == dev.chungjungsoo.gptmobile.data.model.NewChatType.RESEARCH &&
+                            !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()
+                        ) {
+                            dev.chungjungsoo.gptmobile.data.research.ResearchReportLibrary(context.applicationContext).open(startupReport)
+                        } else {
+                            null
+                        }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }
+                    handle["researchDraftId"] = ""
+                    if (report != null && report.id == startupReport && !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()) {
+                        conversation.continueSavedResearch(report)
+                    } else {
+                        android.widget.Toast.makeText(context, "This saved revision is unavailable for research.", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
             val reportId = it.arguments?.getString("researchReportId").orEmpty()
             if (reportId.isNotEmpty() && activeChat.id == chatId) {
                 dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchNotificationReport(
@@ -943,6 +972,10 @@ fun NavGraphBuilder.settingNavigation(
                 onPluginOpened = { entry.savedStateHandle["openPlugin"] = "" },
                 onLaunchOAuth = onLaunchOAuth,
                 onOpenGitHubConversation = { id -> navController.navigate("chat_room/$id") },
+                onOpenResearch = { id ->
+                    navController.navigate(Route.STARTUP_CHAT + "&startupChatMode=RESEARCH")
+                    if (id != null) navController.currentBackStackEntry?.savedStateHandle?.set("researchDraftId", id)
+                },
                 onNavigationClick = { navController.navigateUp() },
                 onMarketplaceClick = { navController.navigate(Route.MCP_MARKETPLACE) },
                 onWebCatalogClick = {

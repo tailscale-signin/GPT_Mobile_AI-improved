@@ -7367,7 +7367,8 @@ class ChatRepositoryImpl @Inject constructor(
                 sourceScope = chatToolConfig?.combined?.requested?.acceptedResearch?.contentScope ?: chatToolConfig?.research?.scope?.name ?: research.contentScope.name,
                 targetSources = sourceGoal,
                 requestedModels = chatToolConfig?.combined?.requested?.requestedModels ?: admittedProfiles.associate { it.uid to it.model },
-                researchIntelligencePolicyJson = intelligencePolicy
+                researchIntelligencePolicyJson = intelligencePolicy,
+                acceptedTools = chatToolConfig
             )?.let { accepted -> stage?.acceptedTask?.validate(accepted) }
         }
         if (taskRecovery != null) {

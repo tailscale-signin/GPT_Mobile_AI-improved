@@ -1,11 +1,11 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -17,8 +17,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
@@ -40,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
@@ -66,8 +70,8 @@ internal fun ResearchContentScope.displayName(): String = when (this) {
 private enum class ResearchPicker(val title: String) {
     DEPTH("Research depth"),
     TIME("Maximum duration"),
-    SCOPE("Source type"),
-    PROFILE("AI profile")
+    PARTICIPANTS("Who answers"),
+    PROFILE("Research processing")
 }
 
 /** One setting owns both the slider and the count. Nothing in this editor dispatches a request. */
@@ -99,27 +103,53 @@ internal fun ResearchRunOptions(
     val colors = MaterialTheme.colorScheme
     val label = retrievalProfileLabel(route, choices)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ResearchChoice(current.scope.displayName(), "Source type", Icons.Rounded.Public, "research_scope", editable) {
-                picker = ResearchPicker.SCOPE
-            }
-            ResearchChoice("$count sources", "Source target", Icons.Rounded.Layers, "research_sources", editable, highlighted = true) {
-                picker = ResearchPicker.DEPTH
-            }
-            ResearchChoice("$minutes min", "Maximum duration", Icons.Rounded.Schedule, "research_duration", editable) {
-                picker = ResearchPicker.TIME
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = colors.surfaceContainer,
+            border = BorderStroke(1.dp, colors.outlineVariant)
+        ) {
+            Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                listOf(
+                    Triple(ResearchContentScope.WEB_ONLY, "Web", Icons.Rounded.Public),
+                    Triple(ResearchContentScope.PAPERS_ONLY, "Papers", Icons.Rounded.MenuBook),
+                    Triple(ResearchContentScope.WEB_AND_PAPERS, "Both", Icons.Rounded.Layers)
+                ).forEach { (scope, name, icon) ->
+                    val active = current.scope == scope
+                    Surface(
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            .testTag(if (scope == ResearchContentScope.WEB_ONLY) "research_scope" else "research_scope_${scope.name}")
+                            .semantics { selected = active },
+                        onClick = { onChange(current.copy(scope = scope)) },
+                        enabled = editable,
+                        color = if (active) colors.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                        shape = RoundedCornerShape(12.dp),
+                        border = if (active) BorderStroke(1.dp, colors.primary.copy(alpha = 0.40f)) else null
+                    ) {
+                        Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            val tint = if (active) colors.primary else colors.onSurfaceVariant
+                            Icon(icon, null, Modifier.size(16.dp), tint = tint)
+                            Text(name, Modifier.padding(start = 5.dp), style = MaterialTheme.typography.labelLarge, color = tint)
+                        }
+                    }
+                }
             }
         }
-        HorizontalDivider(color = colors.outlineVariant)
         val motionEnabled = voiceMotionEnabled() && !LocalReadingComfort.current.reduceDecorativeEffects
         val selectEffort: (IntelligenceEffort) -> Unit = { next ->
             onChange(current.withEffortPreset(next))
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Research depth", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-            IntelligenceSliderTitle(effort, colors.surface, motionEnabled, Modifier.weight(1f))
+            TextButton(
+                enabled = editable,
+                modifier = Modifier.testTag("research_sources"),
+                onClick = { picker = ResearchPicker.DEPTH }
+            ) {
+                Text("$count sources")
+                Icon(Icons.Rounded.Layers, null, Modifier.padding(start = 6.dp).size(16.dp))
+            }
         }
-        Column(Modifier.padding(top = 16.dp)) {
+        Column {
             IntelligenceSlider(
                 effort = effort,
                 onSelect = selectEffort,
@@ -133,26 +163,22 @@ internal fun ResearchRunOptions(
             IntelligenceSliderLabels(effort, colors.surface, editable, motionEnabled, "research_effort_", selectEffort)
         }
         HorizontalDivider(color = colors.outlineVariant)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TextButton(
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("research_profile"),
-                enabled = editable,
-                contentPadding = PaddingValues(horizontal = 4.dp),
-                onClick = { picker = ResearchPicker.PROFILE }
-            ) {
-                Column(Modifier.weight(1f, fill = false)) {
-                    participantLabel?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    Text(
-                        label,
-                        style = if (participantLabel == null) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelSmall,
-                        maxLines = if (participantLabel == null) 2 else 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Icon(Icons.Rounded.ExpandMore, "Choose AI profile", Modifier.size(18.dp))
-            }
-            action?.invoke()
+        ResearchOptionRow("Time limit", "$minutes min", Icons.Rounded.Schedule, "research_duration", editable) {
+            picker = ResearchPicker.TIME
         }
+        if (participants != null) {
+            ResearchOptionRow("Who answers", participantLabel ?: "Select", Icons.Rounded.PersonOutline, "research_participants", editable) {
+                picker = ResearchPicker.PARTICIPANTS
+            }
+        }
+        ResearchOptionRow("Processing", label, Icons.Rounded.DesktopWindows, "research_profile", editable) {
+            picker = ResearchPicker.PROFILE
+        }
+        if (effort.isProOrUltra) {
+            val speed = if (effort == IntelligenceEffort.ULTRA) "Ultra can read more pages in parallel. " else ""
+            Text("${speed}One target across all profiles. Failed reads and duplicates can leave a gap.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+        action?.invoke()
         problem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.error) }
     }
     val open = picker ?: return
@@ -163,15 +189,7 @@ internal fun ResearchRunOptions(
         ) {
             Text(open.title, style = MaterialTheme.typography.titleLarge)
             when (open) {
-                ResearchPicker.SCOPE -> {
-                    Text("All agents share one target of $count distinct sources.", style = MaterialTheme.typography.bodyMedium)
-                    ResearchContentScope.entries.forEach { scope ->
-                        ResearchPickerRow(scope.displayName(), scope == current.scope, "research_scope_${scope.name}", editable) {
-                            onChange(current.copy(scope = scope))
-                            picker = null
-                        }
-                    }
-                }
+                ResearchPicker.PARTICIPANTS -> participants?.invoke()
                 ResearchPicker.DEPTH -> {
                     Text("One total across all agents and source types. Duplicate pages, failed reads and abstracts alone don’t count.", style = MaterialTheme.typography.bodyMedium)
                     levels.forEach { preset ->
@@ -213,9 +231,7 @@ internal fun ResearchRunOptions(
                     ) { Text("Apply limit") }
                 }
                 ResearchPicker.PROFILE -> {
-                    participants?.invoke()
-                    Text("Research processing", style = MaterialTheme.typography.titleMedium)
-                    Text("Choose where research runs. Switching routes clears the fallback for this chat.", style = MaterialTheme.typography.bodySmall)
+                    Text("Choose where research runs. Switching routes clears the fallback. Internet searches and Gateway page reading still use their own permissions.", style = MaterialTheme.typography.bodySmall)
                     choices.forEachIndexed { index, choice ->
                         choice.selection?.let { value ->
                             ResearchPickerRow(choice.label, route == value, "research_route_$index", editable && choice.selectable) {
@@ -233,29 +249,19 @@ internal fun ResearchRunOptions(
 }
 
 @Composable
-private fun ResearchChoice(
-    label: String,
-    description: String,
-    icon: ImageVector,
-    tag: String,
-    enabled: Boolean,
-    highlighted: Boolean = false,
-    onClick: () -> Unit
-) {
+internal fun ResearchOptionRow(label: String, value: String, icon: ImageVector, tag: String, enabled: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.heightIn(min = 48.dp).testTag(tag).semantics { contentDescription = description },
-        shape = RoundedCornerShape(24.dp),
-        enabled = enabled,
-        border = BorderStroke(1.dp, if (highlighted) colors.primary.copy(alpha = 0.4f) else colors.outlineVariant),
-        color = if (highlighted) colors.primaryContainer else colors.surfaceContainerHigh,
-        contentColor = if (highlighted) colors.onPrimaryContainer else colors.onSurface
-    ) {
-        Row(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Icon(icon, null, Modifier.size(15.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium)
+    Column {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag).clickable(enabled = enabled, onClick = onClick),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, null, Modifier.size(18.dp), tint = colors.primary)
+            Text(label, Modifier.weight(1f).padding(horizontal = 10.dp), style = MaterialTheme.typography.labelLarge)
+            Text(value, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Icon(Icons.Rounded.ChevronRight, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
         }
+        HorizontalDivider(color = colors.outlineVariant)
     }
 }
 

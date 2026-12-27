@@ -62,6 +62,7 @@ internal fun ResearchProgressCard(
     val snapshot = remember(sessions, latest) {
         latest.snapshot.copy(sources = sessions.flatMap { it.snapshot.sources }, claims = sessions.flatMap { it.snapshot.claims })
     }
+    var finishing by remember(latest.turnId) { mutableStateOf(false) }
     val collecting = activeSessions.any { session -> session.snapshot.phase.lowercase().let { phase -> !phase.contains("report") && !phase.contains("writing") && !phase.contains("summary") && !phase.contains("handoff") && phase !in setOf("complete", "completed", "ready") } }
     val writing = activeRunIds.isNotEmpty() && !collecting
     val active = collecting || writing
@@ -137,7 +138,7 @@ internal fun ResearchProgressCard(
                 if ((active || paused) && cancel != null) OutlinedButton(onClick = cancel) { Text("Stop") }
                 androidx.compose.material3.TextButton(onClick = { showWorkflow = true }) { Text("Workflow") }
                 if (collecting && !paused) {
-                    OutlinedButton(onClick = { activeSessions.forEach { stop(it.runId) } }) {
+                    OutlinedButton(onClick = { finishing = true }) {
                         androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Stop, contentDescription = null)
                         Text("Finish now", modifier = Modifier.padding(start = 6.dp))
                     }
@@ -149,6 +150,12 @@ internal fun ResearchProgressCard(
                     if (onContinue == null && (!snapshot.complete || readable < snapshot.targetSources)) OutlinedButton(onClick = { onRecovery("Continue research") }) { Text("Continue research") }
                 }
             }
+        }
+    }
+    if (finishing && collecting && !paused) {
+        ResearchFinishConfirmation(readable, { finishing = false }) {
+            finishing = false
+            activeSessions.forEach { stop(it.runId) }
         }
     }
     if (expanded) ResearchEvidenceDetails(sessions, debugMode) { expanded = false }

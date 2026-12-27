@@ -13,6 +13,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentRunCoordinator
 import dev.chungjungsoo.gptmobile.data.agent.AgentRunRequest
 import dev.chungjungsoo.gptmobile.data.agent.CombinedCollectionPolicy
 import dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.PhotoIntelligence
 import dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord
 import dev.chungjungsoo.gptmobile.data.agent.ProviderWaitDeadline
@@ -51,6 +52,7 @@ import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticContentMode
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportScope
 import dev.chungjungsoo.gptmobile.data.diagnostics.ForensicExportConsent
 import dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace
+import dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy
 import dev.chungjungsoo.gptmobile.data.github.GatewayOwnedTurnPolicy
 import dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins
 import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
@@ -66,6 +68,7 @@ import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.ConversationDelegationSettings
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
+import dev.chungjungsoo.gptmobile.data.model.RetrievalProfileMode
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.model.availableNewChatTypes
 import dev.chungjungsoo.gptmobile.data.model.delegationFor
@@ -85,6 +88,11 @@ import dev.chungjungsoo.gptmobile.data.repository.LocalModelRepository
 import dev.chungjungsoo.gptmobile.data.repository.ModelCatalogRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
+import dev.chungjungsoo.gptmobile.data.research.ResearchQuestion
+import dev.chungjungsoo.gptmobile.data.research.ReviewedResearchPlan
+import dev.chungjungsoo.gptmobile.data.research.SavedResearchReport
+import dev.chungjungsoo.gptmobile.data.research.restoredResearchEffort
+import dev.chungjungsoo.gptmobile.data.retrieval.RetrievalProfileResolver
 import dev.chungjungsoo.gptmobile.data.voice.VoiceAdmissionStage
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTurnAdmission
 import dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate
@@ -1982,6 +1990,7 @@ class ChatViewModel @Inject constructor(
         val models = _chatPlatformModels.value
         val next = nextMessageProfileUid.value
         val tools = _chatToolConfig.value
+        val plan = approvedResearchPlan
         val settings = featureSettings.value
         return {
             val current = _chatRoom.value
@@ -2000,6 +2009,7 @@ class ChatViewModel @Inject constructor(
                 _chatPlatformModels.value == models &&
                 nextMessageProfileUid.value == next &&
                 _chatToolConfig.value == tools &&
+                plan == approvedResearchPlan &&
                 live.llamaReasoningModes == settings.llamaReasoningModes &&
                 live.profileReasoningPreferences == settings.profileReasoningPreferences &&
                 live.gatewayAutomatic == settings.gatewayAutomatic &&
@@ -2327,6 +2337,9 @@ class ChatViewModel @Inject constructor(
             }
             val settings = featureSettings.value
             tools.copy(
+                reviewedResearchPlan = approvedResearchPlan?.takeIf {
+                    tools.research?.researchToggle == true && it.matches(questionText) && tools.voiceResponsePolicy == null
+                },
                 photoTextOnly = attachments.isEmpty() && savedStateHandle.get<Boolean>("photoTextOnly") == true,
                 answerDetail = dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.forNewMessage(
                     tools.intelligenceEffort,
@@ -2646,6 +2659,7 @@ class ChatViewModel @Inject constructor(
                         }
                         if (transcriptWindow.value.end != null) returnToLatest()
                         pendingResearchContinuation = null
+                        approvedResearchPlan = null
                         attempt.finish("DURABLY_QUEUED")
                         markStartupTurnAccepted(roomId)
                         if (nextMessageProfileUid.value == oneMessageUid) savedStateHandle["nextMessageProfileUid"] = null
@@ -2680,6 +2694,7 @@ class ChatViewModel @Inject constructor(
             _selectedAttachments.value = emptyList()
             if (transcriptWindow.value.end != null) returnToLatest()
             pendingResearchContinuation = null
+            approvedResearchPlan = null
             attempt.finish("SESSION_QUEUED")
             return
         }
@@ -3504,7 +3519,7 @@ class ChatViewModel @Inject constructor(
         if (needsReview && reviewed?.execution != record) return
         if (!record.attempt.state.terminal && record.attempt.state != dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.BLOCKED_CONFIGURATION) return
         if (record.requiresFreshDraft(System.currentTimeMillis())) {
-            prepareResearchDraft(record.accepted.taskText, record.accepted.targetSources)
+            prepareResearchDraft(record.accepted.taskText, record.accepted.targetSources, savedEffort = record.accepted.effortPreset)
             return
         }
         val turn = _groupedMessages.value.userMessages.indexOfFirst { it.id == record.accepted.originatingUserMessageId }
@@ -3830,6 +3845,106 @@ class ChatViewModel @Inject constructor(
     }
 
     // A continuation belongs to one explicit send, never to the permanent conversation defaults.
+    // Never write draft objectives to settings. The normal send/queue path freezes
+    // the reviewed plan only after profile, network and privacy preflight succeed.
+    private var approvedResearchPlan: ReviewedResearchPlan? = null
+    private val _pendingResearchEffort = MutableStateFlow(false)
+    internal val pendingResearchEffort = _pendingResearchEffort.asStateFlow()
+    private var onResearchEffortChosen: ((IntelligenceEffort) -> Unit)? = null
+
+    /** Capability probe only. The question and attachments stay on the phone. Dispatch rechecks authority. */
+    internal suspend fun checkResearchGateway(): Boolean {
+        val factory = researchRuntimeFactory ?: return false
+        val selection = _chatToolConfig.value.research ?: return false
+        val settings = selection.intelligence ?: featureSettings.value.researchFeature.intelligence ?: return false
+        if (!selection.researchToggle || !settings.enabled || !settings.supported) return false
+        val route = settings.defaultProfile
+        if (route.mode == RetrievalProfileMode.DEVICE_LOCAL) return false
+        val room = _chatRoom.value
+        val active = nextMessageProfileUid.value ?: room.combinedPrimaryUid
+            ?: _activePlatformUids.value.firstOrNull { it !in _disabledPlatformUids.value } ?: return false
+        val current = captureSendSelection()
+        return try {
+            val verified = withTimeoutOrNull(6_000L) {
+                val profiles = settingRepository.fetchPlatformV2s()
+                val gateways = linkedSetOf<String>()
+                val candidates = profiles.filter { profile ->
+                    profile.enabled &&
+                        profile.compatibleType == ClientType.LLAMA &&
+                        profile.isPrivateDestination() &&
+                        GatewayChatProfilePolicy.configured(profile) &&
+                        when (route.mode) {
+                            RetrievalProfileMode.GATEWAY -> true
+                            RetrievalProfileMode.SAVED_PROFILE -> profile.uid == route.profileUid
+                            RetrievalProfileMode.ACTIVE_CHAT -> profile.uid == active
+                            RetrievalProfileMode.DEVICE_LOCAL -> false
+                        }
+                }.sortedByDescending { it.uid == active }
+                for (candidate in candidates) {
+                    if (!current()) return@withTimeoutOrNull false
+                    if (factory.verifyGateway(candidate)) {
+                        gateways += candidate.uid
+                        if (candidate.uid == active || gateways.size > 1) break
+                    }
+                }
+                val resolved = RetrievalProfileResolver.resolve(route, active, profiles, gateways)
+                resolved.profile?.uid?.let { it in gateways } == true
+            }
+            verified == true && current()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    internal fun approveResearchPlan(prompt: String, questions: List<ResearchQuestion>, format: String = "Full report"): Boolean {
+        approvedResearchPlan = null
+        if (prompt.trim() != question.text.toString().trim() || _pendingResearchEffort.value || _sendPreparation.value.isNotEmpty()) {
+            _attachmentNotice.value = "Review the current question before starting research."
+            return false
+        }
+        return try {
+            approvedResearchPlan = ReviewedResearchPlan.approve(prompt, questions, format)
+            true
+        } catch (error: IllegalArgumentException) {
+            _attachmentNotice.value = error.message ?: "Review the research questions."
+            false
+        }
+    }
+
+    internal fun chooseResearchEffort(effort: IntelligenceEffort) {
+        if (!effort.isProOrUltra || effort.availableWhen(featureSettings.value.ultraIntelligenceEnabled) != effort) return
+        val apply = onResearchEffortChosen ?: return
+        cancelResearchEffort()
+        apply(effort)
+    }
+
+    internal fun cancelResearchEffort() {
+        onResearchEffortChosen = null
+        _pendingResearchEffort.value = false
+    }
+
+    internal fun startNewResearchQuestion() {
+        if (question.text.isNotBlank() || _selectedAttachments.value.isNotEmpty() || isGenerationBusy() || _sendPreparation.value.isNotEmpty()) {
+            _attachmentNotice.value = "Finish your current task or save your draft before starting a new question."
+            return
+        }
+        if (_chatToolConfig.value.github != null || _chatRoom.value.conversationMode == ConversationMode.GATEWAY) {
+            _attachmentNotice.value = "Open Research to start a new question."
+            return
+        }
+        cancelResearchEffort()
+        pendingResearchContinuation = null
+        approvedResearchPlan = null
+        setConversationResearch(startupResearchSelection().copy(continuation = null))
+        _attachmentNotice.value = "Ask a new question. Your earlier reports stay saved."
+    }
+
+    internal fun startNewResearchQuestion(report: SavedResearchReport) {
+        if (report.receipt.matchesRevision(report.text)) startNewResearchQuestion()
+    }
+
     private var pendingResearchContinuation: dev.chungjungsoo.gptmobile.data.model.ResearchContinuation? =
         savedStateHandle.get<String>("pendingResearchContinuation")?.let { saved ->
             runCatching { kotlinx.serialization.json.Json.decodeFromString<dev.chungjungsoo.gptmobile.data.model.ResearchContinuation>(saved) }.getOrNull()
@@ -3853,7 +3968,12 @@ class ChatViewModel @Inject constructor(
     internal fun continueSavedResearch(report: dev.chungjungsoo.gptmobile.data.research.SavedResearchReport) =
         prepareResearchDraft(report.question, report.snapshot.targetSources, report)
 
-    private fun prepareResearchDraft(prompt: String, target: Int, report: dev.chungjungsoo.gptmobile.data.research.SavedResearchReport? = null) {
+    private fun prepareResearchDraft(
+        prompt: String,
+        target: Int,
+        report: SavedResearchReport? = null,
+        savedEffort: IntelligenceEffort? = report?.effortPreset
+    ) {
         val room = _chatRoom.value
         val current = _chatToolConfig.value
         val draft = question.text.toString()
@@ -3870,9 +3990,19 @@ class ChatViewModel @Inject constructor(
             return
         }
         val base = current.research ?: startupResearchSelection()
-        val level = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.firstOrNull {
-            base.withEffortPreset(it).presetSourceTarget == target
-        } ?: base.effortPreset ?: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED
+        val restored = restoredResearchEffort(savedEffort, target)
+        val ultraEnabled = featureSettings.value.ultraIntelligenceEnabled
+        if ((target == 100 && restored == null) || (restored == IntelligenceEffort.ULTRA && !ultraEnabled)) {
+            // No implicit downgrade. Re-check draft ownership and availability when a choice arrives.
+            onResearchEffortChosen = { selected ->
+                if (_chatRoom.value.id == room.id) prepareResearchDraft(prompt, target, report, selected)
+            }
+            _pendingResearchEffort.value = true
+            return
+        }
+        cancelResearchEffort()
+        approvedResearchPlan = null
+        val level = (restored ?: base.effortPreset ?: IntelligenceEffort.BALANCED).availableWhen(ultraEnabled)
         val selection = base.withEffortPreset(level).copy(continuation = null)
         setConversationResearch(selection)
         pendingResearchContinuation = report?.let {
@@ -3906,6 +4036,8 @@ class ChatViewModel @Inject constructor(
         val id = _chatRoom.value.id
         if (!value.researchToggle || value.depth <= 0) {
             pendingResearchContinuation = null
+            approvedResearchPlan = null
+            cancelResearchEffort()
             researchSessionStore?.sessions?.value?.values?.filter { it.chatId == id && !it.snapshot.complete }?.forEach { researchSessionStore?.stop(it.runId) }
         }
         if (id <= 0 || _chatRoom.value.isTemporary) return
@@ -5385,7 +5517,7 @@ class ChatViewModel @Inject constructor(
                 val acceptedPlatform = platform.copy(
                     model = snapshot.model,
                     temperature = if (snapshot.version >= 5 && snapshot.combined != null) snapshot.temperature else platform.temperature,
-                    systemPrompt = dev.chungjungsoo.gptmobile.data.agent.combinedWriterSystemPrompt(snapshot.systemPrompt, snapshot.deliveryProtocol, snapshot.userMessage.content, (snapshot.writerRequestPlan?.version ?: 1) >= 2 && snapshot.combined?.requested?.appendContinuations == true, snapshot.acceptedTools?.voiceResponsePolicy),
+                    systemPrompt = dev.chungjungsoo.gptmobile.data.agent.combinedWriterSystemPrompt(snapshot.systemPrompt, snapshot.deliveryProtocol, snapshot.userMessage.content, (snapshot.writerRequestPlan?.version ?: 1) >= 2 && snapshot.combined?.requested?.appendContinuations == true, snapshot.acceptedTools?.voiceResponsePolicy, snapshot.acceptedTools?.reviewedResearchPlan?.format),
                     disableAllTools = true,
                     disableLocalTools = true
                 )
@@ -6443,7 +6575,8 @@ class ChatViewModel @Inject constructor(
                                 sourceScope = acceptedResearch?.contentScope ?: researchSettings?.scope?.name.orEmpty(),
                                 targetSources = sourceGoal,
                                 requestedModels = platforms.associate { it.value.uid to it.value.model },
-                                researchIntelligencePolicyJson = intelligencePolicy
+                                researchIntelligencePolicyJson = intelligencePolicy,
+                                acceptedTools = dispatchTools
                             )
                         }
                         if (attempt.stopped) {
@@ -6692,7 +6825,10 @@ class ChatViewModel @Inject constructor(
         completeChat(
             queued = queued,
             onSaved = {
-                if (queued == null) pendingResearchContinuation = null
+                if (queued == null) {
+                    pendingResearchContinuation = null
+                    approvedResearchPlan = null
+                }
                 if (queued == null && _voiceAdmission.value?.requestId != attempt.requestId) {
                     if (question.text.toString() == questionText) {
                         savedStateHandle["photoTextOnly"] = false

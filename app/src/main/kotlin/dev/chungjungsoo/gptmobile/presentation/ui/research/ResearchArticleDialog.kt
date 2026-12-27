@@ -36,7 +36,7 @@ import kotlinx.serialization.json.Json
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun ResearchArticleDialog(workId: String, versionId: String? = null, authority: String = "public", chatId: Int = 0, initialProfileUid: String = "", currentTools: () -> ChatMcpToolConfig = { ChatMcpToolConfig() }, onClose: () -> Unit, viewModel: ResearchArticleViewModel = hiltViewModel(), originalVersionId: String? = null) {
+fun ResearchArticleDialog(workId: String, versionId: String? = null, authority: String = "public", chatId: Int = 0, initialProfileUid: String = "", currentTools: () -> ChatMcpToolConfig = { ChatMcpToolConfig() }, onClose: () -> Unit, viewModel: ResearchArticleViewModel = hiltViewModel(), originalVersionId: String? = null, finding: dev.chungjungsoo.gptmobile.data.research.feature.ResearchOutcome? = null) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     var actionError by rememberSaveable(workId) { mutableStateOf<String?>(null) }
@@ -73,7 +73,24 @@ fun ResearchArticleDialog(workId: String, versionId: String? = null, authority: 
                 if (state.loading) item { Text("Loading saved article…") }
                 state.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
                 actionError?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
-                state.work?.let { work ->
+                if (finding != null &&
+                    finding.workId == workId &&
+                    finding.versionId == displayedVersionId &&
+                    state.version?.versionId == finding.versionId &&
+                    state.work?.workId == workId &&
+                    state.work?.retracted != true
+                ) {
+                    item {
+                        val ids = runCatching { Json.decodeFromString<List<String>>(finding.passageIdsJson) }.getOrDefault(emptyList()).toSet()
+                        val linked = state.passages.filter { it.versionId == finding.versionId && it.passageId in ids }
+                        Text("Linked finding", style = MaterialTheme.typography.headlineSmall)
+                        Text(finding.reported, style = MaterialTheme.typography.titleMedium)
+                        linked.forEach { Text("${it.locator} · “${it.quote}”", style = MaterialTheme.typography.bodyMedium) }
+                        if (linked.isEmpty() || linked.size < ids.size) Text("Some supporting passages are unavailable for this version.", color = MaterialTheme.colorScheme.error)
+                        if (finding.limitations.isNotBlank()) Text(finding.limitations, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                state.work?.takeIf { it.workId == workId }?.let { work ->
                     item {
                         Text(work.title, style = MaterialTheme.typography.titleLarge)
                         Text(work.canonicalUrl, style = MaterialTheme.typography.bodySmall)

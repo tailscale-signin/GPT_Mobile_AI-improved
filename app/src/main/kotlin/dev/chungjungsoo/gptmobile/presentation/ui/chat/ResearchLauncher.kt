@@ -3,13 +3,13 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -26,8 +26,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,18 +42,14 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -61,14 +59,18 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
@@ -82,6 +84,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu
 import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchAction
 import dev.chungjungsoo.gptmobile.studio.mesh.meshHint
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -120,14 +123,18 @@ internal fun ResearchLaunchBar(
             }
         },
         actions = { ResearchLibraryButton(onLibrary) },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
         expandedHeight = 52.dp
     )
 }
 
 @Composable
 internal fun ResearchLibraryButton(onLibrary: () -> Unit) {
-    TextButton(onClick = onLibrary, modifier = Modifier.heightIn(min = 48.dp).testTag("research_library")) {
+    TextButton(
+        onClick = onLibrary,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.heightIn(min = 48.dp).testTag("research_library")
+    ) {
         Icon(Icons.AutoMirrored.Rounded.LibraryBooks, null, Modifier.size(18.dp))
         Text("Library", Modifier.padding(start = 6.dp))
     }
@@ -135,29 +142,17 @@ internal fun ResearchLibraryButton(onLibrary: () -> Unit) {
 
 @Composable
 private fun ResearchGlobe() {
-    val accent = MaterialTheme.colorScheme.primary
-    Canvas(Modifier.size(182.dp, 102.dp)) {
-        val radius = size.height * 0.41f
-        val line = Stroke(0.85.dp.toPx())
-        drawCircle(accent.copy(alpha = 0.06f), radius)
-        drawCircle(accent, radius, style = line)
-        rotate(18f) {
-            for (i in 1..4) {
-                val x = radius * i / 5f
-                drawOval(accent.copy(alpha = 0.65f), center - Offset(x, radius), Size(2 * x, 2 * radius), style = line)
-                drawOval(accent.copy(alpha = 0.45f), center - Offset(radius, x), Size(2 * radius, 2 * x), style = line)
-            }
-        }
-        rotate(-22f) {
-            val orbit = Offset(radius * 1.94f, radius * 0.44f)
-            drawOval(accent, center - orbit, Size(2 * orbit.x, 2 * orbit.y), style = line)
-            drawCircle(accent, 3.dp.toPx(), center + Offset(orbit.x, 0f))
-        }
-        for (sign in listOf(-1, 1)) {
-            val point = center + Offset(radius * 1.43f * sign, radius * 0.72f * sign)
-            drawLine(accent, point - Offset(4.dp.toPx(), 0f), point + Offset(4.dp.toPx(), 0f), line.width)
-            drawLine(accent, point - Offset(0f, 4.dp.toPx()), point + Offset(0f, 4.dp.toPx()), line.width)
-        }
+    val primary = MaterialTheme.colorScheme.primary
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+        Image(painterResource(R.drawable.research_orbit), null, Modifier.fillMaxWidth().aspectRatio(418f / 174))
+        Text(
+            buildAnnotatedString {
+                append("What should\nwe ")
+                withStyle(SpanStyle(color = primary)) { append("explore?") }
+            },
+            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 29.sp, lineHeight = 34.sp),
+            modifier = Modifier.fillMaxWidth(0.54f).semantics { heading() }
+        )
     }
 }
 
@@ -175,40 +170,54 @@ internal fun ResearchPermissions(
     val policy = selection.intelligence ?: features.researchFeature.intelligence
     if (policy?.supported == false) return
     val papers = selection.scope != ResearchContentScope.WEB_ONLY
-    val blocked = profiles.filter { it.enabled && it.uid in selectedUids }.firstOrNull {
+    val blockedProfiles = profiles.filter { it.enabled && it.uid in selectedUids }.filter {
         val startBlocked = researchStartBlockReason(selection, features, it.uid, !it.disableAllTools && !it.disableRemoteTools) != null
         startBlocked || papers && !features.delegationFor(it.uid).deepResearch.academicSources
-    } ?: return
-    var confirm by rememberSaveable(blocked.uid, papers) { mutableStateOf(false) }
-    val networkBlocked = blocked.disableAllTools || blocked.disableRemoteTools
-    TextButton(
-        enabled = enabled,
-        onClick = { if (networkBlocked) onProfileSettings(blocked.uid) else confirm = true },
-        modifier = Modifier.testTag("research_permission")
-    ) {
-        Text(if (networkBlocked) "Review tools for ${blocked.name}" else "Enable research for ${blocked.name}")
     }
-    if (confirm) {
-        FadingAlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { Text("Allow research for ${blocked.name}?") },
-            text = {
+    blockedProfiles.forEach { blocked ->
+        key(blocked.uid) {
+            var confirm by rememberSaveable(blocked.uid, papers) { mutableStateOf(false) }
+            val networkBlocked = blocked.disableAllTools || blocked.disableRemoteTools
+            val reason = researchReadinessReason(selection, features, blocked.uid, !networkBlocked)
+            Text("${blocked.name} · ${reason.orEmpty()}", style = MaterialTheme.typography.bodyMedium)
+            TextButton(
+                enabled = enabled,
+                onClick = { if (networkBlocked) onProfileSettings(blocked.uid) else confirm = true },
+                modifier = Modifier.testTag("research_permission")
+            ) {
                 Text(
-                    if (papers) {
-                        "Enable Deep Research and allow this profile to send queries to selected academic providers and the selected gateway. Existing tool and network restrictions still apply."
+                    if (networkBlocked) {
+                        "Review tools for ${blocked.name}"
+                    } else if (papers) {
+                        "Review papers access for ${blocked.name}"
                     } else {
-                        "Enable Deep Research using this profile’s authorized web search and reading tools. Academic permissions stay unchanged."
+                        "Enable research for ${blocked.name}"
                     }
                 )
-            },
-            confirmButton = {
-                TextButton(enabled = enabled, onClick = {
-                    confirm = false
-                    onGrant(blocked.uid, papers)
-                }) { Text("Allow") }
-            },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } }
-        )
+            }
+            if (confirm) {
+                FadingAlertDialog(
+                    onDismissRequest = { confirm = false },
+                    title = { Text("Allow research for ${blocked.name}?") },
+                    text = {
+                        Text(
+                            if (papers) {
+                                "Enable Deep Research and allow this profile to send queries to selected academic providers and the selected gateway. Existing tool and network restrictions still apply."
+                            } else {
+                                "Enable Deep Research using this profile’s authorized web search and reading tools. Academic permissions stay unchanged."
+                            }
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(enabled = enabled, onClick = {
+                            confirm = false
+                            onGrant(blocked.uid, papers)
+                        }) { Text("Allow") }
+                    },
+                    dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } }
+                )
+            }
+        }
     }
 }
 
@@ -279,14 +288,9 @@ internal fun ResearchLauncher(
     val focus = LocalFocusManager.current
     val colors = MaterialTheme.colorScheme
     val questionReady = input.text.isNotBlank() && attachments.all { it.status == ChatAttachmentDraft.Status.Ready }
-    val blocked = participants.firstNotNullOfOrNull { uid ->
-        val profile = profiles.firstOrNull { it.uid == uid && it.enabled } ?: return@firstNotNullOfOrNull "Choose an available AI profile."
-        researchReadinessReason(selection, features, uid, !profile.disableAllTools && !profile.disableRemoteTools)?.let { "${profile.name} · $it" }
-    }
-    val message = gatewayBlocker ?: blocked ?: startup.selection.notice.takeIf { startup.visible }
-    val policy = selection.intelligence ?: features.researchFeature.intelligence
-    val routeReady = remember(policy, profiles) { policy?.researchRouteIssue(profiles) == null }
-    val submitEnabled = selection.researchToggle && canSend && enabled && questionReady && blocked == null && routeReady
+    val submitEnabled = enabled && questionReady && selection.researchToggle
+    var sheet by rememberSaveable { mutableStateOf<String?>(null) }
+    val selected = profiles.filter { it.uid in participants }.joinToString { it.name }
     val openMesh = onMeshes?.takeIf { enabled }
     val reviewMesh = openMesh?.takeIf { reviewMeshInChat(input.text.toString(), privateMode) }
     fun submitResearch() {
@@ -304,113 +308,122 @@ internal fun ResearchLauncher(
             submitResearch()
         }
     }
-    // Keep the same permission, profile and readiness checks when sending the draft as text.
     meshPanel(if (submitEnabled) ::submitResearch else null)
-    BoxWithConstraints(modifier.navigationBarsPadding(), contentAlignment = Alignment.Center) {
-        val compact = maxHeight < 510.dp
+    Column(
+        modifier.background(colors.background).navigationBarsPadding().testTag("research_launcher"),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Column(
-            Modifier.widthIn(max = 620.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-                .heightIn(min = maxHeight).padding(horizontal = 14.dp, vertical = 14.dp).testTag("research_launcher"),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)
+            Modifier.weight(1f).widthIn(max = 620.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (!compact) {
-                ResearchGlobe()
-                Text(
-                    "What would you like\nto research?",
-                    style = MaterialTheme.typography.headlineLarge.copy(fontFamily = FontFamily.Serif),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.semantics { heading() }
-                )
-            }
+            ResearchGlobe()
             Surface(
-                shape = RoundedCornerShape(26.dp),
-                border = BorderStroke(1.dp, colors.outlineVariant),
+                shape = RoundedCornerShape(22.dp),
+                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.34f)),
                 color = colors.surfaceContainer,
                 modifier = Modifier.fillMaxWidth().trackComposerAnchor(meshAnchor)
             ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                     if (attachments.isNotEmpty()) FileThumbnailRow(attachments, model::removeSelectedFile, model::retrySelectedFile, offerPhotoTools = true)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                        BasicTextField(
-                            state = input,
-                            enabled = enabled,
-                            modifier = Modifier.weight(1f).heightIn(min = 64.dp).padding(top = 8.dp)
-                                .testTag("chat_message_input").semantics { contentDescription = "Research question" }
-                                .onPreviewKeyEvent {
-                                    if (it.isCtrlPressed && it.key == Key.Enter) {
-                                        if (it.type == KeyEventType.KeyUp) submit()
-                                        true
-                                    } else {
-                                        false
-                                    }
-                                },
-                            lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
-                            cursorBrush = SolidColor(colors.primary),
-                            decorator = { editor ->
-                                Box(Modifier.fillMaxWidth()) {
-                                    if (input.text.isEmpty()) Text("Ask a research question…", color = colors.onSurfaceVariant)
-                                    editor()
+                    BasicTextField(
+                        state = input,
+                        enabled = enabled,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(6.dp)
+                            .testTag("chat_message_input").semantics { contentDescription = "Research question" }
+                            .onPreviewKeyEvent {
+                                if (it.isCtrlPressed && it.key == Key.Enter) {
+                                    if (it.type == KeyEventType.KeyUp) submit()
+                                    true
+                                } else {
+                                    false
                                 }
-                            }
-                        )
-                        if (openMesh != null && meshHint(input.text.toString())) meshShortcut(meshAnchor)
-                        ResearchAttachButton(model, enabled, openMesh)
-                    }
-                    ResearchRunOptions(
-                        selection = selection,
-                        defaults = features.researchFeature.intelligence,
-                        profiles = profiles,
-                        onChange = model::setConversationResearch,
-                        enabled = enabled && selection.researchToggle,
-                        participantLabel = if (startup.visible) startup.profileLabel else null,
-                        participants = {
-                            Text("Chat participants", style = MaterialTheme.typography.titleMedium)
-                            if (startup.visible) {
-                                StartupProfileDropdown(
-                                    NewChatType.RESEARCH,
-                                    startup.profiles,
-                                    participants,
-                                    enabled,
-                                    model::selectStartupProfile,
-                                    onManageProfiles,
-                                    startup.selection.updating,
-                                    model::removeUnavailableStartupProfiles
-                                )
-                                Text("Select multiple profiles to combine their findings.", style = MaterialTheme.typography.bodySmall)
-                            } else {
-                                Text(profiles.filter { it.uid in participants }.joinToString { it.name })
+                            },
+                        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                        cursorBrush = SolidColor(colors.primary),
+                        decorator = { editor ->
+                            Box(Modifier.fillMaxWidth()) {
+                                if (input.text.isEmpty()) Text("Ask a research question…", color = colors.onSurfaceVariant)
+                                editor()
                             }
                         }
-                    ) {
-                        Button(
-                            onClick = ::submit,
-                            enabled = reviewMesh != null || submitEnabled,
-                            contentPadding = PaddingValues(horizontal = 14.dp),
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("research_start")
-                        ) {
-                            Text(
-                                when {
-                                    reviewMesh != null -> "Review 3D"
-                                    preparing.isEmpty() -> "Start research"
-                                    else -> "Starting…"
-                                }
-                            )
-                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.padding(start = 6.dp).size(18.dp))
+                    )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        ResearchAttachButton(model, enabled, openMesh)
+                        TextButton(onClick = { sheet = "templates" }, enabled = enabled, modifier = Modifier.testTag("research_templates")) {
+                            Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(17.dp))
+                            Text("Templates", Modifier.padding(start = 6.dp))
+                        }
+                        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                        if (openMesh != null && meshHint(input.text.toString())) meshShortcut(meshAnchor)
+                        IconButton(onClick = { sheet = "advanced" }, enabled = enabled, modifier = Modifier.testTag("research_options")) {
+                            Icon(Icons.Rounded.Tune, "Research options")
                         }
                     }
                 }
             }
-            message?.let { Text(it, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("chat_startup_notice")) }
-            if (selection.researchToggle) {
-                ResearchPermissions(selection, features, profiles, participants, enabled, model::grantAcademicResearch, onProfileSettings)
-            } else {
-                TextButton(
-                    enabled = enabled,
-                    onClick = { model.setConversationResearch(selection.copy(researchToggle = true)) }
-                ) { Text("Turn research on") }
+            ResearchRunOptions(
+                selection = selection,
+                defaults = features.researchFeature.intelligence,
+                profiles = profiles,
+                onChange = model::setConversationResearch,
+                enabled = enabled && selection.researchToggle,
+                participantLabel = if (startup.visible) startup.profileLabel else selected,
+                participants = {
+                    if (startup.visible) {
+                        StartupProfileDropdown(
+                            NewChatType.RESEARCH,
+                            startup.profiles,
+                            participants,
+                            enabled,
+                            model::selectStartupProfile,
+                            onManageProfiles,
+                            startup.selection.updating,
+                            model::removeUnavailableStartupProfiles
+                        )
+                        Text("Select multiple profiles to combine their findings.", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        Text(selected)
+                        TextButton(onClick = model::openChatModelDialog, enabled = enabled) { Text("Manage profiles") }
+                    }
+                }
+            )
+            if (!selection.researchToggle) {
+                TextButton(enabled = enabled, onClick = { model.setConversationResearch(selection.copy(researchToggle = true)) }) { Text("Turn research on") }
             }
+            val notice = gatewayBlocker ?: startup.selection.notice.takeIf { startup.visible && !canSend }
+            notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("chat_startup_notice")) }
+        }
+        ResearchAction(
+            onClick = ::submit,
+            enabled = reviewMesh != null || submitEnabled,
+            modifier = Modifier.widthIn(max = 620.dp).padding(horizontal = 20.dp, vertical = 12.dp).testTag("research_start")
+        ) {
+            Text(
+                if (reviewMesh != null) {
+                    "Review 3D"
+                } else if (preparing.isNotEmpty()) {
+                    "Starting…"
+                } else {
+                    "Review plan"
+                }
+            )
+            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.padding(start = 8.dp).size(18.dp))
+        }
+    }
+    when (sheet) {
+        "templates" -> ResearchTemplates(
+            onDismiss = { sheet = null },
+            onChoose = { template ->
+                input.edit {
+                    replace(length, length, (if (length > 0) "\n" else "") + template)
+                    this.selection = androidx.compose.ui.text.TextRange(length)
+                }
+                sheet = null
+            }
+        )
+        "advanced" -> ResearchAdvancedOptions(model, selection, features, profiles, enabled, { sheet = null }) {
             val savedGateway = features.gatewayAutomatic && features.gatewayVerifiedConnections.isNotEmpty()
             if (savedGateway &&
                 participants.any { features.isToolPluginEnabledForProfile(it, ToolPluginId.CRAWLERS) }

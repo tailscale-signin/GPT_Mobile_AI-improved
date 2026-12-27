@@ -29,6 +29,8 @@ class DeepResearchSettingsViewModel @Inject constructor(private val repository: 
     val categories = archive.dao.categories().stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000), emptyList())
     val topics = archive.dao.topics().stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000), emptyList())
     val topicCounts = archive.dao.topicCounts().stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000), emptyList())
+    internal val libraryExecutions get() = sessions.executionState
+    internal fun findingPage(query: String, offset: Int) = archive.dao.matchingFindings(query.trim().take(256), offset.coerceAtLeast(0))
     val outcomes = archive.dao.observeOutcomes().stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000), emptyList())
     private val mutableDiscovery = MutableStateFlow("")
     val discovery = mutableDiscovery.asStateFlow()
@@ -44,7 +46,8 @@ class DeepResearchSettingsViewModel @Inject constructor(private val repository: 
         comparisonRows.value = emptyList()
     }
     fun compareVersions(ids: List<String>) = archiveAction {
-        require(ids.distinct().size in 2..mutable.value.featureDraft.comparisonLimit)
+        val limit = mutable.value.let { if (it.draft == null) settings.value.researchFeature.comparisonLimit else it.featureDraft.comparisonLimit }
+        require(ids.distinct().size in 2..limit)
         comparisonRows.value = ids.map { id ->
             val version = requireNotNull(archive.dao.version(id))
             require(version.publicSource) { "Private evidence cannot enter the public archive comparison" }

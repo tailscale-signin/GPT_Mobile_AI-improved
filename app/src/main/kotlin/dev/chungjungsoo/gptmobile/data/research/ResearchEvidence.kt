@@ -226,13 +226,15 @@ data class ResearchSnapshot(
     val numericalFactBindingRequired: Boolean = false,
     val reportStructure: String = "AUTO",
     val deferredStage: ResearchStageCursor? = null,
-    val questionScopeRevision: Int = 0
+    val questionScopeRevision: Int = 0,
+    val reviewedFormat: ResearchOutputFormat? = null
 ) {
     fun json() = buildJsonObject {
         put("version", 6)
         deferredStage?.let { put("deferredStage", kotlinx.serialization.json.Json.encodeToJsonElement(ResearchStageCursor.serializer(), it)) }
         put("numericalFactBindingRequired", numericalFactBindingRequired)
         put("reportStructure", reportStructure)
+        reviewedFormat?.let { put("reviewedFormat", it.name) }
         if (questionScopeRevision > 0) put("questionScopeRevision", questionScopeRevision)
         put("taskId", taskId)
         put("rootWorkId", rootWorkId)
@@ -360,6 +362,7 @@ data class ResearchSnapshot(
                 sources = sources, claims = claims,
                 questionPlan = parseQuestions((value["questionPlan"] as? JsonArray) ?: (value["questions"] as? JsonArray) ?: JsonArray(emptyList())),
                 planningStatus = value.text("planningStatus").ifBlank { "Legacy unknown" },
+                reviewedFormat = ResearchOutputFormat.entries.singleOrNull { it.name == value.text("reviewedFormat") },
                 questionScopeRevision = value.number("questionScopeRevision").coerceAtLeast(0),
                 extractedSourceVersions = value.strings("extractedSourceVersions").toSet(),
                 cancellationOrigin = value.text("cancellationOrigin").ifBlank { "UNKNOWN" },

@@ -54,6 +54,31 @@ class ResearchReportInstrumentedTest {
     }
 
     @Test
+    fun recheckAndSeparateQuestionDoNotDispatchWhileChoosing() {
+        val report = sample("A partial answer.")
+        val calls = mutableListOf<String>()
+        compose.setContent {
+            MaterialTheme {
+                ResearchReportDialog(
+                    report,
+                    onDismiss = {},
+                    allowDownloads = false,
+                    onRecheck = { calls.add("recheck-${it.id}") },
+                    onNewQuestion = { calls.add("new-${it.id}") }
+                )
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Continue research").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("research_report_continue").performClick()
+        compose.runOnIdle { assertTrue(calls.isEmpty()) }
+        compose.onNodeWithText("Recheck version 1").performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(calls == listOf("recheck-${report.id}")) }
+        compose.onNodeWithTag("research_report_continue").performClick()
+        compose.onNodeWithText("Ask a new question").performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(calls == listOf("recheck-${report.id}", "new-${report.id}")) }
+    }
+
+    @Test
     fun longPdfContainsMultipleRenderablePages() {
         val report = sample("Açores — observations from the first sample. ".repeat(400))
         lateinit var cache: File

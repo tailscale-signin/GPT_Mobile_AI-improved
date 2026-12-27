@@ -51,7 +51,10 @@ data class ChatMcpToolConfig(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val profileReasoningPreferences: Map<String, dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference>? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val photoTextOnly: Boolean = false
+    val photoTextOnly: Boolean = false,
+    /** Accepted only for a matching Research turn. Never stored as a profile or chat preference. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val reviewedResearchPlan: dev.chungjungsoo.gptmobile.data.research.ReviewedResearchPlan? = null
 ) {
     fun withVoicePolicy(
         policy: dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy?,

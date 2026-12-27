@@ -248,10 +248,12 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
         result
     }
 
-    suspend fun acceptTask(chatId: Int, rootWorkId: String, sourceMessageId: Int, task: String, participants: List<String>, primary: String?, settingsRevision: String, authorityRevision: String, persistent: Boolean, acceptedPolicyJson: String = "", sourceScope: String = "", targetSources: Int = 0, requestedModels: Map<String, String> = emptyMap(), researchIntelligencePolicyJson: String? = null): AcceptedResearchTask = withContext(Dispatchers.IO) {
+    suspend fun acceptTask(chatId: Int, rootWorkId: String, sourceMessageId: Int, task: String, participants: List<String>, primary: String?, settingsRevision: String, authorityRevision: String, persistent: Boolean, acceptedPolicyJson: String = "", sourceScope: String = "", targetSources: Int = 0, requestedModels: Map<String, String> = emptyMap(), researchIntelligencePolicyJson: String? = null, acceptedTools: dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig? = null): AcceptedResearchTask = withContext(Dispatchers.IO) {
         check(chatId !in deletedChats) { "Conversation was deleted" }
         val existing = taskStore.accepted(rootWorkId, persistent)
-        taskStore.accept(AcceptedResearchTask(taskId = researchHash("task:$rootWorkId"), rootWorkId = rootWorkId, chatId = chatId, originatingUserMessageId = sourceMessageId, taskText = task, intent = if (isResearchConversationOnly(task)) "NOT_NEEDED" else "REQUIRED", participantUids = participants.distinct(), primaryUid = primary, settingsRevision = settingsRevision, sourceAuthorityRevision = authorityRevision, acceptedAt = System.currentTimeMillis(), acceptedPolicyJson = acceptedPolicyJson, sourceScope = sourceScope, targetSources = targetSources, requestedModels = requestedModels, researchIntelligencePolicyJson = researchIntelligencePolicyJson), persistent)
+        val selection = acceptedTools?.research?.takeIf { it.researchToggle && it.depth > 0 }
+        val reviewed = acceptedTools?.reviewedResearchPlan?.takeIf { selection != null && !isResearchConversationOnly(task) }
+        taskStore.accept(AcceptedResearchTask(taskId = researchHash("task:$rootWorkId"), rootWorkId = rootWorkId, chatId = chatId, originatingUserMessageId = sourceMessageId, taskText = task, intent = if (isResearchConversationOnly(task)) "NOT_NEEDED" else "REQUIRED", participantUids = participants.distinct(), primaryUid = primary, settingsRevision = settingsRevision, sourceAuthorityRevision = authorityRevision, acceptedAt = System.currentTimeMillis(), acceptedPolicyJson = acceptedPolicyJson, sourceScope = sourceScope, targetSources = targetSources, requestedModels = requestedModels, researchIntelligencePolicyJson = researchIntelligencePolicyJson, effortPreset = selection?.effortPreset, reviewedPlan = reviewed), persistent)
             .also { rootRuntimes.open(it, persistent, allowCreate = existing == null) }
     }
     suspend fun acceptedTask(rootWorkId: String, persistent: Boolean = true): AcceptedResearchTask? = withContext(Dispatchers.IO) { taskStore.accepted(rootWorkId, persistent) }
@@ -665,6 +667,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                 rootWorkId = accepted.rootWorkId,
                 originatingUserMessageId = accepted.originatingUserMessageId,
                 taskChatId = accepted.chatId,
+                reviewedFormat = accepted.reviewedPlan?.format,
                 targetSources = accepted.targetSources.takeIf { preset != null && it > 0 } ?: snapshot.targetSources
             )
             val selected = taskStore.questionPlanReview(turnId, persistent)?.takeIf { it.revision > 0 }

@@ -18,7 +18,8 @@ internal data class ReportReference(
     val description: String,
     val passage: String,
     val version: String,
-    val published: String = ""
+    val published: String = "",
+    val registered: Boolean = true
 )
 
 internal data class ReportCheck(

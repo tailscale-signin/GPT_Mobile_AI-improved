@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.research
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.memory.v2.AesGcmMemoryCipher
 import dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt
 import dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity
@@ -45,6 +46,22 @@ class ResearchReportLibraryTest {
             ResearchDeliveryReceipt(ResearchReportValidity.INCOMPLETE, true, "packet", researchHash(answer), sourceIds = listOf("S1")),
             savedAtMillis = 100L, messageId = 32, unread = true
         )
+    }
+
+    @Test fun effortBelongsToTheSpecificSavedRevisionEvenWhenTargetsMatch() = exercise { directory, library ->
+        val base = report("legacy")
+        val legacy = base.copy(snapshot = base.snapshot.copy(targetSources = 100))
+        val pro = legacy.copy(rootWorkId = "pro", snapshot = legacy.snapshot.copy(rootWorkId = "pro"), effortPreset = IntelligenceEffort.PRO)
+        val ultra = legacy.copy(rootWorkId = "ultra", snapshot = legacy.snapshot.copy(rootWorkId = "ultra"), effortPreset = IntelligenceEffort.ULTRA)
+        assertTrue(library.retain(legacy, null) { true })
+        assertTrue(library.retain(pro, legacy.id) { true })
+        assertTrue(library.retain(ultra, pro.id) { true })
+        val reopened = ResearchReportLibrary(directory, cipher)
+        assertNull(requireNotNull(reopened.open(legacy.id)).effortPreset)
+        assertEquals(IntelligenceEffort.PRO, reopened.open(pro.id)?.effortPreset)
+        assertEquals(IntelligenceEffort.ULTRA, reopened.open(ultra.id)?.effortPreset)
+        assertEquals(ultra.effortPreset, reopened.index().reports.single { it.id == ultra.id }.effortPreset)
+        assertEquals(3L, reopened.open(ultra.id)?.revision)
     }
 
     @Test fun linkedContinuationInheritsTopicAndDeletingOneRevisionDoesNotDamageTheOther() = exercise { directory, library ->

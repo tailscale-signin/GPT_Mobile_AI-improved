@@ -81,6 +81,8 @@ class Backend:
         self.posts = []
         self.cancelled = []
         self.cancel_accepted = True
+        self.lookup_status = 200
+        self.lookups = []
         self.started = threading.Event()
         self.hold = self.lost = self.wrong_output = self.missing = False
         self.output = model()
@@ -112,7 +114,12 @@ class Backend:
             response = {} if self.hold else {uid: dict(status=dict(status_str='success'), outputs={'save': {'3d': files}})}
         elif path.startswith('/api/jobs/') and path.endswith('/cancel'):
             self.cancelled.append(path)
-            response = {'cancelled': self.cancel_accepted}
+            response = {} if self.cancel_accepted is None else {'cancelled': self.cancel_accepted}
+        elif path.startswith('/api/jobs/') and request.method == 'GET':
+            self.lookups.append(path)
+            if self.lookup_status == 404:
+                return httpx.Response(404, json={'error': 'Job not found'})
+            response = {'status': 'running'}
         elif path == '/view':
             return httpx.Response(200, content=self.output)
         else:
@@ -160,9 +167,9 @@ class StudioTest(unittest.TestCase):
         return TestClient(app, base_url='http://127.0.0.1:8090', client=('127.0.0.1', 1234),
                           headers={} if shared else OWNER)
 
-    def wait(self, c, status='completed', path=JOB):
+    def wait(self, c, status='completed', path=JOB, headers=None):
         for _ in range(200):
-            info = c.get(path).json()
+            info = c.get(path, headers=headers).json()
             if info.get('status') == status:
                 return info
             if info.get('status') in ('failed', 'completed', 'cancelled'):
@@ -281,6 +288,44 @@ class StudioTest(unittest.TestCase):
             self.assertIn('could not be confirmed', self.wait(client, 'failed')['message'])
             self.assertFalse(client.get(ROOT + '/models').json()['qualified'])
 
+    def test_empty_cancellation_receipt_never_claims_success(self):
+        self.backend.cancel_accepted = None
+        self.backend.hold = True
+        with self.client() as client:
+            client.post(JOBS, json=dict(id=UID, operation='smoke')).raise_for_status()
+            self.assertTrue(self.backend.started.wait(5))
+            client.post(JOB + '/cancel').raise_for_status()
+            self.assertIn('could not be confirmed', self.wait(client, 'failed')['message'])
+            self.assertFalse(client.get(ROOT + '/models').json()['qualified'])
+
+    def test_retest_during_worker_discovery_blocks_personal_upload(self):
+        # Pause the worker after it has passed the gate, before any upload.
+        paused, resume = threading.Event(), threading.Event()
+        original = MeshComfy.discover
+        def discover(adapter):
+            result = original(adapter)
+            if threading.current_thread().name == 'gateway-3d-studio' and not paused.is_set():
+                paused.set()
+                resume.wait(5)
+            return result
+
+        with self.client() as client:
+            self.qualify(client)
+            with patch.object(MeshComfy, 'discover', discover):
+                try:
+                    client.post(JOBS, json=REQUEST).raise_for_status()
+                    self.assertTrue(paused.wait(5))
+                    uid = str(uuid.uuid4())
+                    client.post(JOBS, headers=OTHER, json=dict(id=uid, operation='smoke')).raise_for_status()
+                    self.assertFalse(client.get(ROOT + '/models').json()['qualified'])
+                finally:
+                    resume.set()
+                self.assertIn('local GPU test', self.wait(client, 'failed')['message'])
+                self.assertEqual(self.wait(client, path=JOBS + '/' + uid, headers=OTHER)['operation'], 'smoke')
+            self.assertEqual(len(self.backend.uploads), 1)
+            self.assertIn(SMOKE_PNG, self.backend.uploads[0])
+            self.assertEqual(len(self.backend.posts), 1)
+
     def test_gpu_retest_cancellation_closes_gate_without_affecting_blender(self):
         with self.client() as client:
             self.qualify(client)
@@ -324,6 +369,35 @@ class StudioTest(unittest.TestCase):
             self.assertTrue(client.get(ROOT + '/models').json()['qualified'])
             self.assertEqual(client.get(FILE).content, model())
             self.assertEqual(len(self.backend.posts), 1)
+
+    def test_restart_lost_prompt_releases_slot_without_repeat_or_false_gpu_pass(self):
+        self.backend.hold = True
+        with self.client() as client:
+            client.post(JOBS, json=dict(id=UID, operation='smoke')).raise_for_status()
+            self.assertTrue(self.backend.started.wait(5))
+        self.backend.lookup_status = 404
+        with self.client() as client:
+            self.assertIn('no longer has this job', self.wait(client, 'failed')['message'])
+            self.assertFalse(client.get(ROOT + '/models').json()['qualified'])
+            uid = str(uuid.uuid4())
+            body = dict(id=uid, operation='render', input=base64.b64encode(model()).decode())
+            client.post(JOBS, json=body).raise_for_status()
+            self.wait(client, path=JOBS + '/' + uid)
+        self.assertEqual(self.backend.lookups, ['/api/jobs/' + self.backend.posts[0]['prompt_id']] * 2)
+        self.assertEqual(self.backend.cancelled, [])
+        self.assertEqual(len(self.backend.posts), 1)
+        self.assertEqual(len(self.backend.uploads), 1)
+
+    def test_restart_unsupported_per_job_api_does_not_invalidate_history(self):
+        adapter = self.backend.client(8188)
+        try:
+            @contextmanager
+            def missing_endpoint(*args):
+                yield httpx.Response(404, text='Not Found')
+            with patch.object(adapter.client, 'stream', missing_endpoint):
+                self.assertFalse(adapter.missing_prompt(UID))
+        finally:
+            adapter.close()
 
     def test_owned_generation_and_duplicate_receipt_after_restart(self):
         self.backend.lost = True

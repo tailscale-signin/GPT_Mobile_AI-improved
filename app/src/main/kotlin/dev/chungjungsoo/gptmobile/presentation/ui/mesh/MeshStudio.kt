@@ -116,13 +116,13 @@ internal fun MeshStudio(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("3D Studio", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                     Text("ALPHA", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-                    TextButton(onClick = session::dismiss, enabled = !session.busy) { Text("Close") }
+                    TextButton(onClick = session::dismiss, enabled = !session.busy || session.checking) { Text("Close") }
                 }
                 if (session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 session.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!privateMode) Button(onClick = { session.show(MeshDraft()) }, enabled = !session.busy) { Text("Create") }
-                    OutlinedButton(onClick = { importer.launch(arrayOf("*/*")) }, enabled = !session.busy) { Text("Import GLB") }
+                    OutlinedButton(onClick = { importer.launch(arrayOf("*/*")) }, enabled = !session.busy, modifier = Modifier.testTag("mesh.import")) { Text("Import GLB") }
                     OutlinedButton(onClick = { session.show() }, enabled = !session.busy) { Text("Library") }
                 }
                 if (privateMode) Text("Private session · On-device viewing only. Exported copies remain outside this session.", style = MaterialTheme.typography.bodySmall)
@@ -153,10 +153,10 @@ internal fun MeshStudio(
 }
 
 @Composable
-private fun <T> Choices(label: String, items: List<T>, current: T?, select: (T) -> Unit, text: (T) -> String) {
+private fun <T> Choices(label: String, items: List<T>, current: T?, select: (T) -> Unit, enabled: Boolean, text: (T) -> String) {
     Text(label, style = MaterialTheme.typography.labelLarge)
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items.forEach { item -> FilterChip(item == current, { select(item) }, { Text(text(item)) }) }
+        items.forEach { item -> FilterChip(item == current, { select(item) }, { Text(text(item)) }, enabled = enabled) }
     }
 }
 
@@ -174,13 +174,18 @@ private fun MeshForm(
     val photos = form.photos
     val generate = form.operation == "generate"
     val settings = form.options
-    var seedText by remember(session.draft?.operation) { mutableStateOf(settings.seed.toString()) }
+    val editable = !session.busy
+    var seedText by remember(session.draft?.operation, session.engine?.uid) { mutableStateOf(settings.seed.toString()) }
     val permission = "android.permission.ACCESS_LOCAL_NETWORK"
     val grant = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        if (it) session.discover(false) else session.error = "Allow local network access to reach Gateway."
+        if (session.visible && !session.privateMode && session.draft == form) {
+            if (it) session.discover(false) else session.error = "Allow local network access to reach Gateway."
+        }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null && photos.size < 4) session.draft = form.copy(photos = photos + MeshInput(uri = uri))
+        if (uri != null && photos.size < 4 && !session.privateMode && session.draft == form && !session.busy) {
+            session.draft = form.copy(photos = photos + MeshInput(uri = uri))
+        }
     }
     Text(meshOps.getValue(form.operation), style = MaterialTheme.typography.titleMedium)
     if (generate) {
@@ -189,6 +194,7 @@ private fun MeshForm(
             { session.draft = form.copy(text = it.take(1024)) },
             Modifier.fillMaxWidth(),
             label = { Text(if (photos.isEmpty()) "Describe one object" else "Asset name · stays on this device") },
+            enabled = editable,
             minLines = 2,
             maxLines = 5
         )
@@ -196,10 +202,10 @@ private fun MeshForm(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StudioPreview(photo.uri?.toString() ?: photo.path, meshViews[index], Modifier.weight(1f).height(92.dp), edge = 256)
                 Text(meshViews[index])
-                TextButton(onClick = { session.draft = form.copy(photos = photos.filterIndexed { i, _ -> i != index }) }) { Text("Remove") }
+                TextButton(onClick = { session.draft = form.copy(photos = photos.filterIndexed { i, _ -> i != index }) }, enabled = editable) { Text("Remove") }
             }
         }
-        if (photos.size < 4) OutlinedButton(onClick = { picker.launch("image/*") }) { Text("Add ${meshViews[photos.size].lowercase()} image") }
+        if (photos.size < 4) OutlinedButton(onClick = { picker.launch("image/*") }, enabled = editable) { Text("Add ${meshViews[photos.size].lowercase()} image") }
         if (photos.isEmpty() && onConcept != null && form.text.isNotBlank()) {
             TextButton(onClick = {
                 session.dismiss()
@@ -209,7 +215,7 @@ private fun MeshForm(
     } else {
         Text(form.source?.title.orEmpty(), maxLines = 2)
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = {
             if (Build.VERSION.SDK_INT >= 37 && context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
                 grant.launch(permission)
@@ -227,17 +233,13 @@ private fun MeshForm(
             )
         }
     }
-    if (session.engines.size > 1) Choices("Connection", session.engines, engine, { session.engine = it }) { it.name }
+    if (session.engines.size > 1) Choices("Connection", session.engines, engine, session::chooseEngine, editable) { it.name }
     if (engine == null) {
         Text(if (generate) "Choose Gateway for local image-to-3D, or OpenRouter for text or up to four views. Checking a provider does not submit your asset." else "Select your paired Windows Gateway. Blender processes this file locally on the PC.")
     } else {
         val possible = form.operation in engine.operations
-        val allowed = possible &&
-            when {
-                !generate -> form.source != null
-                engine.cloud -> engine.price(photos.size).isNotEmpty() && (photos.isNotEmpty() || form.text.isNotBlank()) && (photos.size <= 1 || engine.multi)
-                else -> photos.size == 1 && seedText.toIntOrNull() == settings.seed
-            }
+        val allowed = form.canSubmit(engine) &&
+            (engine.cloud || !generate || seedText.toIntOrNull() == settings.seed)
         Text(
             engine.name + " · " + when {
                 engine.cloud -> "HY 3D 3.6"
@@ -253,15 +255,17 @@ private fun MeshForm(
             MeshGpuTest(session, engine.uid, possible)
         }
         if (generate || form.operation in setOf("lod", "remesh")) {
-            Choices("Target faces", listOf(3000, 10000, 20000, 50000, 100000, 200000).filter { it in engine.minFaces..engine.maxFaces }, settings.faces, {
+            val targets = engine.faceChoices(settings.faces)
+            if (targets.isEmpty()) Text("This model has no compatible face target. Choose another connection.")
+            Choices("Target faces", targets, settings.faces, {
                 session.draft = form.copy(options = settings.copy(faces = it))
-            }) { "${it / 1000}k" }
+            }, editable) { if (it % 1000 == 0) "${it / 1000}k" else it.toString() }
         }
-        if (engine.cloud && engine.pbr) FilterChip(settings.pbr, { session.draft = form.copy(options = settings.copy(pbr = !settings.pbr)) }, { Text("PBR materials") })
+        if (engine.cloud && engine.pbr) FilterChip(settings.pbr, { session.draft = form.copy(options = settings.copy(pbr = !settings.pbr)) }, { Text("PBR materials") }, enabled = editable)
         if (!engine.cloud && form.operation in setOf("generate", "bake", "render", "turntable")) {
             Choices(if (generate || form.operation == "bake") "Texture size" else "Output size", if (form.operation == "turntable") listOf(512, 1024) else listOf(512, 1024, 2048), settings.texture, {
                 session.draft = form.copy(options = settings.copy(texture = it))
-            }) { "$it px" }
+            }, editable) { "$it px" }
         }
         if (!engine.cloud && generate) {
             OutlinedTextField(
@@ -272,6 +276,7 @@ private fun MeshForm(
                         value.toIntOrNull()?.let { session.draft = form.copy(options = settings.copy(seed = it)) }
                     }
                 },
+                enabled = editable,
                 label = { Text("Seed") },
                 singleLine = true,
                 isError = seedText.toIntOrNull() == null
@@ -279,11 +284,12 @@ private fun MeshForm(
             if (seedText.toIntOrNull() == null) Text("Enter a seed from 0 to 2147483647.")
         }
         if (form.operation in setOf("render", "turntable")) {
-            Choices("Render device", listOf("auto", "gpu", "cpu"), settings.device, { session.draft = form.copy(options = settings.copy(device = it)) }) { it.uppercase() }
-            Choices("Samples", listOf(4, 16, 32), settings.samples, { session.draft = form.copy(options = settings.copy(samples = it)) }) { it.toString() }
-            if (form.operation == "turntable") Choices("Frames in PNG sequence", listOf(8, 16, 24, 48), settings.frames, { session.draft = form.copy(options = settings.copy(frames = it)) }) { it.toString() }
+            Choices("Render device", listOf("auto", "gpu", "cpu"), settings.device, { session.draft = form.copy(options = settings.copy(device = it)) }, editable) { it.uppercase() }
+            Choices("Samples", listOf(4, 16, 32), settings.samples, { session.draft = form.copy(options = settings.copy(samples = it)) }, editable) { it.toString() }
+            if (form.operation == "turntable") Choices("Frames in PNG sequence", listOf(8, 16, 24, 48), settings.frames, { session.draft = form.copy(options = settings.copy(frames = it)) }, editable) { it.toString() }
         }
         if (engine.cloud) {
+            if (photos.size > 1 && !engine.multi) Text("This model accepts a single view. Remove the extra images to continue.")
             val price = engine.price(photos.size)
             Text(if (price.isBlank()) "No price available for this input." else "Estimated base USD $price. Extra views and options may cost more. OpenRouter Global receives ${if (photos.isEmpty()) "your prompt" else "the selected images"}. No zero retention. Stopping locally does not cancel charges.")
         } else {
@@ -293,7 +299,7 @@ private fun MeshForm(
         Button(
             onClick = { session.submit(owner, accepted) },
             modifier = Modifier.fillMaxWidth().testTag("mesh.submit"),
-            enabled = !session.busy && allowed && settings.faces in engine.minFaces..engine.maxFaces
+            enabled = editable && allowed && engine.cloud == session.cloudEnabled
         ) { Text(if (engine.cloud) "Send to OpenRouter · Paid" else "Run on Gateway") }
     }
     if (form.composer && onText != null) {
@@ -351,7 +357,11 @@ private fun MeshDetail(session: MeshSession, row: MeshRecord) {
             meshOps.keys.filter { it != "generate" && it != "smoke" }.chunked(3).forEach { chunk ->
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     chunk.forEach { operation ->
-                        OutlinedButton(onClick = { session.show(MeshDraft(source = row, operation = operation)) }) { Text(meshOps.getValue(operation)) }
+                        OutlinedButton(
+                            onClick = { session.show(MeshDraft(source = row, operation = operation)) },
+                            enabled = !session.busy,
+                            modifier = Modifier.testTag("mesh.tool." + operation)
+                        ) { Text(meshOps.getValue(operation)) }
                     }
                 }
             }

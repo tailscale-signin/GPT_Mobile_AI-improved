@@ -85,7 +85,6 @@ import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu
 import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshButton
-import dev.chungjungsoo.gptmobile.studio.mesh.meshCommand
 import dev.chungjungsoo.gptmobile.studio.mesh.meshHint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -270,6 +269,7 @@ internal fun ResearchLauncher(
     gatewayBlocker: String?,
     onMeshes: (() -> Unit)?,
     meshPanel: @Composable ((() -> Unit)?) -> Unit,
+    privateMode: Boolean,
     onSubmit: () -> Unit,
     onManageProfiles: () -> Unit,
     onProfileSettings: (String) -> Unit,
@@ -292,7 +292,7 @@ internal fun ResearchLauncher(
     val routeReady = remember(policy, profiles) { policy?.researchRouteIssue(profiles) == null }
     val submitEnabled = selection.researchToggle && canSend && enabled && questionReady && blocked == null && routeReady
     val openMesh = onMeshes?.takeIf { enabled }
-    val reviewMesh = openMesh?.takeIf { meshCommand(input.text.toString()) }
+    val reviewMesh = openMesh?.takeIf { reviewMeshInChat(input.text.toString(), privateMode) }
     fun submitResearch() {
         if (!submitEnabled) return
         focus.clearFocus(force = true)

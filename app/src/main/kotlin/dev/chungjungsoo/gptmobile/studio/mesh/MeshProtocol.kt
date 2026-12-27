@@ -31,16 +31,18 @@ private val meshTerms = Regex("""(?i)(?:^/3d\b|\b(?:3[ -]?d|mesh|retopolog\w*|lo
 private val meshRequest = Regex("""(?i)^\s*(?:(?:please|can you|could you)\s+)?(?:create|make|build|generate|convert|model|sculpt|turn|design)\b""")
 
 internal fun meshHint(text: String) = meshTerms.containsMatchIn(text.take(4000))
+internal fun explicitMeshCommand(text: String): Boolean {
+    val prompt = text.trimStart()
+    return prompt.startsWith("/3d", ignoreCase = true) && (prompt.length == 3 || prompt[3].isWhitespace())
+}
+
 internal fun meshCommand(text: String): Boolean {
     val prompt = text.trim()
-    return prompt.equals("/3d", true) ||
-        prompt.startsWith("/3d ", true) ||
-        (
-            meshRequest.containsMatchIn(prompt) &&
-                meshHint(prompt) &&
-                !prompt.endsWith('?') &&
-                !Regex("""(?i)\b(?:image|photo|picture|illustration|render) of\b""").containsMatchIn(prompt)
-            )
+    if (explicitMeshCommand(prompt)) return true
+    return meshRequest.containsMatchIn(prompt) &&
+        meshHint(prompt) &&
+        !prompt.endsWith('?') &&
+        !Regex("""(?i)\b(?:image|photo|picture|illustration|render) of\b""").containsMatchIn(prompt)
 }
 
 @Serializable
@@ -110,7 +112,18 @@ internal fun safeRemote(id: String, cloud: Boolean): String {
 
 internal fun discoverMesh(doc: JsonObject, uid: String, authority: String, name: String, cloud: Boolean): MeshEngine {
     if (!cloud) {
-        val ops = doc.arr("operations").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.filter { it in meshOps }
+        check(doc["schemaVersion"] == JsonPrimitive(1) && doc["operations"] is JsonArray) {
+            "3D · Update the selected Gateway and check its 3D engines again."
+        }
+        // Don't send a personal photo to a pre-qualification or inconsistent Gateway.
+        val comfy = doc["comfyui"] == JsonPrimitive(true)
+        val ops = doc.arr("operations").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.filter {
+            when (it) {
+                "generate" -> comfy && doc["qualified"] == JsonPrimitive(true)
+                "smoke" -> comfy
+                else -> it in meshOps && doc["blender"] == JsonPrimitive(true)
+            }
+        }.distinct()
         val setup = doc.arr("models").filterIsInstance<JsonObject>().firstOrNull { it.str("id") != "blender" }?.str("message").orEmpty().take(200)
         return MeshEngine(uid, authority, name, false, ops, minFaces = 100, limit = (doc.str("max_input_bytes").toIntOrNull() ?: INPUT_LIMIT).coerceIn(0, INPUT_LIMIT), setup = setup)
     }
@@ -119,9 +132,13 @@ internal fun discoverMesh(doc: JsonObject, uid: String, authority: String, name:
     require(JsonPrimitive("glb") in params.obj("output_format").arr("values"))
     val price = model.obj("pricing")
     fun usd(key: String) = price.str(key).takeIf { it.matches(Regex("[0-9]{1,6}([.][0-9]{1,8})?")) }.orEmpty()
+    val inputs = model.arr("input_modalities").filterIsInstance<JsonObject>()
+    fun available(input: String) = "input_modalities" !in model || inputs.any { it.str("type") == input }
     val limits = params.obj("face_count")
     return MeshEngine(
-        uid, authority, name, true, listOf("generate"), usd("request"), usd("image_request"),
+        uid, authority, name, true, listOf("generate"),
+        if (available("text")) usd("request") else "",
+        if (available("image")) usd("image_request") else "",
         "enable_pbr" in params, "images" in params, maxOf(3000, limits.str("min").toInt()),
         minOf(200000, limits.str("max").toInt())
     )
@@ -195,28 +212,51 @@ internal fun MeshRecord.payload(data: List<String>, routing: JsonObject = JsonOb
 
 internal fun MeshRecord.reconcile(doc: JsonObject): MeshRecord {
     require(remote.isNotBlank() && doc.str("id") == remote)
+    if (engine?.cloud == false) require(doc.str("operation") == operation)
+    if (engine?.cloud == true && "model" in doc) require(doc.str("model") == HY_MODEL)
     val state = doc.str("status")
     val pct = doc.str("progress").toIntOrNull()?.coerceIn(0, 100)
+    val localMessage = if (engine?.cloud == false) doc.str("message").filterNot { it.isISOControl() }.trim().take(150) else ""
     return when (state) {
         "completed" -> copy(phase = "downloading", status = "Saving output", percent = 100)
         "failed", "expired", "cancelled" -> copy(
             phase = "failed",
             status = when (state) {
                 "expired" -> "Provider file expired"
-                "cancelled" -> "Cancelled on Gateway"
-                else -> if (engine?.cloud == true) "Provider failed to create a model" else doc.str("message").take(150).ifBlank { "Local processing failed" }
+                "cancelled" -> if (engine?.cloud == true) "Cancelled by provider" else "Cancelled on Gateway"
+                else -> if (engine?.cloud == true) "Provider failed to create a model" else localMessage.ifBlank { "Local processing failed" }
             }
         )
         "queued", "running", "in_progress" -> copy(
             phase = "running",
             percent = pct,
             status = when {
-                state == "queued" -> "Queued"
+                localMessage.isNotEmpty() -> localMessage
+                doc.str("status_detail") == "queued_at_provider" -> "Queued at provider"
+                doc.str("status_detail") == "submitting" -> "Submitting to provider"
+                doc.str("status_detail") == "generating" -> "Building model"
                 doc.str("status_detail") == "finalizing" -> "Finalizing"
+                state == "queued" -> "Queued"
                 else -> "Processing"
             }
         )
         else -> error("Unknown 3D job state")
+    }
+}
+
+/** A preassigned Gateway UUID is not proof of admission. Only retry polling, never a dispatched POST. */
+internal fun MeshRecord.afterFailure(code: Int?, interrupted: Boolean, attempt: Int, message: String): MeshRecord {
+    val transient = if (code == null) interrupted else code == 408 || code == 429 || code >= 500
+    val rejected = phase == "sending" && code != null && code in 400..499 && code != 408
+    return when {
+        rejected -> copy(phase = "failed", remote = "", status = message)
+        phase == "sending" && remote.isBlank() ->
+            copy(phase = "failed", status = "Submission uncertain. Check OpenRouter activity before repeating.")
+        transient && attempt < 5 && (phase == "queued" || remote.isNotBlank()) ->
+            copy(status = "Waiting to reconnect")
+        remote.isNotBlank() && code !in setOf(400, 404, 410, 413, 422) ->
+            copy(phase = "paused", status = message)
+        else -> copy(phase = "failed", status = message)
     }
 }
 

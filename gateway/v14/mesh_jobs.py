@@ -103,7 +103,9 @@ class MeshJobs:
         return Path(runtime.GATEWAY_JOB_DB_PATH).with_name('gateway-3d.sqlite')
 
     def models(self):
-        return capabilities(self.adapter, self.qualified)
+        # Re-read the gate after slow discovery. A retest on another device can
+        # revoke an earlier result while ComfyUI is enumerating nodes.
+        return capabilities(self.adapter, lambda: self.qualified)
 
     def stop(self):
         with self.lock:
@@ -280,10 +282,11 @@ class MeshJobs:
                     require(local_port() == job['port'], '3D server changed.', 409)
                     with closing(self.adapter(job['port'])) as client:
                         result = client.call('/api/jobs/' + job['promptId'] + '/cancel', json={})
-                        require(isinstance(result, dict) and result.get('cancelled') is not False,
+                        require(isinstance(result, dict) and result.get('cancelled') is True,
                                 'Local job cancellation was declined.', 502)
                 except Exception:
-                    message = 'Check the local ComfyUI queue. Stopping this specific job could not be confirmed.'
+                    detail = '' if job['cancelled'] else message + ' '
+                    message = detail + 'Check the local ComfyUI queue. Stopping this specific job could not be confirmed.'
                     state = 'failed_cancel'
             self._finish(job, state, message)
 
@@ -300,6 +303,11 @@ class MeshJobs:
             require(time.time() - job['created'] < MAX_AGE, 'The 3D job expired. Start a new job.', 409)
             if generate:
                 require(local_port() == job['port'], 'The local 3D server changed. Start a new job.', 409)
+                if job['operation'] == 'generate' and job['status'] == 'queued':
+                    # Also checked after device discovery and immediately before
+                    # uploading a personal image or dispatching the graph.
+                    qualified = self.qualified
+                    require(qualified and job.get('setup') == qualified, TEST_REQUIRED, 409, 'MESH_TEST_REQUIRED')
 
         def publish(value, message, device=None, *, finished=False):
             if finished:
@@ -321,8 +329,6 @@ class MeshJobs:
             with self.lock:
                 source = self._file(job, 'source', job['source']) if job['status'] == 'queued' else None
             if generate:
-                if job['operation'] == 'generate' and job['status'] == 'queued':
-                    require(self.qualified and job.get('setup') == self.qualified, TEST_REQUIRED, 409)
                 with closing(self.adapter(job['port'])) as client:
                     result = client.generate(job, base64.b64encode(source).decode('ascii') if source else None, verify, publish)
             else:

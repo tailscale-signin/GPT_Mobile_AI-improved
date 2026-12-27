@@ -6,6 +6,7 @@ import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,6 +46,19 @@ class MeshProtocolTest {
     }
 
     @Test
+    fun explicitSlashCommandAcceptsWhitespaceButNeverConsumesLongerNamesOrNaturalLanguage() {
+        listOf("/3D", "  /3d\nbronze pot", "\t/3D\tlantern", "/3d\r\nnear a lake?", "/3d\u2003boat").forEach {
+            assertTrue(explicitMeshCommand(it))
+            assertTrue(meshCommand(it))
+        }
+        listOf("/3dfoo", "/3d-camera", "/3d?", "/3", "Discuss /3d").forEach {
+            assertFalse(explicitMeshCommand(it))
+            assertFalse(meshCommand(it))
+        }
+        assertFalse(explicitMeshCommand("Create a 3D prop"))
+    }
+
+    @Test
     fun globalTextAndViewsUseSeparateBillingAndMutuallyExclusiveFields() {
         assertEquals("1.4", global.price(0))
         assertEquals("1.3", global.price(4))
@@ -80,13 +94,47 @@ class MeshProtocolTest {
 
     @Test
     fun localCapabilitiesNeverFallThroughToCloud() {
-        val pc = discoverMesh(doc("""{"operations":["render","unknown"],"max_input_bytes":5000}"""), "pc", "device", "PC", false)
+        val pc = discoverMesh(doc("""{"schemaVersion":1,"blender":true,"operations":["render","unknown"],"max_input_bytes":5000}"""), "pc", "device", "PC", false)
         assertEquals(listOf("render"), pc.operations)
         assertEquals(5000, pc.limit)
         assertThrows(IllegalArgumentException::class.java) { row.copy(engine = pc, refs = 1).payload(listOf("png")) }
         assertThrows(IllegalArgumentException::class.java) { safeRemote("../id", true) }
         assertThrows(IllegalArgumentException::class.java) { safeRemote("3d-../x", true) }
         assertThrows(IllegalArgumentException::class.java) { safeRemote("3d-123", false) }
+    }
+
+    @Test
+    fun inconsistentEngineDiscoveryCannotEnableUnqualifiedUploads() {
+        fun gateway(flags: String, schema: Int = 1) = discoverMesh(
+            JsonObject(doc("""{"schemaVersion":$schema,"operations":["generate","smoke","render","render"]}""") + doc(flags)),
+            "pc",
+            "pair",
+            "PC",
+            false
+        )
+        assertThrows(IllegalStateException::class.java) { gateway("""{"qualified":true}""", 2) }
+        assertEquals(listOf("render"), gateway("""{"blender":true,"qualified":true}""").operations)
+        assertEquals(listOf("smoke"), gateway("""{"comfyui":true,"qualified":"true"}""").operations)
+        assertEquals(listOf("smoke", "render"), gateway("""{"blender":true,"comfyui":true,"qualified":false}""").operations)
+        assertEquals(listOf("generate", "smoke"), gateway("""{"comfyui":true,"qualified":true}""").operations)
+    }
+
+    @Test
+    fun priceDoesNotOverrideUnavailableInputModality() {
+        val current = discoverMesh(
+            doc(
+                """{"data":[{"id":"$HY_MODEL","pricing":{"request":"1.4","image_request":"1.3"},
+                   "input_modalities":[{"type":"text"}],"supported_parameters":{"output_format":{"values":["glb"]},
+                   "enable_pbr":{},"images":{},"face_count":{"min":3000,"max":1500000}}}]}"""
+            ),
+            global.uid,
+            global.authority,
+            global.name,
+            true
+        )
+        row.confirmCurrentOffer(current)
+        assertTrue(current.price(1).isBlank())
+        assertThrows(IllegalStateException::class.java) { row.copy(refs = 1).confirmCurrentOffer(current) }
     }
 
     @Test
@@ -113,7 +161,7 @@ class MeshProtocolTest {
 
     @Test
     fun gpuQualificationNeverSendsTheUserInput() {
-        val caps = discoverMesh(doc("""{"operations":["smoke","render"],"models":[{"id":"trellis","message":"Test GPU"}]}"""), "pc", "pair", "Gateway", false)
+        val caps = discoverMesh(doc("""{"schemaVersion":1,"comfyui":true,"blender":true,"operations":["smoke","render"],"models":[{"id":"trellis","message":"Test GPU"}]}"""), "pc", "pair", "Gateway", false)
         assertEquals("Test GPU", caps.setup)
         val sample = row.copy(engine = caps, operation = "smoke")
         assertEquals(setOf("id", "operation"), sample.payload(emptyList()).keys)
@@ -136,6 +184,47 @@ class MeshProtocolTest {
         assertTrue(pending.copy(phase = "paused").canResume)
         assertFalse(pending.copy(phase = "paused", remote = "").canResume)
         assertEquals(pending, Json.decodeFromString<MeshRecord>(Json.encodeToString(MeshRecord.serializer(), pending)))
+    }
+
+    @Test
+    fun progressFollowsTheAuthenticatedJobAndItsOperation() {
+        val pc = row.copy(engine = local, remote = row.id, phase = "running")
+        val progress = pc.reconcile(doc("""{"id":"${row.id}","operation":"generate","status":"running","progress":75,"message":"Baking textures"}"""))
+        assertEquals("Baking textures", progress.status)
+        assertEquals(75, progress.percent)
+        assertThrows(IllegalArgumentException::class.java) {
+            pc.reconcile(doc("""{"id":"${row.id}","operation":"render","status":"completed"}"""))
+        }
+        val cloud = row.copy(remote = "3d-123", phase = "running")
+        assertEquals("Queued at provider", cloud.reconcile(doc("""{"id":"3d-123","status":"queued","status_detail":"queued_at_provider"}""")).status)
+        assertThrows(IllegalArgumentException::class.java) {
+            cloud.reconcile(doc("""{"id":"3d-123","model":"other","status":"completed"}"""))
+        }
+    }
+
+    @Test
+    fun rejectedSubmissionNeverResumesAGhostJobOrRepeatsAPaidRequest() {
+        val pc = row.copy(engine = local, remote = row.id, phase = "sending")
+        for (code in listOf(400, 401, 403, 409, 413, 422, 429)) {
+            val rejected = pc.afterFailure(code, false, 0, "Rejected")
+            assertFalse(rejected.active)
+            assertFalse(rejected.canResume)
+            assertEquals("", rejected.remote)
+        }
+        val unknown = pc.afterFailure(null, true, 0, "Offline")
+        assertTrue(unknown.active)
+        assertEquals(row.id, unknown.remote)
+        assertEquals("sending", unknown.phase)
+        val polling = pc.copy(phase = "running")
+        assertTrue(polling.afterFailure(503, false, 0, "Unreachable").active)
+        assertTrue(polling.afterFailure(503, false, 5, "Unreachable").canResume)
+        assertFalse(polling.afterFailure(404, false, 0, "Gone").canResume)
+        assertTrue(row.afterFailure(null, true, 0, "Offline").active)
+        for (code in listOf(null, 408, 500)) {
+            val uncertain = row.copy(phase = "sending").afterFailure(code, code == null, 0, "Problem")
+            assertFalse(uncertain.active)
+            assertTrue(uncertain.status.contains("uncertain"))
+        }
     }
 
     @Test
@@ -171,6 +260,25 @@ class MeshProtocolTest {
         library.purgeInputs(row.copy(phase = "stopped"))
         assertFalse(refs.any(File::exists))
         assertTrue(result.exists())
+    }
+
+    @Test
+    fun restartKeepsQueuedInputsOnlyWhenCompleteAndRecoversMissingOutputById() {
+        val store = MeshLibrary(folder.root)
+        val dir = store.directory(row.id).also { it.mkdirs() }
+        val first = File(dir, "ref-0").apply { writeText("front") }
+        assertEquals("queued", store.recover(row.copy(refs = 1)).phase)
+        assertTrue(first.isFile)
+        assertEquals("failed", store.recover(row.copy(refs = 2)).phase)
+        assertFalse(first.exists())
+        val saved = row.copy(phase = "done", remote = "3d-123", file = "model.glb")
+        val missing = store.recover(saved)
+        assertTrue(missing.canResume)
+        assertEquals(saved.remote, missing.remote)
+        assertEquals("", missing.file)
+        assertFalse(store.recover(saved.copy(engine = null, remote = "")).canResume)
+        store.artifact(saved).writeText("art")
+        assertEquals(saved, store.recover(saved))
     }
 
     private fun archive(count: Int = 8, alternate: String? = null, side: Int = 512): File {

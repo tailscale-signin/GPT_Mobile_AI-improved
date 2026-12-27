@@ -15,12 +15,10 @@ import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshLibrary
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshManager
-import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
 import dev.chungjungsoo.gptmobile.studio.mesh.copyBounded
 import dev.chungjungsoo.gptmobile.studio.mesh.inspectGlb
 import dev.chungjungsoo.gptmobile.studio.mesh.meshError
-import dev.chungjungsoo.gptmobile.studio.mesh.meshOps
 import dev.chungjungsoo.gptmobile.studio.privateStudio
 import java.io.File
 import javax.inject.Inject
@@ -33,16 +31,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-internal data class MeshDraft(
-    val text: String = "",
-    val photos: List<MeshInput> = emptyList(),
-    val source: MeshRecord? = null,
-    val operation: String = "generate",
-    val options: MeshOptions = MeshOptions(),
-    val composer: Boolean = false,
-    val original: String = ""
-)
 
 @HiltViewModel
 internal class MeshSession @Inject constructor(
@@ -61,6 +49,8 @@ internal class MeshSession @Inject constructor(
     var detail by mutableStateOf<String?>(null)
     var error by mutableStateOf<String?>(null)
     var busy by mutableStateOf(false)
+        private set
+    var checking by mutableStateOf(false)
         private set
     var engines by mutableStateOf(emptyList<MeshEngine>())
     var engine by mutableStateOf<MeshEngine?>(null)
@@ -85,6 +75,7 @@ internal class MeshSession @Inject constructor(
         watch?.cancel()
         task?.cancel()
         busy = false
+        checking = false
         dismiss()
         records.value = emptyList()
         release()
@@ -119,7 +110,13 @@ internal class MeshSession @Inject constructor(
     }
 
     fun dismiss() {
-        if (busy) return
+        // Discovery is read-only. A user can dismiss it even if the PC is offline.
+        if (busy && !checking) return
+        if (checking) {
+            task?.cancel()
+            checking = false
+            busy = false
+        }
         visible = false
         cloudEnabled = false
         testId = null
@@ -130,9 +127,10 @@ internal class MeshSession @Inject constructor(
         engine = null
     }
 
-    private fun action(block: suspend () -> Unit) {
+    private fun action(discovery: Boolean = false, block: suspend () -> Unit) {
         if (busy) return
         busy = true
+        checking = discovery
         error = null
         task = viewModelScope.launch {
             try {
@@ -140,9 +138,13 @@ internal class MeshSession @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
                 error = meshError(e)
             } finally {
-                if (currentCoroutineContext()[Job]?.isActive == true) busy = false
+                if (currentCoroutineContext()[Job]?.isActive == true) {
+                    checking = false
+                    busy = false
+                }
             }
         }
     }
@@ -161,18 +163,33 @@ internal class MeshSession @Inject constructor(
         }
     }
 
-    fun discover(cloud: Boolean, preferred: String? = null) = action {
-        require(!privateMode && (!cloud || cloudEnabled))
+    fun chooseEngine(selected: MeshEngine) {
+        if (!busy && selected in engines && selected.cloud == cloudEnabled) select(selected)
+    }
+
+    private fun select(selected: MeshEngine?) {
+        engine = selected
+        val form = draft ?: return
+        if (selected == null || selected.minFaces > selected.maxFaces) return
+        val target = form.options.faces.coerceIn(selected.minFaces, selected.maxFaces)
+        if (target != form.options.faces) draft = form.copy(options = form.options.copy(faces = target))
+    }
+
+    fun discover(cloud: Boolean, preferred: String? = null) = action(discovery = true) {
+        require(visible && draft != null && !privateMode && (!cloud || cloudEnabled))
         if (!cloud) cloudEnabled = false
         val prior = preferred ?: engine?.uid
         engines = emptyList()
         engine = null
         val found = manager.discover(cloud)
+        currentCoroutineContext().ensureActive()
         engines = found
-        engine = found.firstOrNull { it.uid == prior }
-            ?: found.firstOrNull { draft?.operation in it.operations }
-            ?: found.firstOrNull { "smoke" in it.operations }
-            ?: found.firstOrNull()
+        select(
+            found.firstOrNull { it.uid == prior }
+                ?: found.firstOrNull { draft?.operation in it.operations }
+                ?: found.firstOrNull { "smoke" in it.operations }
+                ?: found.firstOrNull()
+        )
     }
 
     fun testGateway() = action {
@@ -180,6 +197,10 @@ internal class MeshSession @Inject constructor(
         require(!privateMode && !selected.cloud && "smoke" in selected.operations)
         val row = MeshRecord(title = "Local GPU test", operation = "smoke", engine = selected)
         manager.start(row, emptyList())
+        // A retest invalidates the old proof immediately, even if another profile is selected and back.
+        val pending = selected.copy(operations = selected.operations - "generate")
+        engines = engines.map { if (it == selected) pending else it }
+        engine = pending
         testId = row.id
     }
 
@@ -193,21 +214,15 @@ internal class MeshSession @Inject constructor(
     fun submit(owner: (suspend () -> ChatRoomV2)?, accepted: (MeshRecord, MeshDraft) -> Unit) = action {
         val form = requireNotNull(draft)
         val selected = requireNotNull(engine)
-        require(!privateMode && (!selected.cloud || cloudEnabled) && form.operation != "smoke" && form.operation in selected.operations)
+        require(!privateMode && visible && selected in engines && selected.cloud == cloudEnabled)
+        val proposal = form.proposal(selected, afterTurn)
         val room = owner?.invoke()
         require(room?.privateStudio != true)
+        currentCoroutineContext().ensureActive()
+        val row = proposal.copy(roomId = room?.id ?: 0, roomCreated = room?.createdAt ?: 0)
         val inputs = if (form.source != null) listOf(MeshInput()) else form.photos
-        val row = MeshRecord(
-            title = form.text.trim().ifEmpty { if (form.source == null) "Reference model" else "${meshOps[form.operation]} · ${form.source.title.take(70)}" },
-            roomId = room?.id ?: 0, roomCreated = room?.createdAt ?: 0, afterTurn = afterTurn,
-            engine = selected, options = form.options, operation = form.operation, parent = form.source?.id.orEmpty(),
-            collection = form.source?.collection.orEmpty(), refs = inputs.size
-        )
         manager.start(row, inputs)
-        draft = null
-        detail = row.id
-        engine = null
-        engines = emptyList()
+        showResult(row.id)
         accepted(row, form)
     }
 
@@ -231,9 +246,17 @@ internal class MeshSession @Inject constructor(
                 throw e
             }
         }
-        detail = row.id
-        draft = null
+        showResult(row.id)
         accepted(row, MeshDraft())
+    }
+
+    private fun showResult(id: String) {
+        detail = id
+        draft = null
+        testId = null
+        cloudEnabled = false
+        engine = null
+        engines = emptyList()
     }
 
     fun update(row: MeshRecord, name: String = row.title, group: String = row.collection, favourite: Boolean = row.favourite) = action {

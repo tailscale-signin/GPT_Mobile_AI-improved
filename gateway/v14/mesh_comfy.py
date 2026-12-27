@@ -218,7 +218,7 @@ class MeshComfy(Comfy):
                                   workflow('sample', encoder, **SMOKE_OPTIONS), SMOKE_PNG.hex()])
         return encoder, stats
 
-    def result(self, uid, record):
+    def result(self, uid, record, verify):
         require(record.get('status', {}).get('status_str') == 'success',
                 'ComfyUI could not generate the mesh. Check VRAM, weights and node versions.', 502)
         files = record.get('outputs', {}).get('save', {}).get('3d', [])
@@ -233,9 +233,25 @@ class MeshComfy(Comfy):
                     'The exported GLB is unavailable.', 502)
             data = bytearray()
             for chunk in response.iter_bytes():
+                verify()
                 require(len(data) + len(chunk) <= MAX_OUTPUT, 'GLB exceeds the 96 MiB output limit.', 502)
                 data.extend(chunk)
         return bytes(data)
+
+    def missing_prompt(self, uid):
+        # A restarted backend can lose its queue and history. Older servers
+        # without a per-job API return a generic 404, which proves nothing.
+        with self.client.stream('GET', '/api/jobs/' + uid) as response:
+            if response.status_code != 404:
+                return False
+            data = bytearray()
+            for chunk in response.iter_bytes():
+                if len(data) + len(chunk) > 1024:
+                    return False
+                data.extend(chunk)
+            with suppress(ValueError):
+                return json.loads(data) == {'error': 'Job not found'}
+            return False
 
     def generate(self, job, source, verify, publish):
         """Persist the assigned prompt ID before dispatch. A lost acknowledgement is read-only recovery."""
@@ -258,6 +274,10 @@ class MeshComfy(Comfy):
                 except httpx.HTTPError:
                     pass
             last_contact = time.monotonic()
+            # Give a fresh dispatch time to enter the backend queue. During
+            # restart recovery the prompt is already expected to be present.
+            probe_at = last_contact + (0 if submitted else 15)
+            missing = False
             while time.time() - job['created'] < 1800:
                 verify()
                 try:
@@ -266,10 +286,20 @@ class MeshComfy(Comfy):
                         # A terminal history entry has already left the queue. Sending a
                         # second cancellation can mask the real processing/export error.
                         publish(97, 'Checking the exported model', finished=record.get('status', {}).get('status_str') in ('success', 'error'))
-                        data = self.result(uid, record)
+                        data = self.result(uid, record, verify)
                         info = generated_model(data)
                         return data, 'model.glb', 'model/gltf-binary', dict(
                             info, model=MODEL, renderer='ComfyUI', device=job.get('device', ''), **job['options'])
+                    if time.monotonic() >= probe_at:
+                        verify()
+                        absent = self.missing_prompt(uid)
+                        if absent and missing:
+                            # Only fail on two independent, job-specific misses.
+                            # Never resubmit a potentially executed generation.
+                            publish(0, 'Local prompt unavailable', finished=True)
+                            raise ImageError('ComfyUI no longer has this job. Check its output folder before starting again.', 409)
+                        missing = absent
+                        probe_at = time.monotonic() + (1 if absent else 15)
                     last_contact = time.monotonic()
                 except httpx.HTTPError:
                     require(time.monotonic() - last_contact < 45, OFFLINE, 503)
@@ -314,7 +344,8 @@ def capabilities(adapter=MeshComfy, qualified_setup=None):
         with closing(adapter(local_port())) as client:
             _, device = client.discover()
             ready = True
-            qualified = client.setup == qualified_setup
+            setup = qualified_setup() if callable(qualified_setup) else qualified_setup
+            qualified = bool(setup and client.setup == setup)
             message = 'Local GPU test passed. TRELLIS.2 is ready.' if qualified else TEST_REQUIRED
     except ImageError as exc:
         message = str(exc)

@@ -61,7 +61,11 @@ internal class MeshLibrary(private val root: File, val ephemeral: Boolean = fals
     private val rows = MutableStateFlow<List<MeshRecord>>(emptyList())
     val records = rows.asStateFlow()
     private var loaded = false
-    private val codec = Json { ignoreUnknownKeys = true }
+    private val codec = Json {
+        ignoreUnknownKeys = true
+        // Preserve the original creation time even if the default clock value still matches.
+        encodeDefaults = true
+    }
 
     fun directory(id: String) = File(root, safeRemote(id, false))
     fun artifact(job: MeshRecord) = File(
@@ -77,28 +81,44 @@ internal class MeshLibrary(private val root: File, val ephemeral: Boolean = fals
         }
     }
 
+    /** Called once at startup before import, upload or download tasks can use this store. */
+    internal fun recover(row: MeshRecord): MeshRecord {
+        val dir = directory(row.id)
+        require(row.refs in 0..4)
+        val restored = when {
+            row.phase == "queued" && (0 until row.refs).any { File(dir, "ref-$it").length() == 0L } ->
+                row.copy(phase = "failed", status = "Input file missing. Select it again.")
+            row.file.isNotEmpty() && !artifact(row).isFile -> {
+                val remote = row.remote.isNotBlank() && row.engine != null
+                row.copy(
+                    phase = if (remote) "paused" else "failed",
+                    file = "",
+                    status = if (remote) "Local file missing. Resume to download again." else "Local file missing. Import the original again."
+                )
+            }
+            else -> row
+        }
+        purgeInputs(restored)
+        return restored
+    }
+
     suspend fun load() = withContext(Dispatchers.IO) {
         lock.withLock {
             if (loaded) return@withLock
             if (!ephemeral) {
                 rows.value = root.listFiles().orEmpty().mapNotNull { dir ->
-                    runCatching {
+                    if (!dir.isDirectory || runCatching { directory(dir.name) }.getOrNull() != dir) return@mapNotNull null
+                    val row = runCatching {
                         val doc = AtomicFile(File(dir, "asset.json")).readFully()
-                        val row = codec.decodeFromString<MeshRecord>(doc.decodeToString())
-                        require(dir == directory(row.id))
-                        require(row.refs in 0..4)
-                        purgeInputs(row)
-                        if (row.file.isNotEmpty() && !artifact(row).isFile) {
-                            val remote = row.remote.isNotBlank() && row.engine != null
-                            row.copy(
-                                phase = if (remote) "paused" else "failed",
-                                file = "",
-                                status = if (remote) "Local file missing. Resume to download again." else "Local file missing. Import the original again."
-                            )
-                        } else {
-                            row
-                        }
+                        val saved = codec.decodeFromString<MeshRecord>(doc.decodeToString())
+                        require(dir == directory(saved.id))
+                        recover(saved)
                     }.getOrNull()
+                    // A crash while copying inputs or streaming output can precede the atomic journal update.
+                    dir.listFiles().orEmpty().forEach { file ->
+                        if (file.name.startsWith("receiving.") || (row == null && file.name.startsWith("ref-"))) file.delete()
+                    }
+                    row
                 }.sortedByDescending { it.created }
             }
             loaded = true

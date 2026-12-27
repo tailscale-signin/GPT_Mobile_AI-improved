@@ -182,24 +182,9 @@ import dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropBox
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.common.diagnosticFrameTiming
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LocalMakeMesh
-import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshButton
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshCard
-import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshDraft
-import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSession
-import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshStudio
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioCard
-import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioForm
-import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioHost
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioLaunch
-import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioSession
-import dev.chungjungsoo.gptmobile.presentation.ui.studio.retryForm
-import dev.chungjungsoo.gptmobile.studio.StudioOperation
-import dev.chungjungsoo.gptmobile.studio.StudioPolicy
-import dev.chungjungsoo.gptmobile.studio.StudioQuality
-import dev.chungjungsoo.gptmobile.studio.StudioRequest
-import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
-import dev.chungjungsoo.gptmobile.studio.mesh.meshCommand
-import dev.chungjungsoo.gptmobile.studio.mesh.meshHint
 import dev.chungjungsoo.gptmobile.studio.privateStudio
 import dev.chungjungsoo.gptmobile.util.isAssistantErrorMessage
 import java.io.File
@@ -794,110 +779,8 @@ private fun ChatScreenContent(
     }
 
     val latestTurnItem = lastMessageIndex - firstVisibleTurn + historyHeaderCount
-    val studio = hiltViewModel<StudioSession>(key = "studio-chat-" + System.identityHashCode(chatViewModel))
     val privateImages = chatRoom.privateStudio || (startup.visible && startup.selection.privacySelected)
     val demoSession = remember(chatRoom.id, chatRoom.createdAt, privateImages, chatRoom.isTemporary, LocalPrivateChat.current) { UiDemoSession() }
-    LaunchedEffect(studio, privateImages, isLoaded) {
-        if (isLoaded) studio.bind(privateImages)
-    }
-    val studioJobs by studio.jobs.collectAsStateWithLifecycle()
-    val chatImages = remember(studioJobs, chatRoom.id, chatRoom.createdAt, privateImages) {
-        studioJobs.filter { it.roomId == chatRoom.id && it.roomId > 0 && it.roomCreated == chatRoom.createdAt }
-    }
-    val imageTurn = groupedMessages.userMessages.lastOrNull()?.id ?: 0
-    val mesh = hiltViewModel<MeshSession>(key = "mesh-chat-" + System.identityHashCode(chatViewModel))
-    LaunchedEffect(mesh, privateImages, isLoaded) { if (isLoaded) mesh.bind(privateImages) }
-    androidx.compose.runtime.SideEffect { mesh.afterTurn = imageTurn }
-    val meshJobs by mesh.records.collectAsStateWithLifecycle()
-    val meshReady = isLoaded && mesh.privateMode == privateImages && !hasNewerHistory && (!startup.visible || startup.canSubmit)
-    val chatMeshes = remember(meshJobs, chatRoom.id, chatRoom.createdAt, privateImages, mesh.privateMode) {
-        meshJobs.filter { mesh.privateMode == privateImages && it.roomId == chatRoom.id && it.roomId > 0 && it.roomCreated == chatRoom.createdAt }
-    }
-    // A file-only conversation already has a transcript, even before the first text message.
-    val researchLanding = researchLandingCandidate && chatMeshes.isEmpty() && chatImages.isEmpty()
-    LaunchedEffect(mesh.visible) {
-        if (mesh.visible) voiceControls?.pauseCapture?.invoke()
-    }
-    val makeMesh: ((String) -> Unit)? = if (privateImages || !meshReady) {
-        null
-    } else {
-        { file ->
-            studio.dismiss()
-            mesh.show(MeshDraft(photos = listOf(MeshInput(path = file))))
-        }
-    }
-    val imageAllowed = isLoaded &&
-        !hasNewerHistory &&
-        !githubPromptMode &&
-        !showResearchPanels &&
-        voiceControls == null &&
-        gatewayWriteBlocker == null &&
-        (!startup.visible || startup.canSubmit)
-    val imageFiles = remember(selectedAttachments) {
-        selectedAttachments.filter {
-            it.status == ChatAttachmentDraft.Status.Ready && (it.attachment?.mimeType ?: it.mimeType).startsWith("image/")
-        }.map { it.sourceFilePath }
-    }
-    fun openMesh() {
-        val text = chatViewModel.question.text.toString()
-        val form = MeshDraft(
-            text = text.trim().replaceFirst(Regex("(?i)^/3d\\b"), "").trim().take(1024),
-            photos = imageFiles.take(4).map { MeshInput(path = it) },
-            composer = true,
-            original = text
-        )
-        mesh.show(form.takeIf { text.isNotBlank() || imageFiles.isNotEmpty() })
-        if (imageFiles.size > 4 || selectedAttachments.size != imageFiles.size) mesh.error = "Only the first four ready photos are included. Other attachments stay in the draft."
-    }
-    val canReviewImages = imageAllowed && imageFiles.size == selectedAttachments.size && imageFiles.size <= 8
-    fun imageForm(explicit: Boolean): StudioForm? = studio.composer.resolve(
-        text = chatViewModel.question.text.toString(),
-        references = imageFiles.take(8),
-        latest = StudioPolicy.lastImage(chatImages, imageTurn),
-        inheritedQuality = StudioQuality.entries[(chatToolConfig.intelligenceEffort?.ordinal ?: StudioQuality.BALANCED.ordinal).coerceAtMost(StudioQuality.PRO.ordinal)],
-        privateMode = privateImages,
-        explicit = explicit
-    )
-    fun openImages(explicit: Boolean): Boolean {
-        if (!imageAllowed || (!explicit && !canReviewImages)) return false
-        val form = imageForm(explicit) ?: return false
-        studio.show(
-            StudioLaunch(
-                initialForm = form,
-                composer = true,
-                draft = chatViewModel.question.text.toString(),
-                originalFiles = imageFiles.take(8)
-            )
-        )
-        return true
-    }
-
-    val editImagePrompt: ((StudioRequest) -> Unit)? = if (!imageAllowed) {
-        null
-    } else {
-        { request ->
-            // Preserve an unrelated draft. Reference-bearing retries need a visible review of those files.
-            if (request.operation == StudioOperation.CREATE &&
-                request.references.isEmpty() &&
-                chatViewModel.question.text.isEmpty() &&
-                selectedAttachments.isEmpty()
-            ) {
-                studio.composer.beginRetry(request)
-                chatViewModel.question.edit {
-                    replace(0, length, request.prompt)
-                    selection = androidx.compose.ui.text.TextRange(length)
-                }
-            } else {
-                studio.show(StudioLaunch(initialForm = request.retryForm()))
-            }
-        }
-    }
-    LaunchedEffect(studio, chatViewModel.question) {
-        snapshotFlow { chatViewModel.question.text.isBlank() }.collect { empty ->
-            if (empty) studio.composer.clear()
-        }
-    }
-
     fun followChatBottom() {
         inspectingQueue = false
         isHoldingEntryCenter = false
@@ -907,57 +790,33 @@ private fun ChatScreenContent(
         githubScrollMode = promptAnchor.mode
         promptAnchorRevision++
     }
-    val meshPanel: @Composable ((() -> Unit)?) -> Unit = { sendText ->
-        if (isLoaded && mesh.privateMode == privateImages) {
-            MeshStudio(
-                session = mesh,
-                owner = chatViewModel::prepareStudioRoom,
-                onText = sendText?.takeIf { mesh.draft?.original == chatViewModel.question.text.toString() },
-                onConcept = { description ->
-                    studio.show(StudioLaunch(prompt = description, operation = StudioOperation.CREATE))
-                }
-            ) { row, form ->
-                chatViewModel.studioAccepted(row.roomId, row.title)
-                if (form.composer && chatViewModel.question.text.toString() == form.original) {
-                    chatViewModel.question.edit { replace(0, length, "") }
-                    studio.composer.clear()
-                    form.photos.map { it.path }.filter { it.isNotBlank() }.forEach(chatViewModel::removeSelectedFile)
-                }
-                followChatBottom()
-            }
-        }
-    }
-    if (!researchLanding) meshPanel(submitWithPermissions)
-    androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides makeMesh) {
-        StudioHost(
-            session = studio,
-            jobs = if (privateImages) chatImages else studioJobs,
-            privateMode = privateImages,
-            afterTurn = imageTurn,
-            owner = chatViewModel::prepareStudioRoom,
-            onAttach = chatViewModel::addSelectedFile,
-            onText = { text ->
-                studio.composer.clear()
-                chatViewModel.question.edit { replace(0, length, text) }
-                submitWithPermissions()
-            }
-        ) { launch, job ->
-            chatViewModel.studioAccepted(job.roomId, job.request.prompt)
-            if (launch.composer && chatViewModel.question.text.toString() == launch.draft) {
-                chatViewModel.question.edit { replace(0, length, "") }
-                studio.composer.clear()
-                launch.originalFiles.forEach(chatViewModel::removeSelectedFile)
-            }
-            followChatBottom()
-        }
-    }
-    LaunchedEffect(studio.selectedJob, chatImages.firstOrNull()?.stage) {
-        if (studio.selectedJob != null && chatImages.firstOrNull()?.id == studio.selectedJob && !hasNewerHistory) {
-            androidx.compose.runtime.withFrameNanos { }
-            val index = listState.layoutInfo.totalItemsCount - 1
-            if (index >= 0) listState.scrollToItem(index)
-        }
-    }
+    val integrationProfile = chatToolConfig.github?.mainProfileUid?.let { uid -> appAllPlatforms.singleOrNull { it.uid == uid } }
+    val conflictingModel = dev.chungjungsoo.gptmobile.data.github.GitHubSelectedProfileIdentity.conflictingChatModel(integrationProfile, chatPlatformModels)
+    val composerSendEnabled = conflictingModel == null &&
+        selectedAttachments.none { it.status != ChatAttachmentDraft.Status.Ready } &&
+        (!startup.visible || (canUseChat && startup.canSubmit))
+    val studios = chatStudios(
+        chatViewModel, chatRoom, chatToolConfig, selectedAttachments,
+        imageTurn = groupedMessages.userMessages.lastOrNull()?.id ?: 0,
+        privateImages = privateImages,
+        isLoaded = isLoaded,
+        hasNewerHistory = hasNewerHistory,
+        startupReady = !startup.visible || startup.canSubmit,
+        imageModeAllowed = !githubPromptMode && !showResearchPanels && voiceControls == null && gatewayWriteBlocker == null,
+        researchLandingCandidate = researchLandingCandidate,
+        canSendText = canUseChat && composerSendEnabled && sendPreparation.isEmpty(),
+        pauseVoice = voiceControls?.pauseCapture,
+        listState = listState,
+        submitWithPermissions = submitWithPermissions,
+        followChatBottom = ::followChatBottom
+    )
+    val studio = studios.studio
+    val mesh = studios.mesh
+    val chatImages = studios.chatImages
+    val chatMeshes = studios.chatMeshes
+    val editImagePrompt = studios.editImagePrompt
+    val makeMesh = studios.makeMesh
+    val researchLanding = studios.researchLanding
     var historyAnchor by remember(chatRoom.id) { mutableStateOf<Triple<String, Int, List<Int>>?>(null) }
     LaunchedEffect(groupedMessages.userMessages, historyAnchor) {
         val (key, offset, before) = historyAnchor ?: return@LaunchedEffect
@@ -1127,7 +986,7 @@ private fun ChatScreenContent(
                     onDisablePlatformClick = {
                         showProfileManagement = true
                     },
-                    onImageLibrary = if (imageAllowed && chatImages.isNotEmpty()) {
+                    onImageLibrary = if (studios.onImages != null && chatImages.isNotEmpty()) {
                         { studio.show(StudioLaunch(library = true)) }
                     } else {
                         null
@@ -1184,8 +1043,9 @@ private fun ChatScreenContent(
                     participants = if (startup.visible) startup.selection.profileUids else activePlatformUids,
                     canSend = canUseChat && (!startup.visible || startup.canSubmit),
                     gatewayBlocker = gatewayWriteBlocker,
-                    onMeshes = if (meshReady) ::openMesh else null,
-                    meshPanel = meshPanel,
+                    onMeshes = studios.onMeshes,
+                    meshPanel = studios.meshPanel,
+                    privateMode = privateImages,
                     onSubmit = {
                         if (draft.effortPreset == null) {
                             chatViewModel.setConversationResearch(options)
@@ -1827,8 +1687,6 @@ private fun ChatScreenContent(
                         }
                     }
                     val pickScanPage = rememberScanPagePicker(chatViewModel.chatRoom, chatViewModel::addSelectedFile)
-                    val integrationProfile = chatToolConfig.github?.mainProfileUid?.let { uid -> appAllPlatforms.singleOrNull { it.uid == uid } }
-                    val conflictingModel = dev.chungjungsoo.gptmobile.data.github.GitHubSelectedProfileIdentity.conflictingChatModel(integrationProfile, chatPlatformModels)
                     if (conflictingModel != null && integrationProfile != null) {
                         Text(
                             "GitHub chat uses $conflictingModel. The selected profile now uses " + integrationProfile.model.ifBlank { "a server default" } + ". Choose the model for new messages.",
@@ -1914,28 +1772,11 @@ private fun ChatScreenContent(
                             integrationProfileType = integrationProfile?.compatibleType,
                             integrationAiDefault = dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationExecutionMode.forNewWorkflow(integrationProfile, featureSettings) == dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationExecutionMode.AI_ASSISTED,
                             onPickScanPage = pickScanPage,
-                            onImages = if (imageAllowed) {
-                                { openImages(true) }
-                            } else {
-                                null
-                            },
+                            onImages = studios.onImages,
                             onLibrary = { studio.show(StudioLaunch(library = true)) },
-                            onMeshes = if (meshReady) ::openMesh else null,
-                            imageSettings = if (meshReady || canReviewImages) {
-                                {
-                                    val hint by remember(chatViewModel) {
-                                        derivedStateOf { meshHint(chatViewModel.question.text.toString()) }
-                                    }
-                                    if (hint && meshReady && studio.composer.editingPrompt == null) {
-                                        MeshButton { openMesh() }
-                                    } else if (canReviewImages) {
-                                        StudioComposerControl(chatViewModel.question, studio, privateImages) { checkNotNull(imageForm(true)) }
-                                    }
-                                }
-                            } else {
-                                null
-                            },
-                            editingImagePrompt = studio.composer.editingPrompt?.takeIf { imageAllowed },
+                            onMeshes = studios.onMeshes,
+                            imageSettings = studios.settings,
+                            editingImagePrompt = studio.composer.editingPrompt?.takeIf { studios.onImages != null },
                             onCancelImagePrompt = {
                                 studio.composer.clear()
                                 chatViewModel.question.edit { replace(0, length, "") }
@@ -1949,7 +1790,7 @@ private fun ChatScreenContent(
                                     ?: dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride.newProfile.quickWorkflows
                             }.orEmpty(),
                             chatEnabled = if (startup.visible) startup.selection.ready else canUseChat,
-                            sendButtonEnabled = conflictingModel == null && selectedAttachments.none { it.status != ChatAttachmentDraft.Status.Ready } && (!startup.visible || (canUseChat && startup.canSubmit)),
+                            sendButtonEnabled = composerSendEnabled,
                             isPreparingSend = sendPreparation.isNotEmpty(),
                             isRunning = !isIdle,
                             selectedAttachments = selectedAttachments,
@@ -1980,11 +1821,7 @@ private fun ChatScreenContent(
                                 }
                             }
                         ) {
-                            if (meshReady && studio.composer.editingPrompt == null && meshCommand(chatViewModel.question.text.toString())) {
-                                openMesh()
-                            } else if (!openImages(false)) {
-                                submitWithPermissions()
-                            }
+                            studios.send()
                         }
                     }
                     if (chatViewModel.enabledPlatformsInChat.size > 1 || chatRoom.conversationMode == ConversationMode.COMBINED) {

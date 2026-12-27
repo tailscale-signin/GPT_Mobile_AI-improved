@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import android.net.Uri
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -40,6 +41,11 @@ import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSession
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceChatDestinations
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceMessageControls
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceTranscriptScreen
+import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
+import dev.chungjungsoo.gptmobile.studio.mesh.meshOps
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -140,7 +146,7 @@ class MeshChatEntryInstrumentedTest {
         compose.onNodeWithTag("chat_attach").assertIsEnabled().performClick()
         compose.onNodeWithText("3D Studio Alpha").performClick()
         compose.onNodeWithTag("mesh.studio").assertIsDisplayed()
-        withinStudio("Import GLB").assertIsDisplayed()
+        compose.onNodeWithTag("mesh.import").assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(mode, model.chatRoom.value.conversationMode)
             assertEquals(profiles.map { it.uid }, model.activePlatformUids.value)
@@ -148,6 +154,7 @@ class MeshChatEntryInstrumentedTest {
             assertEquals(type == NewChatType.RESEARCH, model.chatToolConfig.value.research?.researchToggle == true)
             assertNull(mesh.draft)
         }
+        inspectImportedModel(model, mesh, privateChat)
         closeStudio()
         val input = compose.onNodeWithTag("chat_message_input")
         input.performTextReplacement("A short question")
@@ -157,7 +164,7 @@ class MeshChatEntryInstrumentedTest {
         compose.onNodeWithTag("mesh.open").assertIsDisplayed().performClick()
         verifyReview(mesh, hint, hint, privateChat)
         closeStudio()
-        val command = "/3d brass camera"
+        val command = if (landing) "/3D\nbrass camera" else "/3d brass camera"
         input.performTextReplacement(command)
         if (landing) {
             compose.onNodeWithTag("research_start").assertIsEnabled().performScrollTo().performClick()
@@ -176,6 +183,63 @@ class MeshChatEntryInstrumentedTest {
             assertNull(mesh.draft)
             assertTrue(mesh.records.value.none { it.title == hint || it.title == "brass camera" })
         }
+    }
+
+    /** Use the real import callback with the unpersisted room. No system picker or remote engine required. */
+    private fun inspectImportedModel(model: ChatViewModel, mesh: MeshSession, privateChat: Boolean) {
+        compose.waitUntil(10000) { mesh.store != null }
+        val source = File.createTempFile("chat-studio-", ".glb", compose.activity.cacheDir)
+        val imported = AtomicReference<MeshRecord>()
+        try {
+            source.writeBytes(triangle())
+            compose.runOnIdle {
+                mesh.importFile(Uri.fromFile(source), owner = { model.chatRoom.value }) { row, _ -> imported.set(row) }
+            }
+            compose.waitUntil(15000) {
+                !mesh.busy && (mesh.error != null || imported.get()?.let { record -> mesh.records.value.any { it.id == record.id } } == true)
+            }
+            val row = checkNotNull(imported.get()) { "Import failed: ${mesh.error}" }
+            assertEquals(model.chatRoom.value.id, row.roomId)
+            assertEquals(model.chatRoom.value.createdAt, row.roomCreated)
+            compose.onNodeWithText("Imported on device", substring = true).assertExists()
+            for (operation in meshOps.keys - setOf("generate", "smoke")) {
+                val button = compose.onNodeWithTag("mesh.tool.$operation")
+                if (privateChat) button.assertDoesNotExist() else button.assertIsEnabled()
+            }
+            if (!privateChat) {
+                compose.onNodeWithTag("mesh.tool.render").performScrollTo().performClick()
+                compose.onNodeWithTag("mesh.gateway").assertIsEnabled()
+                compose.onNodeWithTag("mesh.cloud").assertDoesNotExist()
+                compose.onNodeWithTag("mesh.submit").assertDoesNotExist()
+                compose.runOnIdle {
+                    assertEquals("render", mesh.draft?.operation)
+                    assertEquals(row.id, mesh.draft?.source?.id)
+                    assertNull(mesh.engine)
+                }
+            }
+        } finally {
+            source.delete()
+            imported.get()?.let { row ->
+                compose.runOnIdle { mesh.remove(row) }
+                compose.waitUntil(10000) { !mesh.busy && mesh.records.value.none { it.id == row.id } }
+            }
+        }
+    }
+
+    private fun triangle(): ByteArray {
+        val json = """
+            {"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],
+             "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],
+             "buffers":[{"byteLength":36}],"bufferViews":[{"buffer":0,"byteLength":36}],
+             "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}]}
+        """.trimIndent()
+        val padded = json.padEnd((json.length + 3) / 4 * 4).toByteArray()
+        return ByteBuffer.allocate(28 + padded.size + 36).order(ByteOrder.LITTLE_ENDIAN).apply {
+            putInt(0x46546C67).putInt(2).putInt(capacity())
+            putInt(padded.size).putInt(0x4E4F534A).put(padded)
+            putInt(36).putInt(0x004E4942)
+            floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f).forEach { putFloat(it) }
+        }.array()
     }
 
     private fun withinStudio(text: String) = compose.onNode(hasText(text) and hasAnyAncestor(hasTestTag("mesh.studio")))

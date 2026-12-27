@@ -56,7 +56,8 @@ internal fun meshError(e: Exception): String = when (e) {
     is StudioHttpFailure -> when (e.code) {
         401, 403 -> "Access denied. Check pairing, key, policy and region."
         402 -> "Insufficient OpenRouter credits."
-        404, 405 -> "3D service or job unavailable. Check the selected Gateway version."
+        404 -> "3D job or service unavailable. Check the selected connection and file expiry."
+        405 -> "3D service unavailable. Check the selected engine version."
         409 -> "Check the Gateway setup, available VRAM and local GPU test, then refresh."
         410 -> "Download expired."
         413 -> "Use a smaller input."
@@ -116,12 +117,12 @@ class MeshManager @Inject constructor(
         library.records.value.filter { it.active }.forEach { enqueue(it.id) }
     }
 
-    private fun enqueue(id: String) {
+    private fun enqueue(id: String, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP) {
         val work = OneTimeWorkRequestBuilder<MeshWorker>()
             .setInputData(workDataOf("mesh" to id))
             .setBackoffCriteria(BackoffPolicy.LINEAR, 12, TimeUnit.SECONDS)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(WORK_KEY + id, ExistingWorkPolicy.KEEP, work)
+        WorkManager.getInstance(context).enqueueUniqueWork(WORK_KEY + id, policy, work)
     }
 
     private suspend fun profiles(cloud: Boolean): List<PlatformV2> {
@@ -165,6 +166,7 @@ class MeshManager @Inject constructor(
     }
 
     private suspend fun owner(row: MeshRecord) {
+        check(!privacy.state.value.enabled) { "3D · Private mode only allows local viewing." }
         if (row.roomId > 0) {
             val room = rooms.getChatRoom(row.roomId)
             check(room != null && room.createdAt == row.roomCreated && !room.privateStudio) { "3D · This chat is no longer available for external processing." }
@@ -220,7 +222,8 @@ class MeshManager @Inject constructor(
             require(it.canResume)
             it.copy(phase = "running", status = "Resuming")
         }
-        enqueue(id)
+        // The previous worker may still be winding down when the user resumes.
+        enqueue(id, ExistingWorkPolicy.REPLACE)
     }
 
     internal suspend fun stop(id: String) = withContext(Dispatchers.IO) {
@@ -248,11 +251,16 @@ class MeshManager @Inject constructor(
         val base = if (engine.cloud) ROUTER_3D else "$MESH_PATH/jobs"
         val dir = library.directory(id)
         if (row.phase == "queued") {
-            if (row.operation == "generate") {
+            val current = if (row.operation == "generate") {
                 val capabilities = client.json((if (engine.cloud) ROUTER_3D else MESH_PATH) + "/models")
-                row.confirmCurrentOffer(discoverMesh(capabilities, engine.uid, client.authority, engine.name, engine.cloud))
+                discoverMesh(capabilities, engine.uid, client.authority, engine.name, engine.cloud).also(row::confirmCurrentOffer)
+            } else {
+                engine
             }
-            val body = row.payload(List(row.refs) { Base64.getEncoder().encodeToString(File(dir, "ref-$it").readBytes()) }, provider)
+            val inputs = List(row.refs) { File(dir, "ref-$it") }
+            val limit = if (current.cloud) 4 * 1024 * 1024 else minOf(engine.limit, current.limit, INPUT_LIMIT)
+            check(inputs.all { it.length() in 1L..limit.toLong() }) { "3D · Input file missing or too large. Select a smaller input." }
+            val body = row.payload(inputs.map { Base64.getEncoder().encodeToString(it.readBytes()) }, provider)
             row = active(id) {
                 check(it.phase == "queued")
                 it.copy(phase = "sending", status = "Submitting once", remote = if (engine.cloud) "" else id)
@@ -267,10 +275,13 @@ class MeshManager @Inject constructor(
             active(id) { it.copy(phase = "failed", status = "Submission uncertain. Check provider activity before repeating.") }
             return true
         }
+        if (row.phase == "sending") {
+            // A previous Gateway submission was interrupted. Look up its UUID without re-uploading.
+            row = active(id) { it.copy(phase = "running", status = "Checking previous submission") }
+        }
         val path = "$base/${safeRemote(row.remote, engine.cloud)}"
         repeat(if (engine.cloud) 12 else 24) {
             val doc = client.json(path)
-            if (!engine.cloud) require(doc.str("operation") == row.operation)
             row = active(id) { it.reconcile(doc) }
             if (!row.active) return true
             if (row.phase == "downloading") {
@@ -282,6 +293,7 @@ class MeshManager @Inject constructor(
                             require(response.status.value == 302)
                             requireNotNull(response.headers[HttpHeaders.Location])
                         }
+                        owner(row)
                         StudioDownloads.mesh(signed) { streamArtifact(it, tmp, null) }
                         val cost = doc.obj("usage").str("cost").toDoubleOrNull()
                         "OpenRouter · HY 3D 3.6" + (cost?.let { " · USD $it" } ?: "")
@@ -322,18 +334,10 @@ class MeshManager @Inject constructor(
         } catch (e: Exception) {
             if (e is CancellationException && e !is TimeoutCancellationException) throw e
             currentCoroutineContext().ensureActive()
-            val row = library.records.value.firstOrNull { it.id == id && it.active } ?: return true
-            val uncertain = row.phase == "sending" && row.remote.isBlank() && (e !is StudioHttpFailure || e.code >= 500 || e.code == 408)
-            val retry = row.remote.isNotEmpty() && attempt < 5 && (e is IOException || e is TimeoutCancellationException || e is StudioHttpFailure && (e.code == 429 || e.code >= 500))
-            finished = !retry
-            active(id) {
-                when {
-                    retry -> it.copy(status = "Waiting to reconnect")
-                    uncertain -> it.copy(phase = "failed", status = "Submission uncertain. Check OpenRouter activity before repeating.")
-                    it.remote.isNotBlank() && (e !is StudioHttpFailure || e.code !in setOf(400, 410, 413, 422)) -> it.copy(phase = "paused", status = meshError(e))
-                    else -> it.copy(phase = "failed", status = meshError(e))
-                }
-            }
+            if (library.records.value.none { it.id == id && it.active }) return true
+            val code = (e as? StudioHttpFailure)?.code
+            val interrupted = e is IOException || e is TimeoutCancellationException
+            finished = !active(id) { it.afterFailure(code, interrupted, attempt, meshError(e)) }.active
         } finally {
             withContext(NonCancellable) {
                 val row = library.records.value.firstOrNull { it.id == id }

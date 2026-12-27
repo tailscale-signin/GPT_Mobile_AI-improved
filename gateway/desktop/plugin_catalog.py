@@ -61,6 +61,17 @@ _category('game-art', 'Game art', [
     ('render-time', 'Render farm planner', 'Estimate time for equal frames. Enter frame count, seconds per frame and worker count.', '2400 48 6', creative.render_time),
 ])
 
+_category('rendering', 'Rendering', [
+    ('texture-blocks', 'Compressed texture memory', 'Estimate a full mip chain. Enter width, height and bytes per 4×4 block (8 for BC1, 16 for BC7).', '4096 2048 16', creative.texture_blocks),
+    ('frame-storage', 'Image sequence storage', 'Estimate raw pixels before compression. Enter width, height, channels, bits per channel (8, 16 or 32) and frame count.', '3840 2160 4 16 240', creative.frame_storage),
+    ('render-tiles', 'Render tile planner', 'Enter width, height, square tile size and padding per side in pixels. Includes padding at the outer edges.', '7680 4320 1024 16', creative.render_tiles),
+    ('frame-gaps', 'Missing frame finder', 'Enter the first and last frame on line one. Paste completed frame numbers below, separated by spaces or line breaks.', '1001 1009\n1001 1002 1004 1005 1005 1008 1009', creative.frame_gaps),
+    ('frame-batches', 'Render batches to CSV', 'Split an inclusive frame range into balanced jobs. Enter first frame, last frame and up to 256 workers.', '1001 1240 6', creative.frame_batches),
+    ('lens-fov', 'Lens field of view', 'Enter focal length, sensor width and sensor height in millimetres for a rectilinear lens.', '35 36 24', creative.lens_fov),
+    ('shutter-angle', 'Shutter angle to exposure', 'Convert motion blur settings to exposure time. Enter FPS and shutter angle in degrees (up to 360).', '24 180', creative.shutter_angle),
+    ('stereo-budget', 'VR pixel budget', 'Enter per-eye width and height, target FPS and resolution scale per axis in percent. Use whole numbers.', '2160 2160 90 120', creative.stereo_budget),
+])
+
 _category('media', 'Video & audio', [
     ('aspect-ratio', 'Aspect ratio', 'Simplify pixel dimensions. Enter width and height.', '3840 2160', creative.aspect),
     ('frame-fit', 'Fit to canvas', 'Find resize dimensions and padding. Enter source width and height, then target width and height.', '1920 1080 1080 1920', creative.fit),

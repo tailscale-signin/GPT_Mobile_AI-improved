@@ -83,15 +83,12 @@ def plugins(root, command, *, owner=None, authorize=None):
     if not isinstance(command, dict):
         raise ControlError('invalid_plugin_command')
     action, key = command.get('action'), command.get('id')
-    if isinstance(key, str) and key.startswith('paired.'):
-        from v14.paired_plugins import run_owner, state
-        if action == 'run':
-            return run_owner(root, command, owner, authorize)
-        if authorize:
-            authorize()
-        state(root, command, owner=owner)
-        return plugins(root, {})
-    if command and (
+    paired = isinstance(key, str) and key.startswith('paired.')
+    if paired and action == 'run':
+        # Never hold an installation lock during a provider request.
+        from v14.paired_plugins import run_owner
+        return run_owner(root, command, owner, authorize)
+    if command and not paired and (
             action not in ('install_pack', 'install', 'remove', 'enable', 'disable', 'run')
             or not isinstance(key, str) or key not in (PACKS if action == 'install_pack' else CATALOG)
             or set(command) != ({'action', 'id', 'input'} if action == 'run' else {'action', 'id'})):
@@ -108,6 +105,14 @@ def plugins(root, command, *, owner=None, authorize=None):
         lock = StateDirectoryLock(path)
         lock.acquire()
         installed = _read(path)
+        if paired:
+            # Acquire the catalog lock before committing, so contention
+            # cannot turn a completed install into a "busy" response.
+            from v14.paired_plugins import state
+            state(root, command, owner=owner, authorize=authorize)
+            return _listing(installed, root)
+        if authorize:
+            authorize()
         if not command:
             return _listing(installed, root)
         original = installed.copy()
@@ -129,6 +134,8 @@ def plugins(root, command, *, owner=None, authorize=None):
             raise ValueError
         if original != installed:
             atomic_json(path, {'version': 1, 'installed': installed}, retry_windows_sharing=True)
+            if _read(path) != installed:
+                raise ValueError
         return _listing(installed, root)
     except StateDirectoryAlreadyOwned:
         raise ControlError('plugins_busy', 409, 'Another plugin action is running. Refresh in a moment.') from None

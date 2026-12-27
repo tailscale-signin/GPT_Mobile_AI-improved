@@ -411,6 +411,7 @@ class ControlStore:
             capabilities['marketplace.v1'] = True
             capabilities['marketplace.verify.v1'] = True
             capabilities['marketplace.plugins.v1'] = True
+            capabilities['marketplace.install_enable.v1'] = True
         if 'llama_startup' in writable and startup_limit(self.root, desired['backend']) is not None:
             # Legacy journals have no preference. Never project the local profile or its paths.
             desired.setdefault('llama_startup', {})

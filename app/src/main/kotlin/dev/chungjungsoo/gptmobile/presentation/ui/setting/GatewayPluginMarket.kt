@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -16,8 +19,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -33,9 +40,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +52,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlSnapshot
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPlugin
@@ -50,8 +62,12 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginCatalog
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginFailure
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginOutput
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginRequest
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginResponse
 import dev.chungjungsoo.gptmobile.data.network.gateway.PLUGIN_INPUT_BYTES
+import dev.chungjungsoo.gptmobile.data.network.gateway.offersInstallAndEnable
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** This dialog is keyed to one owner and PC. Input and output never enter saved state. */
@@ -63,7 +79,22 @@ internal fun GatewayPluginMarket(
     live: Boolean,
     dismiss: () -> Unit
 ) {
+    GatewayPluginBrowser(profile.name, snapshot.offersInstallAndEnable, live, dismiss) {
+        model.plugins(profile, snapshot, it)
+    }
+}
+
+@Composable
+internal fun GatewayPluginBrowser(
+    name: String,
+    instant: Boolean,
+    live: Boolean,
+    dismiss: () -> Unit,
+    exchange: suspend (GatewayPluginRequest?) -> GatewayPluginResponse
+) {
     val scope = rememberCoroutineScope()
+    val latestExchange by rememberUpdatedState(exchange)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     var catalog by remember { mutableStateOf<GatewayPluginCatalog?>(null) }
     var selected by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -74,20 +105,39 @@ internal fun GatewayPluginMarket(
     var category by remember { mutableStateOf<String?>(null) }
     var tab by remember { mutableStateOf("Explore") }
     var carried by remember { mutableStateOf<String?>(null) }
-    val ready = live && !busy
+    var needsRead by remember { mutableStateOf(true) }
+    var revision by remember { mutableLongStateOf(0L) }
+    val ready = live && !busy && !needsRead
+    fun accept(reply: GatewayPluginCatalog) {
+        catalog = reply
+        needsRead = false
+        val current = reply.plugins.find { it.id == selected }
+        if (current?.state != "enabled") result = null
+        if (current == null) {
+            selected = null
+            input = ""
+        }
+    }
     fun submit(request: GatewayPluginRequest?) {
-        if (!live || busy) return
+        if (!live || busy || request != null && needsRead) return
+        revision++
         busy = true
         notice = null
         result = null
         scope.launch {
             try {
-                when (val reply = model.plugins(profile, snapshot, request)) {
+                when (val reply = latestExchange(request)) {
                     is GatewayPluginOutput -> result = reply.output
                     is GatewayPluginCatalog -> {
-                        catalog = reply
-                        if (reply.plugins.none { it.id == selected }) selected = null
-                        if (request?.action == "install_pack") {
+                        accept(reply)
+                        if (request?.action == "install" || request?.action == "install_enable") {
+                            val item = reply.plugins.single { it.id == request.id }
+                            notice = when {
+                                item.state == "enabled" -> "${item.title} is ready on this PC."
+                                item.publicConnection -> "Installed. Open the plugin and choose Enable to use it."
+                                else -> "Already installed. Your previous choice to keep it off was preserved."
+                            }
+                        } else if (request?.action == "install_pack") {
                             tab = "Installed"
                             category = null
                             query = ""
@@ -98,15 +148,45 @@ internal fun GatewayPluginMarket(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: GatewayPluginFailure) {
+                needsRead = failure.requiresRefresh
                 notice = failure.guidance
             } catch (_: Exception) {
-                notice = "Couldn’t confirm the result. Check your connection and refresh before retrying."
+                needsRead = true
+                notice = "Couldn’t confirm the result. Refresh to check the PC before trying again."
             } finally {
                 busy = false
             }
         }
     }
-    LaunchedEffect(live) { if (live && catalog == null) submit(null) }
+    // Foreground, reconnect and changes made on the desktop only trigger reads. A late read
+    // cannot overwrite a newer action. Keep workbench input and output private and in memory.
+    LaunchedEffect(live, lifecycle) {
+        needsRead = true
+        if (!live) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (!busy) needsRead = true
+            while (isActive) {
+                if (!busy) {
+                    val before = revision
+                    try {
+                        val latest = latestExchange(null) as GatewayPluginCatalog
+                        if (before == revision) {
+                            if (needsRead || latest != catalog) notice = null
+                            accept(latest)
+                        }
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (error: Exception) {
+                        if (before == revision) {
+                            needsRead = true
+                            notice = (error as? GatewayPluginFailure)?.guidance ?: "Couldn’t check this PC. Reconnect or refresh."
+                        }
+                    }
+                }
+                delay(20_000L)
+            }
+        }
+    }
     fun back() {
         if (selected == null) {
             dismiss()
@@ -114,7 +194,7 @@ internal fun GatewayPluginMarket(
             selected = null
             input = ""
             result = null
-            notice = null
+            if (!needsRead) notice = null
         }
     }
     Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -126,17 +206,24 @@ internal fun GatewayPluginMarket(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(plugin?.title ?: "Gateway plugins", style = MaterialTheme.typography.titleLarge)
-                        Text(profile.name.take(100) + " · Gateway", style = MaterialTheme.typography.bodySmall)
+                        val count = list?.plugins?.count { it.state == "enabled" }
+                        Text(
+                            name.take(100) + if (count != null && ready) " · $count ready" else " · Gateway",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
-                    IconButton(onClick = { submit(null) }, enabled = ready) { Icon(Icons.Rounded.Refresh, "Refresh plugins") }
+                    IconButton(onClick = { submit(null) }, enabled = live && !busy) { Icon(Icons.Rounded.Refresh, "Refresh plugins") }
                     IconButton(onClick = dismiss) { Icon(Icons.Rounded.Close, "Close marketplace") }
                 }
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (busy || live && catalog == null && notice == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (!live) Text("Reconnect your Gateway to use these tools.", color = MaterialTheme.colorScheme.error)
-                notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
+                notice?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = if (needsRead) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                }
                 if (plugin != null) {
                     TextButton(onClick = ::back, enabled = !busy) { Text("Back to plugins") }
-                    PluginWorkbench(plugin, ready, input, result, {
+                    PluginWorkbench(plugin, instant, ready, input, result, {
                         input = it
                         result = null
                         notice = null
@@ -186,7 +273,7 @@ internal fun GatewayPluginMarket(
                             }
                         }
                     } else {
-                        OutlinedTextField(query, { query = it.take(100) }, Modifier.fillMaxWidth().testTag("gateway_plugin_search"), label = { Text("Find a tool") }, singleLine = true)
+                        OutlinedTextField(query, { query = it.take(100) }, Modifier.fillMaxWidth().testTag("gateway_plugin_search"), label = { Text("Find a tool") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true)
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(category == null, { category = null }, { Text("All") })
                             list.plugins.map { it.category }.distinct().sorted().forEach { name ->
@@ -199,21 +286,11 @@ internal fun GatewayPluginMarket(
                         }
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(matches, key = { it.id }) { item ->
-                                OutlinedCard(
-                                    onClick = {
-                                        selected = item.id
-                                        input = carried ?: item.example
-                                        carried = null
-                                        notice = null
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    enabled = !busy
-                                ) {
-                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text(item.category + " · " + item.state.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                        Text(item.title, style = MaterialTheme.typography.titleMedium)
-                                        Text(item.description, style = MaterialTheme.typography.bodyMedium)
-                                    }
+                                PluginCard(item, instant, live && !needsRead, !busy, ::submit) {
+                                    selected = item.id
+                                    input = carried ?: item.example
+                                    carried = null
+                                    if (!needsRead) notice = null
                                 }
                             }
                         }
@@ -225,8 +302,80 @@ internal fun GatewayPluginMarket(
 }
 
 @Composable
+private fun PluginCard(
+    item: GatewayPlugin,
+    instant: Boolean,
+    current: Boolean,
+    canOpen: Boolean,
+    submit: (GatewayPluginRequest) -> Unit,
+    open: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val enabled = current && item.state == "enabled"
+    val tint by animateColorAsState(if (enabled) colors.primary else colors.onSurfaceVariant, label = "Plugin state")
+    OutlinedCard(onClick = open, modifier = Modifier.fillMaxWidth(), enabled = canOpen) {
+        Column(
+            Modifier.animateContentSize().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(shape = RoundedCornerShape(12.dp), color = tint.copy(alpha = 0.1f)) {
+                    Icon(
+                        if (item.publicConnection) Icons.Rounded.Public else Icons.Rounded.Computer,
+                        contentDescription = null,
+                        modifier = Modifier.padding(10.dp).size(20.dp),
+                        tint = tint
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(item.category, style = MaterialTheme.typography.labelMedium, color = tint)
+                    Text(item.title, style = MaterialTheme.typography.titleMedium)
+                }
+            }
+            Text(item.description, style = MaterialTheme.typography.bodyMedium)
+            if (item.publicConnection && instant && item.state == "available") {
+                Text(
+                    "Automatic sync can link this to an approved phone plugin. Removing the linked plugin on your phone also removes it from this PC.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (enabled) Icon(Icons.Rounded.CheckCircle, null, Modifier.size(16.dp), tint = tint)
+                Text(
+                    when {
+                        !current -> "Last seen · ${item.state}"
+                        enabled -> "Ready on PC"
+                        item.state == "disabled" -> "Installed · Off"
+                        item.publicConnection -> "Online service"
+                        else -> "Works offline"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = tint,
+                    modifier = Modifier.weight(1f)
+                )
+                if (item.state == "available") {
+                    Button(
+                        { submit(GatewayPluginRequest(item.installAction(instant), item.id)) },
+                        enabled = current && canOpen,
+                        modifier = Modifier.testTag("gateway_install_${item.id}")
+                    ) {
+                        Text(if (item.publicConnection && instant) "Install & enable" else "Install")
+                    }
+                } else {
+                    TextButton(open, enabled = canOpen, modifier = Modifier.testTag("gateway_open_${item.id}")) {
+                        Text(if (enabled) "Open" else "Manage")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun PluginWorkbench(
     plugin: GatewayPlugin,
+    instant: Boolean,
     ready: Boolean,
     input: String,
     result: String?,
@@ -236,7 +385,7 @@ private fun PluginWorkbench(
 ) {
     val enabled = plugin.state == "enabled"
     val installed = plugin.state != "available"
-    val publicConnection = plugin.id.startsWith("paired.")
+    val publicConnection = plugin.publicConnection
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(plugin.description)
         if (publicConnection) {
@@ -246,21 +395,26 @@ private fun PluginWorkbench(
             )
         }
         val guidance = when {
-            plugin.managedBy != null -> "Android manages this plugin. Changing its state here ends automatic management."
-            publicConnection && !installed -> "New connections start disabled. Choose Enable after installation to use this plugin."
+            plugin.managedBy != null -> "Android manages this plugin. Removing it on the phone removes it here too. A manual change here ends automatic management."
+            plugin.canLink || publicConnection && !installed && instant ->
+                "Paired owners can run this plugin. Chat needs profile access. If automatic sync links it, removing the phone plugin also removes it from the PC."
+            publicConnection && !installed -> "This Gateway supports install only. Choose Enable after installation to use this plugin."
             else -> "Changes apply to this Gateway and its paired devices."
         }
         Text(guidance, style = MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val action = if (!installed) {
-                "install"
+                plugin.installAction(instant)
             } else if (enabled) {
                 "disable"
             } else {
                 "enable"
             }
             OutlinedButton({ submit(GatewayPluginRequest(action, plugin.id)) }, enabled = ready) {
-                Text(action.replaceFirstChar { it.uppercase() })
+                Text(if (action == "install_enable") "Install & enable" else action.replaceFirstChar { it.uppercase() })
+            }
+            if (action == "install_enable") {
+                TextButton({ submit(GatewayPluginRequest("install", plugin.id)) }, enabled = ready) { Text("Install only") }
             }
             if (installed) {
                 TextButton({ submit(GatewayPluginRequest("remove", plugin.id)) }, enabled = ready) { Text("Remove") }

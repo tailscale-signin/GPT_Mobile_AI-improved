@@ -57,16 +57,50 @@ void CheckPhoneAndMarketplace()
     var reply = new JsonObject { ["version"] = 1, ["id"] = "word-count", ["output"] = "Words: 2" };
     Check(PluginCatalog.ReadOutput(reply, "word-count") == "Words: 2", "Run result stays bound to the selected tool");
     MustReject(() => PluginCatalog.ReadOutput(reply, "contrast"), "Mismatched run displayed");
+    Check(plugins.Enabled == 1 && PluginCatalog.InstallAction(wordCount) == "install", "Offline availability");
+    Check(plugins.Confirms("install_pack", "starter", plugins), "Pack keeps previously disabled members off");
+    var incomplete = listing.DeepClone().AsObject();
+    incomplete.Array("plugins")[0]!["state"] = "available";
+    Check(!new PluginCatalog(incomplete).Confirms("install_pack", "starter", plugins), "Missing pack member cannot report success");
+    var shared = JsonNode.Parse("""
+        {"id":"paired.earth","category":"Public connections","title":"Earth","state":"available"}
+        """)!.AsObject();
+    Check(PluginCatalog.InstallAction(shared) == "install_enable", "Public connection uses a single install action");
+    var before = listing.DeepClone().AsObject();
+    before.Array("plugins").Add(shared);
+    var previous = new PluginCatalog(before.DeepClone().AsObject());
+    shared["state"] = "disabled";
+    var disabled = new PluginCatalog(before.DeepClone().AsObject());
+    Check(!disabled.Confirms("install_enable", "paired.earth", previous) &&
+          disabled.Confirms("install", "paired.earth", previous), "Install only cannot confirm enablement");
+    shared["state"] = "enabled";
+    Check(!new PluginCatalog(before).Confirms("install_enable", "paired.earth", previous),
+        "A manually managed connection cannot confirm a new auto-link offer");
+    shared["can_link"] = true;
+    var active = new PluginCatalog(before);
+    Check(active.Confirms("install_enable", "paired.earth", previous) &&
+          !active.Confirms("install_enable", "missing", previous) &&
+          !active.Confirms("remove", "paired.earth", previous), "Install receipts verify the requested ID and state");
     listing.Array("packs")[0]!.Array("plugins").Add("missing");
     MustReject(() => new PluginCatalog(listing), "Unknown pack member accepted");
 }
 CheckPhoneAndMarketplace();
+RenderStudioTests.Run(Check);
 var homeSnapshot = new JsonObject
 {
     ["managerFresh"] = true, ["fresh"] = true,
     ["manager"] = new JsonObject { ["state"] = "running", ["backend"] = "unchecked" },
     ["devices"] = new JsonArray(new JsonObject { ["state"] = "active" }, new JsonObject { ["state"] = "recent" }, new JsonObject { ["state"] = "idle" })
 };
+var trust = JsonNode.Parse("""
+    {"items":[{"device_id":"phone","revoked":true,"key_fingerprint":"test-key"}]}
+    """)!.AsObject();
+Check(!GatewayHomePresentation.HasTrustedDevice(trust) && !GatewayHomePresentation.HasTrustedDevice(homeSnapshot),
+    "Socket activity and revoked phones are not successful pairing");
+trust.Array("items")[0]!["revoked"] = false;
+Check(GatewayHomePresentation.HasTrustedDevice(trust), "Setup checks persisted phone identity");
+trust.Array("items")[0]!["revoked"] = "false";
+Check(!GatewayHomePresentation.HasTrustedDevice(trust), "Malformed trust state cannot finish pairing");
 var home = GatewayHomePresentation.From(homeSnapshot);
 Check(home.RecentDevices == 2 && home.AiStatus == "Available on request" && !home.CanStart, "Home separates online and model readiness");
 homeSnapshot["service"] = new JsonObject { ["preparingModels"] = 1, ["activeWorkers"] = 2, ["maxWorkers"] = 3, ["queuedWorkers"] = 1 };

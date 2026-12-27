@@ -188,7 +188,7 @@ public partial class MainWindow
         var hint = Ui.Text("Checking this PC's private connection…", 15, "MutedBrush");
         form.Children.Add(hint);
         if (setupStep == 1)
-            form.Children.Add(Ui.Button("Continue setup after connecting", () => { setupStep = 2; Navigate("Setup"); }));
+            form.Children.Add(Ui.Button("Check trusted devices", () => Run(() => CheckSetupDevice(hint))));
         page.Children.Add(Ui.Card(form, true));
         Run(async () =>
         {

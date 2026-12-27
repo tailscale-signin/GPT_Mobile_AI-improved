@@ -1,6 +1,6 @@
 # Marketplace compatibility with Gateway
 
-The Android Marketplace and the Gateway plugin panel overlap on **26 read-only public connections**. The PC panel also offers **101 offline utilities**. Use the inventory below to choose where to install a tool and which permissions to grant. A catalogue entry describes a supported configuration. Provider availability, quotas, account access and installed components still matter.
+The Android Marketplace and the Gateway plugin panel overlap on **26 read-only public connections**. The PC panel also offers **109 offline utilities**. Use the inventory below to choose where to install a tool and which permissions to grant. A catalogue entry describes a supported configuration. Provider availability, quotas, account access and installed components still matter.
 
 ## Public connections on Android and Gateway
 
@@ -15,7 +15,7 @@ The Android Marketplace and the Gateway plugin panel overlap on **26 read-only p
 
 **Automatic setup.** A verified automatic Gateway profile with a saved, writable owner connection can reconcile installs, enablement and removals with a compatible PC. Reconnection checks current state before applying changes. Privacy mode pauses sync. Only the original public Marketplace MCP presets with their exact default HTTPS endpoints and no authentication qualify. Custom servers and credentials stay out of sync. The same owner can update its managed entries. Manually enabling or disabling an entry on the PC releases it from phone management.
 
-**Access.** Installing a public connection on the PC leaves it disabled until enabled. Automatic setup can enable an eligible active phone installation. Installation alone grants no chat access. Profile settings, tool grants and applicable result and usage limits still apply. Gateway restricts MCP operations to reviewed reads. A bound request needs the original Gateway and does not silently switch to a phone request.
+**Access.** On a compatible Gateway, **Install & enable** activates a new public connection and makes it available to authorized owners in the Gateway Marketplace. **Install only** and older PC builds keep the connection off. The first eligible automatic owner with the matching phone connection and profile permission can link it. Removing the linked phone installation also removes that managed connection from the PC. Existing manually disabled and manually managed connections stay independent. Installation alone grants no chat access. Profile settings, tool grants and applicable result and usage limits still apply. Gateway restricts MCP operations to reviewed reads. A bound request needs the original Gateway and does not silently switch to a phone request.
 
 **During a chat.** A Gateway conversation sends a list of approved operation names and limits. A detached job keeps that selection. Changes to individual profile grants or result limits apply to the next turn. Cancel an active job to stop it immediately. Disabling the plugin on the PC, removing its installation or revoking the owner blocks further calls from that job. Phone and PC keep separate daily counters. The PC resets its counters at midnight UTC.
 
@@ -23,12 +23,12 @@ The Android Marketplace and the Gateway plugin panel overlap on **26 read-only p
 
 ## PC tools and add-ons
 
-The [offline utilities](../gateway/desktop/plugin_catalog.py) process supplied input on the PC. Fourteen packs cover the 13 categories plus a Quick start selection that overlaps them. Installing a pack enables new utilities and preserves disabled ones. The owner runner accepts up to 16 KiB of input and 64 KiB of output.
+The [offline utilities](../gateway/desktop/plugin_catalog.py) process supplied input on the PC. Fifteen packs cover the 14 categories plus a Quick start selection that overlaps them. Installing a pack enables new utilities and preserves disabled ones. The owner runner accepts up to 16 KiB of input and 64 KiB of output.
 
 | PC capability | Categories and utility counts |
 | --- | --- |
 | Editing and conversion | Writing 11, Markdown 6, Text encoding 5, Web & links 8 |
-| Creative calculations | Game art 9, Video & audio 9, Colour 7 |
+| Creative calculations | Game art 9, Rendering 8, Video & audio 9, Colour 7 |
 | Data and development | JSON 6, Tables 9, Developer 7, Local AI 5 |
 | Calculations | Numbers 11, Dates & time 8 |
 

@@ -148,6 +148,65 @@ class PairedMarketplaceSyncTest {
     }
 
     @Test
+    fun newGatewayLinksOnlyEligibleOffersAndReadsBackLostAcknowledgements() = runTest {
+        val offer = "paired.meteostat"
+        val fresh = "paired.artnap"
+        val missingGrant = "paired.polyhaven"
+        val desired = mapOf(offer to true, fresh to true, missingGrant to true)
+        val gateway = Pc(desired.keys)
+        for (id in listOf(offer, missingGrant)) {
+            gateway.rows[id] = gateway.rows.getValue(id).copy(state = "enabled", canLink = true)
+        }
+        val interrupted = runCatching {
+            reconcilePairedPlugins(desired, owner, setOf(offer, fresh)) { command ->
+                val catalog = gateway.exchange(command)
+                if (command != null) throw IOException("Reply lost")
+                catalog
+            }
+        }
+        assertTrue(interrupted.exceptionOrNull() is IOException)
+        assertEquals(owner, gateway.rows.getValue(offer).managedBy)
+        assertFalse(reconcilePairedPlugins(desired, owner, setOf(offer, fresh), gateway::exchange))
+        assertTrue(gateway.rows.getValue(missingGrant).canLink)
+        assertEquals(listOf(offer, fresh), gateway.commands.map { it.id })
+        assertTrue(gateway.commands.all { it.action == "install_enable" && it.managedBy == owner })
+        assertTrue(reconcilePairedPlugins(desired, owner, desired.keys, gateway::exchange))
+        assertEquals(3, gateway.commands.size)
+        assertTrue(gateway.rows.values.all { it.managedBy == owner && it.state == "enabled" })
+    }
+
+    @Test
+    fun aDesktopInstallBetweenReadAndWriteCannotBeClaimedWithoutProfileAccess() = runTest {
+        val id = "paired.meteostat"
+        val gateway = Pc(setOf(id))
+        val interrupted = runCatching {
+            reconcilePairedPlugins(mapOf(id to true), owner, emptySet()) { command ->
+                if (command != null) {
+                    assertEquals("install", command.action)
+                    throw GatewayPluginFailure(409)
+                }
+                gateway.exchange(null)
+            }
+        }
+        assertTrue(interrupted.exceptionOrNull() is GatewayPluginFailure)
+        assertEquals(1, gateway.reads)
+    }
+
+    @Test
+    fun newGatewayKeepsManualAndDisabledToolsOutsideAutomaticManagement() = runTest {
+        val id = "paired.meteostat"
+        val gateway = Pc(setOf(id))
+        for (state in listOf("enabled", "disabled")) {
+            gateway.rows[id] = gateway.rows.getValue(id).copy(state = state)
+            assertFalse(reconcilePairedPlugins(mapOf(id to true), owner, setOf(id), gateway::exchange))
+        }
+        gateway.rows[id] = gateway.rows.getValue(id).copy(state = "enabled", canLink = true)
+        assertFalse(reconcilePairedPlugins(mapOf(id to false), owner, setOf(id), gateway::exchange))
+        assertFalse(reconcilePairedPlugins(mapOf(id to true), owner, gateway::exchange))
+        assertTrue(gateway.commands.isEmpty())
+    }
+
+    @Test
     fun aManualInstallAnotherOwnerAndAnOlderGatewayRemainUntouched() = runTest {
         val id = "paired.meteostat"
         val gateway = Pc(setOf(id))
@@ -202,11 +261,11 @@ class PairedMarketplaceSyncTest {
                 val previous = rows.getValue(request.id)
                 val state = when (request.action) {
                     "install", "disable" -> "disabled"
-                    "enable" -> "enabled"
+                    "enable", "install_enable" -> "enabled"
                     "remove" -> "available"
                     else -> error("Sync must never execute tools")
                 }
-                rows[previous.id] = previous.copy(state = state, managedBy = request.managedBy.takeUnless { state == "available" })
+                rows[previous.id] = previous.copy(state = state, canLink = false, managedBy = request.managedBy.takeUnless { state == "available" })
             }
             val body = Json.encodeToString(GatewayPluginCatalog(1, rows.values.toList(), emptyList()))
             return GatewayControlResponse(200, body).pluginResult(request, Json) as GatewayPluginCatalog

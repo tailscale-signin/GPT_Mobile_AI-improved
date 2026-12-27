@@ -146,6 +146,71 @@ class PairedPluginIntegrationTests(unittest.TestCase):
         self.assertEqual(200, status)
         return json.loads(reply['choices'][0]['message']['content'])
 
+    def test_desktop_offer_is_offline_then_one_owner_links_and_dispatches_an_approved_read(self):
+        row = self.command('install_enable', 'clockcrest', owner=None)
+        self.assertEqual('enabled', row['state'])
+        self.assertTrue(row['can_link'])
+        self.assertNotIn('managed_by', row)
+        self.assertIn('get_current_time', self.command('run', 'clockcrest', owner=None,
+                                                       data={'action': 'list'})['operations'])
+        with self.assertRaises(ExecutionBindingError):
+            self.admit(CLOCK)
+        with self.assertRaises(ControlError):
+            self.command('enable', 'clockcrest')
+        linked = self.command('install_enable', 'clockcrest')
+        self.assertEqual(('enabled', OWNER), (linked['state'], linked['managed_by']))
+        self.assertNotIn('can_link', linked)
+        self.assertIn('get_current_time', linked['reviewed'])
+        prepared = self.admit(CLOCK)
+        self.assertEqual(linked, self.command('install_enable', 'clockcrest'))
+        for other in [None, paired_plugins.owner_key(INSTALLATION, 'paired:other')]:
+            with self.assertRaises(ControlError) as error:
+                self.command('install_enable', 'clockcrest', owner=other)
+            self.assertEqual(409, error.exception.status)
+        self.assertFalse(self.network)
+        result = self.execute(prepared, ('paired_clockcrest', LOOKUP))
+        self.assertEqual('12:00 UTC', result['content'][0]['text'])
+        self.assertEqual(1, self.network.count('tools/call'))
+
+    def test_all_explicit_public_installs_are_ready_locally_without_contacting_any_provider(self):
+        for provider in paired_plugins.PROVIDERS:
+            with self.subTest(provider=provider):
+                self.assertEqual('enabled', self.command('install_enable', provider)['state'])
+                result = self.command('run', provider, data={'action': 'list'})
+                self.assertEqual(sorted(paired_plugins.operations(provider)), result['operations'])
+        self.assertFalse(self.network)
+
+    def test_stale_install_cannot_reenable_or_take_over_manual_connections(self):
+        for starting_owner in [None, OWNER]:
+            self.command('install_enable', 'clockcrest', owner=starting_owner)
+            self.command('disable', 'clockcrest', owner=starting_owner)
+            for owner in [None, OWNER]:
+                with self.assertRaises(ControlError) as error:
+                    self.command('install_enable', 'clockcrest', owner=owner)
+                self.assertEqual(409, error.exception.status)
+            self.assertFalse(paired_plugins.state(self.root)['clockcrest']['enabled'])
+            self.command('enable', 'clockcrest', owner=None)
+            with self.assertRaises(ControlError):
+                self.command('install_enable', 'clockcrest')
+            self.command('remove', 'clockcrest', owner=None)
+        self.command('install', 'clockcrest', owner=None)
+        with self.assertRaises(ControlError):
+            self.command('install_enable', 'clockcrest')
+        self.assertFalse(self.network)
+
+    def test_failed_write_or_owner_check_never_reports_ready(self):
+        request = {'id': 'paired.clockcrest', 'action': 'install_enable', 'managed_by': OWNER}
+        with patch.object(paired_plugins, 'atomic_json') as write:
+            with self.assertRaises(ControlError) as error:
+                plugins(self.root, request, owner=OWNER)
+            self.assertEqual(503, error.exception.status)
+            write.assert_called_once()
+        with self.assertRaises(ControlError):
+            plugins(self.root, request, owner=paired_plugins.owner_key('other', PHONE))
+        with self.assertRaises(ControlError):
+            plugins(self.root, request, owner=OWNER, authorize=Mock(side_effect=ControlError('revoked', 403)))
+        self.assertFalse(paired_plugins.state(self.root))
+
     def test_disabled_install_is_owner_bound_and_local_takeover_ends_phone_management(self):
         with self.assertRaises(ExecutionBindingError):
             self.admit(CLOCK)

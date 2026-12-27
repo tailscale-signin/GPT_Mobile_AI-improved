@@ -80,6 +80,99 @@ def render_time(text):
     return f'{total // 3600} h {total // 60 % 60} min {total % 60} s'
 
 
+def texture_blocks(text):
+    width, height, size = numbers(text, 3, integer=True)
+    if size not in (8, 16):
+        raise ValueError
+    # Each mip needs at least one whole 4×4 block, even below four pixels.
+    total, levels = 0, 0
+    while True:
+        total += ((width + 3) // 4) * ((height + 3) // 4) * size
+        levels += 1
+        if width == height == 1:
+            break
+        width, height = max(1, width // 2), max(1, height // 2)
+    return f'{levels} mip levels\nBlock data: {total:,} bytes ({total / 2**20:.3f} MiB)'
+
+
+def frame_storage(text):
+    width, height, channels, bits, frames = numbers(text, 5, integer=True)
+    if bits not in (8, 16, 32):
+        raise ValueError
+    frame = width * height * channels * bits // 8
+    total = frame * frames
+    return f'Per frame: {frame:,} bytes\nRaw sequence: {total:,} bytes ({total / 2**30:.3f} GiB)'
+
+
+def render_tiles(text):
+    width, height, tile, border = numbers(text, 4, integer=True, positive=False)
+    if min(width, height, tile) <= 0 or not 0 <= border < tile:
+        raise ValueError
+    columns, rows = (width + tile - 1) // tile, (height + tile - 1) // tile
+    pixels = (width + 2 * border * columns) * (height + 2 * border * rows)
+    return (f'{columns * rows:,} tiles ({columns:,} columns, {rows:,} rows)\n'
+            f'Largest padded tile: {min(width, tile) + 2 * border} × {min(height, tile) + 2 * border} px\n'
+            f'Extra pixels: {pixels - width * height:,} ({(pixels - width * height) / (width * height):.2%})')
+
+
+def frame_gaps(text):
+    header, *entries = text.splitlines()
+    first, last = numbers(header, 2, integer=True, positive=False)
+    if not 0 <= first <= last:
+        raise ValueError
+    values = ' '.join(entries)
+    frames = numbers(values, len(values.split()), integer=True, positive=False)
+    seen = sorted(set(frames))
+    if seen and (seen[0] < first or seen[-1] > last):
+        raise ValueError
+    # Bound work by the supplied frames, even for a very large sequence.
+    missing, cursor = [], first
+    for current in [*seen, last + 1]:
+        if cursor < current:
+            missing.append(str(cursor) if current == cursor + 1 else f'{cursor}–{current - 1}')
+        cursor = current + 1
+    return (f'Complete: {len(seen):,} of {last - first + 1:,}\nDuplicates: {len(frames) - len(seen):,}\n'
+            f'Missing: {", ".join(missing) or "none"}')
+
+
+def frame_batches(text):
+    first, last, workers = numbers(text, 3, integer=True, positive=False)
+    if not 0 <= first <= last or not 1 <= workers <= 256:
+        raise ValueError
+    frames = last - first + 1
+    workers = min(workers, frames)
+    base, extra = divmod(frames, workers)
+    rows = ['worker,first_frame,last_frame,frames']
+    for index in range(workers):
+        count = base + (index < extra)
+        rows.append(f'{index + 1},{first},{first + count - 1},{count}')
+        first += count
+    return '\n'.join(rows)
+
+
+def lens_fov(text):
+    focal, width, height = numbers(text, 3)
+    def angle(size):
+        return math.degrees(2 * math.atan2(size, 2 * focal))
+    return (f'Horizontal: {angle(width):.2f}°\nVertical: {angle(height):.2f}°\n'
+            f'Diagonal: {angle(math.hypot(width, height)):.2f}°')
+
+
+def shutter_angle(text):
+    fps, angle = numbers(text, 2)
+    if angle > 360:
+        raise ValueError
+    rate = fps * 360 / angle
+    return f'Exposure: {1000 / rate:.5g} ms\nShutter speed: 1/{rate:.6g} s'
+
+
+def stereo_budget(text):
+    width, height, fps, scale = numbers(text, 4, integer=True)
+    x, y = (width * scale + 99) // 100, (height * scale + 99) // 100
+    return (f'Per eye: {x:,} × {y:,} px\nBoth eyes: {2 * x * y:,} pixels/frame\n'
+            f'Target: {2 * x * y * fps:,} pixels/s')
+
+
 def aspect(text):
     x, y = numbers(text, 2, integer=True)
     divisor = math.gcd(x, y)

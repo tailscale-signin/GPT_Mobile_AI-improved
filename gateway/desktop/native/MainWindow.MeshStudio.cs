@@ -2,6 +2,8 @@ using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using Gateway.Desktop.Core;
 using Microsoft.Win32;
 
@@ -11,149 +13,343 @@ public partial class MainWindow
 {
     private void BuildMeshStudio()
     {
-        var view = epoch;
+        int view = epoch, revision = 0;
         bool Active() => !closed && view == epoch;
-        bool busy = false;
-        var statusLine = Ui.Text("Checking the local 3D engines…", 15, "PrimaryBrush", true);
-        AutomationProperties.SetLiveSetting(statusLine, AutomationLiveSetting.Polite);
-        var hardware = Ui.Text("", 14, "MutedBrush");
-        var tools = Ui.Column(Ui.Text("3D Studio   ·   Alpha", 24, bold: true),
-            Ui.Text("Generate a model from a PNG with TRELLIS.2 in local ComfyUI. Open a GLB for rendering or conversion with Blender on this PC. No cloud fallback.", 15),
-            hardware, statusLine);
-        page.Children.Add(Ui.Card(tools, true));
-        var settings = new StackPanel();
-        var labels = new Dictionary<string, string> {
-            ["generate"] = "PNG → textured GLB", ["smoke"] = "GPU test · sample mug",
-            ["render"] = "Render a PNG", ["turntable"] = "Turntable · PNG frames in ZIP",
-            ["lod"] = "Reduce triangles", ["remesh"] = "Retopologize", ["bake"] = "UV unwrap and bake",
-            ["obj"] = "OBJ + materials in ZIP", ["fbx"] = "FBX", ["blend"] = "Blender project", ["stl"] = "STL",
-            ["3mf"] = "3MF", ["usdz"] = "USDZ"
-        };
-        var operation = Ui.Select(settings, "Tool", labels.Values);
-        var faces = Ui.Select(settings, "Target faces", ["3000", "10000", "20000", "50000", "100000"], "20000");
-        var size = Ui.Select(settings, "Texture or output size", ["512", "1024", "2048"], "1024");
-        var device = Ui.Select(settings, "Cycles device", ["auto", "cpu", "gpu"]);
-        var frames = Ui.Select(settings, "Turntable frames", ["8", "16", "24", "48"], "24");
-        var jobs = new ListBox { MinHeight = 100, MaxHeight = 260 };
-        var supported = new HashSet<string>();
-        Button submit = null!;
-        submit = Ui.Button("Choose file and run locally", () => Run(Submit), true);
-        string Operation() => labels.FirstOrDefault(p => p.Value == operation.SelectedItem as string).Key ?? "";
-        void Enable()
+        bool busy = false, observing = false, smokePending = false;
+        var poll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+        var headline = Ui.Text("Checking local engines…", 24, bold: true);
+        var engines = Ui.Text("", 15, "MutedBrush");
+        var hardware = Ui.Text("", 14, "SecondaryBrush", true);
+        var refresh = StudioButton("Check engines and jobs");
+        var help = new Expander
         {
-            var op = Operation();
-            faces.IsEnabled = op is "generate" or "lod" or "remesh";
-            size.IsEnabled = op is "generate" or "render" or "turntable" or "bake";
-            device.IsEnabled = op is "render" or "turntable";
-            frames.IsEnabled = op == "turntable";
-            var label = op == "smoke" ? "Run local GPU test" : "Choose file and run locally";
+            Header = "What to install on this PC",
+            Content = Ui.Column(
+                Ui.Text("For renders, edits and exports, install Blender 4.2 or newer. You can also set NEXUS_BLENDER to its full path.", 14, "MutedBrush"),
+                Ui.Text("To generate a 3D model from a PNG, run local ComfyUI on port 8188 with the TRELLIS.2 INT8 weights. Run the sample GPU test before choosing a personal photo.", 14, "MutedBrush"))
+        };
+        page.Children.Add(StudioHeader(true, headline, Ui.Column(engines, hardware, help, Ui.Actions(refresh))));
+
+        RenderStudio.Tool[] available = [];
+        var groups = Ui.Actions();
+        var settings = Ui.Column(Ui.Text("New local job", 19, bold: true), groups);
+        var operation = Ui.Select(settings, "Tool", []);
+        var fields = new WrapPanel();
+        (StackPanel Field, ComboBox Input) Choice(string label, string[] options, string initial)
+        {
+            var field = new StackPanel { Width = 144, Margin = new Thickness(0, 0, 12, 0) };
+            fields.Children.Add(field);
+            return (field, Ui.Select(field, label, options, initial));
+        }
+        var faces = Choice("Target faces", ["3000", "10000", "20000", "50000", "100000"], "20000");
+        var size = Choice("Size in pixels", ["512", "1024", "2048"], "1024");
+        var device = Choice("Cycles device", ["auto", "cpu", "gpu"], "auto");
+        var frames = Choice("Frames", ["8", "16", "24", "48"], "24");
+        var samples = Choice("Samples", ["4", "8", "16", "32"], "16");
+        var hint = Ui.Text("", 14, "MutedBrush");
+        var jobs = new ListBox { MaxHeight = 240 };
+        AutomationProperties.SetName(jobs, "3D Studio jobs on this PC");
+        var statusLine = Ui.Text("", 14, "PrimaryBrush", true);
+        var detail = Ui.Text("", 14, "MutedBrush");
+        var progress = StudioMeter("Selected job progress");
+        AutomationProperties.SetLiveSetting(statusLine, AutomationLiveSetting.Polite);
+        var submit = StudioButton("Choose file and run locally", true);
+        var save = StudioButton("Save result", true);
+        var cancel = StudioButton("Cancel job");
+        var forget = StudioButton("Remove");
+        refresh.Click += (_, _) => Run(Refresh);
+        submit.Click += (_, _) => Run(Submit);
+        save.Click += (_, _) => Run(() => Selected("save"));
+        cancel.Click += (_, _) => Run(() => Selected("cancel"));
+        forget.Click += (_, _) => Run(() => Selected("forget"));
+        settings.Children.Add(fields);
+        settings.Children.Add(hint);
+        settings.Children.Add(Ui.Actions(submit));
+        var jobPanel = Ui.Column(Ui.Text("Local jobs", 19, bold: true), statusLine, jobs, progress, detail,
+            Ui.Actions(save, cancel, forget),
+            Ui.Text("Results expire after 24 hours. Saved copies stay in Documents / NexusAI-3D.", 14, "MutedBrush"));
+        page.Children.Add(StudioColumns(Ui.Card(settings), Ui.Card(jobPanel)));
+
+        RenderStudio.Tool? Current() => operation.SelectedItem as RenderStudio.Tool;
+        void Controls()
+        {
+            var tool = Current();
+            bool ready = tool != null && !(smokePending && tool.Group == "Create");
+            refresh.IsEnabled = settings.IsEnabled = !busy;
+            submit.IsEnabled = ready && !busy;
+            var row = Ui.Selected(jobs);
+            save.IsEnabled = !busy && RenderStudio.CanSave(row);
+            cancel.IsEnabled = !busy && RenderStudio.Pending(row);
+            forget.IsEnabled = !busy && RenderStudio.CanForget(row);
+        }
+        void Adjust()
+        {
+            var tool = Current();
+            faces.Field.Visibility = tool?.UsesFaces == true ? Visibility.Visible : Visibility.Collapsed;
+            size.Field.Visibility = tool?.UsesSize == true ? Visibility.Visible : Visibility.Collapsed;
+            frames.Field.Visibility = tool?.Id == "turntable" ? Visibility.Visible : Visibility.Collapsed;
+            samples.Field.Visibility = device.Field.Visibility = tool?.UsesCycles == true ? Visibility.Visible : Visibility.Collapsed;
+            if (tool != null)
+            {
+                var previous = size.Input.SelectedItem as string;
+                size.Input.ItemsSource = tool.Sizes;
+                size.Input.SelectedItem = previous != null && tool.Sizes.Contains(previous) ? previous : "1024";
+            }
+            var label = tool?.Id switch
+            {
+                "smoke" => "Run local GPU test",
+                "generate" => "Choose PNG and generate",
+                "render" or "turntable" => "Choose GLB and render",
+                null => "Choose file and run locally",
+                _ => "Choose GLB and run"
+            };
             submit.Content = label;
             AutomationProperties.SetName(submit, label);
-            submit.IsEnabled = !busy && supported.Contains(op);
+            hint.Text = tool?.Id switch
+            {
+                "smoke" => "Test generation with a built-in mug. No personal files needed.",
+                "generate" => "Choose a PNG up to 32 MiB. TRELLIS.2 creates a textured GLB on this PC.",
+                "stl" or "3mf" => "Choose a GLB up to 32 MiB. Check scale and geometry before printing.",
+                null => "Check the local engines to unlock compatible tools.",
+                _ => "Choose a GLB with embedded assets, up to 32 MiB. Blender runs on this PC."
+            };
+            Controls();
         }
-        operation.SelectionChanged += (_, _) => Enable();
-        settings.Children.Add(Ui.Actions(submit, Ui.Button("Refresh engines and jobs", () => Run(Refresh))));
-        settings.Children.Add(Ui.Text("Install Blender 4.3+ on this PC or set NEXUS_BLENDER to its full path. For generation, run ComfyUI on 127.0.0.1:8188 with the native TRELLIS.2 INT8 workflow weights. Turntables are capped at 1024 px. Check scale and geometry before printing.", 14, "MutedBrush"));
-        page.Children.Add(Ui.Card(settings));
-        AutomationProperties.SetName(jobs, "3D Studio jobs on this PC");
-        page.Children.Add(Ui.Card(Ui.Column(Ui.Text("Local jobs", 18, bold: true), jobs,
-            Ui.Actions(Ui.Button("Save selected result", () => Run(() => Selected("save")), true),
-                Ui.Button("Cancel selected job", () => Run(() => Selected("cancel")))),
-            Ui.Text("Results are kept for 24 hours. Save a copy to Documents / NexusAI-3D.", 14, "MutedBrush"))));
+        operation.DisplayMemberPath = nameof(RenderStudio.Tool.Title);
+        operation.SelectionChanged += (_, _) => Adjust();
+        void SelectGroup(string? group, RenderStudio.Tool? keep = null)
+        {
+            foreach (Button button in groups.Children)
+            {
+                bool selected = (string)button.Content == group;
+                button.SetResourceReference(BackgroundProperty, selected ? "PrimaryBrush" : "RaisedBrush");
+                button.SetResourceReference(ForegroundProperty, selected ? "PrimaryTextBrush" : "TextBrush");
+            }
+            operation.ItemsSource = available.Where(tool => tool.Group == group).ToArray();
+            if (keep != null && operation.Items.Contains(keep)) operation.SelectedItem = keep;
+            else if (operation.Items.Count > 0) operation.SelectedIndex = 0;
+            operation.IsEnabled = operation.Items.Count > 0;
+            Adjust();
+        }
 
+        void PresentEngines(JsonObject data)
+        {
+            available = RenderStudio.Available(data);
+            var keep = Current();
+            if (keep?.Id == "smoke" && available.Any(t => t.Id == "generate")) keep = null;
+            if (keep != null && !available.Contains(keep)) keep = null;
+            groups.Children.Clear();
+            foreach (string group in available.Select(tool => tool.Group).Distinct())
+            {
+                var button = Ui.Button(group, () => SelectGroup(group));
+                button.Padding = new Thickness(12, 6, 12, 6);
+                groups.Children.Add(button);
+            }
+            SelectGroup(keep?.Group ?? available.FirstOrDefault()?.Group, keep);
+            headline.Text = available.Length switch
+            {
+                0 => "Set up a 3D engine", 1 => "1 local tool available", _ => $"{available.Length} local tools available"
+            };
+            engines.Text = string.Join("\n", data.Array("models").OfType<JsonObject>().Select(item =>
+                (item.Text("id") == "blender" ? "Blender" : "TRELLIS.2") + "   ·   " + item.Text("message")));
+            hardware.Text = RenderStudio.Hardware(data);
+            hardware.Visibility = hardware.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            help.IsExpanded = available.Length == 0;
+        }
+
+        void PresentSelection()
+        {
+            var row = Ui.Selected(jobs);
+            var message = row.Text("message", "");
+            if (RenderStudio.CanSave(row))
+            {
+                var file = row.Array("artifacts")[0];
+                if (file.Number("bytes") is double bytes)
+                    message += $"   ·   {file.Text("name")}   ·   {bytes / 1048576:N2} MiB";
+            }
+            if (RenderStudio.Progress(row) is double amount && RenderStudio.Pending(row))
+            {
+                var previous = progress.Value;
+                bool animate = !ReducedMotion && progress.Tag as string == row.Text("id") && previous < amount;
+                progress.Tag = row.Text("id");
+                progress.BeginAnimation(ProgressBar.ValueProperty, null);
+                progress.Value = amount;
+                if (animate) progress.BeginAnimation(ProgressBar.ValueProperty,
+                    new DoubleAnimation(previous, amount, TimeSpan.FromMilliseconds(260)) { FillBehavior = FillBehavior.Stop });
+                progress.Visibility = Visibility.Visible;
+                message = $"{amount:0}%   ·   " + message;
+            }
+            else progress.Visibility = Visibility.Collapsed;
+            detail.Text = message;
+            Controls();
+        }
+        jobs.SelectionChanged += (_, _) => PresentSelection();
         async Task LoadJobs(string? focus = null)
         {
+            int stamp = revision;
             var data = await Call("gateway-3d-studio", new JsonObject { ["action"] = "jobs" });
-            if (!Active()) return;
-            var items = data["jobs"] as JsonArray ?? new JsonArray();
+            if (!Active() || stamp != revision) return;
+            if (data["jobs"] is not JsonArray result)
+                throw new InvalidOperationException("Job status unavailable. Check engines and jobs to reconnect.");
+            var rows = result.OfType<JsonObject>().ToArray();
+            bool checkTest = smokePending;
+            smokePending = rows.Any(item => item.Text("operation") == "smoke" && RenderStudio.Pending(item));
+            if (rows.Any(RenderStudio.Pending)) poll.Start(); else poll.Stop();
             focus ??= Ui.Selected(jobs)?.Text("id");
-            foreach (var item in items.OfType<JsonObject>())
+            // Update in place so a progress tick preserves focus and scrolling.
+            var existing = jobs.Items.OfType<ListBoxItem>().ToDictionary(item => ((JsonObject)item.Tag).Text("id"));
+            foreach (var item in existing.Values.Where(old => !rows.Any(row => row.Text("id") == ((JsonObject)old.Tag).Text("id"))))
+                jobs.Items.Remove(item);
+            for (int index = 0; index < rows.Length; index++)
             {
-                var id = item.Text("id");
-                item["title"] = labels.GetValueOrDefault(item.Text("operation"), "3D") + "   ·   " + id[..Math.Min(8, id.Length)];
-                item["detail"] = item.Text("message");
+                var row = rows[index];
+                string id = row.Text("id");
+                if (!existing.TryGetValue(id, out var entry))
+                {
+                    entry = new ListBoxItem { Content = Ui.Text("", 14, bold: true) };
+                    jobs.Items.Insert(index, entry);
+                }
+                var tool = RenderStudio.Tools.FirstOrDefault(t => t.Id == row.Text("operation"));
+                string summary = $"{tool?.Title ?? "3D job"}   ·   {id[..Math.Min(id.Length, 8)]}   ·   {row.Text("status")}";
+                entry.Tag = row;
+                ((TextBlock)entry.Content).Text = summary;
+                AutomationProperties.SetName(entry, summary);
+                if (focus == id) jobs.SelectedItem = entry;
             }
-            Ui.Rows(jobs, items);
-            jobs.SelectedItem = jobs.Items.OfType<ListBoxItem>().FirstOrDefault(i => (i.Tag as JsonObject)?.Text("id") == focus);
+            if (jobs.SelectedIndex < 0 && rows.Length > 0) jobs.SelectedIndex = 0;
+            if (rows.Length == 0) statusLine.Text = "Your first render will appear here.";
+            else if (smokePending) statusLine.Text = "Waiting for the GPU test to finish…";
+            else if (checkTest || statusLine.Text == "Your first render will appear here.") statusLine.Text = "";
+            PresentSelection();
+            if (checkTest && !smokePending)
+            {
+                var current = await Call("gateway-3d-studio", new JsonObject { ["action"] = "models" });
+                if (Active() && stamp == revision) PresentEngines(current);
+            }
         }
-
-        async Task Execute(Func<Task> work)
+        async Task Observe()
         {
-            if (busy || !Active()) return;
-            busy = true;
-            Enable();
-            try { await work(); }
-            catch (Exception e) { if (Active()) statusLine.Text = e.Message; }
-            finally { busy = false; if (Active()) Enable(); }
+            if (!Active()) { poll.Stop(); return; }
+            if (busy || observing || !IsVisible || WindowState == WindowState.Minimized) return;
+            observing = true;
+            int stamp = revision;
+            try { await LoadJobs(); }
+            catch (Exception)
+            {
+                if (!Active() || stamp != revision) return;
+                poll.Stop();
+                statusLine.Text = "Updates paused. Check engines and jobs to reconnect.";
+            }
+            finally { observing = false; }
         }
+        poll.Tick += (_, _) => Run(Observe);
+        jobs.Unloaded += (_, _) => poll.Stop();
 
-        Task Refresh() => Execute(async () => {
-            supported.Clear();
-            var models = await Call("gateway-3d-studio", new JsonObject { ["action"] = "models" });
-            if (!Active()) return;
-            foreach (var item in models["operations"] as JsonArray ?? new JsonArray())
-                if (item is not null && labels.ContainsKey(item.ToString())) supported.Add(item.ToString());
-            operation.ItemsSource = labels.Where(p => supported.Contains(p.Key)).Select(p => p.Value).ToArray();
-            operation.SelectedIndex = supported.Count > 0 ? 0 : -1;
-            hardware.Text = string.Join("  ·  ", (models["models"] as JsonArray ?? new JsonArray()).OfType<JsonObject>()
-                .Select(item => item.Text("id") + "   " + item.Text("message", item.Flag("ready") ? "Ready" : "Unavailable")));
-            statusLine.Text = supported.Count > 0 ? "Choose a tool to begin." : "Start Gateway and check the local engine installation.";
-            await LoadJobs();
-        });
-
-        Task Submit() => Execute(async () => {
-            var op = Operation();
-            if (!supported.Contains(op)) return;
-            if (op == "smoke")
+        async Task Execute(Func<Task> action)
+        {
+            if (!Active() || busy) return;
+            busy = true;
+            revision++;
+            Controls();
+            try { await action(); }
+            catch (Exception error) { if (Active()) statusLine.Text = error.Message; }
+            finally { busy = false; if (Active()) Controls(); }
+        }
+        Task Refresh() => Execute(async () =>
+        {
+            headline.Text = "Checking local engines…";
+            engines.Text = hardware.Text = statusLine.Text = "";
+            try
             {
-                var approved = MessageBox.Show(this,
-                    "Generate a textured sample mug on this PC using ComfyUI? This may take several minutes and uses GPU memory. No personal file is needed. A new test resets the previous result until it passes.",
-                    "Run local GPU test", MessageBoxButton.OKCancel, MessageBoxImage.Information, MessageBoxResult.Cancel);
-                if (approved != MessageBoxResult.OK || !Active()) return;
-                var testId = Guid.NewGuid().ToString("D");
-                await Call("gateway-3d-studio", new JsonObject { ["action"] = "submit", ["id"] = testId, ["operation"] = op });
+                var data = await Call("gateway-3d-studio", new JsonObject { ["action"] = "models" });
+                if (Active()) PresentEngines(data);
+            }
+            catch (Exception error)
+            {
                 if (!Active()) return;
-                supported.Remove("generate");
-                statusLine.Text = "GPU test queued. Refresh engines and jobs to check progress and enable generation when it passes.";
-                await LoadJobs(testId);
-                return;
+                available = [];
+                groups.Children.Clear();
+                SelectGroup(null);
+                headline.Text = "Start Gateway and check the engines";
+                engines.Text = error.Message;
+                help.IsExpanded = true;
             }
-            var picker = new OpenFileDialog { CheckFileExists = true, Multiselect = false,
-                Filter = op == "generate" ? "Reference PNG|*.png" : "Binary glTF|*.glb" };
-            if (picker.ShowDialog(this) != true || !Active()) return;
-            int edge = int.Parse((string)size.SelectedItem);
-            int count = int.Parse((string)faces.SelectedItem);
-            var options = new JsonObject();
-            if (op is "lod" or "remesh") options["targetTriangles"] = count;
-            if (op == "bake") options["size"] = edge;
-            if (op is "render" or "turntable")
-            {
-                options["device"] = (string)device.SelectedItem;
-                options["size"] = op == "turntable" ? Math.Min(1024, edge) : edge;
-                options["samples"] = 16;
-                if (op == "turntable") options["frames"] = int.Parse((string)frames.SelectedItem);
-            }
-            var id = Guid.NewGuid().ToString("D");
-            var args = new JsonObject { ["action"] = "submit", ["id"] = id, ["operation"] = op,
-                ["path"] = picker.FileName, ["options"] = options };
-            if (op == "generate") { args["faces"] = count; args["texture_size"] = edge; args["seed"] = 42; }
-            statusLine.Text = "Submitting " + id[..8] + " locally…";
-            var response = await Call("gateway-3d-studio", args);
-            if (!Active()) return;
-            statusLine.Text = response.Text("status") + " · " + id[..8] + " · Refresh to check progress.";
-            await LoadJobs(id);
+            if (Active()) await LoadJobs();
         });
 
-        Task Selected(string action) => Execute(async () => {
+        Task Submit() => Execute(async () =>
+        {
+            var tool = Current();
+            if (tool == null || !available.Contains(tool) || (tool.Group == "Create" && smokePending)) return;
+            string? path = null;
+            if (tool.Id == "smoke")
+            {
+                if (MessageBox.Show(this, "Generate a sample mug on this PC? The GPU test can take several minutes and replaces the previous test result. It uses no personal file.",
+                    "Run local GPU test", MessageBoxButton.OKCancel, MessageBoxImage.Information, MessageBoxResult.Cancel) != MessageBoxResult.OK || !Active()) return;
+            }
+            else
+            {
+                var picker = new OpenFileDialog { CheckFileExists = true, Multiselect = false,
+                    Filter = tool.Id == "generate" ? "Reference PNG|*.png" : "Binary glTF|*.glb" };
+                if (picker.ShowDialog(this) != true || !Active()) return;
+                path = picker.FileName;
+            }
+            var request = tool.Request(path, int.Parse((string)faces.Input.SelectedItem), int.Parse((string)size.Input.SelectedItem),
+                (string)device.Input.SelectedItem, int.Parse((string)frames.Input.SelectedItem), int.Parse((string)samples.Input.SelectedItem));
+            var id = request.Text("id");
+            statusLine.Text = $"Submitting {id[..8]} on this PC…";
+            if (tool.Id == "smoke")
+            {
+                // Retesting invalidates the previous qualification immediately.
+                available = available.Where(t => t.Id != "generate").ToArray();
+                SelectGroup(tool.Group, tool);
+                smokePending = true;
+                headline.Text = "Verifying the local GPU";
+                engines.Text = "Generation is paused until the new GPU test passes.";
+            }
+            string? warning = null;
+            try
+            {
+                var receipt = await Call("gateway-3d-studio", request);
+                if (!Active()) return;
+                if (receipt.Text("id") != id) throw new InvalidOperationException("Gateway returned a different job ID.");
+                statusLine.Text = "";
+            }
+            catch (Exception error)
+            {
+                if (!Active()) return;
+                warning = $"Check job {id[..8]} before trying again. " + error.Message;
+            }
+            try { await LoadJobs(id); }
+            catch (Exception error)
+            {
+                warning ??= $"Check job {id[..8]} before trying again. " + error.Message;
+            }
+            if (!Active()) return;
+            if (warning != null) statusLine.Text = warning;
+            if (jobs.SelectedItem is not null) jobs.ScrollIntoView(jobs.SelectedItem);
+        });
+
+        Task Selected(string action) => Execute(async () =>
+        {
             var row = Ui.Selected(jobs);
-            if (row is null) { statusLine.Text = "Select a job first."; return; }
-            if (action == "save" && row.Text("status") != "completed") { statusLine.Text = "Wait for the job to complete."; return; }
+            if (row == null || (action == "cancel" && !RenderStudio.Pending(row))
+                || (action == "save" && !RenderStudio.CanSave(row)) || (action == "forget" && !RenderStudio.CanForget(row))) return;
+            if (action == "forget" && (MessageBox.Show(this,
+                "Remove this job and its result from Gateway? Saved copies in Documents will stay on this PC.",
+                "Remove job", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes || !Active())) return;
             var response = await Call("gateway-3d-studio", new JsonObject { ["action"] = action, ["id"] = row.Text("id") });
             if (!Active()) return;
-            statusLine.Text = action == "save" ? "Saved to " + response.Text("path") : response.Text("status");
+            statusLine.Text = action switch
+            {
+                "save" when response.Text("path", "").Length > 0 => "Saved to " + response.Text("path"),
+                "forget" when response.Flag("forgotten") => "Job removed.",
+                "cancel" when response.Text("id") == row.Text("id") => response.Text("message"),
+                _ => "Could not confirm this action. Check the job before trying again."
+            };
             await LoadJobs();
         });
-        Enable();
+        Controls();
         Run(Refresh);
     }
 }

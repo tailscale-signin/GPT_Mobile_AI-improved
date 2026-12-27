@@ -46,8 +46,8 @@ internal static class Ui
 
     public static Border Card(UIElement child, bool hero = false)
     {
-        var result = new Border { Child = child, CornerRadius = new CornerRadius(hero ? 24 : 20),
-            Padding = new Thickness(20), BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 0, 16) };
+        var result = new Border { Child = child, CornerRadius = new CornerRadius(hero ? 22 : 16),
+            Padding = new Thickness(hero ? 22 : 18), BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 0, 12) };
         result.SetResourceReference(Border.BackgroundProperty, hero ? "HeroBrush" : "PanelBrush");
         result.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
         return result;

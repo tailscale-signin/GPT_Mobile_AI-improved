@@ -18,6 +18,10 @@ from v14.state_lock import StateDirectoryAlreadyOwned, StateDirectoryLock
 
 PROVIDERS = {**paired_catalog.PROVIDERS, **paired_mcp.PROVIDERS}
 PREFIX = 'paired.'
+# Reserved v1 owner value for an explicit invitation to link. Older versions
+# treat this as a different owner, so they cannot claim it during auto-sync.
+# Real management keys are bound to an installation and principal with "|".
+_LINK_OFFER = hashlib.sha256(b'gateway-public-link-offer-v1').hexdigest()
 MAX_BYTES = 2_000_000
 _ALLOWED_HEADERS = frozenset(('accept', 'user-agent', 'content-type', 'mcp-protocol-version',
                               'mcp-method', 'mcp-name', 'mcp-session-id'))
@@ -60,7 +64,7 @@ def _read(path):
     return rows
 
 
-def state(root, command=None, *, owner=None):
+def state(root, command=None, *, owner=None, authorize=None):
     """A separate atomic ledger keeps offline utilities and existing installs rollback-compatible."""
     import uuid
     folder = Path(root) / 'data' / 'paired-plugins'
@@ -73,17 +77,32 @@ def state(root, command=None, *, owner=None):
             return _read(path)
         action = command.get('action')
         provider = command['id'][len(PREFIX):]
-        if (action not in ('install', 'enable', 'disable', 'remove') or provider not in PROVIDERS or
+        if (action not in ('install', 'install_enable', 'enable', 'disable', 'remove') or provider not in PROVIDERS or
                 set(command) - {'id', 'action', 'managed_by'}):
             raise ControlError('invalid_plugin_command')
         managed = _manager(command, owner)
         lock = StateDirectoryLock(path)
         lock.acquire()
         rows = _read(path)
+        if authorize:
+            authorize()
         before = rows.get(provider)
-        if before and managed and managed != before['owner']:
-            raise ControlError('plugin_managed_elsewhere', 409)
-        if action == 'remove':
+        if action == 'install_enable':
+            # One transaction, including the first authorized phone's claim.
+            # A delayed install must never reverse a disable, transfer an
+            # existing phone's grant, or adopt legacy PC-only connections.
+            target = managed or _LINK_OFFER
+            if before:
+                if not before['enabled']:
+                    raise ControlError('plugin_disabled', 409, 'Refresh and choose Enable to use this connection.')
+                if before['owner'] == target:
+                    return rows
+                if before['owner'] != _LINK_OFFER:
+                    raise ControlError('plugin_managed_elsewhere', 409, 'This connection changed. Refresh its status.')
+            rows[provider] = dict(enabled=True, owner=target, revision=uuid.uuid4().hex)
+        elif before and managed and managed != before['owner']:
+            raise ControlError('plugin_managed_elsewhere', 409, 'Another owner manages this connection.')
+        elif action == 'remove':
             if not before:
                 return rows
             del rows[provider]
@@ -91,18 +110,21 @@ def state(root, command=None, *, owner=None):
             return rows
         else:
             if not before and action != 'install':
-                raise ControlError('plugin_not_installed', 409)
+                raise ControlError('plugin_not_installed', 409, 'Install this connection before using it.')
             if before and before['enabled'] == (action == 'enable') and before['owner'] == managed:
                 return rows
             rows[provider] = dict(enabled=action == 'enable', owner=managed, revision=uuid.uuid4().hex)
         if len(rows) > 128:
             raise ValueError
         atomic_json(path, rows, retry_windows_sharing=True)
+        if _read(path) != rows:
+            raise ValueError
         return rows
     except StateDirectoryAlreadyOwned:
-        raise ControlError('plugins_busy', 409) from None
+        raise ControlError('plugins_busy', 409, 'Another plugin action is running. Refresh in a moment.') from None
     except (OSError, ValueError, RecursionError):
-        raise ControlError('plugin_storage_unavailable', 503) from None
+        raise ControlError('plugin_storage_unavailable', 503,
+                           'Check Gateway storage and refresh the installed list before retrying.') from None
     finally:
         if lock is not None:
             lock.release()
@@ -111,7 +133,7 @@ def state(root, command=None, *, owner=None):
 def _manager(command, owner):
     if 'managed_by' not in command:
         return ''
-    if not owner or command['managed_by'] != owner:
+    if not owner or owner == _LINK_OFFER or command['managed_by'] != owner:
         raise ControlError('plugin_owner_changed', 409)
     return owner
 
@@ -124,7 +146,9 @@ def listings(root):
                    description=entry['description'] + ' Public requests run on this Gateway. Use only public inputs.',
                    example='{"action":"list"}',
                    state='available' if not saved else ('enabled' if saved['enabled'] else 'disabled'))
-        if saved and saved['owner']:
+        if saved and saved['owner'] == _LINK_OFFER:
+            row['can_link'] = saved['enabled']
+        elif saved and saved['owner']:
             row['managed_by'] = saved['owner']
             row['reviewed'] = sorted(operations(provider))
         yield row
@@ -218,7 +242,7 @@ def run_owner(root, command, owner, authorize):
             authorize()
         if (not initial or not initial['enabled'] or managed and initial['owner'] != managed
                 or state(root).get(provider) != initial):
-            raise ControlError('plugin_disabled_or_changed', 409)
+            raise ControlError('plugin_disabled_or_changed', 409, 'Refresh and check that this connection is enabled.')
 
     check()
     try:
@@ -263,14 +287,14 @@ def run_owner(root, command, owner, authorize):
         check()
         output = json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
         if len(output.encode()) > 65536:
-            raise ControlError('plugin_output_too_large', 413)
+            raise ControlError('plugin_output_too_large', 413, 'The result exceeds 64 KiB. Try a smaller request.')
         return {'version': 1, 'id': command['id'], 'output': output}
     except ExecutionBindingError as exc:
         raise ControlError(exc.code.lower(), exc.status) from None
     except (OSError, paired_mcp.PairedMcpError):
-        raise ControlError('plugin_provider_unavailable', 502) from None
+        raise ControlError('plugin_provider_unavailable', 502, 'The provider could not be reached from this PC.') from None
     except (ValueError, KeyError, RecursionError, TypeError):
-        raise ControlError('invalid_plugin_input', 422) from None
+        raise ControlError('invalid_plugin_input', 422, 'Check the input format. Use the example as a guide.') from None
 
 
 def _denied():
@@ -294,7 +318,7 @@ def _selection(runtime, principal, installation, grants):
     chosen = {}
     for provider, grant in grants.items():
         row = saved.get(provider)
-        if (provider not in PROVIDERS or not row or not row['enabled']
+        if (provider not in PROVIDERS or not row or not row['enabled'] or row['owner'] == _LINK_OFFER
                 or row['owner'] != owner_key(installation, principal) or not isinstance(grant, dict)):
             _denied()
         tools = grant.get('tools')

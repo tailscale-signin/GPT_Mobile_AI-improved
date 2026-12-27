@@ -140,6 +140,14 @@ internal suspend fun reconcilePairedPlugins(
     desired: Map<String, Boolean>,
     owner: String,
     exchange: suspend (GatewayPluginRequest?) -> GatewayPluginCatalog
+): Boolean = reconcilePairedPlugins(desired, owner, null, exchange)
+
+/** Null means an older PC. A PC offer never grants access or takes over an existing manual installation. */
+internal suspend fun reconcilePairedPlugins(
+    desired: Map<String, Boolean>,
+    owner: String,
+    linkable: Set<String>?,
+    exchange: suspend (GatewayPluginRequest?) -> GatewayPluginCatalog
 ): Boolean {
     require(desired.keys.all { it in pairedIds })
     var catalog = exchange(null)
@@ -156,7 +164,14 @@ internal suspend fun reconcilePairedPlugins(
         }
     }
     for ((id, active) in desired) {
-        if (item(id)?.state == "available") update("install", id)
+        val existing = item(id) ?: continue
+        val mayLink = active && linkable != null && id in linkable
+        if (existing.state == "available") {
+            // Use the same grant check for fresh installs in case a PC offer appears after this read.
+            update(existing.installAction(mayLink), id)
+        } else if (existing.canLink && mayLink) {
+            update("install_enable", id)
+        }
         val installed = item(id) ?: continue
         if (active && installed.managedBy == owner && installed.state == "disabled") update("enable", id)
     }
@@ -272,8 +287,8 @@ class PairedMarketplaceSync @Inject internal constructor(
             serial.withLock {
                 val observed = revision.get()
                 val owner = liveOwner(profile)
-                val desired = targets()
-                reconcilePairedPlugins(desired, owner.managementKey()) { request ->
+                val (desired, linkable) = syncTargets(profile, owner.offersInstallAndEnable)
+                reconcilePairedPlugins(desired, owner.managementKey(), linkable) { request ->
                     check(revision.get() == observed)
                     requireCurrent(profile, owner, automatic = true)
                     controls.plugins(profile, owner, request) as GatewayPluginCatalog
@@ -297,7 +312,7 @@ class PairedMarketplaceSync @Inject internal constructor(
         requireCurrent(current, owner, automatic = false)
         suspend fun registration() = (controls.plugins(current, owner, null) as GatewayPluginCatalog).plugins.single { it.id == id }
         var item = registration()
-        if (item.state == "available" || item.state == "disabled" && item.managedBy == owner.managementKey()) {
+        if (item.canLink || item.state == "available" || item.state == "disabled" && item.managedBy == owner.managementKey()) {
             // An approved call can race the automatic setup worker or follow an offline save.
             // Reconcile the installation only; never submit the actual tool call more than once.
             synchronize(current)
@@ -344,6 +359,27 @@ class PairedMarketplaceSync @Inject internal constructor(
         val native = registry.load().filterKeys { it in publicAdapters }
         val installed = if (native.isEmpty()) emptyMap() else native - packages.pendingRemovalIds()
         pairedMarketplaceTargets(installed, connections.listConnections(), settings.getFeatureSettings(), profileUid)
+    }
+
+    /** Read desired state and eligibility under the same lock. Phone installs follow global choices.
+     * Linking an existing PC offer also requires access on this profile and, for MCP, a tool binding.
+     * Invocation still checks every individual grant. */
+    private suspend fun syncTargets(profile: PlatformV2, instant: Boolean) = MarketplaceMutations.mutex.withLock {
+        val native = registry.load().filterKeys { it in publicAdapters }
+        val installed = if (native.isEmpty()) emptyMap() else native - packages.pendingRemovalIds()
+        val saved = connections.listConnections()
+        val features = settings.getFeatureSettings()
+        val desired = pairedMarketplaceTargets(installed, saved, features)
+        val linkable = when {
+            !instant -> null
+            profile.disableAllTools || profile.disableRemoteTools || desired.none { it.value } -> emptySet()
+            else -> {
+                val bindings = connections.listBindingsByProfile(profile.uid).mapNotNull { it.connectionUid }.toSet()
+                pairedMarketplaceTargets(installed, saved.filter { it.connectionUid in bindings }, features, profile.uid)
+                    .filterValues { it }.keys
+            }
+        }
+        desired to linkable
     }
 
     private fun GatewayControlSnapshot.managementKey() = gatewayControlDigest("$installationId|$principalId")

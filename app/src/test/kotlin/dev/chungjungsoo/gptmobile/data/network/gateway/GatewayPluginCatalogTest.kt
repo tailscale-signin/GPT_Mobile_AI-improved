@@ -35,6 +35,27 @@ class GatewayPluginCatalogTest {
         assertFalse(failure.guidance.contains("private remote text"))
     }
 
+    @Test fun instantPublicInstallRequiresAnEnabledLinkableReceiptAndCannotTargetOfflineTools() {
+        val item = words.copy(id = "paired.meteostat", state = "enabled", canLink = true)
+        assertEquals("install_enable", item.installAction(true))
+        assertEquals("install", item.installAction(false))
+        assertEquals("install", words.installAction(true))
+        val request = GatewayPluginRequest("install_enable", item.id)
+        assertEquals("""{"action":"install_enable","id":"paired.meteostat"}""", request.encode())
+        assertTrue(runCatching { GatewayPluginRequest(request.action, words.id).encode() }.isFailure)
+        fun receipt(value: GatewayPlugin, command: GatewayPluginRequest = request) =
+            GatewayControlResponse(200, Json.encodeToString(GatewayPluginCatalog(1, listOf(value), emptyList()))).pluginResult(command, Json)
+        assertTrue(runCatching { receipt(item) }.isSuccess)
+        assertTrue(runCatching { receipt(item.copy(state = "disabled")) }.isFailure)
+        assertTrue(runCatching { receipt(item.copy(canLink = false)) }.isFailure)
+        assertTrue(runCatching { receipt(words.copy(state = "enabled", canLink = true)) }.isFailure)
+        val owner = "a".repeat(64)
+        val managed = GatewayPluginRequest("install_enable", item.id, managedBy = owner)
+        assertTrue(runCatching { receipt(item, managed) }.isFailure)
+        assertTrue(runCatching { receipt(item.copy(managedBy = owner), managed) }.isFailure)
+        assertTrue(runCatching { receipt(item.copy(managedBy = owner, canLink = false), managed) }.isSuccess)
+    }
+
     @Test fun packsPreserveDisabledToolsAndMustConfirmEveryMember() {
         val request = GatewayPluginRequest("install_pack", pack.id)
         fun reply(value: GatewayPluginCatalog) = GatewayControlResponse(200, Json.encodeToString(value)).pluginResult(request, Json)

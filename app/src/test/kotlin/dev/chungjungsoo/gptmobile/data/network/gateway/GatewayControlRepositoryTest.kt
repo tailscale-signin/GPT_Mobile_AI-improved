@@ -140,6 +140,13 @@ class GatewayControlRepositoryTest {
         seed()
         assertTrue(runCatching { controls.plugins(profile, owner, run) }.isFailure)
         seed(initial.copy(snapshot = owner))
+        val install = GatewayPluginRequest("install_enable", "paired.meteostat")
+        val capable = owner.copy(capabilities = JsonObject(owner.capabilities + ("marketplace.install_enable.v1" to JsonPrimitive(true))))
+        assertTrue(runCatching { controls.plugins(profile, owner, install) }.isFailure)
+        assertTrue(runCatching { controls.plugins(profile, capable, install) }.isFailure)
+        seed(initial.copy(snapshot = capable))
+        assertTrue(runCatching { controls.plugins(profile, owner, install) }.isFailure)
+        seed(initial.copy(snapshot = owner))
         for (other in listOf(owner.copy(role = "viewer"), owner.copy(writableFields = emptyList()), owner.copy(principalId = "paired:other"), owner.copy(installationId = "other"))) {
             assertTrue(runCatching { controls.plugins(profile, other, run) }.isFailure)
         }

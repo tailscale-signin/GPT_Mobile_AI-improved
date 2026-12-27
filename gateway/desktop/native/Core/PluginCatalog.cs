@@ -37,6 +37,32 @@ public sealed class PluginCatalog
         Packs = packs.OfType<JsonObject>().ToArray();
     }
 
+    public int Enabled => Plugins.Count(plugin => plugin.Text("state") == "enabled");
+
+    public static string InstallAction(JsonObject entry) =>
+        entry.Text("id").StartsWith("paired.", StringComparison.Ordinal) ? "install_enable" : "install";
+
+    public bool Confirms(string action, string id, PluginCatalog previous)
+    {
+        if (action == "install_pack")
+        {
+            var pack = previous.Packs.FirstOrDefault(p => p.Text("id") == id);
+            return pack is not null && previous.Members(pack).All(member =>
+                byId.TryGetValue(member.Text("id"), out var current) &&
+                current.Text("state") == (member.Text("state") == "disabled" ? "disabled" : "enabled"));
+        }
+        if (!byId.TryGetValue(id, out var entry) || !previous.byId.ContainsKey(id)) return false;
+        return action switch
+        {
+            "install" => entry.Text("state") == (id.StartsWith("paired.", StringComparison.Ordinal) ? "disabled" : "enabled"),
+            "install_enable" => entry.Text("state") == "enabled" && entry.Flag("can_link") && entry["managed_by"] is null,
+            "enable" => entry.Text("state") == "enabled",
+            "disable" => entry.Text("state") == "disabled",
+            "remove" => entry.Text("state") == "available",
+            _ => false
+        };
+    }
+
     public JsonObject[] Members(JsonObject pack) =>
         pack.Array("plugins").Select(id => byId[id!.ToString()]).ToArray();
 

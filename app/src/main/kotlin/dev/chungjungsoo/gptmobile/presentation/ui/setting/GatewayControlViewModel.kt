@@ -411,7 +411,9 @@ internal class GatewayControlViewModel @Inject constructor(
     suspend fun plugins(profile: PlatformV2, expected: GatewayControlSnapshot, request: GatewayPluginRequest?) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val current = settings.fetchPlatformV2s().single { it.uid == profile.uid && it.enabled && it.apiUrl == profile.apiUrl }
         check(repository.states.value[current.uid]?.writable == true)
-        repository.plugins(current, expected, request)
+        repository.plugins(current, expected, request).also {
+            if (request?.action == "install_enable") marketplace?.requestSync()
+        }
     }
 
     suspend fun marketplace(profile: PlatformV2, expected: GatewayControlSnapshot, packageId: String? = null, testOnly: Boolean = false) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

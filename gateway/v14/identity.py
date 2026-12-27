@@ -41,7 +41,8 @@ class PrincipalResolver:
             local_peer = False
         path = scope.get('path', '').removeprefix('/v1')
         paired = headers.get('x-gateway-control-principal')
-        mesh_manager = 'x-gateway-management' in headers and mesh_path(path, scope['method'])
+        # Forwarded phone requests always use their own live control grant.
+        mesh_manager = not paired and 'x-gateway-management' in headers and mesh_path(path, scope['method'])
         if paired or mesh_manager or path.startswith('/gateway/admin/retained-work/') or path in {"/gateway/admin/retained-work", "/gateway/admin/desktop-search", "/gateway/admin/maintenance", "/gateway/admin/startup", "/gateway/admin/dashboard", "/gateway/admin/settings", "/gateway/admin/engineering-admission"} or (
                 path == '/gateway/admin/debug/export' and 'x-gateway-management' in headers):
             # A specific-interface listener is reached through that interface on

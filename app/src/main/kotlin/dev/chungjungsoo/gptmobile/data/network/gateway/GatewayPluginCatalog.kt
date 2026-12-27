@@ -15,6 +15,9 @@ private val pluginId = Regex("[a-z0-9][a-z0-9_.-]{0,79}")
 internal val GatewayControlSnapshot.offersPlugins: Boolean
     get() = role == "owner" && "update_mode" in writableFields && capabilities["marketplace.plugins.v1"] == JsonPrimitive(true)
 
+internal val GatewayControlSnapshot.offersInstallAndEnable: Boolean
+    get() = offersPlugins && capabilities["marketplace.install_enable.v1"] == JsonPrimitive(true)
+
 @Serializable
 internal data class GatewayPlugin(
     val id: String,
@@ -24,8 +27,13 @@ internal data class GatewayPlugin(
     val example: String,
     val state: String,
     @SerialName("managed_by") val managedBy: String? = null,
-    val reviewed: List<String> = emptyList()
-)
+    val reviewed: List<String> = emptyList(),
+    @SerialName("can_link") val canLink: Boolean = false
+) {
+    val publicConnection: Boolean get() = id.startsWith("paired.")
+
+    fun installAction(instant: Boolean): String = if (publicConnection && instant) "install_enable" else "install"
+}
 
 @Serializable
 internal data class GatewayPluginPack(val id: String, val title: String, val description: String, val plugins: List<String>)
@@ -54,6 +62,7 @@ internal data class GatewayPluginCatalog(val version: Int, val plugins: List<Gat
             plugins.all {
                 pluginId.matches(it.id) &&
                     (it.managedBy == null || it.id.startsWith("paired.") && it.state != "available" && managementKey.matches(it.managedBy)) &&
+                    (!it.canLink || it.publicConnection && it.state == "enabled" && it.managedBy == null) &&
                     it.reviewed.size <= 128 &&
                     it.reviewed.all { name -> name.length in 1..128 } &&
                     it.title.length in 1..128 &&
@@ -78,7 +87,8 @@ internal data class GatewayPluginCatalog(val version: Int, val plugins: List<Gat
 
 internal class GatewayPluginRequest(val action: String, val id: String, private val input: String? = null, val managedBy: String? = null) {
     fun encode(): String {
-        require(action in setOf("install", "install_pack", "enable", "disable", "remove", "run") && pluginId.matches(id))
+        require(action in setOf("install", "install_enable", "install_pack", "enable", "disable", "remove", "run") && pluginId.matches(id))
+        require(action != "install_enable" || id.startsWith("paired."))
         require((input != null) == (action == "run"))
         return buildJsonObject {
             put("action", action)
@@ -96,6 +106,7 @@ internal class GatewayPluginRequest(val action: String, val id: String, private 
 }
 
 internal class GatewayPluginFailure(status: Int) : Exception() {
+    val requiresRefresh = status !in setOf(413, 422, 429, 502)
     val guidance = when (status) {
         401, 403 -> "Reconnect as an owner with permission to manage plugins."
         409 -> "The plugin is busy or its status changed. Refresh before trying again."
@@ -123,6 +134,9 @@ internal fun GatewayControlResponse.pluginResult(request: GatewayPluginRequest?,
                 "install_pack" -> catalog.packs.single { it.id == request.id }.plugins.all { states[it] != "available" }
                 "install" -> states[request.id] in setOf("enabled", "disabled")
                 "remove" -> states[request.id] == "available"
+                "install_enable" -> catalog.plugins.single { it.id == request.id }.let {
+                    it.state == "enabled" && it.managedBy == request.managedBy && (it.canLink || request.managedBy != null)
+                }
                 "enable" -> states[request.id] == "enabled"
                 "disable" -> states[request.id] == "disabled"
                 else -> false

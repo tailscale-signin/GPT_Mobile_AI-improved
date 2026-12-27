@@ -258,6 +258,9 @@ internal class GatewayControlRepository @Inject constructor(
         check(binding.originalEndpoint == original(profile) && !binding.revoked && !binding.revocationPending && binding.pending == null)
         check(expected.offersPlugins && binding.role == "owner" && binding.snapshot?.offersPlugins == true)
         check(binding.installationId == expected.installationId && binding.principalId == expected.principalId)
+        if (request?.action == "install_enable") {
+            check(expected.offersInstallAndEnable && binding.snapshot?.offersInstallAndEnable == true)
+        }
         if (request?.managedBy != null) {
             check(binding.engineeringBindingConfirmed && canRememberGatewayOwner(profile.apiUrl, binding.principalId))
             check(request.managedBy == gatewayControlDigest("${binding.installationId}|${binding.principalId}"))

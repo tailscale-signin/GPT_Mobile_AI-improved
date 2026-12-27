@@ -10,6 +10,23 @@ namespace Gateway.Desktop;
 public partial class MainWindow
 {
     private string? requestedPlugin;
+    private Func<Task>? checkPluginChanges;
+    private readonly SemaphoreSlim pluginOperations = new(1, 1);
+
+    private static string PluginGlyph(JsonObject item) => item.Text("category", item.Text("title")) switch
+    {
+        "Public connections" or "Web & links" => "\uE774",
+        "Rendering" or "Game art" => "\uE809",
+        "Writing" or "Markdown" => "\uE70F",
+        "Numbers" => "\uE8EF",
+        "Colour" => "\uE790",
+        "Dates & time" => "\uE787",
+        "Local AI" => "\uE945",
+        "Video & audio" => "\uE768",
+        "Tables" => "\uE80A",
+        "Developer" or "JSON" or "Text encoding" => "\uE943",
+        _ => "\uE719"
+    };
 
     private void BuildMarketplace()
     {
@@ -23,7 +40,10 @@ public partial class MainWindow
         PluginCatalog? catalog = null;
         // Keep unsaved input while filtering this view. Never put plugin input in preferences.
         var drafts = new Dictionary<string, string>();
-        bool writing = false, rebuilding = false;
+        bool writing = false, rebuilding = false, observing = false;
+        int revision = 0;
+        DateTime nextCheck = DateTime.UtcNow.AddSeconds(20);
+        JsonObject? lastResponse = null;
 
         var workspace = new DockPanel();
         var tools = new Grid();
@@ -42,15 +62,19 @@ public partial class MainWindow
         var message = Ui.Text("Reading plugins on this PC…", 14, "MutedBrush");
         AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Polite);
         var count = Ui.Text("", 14, "PrimaryBrush", true);
-        var header = Ui.Column(tools, count, message);
+        var busy = new ProgressBar { Height = 3, Margin = new Thickness(0, 0, 0, 8),
+            IsIndeterminate = !ReducedMotion && !captureMode, Visibility = Visibility.Hidden };
+        AutomationProperties.SetName(busy, "Reading Gateway plugin state");
+        var header = Ui.Column(tools, count, message, busy);
         DockPanel.SetDock(header, Dock.Top);
         workspace.Children.Add(header);
 
         var content = new Grid();
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36, GridUnitType.Star) });
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(64, GridUnitType.Star) });
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(39, GridUnitType.Star) });
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(61, GridUnitType.Star) });
         var list = new ListBox { Margin = new Thickness(0, 0, 12, 0) };
         AutomationProperties.SetName(list, packs ? "Starter packs" : "Gateway plugins");
+        list.SetResourceReference(BackgroundProperty, "CanvasBrush");
         content.Children.Add(list);
         var detail = new StackPanel();
         var scroller = new ScrollViewer { Content = detail, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -70,6 +94,7 @@ public partial class MainWindow
         void ShowDetail()
         {
             detail.Children.Clear();
+            Present(detail);
             scroller.ScrollToTop();
             if (catalog is null) return;
             if ((list.SelectedItem as ListBoxItem)?.Tag is not JsonObject selected)
@@ -87,8 +112,9 @@ public partial class MainWindow
 
             string id = selected.Text("id");
             string name = selected.Text("title");
-            var body = Ui.Column(Ui.Text(packs ? "STARTER PACK" : selected.Text("category").ToUpperInvariant(), 13, "PrimaryBrush", true),
-                Ui.Text(name, 24, bold: true), Ui.Text(selected.Text("description"), 15, "MutedBrush"));
+            var body = Ui.Column(WithIcon(PluginGlyph(selected), Ui.Column(
+                Ui.Text(packs ? "STARTER PACK" : selected.Text("category").ToUpperInvariant(), 12, "PrimaryBrush", true),
+                Ui.Text(name, 23, bold: true)), true), Ui.Text(selected.Text("description"), 15, "MutedBrush"));
             detail.Children.Add(Ui.Card(body, true));
             Button Change(string title, string action, bool primary = false)
             {
@@ -102,6 +128,11 @@ public partial class MainWindow
                 var members = catalog.Members(selected);
                 int missing = members.Count(member => member.Text("state") == "available");
                 body.Children.Add(Ui.Text($"{members.Length - missing} of {members.Length} installed", 15, "PrimaryBrush", true));
+                var coverage = new ProgressBar { Height = 5, Maximum = members.Length, Value = members.Length - missing };
+                coverage.SetResourceReference(ForegroundProperty, "PrimaryBrush");
+                coverage.SetResourceReference(BackgroundProperty, "LineBrush");
+                AutomationProperties.SetName(coverage, "Installed plugins in this pack");
+                body.Children.Add(coverage);
                 if (missing > 0)
                     body.Children.Add(Ui.Actions(Change($"Install {missing} new", "install_pack", true)));
                 else
@@ -122,18 +153,29 @@ public partial class MainWindow
             bool publicConnection = id.StartsWith("paired.", StringComparison.Ordinal);
             body.Children.Add(state switch
             {
-                "available" => Ui.Actions(Change("Install", "install", true)),
+                "available" when publicConnection => Ui.Actions(Change("Install & enable", PluginCatalog.InstallAction(selected), true),
+                    Change("Install only", "install")),
+                "available" => Ui.Actions(Change("Install", PluginCatalog.InstallAction(selected), true)),
                 "disabled" => Ui.Actions(Change("Enable", "enable", true), Change("Remove", "remove")),
                 _ => Ui.Actions(Change("Disable", "disable"), Change("Remove", "remove"))
             });
             if (publicConnection)
             {
-                body.Children.Add(Ui.Text("The example lists operations on this PC. A lookup sends your input to the provider over the internet.", 14, "MutedBrush"));
-                if (selected["managed_by"] is not null)
-                    body.Children.Add(Ui.Text("Android manages this plugin. Changing its state here ends automatic management.", 14, "PrimaryBrush"));
+                string access = state switch
+                {
+                    "available" => "Install & enable lets the first authorized Nexus AI owner link this connection. Removing it on that phone also removes it here. Install only keeps it off.",
+                    "disabled" => "Off on this PC. Enable it here for manual use.",
+                    _ when selected["managed_by"] is not null => "Linked to Nexus AI. Changing its state here ends automatic management.",
+                    _ when selected.Flag("can_link") => "Ready on this PC. Enable the matching connection in Nexus AI to link it. Removing it from the linked phone also removes it here.",
+                    _ => "Enabled manually on this PC. Automatic sync leaves this setting alone."
+                };
+                body.Children.Add(Ui.Text(access, 14, "MutedBrush"));
+                body.Children.Add(Ui.Text("The example stays local. Lookups contact the provider. Chat requires permission for each profile.", 13, "MutedBrush"));
             }
             else
-                body.Children.Add(Ui.Text("Runs on this PC. No download, account or model needed.", 13, "MutedBrush"));
+                body.Children.Add(Ui.Text(state == "enabled"
+                    ? "Ready on this PC. A connected Nexus AI owner can run it from Gateway plugins."
+                    : "Runs locally on this PC. No download or account required.", 14, "MutedBrush"));
             string example = selected.Text("example", "");
             if (state != "enabled")
             {
@@ -141,7 +183,7 @@ public partial class MainWindow
                 preview.AcceptsTab = false;
                 preview.IsReadOnly = true;
                 string guidance = state == "disabled" ? "Enable this plugin to run it."
-                    : publicConnection ? "New connections start disabled. Choose Enable after installation to use this plugin."
+                    : publicConnection ? "Install & enable to run the example on this PC."
                     : "Install to try the example or use your own text.";
                 detail.Children.Add(Ui.Card(Ui.Column(Ui.Text("Example input", 18, bold: true), preview,
                     Ui.Text(guidance, 14, "MutedBrush"))));
@@ -179,8 +221,10 @@ public partial class MainWindow
             async Task Execute()
             {
                 if (writing || !Active()) return;
+                revision++;
                 writing = true;
                 workspace.IsEnabled = false;
+                busy.Visibility = Visibility.Visible;
                 Invalidate();
                 runStatus.Text = publicConnection ? "Running through Gateway…" : "Running on this PC…";
                 try
@@ -202,7 +246,7 @@ public partial class MainWindow
                     runStatus.Text = error.Message;
                     runStatus.BringIntoView();
                 }
-                finally { writing = false; workspace.IsEnabled = true; }
+                finally { writing = false; busy.Visibility = Visibility.Hidden; workspace.IsEnabled = true; }
             }
             detail.Children.Add(Ui.Card(Ui.Column(Ui.Text("Input", 18, bold: true), input,
                 Ui.Actions(Ui.Button("Run", () => Run(Execute), true),
@@ -227,61 +271,144 @@ public partial class MainWindow
             foreach (var entry in rows)
             {
                 string summary = packs ? $"{catalog.Members(entry).Length} plugins" : entry.Text("category") + "  ·  " + StateLabel(entry);
-                var item = new ListBoxItem { Tag = entry, Content = Ui.Column(Ui.Text(entry.Text("title"), 16, bold: true),
-                    Ui.Text(summary, 13, entry.Text("state") == "enabled" ? "PrimaryBrush" : "MutedBrush")) };
+                var item = new ListBoxItem { Tag = entry, Padding = new Thickness(10, 10, 8, 2),
+                    Content = WithIcon(PluginGlyph(entry), Ui.Column(Ui.Text(entry.Text("title"), 15, bold: true),
+                        Ui.Text(summary, 13, entry.Text("state") == "enabled" ? "PrimaryBrush" : "MutedBrush")),
+                        entry.Text("category") == "Public connections") };
                 AutomationProperties.SetName(item, entry.Text("title") + ", " + summary);
                 list.Items.Add(item);
                 if (entry.Text("id") == keep) list.SelectedItem = item;
             }
             if (list.SelectedIndex < 0 && rows.Length > 0) list.SelectedIndex = 0;
             if (list.SelectedItem is not null) list.ScrollIntoView(list.SelectedItem);
-            count.Text = $"{rows.Length} {(packs ? "packs" : "plugins")} shown   ·   {catalog.Installed} of {catalog.Plugins.Length} installed";
+            count.Text = $"{rows.Length} {(packs ? "packs" : "plugins")} shown   ·   {catalog.Installed} of {catalog.Plugins.Length} installed   ·   {catalog.Enabled} enabled";
             rebuilding = false;
             ShowDetail();
+        }
+
+        void Apply(PluginCatalog current)
+        {
+            foreach (var inactive in current.Plugins.Where(entry => entry.Text("state") != "enabled"))
+                drafts.Remove(inactive.Text("id"));
+            string? selected = category.SelectedItem?.ToString();
+            rebuilding = true;
+            catalog = current;
+            category.ItemsSource = current.Plugins.Select(plugin => plugin.Text("category")).Distinct()
+                .OrderBy(label => label).Prepend("All categories").ToArray();
+            category.SelectedItem = selected;
+            if (category.SelectedIndex < 0) category.SelectedIndex = 0;
+            rebuilding = false;
+            Filter();
         }
 
         async Task Load(string? action = null, string? id = null)
         {
             if (writing || !Active()) return;
+            revision++;
             writing = true;
             workspace.IsEnabled = false;
-            message.Text = action is null ? "Checking installed plugins…" : "Updating this PC…";
+            busy.Visibility = Visibility.Visible;
+            message.Text = action switch
+            {
+                null => "Checking installed plugins…",
+                "install" or "install_pack" or "install_enable" => "Installing on this PC…",
+                _ => "Updating this PC…"
+            };
+            // A new page must observe the previous write even if its caller navigated away.
+            await pluginOperations.WaitAsync();
             try
             {
+                if (!Active()) return;
+                var previous = catalog;
                 var command = action is null ? new JsonObject() : new JsonObject { ["action"] = action, ["id"] = id };
                 var response = await Call("gateway-plugins", command);
                 if (!Active()) return;
                 var current = new PluginCatalog(response);
-                foreach (var inactive in current.Plugins.Where(entry => entry.Text("state") != "enabled"))
-                    drafts.Remove(inactive.Text("id"));
-                string? selected = category.SelectedItem?.ToString();
-                rebuilding = true;
-                catalog = current;
-                category.ItemsSource = current.Plugins.Select(plugin => plugin.Text("category")).Distinct()
-                    .OrderBy(label => label).Prepend("All categories").ToArray();
-                category.SelectedItem = selected;
-                if (category.SelectedIndex < 0) category.SelectedIndex = 0;
-                rebuilding = false;
-                Filter();
+                lastResponse = response;
+                if (id is not null && !installed) preferred = id;
+                Apply(current);
+                if (action is not null && (id is null || previous is null || !current.Confirms(action, id, previous)))
+                {
+                    message.Text = "The installed state changed. Review the current status before continuing.";
+                    return;
+                }
                 message.Text = action switch
                 {
-                    "install_pack" => "Pack installed. Select any included plugin to use it.",
-                    "remove" => "Removed from this PC. You can install it again at any time.",
+                    "install_pack" => "Pack installed. Select an included plugin to run it.",
+                    "remove" => "Removed from this PC.",
                     "disable" => "Plugin disabled on this PC.",
-                    "install" when current.Plugins.Any(plugin => plugin.Text("id") == id && plugin.Text("state") == "disabled")
-                        => "Installed and disabled. Choose Enable when you want to use it.",
-                    "install" or "enable" => "Try the example below or enter your own input.",
-                    _ => packs ? "Install related plugins together. Select a pack to see what’s inside."
-                        : "Choose a plugin to see its example and controls."
+                    "install" when id!.StartsWith("paired.", StringComparison.Ordinal) => "Installed and off. Choose Enable to run it manually.",
+                    "install" or "install_enable" or "enable" => "Ready on this PC. Run the example or enter your own input.",
+                    _ => packs ? "Choose a collection to see its tools." : "Select a plugin to see its example and controls."
                 };
             }
             catch (Exception error)
             {
-                message.Text = error.Message + " Refresh to check the current state.";
+                if (!Active()) return;
+                message.Text = error.Message;
+                if (action is not null)
+                {
+                    // A lost reply can follow a completed write. Re-read only.
+                    try
+                    {
+                        var read = await Call("gateway-plugins");
+                        var actual = new PluginCatalog(read);
+                        if (!Active()) return;
+                        lastResponse = read;
+                        Apply(actual);
+                        message.Text += " Showing the latest installed state.";
+                        return;
+                    }
+                    catch (Exception) { /* Keep Refresh available and discard stale controls. */ }
+                }
+                lastResponse = null;
+                catalog = null;
+                list.Items.Clear();
+                detail.Children.Clear();
+                count.Text = "Status unavailable";
+                message.Text += " Refresh to check this PC.";
             }
-            finally { writing = false; rebuilding = false; workspace.IsEnabled = true; }
+            finally
+            {
+                pluginOperations.Release();
+                busy.Visibility = Visibility.Hidden;
+                writing = rebuilding = false;
+                workspace.IsEnabled = true;
+            }
         }
 
+        // Phone changes are read-only observations. Never steal keyboard focus from an editor,
+        // update a newer command from an old response, or replay a timed-out installation.
+        checkPluginChanges = async () =>
+        {
+            if (!Active() || !IsActive || writing || observing || DateTime.UtcNow < nextCheck) return;
+            nextCheck = DateTime.UtcNow.AddSeconds(20);
+            int stamp = revision;
+            observing = true;
+            try
+            {
+                var response = await Call("gateway-plugins");
+                if (!Active() || writing || stamp != revision || JsonNode.DeepEquals(lastResponse, response)) return;
+                var current = new PluginCatalog(response);
+                if (detail.IsKeyboardFocusWithin || list.IsKeyboardFocusWithin || category.IsDropDownOpen)
+                {
+                    message.Text = "Plugins changed on another device. Refresh to show the latest state.";
+                    return;
+                }
+                lastResponse = response;
+                Apply(current);
+                message.Text = "Updated from this Gateway.";
+            }
+            catch (Exception)
+            {
+                if (Active() && stamp == revision)
+                {
+                    lastResponse = null;
+                    message.Text = "Couldn’t check for changes. Refresh to confirm the latest state.";
+                }
+            }
+            finally { observing = false; }
+        };
         var refresh = Ui.Button("Refresh", () => Run(() => Load()));
         refresh.VerticalAlignment = VerticalAlignment.Bottom;
         refresh.Margin = new Thickness(0, 0, 0, 12);

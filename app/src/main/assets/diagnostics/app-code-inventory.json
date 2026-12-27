@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "e1f3db9105b7878b64ec67000483ca9f68b5a9619987c6d41e0c12a2ecfd8b9d",
-  "file_count": 4485,
-  "indexed_line_count": 792088,
+  "source_digest": "3d6b412e37ad004487f3fbd443b5c01fccf7e3b91259148ccd2eb6110ddeb491",
+  "file_count": 4491,
+  "indexed_line_count": 793522,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 863,
-      "indexed_line_count": 158514
+      "indexed_line_count": 158670
     },
     {
       "id": "accessibility_and_localization",
@@ -115,7 +115,7 @@
       "id": "gateway_client",
       "label": "Android gateway client",
       "file_count": 59,
-      "indexed_line_count": 10663
+      "indexed_line_count": 10716
     },
     {
       "id": "network",
@@ -186,8 +186,8 @@
     {
       "id": "gateway_software",
       "label": "Companion gateway software",
-      "file_count": 443,
-      "indexed_line_count": 132085
+      "file_count": 449,
+      "indexed_line_count": 133310
     },
     {
       "id": "authentication_service",
@@ -15018,8 +15018,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlRepository.kt",
       "area_id": "gateway_client",
       "kind": "source",
-      "sha256": "1462a8bbdd93bec8111d741d3f201b1657b86d9dd7cad674f5b58d11f6cedd93",
-      "indexed_lines": 874
+      "sha256": "6b22582ecc1f9101f6c497dde05bc7d4d954d94f2626ea644be1dcef20215677",
+      "indexed_lines": 877
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlTransport.kt",
@@ -15221,8 +15221,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayPluginCatalog.kt",
       "area_id": "gateway_client",
       "kind": "source",
-      "sha256": "60fb4aee325431ce027faf08d385cd1550f7e6f600aa9669eabd1e33747f5b53",
-      "indexed_lines": 138
+      "sha256": "3290079a3c8f4fa69f08dd868a5d25500ece143747e9d39783b012c3df426f52",
+      "indexed_lines": 152
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayProgress.kt",
@@ -15312,8 +15312,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/PairedMarketplaceSync.kt",
       "area_id": "gateway_client",
       "kind": "source",
-      "sha256": "6a5beb341e97f61189640d99c146222f1d78153edb6093f9bf1d4748eb663e9b",
-      "indexed_lines": 354
+      "sha256": "bc184ae8dcba9b026cddedbecefa0aa6da0e568ccd1a992dd89e0876d399c5d1",
+      "indexed_lines": 390
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/nvidia/NvidiaEndpoints.kt",
@@ -23593,8 +23593,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayControlViewModel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "5f503e71aed85b4938943b250b1fb42ecc865a6fb11dde0d3d29caff6a62ede0",
-      "indexed_lines": 501
+      "sha256": "ed4e874d66e0bdaf77a9ff2ff9a11fd17c7edcaae5fcd79afa1926f4a0b191b5",
+      "indexed_lines": 503
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayDiagnosticPanel.kt",
@@ -23642,8 +23642,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayPluginMarket.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "1919942fee54a1f4bc8d8ca310f1f34d1387aba0575b1b6f06d04a867ea59bf8",
-      "indexed_lines": 301
+      "sha256": "d980b7d2ae364e451d1faa5bdeecd6bb5d6c1b4ab29d80c07c6b953745837dab",
+      "indexed_lines": 455
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayTranscriptDialog.kt",
@@ -28262,8 +28262,8 @@
       "path": "gateway/desktop/control_store.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "aaa687fb31b67edec2e72cd68514ad921327fe3922a6fae861c47a91ef7d355c",
-      "indexed_lines": 915
+      "sha256": "923e3befd5cbdac9665975079f31691b518cf4886d9211f286dc8e75edc94f14",
+      "indexed_lines": 916
     },
     {
       "path": "gateway/desktop/conversation_client.py",
@@ -28346,8 +28346,8 @@
       "path": "gateway/desktop/gateway_plugins.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "a51945e1a443a7bec690464374f001d7935a8b63a40e540c69a671687daa9b91",
-      "indexed_lines": 140
+      "sha256": "c586ad13202210c09137a22e041abe460a398a9f7c8747069d8541ef3923c51d",
+      "indexed_lines": 147
     },
     {
       "path": "gateway/desktop/gateway_setup.py",
@@ -28500,8 +28500,8 @@
       "path": "gateway/desktop/native/Core/GatewayHomePresentation.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "4431b77f910ff1623b46c15cafe55f7a88db24818903174ff3660fa2eae480a4",
-      "indexed_lines": 55
+      "sha256": "fbdfad2f17e78e47875cfe8eb9c9a5a3ee0fd4add881ac19d5d4fb4705b68a5b",
+      "indexed_lines": 62
     },
     {
       "path": "gateway/desktop/native/Core/JobControlHistory.cs",
@@ -28542,8 +28542,8 @@
       "path": "gateway/desktop/native/Core/PluginCatalog.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "7407b1bf82fd743524a99a745a3718852848291170f9e78617a555d18ce41715",
-      "indexed_lines": 72
+      "sha256": "ddbcf42f928239e7770047a4469387b6f39c6be18e2e19cad62f4b125a29b57e",
+      "indexed_lines": 98
     },
     {
       "path": "gateway/desktop/native/Core/PublicPreview.cs",
@@ -28558,6 +28558,13 @@
       "kind": "source",
       "sha256": "4726218db2a094398ff0127cb46d9c335b5642c1cc47bb4cfa56de27c03f7643",
       "indexed_lines": 26
+    },
+    {
+      "path": "gateway/desktop/native/Core/RenderStudio.cs",
+      "area_id": "gateway_software",
+      "kind": "source",
+      "sha256": "d8e9e1eb854266495a809dadd2969647262b8b55d19848b7ef9c8753c1a5a142",
+      "indexed_lines": 91
     },
     {
       "path": "gateway/desktop/native/Core/UiDemo.cs",
@@ -28577,7 +28584,7 @@
       "path": "gateway/desktop/native/GatewayPalette.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "460f84666f3956ffdcdeaa6e722d40b2abe53710a224f0a6d19345fee120d512",
+      "sha256": "24dc7d43f933275eeb3d0d5c6068c1de513107200f9c8ef39676f8f3ee50ae4a",
       "indexed_lines": 46
     },
     {
@@ -28619,7 +28626,7 @@
       "path": "gateway/desktop/native/MainWindow.Control.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "7ecca71a14cca5ec423cf6523f874d84d44249747db233cd676cd72880206d4f",
+      "sha256": "23936cf4c6e3e09c655b815f209a8d91de948798a521bbdf5fbe70ac074d3b7f",
       "indexed_lines": 468
     },
     {
@@ -28633,8 +28640,8 @@
       "path": "gateway/desktop/native/MainWindow.Diagnostics.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "b307db2e511eb694b9a878c2080963cc357fd6aa9e6977e515c4d55e603f845d",
-      "indexed_lines": 381
+      "sha256": "57b1572cb1657a814fad9f639249e8eab3b9caa1467a753512c43650225f5411",
+      "indexed_lines": 249
     },
     {
       "path": "gateway/desktop/native/MainWindow.Engineering.cs",
@@ -28647,15 +28654,22 @@
       "path": "gateway/desktop/native/MainWindow.GatewayExperience.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "9f810c6b5eaf6480ce325dd02ce73c6063214f4a5a6950c3e61da2c3a877c329",
-      "indexed_lines": 213
+      "sha256": "207ad80c7d2b7b984fbb151263378006e16f1614d94b2552684103ebc2dd7d85",
+      "indexed_lines": 124
+    },
+    {
+      "path": "gateway/desktop/native/MainWindow.Home.cs",
+      "area_id": "gateway_software",
+      "kind": "source",
+      "sha256": "ff89df86d7dbc41d932b411735fcfcd103a52a09305329a986526e14e6fec450",
+      "indexed_lines": 216
     },
     {
       "path": "gateway/desktop/native/MainWindow.ImageStudio.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "603cd1b6e6c41ba63ae77fba0f7bde0b67c9040060ac7c73f1b7a0ede98b63b9",
-      "indexed_lines": 84
+      "sha256": "dde4e678dfa2930bb2b8d4c7f1b06724ab88778d3ce97243a164ea9d6f399f12",
+      "indexed_lines": 154
     },
     {
       "path": "gateway/desktop/native/MainWindow.Jobs.cs",
@@ -28668,15 +28682,15 @@
       "path": "gateway/desktop/native/MainWindow.Marketplace.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "a8b3a6672bd36792df38b30fc9fea5377665f9416b835227f92d2d9c085103d7",
-      "indexed_lines": 295
+      "sha256": "3b8b47a4d8d3d45805dcfc80091dd3f4157f8e1c4deefcf01ac46518915a7915",
+      "indexed_lines": 422
     },
     {
       "path": "gateway/desktop/native/MainWindow.MeshStudio.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "08032c695f805517f5310001bee93bddbbab1fd789b7f7e33bc522d1e5864c04",
-      "indexed_lines": 159
+      "sha256": "ce4657c180f22ebe8612a0e8c0505b4bdddd78f77bdf9f15cb84e4595b80e918",
+      "indexed_lines": 355
     },
     {
       "path": "gateway/desktop/native/MainWindow.NativeGitWorkspace.cs",
@@ -28707,6 +28721,13 @@
       "indexed_lines": 218
     },
     {
+      "path": "gateway/desktop/native/MainWindow.RenderStudio.cs",
+      "area_id": "gateway_software",
+      "kind": "source",
+      "sha256": "1694243f61cee84ce0dfe8e6e657ef25407d4b22b571130be1f49f8638f16a90",
+      "indexed_lines": 97
+    },
+    {
       "path": "gateway/desktop/native/MainWindow.Saved.cs",
       "area_id": "gateway_software",
       "kind": "source",
@@ -28721,6 +28742,20 @@
       "indexed_lines": 145
     },
     {
+      "path": "gateway/desktop/native/MainWindow.Setup.cs",
+      "area_id": "gateway_software",
+      "kind": "source",
+      "sha256": "df6dfa73b9fada1c7221374f3ee5b94b5e0f1aa0921a9b8aa5a1bf1f9f60ec96",
+      "indexed_lines": 180
+    },
+    {
+      "path": "gateway/desktop/native/MainWindow.Shell.cs",
+      "area_id": "gateway_software",
+      "kind": "source",
+      "sha256": "ee0f22af3d0c690ee57c1ff092393efb067e1a2a4258b969c9c75e8aa1378a91",
+      "indexed_lines": 249
+    },
+    {
       "path": "gateway/desktop/native/MainWindow.Tools.cs",
       "area_id": "gateway_software",
       "kind": "source",
@@ -28728,17 +28763,24 @@
       "indexed_lines": 261
     },
     {
+      "path": "gateway/desktop/native/MainWindow.Visuals.cs",
+      "area_id": "gateway_software",
+      "kind": "source",
+      "sha256": "cff3866d2fc6f77a9c9e2c29527c2165c0790aa8993a44483de93dd2474da368",
+      "indexed_lines": 102
+    },
+    {
       "path": "gateway/desktop/native/MainWindow.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "ea8a2d13489b1e24894e68edc7bc3bf3c78f0438a23b32591dda7cc6da796aed",
-      "indexed_lines": 634
+      "sha256": "5089307d8085a77a9b2b6b9df9d3599dd72771a9315421390c3b637f89dddd59",
+      "indexed_lines": 539
     },
     {
       "path": "gateway/desktop/native/Ui.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "445308242b302a24edfe711f5cb1977e4888dbe535fe971cc2f40df0898e1fef",
+      "sha256": "ebed081e6d88a964f5adaf405a606092a7af759c5585898cbe4a71c055a73e75",
       "indexed_lines": 257
     },
     {
@@ -28780,15 +28822,15 @@
       "path": "gateway/desktop/plugin_catalog.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "e0d66b20efe14d73e5ac7eedd983f58eca1e61d2daf8e7cdbe591a570991bc42",
-      "indexed_lines": 181
+      "sha256": "8d4d15dd56981ed33b432ccaca63fd095612161c33bc94b9ed14c4ab7931c6e3",
+      "indexed_lines": 192
     },
     {
       "path": "gateway/desktop/plugin_creative.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "59907cddbdb49d430f78556f352621beeae71219db9e2ed62dfc4ff4a5aaf0f6",
-      "indexed_lines": 243
+      "sha256": "fece83284cf5df78debfd6e63fdbb592463fc1beaf202f80bd39a29ac07108e5",
+      "indexed_lines": 336
     },
     {
       "path": "gateway/desktop/plugin_data.py",
@@ -28899,22 +28941,22 @@
       "path": "gateway/desktop/windows/Build-SetupArtwork.ps1",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "c8943f3f11e03d5468aff5f4b3ddc7439c73f4a32906f5296b657fd82cd831a8",
-      "indexed_lines": 20
+      "sha256": "1bbce89a3ea97279583a64849f44577f5f6dac0baada75c0816f2f340d2d535a",
+      "indexed_lines": 40
     },
     {
       "path": "gateway/desktop/windows/Theme.xaml",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "f3bb319998000331195634e664ad4a6412eb3a839efb7b76a2cb0634ee767f3a",
-      "indexed_lines": 169
+      "sha256": "3bc4115c6278da0cd87b6669245c4b8a1a514c66aa6c6d272fa08acebc4be1b9",
+      "indexed_lines": 171
     },
     {
       "path": "gateway/desktop/windows/setup_smoke.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "90df1f28368fc3bb6a632c41a6d15c20bcb042d5e3a0ef21d815b4709910d3cf",
-      "indexed_lines": 165
+      "sha256": "7c705d67353e8bf367e01717f5a442bcd4d5d544db5c9e4d5565073485202e61",
+      "indexed_lines": 178
     },
     {
       "path": "gateway/desktop/windows_job.py",
@@ -30026,8 +30068,8 @@
       "path": "gateway/v14/identity.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "932c0bd576f70b973bd7a55bc197de5f875dd073c44f3646fe8a2faf0207052c",
-      "indexed_lines": 261
+      "sha256": "55f30f9cf49a5b3e8770bea6ba6c8a1e0dad2018d3ed49a2ebe1b309ea75217f",
+      "indexed_lines": 262
     },
     {
       "path": "gateway/v14/image_comfy.py",
@@ -30229,8 +30271,8 @@
       "path": "gateway/v14/package.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "83addf092c4e0f86bf8a44d88e9497d8514cc7aa94e1069cf06ceb0f1785b6da",
-      "indexed_lines": 208
+      "sha256": "3978bc71b2a67397c6de308023fdbf5aa46e602aea48f20e116c7003e915eba5",
+      "indexed_lines": 216
     },
     {
       "path": "gateway/v14/paired_catalog.py",
@@ -30250,8 +30292,8 @@
       "path": "gateway/v14/paired_plugins.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "77b1b76800d1c490fd140d8b349400ac48929d5785810ad62845db8e49f28e4b",
-      "indexed_lines": 412
+      "sha256": "05aa1b93931d64047f45a4bf08351476fee8c4d9dc37b5bcfcaa36e7790d0dbc",
+      "indexed_lines": 436
     },
     {
       "path": "gateway/v14/prefix_cache.py",

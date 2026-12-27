@@ -511,7 +511,8 @@
     "scripts/validation/tool_recovery_host.py",
     "scripts/validation/ux_onboarding_host.py",
     "scripts/validation/web_gateway_bridge.py",
-    "voice-plugin/build.gradle.kts"
+    "voice-plugin/build.gradle.kts",
+    "docs/image-studio-providers.md"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",
@@ -1098,9 +1099,14 @@
       "NewChatViewModel.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh": [
+      "MeshCreateViewport.kt",
       "MeshDetailGlyph.kt",
       "MeshDraft.kt",
+      "MeshGallery.kt",
+      "MeshGalleryThumbnails.kt",
+      "MeshGuided.kt",
       "MeshQuickPanel.kt",
+      "MeshSampleSurface.kt",
       "MeshSession.kt",
       "MeshStudio.kt",
       "MeshTripoProfile.kt",
@@ -1221,8 +1227,10 @@
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/studio": [
       "DamagedStudioItem.kt",
+      "FreeImageSettings.kt",
       "StudioBrush.kt",
       "StudioChatDraft.kt",
+      "StudioCloudOcrDialog.kt",
       "StudioComposer.kt",
       "StudioDialog.kt",
       "StudioExport.kt",
@@ -1242,6 +1250,7 @@
       "StudioResult.kt",
       "StudioSession.kt",
       "StudioSettings.kt",
+      "StudioVisionDialog.kt",
       "TripoImages.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/universalmarketplace": [
@@ -1269,9 +1278,23 @@
       "VoiceTranscriptScreen.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio": [
+      "FreeCatalog.kt",
+      "FreeGeneration.kt",
+      "FreeHorde.kt",
+      "FreeHttp.kt",
+      "FreeImageBridge.kt",
+      "FreeProfiles.kt",
+      "FreeSpace.kt",
+      "FreeVendorCloudinary.kt",
+      "FreeVendorImageKit.kt",
+      "FreeVendorLightCanvas.kt",
+      "FreeVendorResearch.kt",
+      "FreeVendors.kt",
       "ImageStudioClient.kt",
       "StudioCaption.kt",
+      "StudioCloudOcr.kt",
       "StudioConversation.kt",
+      "StudioDeviceVision.kt",
       "StudioFiles.kt",
       "StudioJournal.kt",
       "StudioManager.kt",
@@ -1284,7 +1307,9 @@
       "StudioProvidersQueue.kt",
       "StudioProvidersRouter.kt",
       "StudioProvidersTransport.kt",
-      "StudioRecovery.kt"
+      "StudioRecovery.kt",
+      "StudioSubjectMask.kt",
+      "StudioVisionPack.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh": [
       "Glb.kt",
@@ -1293,6 +1318,7 @@
       "MeshManager.kt",
       "MeshProtocol.kt",
       "OrbitSample.kt",
+      "ScoutSample.kt",
       "TripoClient.kt",
       "TripoProfile.kt",
       "TripoProtocol.kt"
@@ -1622,9 +1648,15 @@
       "SharedMultiChatCreationTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh": [
+      "MeshCreateViewportTest.kt",
       "MeshDefaultsSessionTest.kt",
       "MeshDraftTest.kt",
+      "MeshGalleryTest.kt",
+      "MeshGalleryUiTest.kt",
+      "MeshGuidedTest.kt",
+      "MeshGuidedUiTest.kt",
       "MeshQuickPopupTest.kt",
+      "MeshThemeTest.kt",
       "MeshTripoProfileTest.kt",
       "MeshViewerTest.kt"
     ],
@@ -1672,6 +1704,7 @@
       "StudioImageControlsTest.kt",
       "StudioQuickPanelTest.kt",
       "StudioRedesignTest.kt",
+      "StudioVisionAndroidTest.kt",
       "TripoImagesTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice": [
@@ -1686,24 +1719,30 @@
       "VoiceTranslationRevealTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/studio": [
+      "FreeImageProvidersTest.kt",
+      "FreeVendorTest.kt",
       "StudioCaptionTest.kt",
+      "StudioCloudOcrTest.kt",
       "StudioIntegrationTest.kt",
       "StudioIntentTest.kt",
       "StudioPhotoPipelineTest.kt",
       "StudioProvidersTest.kt",
-      "StudioRecoveryTest.kt"
+      "StudioRecoveryTest.kt",
+      "StudioSubjectMaskTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/studio/mesh": [
       "GlbTest.kt",
       "MeshProtocolTest.kt",
       "MeshReviewedRoutingTest.kt",
       "OrbitSampleTest.kt",
+      "ScoutSampleTest.kt",
       "TripoClientTest.kt",
       "TripoProfileTest.kt"
     ],
     "gateway/desktop": [
       "README.md",
       "chat_panel.py",
+      "configuration.py",
       "control_server.py",
       "control_settings.py",
       "control_store.py",
@@ -1800,9 +1839,11 @@
       "exclusive_vision.py",
       "gateway_automatic.py",
       "identity.py",
+      "image_cloud.py",
       "image_comfy.py",
       "image_jobs.py",
       "image_routes.py",
+      "image_tools.py",
       "job_catalog.py",
       "mesh_blender.py",
       "mesh_blender_worker.py",

@@ -232,6 +232,33 @@ class AndroidCompileAdmissionTest(unittest.TestCase):
                 if code:
                     self.assertIn('11008 MiB', errors.getvalue())
 
+    def test_benchmark_compiler_requires_its_own_admission_after_kapt(self):
+        for available, accepted in ((11_007, False), (11_008, True)):
+            with self.subTest(available=available), tempfile.TemporaryDirectory() as folder:
+                output = Path(folder) / 'compile.json'
+                files = self.files(available * compile_memory.MIB)
+                run = Mock(return_value=subprocess.CompletedProcess([], 0))
+                clock = [0]
+
+                def advance(seconds):
+                    clock[0] += seconds
+
+                with patch.object(compile_memory, 'observe', partial(compile_memory.observe, files.get)), \
+                        patch.object(pipeline.time, 'monotonic', side_effect=lambda: clock[0]), \
+                        patch.object(pipeline.time, 'sleep', side_effect=advance):
+                    result = pipeline.execute('legacy', 'benchmark', 'compile', output, run)
+                self.assertEqual(0 if accepted else 1, result)
+                self.assertEqual(3 if accepted else 2, run.call_count)
+                self.assertEqual(0 if accepted else 30, clock[0])
+                kapt = json.loads((output.parent / 'compile-kapt-memory.json').read_text())
+                self.assertEqual(6144, kapt['heapMiB'])
+                self.assertEqual('SUFFICIENT', kapt['status'])
+                receipt = json.loads((output.parent / 'compile-memory.json').read_text())
+                self.assertEqual(8192, receipt['heapMiB'])
+                self.assertEqual(11_008 * compile_memory.MIB, receipt['requiredBytes'])
+                self.assertEqual('READY' if accepted else 'EXPIRED', receipt['admission']['state'])
+                self.assertFalse(receipt['swapCountsAsHeadroom'])
+
     def test_compiler_handoff_workflows_dispatch_once_only_after_the_guard_reports_ready(self):
         root = Path(__file__).resolve().parents[2]
         candidates = (

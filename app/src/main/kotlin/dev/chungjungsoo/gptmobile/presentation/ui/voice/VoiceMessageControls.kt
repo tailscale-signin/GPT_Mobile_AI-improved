@@ -29,6 +29,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.hasHistoricalRevisionSele
 import dev.chungjungsoo.gptmobile.data.voice.VoiceMessageIdentity
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechText
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.ReplyQuestionEdits
 
 internal data class VoiceMessageControls(
     val active: VoiceMessageIdentity?,
@@ -37,7 +38,9 @@ internal data class VoiceMessageControls(
     val read: (MessageV2, String) -> Unit,
     val stop: () -> Unit,
     val pauseCapture: () -> Unit,
-    val readDetails: ((MessageV2, String) -> Unit)? = null
+    val readDetails: ((MessageV2, String) -> Unit)? = null,
+    val questionEdits: ReplyQuestionEdits? = null,
+    val canAnswerQuestion: () -> Boolean = { true }
 )
 
 internal val LocalVoiceMessageControls = compositionLocalOf<VoiceMessageControls?> { null }

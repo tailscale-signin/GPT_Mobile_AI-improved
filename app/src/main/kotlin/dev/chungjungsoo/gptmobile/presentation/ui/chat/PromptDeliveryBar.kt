@@ -65,18 +65,20 @@ internal fun PromptDeliveryBar(
     replyQuestion: ReplyQuestion? = null,
     pauseVoice: (() -> Unit)? = null,
     onReview: (() -> Unit)? = null,
+    canAnswerQuestion: (() -> Boolean)? = null,
     composer: @Composable () -> Unit
 ) {
     val choice by model.promptDelivery.collectAsStateWithLifecycle()
     val draftQuestion by model.draftQuestion.collectAsStateWithLifecycle()
+    val available = canAnswerQuestion?.invoke() != false
     val offer: ComposerPrompt? = choice?.takeIf { it.chatId == chatId }
-        ?: draftQuestion?.takeIf { it.chatId == chatId && it.beforeResearchReview == (onReview != null) }
-        ?: replyQuestion?.takeIf { it.open && it.user.chatId == chatId }
+        ?: draftQuestion?.takeIf { available && it.chatId == chatId && it.beforeResearchReview == (onReview != null) }
+        ?: replyQuestion?.takeIf { available && it.open && it.user.chatId == chatId }
     LaunchedEffect(choice, draftQuestion, chatId, onReview != null) {
         choice?.takeIf { it.chatId != chatId }?.let(model::dismissPromptDelivery)
         draftQuestion?.takeIf { it.chatId != chatId || it.beforeResearchReview != (onReview != null) }?.let(model::dismissDraftQuestion)
     }
-    ComposerPopup(model, chatId, offer, animate, maxHeight * 1.35f, onClose, pauseVoice, onReview)
+    ComposerPopup(model, chatId, offer, animate, maxHeight * 1.35f, onClose, pauseVoice, onReview, canAnswerQuestion)
     MessageQueueDrawer(
         chatId = chatId,
         count = prompts.size,
@@ -137,9 +139,13 @@ private fun ComposerPopup(
     maxHeight: Dp,
     onClose: () -> Unit,
     pauseVoice: (() -> Unit)?,
-    onReview: (() -> Unit)? = null
+    onReview: (() -> Unit)? = null,
+    canAnswerQuestion: (() -> Boolean)? = null
 ) {
-    val currentOffer by rememberUpdatedState(offer)
+    val alive = rememberReplyValidity(model, chatId, offer, onReview != null)
+    val canAnswer by rememberUpdatedState(canAnswerQuestion)
+    val review by rememberUpdatedState(onReview)
+    fun current(prompt: ComposerPrompt?) = alive() && prompt === offer
     val draftQuestion = offer as? DraftQuestion
     val choice = offer as? PromptDelivery
     LaunchedEffect(offer) {
@@ -160,6 +166,7 @@ private fun ComposerPopup(
         model.dismissPromptDelivery(current)
     }
     fun dismiss(prompt: ComposerPrompt?) {
+        if (!current(prompt)) return
         when (prompt) {
             is PromptDelivery -> model.dismissPromptDelivery(prompt)
             is DraftQuestion -> model.dismissDraftQuestion(prompt)
@@ -184,10 +191,12 @@ private fun ComposerPopup(
             is PromptDelivery -> PromptDeliveryCard(
                 choice = displayedChoice,
                 onChoose = {
-                    onClose()
-                    model.choosePromptDelivery(displayedChoice, it)
+                    if (current(displayedChoice)) {
+                        onClose()
+                        model.choosePromptDelivery(displayedChoice, it)
+                    }
                 },
-                onDismiss = { model.dismissPromptDelivery(displayedChoice) }
+                onDismiss = { dismiss(displayedChoice) }
             )
             is DraftQuestion -> key(chatId, displayedChoice.draft.hashCode()) {
                 ChatClarificationCard(
@@ -196,10 +205,12 @@ private fun ComposerPopup(
                     reviewPlan = onReview != null,
                     maxHeight = maxHeight,
                     onSend = { indices, detail ->
-                        if (currentOffer === displayedChoice) model.chooseDraftQuestion(displayedChoice, indices, detail, onReview)
+                        if (current(displayedChoice) && canAnswer?.invoke() != false) model.chooseDraftQuestion(displayedChoice, indices, detail, review)
                     },
                     onDismiss = { dismiss(displayedChoice) },
-                    onSendOriginal = { if (currentOffer === displayedChoice) model.chooseDraftQuestion(displayedChoice, null, onReview = onReview) }
+                    onSendOriginal = {
+                        if (current(displayedChoice) && canAnswer?.invoke() != false) model.chooseDraftQuestion(displayedChoice, null, onReview = review)
+                    }
                 )
             }
             is ReplyQuestion -> key(chatId, displayedChoice.answer.id, displayedChoice.answer.currentRunId, displayedChoice.prompt.hashCode()) {
@@ -209,7 +220,7 @@ private fun ComposerPopup(
                     input = displayedChoice.input,
                     reviewPlan = onReview != null,
                     onSend = { indices, detail ->
-                        if (currentOffer === displayedChoice) model.answerClarification(displayedChoice, indices, detail, onReview)
+                        if (current(displayedChoice) && canAnswer?.invoke() != false) model.answerClarification(displayedChoice, indices, detail, review)
                     },
                     onDismiss = { dismiss(displayedChoice) }
                 )

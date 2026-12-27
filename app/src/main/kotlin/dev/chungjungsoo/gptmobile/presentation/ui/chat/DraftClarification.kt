@@ -6,10 +6,13 @@ import dev.chungjungsoo.gptmobile.data.model.QuestionFrequency
 /** A local choice becomes part of the original draft only on explicit submission. */
 internal data class DraftClarification(val field: String, val prompt: ChatClarification)
 
+private const val PHONE = "(?:smart ?phone|phone)"
+private const val RANK = "(?:(?:best|fastest|latest|top|flagship) )?"
+private const val BENCHMARK = "benchmark(?:s| (?:scores|stats|statistics|results))?"
+private const val PHONE_BENCHMARKS = "(?:$RANK${PHONE}s? $BENCHMARK|$BENCHMARK (?:for|of) (?:the )?$RANK${PHONE}s)"
 private val phoneComparison = Regex(
-    """(?i)(?:(?:can|could) you )?(?:please )?(?:compare (?:the )?(?:(?:best|fastest|latest|top|flagship) )?(?:smart ?phones|phones)|""" +
-        """(?:show me |give me |what are )?(?:the )?(?:(?:smart ?phone|phone) (?:benchmarks?|comparison|benchmark (?:scores|stats|statistics|results))|""" +
-        """(?:benchmarks?|benchmark (?:scores|stats|statistics|results)) (?:for|of) (?:the )?(?:(?:fastest|latest|top|flagship) )?(?:smart ?phones|phones)))"""
+    "(?i)(?:(?:can|could) you )?(?:please )?(?:compare (?:the )?$RANK${PHONE}s|" +
+        "(?:compare |show me |give me |what are )?(?:the )?(?:$PHONE comparison|$PHONE_BENCHMARKS))"
 )
 private val planRequest = Regex(
     """(?i)(?:(?:can|could) you )?(?:please )?(?:help me )?(?:make|create|draft|build|write|give me) (?:a |an |my )?(?:new )?(study|project|workshop|lesson) plan"""
@@ -19,7 +22,7 @@ private val repositoryReview = Regex(
     """(?i)(?:(?:can|could) you )?(?:please )?(?:review|audit|inspect) (?:this|the|my|our) (?:repo(?:sitory)?|codebase|pull request|pr)"""
 )
 private val phoneResearch = Regex(
-    """(?i)(?:(?:can|could) you )?(?:please )?(?:research|investigate) (?:the )?(?:(?:best|fastest|latest|top|flagship) )?(?:smart ?phones|phones)(?: benchmarks?)?"""
+    "(?i)(?:(?:can|could) you )?(?:please )?(?:research|investigate) (?:the )?(?:$RANK${PHONE}s|$PHONE_BENCHMARKS)"
 )
 
 /** Match whole, open briefs only. Never infer the scope of a follow-up from keywords. */

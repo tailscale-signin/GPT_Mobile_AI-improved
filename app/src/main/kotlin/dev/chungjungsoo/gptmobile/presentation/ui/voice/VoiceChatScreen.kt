@@ -110,6 +110,8 @@ import dev.chungjungsoo.gptmobile.data.voice.selectTranslationPlayback
 import dev.chungjungsoo.gptmobile.data.voice.shouldCheckpointDraft
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as DropdownMenu
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.ephemeralQuestions
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberReplyQuestionEdits
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.resolvePlatformModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -1121,8 +1123,11 @@ private fun VoiceChatSessionScreen(
         loaded &&
         roomReady &&
         (ordinaryCanSpeak() && backend.speechModelReady(kokoroModel) || translationPlaybackNeeded && translationModel?.status == LocalVoiceModelStatus.READY || portuguesePlaybackNeeded && (portugueseReplayPackReady || backend.pocketPortugalModel?.status == LocalVoiceModelStatus.READY))
+    // Keep the answer with its turn while settings, the transcript or the voice surface is showing.
+    val questionEdits = rememberReplyQuestionEdits(messages.userMessages.lastOrNull(), voice = true, ephemeral = room.ephemeralQuestions())
+    val transcriptReady = !translationMode && state.canAnswerTranscriptQuestion()
     // Meter ticks do not replace controls or invalidate every transcript message.
-    val messageControls = remember(activeMessage, state.phase, outputAvailable, serviceReply) {
+    val messageControls = remember(activeMessage, state.phase, outputAvailable, serviceReply, questionEdits, transcriptReady, session) {
         VoiceMessageControls(
             active = serviceReply?.message ?: activeMessage,
             phase = serviceReply?.phase ?: state.phase,
@@ -1130,7 +1135,9 @@ private fun VoiceChatSessionScreen(
             read = { message, text -> latestRead.value(message, text) },
             stop = { if (serviceReply != null) runtimeOwner.background.stop(serviceReply.token) else latestStop.value() },
             pauseCapture = { latestPauseCapture.value() },
-            readDetails = { message, text -> latestReadDetails.value(message, text) }
+            readDetails = { message, text -> latestReadDetails.value(message, text) },
+            questionEdits = questionEdits,
+            canAnswerQuestion = { transcriptReady && session.states.value.canAnswerTranscriptQuestion() }
         )
     }
     fun changeAssistantCaptions(value: Boolean) {
@@ -1655,7 +1662,7 @@ private fun VoiceChatSessionScreen(
                     responseAnimation = features.responseAnimation,
                     quickReplies = quickReplies && retainedRunId != ASSISTANT_SPEECH_PREFIX,
                     clarification = if (foregroundVoice && voiceReady && preferencesApplied && !waitingApproval && !translationMode && retainedRunId != ASSISTANT_SPEECH_PREFIX) {
-                        rememberVoiceClarification(model, observations, savedState, session, state)
+                        rememberVoiceClarification(model, observations, savedState, session, state, questionEdits)
                     } else {
                         null
                     },

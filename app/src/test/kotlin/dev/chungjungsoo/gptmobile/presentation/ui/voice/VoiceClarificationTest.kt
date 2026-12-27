@@ -10,7 +10,9 @@ import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceClarificationTest {
@@ -39,6 +41,21 @@ class VoiceClarificationTest {
         assertNull(source(session.copy(awaitingReply = true)))
         assertNull(source(session.copy(replyComplete = false)))
         assertNull(source(session.copy(followUpsReady = false)))
+    }
+
+    @Test fun transcriptAnswersYieldToUnsubmittedVoiceInputEvenWhenPlaybackIsOff() {
+        val paused = VoiceState(transcript = "Previously submitted")
+        assertTrue(paused.canAnswerTranscriptQuestion())
+        assertFalse(paused.copy(hasDraft = true).canAnswerTranscriptQuestion())
+        assertFalse(paused.copy(awaitingReply = true).canAnswerTranscriptQuestion())
+        assertFalse(paused.copy(submittedDraftRequestId = "pending").canAnswerTranscriptQuestion())
+        for (phase in listOf(VoicePhase.STARTING, VoicePhase.LISTENING)) {
+            assertTrue(VoiceState(phase = phase).canAnswerTranscriptQuestion())
+            assertFalse(VoiceState(phase = phase, transcript = "New words").canAnswerTranscriptQuestion())
+        }
+        for (phase in listOf(VoicePhase.FINALIZING, VoicePhase.REVIEWING, VoicePhase.CLOSED)) {
+            assertFalse(VoiceState(phase = phase).canAnswerTranscriptQuestion())
+        }
     }
 
     @Test fun replayMustMatchTheLatestCompletedTurnAndOriginalPlaybackOwner() {

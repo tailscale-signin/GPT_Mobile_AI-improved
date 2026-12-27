@@ -1,7 +1,9 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +21,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -100,6 +103,25 @@ private fun ClarificationField(input: ClarificationInput) {
     LaunchedEffect(focus) { focus.requestFocus() }
 }
 
+@Composable
+private fun ThemeSample(theme: String) {
+    val host = MaterialTheme.colorScheme
+    val scheme = remember(theme, host) { uiDemoColorScheme(theme, host) }
+    val pill = RoundedCornerShape(4.dp)
+    Surface(
+        modifier = Modifier.size(58.dp, 42.dp).testTag("clarification_theme_$theme"),
+        shape = RoundedCornerShape(9.dp),
+        border = BorderStroke(1.dp, host.outlineVariant),
+        color = scheme.surface
+    ) {
+        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.size(28.dp, 4.dp).background(scheme.onSurface, pill))
+            Box(Modifier.size(40.dp, 3.dp).background(scheme.onSurface.copy(alpha = 0.5f), pill))
+            Box(Modifier.size(21.dp, 8.dp).background(scheme.primary, pill))
+        }
+    }
+}
+
 /** A recommendation is a hint, never a selection. Only the explicit send action can submit. */
 @Composable
 internal fun ChatClarificationCard(
@@ -123,6 +145,7 @@ internal fun ChatClarificationCard(
         !prompt.multiple -> "Choose one"
         prompt.choiceCount == null -> "Select one or more"
         prompt.allowedCounts.first == limit -> "Choose exactly $limit"
+        prompt.allowedCounts.first > 1 -> "Choose ${prompt.allowedCounts.first} to $limit"
         else -> "Choose up to $limit"
     }
     ComposerPromptSurface(Modifier.testTag("clarification_card")) {
@@ -199,18 +222,28 @@ internal fun ChatClarificationCard(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                if (prompt.multiple) Checkbox(selected, onCheckedChange = null) else RadioButton(selected, onClick = null)
+                                if (prompt.multiple) Checkbox(selected, onCheckedChange = null, enabled = available) else RadioButton(selected, onClick = null)
                                 Column(Modifier.weight(1f)) {
                                     Text(option.label, style = type.titleSmall)
                                     if (option.detail.isNotBlank()) {
-                                        Text(option.detail, style = type.bodySmall, color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant)
+                                        Text(option.detail, style = type.bodySmall, color = if (selected || !available) LocalContentColor.current else colors.onSurfaceVariant)
                                     }
                                     if (option.recommended) {
-                                        Text("Recommended", color = if (selected) colors.onPrimaryContainer else colors.primary, style = type.labelMedium)
+                                        Text("Recommended", color = if (selected || !available) LocalContentColor.current else colors.primary, style = type.labelMedium)
                                     }
                                 }
+                                option.previewTheme?.let { ThemeSample(it) }
                             }
                         }
+                    }
+                }
+                if (prompt.multiple && prompt.options.size >= 3 && limit == prompt.options.size) {
+                    val all = (1 shl prompt.options.size) - 1
+                    TextButton(
+                        onClick = { input.checked = if (input.checked == all) 0 else all },
+                        modifier = Modifier.testTag("clarification_toggle_all")
+                    ) {
+                        Text(if (checked == all) "Clear all choices" else "Select all")
                     }
                 }
                 if (prompt.note.isNotBlank()) {

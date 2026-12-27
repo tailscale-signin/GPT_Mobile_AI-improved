@@ -56,7 +56,8 @@ enum class QuestionFrequency(val label: String, val summary: String) {
             }
             "ask one focused question in the user's language ending with $modes. " +
                 "Use multiple selection for compatible features or priorities. " +
-                "If a real limit applies, use 'Choose exactly 2:' or 'Select up to 2:' with the actual count. Give $count concrete numbered options, one per line. $detail"
+                "For real limits use 'Choose exactly 2:', 'Select up to 2:' or 'Select 2–3:'. Match the actual limits and leave a meaningful choice. " +
+                "Give $count concrete numbered options, one per line. $detail"
         }
         return "\n$policy Honor clear requests, exact formats and previous answers. " +
             "When asking, use a matching decision tool if available. Otherwise $format " +

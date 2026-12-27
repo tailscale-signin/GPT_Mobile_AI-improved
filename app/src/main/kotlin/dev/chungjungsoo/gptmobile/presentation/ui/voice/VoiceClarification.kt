@@ -28,6 +28,7 @@ import dev.chungjungsoo.gptmobile.data.voice.VoiceState
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatClarificationCard
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ReplyQuestion
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.ReplyQuestionEdits
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.acceptsClarification
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.answerText
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.clarificationSource
@@ -35,12 +36,21 @@ import dev.chungjungsoo.gptmobile.presentation.ui.chat.ephemeralQuestions
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberReplyQuestion
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberReplyValidity
 
+/** A paused transcript can still display the previous utterance. Only an unsubmitted capture owns it. */
+internal fun VoiceState.canAnswerTranscriptQuestion(): Boolean =
+    !hasDraft &&
+        submittedDraftRequestId == null &&
+        !awaitingReply &&
+        when (phase) {
+            VoicePhase.STARTING, VoicePhase.LISTENING -> transcript.isBlank()
+            VoicePhase.FINALIZING, VoicePhase.REVIEWING, VoicePhase.CLOSED -> false
+            else -> true
+        }
+
 internal fun VoiceState.canOfferFollowUp(): Boolean =
     followUpsReady &&
         replyComplete &&
-        !hasDraft &&
-        !awaitingReply &&
-        (phase == VoicePhase.PAUSED || transcript.isBlank()) &&
+        canAnswerTranscriptQuestion() &&
         phase in setOf(VoicePhase.PAUSED, VoicePhase.STARTING, VoicePhase.LISTENING)
 
 /** A replay can be older than the conversation, even when it sounds identical. */
@@ -74,7 +84,8 @@ internal fun rememberVoiceClarification(
     observations: VoiceChatSessionObservations,
     saved: VoiceChatSessionSavedState,
     session: VoiceSession,
-    state: VoiceState
+    state: VoiceState,
+    edits: ReplyQuestionEdits
 ): VoiceClarification? {
     if (!state.canOfferFollowUp() || state.reply.length !in 10..4096) return null
     val identity = VoiceMessageIdentity(saved.retainedMessageId.intValue, saved.retainedRunId.value, saved.retainedRevision.intValue)
@@ -118,7 +129,7 @@ internal fun rememberVoiceClarification(
         ) == source
     }
     return key(identity, fence, state.captionPresentationId, state.reply) {
-        val question = rememberReplyQuestion(user, source, visible = true, voice = true, ephemeral = room.ephemeralQuestions())
+        val question = rememberReplyQuestion(user, source, visible = true, voice = true, ephemeral = room.ephemeralQuestions(), edits = edits)
         question?.let {
             VoiceClarification(
                 question = it,
@@ -137,13 +148,14 @@ internal fun rememberVoiceClarification(
 internal fun VoiceClarificationPanel(offer: VoiceClarification, session: VoiceState, height: Dp) {
     val question = offer.question
     key(question, session.captionPresentationId) {
-        val current = rememberReplyValidity(question, session.captionPresentationId)
-        BackHandler(enabled = question.open) { question.open = false }
+        val current = rememberReplyValidity(question, session.captionPresentationId, question.open)
+        val dismiss: () -> Unit = { if (current() && question.open) question.open = false }
+        BackHandler(enabled = question.open, onBack = dismiss)
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
             if (question.open) {
                 // Allow a hands-free answer until the user starts interacting with the card.
                 val editing = question.input.detail != null || question.input.checked != 0
-                LaunchedEffect(editing) { if (editing && current()) offer.startEditing() }
+                LaunchedEffect(editing) { if (editing && current() && question.open) offer.startEditing() }
                 ChatClarificationCard(
                     prompt = question.prompt,
                     maxHeight = height,
@@ -155,11 +167,11 @@ internal fun VoiceClarificationPanel(offer: VoiceClarification, session: VoiceSt
                             }
                         }
                     },
-                    onDismiss = { question.open = false }
+                    onDismiss = dismiss
                 )
             } else {
                 Text(session.reply, Modifier.heightIn(max = height * .6f).verticalScroll(rememberScrollState()).testTag("voice_question_text"))
-                TextButton(onClick = { question.open = true }, modifier = Modifier.testTag("voice_reopen_clarification")) {
+                TextButton(onClick = { if (current() && !question.open) question.open = true }, modifier = Modifier.testTag("voice_reopen_clarification")) {
                     Text("Show choices")
                 }
             }

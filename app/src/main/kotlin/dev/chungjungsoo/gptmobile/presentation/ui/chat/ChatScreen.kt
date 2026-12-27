@@ -1031,7 +1031,9 @@ private fun ChatScreenContent(
         questionSource,
         voice = voiceControls != null,
         ephemeral = chatRoom.ephemeralQuestions(),
+        edits = voiceControls?.questionEdits ?: rememberReplyQuestionEdits(latestTurn, voiceControls != null, chatRoom.ephemeralQuestions()),
         visible = entryPositioned &&
+            voiceControls?.canAnswerQuestion?.invoke() != false &&
             !startup.visible &&
             canUseChat &&
             composerSendEnabled &&
@@ -1850,6 +1852,7 @@ private fun ChatScreenContent(
                         prompts = pendingPrompts,
                         replyQuestion = replyQuestion,
                         onReview = if (showResearchPanels) ::reviewOrSend else null,
+                        canAnswerQuestion = voiceControls?.canAnswerQuestion,
                         pauseVoice = voiceControls?.pauseCapture,
                         progress = followUpProgress,
                         receiptFor = { if (githubPromptMode) gitHubCommitDecisionBubble(it.text, nativeDecisions) else null },

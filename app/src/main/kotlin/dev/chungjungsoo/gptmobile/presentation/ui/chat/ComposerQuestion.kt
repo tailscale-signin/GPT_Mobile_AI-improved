@@ -141,8 +141,18 @@ internal fun actionableClarification(text: String, combined: Boolean = false): C
 }
 
 // Only the latest question per profile on this user turn may retain an unsent edit.
-private data class QuestionOwner(val id: Int, val run: String?, val fence: Long, val text: String)
-private class QuestionEdit(val owner: QuestionOwner, val expanded: MutableState<Boolean>, val input: ClarificationInput)
+internal data class QuestionOwner(val id: Int, val run: String?, val fence: Long, val text: String)
+internal class QuestionEdit(val owner: QuestionOwner, val expanded: MutableState<Boolean>, val input: ClarificationInput)
+
+// Held above the Voice surface switch so an edit can follow its question into the transcript.
+// Deliberately memory-only, including for temporary and private conversations.
+internal class ReplyQuestionEdits {
+    internal val byProfile = mutableMapOf<String, QuestionEdit>()
+}
+
+@Composable
+internal fun rememberReplyQuestionEdits(user: MessageV2?, voice: Boolean, ephemeral: Boolean): ReplyQuestionEdits =
+    remember(user?.chatId, user?.id, user?.content, voice, ephemeral) { ReplyQuestionEdits() }
 
 @Composable
 internal fun rememberReplyQuestion(
@@ -150,14 +160,14 @@ internal fun rememberReplyQuestion(
     answer: MessageV2?,
     visible: Boolean,
     voice: Boolean = false,
-    ephemeral: Boolean = false
+    ephemeral: Boolean = false,
+    edits: ReplyQuestionEdits = rememberReplyQuestionEdits(user, voice, ephemeral)
 ): ReplyQuestion? {
     user ?: return null
-    val edits = remember(user.chatId, user.id, user.content, voice, ephemeral) { mutableMapOf<String, QuestionEdit>() }
     val profile = answer?.platformType ?: return null
     val owner = QuestionOwner(answer.id, answer.currentRunId, answer.ownershipFence, answer.content)
     return key(user.chatId, user.id, user.content, profile, owner, voice, ephemeral) {
-        val previous = remember { edits[profile]?.takeIf { it.owner == owner } }
+        val previous = remember(edits) { edits.byProfile[profile]?.takeIf { it.owner == owner } }
         var parsed by remember(answer.content) { mutableStateOf<ChatClarification?>(null) }
         LaunchedEffect(answer.content) {
             parsed = withContext(Dispatchers.Default) {
@@ -175,7 +185,7 @@ internal fun rememberReplyQuestion(
             rememberClarificationInput(owner, previous?.input)
         }
         val edit = remember(expanded, input) { QuestionEdit(owner, expanded, input) }
-        SideEffect { edits[profile] = edit }
+        SideEffect { edits.byProfile[profile] = edit }
         val offer = remember(user, answer, parsed) { parsed?.let { ReplyQuestion(user, answer, it, expanded, input, voice) } }
         offer.takeIf { visible }
     }

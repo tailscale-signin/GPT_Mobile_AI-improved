@@ -10,7 +10,7 @@ internal data class ChatClarification(
     val allowedCounts: IntRange get() = if (multiple) choiceCount ?: (1..options.size) else 1..1
 }
 
-internal data class ClarificationOption(val label: String, val detail: String = "", val recommended: Boolean = false)
+internal data class ClarificationOption(val label: String, val detail: String = "", val recommended: Boolean = false, val previewTheme: String? = null)
 
 private val nonProse = Regex("""(?m)^(?: {0,3}(?:>|~~~|\t)| {4,}\S)|`|://|\]\(|[\u00AD\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]""")
 private val actionOrApproval = Regex(
@@ -41,7 +41,18 @@ private val countedChoices = listOf(
     """(?:escolha|escolhe|selecione|seleciona|marque) (até |no máximo |exatamente )?([2-6]|dois|duas|três|quatro|cinco|seis)(?: opções)?"""
 ).map { Regex(it, RegexOption.IGNORE_CASE) }
 
+private val rangedChoices = listOf(
+    """(?:please )?(?:choose|pick|select) ([1-5])(?: *[-–] *| to )([2-6])(?: options)?""",
+    """(?:elige|elija|escoge|selecciona|seleccione|marca) (?:de )?([1-5])(?: *[-–] *| a )([2-6])(?: opciones)?""",
+    """(?:escolha|escolhe|selecione|seleciona|marque) (?:de )?([1-5])(?: *[-–] *| a )([2-6])(?: opções)?"""
+).map { Regex(it, RegexOption.IGNORE_CASE) }
+
 private fun choiceCount(cue: String): IntRange? {
+    rangedChoices.firstNotNullOfOrNull { it.matchEntire(cue) }?.let {
+        val (low, high) = it.destructured
+        val range = low.toInt()..high.toInt()
+        return range.takeIf { it.first < it.last }
+    }
     val (modifier, number) = countedChoices.firstNotNullOfOrNull { it.matchEntire(cue) }?.destructured ?: return null
     val count = when (number.lowercase()) {
         "two", "dos", "dois", "duas" -> 2

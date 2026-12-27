@@ -30,8 +30,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -46,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -302,15 +299,7 @@ internal fun UiDemoCard(
 @Composable
 private fun DemoPanel(spec: UiDemoSpec, state: UiDemoState) {
     val host = MaterialTheme.colorScheme
-    val scheme = remember(host, spec.theme) {
-        when (spec.theme) {
-            "paper" -> lightColorScheme(primary = Color(0xFFAA3812), surface = Color(0xFFF1EEE6))
-            "ink" -> darkColorScheme(primary = Color(0xFFD1F893), surface = Color(0xFF15141B))
-            "amber" -> darkColorScheme(primary = Color(0xFFFFBD82), surface = Color(0xFF181A1E))
-            "lilac" -> darkColorScheme(primary = Color(0xFFC7ADFF), surface = Color(0xFF191628))
-            else -> host
-        }
-    }
+    val scheme = remember(host, spec.theme) { uiDemoColorScheme(spec.theme, host) }
     MaterialTheme(colorScheme = scheme) {
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {

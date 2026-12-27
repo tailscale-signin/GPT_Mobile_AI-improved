@@ -7,6 +7,9 @@ private val creation = Regex(
     """(?i)^(?:(?:can|could|would) you )?(?:please )?(?:help (?:me )?)?""" +
         """(?:design|redesign|create|make|build|sketch|draft|mock[ -]?up|prototype|demo(?:nstrate)?|preview|show me|give me|i want|i need|i(?:['’]d| would) like) """
 )
+private val lookup = Regex(
+    """(?i)\b(?:show me|give me|i (?:want|need|would like)|i['’]d like) (?:to (?:visit|open|see) |(?:the|our|my|their) |(?:[\p{L}-]+ ){0,4}[\p{L}-]+['’]s )"""
+)
 private const val LOOK = "(?:(?:colou?r )?(?:theme|palette)|colou?r scheme|(?:visual )?style|design direction)"
 private val lookSubject = Regex("^(?:a |the )?($LOOK) for ", RegexOption.IGNORE_CASE)
 private val lookQuestion = Regex(
@@ -21,11 +24,17 @@ private val directedBrief = Regex(
         """flat|bold|playful|elegant|retro|pastel|gradient|neon|glass\w*|material|brutalist|futuristic|monochrome|""" +
         """dark|light|black|white|gr[ae]y|blue|navy|red|green|purple|pink|orange|yellow|gold|teal|mint|amber|lilac|ink|paper|""" +
         """violet|indigo|lavender|turquoise|magenta|cyan|coral|rainbow|consent|approval|permission|authori[sz]ation|""" +
+        """do not|don['’]t|never|single[ -]choice|multi[ -]?select|figma|flutter|swift(?:ui)?|xaml|svelte|url|link|official|""" +
         """api|code|html|css|javascript|kotlin|json|docs?|documentation|specification|repo(?:sitory)?|github|""" +
         """with|including|featuring|showing|containing|labelled|labeled|titled|named|and|export|run|tests?|then)\b"""
 )
 private val componentPrefix = Regex("""^(?:(?:me|an?|the|new|app|mobile|phone|android|interactive|ui) )+""")
 private val appContext = Regex(""" for (?:[\p{L}-]+ ){0,3}app$""")
+private val questionPopup = Regex(
+    """(?:(?:multiple[ -]choice(?: question)?|question|selection) (?:pop[ -]?ups?|modals?|dialog(?:ue)?s?)|""" +
+        """pop[ -]?up questions?|pop[ -]?up with (?:multiple )?choices)(?: for (?:my|the|an?) (?:mobile |android )?app)?"""
+)
+private val chat = Regex("""chat (?:screen|page|layout|panel|ui|interface)""")
 private val settings = Regex("""settings (?:screen|page|panel|sheet|menu|pop[ -]?up)""")
 private val popup = Regex("""pop[ -]?ups?|modals?|dialog(?:ue)?s?|bottom sheets?""")
 private val menu = Regex("""menus?|drop[ -]?downs?|pop[ -]?overs?""")
@@ -41,20 +50,43 @@ internal fun designClarification(draft: String, frequency: QuestionFrequency): C
     if (frequency != QuestionFrequency.MORE || draft.length !in 6..240) return null
     val text = draft.trim().trimEnd('.', '?', '!')
     val start = creation.find(text) ?: return null
+    if (lookup.containsMatchIn(text) || !UiDemoIntent.requested(text)) return null
     val request = text.substring(start.value.length)
+    // Match only whole component names here. In any other context "questions"
+    // can be part of an opt-out, such as "no follow-up questions".
+    val componentName = request.lowercase().replace(componentPrefix, "")
+    if (questionPopup.matches(componentName)) {
+        return ChatClarification(
+            question = "How should people answer the popup question?",
+            options = listOf(
+                ClarificationOption("Single choice", "Pick one answer from a short list.", recommended = true),
+                ClarificationOption("Multiple selections", "Tick every answer that applies.")
+            ),
+            multiple = false
+        )
+    }
     // A requested theme decision is different from an already specified theme.
     // Check the remaining brief for constraints, opt-outs and prior references.
     val look = lookSubject.find(request) ?: lookQuestion.find(request)
     val brief = if (look == null) request else request.removeRange(look.range)
     if (brief.any { !it.isLetterOrDigit() && it !in " -'’," } || directedBrief.containsMatchIn(brief)) return null
-    if (!UiDemoIntent.requested(text)) return null
     if (look != null) {
         val subject = look.groupValues[1].lowercase()
         return if (subject.endsWith("style") || subject == "design direction") styleChoice() else paletteChoice()
     }
     // Only offer a purpose for an unqualified component. A voice settings popup already has one.
-    val component = brief.lowercase().replace(componentPrefix, "").replace(appContext, "")
+    val component = componentName.replace(appContext, "")
     return when {
+        chat.matches(component) -> ChatClarification(
+            question = "Which parts of the chat should the preview include?",
+            options = listOf(
+                ClarificationOption("Message thread", "Show a short exchange between two people."),
+                ClarificationOption("Message composer", "Try writing a sample message."),
+                ClarificationOption("Suggested replies", "Choose from short responses."),
+                ClarificationOption("Question popups", "Review choices in a dialog.")
+            ),
+            multiple = true
+        )
         settings.matches(component) -> ChatClarification(
             question = "Which sections should the settings include?",
             options = listOf(
@@ -165,11 +197,11 @@ private fun styleChoice() = ChatClarification(
 private fun paletteChoice() = ChatClarification(
     question = "Which colour theme should the preview use?",
     options = listOf(
-        ClarificationOption("Mint", "Follow the app’s current colours.", recommended = true),
-        ClarificationOption("Paper", "Warm white with rust accents."),
-        ClarificationOption("Lilac", "Deep violet with lavender accents."),
-        ClarificationOption("Amber", "Charcoal with warm orange accents."),
-        ClarificationOption("Ink", "Near black with bright lime accents.")
+        ClarificationOption("Mint", "Follow the app’s current colours.", recommended = true, previewTheme = "mint"),
+        ClarificationOption("Paper", "Warm white with rust accents.", previewTheme = "paper"),
+        ClarificationOption("Lilac", "Deep violet with lavender accents.", previewTheme = "lilac"),
+        ClarificationOption("Amber", "Charcoal with warm orange accents.", previewTheme = "amber"),
+        ClarificationOption("Ink", "Near black with bright lime accents.", previewTheme = "ink")
     ),
     multiple = false
 )

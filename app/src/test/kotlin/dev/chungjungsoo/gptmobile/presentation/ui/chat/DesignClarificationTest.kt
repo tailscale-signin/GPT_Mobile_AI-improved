@@ -52,7 +52,13 @@ class DesignClarificationTest {
             Triple("Design an interactive form", "Feedback form", false),
             Triple("Mock up a slider", "Audio level", false),
             Triple("Show me interactive controls", "Drop-down menus", true),
-            Triple("Design a dashboard and let me choose the style", "Compact and organised", false)
+            Triple("Design a dashboard and let me choose the style", "Compact and organised", false),
+            Triple("Design a question popup", "Multiple selections", false),
+            Triple("Mock up a multiple-choice dialog for my app", "Single choice", false),
+            Triple("Create popup questions", "Single choice", false),
+            Triple("Preview a popup with multiple choices", "Multiple selections", false),
+            Triple("Design a mobile chat screen", "Question popups", true),
+            Triple("Build a chat UI for my app", "Suggested replies", true)
         )
         examples.forEach { (draft, example, multiple) ->
             val prompt = requireNotNull(designClarification(draft, QuestionFrequency.MORE)) { draft }
@@ -77,6 +83,7 @@ class DesignClarificationTest {
             assertFalse(prompt.multiple)
             val themes = prompt.options.map { it.label.lowercase() }
             assertEquals(setOf("mint", "lilac", "amber", "paper", "ink"), themes.toSet())
+            assertEquals(themes, prompt.options.map { it.previewTheme })
             assertEquals(1, prompt.options.count { it.recommended })
             val contract = UiDemoIntent.instruction(draft, 8192)
             themes.forEach { theme ->
@@ -88,8 +95,28 @@ class DesignClarificationTest {
         }
     }
 
+    @Test fun broadBenchmarkPhrasingsAskForScopeOnlyWhenStillOpen() {
+        for (draft in listOf("Compare smartphone benchmarks", "Show me the fastest phone benchmark scores", "Compare benchmark results for the latest smartphones")) {
+            val comparison = requireNotNull(draftClarification(draft, QuestionFrequency.MORE, firstTurn = true)) { draft }
+            assertEquals("Comparison scope", comparison.field)
+            assertEquals("Android only", comparison.prompt.options[1].label)
+            assertNull(draft, draftClarification(draft, QuestionFrequency.MORE, firstTurn = false))
+            assertNull(draft, draftClarification(draft, QuestionFrequency.BALANCED, firstTurn = true))
+        }
+        val research = "Research phone benchmarks"
+        assertNull(draftClarification(research, QuestionFrequency.MORE, firstTurn = false))
+        assertEquals("Comparison scope", draftClarification(research, QuestionFrequency.MORE, firstTurn = false, research = true)?.field)
+        for (draft in listOf("Compare Android smartphone benchmarks", "Compare phone benchmarks by price", "Research recent iPhone benchmark results", "Compare phone benchmark scores for gaming")) {
+            assertNull(draft, draftClarification(draft, QuestionFrequency.MORE, firstTurn = true, research = true))
+        }
+    }
+
     @Test fun avoidsRevisionsExplicitBriefsOptOutsAndOtherIntents() {
         listOf(
+            "Show me Apple’s website", "Show me the menu for Central Cafe", "Give me the link to my dashboard",
+            "Design a mobile chat screen in Flutter", "Design a menu in Figma", "Create a popup, don't interrupt me",
+            "Design a question popup with checkboxes", "Design a single-choice dialog", "Design a multi-select popup",
+            "Design a popup asking for permission", "Create popup questions for the existing app", "Design a dashboard, never ask",
             "Create a lilac theme for my dashboard", "Design an interactive form with a rating slider",
             "Design a dark dashboard and let me choose the theme", "Create a menu and let me choose the style, no questions",
             "Design a dashboard and choose the palette", "Design a violet login form", "Create a slider from 0 to 100",

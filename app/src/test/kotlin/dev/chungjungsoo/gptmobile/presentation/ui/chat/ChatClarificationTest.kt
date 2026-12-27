@@ -141,6 +141,21 @@ class ChatClarificationTest {
         }
     }
 
+    @Test fun selectionRangesRejectAmbiguousOrImpossibleLimits() {
+        val options = "\n1. Colour\n2. Layout\n3. Text\n4. Icons"
+        for (cue in listOf("Pick 2–3", "Choose 2 to 3 options", "Select 2-3", "Elige de 2 a 3", "Escolha de 2 a 3 opções")) {
+            val prompt = requireNotNull(parseChatClarification("Which features? $cue:$options")) { cue }
+            assertEquals(2..3, prompt.allowedCounts)
+            assertNull(prompt.choiceText(listOf(1), ""))
+            assertEquals("Colour, Icons", prompt.choiceText(listOf(3, 0), ""))
+            assertEquals("Colour, Text, Icons", prompt.choiceText(listOf(3, 0, 2), ""))
+            assertNull(prompt.choiceText(listOf(0, 1, 2, 3), ""))
+        }
+        for (cue in listOf("Select 0-3", "Select 3-2", "Pick 2-2", "Pick 1–5", "Choose 1-3 or 4", "Pick 2-3 and send")) {
+            assertNull(cue, parseChatClarification("Which features? $cue:$options"))
+        }
+    }
+
     @Test fun exactAndCappedSelectionsRequireACompleteAndConsistentList() {
         val options = "\n1. Layout\n2. Colour\n3. Animation"
         for (cue in listOf("Choose exactly two", "Select 2 options", "Pick any two", "Choose two of the following")) {

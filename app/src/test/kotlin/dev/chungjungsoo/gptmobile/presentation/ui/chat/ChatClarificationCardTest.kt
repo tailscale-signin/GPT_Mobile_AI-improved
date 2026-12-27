@@ -91,6 +91,24 @@ class ChatClarificationCardTest {
         compose.runOnIdle { assertEquals(listOf(listOf(1)), sent) }
     }
 
+    @Test fun designPalettePreviewsUseTheActualDemoThemesAndSendOnlyTheChosenName() {
+        val prompt = requireNotNull(designClarification("Design a colour palette for my dashboard", QuestionFrequency.MORE))
+        val sent = mutableListOf<String?>()
+        compose.setContent {
+            MaterialTheme {
+                ChatClarificationCard(prompt, 340.dp, { indices, detail -> sent.add(prompt.choiceText(indices, detail)) }, {})
+            }
+        }
+        for (theme in listOf("mint", "paper", "lilac", "amber", "ink")) {
+            compose.onNodeWithTag("clarification_theme_$theme", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        }
+        compose.onNodeWithTag("clarification_option_2").performScrollTo().performClick()
+        compose.onNodeWithTag("clarification_option_2").assertIsSelected()
+        compose.runOnIdle { assertTrue(sent.isEmpty()) }
+        compose.onNodeWithTag("clarification_send").performClick()
+        compose.runOnIdle { assertEquals(listOf("Lilac"), sent) }
+    }
+
     @Test fun multipleChoicesToggleIndependentlyAndSendInDisplayOrder() {
         val question = requireNotNull(parseChatClarification("Which details? Select one or more:\n1. Colour\n2. Layout\n3. Type"))
         val sent = mutableListOf<List<Int>>()
@@ -167,6 +185,43 @@ class ChatClarificationCardTest {
         compose.onNodeWithTag("clarification_option_0").performClick()
         compose.onNodeWithText("Send as written").performClick()
         compose.runOnIdle { assertEquals(1, original) }
+    }
+
+    @Test fun selectAllIsExplicitAndKeepsTheTypedDetailWhenCleared() {
+        val question = requireNotNull(parseChatClarification("Which details? Select one or more:\n1. Colour\n2. Layout\n3. Type"))
+        val sent = mutableListOf<Pair<List<Int>, String>>()
+        compose.setContent {
+            MaterialTheme { ChatClarificationCard(question, 420.dp, { indices, detail -> sent.add(indices to detail) }, {}) }
+        }
+        compose.onNodeWithTag("clarification_write").performClick()
+        compose.onNodeWithTag("clarification_text").performTextInput("Readable labels")
+        compose.onNodeWithTag("clarification_toggle_all").performScrollTo().performClick()
+        compose.onNodeWithTag("clarification_option_1").assertIsOn()
+        compose.onNodeWithText("Clear all choices").performScrollTo().performClick()
+        compose.onNodeWithTag("clarification_option_1").assertIsOff()
+        compose.onNodeWithText("Readable labels").assertExists()
+        compose.onNodeWithTag("clarification_toggle_all").performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(sent.isEmpty()) }
+        compose.onNodeWithTag("clarification_send").performClick()
+        compose.runOnIdle { assertEquals(listOf(listOf(0, 1, 2) to "Readable labels"), sent) }
+    }
+
+    @Test fun boundedRangesGuideTheUserWithoutOfferingAnInvalidSelectAll() {
+        val question = requireNotNull(parseChatClarification("Which details? Pick 2–3:\n1. Colour\n2. Layout\n3. Type\n4. Icons"))
+        val sent = mutableListOf<List<Int>>()
+        compose.setContent {
+            MaterialTheme { ChatClarificationCard(question, 400.dp, { indices, _ -> sent.add(indices) }, {}) }
+        }
+        compose.onNodeWithText("Choose 2 to 3").assertExists()
+        compose.onNodeWithTag("clarification_toggle_all").assertDoesNotExist()
+        compose.onNodeWithTag("clarification_option_0").performClick()
+        compose.onNodeWithTag("clarification_send").assertIsNotEnabled()
+        compose.onNodeWithTag("clarification_option_1").performClick()
+        compose.onNodeWithTag("clarification_send").assertIsEnabled()
+        compose.onNodeWithTag("clarification_option_2").performScrollTo().performClick()
+        compose.onNodeWithTag("clarification_option_3").assertIsNotEnabled()
+        compose.onNodeWithTag("clarification_send").performClick()
+        compose.runOnIdle { assertEquals(listOf(listOf(0, 1, 2)), sent) }
     }
 
     @Test fun exactChoiceCountBlocksPartialAndExcessSelectionsButAllowsChangingYourMind() {

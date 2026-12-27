@@ -2,11 +2,6 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.database.entity.BuiltInAgentTool
 
-internal const val CHAT_QUICK_REPLY_INSTRUCTION = "\nFinish the answer first. Only for a useful next step, add a blank line, 'Next questions:' and up to 3 bullets '- **Specific topic:** Complete question?'. " +
-    "Write as the user in their language. Name a concrete detail from this answer tied to their latest goal and constraints. " +
-    "Prefer distinct unanswered questions about a trade-off, a way to verify a claim or a practical example. " +
-    "Never assume user facts, consent or tools, repeat a question, or ask the user for details here. Omit for failures, pending decisions, exact formats and short factual answers."
-
 /** Request-local capability context; never persist this in a profile or conversation history. */
 internal fun liveToolSystemPrompt(original: String?, toolNames: Collection<String>, compact: Boolean = false, deferCapabilities: Boolean = false, researchReport: Boolean = false): String =
     listOfNotNull(original?.takeIf(String::isNotBlank), toolStageInstructions(liveToolInstructions(toolNames, compact, deferCapabilities, researchReport))).joinToString("\n\n")

@@ -380,6 +380,7 @@ private fun VoiceChatSessionScreen(
     val admission by observations.admission
     val saveError by observations.saveError
     val features by observations.features
+    val chatTools by model.chatToolConfig.collectAsStateWithLifecycle()
     val messages by observations.messages
     val profiles by observations.profiles
     val activeProfiles by observations.activeProfiles
@@ -1650,6 +1651,7 @@ private fun VoiceChatSessionScreen(
                     captions = captions,
                     responseAnimation = features.responseAnimation,
                     quickReplies = quickReplies && retainedRunId != ASSISTANT_SPEECH_PREFIX,
+                    replyEffort = chatTools.intelligenceEffort?.availableWhen(features.ultraIntelligenceEnabled),
                     translationTextSize = translationTextSize,
                     bilingualTranslation = bilingualTranslation,
                     session = state,

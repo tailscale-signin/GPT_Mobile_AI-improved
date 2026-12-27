@@ -17,8 +17,18 @@ class CombinedReplyContextTest {
     }
 
     @Test fun promptKeepsTheSharedQuestionFormatAndAnswerFirstPolicy() {
-        assertTrue(CHAT_QUICK_REPLY_INSTRUCTION.contains("Finish the answer first"))
-        assertTrue(CHAT_QUICK_REPLY_INSTRUCTION.contains("Next questions:"))
-        assertTrue(CHAT_QUICK_REPLY_INSTRUCTION.contains("Never assume user facts"))
+        val instructions = IntelligenceEffort.entries.map { effort ->
+            val policy = ReplyPolicy.forEffort(effort)
+            val prompt = policy.instruction()
+            assertTrue(prompt.contains("Finish the answer first"))
+            assertTrue(prompt.contains("Next questions:"))
+            assertTrue(prompt.contains("Never assume user facts"))
+            assertTrue(prompt.contains(policy.focus.first().instruction))
+            assertTrue(ChatResponseActionParser.buildLocalQuickReplyPrompt("Example", effort).contains(policy.focus.first().instruction))
+            prompt
+        }
+        assertEquals(6, instructions.distinct().size)
+        assertEquals(ReplyPolicy.forEffort(IntelligenceEffort.BALANCED), ReplyPolicy.forEffort(null))
+        assertEquals(ReplyPolicy.forEffort(IntelligenceEffort.PRO), ReplyPolicy.forEffort(IntelligenceEffort.ULTRA.availableWhen(false)))
     }
 }

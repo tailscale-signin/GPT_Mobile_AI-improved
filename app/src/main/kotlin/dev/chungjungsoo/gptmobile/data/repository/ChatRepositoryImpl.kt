@@ -5073,7 +5073,19 @@ class ChatRepositoryImpl @Inject constructor(
         } else {
             dev.chungjungsoo.gptmobile.data.agent.UiDemoGeneration.instruction(requestedTask, promptContextTokens, initialContextTurns)
         }
-        val quickRepliesEnabled = responseFeatures.smartSuggestions && demoGuidance.isEmpty()
+        // Only ordinary prose can carry an optional question section. Compact writers,
+        // contributor handoffs, reports and spoken answers can still use local ranking.
+        val quickRepliesEnabled = responseFeatures.smartSuggestions &&
+            demoGuidance.isEmpty() &&
+            !synthesisRun &&
+            chatToolConfig?.combined == null &&
+            chatToolConfig?.voiceResponsePolicy == null &&
+            chatToolConfig?.research?.researchToggle != true &&
+            input.stage == null &&
+            !input.verificationOnlyRequested &&
+            !reviewedPreparationUnavailable &&
+            requestedTask.length <= 8192 &&
+            dev.chungjungsoo.gptmobile.data.agent.unrestrictedIntelligenceProse(requestedTask)
         val questionGuidance = if (demoGuidance.isNotEmpty() || synthesisRun || chatToolConfig?.voiceResponsePolicy != null) {
             ""
         } else {
@@ -7213,7 +7225,7 @@ class ChatRepositoryImpl @Inject constructor(
             compact = directFact || platform.compatibleType in setOf(ClientType.LITERT_LM, ClientType.FREE) || localResearch || contextTokens <= 8192,
             deferCapabilities = true,
             researchReport = researchReport
-        ) + (if (quickRepliesEnabled && !synthesisRun && !directFact) dev.chungjungsoo.gptmobile.data.agent.CHAT_QUICK_REPLY_INSTRUCTION else "") + projectInstructions.takeIf { it.isNotBlank() }?.let { "\nProject instructions supplied by the user:\n$it" }.orEmpty() + recoveryInstruction + dev.chungjungsoo.gptmobile.data.agent.toolStageInstructions(progressInstruction) + delegationInstruction + synthesisInstruction + contributorInstruction +
+        ) + (if (quickRepliesEnabled && !synthesisRun && !directFact && !reviewedPreparationUnavailable) dev.chungjungsoo.gptmobile.data.agent.ReplyPolicy.forEffort(effort).instruction() else "") + projectInstructions.takeIf { it.isNotBlank() }?.let { "\nProject instructions supplied by the user:\n$it" }.orEmpty() + recoveryInstruction + dev.chungjungsoo.gptmobile.data.agent.toolStageInstructions(progressInstruction) + delegationInstruction + synthesisInstruction + contributorInstruction +
             if (reviewedPreparationUnavailable) "\nRequired delegate preparation or independent review could not finish. Do not do the task independently or present rejected delegate claims as verified facts. Explain the limitation and suggest retrying with a working delegate/reviewer or explicitly choosing primary-only recovery." else ""
     }
 

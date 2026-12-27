@@ -1384,9 +1384,10 @@ private fun ChatScreenContent(
                                         inspectedCombinedTurn = chatMessagePairKey(message, index).takeIf { uid != null }
                                         inspectedCombinedProfileUid = uid
                                     },
-                                    smartSuggestionsEnabled = featureSettings.smartSuggestions || chatToolConfig.github != null,
+                                    smartSuggestionsEnabled = featureSettings.smartSuggestions,
+                                    replyEffort = if (index == lastMessageIndex) chatToolConfig.intelligenceEffort?.availableWhen(featureSettings.ultraIntelligenceEnabled) else null,
                                     isUserTyping = index == lastMessageIndex && (chatViewModel.question.text.isNotEmpty() || selectedAttachments.isNotEmpty()),
-                                    latestTurnAvailable = !hasNewerHistory && queuedPromptCount == 0,
+                                    latestTurnAvailable = !hasNewerHistory && queuedPromptCount == 0 && sendPreparation.isEmpty(),
                                     targetMessageId = chatViewModel.targetMessageId,
                                     onTargetResponseOffset = { targetResponseOffset = it },
                                     onEditQuestion = chatViewModel::openUserMessageEditDialog,
@@ -2885,6 +2886,7 @@ internal fun ChatMessagePair(
     selectedCombinedProfileUid: String? = null,
     onCombinedProfileClick: (String?) -> Unit = {},
     smartSuggestionsEnabled: Boolean = true,
+    replyEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
     latestTurnAvailable: Boolean = true,
     isUserTyping: Boolean = false,
     targetMessageId: Int = -1,
@@ -3589,6 +3591,7 @@ internal fun ChatMessagePair(
                         isUserTyping = isUserTyping,
                         isLastMessage = isActiveMessage && !isSourceResponse,
                         replyPrompt = visiblePrompt,
+                        replyEffort = replyEffort,
                         onContinueClick = onContinueClick.takeIf { canReply && (smartSuggestionsEnabled || ChatResponseActionParser.canResumeReview(assistantContent)) },
                         onActionClick = onActionClick.takeIf { canReply && smartSuggestionsEnabled }
                     )

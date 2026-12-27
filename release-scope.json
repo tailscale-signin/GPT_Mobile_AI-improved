@@ -5,7 +5,7 @@
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
     "Open Image Studio, 3D Studio and Marketplace directly from the new Windows Gateway sidebar. Install any of 109 offline tools or enable one of 26 public connections on a compatible PC from Nexus AI. Chat still uses your profile permissions.",
-    "Follow-up suggestions use the latest answer. Continue is separate from resuming a paused task.",
+    "Move the intelligence slider to change follow-up questions, from a practical next step on Instant to checking evidence on PRO and testing assumptions on Ultra. Continue stays separate from resuming a paused task.",
     "Watch new replies and live translations fade in letter by letter. Scroll up to read earlier messages and return to the bottom to follow along.",
     "Ask for a working menu, popup, settings panel or website mockup in chat. Try the controls, request a revision and export the design as HTML, Compose or JSON.",
     "Tap a highlight to isolate its colour, then tap again to return. Favourites shows every saved colour and opens the matching passage.",
@@ -851,7 +851,10 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionDrawnLine.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLiveCaptions.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubLineAutoScrollerTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubLinePacingQueueTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubLinePacingQueueTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplyPolicy.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedReplyBody.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedReplyBodyTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

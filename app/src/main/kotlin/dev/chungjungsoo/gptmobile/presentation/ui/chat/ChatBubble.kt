@@ -263,6 +263,7 @@ fun OpponentChatBubble(
     isUserTyping: Boolean = false,
     isLastMessage: Boolean = false,
     replyPrompt: String = "",
+    replyEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
     onCopyClick: () -> Unit = {},
     toolbarIdentity: Any = contentIdentity,
     onRetryClick: () -> Unit = {},
@@ -661,19 +662,29 @@ fun OpponentChatBubble(
                         )
                     }
 
+                    val replyEligible = isLastMessage &&
+                        !isLoading &&
+                        !isUserTyping &&
+                        !statusOnly &&
+                        !hasGitHubChoices &&
+                        !holdGitHubAnswer &&
+                        githubPresentation?.progressOnly != true &&
+                        !isError
+                    val replyCompleted = !recoveryPanelVisible && (agentRun == null || agentRun.status == AgentRunStatus.COMPLETED)
+                    val replyBody = rememberCombinedReplyBody(
+                        contentIdentity,
+                        displayedText,
+                        combinedManifest,
+                        replyEligible && replyCompleted && (onContinueClick != null || onActionClick != null),
+                        loadCombinedBlocks
+                    )
                     ReplySuggestions(
                         contentIdentity = contentIdentity,
-                        displayedText = displayedText,
+                        displayedText = replyBody,
                         replyPrompt = replyPrompt,
-                        eligible = isLastMessage &&
-                            !isLoading &&
-                            !isUserTyping &&
-                            !statusOnly &&
-                            !hasGitHubChoices &&
-                            !holdGitHubAnswer &&
-                            githubPresentation?.progressOnly != true &&
-                            !isError,
-                        completed = !recoveryPanelVisible && (agentRun == null || agentRun.status == AgentRunStatus.COMPLETED),
+                        effort = replyEffort,
+                        eligible = replyEligible && replyBody.isNotEmpty(),
+                        completed = replyCompleted,
                         onContinueClick = onContinueClick,
                         onActionClick = onActionClick,
                         startHighlight = ::startHighlight,

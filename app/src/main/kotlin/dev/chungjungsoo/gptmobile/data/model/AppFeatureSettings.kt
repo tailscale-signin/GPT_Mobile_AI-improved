@@ -338,7 +338,7 @@ enum class AppFeature(
     SHOW_REASONING("Show Reasoning", "Display the thinking text supplied by an AI, with an expandable panel in conversations."),
     SMART_SUGGESTIONS(
         "Smart Response Suggestions",
-        "Generate contextual suggestion buttons below assistant responses."
+        "Suggest follow-up questions based on the latest answer. Move from Instant to Ultra for deeper checks, comparisons and challenges to assumptions."
     ),
     REMOTE_MCP(
         "Remote MCP Connections",

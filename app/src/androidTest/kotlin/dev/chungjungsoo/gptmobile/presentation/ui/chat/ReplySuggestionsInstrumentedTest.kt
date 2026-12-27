@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -18,6 +19,7 @@ class ReplySuggestionsInstrumentedTest {
 
     private val question = "How can I verify the Android backup?"
     private val answer = mutableStateOf("Android backup stores the archive.\n\nNext questions:\n- **Verify backup:** $question")
+    private val effort = mutableStateOf(IntelligenceEffort.BALANCED)
     private val available = mutableStateOf(false)
     private val sent = mutableListOf<String>()
 
@@ -30,6 +32,7 @@ class ReplySuggestionsInstrumentedTest {
                         displayedText = answer.value,
                         replyPrompt = "How does Android backup work?",
                         eligible = available.value,
+                        effort = effort.value,
                         completed = true,
                         onContinueClick = { sent.add("continue") },
                         onActionClick = { sent.add(it) },
@@ -67,5 +70,26 @@ class ReplySuggestionsInstrumentedTest {
         compose.onNodeWithText("Verify Backup").assertDoesNotExist()
         compose.onNodeWithText("Continue").performClick()
         compose.runOnIdle { assertEquals(listOf("continue"), sent) }
+    }
+
+    @Test fun changingEffortReranksTheSameAnswerWithoutSubmittingOrRevivingDismissedChips() {
+        answer.value = """
+            Android backup stores the archive.
+            Next questions:
+            - **Backup example:** What is a minimal Android backup example?
+            - **Backup assumptions:** What assumptions affect Android backup?
+        """.trimIndent()
+        effort.value = IntelligenceEffort.INSTANT
+        available.value = true
+        show()
+        awaitLabel("Backup Example")
+        compose.onNodeWithText("Backup Assumptions").assertDoesNotExist()
+        compose.runOnIdle { effort.value = IntelligenceEffort.ULTRA }
+        awaitLabel("Backup Assumptions")
+        compose.runOnIdle { assertEquals(emptyList<String>(), sent) }
+        compose.onNodeWithText("Backup Assumptions").performClick()
+        compose.runOnIdle { effort.value = IntelligenceEffort.INSTANT }
+        compose.onNodeWithText("Backup Example").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(listOf("What assumptions affect Android backup?"), sent) }
     }
 }

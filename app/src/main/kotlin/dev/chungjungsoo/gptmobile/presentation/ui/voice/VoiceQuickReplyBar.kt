@@ -10,11 +10,18 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.ReplyFocus
+import dev.chungjungsoo.gptmobile.data.agent.ReplyPolicy
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatResponseActionParser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal data class VoiceQuickReply(val label: String, val prompt: String)
 
@@ -31,13 +38,13 @@ private val questionStart = Regex(
 )
 
 /** Local suggestions never delay playback or dispatch actions on their own. */
-internal fun voiceQuickReplies(answer: String): List<VoiceQuickReply> {
+internal fun voiceQuickReplies(answer: String, effort: IntelligenceEffort? = null): List<VoiceQuickReply> {
     if (answer.isBlank()) return emptyList()
     // A live transcript can already belong to the next capture, or to a different replay.
     val questions = if (answer.length < 64) {
         emptyList()
     } else {
-        ChatResponseActionParser.suggestedReplies(answer, userPrompt = "")
+        ChatResponseActionParser.suggestedReplies(answer, userPrompt = "", effort = effort)
             .mapNotNull { action ->
                 val question = action.actionPrompt
                 if (action.isOption || !question.endsWith('?') || !questionStart.containsMatchIn(question)) return@mapNotNull null
@@ -48,7 +55,22 @@ internal fun voiceQuickReplies(answer: String): List<VoiceQuickReply> {
             }
             .take(2)
     }
-    val replies = if (questions.isEmpty()) voiceControls + fallbackTopics(answer) else questions + voiceControls
+    val replies = if (questions.isEmpty()) {
+        // Spoken answers normally omit a question section. Keep playback controls
+        // and adapt the explanatory follow-up without passing in live speech.
+        val policy = ReplyPolicy.forEffort(effort)
+        val topics = fallbackTopics(answer)
+        val special = when (policy.focus.first()) {
+            ReplyFocus.CHALLENGE -> "What could change?" to "Which assumption matters most to the conclusion in your previous answer? Explain what would change it."
+            ReplyFocus.EVIDENCE -> "Check evidence" to "Which point in your previous answer has the most uncertainty? Explain what evidence would resolve it."
+            ReplyFocus.COMPARE -> "Compare approaches" to "Contrast the main approach in your previous answer with a realistic alternative and explain the trade-off."
+            ReplyFocus.VERIFY -> "Quick check" to "How can I quickly check the key point from your previous answer?"
+            else -> null
+        }
+        voiceControls + if (special != null && answer.length >= 96) listOf(special, topics.first()) else topics.take(policy.limit)
+    } else {
+        questions + voiceControls
+    }
     return replies.map { (label, prompt) ->
         VoiceQuickReply(label, "$prompt Continue in the language of your previous answer. Do not take external actions.")
     }
@@ -70,8 +92,12 @@ private fun fallbackTopics(answer: String): List<Pair<String, String>> {
 }
 
 @Composable
-internal fun VoiceQuickReplyBar(answer: String, send: (String, String) -> Unit) {
-    val replies = remember(answer) { voiceQuickReplies(answer) }
+internal fun VoiceQuickReplyBar(answer: String, send: (String, String) -> Unit, effort: IntelligenceEffort? = null) {
+    val replies by key(answer, effort) {
+        produceState(emptyList<VoiceQuickReply>()) {
+            value = withContext(Dispatchers.Default) { voiceQuickReplies(answer, effort) }
+        }
+    }
     if (replies.isEmpty()) return
     Column(Modifier.fillMaxWidth().testTag("voice_quick_replies")) {
         Text("Continue the conversation", style = MaterialTheme.typography.labelMedium)

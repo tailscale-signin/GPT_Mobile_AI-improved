@@ -2848,6 +2848,7 @@ class ChatViewModel @Inject constructor(
     // The composer or active turn can change while a chip is fading out.
     private fun canSendReply(expectedTurn: MessageV2): Boolean =
         expectedTurn.chatId == _chatRoom.value.id &&
+            _sendPreparation.value.isEmpty() &&
             !newerHistoryAvailable.value &&
             _groupedMessages.value.userMessages.lastOrNull() == expectedTurn &&
             question.text.isEmpty() &&

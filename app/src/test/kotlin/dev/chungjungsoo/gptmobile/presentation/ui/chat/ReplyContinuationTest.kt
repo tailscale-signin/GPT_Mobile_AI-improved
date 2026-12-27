@@ -23,6 +23,29 @@ class ReplyContinuationTest {
     }
 
     @Test
+    fun multipartInvitationsNeedAnActualRemainingPart() {
+        assertTrue(offersContinue("**End of part 2/4.**"))
+        assertTrue(offersContinue("Would you like to see the next chapter?"))
+        assertTrue(offersContinue("Would you like me to continue with part 2 of 4?"))
+        assertTrue(offersContinue("Let me know if you’d like me to continue with the remaining steps."))
+        assertTrue(offersContinue("Just say `continue` for the rest."))
+        assertFalse(offersContinue("Part 4 / 4"))
+        assertFalse(offersContinue("Part 5/4"))
+        assertFalse(offersContinue("Part 0/4"))
+        assertFalse(offersContinue("Part 2/4. All sections are now complete."))
+    }
+
+    @Test
+    fun suggestedQuestionsDoNotChangeApprovalOrContinuationEvidence() {
+        val footer = "\n\n**Next questions:**\n" + "+ How can I check the result?\n".repeat(25)
+        assertFalse(offersContinue("I need your approval. Should I continue?$footer"))
+        assertFalse(offersContinue("I can wipe the backup. End of part 1/2.$footer"))
+        assertFalse(offersContinue("I can reset your settings. Shall I proceed?"))
+        assertTrue(offersContinue("Should I continue?$footer"))
+        assertTrue(offersContinue("Should I continue?\nNext questions:\n**1.** Which permission does the app need?"))
+    }
+
+    @Test
     fun instructionsExamplesAndUnresolvedDecisionsAreNotInvitations() {
         listOf(
             "Press Continue to sign in.",
@@ -70,6 +93,14 @@ class ReplyContinuationTest {
 
     @Test
     fun reviewRecoveryIsDistinctFromConversationalContinuation() {
+        val recovery = "The answer review could not finish. The draft remains unverified, and no GitHub completion is claimed. " +
+            "Choose Resume review to recheck the review configuration. Saved operations are retained. " +
+            "Explicit resumption revalidates the review configuration and reuses receipts; completed operations are not repeated.\n\n" +
+            "Recorded failure: `GITHUB_REVIEW_INVALID_VERDICT`."
+        assertTrue(ReplyContinuation.canResumeReview(recovery))
+        assertFalse(offersContinue(recovery))
+        assertFalse(ReplyContinuation.canResumeReview("$recovery\nThe final review is complete."))
+        assertFalse(ReplyContinuation.canResumeReview("Recorded failure: `GITHUB_REVIEW_INVALID_VERDICT`."))
         assertTrue(ReplyContinuation.canResumeReview("**Task paused.** REASONING_CAPABILITY_UNVERIFIED\nCheck your profile."))
         assertTrue(ReplyContinuation.canResumeReview("The saved review is paused. Choose Resume review to continue."))
         assertFalse(ReplyContinuation.canResumeReview("```text\nChoose Resume review to continue.\n```"))

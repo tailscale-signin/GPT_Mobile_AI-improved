@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.ReplyPolicy
 import java.util.Locale
 
 /**
@@ -40,12 +42,19 @@ enum class ActionIconType {
  */
 object ChatResponseActionParser {
 
-    internal fun choices(answer: String, userPrompt: String, completed: Boolean, canContinue: Boolean, canSuggest: Boolean): ReplyChoices {
+    internal fun choices(
+        answer: String,
+        userPrompt: String,
+        completed: Boolean,
+        canContinue: Boolean,
+        canSuggest: Boolean,
+        effort: IntelligenceEffort? = null
+    ): ReplyChoices {
         if (!canContinue && !canSuggest) return ReplyChoices()
         if (canContinue && canResumeReview(answer)) return ReplyChoices(showContinue = true, resumeReview = true)
         if (!completed) return ReplyChoices()
         if (canContinue && shouldShowContinuePrompt(answer, isLoading = false)) return ReplyChoices(showContinue = true)
-        return if (canSuggest) ReplyChoices(actions = suggestedReplies(answer, userPrompt)) else ReplyChoices()
+        return if (canSuggest) ReplyChoices(actions = suggestedReplies(answer, userPrompt, effort)) else ReplyChoices()
     }
 
     fun canResumeReview(text: String) = ReplyContinuation.canResumeReview(text)
@@ -96,7 +105,7 @@ object ChatResponseActionParser {
     }
 
     /** The current visible turn is the only input. Never read another profile, an unsent draft or hidden reasoning. */
-    internal fun suggestedReplies(answer: String, userPrompt: String): List<DynamicActionOption> {
+    internal fun suggestedReplies(answer: String, userPrompt: String, effort: IntelligenceEffort? = null): List<DynamicActionOption> {
         if (answer.isEmpty() || answer.length > MAX_ANSWER) return emptyList()
         val lines = proseLines(answer)
         val body = lines.takeWhile { !isHeading(it) }
@@ -104,8 +113,14 @@ object ChatResponseActionParser {
         val context = body.map { line ->
             // The invitation at the end of a paragraph is not evidence for its own subject.
             if (line.endsWith('?') || line.endsWith('？')) line.substringBeforeLast(". ", "") else line
-        }.joinToString("\n").takeLast(8192)
-        return ReplyRelevance.select(userPrompt.takeLast(4096), context, offers, allowFallback = body.lastOrNull()?.endsWith('?') == false && lines.size == body.size)
+        }.joinToString("\n").boundedContext(8192)
+        return ReplyRelevance.select(
+            userPrompt.boundedContext(4096),
+            context,
+            offers,
+            allowFallback = body.lastOrNull()?.endsWith('?') == false && lines.size == body.size,
+            policy = ReplyPolicy.forEffort(effort)
+        )
     }
 
     /** Short labels are presentation only. Tapping sends the complete question. */
@@ -114,7 +129,12 @@ object ChatResponseActionParser {
         return extract(proseLines(text))
     }
 
-    private const val MAX_ANSWER = 131_072
+    // Retain the goal and closing constraints of a long turn, without treating an
+    // omitted middle as evidence or joining two unrelated words.
+    private fun String.boundedContext(limit: Int) =
+        if (length <= limit) this else take(limit / 2) + "\n" + takeLast(limit / 2)
+
+    internal const val MAX_ANSWER = 131_072
     private const val MAX_CANDIDATES = 24
 
     private fun isHeading(line: String) = line.length < 90 && heading.matches(line.replace("**", ""))
@@ -261,11 +281,15 @@ object ChatResponseActionParser {
         }
     }
 
-    fun buildLocalQuickReplyPrompt(assistantMessage: String): String = """
-        Suggest up to 3 distinct unanswered follow-up questions grounded in specific details of this answer. Return [] if none would help.
-        Prioritize questions or actions the assistant explicitly offers. Never invent user preferences or answers to personal questions.
-        Return a JSON array of objects with "label" (2-4 topic words) and "question" (the complete, relevant follow-up question).
-        Avoid vague labels such as More details, Continue, or Learn more. Keep each label under 32 characters.
-        Response: ${assistantMessage.takeLast(4000)}
-    """.trimIndent()
+    fun buildLocalQuickReplyPrompt(assistantMessage: String, effort: IntelligenceEffort? = null): String {
+        val policy = ReplyPolicy.forEffort(effort)
+        return """
+            Suggest up to ${policy.limit} distinct unanswered follow-up questions grounded in specific details of this answer. Return [] if none would help.
+            Favor ${policy.focus.joinToString(", then ") { it.instruction }}.
+            Prioritize questions or actions the assistant explicitly offers. Never invent user preferences or answers to personal questions.
+            Return a JSON array of objects with "label" (2-4 topic words) and "question" (the complete, relevant follow-up question).
+            Avoid vague labels such as More details, Continue, or Learn more. Keep each label under 32 characters.
+            Response: ${assistantMessage.takeLast(4000)}
+        """.trimIndent()
+    }
 }

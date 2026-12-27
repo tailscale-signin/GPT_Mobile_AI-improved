@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -52,5 +53,34 @@ class VoiceQuickReplyTest {
             """.trimIndent()
         )
         assertTrue(replies.none { it.prompt.contains("delete the backup") || it.prompt.contains("send the archive") || it.prompt.contains("account are you using") })
+    }
+
+    @Test fun voiceReranksGroundedQuestionsAndKeepsAllPlaybackControls() {
+        val answer = """
+            Room transactions roll back if a database write fails.
+            Next questions:
+            - **Start Room:** How do I start Room transactions?
+            - **Evidence:** What evidence supports Room transactions?
+            - **Room assumptions:** What would change the advice about Room transactions?
+        """.trimIndent()
+        val instant = voiceQuickReplies(answer, IntelligenceEffort.INSTANT)
+        val ultra = voiceQuickReplies(answer, IntelligenceEffort.ULTRA)
+        assertEquals("Start Room", instant.first().label)
+        assertEquals("Room Assumptions", ultra.first().label)
+        assertEquals(4, instant.size)
+        assertEquals(5, ultra.size)
+        assertEquals(instant.takeLast(3), ultra.takeLast(3))
+        assertTrue(ultra.all { it.prompt.endsWith("Do not take external actions.") })
+    }
+
+    @Test fun spokenAnswersWithoutAQuestionSectionStillRespectTheSlider() {
+        val answer = "In this function a Room transaction wraps the writes so they succeed together or roll back on failure."
+        val instant = voiceQuickReplies(answer, IntelligenceEffort.INSTANT)
+        val pro = voiceQuickReplies(answer, IntelligenceEffort.PRO)
+        val ultra = voiceQuickReplies(answer, IntelligenceEffort.ULTRA)
+        assertEquals("Show code", instant.last().label)
+        assertEquals("Check evidence", pro[3].label)
+        assertEquals("What could change?", ultra[3].label)
+        assertEquals(instant.take(3), ultra.take(3))
     }
 }

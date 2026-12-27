@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -63,18 +64,19 @@ internal fun ReplySuggestions(
     onContinueClick: (() -> Unit)?,
     onActionClick: ((String) -> Unit)?,
     startHighlight: (String, String) -> Unit,
-    reverseHighlight: () -> Unit
+    reverseHighlight: () -> Unit,
+    effort: IntelligenceEffort? = null
 ) {
     val canContinue = eligible && onContinueClick != null
     val canSuggest = eligible && onActionClick != null
     // Reset the result immediately on a tab, revision or turn change. Parsing never runs per streamed token.
     val choices = if (canContinue || canSuggest) {
-        var current by remember(contentIdentity, displayedText, replyPrompt, canContinue, canSuggest, completed) {
+        var current by remember(contentIdentity, displayedText, replyPrompt, canContinue, canSuggest, completed, effort) {
             mutableStateOf(ReplyChoices())
         }
-        LaunchedEffect(contentIdentity, displayedText, replyPrompt, canContinue, canSuggest, completed) {
+        LaunchedEffect(contentIdentity, displayedText, replyPrompt, canContinue, canSuggest, completed, effort) {
             current = withContext(Dispatchers.Default) {
-                ChatResponseActionParser.choices(displayedText, replyPrompt, completed, canContinue, canSuggest)
+                ChatResponseActionParser.choices(displayedText, replyPrompt, completed, canContinue, canSuggest, effort)
             }
         }
         current

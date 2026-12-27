@@ -152,7 +152,8 @@ internal data class VoiceConversationUiState(
     val translationTextSize: Int = 36,
     val bilingualTranslation: Boolean = true,
     val portugueseSetupRequired: Boolean = false,
-    val responseAnimation: Boolean = true
+    val responseAnimation: Boolean = true,
+    val replyEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null
 )
 
 internal class VoiceConversationActions(
@@ -230,7 +231,7 @@ internal fun VoiceConversationScreen(state: VoiceConversationUiState, actions: V
                             (state.session.phase == VoicePhase.PAUSED || state.session.transcript.isBlank()) &&
                             state.session.phase in setOf(VoicePhase.PAUSED, VoicePhase.STARTING, VoicePhase.LISTENING)
                         ) {
-                            VoiceQuickReplyBar(state.session.reply, actions.sendFollowUp)
+                            VoiceQuickReplyBar(state.session.reply, actions.sendFollowUp, state.replyEffort)
                         }
                         state.replyAvailabilityNotice?.let {
                             Text(it, Modifier.widthIn(max = 560.dp).testTag("voice_reply_availability"), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)

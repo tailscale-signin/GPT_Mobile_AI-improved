@@ -6,13 +6,16 @@ import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.Operation
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.await
 import androidx.work.workDataOf
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.chungjungsoo.gptmobile.data.database.dao.ChatRoomV2Dao
+import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterIdentity
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
@@ -23,12 +26,13 @@ import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioProviders
 import dev.chungjungsoo.gptmobile.studio.StudioQuality
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
+import dev.chungjungsoo.gptmobile.studio.StudioRouterPolicy
 import dev.chungjungsoo.gptmobile.studio.StudioTransport
 import dev.chungjungsoo.gptmobile.studio.privateStudio
 import dev.chungjungsoo.gptmobile.studio.studioProfileMatches
-import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
+import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readAvailable
 import java.io.File
 import java.io.IOException
@@ -53,6 +57,7 @@ import kotlinx.serialization.json.JsonObject
 private fun route(cloud: Boolean) = if (cloud) StudioRoute.OPENROUTER else StudioRoute.GATEWAY
 
 internal fun meshError(e: Exception): String = when (e) {
+    is MeshCloudBlocked -> e.message.orEmpty()
     is StudioHttpFailure -> when (e.code) {
         401, 403 -> "Access denied. Check pairing, key, policy and region."
         402 -> "Insufficient OpenRouter credits."
@@ -70,8 +75,83 @@ internal fun meshError(e: Exception): String = when (e) {
         ?: "Unsupported or incomplete 3D asset. Check the source, settings and model availability."
 }
 
-private suspend fun streamArtifact(response: HttpResponse, target: File, expected: JsonObject?) {
-    val channel = response.bodyAsChannel()
+/** 3D Alpha accepts provider data_collection independently of ZDR, but stores its asynchronous result. */
+internal fun meshCloudRouting(endpoint: String, policy: StudioRouterPolicy): JsonObject {
+    val restrictions = buildSet {
+        if (policy.routing.zdr == true) add(MeshCloudRestriction.ZERO_RETENTION)
+        if (policy.noRemoteResponseStorage) add(MeshCloudRestriction.REMOTE_STORAGE)
+        if (endpoint.trim().trimEnd('/').ifEmpty { OpenRouterIdentity.endpoints.first() } != OpenRouterIdentity.endpoints.first()) {
+            add(MeshCloudRestriction.REGION)
+        }
+        if (policy.routing.requireParameters == true) add(MeshCloudRestriction.ROUTING)
+    }
+    if (restrictions.isNotEmpty()) throw MeshCloudBlocked(restrictions)
+    // The image policy synthesizes zdr for deny. Keep the provider restriction without the image-only flag.
+    val params = policy.parameters(StudioModel(StudioRoute.OPENROUTER, HY_MODEL, HY_MODEL), StudioQuality.BALANCED, null)
+    return JsonObject(params.filterKeys { it in setOf("only", "ignore", "order", "allow_fallbacks", "data_collection") })
+}
+
+internal suspend fun <T> meshCandidates(profiles: List<T>, probe: suspend (T) -> MeshEngine): List<MeshEngine> {
+    val found = mutableListOf<MeshEngine>()
+    val blocked = mutableSetOf<MeshCloudRestriction>()
+    var failure: Exception? = null
+    for (profile in profiles) {
+        try {
+            found += probe(profile)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: MeshCloudBlocked) {
+            blocked += e.reasons
+        } catch (e: Exception) {
+            failure = e
+        }
+    }
+    if (found.isEmpty()) {
+        if (blocked.isNotEmpty()) throw MeshCloudBlocked(blocked, failure != null)
+        failure?.let { throw it }
+    }
+    return found
+}
+
+/** Verify the destination and, before upload, the GLB's original chat (which may differ). */
+internal suspend fun MeshRecord.checkMeshAccess(
+    privateMode: Boolean,
+    records: List<MeshRecord>,
+    lookup: suspend (Int) -> ChatRoomV2?
+): MeshRecord? {
+    check(!privateMode) { "3D · Private mode only allows local viewing." }
+    suspend fun verify(row: MeshRecord) {
+        if (row.roomId == 0 && row.roomCreated == 0L) return
+        val room = if (row.roomId > 0) lookup(row.roomId) else null
+        check(room != null && room.id == row.roomId && room.createdAt == row.roomCreated && !room.privateStudio) {
+            "3D · This chat is no longer available for external processing."
+        }
+    }
+    verify(this)
+    // A resumed worker only polls the remote job. Its original file may have been removed.
+    if (phase != "queued" || operation == "generate" || operation == "smoke") return null
+    check(engine?.cloud == false && refs == 1 && parent != id)
+    val source = checkNotNull(records.singleOrNull { it.id == parent && it.phase == "done" && it.extension == "glb" }) {
+        "3D · Source model unavailable. Select the original again."
+    }
+    verify(source)
+    return source
+}
+
+/** Called for a new submission only. Discovery and POST must share the same authorized transport. */
+internal suspend fun MeshRecord.uploadBody(dir: File, policy: JsonObject, models: suspend (String) -> JsonObject): JsonObject {
+    check(phase == "queued" && remote.isEmpty())
+    val reviewed = requireNotNull(engine)
+    val capabilities = models((if (reviewed.cloud) ROUTER_3D else MESH_PATH) + "/models")
+    val current = discoverMesh(capabilities, reviewed.uid, reviewed.authority, reviewed.name, reviewed.cloud)
+    confirmCurrentOffer(current)
+    val inputs = List(refs) { File(dir, "ref-$it") }
+    val limit = if (current.cloud) 4 * 1024 * 1024 else minOf(reviewed.limit, current.limit, INPUT_LIMIT)
+    check(inputs.all { it.length() in 1L..limit.toLong() }) { "3D · Input file missing or too large. Select a smaller input." }
+    return payload(inputs.map { Base64.getEncoder().encodeToString(it.readBytes()) }, policy)
+}
+
+internal suspend fun streamMeshArtifact(channel: ByteReadChannel, target: File, expected: JsonObject?) {
     val max = if (target.name.endsWith(".glb")) GLB_LIMIT else 96 * 1024 * 1024
     val digest = MessageDigest.getInstance("SHA-256")
     try {
@@ -102,6 +182,24 @@ private suspend fun streamArtifact(response: HttpResponse, target: File, expecte
     }
 }
 
+/** Resolve the queue write before acknowledging a newly submitted or resumed job. */
+internal suspend fun MeshLibrary.confirmQueue(row: MeshRecord, schedule: suspend () -> Unit) {
+    withContext(NonCancellable) {
+        try {
+            withTimeout(15_000L) { schedule() }
+        } catch (_: Exception) {
+            // A worker can start before WorkManager acknowledges the enqueue. Never rewind it.
+            val reason = if (row.remote.isEmpty()) "Could not queue this 3D job." else "Could not resume tracking. Try again."
+            val failed = row.copy(phase = if (row.remote.isEmpty()) "failed" else "paused", status = reason)
+            val current = change(row.id) { if (it == row) failed else it }
+            if (current == failed) {
+                purgeInputs(current)
+                error("3D · $reason")
+            }
+        }
+    }
+}
+
 @Singleton
 class MeshManager @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -117,12 +215,12 @@ class MeshManager @Inject constructor(
         library.records.value.filter { it.active }.forEach { enqueue(it.id) }
     }
 
-    private fun enqueue(id: String, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP) {
+    private fun enqueue(id: String, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP): Operation {
         val work = OneTimeWorkRequestBuilder<MeshWorker>()
             .setInputData(workDataOf("mesh" to id))
             .setBackoffCriteria(BackoffPolicy.LINEAR, 12, TimeUnit.SECONDS)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(WORK_KEY + id, policy, work)
+        return WorkManager.getInstance(context).enqueueUniqueWork(WORK_KEY + id, policy, work)
     }
 
     private suspend fun profiles(cloud: Boolean): List<PlatformV2> {
@@ -131,46 +229,41 @@ class MeshManager @Inject constructor(
         return all.filter { p ->
             studioProfileMatches(p, route(cloud)) &&
                 all.count { it.uid == p.uid } == 1 &&
-                (!cloud || p.apiUrl.trim().trimEnd('/').ifEmpty { OpenRouterIdentity.endpoints.first() } == OpenRouterIdentity.endpoints.first()) &&
                 !settings.providerActivationRequired(p)
         }
     }
 
-    private suspend fun routing(profile: PlatformV2): JsonObject {
-        val policy = providers.policy(profile)
-        check(!policy.noStorage) { "3D · OpenRouter 3D does not support zero retention. Choose another profile." }
-        val params = policy.parameters(StudioModel(StudioRoute.OPENROUTER, HY_MODEL, HY_MODEL), StudioQuality.BALANCED, null)
-        return JsonObject(params.filterKeys { it in setOf("only", "ignore", "order", "allow_fallbacks", "data_collection") })
+    private suspend fun routing(profile: PlatformV2): JsonObject = try {
+        meshCloudRouting(profile.apiUrl, providers.policy(profile))
+    } catch (_: IllegalArgumentException) {
+        // Invalid overrides and unsupported provider constraints cannot be dropped to make a job fit.
+        throw MeshCloudBlocked(setOf(MeshCloudRestriction.ROUTING))
     }
 
     internal suspend fun discover(cloud: Boolean): List<MeshEngine> = withContext(Dispatchers.IO) {
-        val found = mutableListOf<MeshEngine>()
-        var failure: Exception? = null
-        for (profile in profiles(cloud)) {
-            try {
-                if (cloud) routing(profile)
-                val client = providers.transport(profile, route(cloud))
-                val doc = client.json((if (cloud) ROUTER_3D else MESH_PATH) + "/models")
-                found += discoverMesh(doc, profile.uid, client.authority, profile.name.take(64), cloud)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (e: Exception) {
-                failure = e
-            }
+        val found = meshCandidates(profiles(cloud)) { profile ->
+            if (cloud) routing(profile)
+            val client = providers.transport(profile, route(cloud))
+            val doc = client.json((if (cloud) ROUTER_3D else MESH_PATH) + "/models")
+            discoverMesh(doc, profile.uid, client.authority, profile.name.take(64), cloud)
         }
         if (found.isEmpty()) {
-            failure?.let { throw it }
             error(if (cloud) "3D · Enable an OpenRouter Global profile first." else "3D · Connect an owner Gateway profile first.")
         }
         found
     }
 
-    private suspend fun owner(row: MeshRecord) {
-        check(!privacy.state.value.enabled) { "3D · Private mode only allows local viewing." }
-        if (row.roomId > 0) {
-            val room = rooms.getChatRoom(row.roomId)
-            check(room != null && room.createdAt == row.roomCreated && !room.privateStudio) { "3D · This chat is no longer available for external processing." }
-        }
+    private suspend fun owner(row: MeshRecord) = row.checkMeshAccess(privacy.state.value.enabled, library.records.value, rooms::getChatRoom)
+
+    private suspend fun authorize(row: MeshRecord, policy: JsonObject) {
+        val engine = requireNotNull(row.engine)
+        val fresh = profiles(engine.cloud).single { it.uid == engine.uid }
+        check(providers.transport(fresh, route(engine.cloud)).authority == engine.authority)
+        if (engine.cloud) check(routing(fresh) == policy)
+        val live = library.records.value.singleOrNull { it.id == row.id }
+        check(live != null && live.active == row.active) { "3D · Tracking changed. Open the job again." }
+        // Only a freshly queued job crossing the POST boundary is about to send user bytes.
+        owner(if (row.phase == "queued" && live.phase == "sending") row else live)
     }
 
     private suspend fun bind(row: MeshRecord): Pair<StudioTransport, JsonObject> {
@@ -178,12 +271,7 @@ class MeshManager @Inject constructor(
         owner(row)
         val profile = profiles(engine.cloud).single { it.uid == engine.uid }
         val policy = if (engine.cloud) routing(profile) else JsonObject(emptyMap())
-        val client = providers.transport(profile, route(engine.cloud)) {
-            owner(row)
-            val fresh = profiles(engine.cloud).single { it.uid == engine.uid }
-            check(providers.transport(fresh, route(engine.cloud)).authority == engine.authority)
-            if (engine.cloud) check(routing(fresh) == policy)
-        }
+        val client = providers.transport(profile, route(engine.cloud)) { authorize(row, policy) }
         check(client.authority == engine.authority) { "3D · Profile or pairing changed. Select the engine again." }
         return client to policy
     }
@@ -193,7 +281,7 @@ class MeshManager @Inject constructor(
         library.load()
         check(inputs.size == row.refs && row.refs <= 4)
         if (row.operation == "smoke") require(!engine.cloud && inputs.isEmpty() && "smoke" in engine.operations)
-        owner(row)
+        val parent = owner(row)
         val dir = library.directory(row.id)
         check(dir.mkdirs())
         try {
@@ -202,28 +290,28 @@ class MeshManager @Inject constructor(
                 if (row.operation == "generate") {
                     stagePhoto(context, input, file)
                 } else {
-                    val parent = library.records.value.single { it.id == row.parent && it.extension == "glb" }
-                    val source = library.artifact(parent)
+                    val source = library.artifact(requireNotNull(parent))
                     require(source.length() <= engine.limit) { "3D · Model exceeds the Gateway upload limit." }
                     source.inputStream().use { copyBounded(it, file, engine.limit.toLong()) }
                 }
             }
             owner(row)
+            currentCoroutineContext().ensureActive()
             library.insert(row)
         } catch (error: Exception) {
             dir.deleteRecursively()
             throw error
         }
-        enqueue(row.id)
+        library.confirmQueue(row) { enqueue(row.id).await() }
     }
 
     internal suspend fun resume(id: String) = withContext(Dispatchers.IO) {
-        library.change(id) {
+        val row = library.change(id) {
             require(it.canResume)
             it.copy(phase = "running", status = "Resuming")
         }
         // The previous worker may still be winding down when the user resumes.
-        enqueue(id, ExistingWorkPolicy.REPLACE)
+        library.confirmQueue(row) { enqueue(id, ExistingWorkPolicy.REPLACE).await() }
     }
 
     internal suspend fun stop(id: String) = withContext(Dispatchers.IO) {
@@ -251,16 +339,8 @@ class MeshManager @Inject constructor(
         val base = if (engine.cloud) ROUTER_3D else "$MESH_PATH/jobs"
         val dir = library.directory(id)
         if (row.phase == "queued") {
-            val current = if (row.operation == "generate") {
-                val capabilities = client.json((if (engine.cloud) ROUTER_3D else MESH_PATH) + "/models")
-                discoverMesh(capabilities, engine.uid, client.authority, engine.name, engine.cloud).also(row::confirmCurrentOffer)
-            } else {
-                engine
-            }
-            val inputs = List(row.refs) { File(dir, "ref-$it") }
-            val limit = if (current.cloud) 4 * 1024 * 1024 else minOf(engine.limit, current.limit, INPUT_LIMIT)
-            check(inputs.all { it.length() in 1L..limit.toLong() }) { "3D · Input file missing or too large. Select a smaller input." }
-            val body = row.payload(inputs.map { Base64.getEncoder().encodeToString(it.readBytes()) }, provider)
+            val body = row.uploadBody(dir, provider) { client.json(it) }
+            owner(row)
             row = active(id) {
                 check(it.phase == "queued")
                 it.copy(phase = "sending", status = "Submitting once", remote = if (engine.cloud) "" else id)
@@ -286,27 +366,27 @@ class MeshManager @Inject constructor(
             if (!row.active) return true
             if (row.phase == "downloading") {
                 val ext = meshExtensions.getValue(row.operation)
-                val tmp = File(dir, "receiving.$ext")
+                val tmp = File.createTempFile("receiving.", ".$ext", dir)
                 try {
                     val receipt = if (engine.cloud) {
                         val signed = client.exchange("$path/content") { response ->
                             require(response.status.value == 302)
                             requireNotNull(response.headers[HttpHeaders.Location])
                         }
-                        owner(row)
-                        StudioDownloads.mesh(signed) { streamArtifact(it, tmp, null) }
+                        authorize(row, provider)
+                        StudioDownloads.mesh(signed) { streamMeshArtifact(it.bodyAsChannel(), tmp, null) }
                         val cost = doc.obj("usage").str("cost").toDoubleOrNull()
                         "OpenRouter · HY 3D 3.6" + (cost?.let { " · USD $it" } ?: "")
                     } else {
                         val artifact = doc.arr("artifacts").filterIsInstance<JsonObject>().first { a -> a.str("name").endsWith(".$ext", true) }
                         val name = artifact.str("name")
                         require(name.matches(Regex("[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,100}")))
-                        client.exchange("$path/artifacts/$name") { streamArtifact(it, tmp, artifact) }
+                        client.exchange("$path/artifacts/$name") { streamMeshArtifact(it.bodyAsChannel(), tmp, artifact) }
                         meshReceipt(row.operation, doc.obj("metadata"))
                     }
                     if (row.operation == "turntable") MeshFrames(tmp, row.options.frames, minOf(1024, row.options.texture)).validate()
                     val facts = if (ext == "glb") inspectGlb(tmp).let { " · ${it.triangles} triangles · ${it.materials} materials" } else ""
-                    owner(row)
+                    authorize(row, provider)
                     active(id) {
                         val file = "model.$ext"
                         check(tmp.renameTo(File(dir, file)))

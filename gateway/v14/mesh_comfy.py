@@ -138,13 +138,13 @@ def workflow(uid, encoder, *, faces=20000, texture_size=1024, seed=42):
     return graph
 
 
-def generated_model(data):
+def generated_model(data, *, smoke=False):
     """Only qualify the actual scene and its base colour, never an unattached image."""
-    from v14.mesh_blender import validate_glb
+    from v14.mesh_blender import _image_size, validate_glb
     info = validate_glb(data)
     # The general Blender validator has bounded and validated both chunks. The
     # fixed TRELLIS graph has an additional contract with the Android viewer.
-    error = 'The generated GLB needs a visible mesh with embedded base colour and first-set UVs.'
+    error = 'The generated GLB needs a static mesh with embedded base colour and valid first-set UV maps.'
 
     def item(items, index):
         require(isinstance(items, list) and type(index) is int and 0 <= index < len(items), error, 502)
@@ -153,6 +153,41 @@ def generated_model(data):
     try:
         length = struct.unpack_from('<I', data, 12)[0]
         doc = json.loads(data[20:20 + length])
+        # Android opens every embedded texture and material, even unused ones.
+        # A good albedo cannot make a broken normal, AO or roughness map usable.
+        require(not doc.get('skins') and not doc.get('animations') and
+                all(ext == 'KHR_materials_unlit' for ext in doc.get('extensionsRequired', [])), error, 502)
+        if smoke:
+            # Only the fixed qualification sample must stay inside phone limits.
+            # Larger finished desktop jobs remain downloadable from Windows.
+            require(len(data) <= 64 * MIB and length <= 2 * MIB and
+                    max(info['triangles'], info['vertices']) <= 500000 and
+                    max(len(doc['textures']), len(doc['images'])) <= 16 and len(doc['materials']) <= 256,
+                    'The GPU sample exceeds the Android GLB limits. Update the local 3D workflow.', 502)
+        binary = memoryview(data)[28 + length:]
+        for image in doc['images']:
+            view = item(doc['bufferViews'], image['bufferView'])
+            start = view.get('byteOffset', 0)
+            raw = binary[start:start + view['byteLength']]
+            png = raw[:8] == b'\x89PNG\r\n\x1a\n'
+            require(image['mimeType'] == ('image/png' if png else 'image/jpeg') and
+                    (not png or len(raw) >= 45), error, 502)
+            if smoke:
+                require(len(raw) <= 20 * MIB and max(_image_size(raw)) <= 4096, error, 502)
+        for texture in doc['textures']:
+            item(doc['images'], texture['source'])
+            if 'sampler' in texture:
+                sampler = item(doc['samplers'], texture['sampler'])
+                require(all(sampler.get(k, 10497) in (10497, 33071, 33648) for k in ('wrapS', 'wrapT')), error, 502)
+        for material in doc['materials']:
+            pbr = material.get('pbrMetallicRoughness', {})
+            for owner, names in ((pbr, ('baseColorTexture', 'metallicRoughnessTexture')),
+                                 (material, ('normalTexture', 'occlusionTexture', 'emissiveTexture'))):
+                for name in names:
+                    if name in owner:
+                        spec = owner[name]
+                        require(spec.get('texCoord', 0) == 0 and 'extensions' not in spec, error, 502)
+                        item(doc['textures'], spec['index'])
         nodes = doc.get('nodes', [])
         scenes = doc.get('scenes')
         if scenes:
@@ -175,17 +210,14 @@ def generated_model(data):
         sources = set()
         for mesh in visible:
             for primitive in item(doc['meshes'], mesh)['primitives']:
+                require('targets' not in primitive, error, 502)
                 uv = item(doc['accessors'], primitive['attributes']['TEXCOORD_0'])
                 kind = uv['componentType']
                 require(uv['type'] == 'VEC2' and kind in (5121, 5123, 5126)
                         and uv.get('normalized', False) is (kind != 5126), error, 502)
                 material = item(doc['materials'], primitive['material'])
                 color = material['pbrMetallicRoughness']['baseColorTexture']
-                require(color.get('texCoord', 0) == 0 and 'extensions' not in color, error, 502)
-                source = item(doc['textures'], color['index'])['source']
-                image = item(doc['images'], source)
-                require(image['mimeType'] in ('image/png', 'image/jpeg'), error, 502)
-                sources.add(source)
+                sources.add(item(doc['textures'], color['index'])['source'])
         require(sources, error, 502)
         return dict(info, baseColorMaps=len(sources))
     except (AttributeError, KeyError, TypeError, ValueError, RecursionError):
@@ -212,7 +244,7 @@ class MeshComfy(Comfy):
         gpu = next(iter(system.get('devices') or []), {})
         require(gpu.get('name', gpu.get('type')) == stats['device'] and gpu.get('type') != 'cpu',
                 'GPU changed during discovery. Check the device and refresh.', 409)
-        self.setup = fingerprint(['textured-scene-v2', self.port, {k: gpu.get(k) for k in ('name', 'type', 'index', 'vram_total')},
+        self.setup = fingerprint(['textured-scene-v3', self.port, {k: gpu.get(k) for k in ('name', 'type', 'index', 'vram_total')},
                                   {k: system.get('system', {}).get(k) for k in
                                    ('comfyui_version', 'pytorch_version', 'python_version', 'argv')},
                                   workflow('sample', encoder, **SMOKE_OPTIONS), SMOKE_PNG.hex()])
@@ -287,7 +319,7 @@ class MeshComfy(Comfy):
                         # second cancellation can mask the real processing/export error.
                         publish(97, 'Checking the exported model', finished=record.get('status', {}).get('status_str') in ('success', 'error'))
                         data = self.result(uid, record, verify)
-                        info = generated_model(data)
+                        info = generated_model(data, smoke=job['operation'] == 'smoke')
                         return data, 'model.glb', 'model/gltf-binary', dict(
                             info, model=MODEL, renderer='ComfyUI', device=job.get('device', ''), **job['options'])
                     if time.monotonic() >= probe_at:

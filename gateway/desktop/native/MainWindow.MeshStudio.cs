@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -13,6 +14,20 @@ namespace Gateway.Desktop;
 
 public partial class MainWindow
 {
+    // Use the same palette as the vector studio header, including system high contrast.
+    private static Border MeshBadge(TextBlock label)
+    {
+        label.Margin = new Thickness(0);
+        var badge = new Border
+        {
+            Child = label, CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1),
+            Padding = new Thickness(11, 5, 11, 5), Margin = new Thickness(0, 0, 8, 8)
+        };
+        badge.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
+        badge.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        return badge;
+    }
+
     private void BuildMeshStudio()
     {
         int view = epoch, revision = 0;
@@ -21,6 +36,12 @@ public partial class MainWindow
         DateTimeOffset? nextExpiry = null;
         var poll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
         var headline = Ui.Text("Checking local engines…", 24, bold: true);
+        var blender = Ui.Text("Blender · Checking", 13, "SecondaryBrush", true);
+        var generator = Ui.Text("TRELLIS.2 · Checking", 13, "SecondaryBrush", true);
+        var activity = Ui.Text("Reading jobs…", 13, "PrimaryBrush", true);
+        AutomationProperties.SetLiveSetting(activity, AutomationLiveSetting.Polite);
+        var badges = Ui.Actions(MeshBadge(blender), MeshBadge(generator), MeshBadge(activity));
+        badges.Margin = new Thickness(0, 2, 0, 4);
         var engines = Ui.Text("", 15, "MutedBrush");
         var hardware = Ui.Text("", 14, "SecondaryBrush", true);
         var refresh = StudioButton("Check engines and jobs");
@@ -31,11 +52,16 @@ public partial class MainWindow
                 Ui.Text("For renders, edits and exports, install Blender 4.2 or newer. You can also set NEXUS_BLENDER to its full path.", 14, "MutedBrush"),
                 Ui.Text("To generate a 3D model from a PNG, run local ComfyUI on port 8188 with the TRELLIS.2 INT8 weights. Run the sample GPU test before choosing a personal photo.", 14, "MutedBrush"))
         };
-        page.Children.Add(StudioHeader(true, headline, Ui.Column(engines, hardware, help, Ui.Actions(refresh))));
+        var engineDetails = new Expander
+        {
+            Header = "Engine details", Content = engines, Margin = new Thickness(0, 0, 0, 6)
+        };
+        page.Children.Add(StudioHeader(true, headline, Ui.Column(badges, hardware, engineDetails, help, Ui.Actions(refresh))));
 
         RenderStudio.Tool[] available = [];
         var groups = Ui.Actions();
-        var settings = Ui.Column(Ui.Text("New local job", 19, bold: true), groups);
+        var settings = Ui.Column(Ui.Text("01    /    WORKSPACE", 12, "PrimaryBrush", true),
+            Ui.Text("New local job", 20, bold: true), groups);
         var operation = Ui.Select(settings, "Tool", []);
         var fields = new WrapPanel();
         (StackPanel Field, ComboBox Input) Choice(string label, string[] options, string initial)
@@ -49,6 +75,7 @@ public partial class MainWindow
         var device = Choice("Cycles device", ["auto", "cpu", "gpu"], "auto");
         var frames = Choice("Frames", ["8", "16", "24", "48"], "24");
         var samples = Choice("Samples", ["4", "8", "16", "32"], "16");
+        var route = Ui.Text("", 14, "SecondaryBrush", true);
         var hint = Ui.Text("", 14, "MutedBrush");
         var jobs = new ListBox { MaxHeight = 240 };
         AutomationProperties.SetName(jobs, "3D Studio jobs on this PC");
@@ -61,7 +88,11 @@ public partial class MainWindow
         var cancel = StudioButton("Cancel job");
         var forget = StudioButton("Remove");
         settings.Children.Add(fields);
-        settings.Children.Add(hint);
+        var format = Ui.Card(Ui.Column(route, hint));
+        format.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
+        format.Padding = new Thickness(14, 12, 14, 4);
+        format.Margin = new Thickness(0, 10, 0, 4);
+        settings.Children.Add(format);
         settings.Children.Add(Ui.Actions(submit));
         var savedPath = Ui.Text("", 14, "MutedBrush");
         var preview = new Image { MaxHeight = 220, Visibility = Visibility.Collapsed };
@@ -73,7 +104,8 @@ public partial class MainWindow
         });
         var saved = Ui.Column(Ui.Text("Last saved on this PC", 15, bold: true), preview, savedPath, Ui.Actions(copy));
         saved.Visibility = Visibility.Collapsed;
-        var jobPanel = Ui.Column(Ui.Text("Local jobs", 19, bold: true), statusLine, jobs, progress, detail,
+        var jobPanel = Ui.Column(Ui.Text("02    /    QUEUE", 12, "PrimaryBrush", true),
+            Ui.Text("Local jobs", 20, bold: true), statusLine, jobs, progress, detail,
             Ui.Actions(save, cancel, forget), saved,
             Ui.Text("Results expire after 24 hours. Saved copies stay in Documents / NexusAI-3D.", 14, "MutedBrush"));
         page.Children.Add(StudioColumns(Ui.Card(settings), Ui.Card(jobPanel)));
@@ -119,6 +151,17 @@ public partial class MainWindow
             };
             submit.Content = label;
             AutomationProperties.SetName(submit, label);
+            route.Text = tool?.Id switch
+            {
+                "smoke" => "Built-in sample  →  GPU check",
+                "generate" => "PNG  →  Textured GLB",
+                "render" => "GLB  →  PNG",
+                "turntable" => "GLB  →  PNG frames in ZIP",
+                "lod" or "remesh" or "bake" => "GLB  →  New GLB",
+                "obj" => "GLB  →  OBJ + materials in ZIP",
+                null => "No tool selected",
+                _ => $"GLB  →  {tool.Id.ToUpperInvariant()}"
+            };
             hint.Text = tool?.Id switch
             {
                 "smoke" => "Test generation with a built-in mug. No personal files needed.",
@@ -146,6 +189,17 @@ public partial class MainWindow
             Adjust();
         }
 
+        void EngineBadges()
+        {
+            bool renders = available.Any(t => t.Group != "Create");
+            bool qualified = available.Any(t => t.Id == "generate") && !smokePending;
+            blender.Text = renders ? "Blender · Ready" : "Blender · Unavailable";
+            generator.Text = smokePending ? "TRELLIS.2 · Testing GPU" : qualified ? "TRELLIS.2 · Ready" :
+                available.Any(t => t.Id == "smoke") ? "TRELLIS.2 · Test GPU" : "TRELLIS.2 · Unavailable";
+            blender.SetResourceReference(TextBlock.ForegroundProperty, renders ? "PrimaryBrush" : "MutedBrush");
+            generator.SetResourceReference(TextBlock.ForegroundProperty, qualified ? "PrimaryBrush" : "MutedBrush");
+        }
+
         void PresentEngines(JsonObject data)
         {
             available = RenderStudio.Available(data);
@@ -160,6 +214,7 @@ public partial class MainWindow
                 groups.Children.Add(button);
             }
             SelectGroup(keep?.Group ?? available.FirstOrDefault()?.Group, keep);
+            EngineBadges();
             headline.Text = available.Length switch
             {
                 0 => "Set up a 3D engine", 1 => "1 local tool available", _ => $"{available.Length} local tools available"
@@ -168,6 +223,8 @@ public partial class MainWindow
                 (item.Text("id") == "blender" ? "Blender" : "TRELLIS.2") + "   ·   " + item.Text("message")));
             hardware.Text = RenderStudio.Hardware(data);
             hardware.Visibility = hardware.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            engineDetails.Visibility = engines.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            engineDetails.IsExpanded = available.Length == 0;
             help.IsExpanded = available.Length == 0;
         }
 
@@ -215,6 +272,7 @@ public partial class MainWindow
                 if (Active() && stamp == revision)
                 {
                     currentJobs = false;
+                    activity.Text = "Jobs · Disconnected";
                     poll.Stop();
                     progress.Visibility = Visibility.Collapsed;
                     detail.Text = "Last known state. Check engines and jobs before another action.";
@@ -226,6 +284,11 @@ public partial class MainWindow
             bool checkTest = smokePending;
             smokePending = rows.Any(item => item.Text("operation") == "smoke" && RenderStudio.Pending(item));
             var pending = rows.Count(RenderStudio.Pending);
+            EngineBadges();
+            var running = rows.Count(item => item.Text("status") == "running");
+            var ready = rows.Count(RenderStudio.CanSave);
+            activity.Text = pending > 0 ? $"{running} running · {pending - running} queued" :
+                ready > 0 ? $"{ready} ready to save" : "Queue idle";
             nextExpiry = pending > 0 ? null : rows.Select(RenderStudio.Expiry).Min();
             if (pending > 0 || nextExpiry != null) poll.Start(); else poll.Stop();
             bool submitted = focus != null;
@@ -240,14 +303,27 @@ public partial class MainWindow
                 string id = row.Text("id");
                 if (!existing.TryGetValue(id, out var entry))
                 {
-                    entry = new ListBoxItem { Content = Ui.Text("", 14, bold: true) };
+                    var title = Ui.Text("", 14, bold: true);
+                    title.Margin = new Thickness(0);
+                    entry = new ListBoxItem { Content = title };
                     jobs.Items.Insert(index, entry);
                 }
                 var tool = RenderStudio.Tools.FirstOrDefault(t => t.Id == row.Text("operation"));
-                string summary = $"{tool?.Title ?? "3D job"}   ·   {id[..Math.Min(id.Length, 8)]}   ·   {row.Text("status")}";
+                string name = tool?.Title ?? "3D job";
+                string metadata = $"{row.Text("status")}   ·   {id[..Math.Min(id.Length, 8)]}";
+                string summary = $"{name}   ·   {metadata}";
                 entry.Tag = row;
-                ((TextBlock)entry.Content).Text = summary;
-                AutomationProperties.SetName(entry, summary);
+                if (AutomationProperties.GetName(entry) != summary)
+                {
+                    var label = (TextBlock)entry.Content;
+                    label.Inlines.Clear();
+                    label.Inlines.Add(new Run(name));
+                    label.Inlines.Add(new LineBreak());
+                    var caption = new Run(metadata) { FontSize = 13, FontWeight = FontWeights.Normal };
+                    caption.SetResourceReference(TextElement.ForegroundProperty, RenderStudio.Pending(row) ? "PrimaryBrush" : "MutedBrush");
+                    label.Inlines.Add(caption);
+                    AutomationProperties.SetName(entry, summary);
+                }
                 if (focus == id) jobs.SelectedItem = entry;
             }
             if (focus == null) jobs.SelectedIndex = -1;
@@ -295,6 +371,10 @@ public partial class MainWindow
         Task Refresh() => Execute(async () =>
         {
             headline.Text = "Checking local engines…";
+            blender.Text = "Blender · Checking";
+            generator.Text = "TRELLIS.2 · Checking";
+            activity.Text = "Reading jobs…";
+            engineDetails.Visibility = Visibility.Collapsed;
             engines.Text = hardware.Text = statusLine.Text = "";
             try
             {
@@ -308,6 +388,9 @@ public partial class MainWindow
                 groups.Children.Clear();
                 SelectGroup(null);
                 headline.Text = "Start Gateway and check the engines";
+                EngineBadges();
+                engineDetails.Visibility = Visibility.Visible;
+                engineDetails.IsExpanded = true;
                 engines.Text = error.Message;
                 help.IsExpanded = true;
             }
@@ -341,6 +424,7 @@ public partial class MainWindow
                 available = available.Where(t => t.Id != "generate").ToArray();
                 SelectGroup(tool.Group, tool);
                 smokePending = true;
+                EngineBadges();
                 headline.Text = "Verifying the local GPU";
                 engines.Text = "Generation is paused until the new GPU test passes.";
             }

@@ -23,7 +23,8 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
 internal class StudioRouterPolicy(val routing: OpenRouterProviderRouting, settings: OpenRouterSettings?) {
-    val noStorage = settings?.noRemoteResponseStorage == true || routing.zdr == true || routing.dataCollection == "deny"
+    val noRemoteResponseStorage = settings?.noRemoteResponseStorage == true
+    val noStorage = noRemoteResponseStorage || routing.zdr == true || routing.dataCollection == "deny"
 
     init {
         require(routing.maxPrice == null && routing.quantizations.isNullOrEmpty() && routing.enforceDistillableText != true) {

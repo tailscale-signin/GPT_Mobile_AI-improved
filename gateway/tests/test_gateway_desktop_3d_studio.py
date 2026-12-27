@@ -167,14 +167,14 @@ class StudioTest(unittest.TestCase):
         return TestClient(app, base_url='http://127.0.0.1:8090', client=('127.0.0.1', 1234),
                           headers={} if shared else OWNER)
 
-    def wait(self, c, status='completed', path=JOB, headers=None):
+    def wait(self, c, status='completed', path=JOB, headers=None, *, interval=.03):
         for _ in range(200):
             info = c.get(path, headers=headers).json()
             if info.get('status') == status:
                 return info
             if info.get('status') in ('failed', 'completed', 'cancelled'):
                 self.fail(str(info))
-            time.sleep(.03)
+            time.sleep(interval)
         self.fail(str(info))
 
     def qualify(self, client):
@@ -241,6 +241,42 @@ class StudioTest(unittest.TestCase):
             client.post(JOBS, json=dict(id=UID, operation='smoke')).raise_for_status()
             self.assertEqual(self.wait(client)['metadata']['baseColorMaps'], 1)
             self.assertTrue(client.get(ROOT + '/models').json()['qualified'])
+
+    def test_local_gpu_proof_requires_android_readable_maps_and_a_static_mesh(self):
+        invalid = {
+            'normal UV set': lambda d: d['materials'][0].update(normalTexture=dict(index=0, texCoord=1)),
+            'missing AO': lambda d: d['materials'][0].update(occlusionTexture=dict(index=1)),
+            'texture transform': lambda d: d['materials'][0]['pbrMetallicRoughness'].update(
+                metallicRoughnessTexture=dict(index=0, extensions={'KHR_texture_transform': {}})),
+            'wrong embedded MIME': lambda d: d['images'][0].update(mimeType='image/jpeg'),
+            'unknown required extension': lambda d: d.update(extensionsRequired=['KHR_draco_mesh_compression']),
+            'skin': lambda d: d.update(skins=[{}]),
+            'morph target': lambda d: d['meshes'][0]['primitives'][0].update(targets=[{}]),
+            'dangling sampler': lambda d: d['textures'][0].update(sampler=0),
+            'dangling texture': lambda d: d['textures'].append(dict(source=2)),
+            'excessive sample textures': lambda d: d.update(textures=d['textures'] * 17),
+        }
+        with self.client() as client:
+            for reason, mutate in invalid.items():
+                with self.subTest(reason=reason):
+                    uid = str(uuid.uuid4())
+                    self.backend.output = model(mutate)
+                    client.post(JOBS, json=dict(id=uid, operation='smoke')).raise_for_status()
+                    row = self.wait(client, 'failed', JOBS + '/' + uid)
+                    self.assertEqual(row['artifacts'], [])
+                    self.assertNotIn('generate', client.get(ROOT + '/models').json()['operations'])
+                    self.assertEqual(client.post(JOBS, json=REQUEST).status_code, 409)
+            self.assertEqual(len(self.backend.uploads), len(invalid))
+            self.assertTrue(all(SMOKE_PNG in entry for entry in self.backend.uploads))
+
+            def mapped(doc):
+                doc['materials'][0].update(normalTexture=dict(index=0), occlusionTexture=dict(index=0))
+                doc['materials'][0]['pbrMetallicRoughness']['metallicRoughnessTexture'] = dict(index=0)
+                doc['textures'][0].update(sampler=0)
+                doc['samplers'] = [dict(wrapS=33071, wrapT=10497)]
+
+            self.backend.output = model(mapped)
+            self.qualify(client)
 
     def test_disconnected_gpu_during_discovery_leaves_blender_available(self):
         original = self.backend.dispatch
@@ -560,6 +596,46 @@ class StudioTest(unittest.TestCase):
                 self.assertFalse(list(self.root.glob('studio-3d-*.bin')))
 
     @unittest.skipUnless(os.getenv('NEXUS_TEST_BLENDER') == '1', 'Set NEXUS_TEST_BLENDER=1 for real Blender.')
+    def test_android_photo_to_glb_to_real_blender_over_v1(self):
+        """Simulated ComfyUI, real API, encrypted queue, material-bearing GLB and Blender Cycles."""
+        from v14.mesh_blender import process_glb
+        self.render = process_glb
+        with self.client() as client:
+            self.qualify(client)
+            route = '/v1' + JOBS
+            # Mirror MeshRecord.payload: generation is flat, render settings are nested.
+            client.post(route, json=dict(REQUEST, texture_size=512)).raise_for_status()
+            generated = self.wait(client, path=route + '/' + UID)
+            self.assertEqual(generated['metadata']['texture_size'], 512)
+            self.assertEqual(generated['operation'], 'generate')
+            asset, = generated['artifacts']
+            glb = client.get('/v1' + FILE)
+            glb.raise_for_status()
+            self.assertEqual(asset['name'], 'model.glb')
+            self.assertEqual(asset['bytes'], len(glb.content))
+            self.assertEqual(asset['sha256'], hashlib.sha256(glb.content).hexdigest())
+            uid = str(uuid.uuid4())
+            path = route + '/' + uid
+            client.post(route, json=dict(id=uid, operation='render', input=base64.b64encode(glb.content).decode(),
+                                         options=dict(size=512, samples=4, device='cpu'))).raise_for_status()
+            row = self.wait(client, path=path, interval=.3)
+            self.assertEqual((row['id'], row['operation']), (uid, 'render'))
+            self.assertEqual(row['metadata']['sourceTriangles'], generated['metadata']['triangles'])
+            self.assertEqual(row['metadata']['device'], 'CPU')
+            result, = row['artifacts']
+            output = path + '/artifacts/' + result['name']
+            rendered = client.get(output)
+            rendered.raise_for_status()
+            self.assertEqual(rendered.headers['content-type'], 'image/png')
+            self.assertEqual(rendered.content[:8], PNG)
+            self.assertEqual(struct.unpack_from('>II', rendered.content, 16), (512, 512))
+            self.assertEqual(result['bytes'], len(rendered.content))
+            self.assertEqual(result['sha256'], hashlib.sha256(rendered.content).hexdigest())
+            self.assertEqual(client.get(output, headers=OTHER).status_code, 404)
+            self.assertEqual(client.get('/v1' + FILE).content, glb.content)
+            self.assertEqual(len(self.backend.posts), 1)
+
+    @unittest.skipUnless(os.getenv('NEXUS_TEST_BLENDER') == '1', 'Set NEXUS_TEST_BLENDER=1 for real Blender.')
     def test_real_blender_over_gateway(self):
         from test_mesh_blender import tetrahedron
         from v14.mesh_blender import process_glb
@@ -568,12 +644,7 @@ class StudioTest(unittest.TestCase):
             body = dict(id=UID, operation='render', input=base64.b64encode(tetrahedron()).decode('ascii'),
                         options=dict(size=128, samples=1, device='cpu'))
             self.assertEqual(client.post(JOBS, json=body).status_code, 200)
-            for _ in range(180):
-                status = client.get(JOB).json()
-                if status['status'] not in ('queued', 'running'):
-                    break
-                time.sleep(.3)
-            self.assertEqual(status['status'], 'completed', status)
+            status = self.wait(client, interval=.3)
             self.assertEqual(status['metadata']['device'], 'CPU')
             self.assertIn('Cycles · CPU · 128 px', status['message'])
             self.assertTrue(client.get(JOB + '/artifacts/preview.png').content.startswith(PNG))

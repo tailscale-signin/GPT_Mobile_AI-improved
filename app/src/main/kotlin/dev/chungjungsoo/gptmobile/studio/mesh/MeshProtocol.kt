@@ -10,6 +10,22 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
+internal enum class MeshCloudRestriction { ZERO_RETENTION, REMOTE_STORAGE, REGION, ROUTING }
+
+internal class MeshCloudBlocked(
+    val reasons: Set<MeshCloudRestriction>,
+    val anotherProfileFailed: Boolean = false
+) : IllegalStateException(
+    when {
+        anotherProfileFailed -> "Some profiles block cloud 3D. Other profiles are unavailable. Retry or use Gateway."
+        reasons.size != 1 -> "No compatible OpenRouter Global profile. Use Gateway to keep your current settings."
+        MeshCloudRestriction.ZERO_RETENTION in reasons -> "This profile requires zero data retention. OpenRouter 3D Alpha retains results. Use Gateway instead."
+        MeshCloudRestriction.REMOTE_STORAGE in reasons -> "This profile blocks remote response storage. OpenRouter 3D saves the model for download. Use Gateway instead."
+        MeshCloudRestriction.REGION in reasons -> "OpenRouter 3D needs a Global profile. Use Gateway or choose a compatible profile."
+        else -> "OpenRouter 3D cannot enforce this routing policy. Use Gateway or choose a compatible profile."
+    }
+)
+
 internal const val MESH_PATH = "/gateway/3d"
 internal const val ROUTER_3D = "/alpha/3d"
 internal const val HY_MODEL = "tencent/hy-3d-3.6"

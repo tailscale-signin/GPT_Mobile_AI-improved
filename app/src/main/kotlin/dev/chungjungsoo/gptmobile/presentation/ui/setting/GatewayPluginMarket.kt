@@ -88,7 +88,7 @@ internal fun GatewayPluginMarket(
 
 // Kept only for the lifetime of this owner's dialog. Tab changes and tool launches
 // should preserve filters and list position without persisting private search terms.
-private class PluginPage {
+private class GatewayMarketTabState {
     val position = LazyListState()
     var query by mutableStateOf("")
         private set
@@ -120,7 +120,7 @@ internal fun GatewayPluginBrowser(
     var result by remember { mutableStateOf<String?>(null) }
     var input by remember { mutableStateOf("") }
     var lastTool by remember { mutableStateOf<String?>(null) }
-    val pages = remember { listOf("Explore", "Packs", "Installed").associateWith { PluginPage() } }
+    val pages = remember { listOf("Explore", "Packs", "Installed").associateWith { GatewayMarketTabState() } }
     var tab by remember { mutableStateOf("Explore") }
     val page = pages.getValue(tab)
     var expandedPack by remember { mutableStateOf<String?>(null) }

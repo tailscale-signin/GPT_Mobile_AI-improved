@@ -84,6 +84,7 @@ class MeshChatEntryInstrumentedTest {
         }
         val mode = if (gateway) ConversationMode.GATEWAY else type.executionMode(profiles.size)
         val ready = AtomicReference<Pair<ChatViewModel, MeshSession>>()
+        val scenario = mutableStateOf<MeshStageScenario?>(null)
         val main = compose.runOnUiThread { ViewModelProvider(compose.activity)[MainViewModel::class.java] }
         compose.waitUntil(30000) { main.isReady.value }
         compose.waitForIdle()
@@ -131,6 +132,7 @@ class MeshChatEntryInstrumentedTest {
                                 }
                                 if (configured) {
                                     if (voice) Transcript(model) else ChatScreen(chatViewModel = model, onBackAction = {})
+                                    scenario.value?.Panel()
                                 }
                             }
                         }
@@ -177,7 +179,19 @@ class MeshChatEntryInstrumentedTest {
             compose.onNodeWithTag("chat_send").assertIsEnabled().performClick()
         }
         verifyReview(mesh, command, "brass camera", privateChat)
+        val stages = compose.runOnIdle {
+            // Keep the exact mode and creation time without writing a fixture chat to Room.
+            MeshStageScenario(compose.activity.applicationContext, model.chatRoom.value.copy(id = 321), mesh.draft, mesh.afterTurn, triangle())
+        }
         closeStudio()
+        try {
+            compose.runOnIdle { scenario.value = stages }
+            stages.run(compose, privateChat)
+        } finally {
+            compose.runOnUiThread { scenario.value = null }
+            compose.waitForIdle()
+            stages.dispose()
+        }
         compose.runOnIdle {
             assertEquals(command, model.question.text.toString())
             assertEquals(0, model.chatRoom.value.id)
@@ -192,7 +206,10 @@ class MeshChatEntryInstrumentedTest {
 
     /** Use the real import callback with the unpersisted room. No system picker or remote engine required. */
     private fun inspectImportedModel(model: ChatViewModel, mesh: MeshSession, privateChat: Boolean) {
-        compose.waitUntil(10000) { mesh.store != null }
+        compose.waitUntil(10000) {
+            compose.waitForIdle()
+            mesh.store != null
+        }
         val source = File.createTempFile("chat-studio-", ".glb", compose.activity.cacheDir)
         val imported = AtomicReference<MeshRecord>()
         try {
@@ -201,6 +218,7 @@ class MeshChatEntryInstrumentedTest {
                 mesh.importFile(Uri.fromFile(source), owner = { model.chatRoom.value }) { row, _ -> imported.set(row) }
             }
             compose.waitUntil(15000) {
+                compose.waitForIdle()
                 !mesh.busy && (mesh.error != null || imported.get()?.let { record -> mesh.records.value.any { it.id == record.id } } == true)
             }
             val row = checkNotNull(imported.get()) { "Import failed: ${mesh.error}" }
@@ -230,7 +248,10 @@ class MeshChatEntryInstrumentedTest {
             source.delete()
             imported.get()?.let { row ->
                 compose.runOnIdle { mesh.remove(row) }
-                compose.waitUntil(10000) { !mesh.busy && mesh.records.value.none { it.id == row.id } }
+                compose.waitUntil(10000) {
+                    compose.waitForIdle()
+                    !mesh.busy && mesh.records.value.none { it.id == row.id }
+                }
             }
         }
     }

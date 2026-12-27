@@ -1,10 +1,18 @@
 package dev.chungjungsoo.gptmobile.studio.mesh
 
+import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterPolicy
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterProviderRouting
+import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
+import dev.chungjungsoo.gptmobile.studio.StudioRouterPolicy
+import io.ktor.utils.io.ByteReadChannel
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -75,6 +83,81 @@ class MeshProtocolTest {
         assertEquals("data:image/png;base64,F", photo.str("image_url"))
         assertEquals(listOf("back_view", "left_view", "right_view"), photo.arr("images").map { it.jsonObject.str("role") })
         assertEquals("data:image/png;base64,R", photo.arr("images").last().jsonObject.str("url"))
+    }
+
+    private fun router(
+        account: OpenRouterProviderRouting? = null,
+        profile: OpenRouterProviderRouting? = null,
+        noRemoteStorage: Boolean = false
+    ) = StudioRouterPolicy(
+        OpenRouterPolicy.resolve(account, profile),
+        OpenRouterSettings(apiKey = "", noRemoteResponseStorage = noRemoteStorage, routing = account)
+    )
+
+    @Test
+    fun denyCollectionIsPreservedOnEvery3dPayloadWithoutAddingAnImageOnlyZdrFlag() {
+        val deny = OpenRouterProviderRouting(dataCollection = "deny", allowFallbacks = false, only = listOf("approved"))
+        val relaxed = OpenRouterProviderRouting(dataCollection = "allow", allowFallbacks = true, zdr = false)
+        val expected = doc("""{"data_collection":"deny","only":["approved"],"allow_fallbacks":false}""")
+        for (policy in listOf(router(deny, relaxed), router(profile = deny))) {
+            assertTrue(policy.noStorage)
+            val params = meshCloudRouting("https://openrouter.ai/api/v1/", policy)
+            assertEquals(expected, params)
+            assertEquals(expected, row.payload(emptyList(), params).obj("provider"))
+            assertEquals(expected, row.copy(refs = 1).payload(listOf("image"), params).obj("provider"))
+        }
+        assertTrue(meshCloudRouting("", router()).isEmpty())
+        assertTrue(meshCloudRouting("", router(profile = OpenRouterProviderRouting(zdr = false, dataCollection = "allow"))).isEmpty())
+    }
+
+    @Test
+    fun explicitAccountAndProfileRestrictionsCannotBeRelaxedOrConfusedWithEachOther() {
+        fun blocked(policy: StudioRouterPolicy, url: String = "") =
+            assertThrows(MeshCloudBlocked::class.java) { meshCloudRouting(url, policy) }
+        val strict = OpenRouterProviderRouting(zdr = true, dataCollection = "deny")
+        val other = OpenRouterProviderRouting(zdr = false, dataCollection = "allow")
+        for (policy in listOf(router(strict, other), router(other, strict))) {
+            val error = blocked(policy)
+            assertEquals(setOf(MeshCloudRestriction.ZERO_RETENTION), error.reasons)
+            assertTrue(meshError(error).contains("zero data retention"))
+        }
+        val storage = blocked(router(profile = strict.copy(zdr = null), noRemoteStorage = true))
+        assertEquals(setOf(MeshCloudRestriction.REMOTE_STORAGE), storage.reasons)
+        assertTrue(meshError(storage).contains("remote response storage"))
+        assertFalse(meshError(storage).contains("zero data retention"))
+        val regional = blocked(router(), "https://eu.openrouter.ai/api/v1")
+        assertEquals(setOf(MeshCloudRestriction.REGION), regional.reasons)
+        assertEquals(setOf(MeshCloudRestriction.ROUTING), blocked(router(profile = other.copy(requireParameters = true))).reasons)
+        assertEquals(
+            setOf(MeshCloudRestriction.ZERO_RETENTION, MeshCloudRestriction.REMOTE_STORAGE),
+            blocked(router(strict, other, noRemoteStorage = true)).reasons
+        )
+    }
+
+    @Test
+    fun discoverySkipsBlockedProfilesAndReportsAllReasonsWhenNoneAreAvailable() {
+        val attempts = mutableListOf<String>()
+        fun discover(vararg keys: String) = runBlocking {
+            meshCandidates(keys.toList()) { key ->
+                if (key == "cancel") throw CancellationException("cancelled")
+                val policy = router(profile = OpenRouterProviderRouting(zdr = key == "zdr"), noRemoteStorage = key == "storage")
+                meshCloudRouting("", policy)
+                attempts += key
+                if (key == "offline") error("provider detail")
+                global.copy(uid = key)
+            }
+        }
+        assertEquals(listOf("a", "b"), discover("zdr", "a", "storage", "b").map { it.uid })
+        assertEquals(listOf("a", "b"), attempts)
+        val reasons = assertThrows(MeshCloudBlocked::class.java) { discover("zdr", "storage") }
+        assertEquals(setOf(MeshCloudRestriction.ZERO_RETENTION, MeshCloudRestriction.REMOTE_STORAGE), reasons.reasons)
+        for (order in listOf(arrayOf("zdr", "offline"), arrayOf("offline", "zdr"))) {
+            val mixed = assertThrows(MeshCloudBlocked::class.java) { discover(*order) }
+            assertTrue(mixed.anotherProfileFailed)
+            assertFalse(meshError(mixed).contains("provider detail"))
+        }
+        assertThrows(CancellationException::class.java) { discover("zdr", "cancel", "next") }
+        assertFalse("next" in attempts)
     }
 
     @Test
@@ -248,6 +331,121 @@ class MeshProtocolTest {
     }
 
     @get:Rule val folder = TemporaryFolder()
+
+    @Test
+    fun toolUploadsRequireTheActualSourceAndDestinationChatsBeforeDispatch() {
+        val source = MeshRecord(title = "Source", phase = "done", file = "model.glb", roomId = 2, roomCreated = 20)
+        val tool = row.copy(roomId = 1, roomCreated = 10, engine = local, operation = "render", parent = source.id, refs = 1)
+        val rooms = mapOf(1 to ChatRoomV2(id = 1, title = "Chat", createdAt = 10), 2 to ChatRoomV2(id = 2, title = "Library", createdAt = 20))
+        fun verify(job: MeshRecord = tool, original: MeshRecord? = source, privateMode: Boolean = false, available: Map<Int, ChatRoomV2> = rooms) =
+            runBlocking { job.checkMeshAccess(privateMode, listOfNotNull(original)) { available[it] } }
+
+        assertEquals(source, verify())
+        assertThrows(IllegalStateException::class.java) { verify(privateMode = true) }
+        assertThrows(IllegalStateException::class.java) { verify(original = null) }
+        assertThrows(IllegalStateException::class.java) { verify(original = source.copy(phase = "failed")) }
+        assertThrows(IllegalStateException::class.java) { verify(original = source.copy(file = "model.png")) }
+        assertThrows(IllegalStateException::class.java) { verify(job = tool.copy(roomId = 0)) }
+        for ((id, room) in rooms) {
+            assertThrows(IllegalStateException::class.java) { verify(available = rooms - id) }
+            listOf(
+                room.copy(createdAt = 999),
+                room.copy(isTemporary = true),
+                room.copy(privacyModeLocked = true),
+                room.copy(privacyModeEnabled = true)
+            ).forEach { changed ->
+                assertThrows(IllegalStateException::class.java) { verify(available = rooms + (id to changed)) }
+            }
+        }
+        val accepted = tool.copy(phase = "running", remote = tool.id)
+        assertEquals(null, verify(job = accepted, original = null, available = rooms - 2))
+        assertThrows(IllegalStateException::class.java) { verify(job = accepted, available = rooms - 1) }
+    }
+
+    @Test
+    fun queuedToolsRefreshGatewayAndNeverSendWhenRendererOrCapacityWasLost() {
+        File(folder.root, "ref-0").writeText("data")
+        val renderer = row.copy(engine = local, operation = "render", refs = 1)
+        fun upload(job: MeshRecord, enabled: Boolean = true, limit: Int = 4) = runBlocking {
+            job.uploadBody(folder.root, doc("{}")) { path ->
+                assertEquals("/gateway/3d/models", path)
+                doc("""{"schemaVersion":1,"operations":["render","smoke"],"blender":$enabled,"comfyui":true,"max_input_bytes":$limit}""")
+            }
+        }
+        val body = upload(renderer)
+        assertEquals("ZGF0YQ==", body.str("input"))
+        assertEquals(renderer.id, body.str("id"))
+        assertEquals("render", body.str("operation"))
+        assertThrows(IllegalStateException::class.java) { upload(renderer, enabled = false) }
+        assertThrows(IllegalStateException::class.java) { upload(renderer, limit = 3) }
+        assertThrows(IllegalStateException::class.java) { upload(renderer.copy(phase = "running", remote = renderer.id)) }
+        assertThrows(IllegalStateException::class.java) { upload(renderer.copy(remote = renderer.id)) }
+        val smoke = upload(renderer.copy(operation = "smoke", refs = 0))
+        assertEquals(setOf("operation", "id"), smoke.keys)
+    }
+
+    @Test
+    fun queuedCloudRequestPreservesRoutingAndWillNotReplayAfterSubmission() {
+        val policy = doc("""{"order":["approved"],"allow_fallbacks":false}""")
+        var discoveries = 0
+        fun upload(job: MeshRecord) = runBlocking {
+            job.uploadBody(folder.root, policy) { path ->
+                discoveries++
+                assertEquals("/alpha/3d/models", path)
+                doc(
+                    """{"data":[{"id":"$HY_MODEL","pricing":{"request":"1.4"},
+                       "supported_parameters":{"output_format":{"values":["glb"]},"enable_pbr":{},
+                       "face_count":{"min":3000,"max":1500000}}}]}"""
+                )
+            }
+        }
+        val body = upload(row)
+        assertEquals(policy, body.obj("provider"))
+        assertEquals(row.title, body.str("prompt"))
+        for (phase in listOf("sending", "running", "paused", "downloading", "done")) {
+            assertThrows(IllegalStateException::class.java) { upload(row.copy(phase = phase)) }
+        }
+        assertEquals(1, discoveries)
+    }
+
+    @Test
+    fun gatewayDownloadsRequireAnExactReceiptBeforePublishing() {
+        val file = folder.newFile("receiving.glb")
+        val receipt = doc("""{"bytes":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}""")
+        fun save(bytes: String) = runBlocking { streamMeshArtifact(ByteReadChannel(bytes.toByteArray()), file, receipt) }
+        save("abc")
+        assertEquals("abc", file.readText())
+        assertThrows(IllegalArgumentException::class.java) { save("abd") }
+        assertThrows(IllegalArgumentException::class.java) { save("ab") }
+        assertThrows(IllegalArgumentException::class.java) { save("") }
+    }
+
+    @Test
+    fun queueRejectionCannotReplayUnsentWorkOrRewindAnAcceptedJob() {
+        val store = MeshLibrary(folder.root, ephemeral = true)
+        val queued = row.copy(engine = null, refs = 1)
+        val input = File(store.directory(row.id).also { it.mkdirs() }, "ref-0").apply { writeText("reference") }
+        runBlocking {
+            store.load()
+            store.insert(queued)
+        }
+        assertThrows(IllegalStateException::class.java) { runBlocking { store.confirmQueue(queued) { error("queue unavailable") } } }
+        assertFalse(store.records.value.single().active)
+        assertFalse(input.exists())
+        val resuming = runBlocking { store.change(row.id) { queued.copy(phase = "running", remote = "3d-accepted") } }
+        assertThrows(IllegalStateException::class.java) { runBlocking { store.confirmQueue(resuming) { error("queue unavailable") } } }
+        assertTrue(store.records.value.single().canResume)
+        assertEquals("3d-accepted", store.records.value.single().remote)
+
+        runBlocking {
+            store.change(row.id) { queued }
+            store.confirmQueue(queued) {
+                store.change(row.id) { resuming }
+                error("acknowledgement lost")
+            }
+        }
+        assertEquals(resuming, store.records.value.single())
+    }
 
     @Test
     fun stoppingOrRecoveringAJobPurgesTemporaryPhotosWithoutDeletingOutput() {

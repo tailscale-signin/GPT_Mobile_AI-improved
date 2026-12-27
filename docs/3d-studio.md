@@ -14,7 +14,7 @@ The four stages work independently. To try the viewer without any provider charg
 ## 1. Import, inspect and organize on Android
 
 1. Open the chat attachment menu and choose **3D Studio Alpha**, or choose **Open 3D Studio Alpha** from Studio. Use `/3d` in the composer, including the Research start screen.
-2. Select **Import GLB** and pick a self-contained binary glTF 2.0 file. Drag to orbit, pinch to zoom, adjust **Light**, or tap **Spin** and **Reset**. Switch between **Material**, **Clay** and **Wireframe**. Use the six preset views to check the silhouette and underside.
+2. Select **Open sample** to try the Orbit knot on your device, or select **Import GLB** and pick a self-contained binary glTF 2.0 file. Drag to orbit, pinch to zoom, adjust **Light**, or tap **Spin** and **Reset**. Switch between **Material**, **Clay** and **Wireframe**. Use the six preset views to check the silhouette and underside.
 3. Check the triangle and vertex counts, materials, textures and dimensions in metres. Dimensions describe the file. A single picture cannot establish real-world scale.
 4. In **Library**, edit the name and collection, add favourites and search titles or collections. Processed copies link back to the source through **Related versions**. Use **Save GLB** or **Share** to keep an independent copy before deleting the chat or clearing app data.
 
@@ -27,6 +27,8 @@ Private and temporary chats allow local viewing only. Their session library is s
 ## 2. Create with OpenRouter on Android
 
 Use a normal chat. Select **Create → OpenRouter** to opt in for this form and choose an enabled Global profile. Tap **OpenRouter on** to switch it off. Closing the form or choosing Gateway clears the choice. Model discovery checks the current account for `tencent/hy-3d-3.6`, GLB support, face range, optional PBR and available pricing. It sends no asset for generation.
+
+3D Studio checks enabled profiles for compatibility. A provider data collection rule of `deny` is sent as configured. OpenRouter 3D stores results for download, so profiles requiring zero data retention or blocking remote response storage stay excluded. If none qualify, keep your draft and choose **Use Gateway** to check your paired PC. Local generation requires one reference image. Checking the connection does not submit a job or upload a photo.
 
 - **Text** — Describe a single object in up to 1,024 characters. For example, “A glazed blue ceramic mug with a wide handle and a plain cream interior.”
 - **Images** — Add front, back, left and right references in that order, keeping the subject and proportions consistent. With pictures attached, the text field names the asset locally. To use only a description, remove the photos. Android resizes references to at most 1,024 pixels on the long side, requires at least 128 on the short side and encodes each as a PNG up to 4 MiB.
@@ -64,7 +66,7 @@ Discovery checks for a GPU, the named model files and essential nodes. Generatio
 
 1. On Android open **Create**, choose **Check Gateway**, select the PC if prompted, then choose **Run local GPU test**. On Windows choose **GPU test · sample mug** under **Tool**, press **Run local GPU test** and confirm. Run the test once on either device.
 2. Gateway sends its built-in drawing of a blue mug to local ComfyUI. This test uses no personal photo and no OpenRouter credits. It runs the actual shape, texture and export stages with a 3,000-face target, 512 px textures and seed 42. Allow several minutes and keep the PC awake.
-3. Windows refreshes active jobs automatically. Choose **Check engines and jobs** to reconnect. On Android wait for the test to finish or resume tracking. The sample GLB is available like any other result. Gateway checks for geometry in the active scene with usable UVs and an embedded base colour texture before enabling **PNG to textured GLB**. If you passed the older, less strict test, run the sample once again after upgrading. Refresh the other device to see the change.
+3. Windows refreshes active jobs automatically. Choose **Check engines and jobs** to reconnect. On Android wait for the test to finish or resume tracking. The sample GLB is available like any other result. Gateway checks the active scene, embedded textures, material maps, UVs and phone preview limits before enabling **PNG to textured GLB**. If you passed the older, less strict test, run the sample once again after upgrading. Refresh the other device to see the change.
 
 The encrypted test result is shared by the Gateway installation and survives restarts and normal job expiry. Personal job lists stay separate. The check covers the reported GPU and VRAM capacity, local port, reported software versions and startup arguments, selected encoder and generation workflow. Gateway cannot detect a weight replacement that keeps the same filename. Run the test again after changing files or drivers. A new test suspends photo generation until it passes. If it fails or is cancelled, inspect the job message, free GPU memory, check the model folders and rerun. A successful small test cannot guarantee enough memory for every photo or texture size.
 
@@ -105,6 +107,10 @@ On Windows use **Check engines and jobs**, select a completed result and choose 
 - A useful local acceptance test is to open a known GLB on the phone, render a CPU still, generate from a single PNG, disconnect and reconnect while tracking that same job, then open the exported GLB in Blender. Check materials under changed light and compare triangle count and dimensions. Finally cancel a second job and verify the first file stays usable.
 
 ### Developer checks
+
+The API 34 and 36 acceptance jobs require a successful `MeshChatEntryInstrumentedTest` result for Single, Multi, Combined, GitHub, Research, the Research start screen, Gateway, private chat and Voice transcript. Inspect `mesh-chat-instrumentation.txt` in each emulator artifact. Missing or skipped cases fail the receipt check.
+
+Each case opens the chat's actual Studio, imports a GLB and reviews the command draft. The test uses an isolated library and offline job responses to check provider selection, GPU qualification, staged photo and GLB payloads, parent links and a returned PNG. Private chat verifies on-device import and rejects external processing. These tests do not charge a provider or measure physical GPU execution.
 
 From `gateway` in a Python environment with the Gateway test dependencies and Blender installed, run these PowerShell commands. The Blender opt-in runs actual local processes. ComfyUI traffic in the automated tests uses fixtures.
 

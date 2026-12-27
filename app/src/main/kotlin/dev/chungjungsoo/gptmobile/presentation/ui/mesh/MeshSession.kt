@@ -11,11 +11,13 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.studio.mesh.GLB_LIMIT
+import dev.chungjungsoo.gptmobile.studio.mesh.MeshCloudBlocked
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshLibrary
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshManager
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
+import dev.chungjungsoo.gptmobile.studio.mesh.OrbitSample
 import dev.chungjungsoo.gptmobile.studio.mesh.copyBounded
 import dev.chungjungsoo.gptmobile.studio.mesh.inspectGlb
 import dev.chungjungsoo.gptmobile.studio.mesh.meshError
@@ -32,11 +34,28 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Keep local viewing independent of any account or background worker. */
+internal class MeshJobs(
+    store: () -> MeshLibrary,
+    val open: suspend () -> Unit,
+    val discover: suspend (Boolean) -> List<MeshEngine>,
+    val start: suspend (MeshRecord, List<MeshInput>) -> Unit,
+    val stop: suspend (String) -> Unit,
+    val resume: suspend (String) -> Unit
+) {
+    val library by lazy(store)
+}
+
 @HiltViewModel
-internal class MeshSession @Inject constructor(
-    @ApplicationContext private val context: Context,
-    private val manager: MeshManager
+internal class MeshSession(
+    private val context: Context,
+    private val manager: MeshJobs
 ) : ViewModel() {
+    @Inject constructor(@ApplicationContext context: Context, manager: MeshManager) : this(
+        context,
+        MeshJobs({ manager.library }, manager::open, manager::discover, manager::start, manager::stop, manager::resume)
+    )
+
     private var watch: Job? = null
     private var task: Job? = null
     private var local: MeshLibrary? = null
@@ -55,6 +74,8 @@ internal class MeshSession @Inject constructor(
     var engines by mutableStateOf(emptyList<MeshEngine>())
     var engine by mutableStateOf<MeshEngine?>(null)
     var cloudEnabled by mutableStateOf(false)
+        private set
+    var cloudNotice by mutableStateOf<String?>(null)
         private set
     var testId by mutableStateOf<String?>(null)
         private set
@@ -100,6 +121,7 @@ internal class MeshSession @Inject constructor(
     fun show(form: MeshDraft? = null, id: String? = null) {
         if (busy) return
         visible = true
+        cloudNotice = null
         cloudEnabled = false
         testId = null
         draft = form?.takeUnless { privateMode }
@@ -118,6 +140,7 @@ internal class MeshSession @Inject constructor(
             busy = false
         }
         visible = false
+        cloudNotice = null
         cloudEnabled = false
         testId = null
         detail = null
@@ -178,10 +201,31 @@ internal class MeshSession @Inject constructor(
     fun discover(cloud: Boolean, preferred: String? = null) = action(discovery = true) {
         require(visible && draft != null && !privateMode && (!cloud || cloudEnabled))
         if (!cloud) cloudEnabled = false
+        val previous = engine?.takeUnless { it.cloud }
+        val localOptions = engines.filterNot { it.cloud }
         val prior = preferred ?: engine?.uid
+        cloudNotice = null
         engines = emptyList()
         engine = null
-        val found = manager.discover(cloud)
+        val found = try {
+            manager.discover(cloud)
+        } catch (blocked: MeshCloudBlocked) {
+            currentCoroutineContext().ensureActive()
+            // Preserve the reviewed local setup without contacting a PC or submitting a job.
+            cloudEnabled = false
+            engines = localOptions
+            select(previous)
+            cloudNotice = blocked.message
+            return@action
+        } catch (failure: Exception) {
+            currentCoroutineContext().ensureActive()
+            if (cloud) {
+                cloudEnabled = false
+                engines = localOptions
+                select(previous)
+            }
+            throw failure
+        }
         currentCoroutineContext().ensureActive()
         engines = found
         select(
@@ -226,20 +270,31 @@ internal class MeshSession @Inject constructor(
         accepted(row, form)
     }
 
-    fun importFile(uri: Uri, owner: (suspend () -> ChatRoomV2)?, accepted: (MeshRecord, MeshDraft) -> Unit) = action {
+    fun importFile(uri: Uri, owner: (suspend () -> ChatRoomV2)?, accepted: (MeshRecord, MeshDraft) -> Unit) =
+        addModel(uri, owner, accepted)
+
+    fun openSample(owner: (suspend () -> ChatRoomV2)?, accepted: (MeshRecord, MeshDraft) -> Unit) =
+        addModel(null, owner, accepted)
+
+    private fun addModel(uri: Uri?, owner: (suspend () -> ChatRoomV2)?, accepted: (MeshRecord, MeshDraft) -> Unit) = action {
         val library = requireNotNull(store)
         val room = owner?.invoke()
         require(room?.privateStudio != true || library.ephemeral)
-        val row = MeshRecord(roomId = room?.id ?: 0, roomCreated = room?.createdAt ?: 0, afterTurn = afterTurn, title = "Imported model", phase = "done", file = "model.glb", status = "Ready")
+        val row = MeshRecord(roomId = room?.id ?: 0, roomCreated = room?.createdAt ?: 0, afterTurn = afterTurn, title = if (uri == null) "Orbit knot" else "Imported model", phase = "done", file = "model.glb", status = "Ready")
         withContext(Dispatchers.IO) {
             library.load()
             val file = library.artifact(row)
             check(requireNotNull(file.parentFile).mkdirs())
             try {
-                requireNotNull(context.contentResolver.openInputStream(uri)).use { copyBounded(it, file, GLB_LIMIT.toLong()) }
+                if (uri == null) {
+                    file.writeBytes(OrbitSample.glb())
+                } else {
+                    requireNotNull(context.contentResolver.openInputStream(uri)).use { copyBounded(it, file, GLB_LIMIT.toLong()) }
+                }
                 val info = inspectGlb(file)
                 currentCoroutineContext().ensureActive()
-                library.insert(row.copy(receipt = "Imported on device · ${info.triangles} triangles · ${info.materials} materials"))
+                val origin = if (uri == null) "Created on device" else "Imported on device"
+                library.insert(row.copy(receipt = "$origin · ${info.triangles} triangles · ${info.materials} materials"))
             } catch (e: Exception) {
                 file.delete()
                 file.parentFile?.delete()
@@ -251,6 +306,7 @@ internal class MeshSession @Inject constructor(
     }
 
     private fun showResult(id: String) {
+        cloudNotice = null
         detail = id
         draft = null
         testId = null
@@ -273,8 +329,14 @@ internal class MeshSession @Inject constructor(
         detail = null
     }
 
-    fun stop(row: MeshRecord) = action { manager.stop(row.id) }
-    fun resume(row: MeshRecord) = action { manager.resume(row.id) }
+    fun stop(row: MeshRecord) = action {
+        require(!privateMode && row.active)
+        manager.stop(row.id)
+    }
+    fun resume(row: MeshRecord) = action {
+        require(!privateMode && row.canResume)
+        manager.resume(row.id)
+    }
 
     fun export(file: File, destination: Uri) = action {
         withContext(Dispatchers.IO) {

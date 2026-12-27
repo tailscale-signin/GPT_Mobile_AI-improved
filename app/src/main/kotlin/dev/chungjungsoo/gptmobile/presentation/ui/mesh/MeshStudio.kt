@@ -6,8 +6,10 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,7 +18,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ViewInAr
@@ -43,6 +47,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -79,14 +85,20 @@ internal fun MeshCard(row: MeshRecord, session: MeshSession) {
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainer
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("3D Studio  ·  " + (row.engine?.name ?: "On device"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
-            Text(row.title, maxLines = 2)
-            if (row.active) {
-                val pct = row.percent
-                if (pct == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth())
+        val tint = MaterialTheme.colorScheme.primary
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(48.dp).background(tint.copy(alpha = .11f), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.ViewInAr, null, tint = tint)
             }
-            Text(listOfNotNull(row.status, row.percent?.takeIf { row.active }?.let { "$it%" }, row.extension.uppercase().ifEmpty { null }, row.collection.ifBlank { null }, if (row.favourite) "★" else null).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("3D Studio  ·  " + (row.engine?.name ?: "On device"), color = tint, style = MaterialTheme.typography.labelMedium)
+                Text(row.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (row.active) {
+                    val pct = row.percent
+                    if (pct == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth())
+                }
+                Text(listOfNotNull(row.status, row.percent?.takeIf { row.active }?.let { "$it%" }, row.extension.uppercase().ifEmpty { null }, row.collection.ifBlank { null }, if (row.favourite) "★" else null).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
@@ -113,35 +125,53 @@ internal fun MeshStudio(
     ) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp).testTag("mesh.studio")) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("3D Studio", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    Text("ALPHA", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-                    TextButton(onClick = session::dismiss, enabled = !session.busy || session.checking) { Text("Close") }
-                }
+                MeshHeader(session) { importer.launch(arrayOf("*/*")) }
                 if (session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                session.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!privateMode) Button(onClick = { session.show(MeshDraft()) }, enabled = !session.busy) { Text("Create") }
-                    OutlinedButton(onClick = { importer.launch(arrayOf("*/*")) }, enabled = !session.busy, modifier = Modifier.testTag("mesh.import")) { Text("Import GLB") }
-                    OutlinedButton(onClick = { session.show() }, enabled = !session.busy) { Text("Library") }
-                }
-                if (privateMode) Text("Private session · On-device viewing only. Exported copies remain outside this session.", style = MaterialTheme.typography.bodySmall)
                 key(selected?.id, draft != null) {
                     if (selected == null && draft == null) {
                         var favourites by remember { mutableStateOf(false) }
                         var query by remember { mutableStateOf("") }
-                        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Search models and collections") }, singleLine = true)
-                        FilterChip(favourites, { favourites = !favourites }, { Text("Favourites") })
-                        val visible = records.filter { (!favourites || it.favourite) && (it.title + " " + it.collection).contains(query, true) }
-                        if (visible.isEmpty()) Text("No matching assets. Import a self-contained GLB to begin.", style = MaterialTheme.typography.bodyMedium)
-                        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize()) {
-                            items(visible.size, key = { visible[it].id }) { MeshCard(visible[it], session) }
+                        val visible = remember(records, query, favourites) {
+                            records.filter { (!favourites || it.favourite) && (it.title + " " + it.collection).contains(query, true) }
+                        }
+                        androidx.compose.foundation.lazy.LazyColumn(
+                            Modifier.fillMaxSize(),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            item {
+                                session.error?.let { MeshNote(it, warning = true) }
+                                if (privateMode) MeshNote("Private session · On-device viewing only. Exported copies remain outside this session.")
+                            }
+                            if (records.isEmpty()) {
+                                item { MeshSampleCard(!session.busy) { session.openSample(owner, accepted) } }
+                                item { MeshLabel("Your library") }
+                                item { Text("Open the sample or import a self-contained GLB to inspect its materials, lighting and geometry.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            } else {
+                                item { MeshLabel("Your library", visible.size.toString()) }
+                                item {
+                                    OutlinedTextField(
+                                        query,
+                                        { query = it },
+                                        Modifier.fillMaxWidth(),
+                                        label = { Text("Search models and collections") },
+                                        shape = RoundedCornerShape(16.dp),
+                                        singleLine = true
+                                    )
+                                }
+                                item { FilterChip(favourites, { favourites = !favourites }, { Text("Favourites") }) }
+                                if (visible.isEmpty()) item { Text("No matching assets. Try another search or clear Favourites.") }
+                                items(visible.size, key = { visible[it].id }) { MeshCard(visible[it], session) }
+                                item { TextButton({ session.openSample(owner, accepted) }, enabled = !session.busy) { Text("Open sample") } }
+                            }
                         }
                     } else {
                         Column(
                             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            session.error?.let { MeshNote(it, warning = true) }
+                            if (privateMode) MeshNote("Private session · On-device viewing only. Exported copies remain outside this session.")
                             if (selected != null) MeshDetail(session, selected)
                             if (draft != null && !privateMode) MeshForm(session, draft, owner, onText, onConcept, accepted)
                         }
@@ -187,7 +217,7 @@ private fun MeshForm(
             session.draft = form.copy(photos = photos + MeshInput(uri = uri))
         }
     }
-    Text(meshOps.getValue(form.operation), style = MaterialTheme.typography.titleMedium)
+    Text(meshOps.getValue(form.operation), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
     if (generate) {
         OutlinedTextField(
             form.text,
@@ -195,7 +225,8 @@ private fun MeshForm(
             Modifier.fillMaxWidth(),
             label = { Text(if (photos.isEmpty()) "Describe one object" else "Asset name · stays on this device") },
             enabled = editable,
-            minLines = 2,
+            shape = RoundedCornerShape(18.dp),
+            minLines = 3,
             maxLines = 5
         )
         photos.forEachIndexed { index, photo ->
@@ -215,28 +246,18 @@ private fun MeshForm(
     } else {
         Text(form.source?.title.orEmpty(), maxLines = 2)
     }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = {
-            if (Build.VERSION.SDK_INT >= 37 && context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
-                grant.launch(permission)
-            } else {
-                session.discover(false)
-            }
-        }, enabled = !session.busy, modifier = Modifier.testTag("mesh.gateway")) { Text("Check Gateway") }
-        if (generate) {
-            FilterChip(
-                selected = session.cloudEnabled,
-                onClick = session::toggleCloud,
-                enabled = !session.busy,
-                modifier = Modifier.testTag("mesh.cloud"),
-                label = { Text(if (session.cloudEnabled) "OpenRouter on" else "OpenRouter") }
-            )
+    MeshConnections(session, generate) {
+        if (Build.VERSION.SDK_INT >= 37 && context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+            grant.launch(permission)
+        } else {
+            session.discover(false)
         }
     }
     if (session.engines.size > 1) Choices("Connection", session.engines, engine, session::chooseEngine, editable) { it.name }
     if (engine == null) {
-        Text(if (generate) "Choose Gateway for local image-to-3D, or OpenRouter for text or up to four views. Checking a provider does not submit your asset." else "Select your paired Windows Gateway. Blender processes this file locally on the PC.")
+        if (session.cloudNotice == null) Text("Checking a connection never submits your asset.", style = MaterialTheme.typography.bodySmall)
     } else {
+        MeshLabel("Output")
         val possible = form.operation in engine.operations
         val allowed = form.canSubmit(engine) &&
             (engine.cloud || !generate || seedText.toIntOrNull() == settings.seed)
@@ -299,6 +320,7 @@ private fun MeshForm(
         Button(
             onClick = { session.submit(owner, accepted) },
             modifier = Modifier.fillMaxWidth().testTag("mesh.submit"),
+            shape = RoundedCornerShape(16.dp),
             enabled = editable && allowed && engine.cloud == session.cloudEnabled
         ) { Text(if (engine.cloud) "Send to OpenRouter · Paid" else "Run on Gateway") }
     }
@@ -336,8 +358,8 @@ private fun MeshDetail(session: MeshSession, row: MeshRecord) {
     var name by remember { mutableStateOf(row.title) }
     var collection by remember { mutableStateOf(row.collection) }
     var confirm by remember { mutableStateOf(false) }
-    Text(row.title, style = MaterialTheme.typography.titleMedium, maxLines = 3)
-    Text(row.status + (row.percent?.takeIf { row.active }?.let { " · $it%" } ?: ""))
+    Text(row.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    Text(row.status + (row.percent?.takeIf { row.active }?.let { " · $it%" } ?: ""), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
     if (row.active) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
         TextButton(onClick = { session.stop(row) }, enabled = !session.busy) { Text(if (row.engine?.cloud == true) "Stop waiting" else "Cancel") }
@@ -353,19 +375,31 @@ private fun MeshDetail(session: MeshSession, row: MeshRecord) {
         Text(row.receipt, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
         MeshExport(file, session, row)
         if (row.extension == "glb" && !session.privateMode) {
-            Text("Local Gateway tools · originals are preserved", style = MaterialTheme.typography.labelLarge)
-            meshOps.keys.filter { it != "generate" && it != "smoke" }.chunked(3).forEach { chunk ->
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    chunk.forEach { operation ->
-                        OutlinedButton(
-                            onClick = { session.show(MeshDraft(source = row, operation = operation)) },
-                            enabled = !session.busy,
-                            modifier = Modifier.testTag("mesh.tool." + operation)
-                        ) { Text(meshOps.getValue(operation)) }
+            MeshLabel("Local Gateway tools")
+            listOf(
+                "Render" to listOf("render", "turntable"),
+                "Geometry" to listOf("lod", "remesh", "bake"),
+                "Export" to listOf("obj", "fbx", "blend", "stl", "3mf", "usdz")
+            ).forEach { (title, operations) ->
+                Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(18.dp)).padding(12.dp)) {
+                    Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    operations.chunked(2).forEach { pair ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pair.forEach { operation ->
+                                OutlinedButton(
+                                    onClick = { session.show(MeshDraft(source = row, operation = operation)) },
+                                    enabled = !session.busy,
+                                    shape = RoundedCornerShape(14.dp),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                    modifier = Modifier.weight(1f).testTag("mesh.tool.$operation")
+                                ) { Text(meshOps.getValue(operation)) }
+                            }
+                        }
                     }
                 }
             }
         }
+        MeshLabel("File details")
         OutlinedTextField(name, { name = it.take(180) }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(collection, { collection = it.take(48) }, label = { Text("Collection") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row {
@@ -374,7 +408,7 @@ private fun MeshDetail(session: MeshSession, row: MeshRecord) {
         }
         val related = session.records.collectAsStateWithLifecycle().value.filter { it.id == row.parent || it.parent == row.id }
         if (related.isNotEmpty()) {
-            Text("Related versions")
+            MeshLabel("Related versions")
             related.forEach { TextButton(onClick = { session.show(id = it.id) }) { Text(it.title, maxLines = 1) } }
         }
     }
